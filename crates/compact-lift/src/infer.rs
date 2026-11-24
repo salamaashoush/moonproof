@@ -408,15 +408,25 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
         // use site is often a coercion target (e.g. a `Uint<64>` argument
         // flowing into a `Uint<128>` struct field), so it must never
         // override a type a caller or ledger op already pinned.
-        for c in circuits {
+        for (ci, c) in circuits.iter().enumerate() {
             if c.known.is_some() {
                 continue;
             }
             for (i, pname) in c.params.iter().enumerate() {
                 let key = (c.name.clone(), pname.clone());
-                if let Some(types) = var_uses.get(&key)
-                    && let Some(t) = types.iter().find(|t| !matches!(t, TypeDescriptor::Unknown))
-                {
+                // A parameter whose only typed use is a ledger write
+                // (a vm-op `ref`) learns its type from that anchor; the
+                // constructor, which has no callers, relies on this.
+                let used = var_uses
+                    .get(&key)
+                    .and_then(|v| v.iter().find(|t| !matches!(t, TypeDescriptor::Unknown)));
+                let anchored = || {
+                    ref_seeds[ci]
+                        .iter()
+                        .find(|(name, _)| name == pname)
+                        .map(|(_, t)| t)
+                };
+                if let Some(t) = used.or_else(anchored) {
                     let entry = sigs.0.entry(c.name.clone()).or_default();
                     if entry.args.len() < c.params.len() {
                         entry.args.resize(c.params.len(), UNKNOWN);
@@ -728,7 +738,24 @@ impl Inferrer<'_> {
                             .as_ref()
                             .and_then(|f| f.get(i))
                             .map(|f| &f.field_type);
-                        self.expr(a, ft, env)
+                        let (a, t) = self.expr(a, ft, env);
+                        // compactc prints `default<T>` for a struct as the
+                        // same object literal as a construction of it, so
+                        // which one the source wrote is a guess. A struct
+                        // literal nested in another reads as `default<T>`
+                        // even over sub-defaults (`none<T>()` is
+                        // `Maybe { false, default<T> }` for a struct `T`);
+                        // the outermost one only over bare leaves, below.
+                        match ft {
+                            Some(ft)
+                                if matches!(a, Expression::New { .. })
+                                    && types::is_composite(ft)
+                                    && types::is_default_of_defaults(&a, ft) =>
+                            {
+                                (types::default_node(ft), ft.clone())
+                            }
+                            _ => (a, t),
+                        }
                     })
                     .collect();
                 // `default<T>` recognition runs on the uncoerced node — its

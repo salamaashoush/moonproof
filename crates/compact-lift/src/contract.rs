@@ -13,7 +13,7 @@ use moonproof_runtime_ir::ir::{
     Argument, CircuitBody, Constructor, Native, RuntimeIr, StateValue, Statement, TypeDescriptor,
 };
 use oxc_allocator::Allocator;
-use oxc_ast::ast::{Class, ClassElement, Function, Program};
+use oxc_ast::ast::{Class, ClassElement, Function, Program, Statement as JsStmt};
 
 use crate::ast_util as ast;
 use crate::circuit;
@@ -35,6 +35,11 @@ fn non_circuit_names(ci: &ContractInfo) -> HashSet<String> {
     }
     s
 }
+
+/// Signature-table key for the constructor, which takes part in the
+/// signature fixed-point like a circuit. `constructor` is a Compact
+/// keyword, so no circuit can share it.
+const CONSTRUCTOR_SIG: &str = "constructor";
 
 /// `_X_0` → `X`.
 fn source_name(method: &str) -> &str {
@@ -127,6 +132,16 @@ pub fn assemble(
         method_bodies.push((method.to_owned(), src.to_owned(), body, params, pure));
     }
 
+    // The constructor body is a call site like any circuit body, and its
+    // parameter types are only recoverable from their uses in it.
+    let ctor = lift_constructor(class, &ctx, info)?;
+    defs.push(CircuitDef {
+        name: CONSTRUCTOR_SIG.to_owned(),
+        params: ctor.params.clone(),
+        body: ctor.body.clone(),
+        known: None,
+    });
+
     // Recover every signature, then re-type each body with it.
     let sigs = infer::infer_signatures(
         &defs,
@@ -196,7 +211,7 @@ pub fn assemble(
         });
     }
 
-    let constructor = lift_constructor(class, &ctx, info, &sigs)?;
+    let constructor = type_constructor(ctor, info, &sigs);
 
     Ok(RuntimeIr {
         contracts: info.contract_types(),
@@ -434,20 +449,29 @@ fn collect_this_method_calls(e: &oxc_ast::ast::Expression<'_>, out: &mut HashSet
     V(out).visit_expression(e);
 }
 
+/// The constructor as lifted from `initialState`, before typing: its
+/// parameters (JS-gensym names), field resets, registered operations, and
+/// untyped user body.
+struct ConstructorParts {
+    params: Vec<String>,
+    init_ops: Vec<moonproof_runtime_ir::ir::Expression>,
+    register_operations: Vec<String>,
+    body: Statement,
+}
+
 /// Lift the constructor from the `initialState` method.
 ///
-/// `initialState` interleaves three things: argument-validation glue (the
-/// `if (…) throw` guards + context/state setup, dropped), the per-field
-/// `resetToDefault` ledger writes (`queryLedgerState` calls → `init-ops`),
-/// and the user constructor body (the `this._initialize_0(...)` calls).
+/// print-typescript.ss emits `initialState` as argument binding and
+/// validation glue, state and context setup ending in
+/// `const partialProofData = {…}`, one `resetToDefault` ledger query per
+/// ledger field (→ `init-ops`), the user constructor body lowered like a
+/// circuit body, and finally the `state.data = …` commit and `return`.
 fn lift_constructor(
     class: &Class<'_>,
     ctx: &LiftCtx<'_>,
     info: &ContractInfo,
-    sigs: &Sigs,
-) -> Result<Constructor> {
+) -> Result<ConstructorParts> {
     use moonproof_runtime_ir::ir::Expression;
-    use oxc_ast::ast::Statement as JsStmt;
 
     let init = class.body.body.iter().find_map(|el| match el {
         ClassElement::MethodDefinition(m) => {
@@ -455,100 +479,114 @@ fn lift_constructor(
         }
         _ => None,
     });
+    let unit = Statement::Expr {
+        value: Expression::Tuple { items: Vec::new() },
+    };
+    let Some(func) = init else {
+        return Ok(ConstructorParts {
+            params: Vec::new(),
+            init_ops: Vec::new(),
+            register_operations: Vec::new(),
+            body: unit,
+        });
+    };
+    let statements: &[JsStmt<'_>] = func.body.as_ref().map_or(&[], |b| &b.statements);
 
     // Registered operations come from the `state.setOperation('<name>',
     // …)` calls the constructor emits, not from the contract-info
     // circuit list: a pure circuit is exported but never registered, so
     // deriving the list from contract-info over-reports it.
-    let mut register_operations: Vec<String> = init
-        .and_then(|f| f.body.as_ref())
-        .map(|b| collect_set_operations(&b.statements))
-        .transpose()?
-        .unwrap_or_default();
+    let mut register_operations = collect_set_operations(statements)?;
     register_operations.sort();
 
-    // initial-state: one Null leaf per ledger field, as an array.
-    let initial_state = StateValue::Array {
-        items: info.ledger.iter().map(|_| StateValue::Null).collect(),
-    };
+    let params = constructor_params(func, statements);
 
-    let mut init_ops: Vec<Expression> = Vec::new();
-    let mut body_items: Vec<Statement> = Vec::new();
-
-    if let Some(func) = init
-        && let Some(b) = func.body.as_ref()
-    {
-        for s in &b.statements {
-            let JsStmt::ExpressionStatement(es) = s else {
-                continue;
-            };
-            let Some(call) = ast::as_call(&es.expression) else {
-                continue;
-            };
-            // A `queryLedgerState` call is a field reset → init-op.
-            if ast::member_chain(&call.callee).as_deref()
-                == Some(&["__compactRuntime", "queryLedgerState"][..])
-            {
-                if let Some(arr) = call.arguments.get(2).and_then(|a| match a {
-                    oxc_ast::ast::Argument::ArrayExpression(arr) => Some(arr.as_ref()),
-                    _ => None,
-                }) {
-                    let vm_ops = crate::vmops::lift_op_array(arr, ctx.descriptors, true)?;
-                    init_ops.push(Expression::AdtOp(adt_op_reset(vm_ops, ctx)?));
-                }
-                continue;
-            }
-            // A `this._method_0(...)` call is the user constructor body.
-            if is_this_method_call(call) {
-                body_items.push(Statement::Expr {
-                    value: crate::expr::lift_expr(&es.expression, ctx)?,
-                });
-            }
-        }
+    let start = statements
+        .iter()
+        .position(|s| declares(s, "partialProofData"))
+        .map(|i| i + 1)
+        .ok_or_else(|| LiftError::shape("constructor", "no `partialProofData` declaration"))?;
+    let rest = &statements[start..];
+    let resets = rest
+        .get(..info.ledger.len())
+        .ok_or_else(|| LiftError::shape("constructor", "fewer statements than ledger resets"))?;
+    let mut init_ops = Vec::with_capacity(resets.len());
+    for s in resets {
+        let arr = ledger_query_ops(s)
+            .ok_or_else(|| LiftError::shape("constructor", "ledger reset is not a ledger query"))?;
+        let vm_ops = crate::vmops::lift_op_array(arr, ctx.descriptors, true)?;
+        init_ops.push(Expression::AdtOp(adt_op_reset(vm_ops, ctx)?));
     }
 
-    // The IR body is the user statements followed by the unit return.
-    body_items.push(Statement::Expr {
-        value: Expression::Tuple { items: Vec::new() },
-    });
-    let body = if body_items.len() == 1 {
-        body_items.pop().unwrap()
+    let user = &rest[resets.len()..];
+    let user = match user {
+        [body @ .., commit, JsStmt::ReturnStatement(_)] if commits_state(commit) => body,
+        _ => {
+            return Err(LiftError::shape(
+                "constructor",
+                "body does not end in the state commit and return",
+            ));
+        }
+    };
+    // The IR body is the user statement followed by the unit return.
+    let body = if user.is_empty() {
+        unit
     } else {
-        Statement::Seq { items: body_items }
+        Statement::Seq {
+            items: vec![stmt::lift_statements(user, ctx)?, unit],
+        }
     };
 
-    // The constructor's arguments are the values its body passes to the
-    // user constructor circuit (`initialize`); their names come from the
-    // call's `var` arguments and their types from that circuit's sig.
-    let (arguments, param_map) = constructor_args(&body, sigs);
-    // Inference keys the env by the JS-gensym names the body still uses.
-    let arg_env: Vec<(String, TypeDescriptor)> = param_map
-        .iter()
-        .map(|(raw, canon)| {
-            let ty = arguments
-                .iter()
-                .find(|a| a.name == *canon)
-                .map_or(TypeDescriptor::Unknown, |a| a.arg_type.clone());
-            (raw.clone(), ty)
-        })
-        .collect();
-    let body = infer::infer_body(
-        body,
-        &TypeDescriptor::Tuple { types: Vec::new() },
-        &arg_env,
-        sigs,
-    );
-    // Rename parameter references to the canonical argument names so the
-    // constructor body is bindable (the body still uses `X_0` locals).
-    let body = rename_param_refs(body, &param_map);
-
-    Ok(Constructor {
-        arguments,
-        initial_state,
+    Ok(ConstructorParts {
+        params,
         init_ops,
         register_operations,
         body,
     })
+}
+
+/// Type a lifted constructor against the recovered signatures, which
+/// carry its parameter types under [`CONSTRUCTOR_SIG`].
+fn type_constructor(parts: ConstructorParts, info: &ContractInfo, sigs: &Sigs) -> Constructor {
+    let unit = TypeDescriptor::Tuple { types: Vec::new() };
+    let sig = sigs.0.get(CONSTRUCTOR_SIG);
+    let arguments: Vec<Argument> = parts
+        .params
+        .iter()
+        .enumerate()
+        .map(|(i, p)| Argument {
+            name: strip_suffix(p).to_owned(),
+            arg_type: sig
+                .and_then(|s| s.args.get(i))
+                .cloned()
+                .unwrap_or(TypeDescriptor::Unknown),
+        })
+        .collect();
+    let arg_env: Vec<(String, TypeDescriptor)> = parts
+        .params
+        .iter()
+        .cloned()
+        .zip(arguments.iter().map(|a| a.arg_type.clone()))
+        .collect();
+    let body = infer::infer_body(parts.body, &unit, &arg_env, sigs);
+    let param_map: std::collections::HashMap<String, String> = parts
+        .params
+        .iter()
+        .zip(&arguments)
+        .map(|(p, a)| (p.clone(), a.name.clone()))
+        .collect();
+    let body = rename_param_refs(body, &param_map);
+
+    Constructor {
+        arguments,
+        // One Null leaf per ledger field, as an array.
+        initial_state: StateValue::Array {
+            items: info.ledger.iter().map(|_| StateValue::Null).collect(),
+        },
+        init_ops: parts.init_ops,
+        register_operations: parts.register_operations,
+        body,
+    }
 }
 
 /// Reconstruct a `resetToDefault` ADT-Op from a constructor reset recipe.
@@ -559,65 +597,78 @@ fn adt_op_reset(
     crate::adt_op::reconstruct_reset(vm_ops, ctx)
 }
 
-/// The constructor arguments — the `var` operands of the user
-/// constructor circuit call in the body, named by the variable and typed
-/// by that circuit's recovered signature. Also returns the JS-gensym →
-/// canonical name map for those `var` operands, so the body's parameter
-/// references can be renamed to the bindable argument names.
-fn constructor_args(
-    body: &Statement,
-    sigs: &Sigs,
-) -> (Vec<Argument>, std::collections::HashMap<String, String>) {
-    use moonproof_runtime_ir::ir::Expression;
-    // Find the first user-circuit `Call` in the body.
-    fn first_call(s: &Statement) -> Option<&Expression> {
-        match s {
-            Statement::Seq { items } => items.iter().find_map(first_call),
-            Statement::Expr { value } => match value {
-                Expression::Call { .. } => Some(value),
-                _ => None,
-            },
-            _ => None,
-        }
-    }
-    let Some(Expression::Call {
-        function,
-        arguments,
-        ..
-    }) = first_call(body)
+/// The constructor parameters, bound in order as `const X = args[i]` for
+/// `i ≥ 1`, where `args` is `initialState`'s rest parameter and `args[0]`
+/// is the constructor context.
+fn constructor_params(func: &Function<'_>, statements: &[JsStmt<'_>]) -> Vec<String> {
+    let Some(rest) = func
+        .params
+        .rest
+        .as_ref()
+        .and_then(|r| r.rest.argument.get_binding_identifier())
     else {
-        return (Vec::new(), std::collections::HashMap::new());
+        return Vec::new();
     };
-    let sig = sigs.0.get(function);
-    let mut map = std::collections::HashMap::new();
-    let args = arguments
+    statements
         .iter()
-        .enumerate()
-        .map(|(i, a)| {
-            let name = match a {
-                Expression::Var { name } => {
-                    let canon = strip_suffix(name).to_owned();
-                    map.insert(name.clone(), canon.clone());
-                    canon
-                }
-                _ => format!("arg{i}"),
+        .filter_map(|s| {
+            let JsStmt::VariableDeclaration(decl) = s else {
+                return None;
             };
-            Argument {
-                name,
-                arg_type: sig
-                    .and_then(|s| s.args.get(i))
-                    .cloned()
-                    .unwrap_or(TypeDescriptor::Unknown),
-            }
+            let d = decl.declarations.first()?;
+            let id = d.id.get_binding_identifier()?;
+            let oxc_ast::ast::Expression::ComputedMemberExpression(m) = d.init.as_ref()? else {
+                return None;
+            };
+            let oxc_ast::ast::Expression::NumericLiteral(i) = &m.expression else {
+                return None;
+            };
+            (ast::as_ident(&m.object) == Some(rest.name.as_str()) && i.value >= 1.0)
+                .then(|| id.name.as_str().to_owned())
         })
-        .collect();
-    (args, map)
+        .collect()
+}
+
+fn declares(s: &JsStmt<'_>, name: &str) -> bool {
+    matches!(s, JsStmt::VariableDeclaration(decl)
+    if decl.declarations.iter().any(|d| {
+        d.id.get_binding_identifier().is_some_and(|id| id.name == name)
+    }))
+}
+
+/// The op-array of a `__compactRuntime.queryLedgerState(…)` statement.
+fn ledger_query_ops<'b>(s: &'b JsStmt<'_>) -> Option<&'b oxc_ast::ast::ArrayExpression<'b>> {
+    let JsStmt::ExpressionStatement(es) = s else {
+        return None;
+    };
+    let call = ast::as_call(&es.expression)?;
+    if ast::member_chain(&call.callee).as_deref()
+        != Some(&["__compactRuntime", "queryLedgerState"][..])
+    {
+        return None;
+    }
+    match call.arguments.get(2)? {
+        oxc_ast::ast::Argument::ArrayExpression(arr) => Some(arr.as_ref()),
+        _ => None,
+    }
+}
+
+/// `state.data = new __compactRuntime.ChargedState(…)`.
+fn commits_state(s: &JsStmt<'_>) -> bool {
+    let JsStmt::ExpressionStatement(es) = s else {
+        return false;
+    };
+    let oxc_ast::ast::Expression::AssignmentExpression(a) = ast::unparen(&es.expression) else {
+        return false;
+    };
+    ast::as_new(&a.right).is_some_and(|n| {
+        ast::member_chain(&n.callee).as_deref() == Some(&["__compactRuntime", "ChargedState"][..])
+    })
 }
 
 /// Circuit names registered by `…setOperation('<name>', …)` in the
 /// constructor body.
-fn collect_set_operations(statements: &[oxc_ast::ast::Statement<'_>]) -> Result<Vec<String>> {
-    use oxc_ast::ast::Statement as JsStmt;
+fn collect_set_operations(statements: &[JsStmt<'_>]) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for s in statements {
         let JsStmt::ExpressionStatement(es) = s else {
@@ -641,13 +692,4 @@ fn collect_set_operations(statements: &[oxc_ast::ast::Statement<'_>]) -> Result<
         }
     }
     Ok(out)
-}
-
-fn is_this_method_call(call: &oxc_ast::ast::CallExpression<'_>) -> bool {
-    ast::as_static_member(&call.callee).is_some_and(|m| {
-        matches!(
-            ast::unparen(&m.object),
-            oxc_ast::ast::Expression::ThisExpression(_)
-        ) && m.property.name.as_str().starts_with('_')
-    })
 }

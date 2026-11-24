@@ -48,6 +48,20 @@ pub fn unwrap_alias(desc: &TypeDescriptor) -> &TypeDescriptor {
 /// default literal back into a `default` node.
 #[must_use]
 pub fn is_default(expr: &Expression, desc: &TypeDescriptor) -> bool {
+    matches_default(expr, desc, false)
+}
+
+/// [`is_default`], also accepting sub-values already recognized as
+/// `default` nodes.
+#[must_use]
+pub fn is_default_of_defaults(expr: &Expression, desc: &TypeDescriptor) -> bool {
+    matches_default(expr, desc, true)
+}
+
+fn matches_default(expr: &Expression, desc: &TypeDescriptor, nested: bool) -> bool {
+    if nested && let Expression::Default { of_type } = expr {
+        return unwrap_alias(of_type) == unwrap_alias(desc);
+    }
     match unwrap_alias(desc) {
         TypeDescriptor::Boolean => {
             matches!(expr, Expression::Literal { value: RuntimeValue::Bool(false) })
@@ -70,21 +84,26 @@ pub fn is_default(expr: &Expression, desc: &TypeDescriptor) -> bool {
                     && arguments
                         .iter()
                         .zip(elements)
-                        .all(|(a, f)| is_default(a, &f.field_type))
+                        .all(|(a, f)| matches_default(a, &f.field_type, nested))
             }
             _ => false,
         },
         TypeDescriptor::Vector { length, elt_type } => match expr {
             Expression::Tuple { items } | Expression::Vector { items } => {
                 items.len() == *length as usize
-                    && items.iter().all(|i| is_default(&i.value, elt_type))
+                    && items
+                        .iter()
+                        .all(|i| matches_default(&i.value, elt_type, nested))
             }
             _ => false,
         },
         TypeDescriptor::Tuple { types } => match expr {
             Expression::Tuple { items } => {
                 items.len() == types.len()
-                    && items.iter().zip(types).all(|(i, t)| is_default(&i.value, t))
+                    && items
+                        .iter()
+                        .zip(types)
+                        .all(|(i, t)| matches_default(&i.value, t, nested))
             }
             _ => false,
         },

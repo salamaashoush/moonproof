@@ -14,7 +14,7 @@ pub fn lift_body(body: &FunctionBody<'_>, ctx: &LiftCtx<'_>) -> Result<Statement
     lift_statements(&body.statements, ctx)
 }
 
-fn lift_statements(stmts: &[JsStmt<'_>], ctx: &LiftCtx<'_>) -> Result<Statement> {
+pub fn lift_statements(stmts: &[JsStmt<'_>], ctx: &LiftCtx<'_>) -> Result<Statement> {
     let mut items = Vec::new();
     for s in stmts {
         if let Some(stmt) = lift_stmt(s, ctx)? {
