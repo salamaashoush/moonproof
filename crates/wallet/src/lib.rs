@@ -32,6 +32,7 @@
 pub mod abstractions;
 pub mod address;
 pub mod balancer;
+pub mod connector;
 pub mod display;
 pub mod dust;
 pub mod error;

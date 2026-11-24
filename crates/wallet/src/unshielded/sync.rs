@@ -161,7 +161,9 @@ fn collect_owned_outputs(
 /// a 64-char hex string. Verified by `round_trips_with_to_ledger_token_type`
 /// below.
 #[must_use]
-fn token_type_from_ledger(t: &moonproof_ledger::coin_structure::coin::UnshieldedTokenType) -> TokenType {
+pub(crate) fn token_type_from_ledger(
+    t: &moonproof_ledger::coin_structure::coin::UnshieldedTokenType,
+) -> TokenType {
     use moonproof_ledger::coin_structure::coin::NIGHT;
     if *t == NIGHT {
         TokenType::new("native")
