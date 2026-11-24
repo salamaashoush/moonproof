@@ -6,7 +6,7 @@ crate compiles to a `cdylib` (`libmoonproof_ffi.so` / `.dylib` /
 and ships a companion `uniffi-bindgen` binary so the binding-generator
 version is pinned in lockstep with the crate's UniFFI version.
 
-> **Audit-surface property (RFC 0001 §Decisions).** This README is the
+> **Audit surface.** This README is the
 > definitive enumeration of the FFI surface. Every public type, free
 > function, callback interface, and Object exposed across host
 > bindings is listed below, grouped by module. Anything reachable to a
@@ -137,7 +137,7 @@ Errors are typed enums with per-variant `details: String` fields. The
 
 ### Node client — `node.rs`
 
-- `NodeClient` Object — `new(url)`, `send_midnight_transaction(tx) -> SubmissionStream`,
+- `NodeClient` Object — `connect(url)`, `send_midnight_transaction(tx) -> SubmissionStream`,
   `send_and_wait_for(tx, stage)`, `get_genesis()`.
 - `SubmissionStream` Object — `next() -> Option<SubmissionEvent>`.
 - `Genesis` Record — `transactions: Vec<bytes>`.
@@ -226,7 +226,7 @@ bundle.
 
 ### Runtime entry points — `runtime_entry_points.rs`
 
-The cross-FFI dynamic-loading primitive RFC 0001 §Architecture mandates:
+The cross-FFI dynamic-loading primitive:
 
 - `Witnesses` callback interface (`Send + Sync`; sibling to
   `SigningProvider` per the parallel-callback safety rule).
@@ -321,8 +321,7 @@ network)` + `serialize_finalized_shielded_transaction(tx)`.
 Proving bridge (`wallet/proving.rs`):
 `finalize_unproven_transaction(tx_bytes, prover) -> bytes` — single-step
 prove + seal for the wallet sub-wallet path. Takes the pre-prove signed
-transaction bytes that `build_shielded_transaction` /
-`build_dust_transaction` (forthcoming) / `build_transaction`
+transaction bytes that `build_shielded_transaction`, `build_transaction`
 (unshielded) and the facade builders emit; returns the wire-format
 bytes the node accepts. Same `MoonproofProofProvider` the contract
 runtime uses — contract-call key resolution stays consistent across

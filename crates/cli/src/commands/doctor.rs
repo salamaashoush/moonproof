@@ -262,31 +262,45 @@ fn check_config() -> CheckResult {
     }
 }
 
+/// Every `moonproof init` language, with the toolchain command its
+/// scaffold builds with. A missing toolchain is a warning: the project
+/// can still be scaffolded, just not built here.
 fn check_languages() -> Vec<CheckResult> {
-    // Init templates for v1: rust, typescript ship; the rest are
-    // stubbed pending the multi-language bridge + dapp framework work.
-    let supported = [
-        ("rust", true),
-        ("typescript", true),
-        ("python", false),
-        ("go", false),
-        ("kotlin", false),
-        ("swift", false),
-        ("csharp", false),
+    let toolchains: [(&str, &[&str]); 8] = [
+        ("rust", &["cargo"]),
+        ("typescript", &["bun", "node"]),
+        ("python", &["python3"]),
+        ("go", &["go"]),
+        ("kotlin", &["gradle"]),
+        ("swift", &["swift"]),
+        ("csharp", &["dotnet"]),
+        ("ruby", &["ruby"]),
     ];
-    supported
+    toolchains
         .iter()
-        .map(|(name, ready)| CheckResult {
-            area: "languages".to_owned(),
-            name: (*name).to_owned(),
-            status: if *ready { Status::Ok } else { Status::Warn },
-            detail: if *ready {
-                "init template ships in v1".to_owned()
-            } else {
-                "init template stubbed; lands with the multi-language FFI work".to_owned()
-            },
+        .map(|(name, commands)| {
+            let found = commands.iter().find_map(|cmd| tool_version(cmd).map(|v| (*cmd, v)));
+            CheckResult {
+                area: "languages".to_owned(),
+                name: (*name).to_owned(),
+                status: if found.is_some() { Status::Ok } else { Status::Warn },
+                detail: match found {
+                    Some((cmd, version)) => format!("{cmd}: {version}"),
+                    None => format!("{} not found on PATH", commands.join(" or ")),
+                },
+            }
         })
         .collect()
+}
+
+/// The first line `<cmd> --version` prints, if the command runs.
+fn tool_version(cmd: &str) -> Option<String> {
+    let out = std::process::Command::new(cmd).arg("--version").output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = if out.stdout.is_empty() { out.stderr } else { out.stdout };
+    String::from_utf8_lossy(&text).lines().find(|l| !l.trim().is_empty()).map(|l| l.trim().to_owned())
 }
 
 fn fail(area: &str, name: &str, detail: String) -> CheckResult {

@@ -183,8 +183,10 @@ impl NodeClient {
     /// Build a client for the given WebSocket URL. The initial connect
     /// handshake runs on `UniFFI`'s Tokio executor — hosts await the
     /// constructor like any other async method.
+    // A named constructor: UniFFI's Python generator rejects an async
+    // primary constructor.
     #[uniffi::constructor]
-    pub async fn new(node_url: String) -> Result<Arc<Self>, NodeClientError> {
+    pub async fn connect(node_url: String) -> Result<Arc<Self>, NodeClientError> {
         let url = Url::parse(&node_url).map_err(|e| NodeClientError::Connection {
             details: format!("invalid node URL '{node_url}': {e}"),
         })?;

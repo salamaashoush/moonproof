@@ -34,7 +34,7 @@ MODULES_DIR="$SMOKE_WORK/Modules"
 FACADES="$REPO_ROOT/target/generated-facades/swift"
 echo "==> Emitting counter facade"
 (cd "$REPO_ROOT" && cargo run -q -p moonproof-codegen --example emit -- counter swift "$FACADES" >/dev/null)
-sed -i 's/^import Moonproof$/import moonproof/' "$FACADES/counter.swift"
+sed -i.orig 's/^import Moonproof$/import moonproof/' "$FACADES/counter.swift" && rm -f "$FACADES/counter.swift.orig"
 
 echo "==> Compiling Swift contract harness"
 LD_LIBRARY_PATH="$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
