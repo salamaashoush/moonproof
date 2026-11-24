@@ -4,16 +4,14 @@
 //! CLI's `[networks.*]` defaults, the Flutter SDK's `list_network_presets`
 //! bridge fn, and any future host (UniFFI etc.) all read from here.
 //!
-//! URL templates verified against:
-//! - `midnight-js/testkit-js/src/test-environment/test-environments/*` (preview, preprod, qanet),
-//! - `midnight-wallet/packages/e2e-tests/src/tests/test-fixture.ts` (testnet, devnet, qanet),
-//! - `example-bboard/bboard-cli/src/config.ts` (preview, preprod).
-//!
-//! Quirks captured here (don't generate from `name` alone):
-//! - `testnet`'s host is `testnet-02.midnight.network`, not `testnet.…`.
-//! - `qanet`'s host is `qanet.dev.midnight.network` (extra `.dev.`).
-//! - `mainnet`'s URLs are extrapolated from the pattern; the network
-//!   isn't deployed in any open repo file we can verify against.
+//! Endpoints follow docs.midnight.network's networks guide and
+//! `midnight-examples/toolchain.json` (November 2026):
+//! - `preview` is Midnight-hosted and needs no credential.
+//! - `preprod` and `mainnet` are served by Blockfrost since the
+//!   Midnight-hosted endpoints were decommissioned (October/November
+//!   2026); every request needs a Blockfrost project id, supplied at
+//!   resolution time (see
+//!   [`super::network::NetworkConfig::authenticated_from_env`]).
 //! - The proof-server URL is never public; always defaults to
 //!   `http://127.0.0.1:6300` and is overridable per-host.
 
@@ -120,8 +118,8 @@ pub fn preview() -> NetworkConfig {
 pub fn preprod() -> NetworkConfig {
     NetworkConfig {
         name: "preprod".to_owned(),
-        indexer_http: "https://indexer.preprod.midnight.network/api/v4/graphql".to_owned(),
-        node_ws: "wss://rpc.preprod.midnight.network".to_owned(),
+        indexer_http: "https://midnight-preprod.blockfrost.io/api/v0".to_owned(),
+        node_ws: "wss://rpc.midnight-preprod.blockfrost.io".to_owned(),
         proof_server_url: Some(DEFAULT_LOCAL_PROOF_SERVER.to_owned()),
         proof_server_remote_url: Some("https://proof-server.preprod.midnight.network".to_owned()),
         network_id: NetworkId::PreProd,
@@ -129,17 +127,16 @@ pub fn preprod() -> NetworkConfig {
     }
 }
 
-/// `mainnet` — production Midnight network.
+/// `mainnet` — production Midnight network, served by Blockfrost.
 ///
-/// URL pattern verified against Lace wallet's `DEFAULT_NETWORKS_CONFIG`.
-/// Lace ships **no remote proof server** for mainnet; users run a local
+/// There is **no remote proof server** for mainnet; users run a local
 /// proof-server at `127.0.0.1:6300` or override per `moonproof.toml`.
 #[must_use]
 pub fn mainnet() -> NetworkConfig {
     NetworkConfig {
         name: "mainnet".to_owned(),
-        indexer_http: "https://indexer.mainnet.midnight.network/api/v4/graphql".to_owned(),
-        node_ws: "wss://rpc.mainnet.midnight.network".to_owned(),
+        indexer_http: "https://midnight-mainnet.blockfrost.io/api/v0".to_owned(),
+        node_ws: "wss://rpc.midnight-mainnet.blockfrost.io".to_owned(),
         proof_server_url: Some(DEFAULT_LOCAL_PROOF_SERVER.to_owned()),
         proof_server_remote_url: None,
         network_id: NetworkId::MainNet,

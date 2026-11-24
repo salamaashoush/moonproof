@@ -37,9 +37,10 @@ pub use presets::{
     PRESET_NAMES,
 };
 pub use submit::{
-    build_engine_provider, default_submission_stage, finalize_with_backend,
-    submit_signed_recipe, submit_signed_recipe_with_backend, ttl_from, wait_for_dust_balance,
-    wait_for_native_balance, ProvingBackend, SubmissionOutcome, TRANSACTION_TTL_SECS,
+    build_engine_provider, default_submission_stage, finalize_with_backend, prove_signed_recipe,
+    submit_signed_recipe, submit_signed_recipe_with_backend, translate_submission_error, ttl_from,
+    wait_for_dust_balance, wait_for_native_balance, ProvingBackend, SubmissionOutcome,
+    TRANSACTION_TTL_SECS,
 };
 pub use sync::{
     chain_instance_id, resolve_indexer_sync_timeout, sync_wallet_fresh, sync_wallet_resumable,

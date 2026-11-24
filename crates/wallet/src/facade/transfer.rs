@@ -26,7 +26,7 @@ use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
 use moonproof_ledger::ledger::dust::DustSecretKey;
-use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction, INITIAL_PARAMETERS};
+use moonproof_ledger::ledger::structure::{LedgerParameters, ProofPreimageMarker, Transaction};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 use moonproof_ledger::transient_crypto::commitment::{Pedersen, PedersenRandomness};
@@ -110,6 +110,20 @@ pub struct TransferOptions {
     pub current_time: Timestamp,
     /// If true, a dust-balancing intent is built and merged in.
     pub pay_fees: bool,
+}
+
+/// The chain view a dust-fee balance is built against. Every field comes
+/// from the same synced block: dust spends are stamped with
+/// `current_time`, and the fee is priced against `ledger_parameters`,
+/// whose fee prices move per block — pricing against the ledger's
+/// initial parameters under-pays once they rise, and the node rejects
+/// the transaction as `BalanceCheckOverspend`.
+#[derive(Debug, Clone, Copy)]
+pub struct FeeContext<'a> {
+    pub current_time: Timestamp,
+    pub ttl: Timestamp,
+    pub network_id: &'a str,
+    pub ledger_parameters: &'a LedgerParameters,
 }
 
 /// The output of [`build_transfer_recipe`] — a fully merged unproven
@@ -220,9 +234,12 @@ where
             facade_state.dust.clone(),
             keys.dust_secret_key,
             &base_tx,
-            options.current_time,
-            options.ttl,
-            &network_label,
+            &FeeContext {
+                current_time: options.current_time,
+                ttl: options.ttl,
+                network_id: &network_label,
+                ledger_parameters: facade_state.ledger_parameters(),
+            },
         )?;
         facade_state = facade_state.with_dust(new_dust_state);
         balanced_tx
@@ -374,14 +391,18 @@ pub fn balance_dust_fee<R>(
     dust_state: crate::dust::DustState,
     dust_sk: &DustSecretKey,
     base_tx: &UnprovenTransaction,
-    current_time: Timestamp,
-    ttl: Timestamp,
-    network_id: &str,
+    ctx: &FeeContext<'_>,
 ) -> Result<(crate::dust::DustState, UnprovenTransaction)>
 where
     R: Rng + CryptoRng,
 {
-    let initial_fee = standalone_fee_with_margin(base_tx);
+    let FeeContext {
+        current_time,
+        ttl,
+        network_id,
+        ledger_parameters,
+    } = *ctx;
+    let initial_fee = standalone_fee_with_margin(base_tx, ledger_parameters);
     let base_tx_for_estimator = base_tx.clone();
     let dust_state_for_estimator = dust_state.clone();
     let dust_sk_for_estimator = dust_sk.clone();
@@ -393,9 +414,7 @@ where
                 &dust_sk_for_estimator,
                 picked,
                 &base_tx_for_estimator,
-                current_time,
-                ttl,
-                network_id,
+                ctx,
             ))
         })?;
 
@@ -452,9 +471,7 @@ pub fn build_dust_balancing_tx<R, P, B>(
     dust_state: crate::dust::DustState,
     dust_sk: &DustSecretKey,
     base_tx: &Transaction<Signature, P, B, InMemoryDB>,
-    current_time: Timestamp,
-    ttl: Timestamp,
-    network_id: &str,
+    ctx: &FeeContext<'_>,
 ) -> Result<(crate::dust::DustState, Option<UnprovenTransaction>)>
 where
     R: Rng + CryptoRng,
@@ -463,8 +480,14 @@ where
         + moonproof_ledger::ledger::structure::PedersenDowngradeable<InMemoryDB>
         + moonproof_ledger::serialize::Serializable,
 {
+    let FeeContext {
+        current_time,
+        ttl,
+        network_id,
+        ledger_parameters,
+    } = *ctx;
     let initial_fee = base_tx
-        .fees_with_margin(&INITIAL_PARAMETERS, FEE_BLOCKS_MARGIN)
+        .fees_with_margin(ledger_parameters, FEE_BLOCKS_MARGIN)
         .unwrap_or(0);
     if initial_fee == 0 {
         return Ok((dust_state, None));
@@ -489,9 +512,7 @@ where
                 &dust_state_for_estimator,
                 &dust_sk_for_estimator,
                 picked,
-                current_time,
-                ttl,
-                network_id,
+                ctx,
             ))
         })?;
 
@@ -543,29 +564,26 @@ where
     out
 }
 
-/// Compute `fees_with_margin` against the chain's current ledger
-/// parameters. Exposed here so `swap.rs` can reuse it; live code should
-/// prefer
-/// [`crate::facade::submission::fetch_chain_parameters`] to read the
-/// parameters from the indexer instead of relying on
-/// [`INITIAL_PARAMETERS`].
-pub(crate) fn standalone_fee_with_margin(tx: &UnprovenTransaction) -> u128 {
-    tx.fees_with_margin(&INITIAL_PARAMETERS, FEE_BLOCKS_MARGIN)
+/// `fees_with_margin` against `ledger_parameters`, which must be the
+/// chain's current ones: fee prices move per block, so pricing against
+/// the ledger's initial parameters under-pays once they rise and the
+/// node rejects the transaction as `BalanceCheckOverspend`.
+pub(crate) fn standalone_fee_with_margin(
+    tx: &UnprovenTransaction,
+    ledger_parameters: &LedgerParameters,
+) -> u128 {
+    tx.fees_with_margin(ledger_parameters, FEE_BLOCKS_MARGIN)
         .unwrap_or(0)
 }
 
-/// Public alias of [`standalone_fee_with_margin`] for use from the
-/// [`crate::facade::preview`] module and downstream callers that want
-/// a fee estimate without going through the full balancing path.
-///
-/// Uses [`INITIAL_PARAMETERS`] so the result is an offline approximation;
-/// production code that needs an authoritative number should fetch
-/// chain parameters via
-/// [`crate::facade::submission::fetch_chain_parameters`] and call
-/// `tx.fees_with_margin` directly.
+/// Fee estimate for `tx` without going through the balancing path, for
+/// [`crate::facade::preview`] and downstream callers.
 #[must_use]
-pub fn estimate_unproven_fee(tx: &UnprovenTransaction) -> u128 {
-    standalone_fee_with_margin(tx)
+pub fn estimate_unproven_fee(
+    tx: &UnprovenTransaction,
+    ledger_parameters: &LedgerParameters,
+) -> u128 {
+    standalone_fee_with_margin(tx, ledger_parameters)
 }
 
 /// Build a synthetic balancing intent for `picked`, merge with
@@ -577,12 +595,16 @@ fn estimate_merged_fee(
     sk: &DustSecretKey,
     picked: &[CoinWithFee],
     base_tx: &UnprovenTransaction,
-    current_time: Timestamp,
-    ttl: Timestamp,
-    network_id: &str,
+    ctx: &FeeContext<'_>,
 ) -> u128 {
+    let FeeContext {
+        current_time,
+        ttl,
+        network_id,
+        ledger_parameters,
+    } = *ctx;
     if picked.is_empty() {
-        return standalone_fee_with_margin(base_tx);
+        return standalone_fee_with_margin(base_tx, ledger_parameters);
     }
     let dry = state.clone();
     let (spends, _after) = match dry.spend_coins(sk, picked, current_time) {
@@ -590,7 +612,7 @@ fn estimate_merged_fee(
         // If the dry-run spend fails, return a large number to kill the
         // convergence loop (the estimator saturates at 2× the standalone
         // fee — forces `compute_fee_balancing_recipe` to error cleanly).
-        Err(_) => return standalone_fee_with_margin(base_tx).saturating_mul(2),
+        Err(_) => return standalone_fee_with_margin(base_tx, ledger_parameters).saturating_mul(2),
     };
     let mut est_rng = StdRng::seed_from_u64(FEE_ESTIMATOR_RNG_SEED);
     let bal_intent = match build_dust_balancing_intent(
@@ -604,7 +626,7 @@ fn estimate_merged_fee(
         &mut est_rng,
     ) {
         Ok(Some(i)) => i,
-        _ => return standalone_fee_with_margin(base_tx),
+        _ => return standalone_fee_with_margin(base_tx, ledger_parameters),
     };
     let used = used_intent_segments(base_tx);
     let bal_segment = find_available_segment_id(&used).unwrap_or(u16::MAX);
@@ -612,8 +634,8 @@ fn estimate_merged_fee(
     intents = intents.insert(bal_segment, bal_intent);
     let bal_tx: UnprovenTransaction = Transaction::from_intents(network_id.to_owned(), intents);
     match base_tx.merge(&bal_tx) {
-        Ok(merged) => standalone_fee_with_margin(&merged),
-        Err(_) => standalone_fee_with_margin(base_tx).saturating_mul(2),
+        Ok(merged) => standalone_fee_with_margin(&merged, ledger_parameters),
+        Err(_) => standalone_fee_with_margin(base_tx, ledger_parameters).saturating_mul(2),
     }
 }
 
@@ -627,12 +649,16 @@ fn estimate_combined_fee_erased(
     state: &crate::dust::DustState,
     sk: &DustSecretKey,
     picked: &[CoinWithFee],
-    current_time: Timestamp,
-    ttl: Timestamp,
-    network_id: &str,
+    ctx: &FeeContext<'_>,
 ) -> u128 {
+    let FeeContext {
+        current_time,
+        ttl,
+        network_id,
+        ledger_parameters,
+    } = *ctx;
     let base_fee = base_erased
-        .fees_with_margin(&INITIAL_PARAMETERS, FEE_BLOCKS_MARGIN)
+        .fees_with_margin(ledger_parameters, FEE_BLOCKS_MARGIN)
         .unwrap_or(0);
     if picked.is_empty() {
         return base_fee;
@@ -666,7 +692,7 @@ fn estimate_combined_fee_erased(
     let leg_erased = leg.erase_proofs();
     match base_erased.merge(&leg_erased) {
         Ok(merged) => merged
-            .fees_with_margin(&INITIAL_PARAMETERS, FEE_BLOCKS_MARGIN)
+            .fees_with_margin(ledger_parameters, FEE_BLOCKS_MARGIN)
             .unwrap_or(base_fee),
         Err(_) => base_fee.saturating_mul(2),
     }
@@ -1048,6 +1074,67 @@ mod tests {
         assert_eq!(new_state.unshielded.available_len(), 0);
     }
 
+    /// Fees follow the parameters they are priced against. Pricing
+    /// against the ledger's initial parameters instead of the chain's
+    /// under-paid once fee prices rose, and the node rejected the
+    /// transaction as `BalanceCheckOverspend`.
+    #[test]
+    fn fee_estimate_scales_with_the_supplied_fee_prices() {
+        use moonproof_ledger::base_crypto::cost_model::FixedPoint;
+        use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+
+        let mut rng = StdRng::seed_from_u64(42);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner_bytes = {
+            use moonproof_ledger::coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let dsk = DustSecretKey::derive_secret_key(&[0x02u8; 32]);
+        let zsk = zswap_keys(0x01);
+        let f = empty_facade(NetworkId::Undeployed).with_unshielded(seeded_unshielded(
+            owner_bytes,
+            vec![utxo(0x01, 1_000_000, owner_bytes)],
+        ));
+        let keys = TransferSigningKeys {
+            shielded_secret_keys: &zsk,
+            dust_secret_key: &dsk,
+            night_signing_key: &sk,
+            night_verifying_key: &vk,
+            sender_owner: owner_bytes,
+        };
+        let outputs = vec![CombinedTokenTransfer::Unshielded(vec![
+            UnshieldedTokenTransfer {
+                token_type: TokenType::new("native"),
+                recipient: [0xBB; 32],
+                amount: 100,
+            },
+        ])];
+        let (recipe, _) = build_transfer_recipe(
+            &mut rng,
+            f,
+            &outputs,
+            &keys,
+            &TransferOptions {
+                ttl: Timestamp::from_secs(3600),
+                current_time: Timestamp::from_secs(0),
+                pay_fees: false,
+            },
+        )
+        .unwrap();
+
+        let mut pricier = INITIAL_PARAMETERS;
+        pricier.fee_prices.overall_price =
+            INITIAL_PARAMETERS.fee_prices.overall_price * FixedPoint::from_u64_div(3, 1);
+        let base = estimate_unproven_fee(&recipe.transaction, &INITIAL_PARAMETERS);
+        let raised = estimate_unproven_fee(&recipe.transaction, &pricier);
+        assert!(base > 0, "an unshielded transfer carries a fee");
+        assert!(
+            raised > base,
+            "tripled prices must raise the fee: {raised} <= {base}"
+        );
+    }
+
     // --- Shielded-only transfer (no fees) -----------------------------
 
     #[test]
@@ -1120,8 +1207,9 @@ mod tests {
 
     // --- Mixed shielded + unshielded transfer --------------------------
 
-    #[test]
-    fn mixed_transfer_merges_shielded_offer_and_unshielded_intent() {
+    /// A shielded + unshielded transfer from a facade holding one
+    /// shielded coin and one NIGHT UTxO.
+    fn build_mixed_transfer() -> (UnprovenTransactionRecipe, FacadeState) {
         use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
         use moonproof_ledger::transient_crypto::hash::HashOutput;
 
@@ -1176,7 +1264,7 @@ mod tests {
                 amount: 200,
             }]),
         ];
-        let (recipe, _new_state) = build_transfer_recipe(
+        build_transfer_recipe(
             &mut rng,
             f,
             &outputs,
@@ -1187,7 +1275,12 @@ mod tests {
                 pay_fees: false,
             },
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    #[test]
+    fn mixed_transfer_merges_shielded_offer_and_unshielded_intent() {
+        let (recipe, _new_state) = build_mixed_transfer();
 
         match &recipe.transaction {
             Transaction::Standard(stx) => {
@@ -1207,6 +1300,25 @@ mod tests {
             }
             Transaction::ClaimRewards(_) => panic!("expected Standard"),
         }
+    }
+
+    #[test]
+    fn a_rejected_transfer_releases_everything_it_booked() {
+        let (recipe, booked) = build_mixed_transfer();
+        assert_eq!(booked.unshielded.pending_len(), 1);
+        assert_eq!(booked.shielded.pending_spend_count(), 1);
+
+        let released = booked.revert_transaction(&recipe.transaction);
+        assert_eq!(released.unshielded.pending_len(), 0);
+        assert_eq!(released.unshielded.available_len(), 1);
+        assert_eq!(released.shielded.pending_spend_count(), 0);
+
+        let again = released.clone().revert_transaction(&recipe.transaction);
+        assert_eq!(
+            again.unshielded.available_len(),
+            1,
+            "releasing twice changes nothing"
+        );
     }
 
     #[test]

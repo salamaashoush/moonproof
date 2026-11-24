@@ -229,6 +229,65 @@ fn sum_unregistered_generated_dust(
         .sum()
 }
 
+/// When the dust a first-time registration may pay its fee from will
+/// cover that fee. Mirrors midnight-wallet's `FeeCoverageEstimate`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FeeCoverageEstimate {
+    /// Some unregistered UTxO's generated dust covers the fee `seconds`
+    /// after the estimate was made, at `at`; `0` when it already does.
+    Reachable { seconds: u64, at: Timestamp },
+    /// No unregistered UTxO generates dust, so waiting will not help.
+    NoGeneration,
+    /// Every generating UTxO's cap is below the fee.
+    ExceedsCap,
+}
+
+/// Estimate when one unregistered UTxO's generated dust reaches `fee`,
+/// counting a UTxO whose creation time is still ahead of `now` from
+/// then.
+#[must_use]
+pub fn fee_coverage_estimate(
+    state: &DustState,
+    night_utxos: &[UtxoWithMeta],
+    fee: u128,
+    now: Timestamp,
+) -> FeeCoverageEstimate {
+    let views: Vec<NightUtxoForDust> = night_utxos.iter().map(utxo_to_dust_view).collect();
+    let claimable: Vec<_> = estimate_dust_generation(state, &views, now)
+        .into_iter()
+        .filter(|e| !e.utxo.registered_for_dust_generation)
+        .collect();
+    if fee == 0 || claimable.iter().any(|e| e.dust.generated_now >= fee) {
+        return FeeCoverageEstimate::Reachable {
+            seconds: 0,
+            at: now,
+        };
+    }
+    let generating: Vec<_> = claimable.iter().filter(|e| e.dust.rate > 0).collect();
+    if generating.is_empty() {
+        return FeeCoverageEstimate::NoGeneration;
+    }
+    let seconds = generating
+        .iter()
+        .filter(|e| e.dust.max_cap >= fee)
+        .map(|e| {
+            let until_created = e.utxo.ctime.to_secs().saturating_sub(now.to_secs());
+            let to_generate = (fee - e.dust.generated_now).div_ceil(e.dust.rate);
+            u128::from(until_created).saturating_add(to_generate)
+        })
+        .min();
+    match seconds {
+        Some(s) => {
+            let seconds = u64::try_from(s).unwrap_or(u64::MAX);
+            FeeCoverageEstimate::Reachable {
+                seconds,
+                at: Timestamp::from_secs(now.to_secs().saturating_add(seconds)),
+            }
+        }
+        None => FeeCoverageEstimate::ExceedsCap,
+    }
+}
+
 // --- Fee balancing -----------------------------------------------------
 
 /// Output of [`compute_fee_balancing_recipe`].
@@ -392,6 +451,92 @@ pub fn next_segment_id_after(used_segments: impl IntoIterator<Item = u16>) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod fee_coverage {
+        use super::*;
+        use crate::abstractions::NetworkId;
+        use crate::unshielded::{UnshieldedUtxo, UtxoId, UtxoMeta};
+        use moonproof_ledger::base_crypto::time::Duration;
+        use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
+
+        fn state(night_dust_ratio: u64, generation_decay_rate: u32) -> DustState {
+            DustState::init_empty(
+                DustParameters {
+                    night_dust_ratio,
+                    generation_decay_rate,
+                    dust_grace_period: Duration::from_secs(60),
+                },
+                &DustSecretKey::derive_secret_key(&[0x02u8; 32]),
+                NetworkId::Undeployed,
+            )
+        }
+
+        fn utxo(value: u128, ctime: i64, registered: bool) -> UtxoWithMeta {
+            UtxoWithMeta::new(
+                UnshieldedUtxo::new(
+                    UtxoId::new([1; 32], 0),
+                    value,
+                    crate::TokenType::new("native"),
+                    [0; 32],
+                ),
+                UtxoMeta::new(ctime, registered),
+            )
+        }
+
+        #[test]
+        fn seconds_until_one_utxo_covers_the_fee() {
+            // 10 NIGHT units at rate 3 generate 30 Specks a second.
+            let est = fee_coverage_estimate(
+                &state(1_000, 3),
+                &[utxo(10, 0, false)],
+                100,
+                Timestamp::from_secs(0),
+            );
+            assert_eq!(
+                est,
+                FeeCoverageEstimate::Reachable {
+                    seconds: 4,
+                    at: Timestamp::from_secs(4)
+                }
+            );
+        }
+
+        #[test]
+        fn already_covered_is_zero_seconds() {
+            let est = fee_coverage_estimate(
+                &state(1_000, 3),
+                &[utxo(10, 0, false)],
+                100,
+                Timestamp::from_secs(10),
+            );
+            assert!(matches!(
+                est,
+                FeeCoverageEstimate::Reachable { seconds: 0, .. }
+            ));
+        }
+
+        #[test]
+        fn a_cap_below_the_fee_is_unreachable() {
+            let est = fee_coverage_estimate(
+                &state(5, 3),
+                &[utxo(10, 0, false)],
+                100,
+                Timestamp::from_secs(0),
+            );
+            assert_eq!(est, FeeCoverageEstimate::ExceedsCap);
+        }
+
+        #[test]
+        fn registered_utxos_do_not_count() {
+            let est = fee_coverage_estimate(
+                &state(1_000, 3),
+                &[utxo(10, 0, true)],
+                100,
+                Timestamp::from_secs(0),
+            );
+            assert_eq!(est, FeeCoverageEstimate::NoGeneration);
+        }
+    }
     use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
     use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
 

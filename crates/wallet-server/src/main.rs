@@ -108,7 +108,8 @@ async fn main() -> Result<()> {
 fn resolve_network() -> Result<NetworkConfig> {
     if let Ok(name) = std::env::var("MOONPROOF_NETWORK") {
         return preset_by_name(&name)
-            .ok_or_else(|| anyhow!("unknown network preset `{name}`"));
+            .ok_or_else(|| anyhow!("unknown network preset `{name}`"))?
+            .authenticated_from_env();
     }
     let node_ws = std::env::var("MOONPROOF_NODE_WS").ok();
     let indexer_http = std::env::var("MOONPROOF_INDEXER_HTTP").ok();

@@ -404,6 +404,7 @@ pub async fn sign(
         "data_hex": out.data_hex,
         "signature_hex": out.signature_hex,
         "verifying_key_hex": out.verifying_key_hex,
+        "scheme": out.scheme,
     })))
 }
 
@@ -413,6 +414,10 @@ pub struct VerifyRequest {
     pub payload: SignRequest,
     pub signature_hex: String,
     pub verifying_key_hex: String,
+    /// `schnorr_bip340` (the default when absent) or
+    /// `ecdsa_secp256k1_sha256`.
+    #[serde(default)]
+    pub scheme: Option<String>,
 }
 
 pub async fn verify(
@@ -420,7 +425,12 @@ pub async fn verify(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let payload = decode_payload(&req.payload)?;
     let ok =
-        moonproof_wallet::verify_data(&req.verifying_key_hex, &payload, &req.signature_hex)
+        moonproof_wallet::verify_data(
+            &req.verifying_key_hex,
+            &payload,
+            &req.signature_hex,
+            req.scheme.as_deref(),
+        )
             .map_err(|e| ApiError::bad_request(format!("verify: {e}")))?;
     Ok(Json(json!({ "valid": ok })))
 }

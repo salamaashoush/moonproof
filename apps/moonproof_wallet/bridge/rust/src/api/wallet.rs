@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use flutter_rust_bridge::frb;
+use moonproof_indexer_client::HttpIndexerClient;
 use moonproof_keystore::format as ks_format;
 use moonproof_keystore::format::KeystoreAddresses;
 use moonproof_node_client::PolkadotNodeClient;
@@ -32,9 +33,9 @@ use moonproof_wallet::pending_tx::{
     PendingTransactionsStorage,
 };
 use moonproof_wallet::session::{
-    self, connect_node, derive_wallet, submit_signed_recipe_with_backend, sync_wallet_fresh,
-    sync_wallet_resumable, ttl_from, NetworkConfig, ProvingBackend as SessionProvingBackend,
-    WalletSession, TRANSACTION_TTL_SECS,
+    self, connect_node, derive_wallet, prove_signed_recipe, sync_wallet_fresh,
+    sync_wallet_resumable, translate_submission_error, ttl_from, NetworkConfig,
+    ProvingBackend as SessionProvingBackend, WalletSession, TRANSACTION_TTL_SECS,
 };
 use moonproof_wallet::testing::Wallet;
 use moonproof_wallet::tx_history::{
@@ -42,7 +43,9 @@ use moonproof_wallet::tx_history::{
 };
 use moonproof_wallet::{
     build_deregistration_recipe, build_facade_transfer_recipe, build_registration_recipe,
-    dust_wallet_balance, FacadeState, RegistrationParams, TokenType, WalletSnapshot,
+    dust_wallet_balance, ended_transaction_result, serialize_finalized, FacadeState,
+    FinalizedTransaction, RegistrationParams, SubmissionEnd, SubmissionWatch, TokenType,
+    UnprovenTransactionRecipe, WalletSnapshot,
 };
 use std::sync::Arc as StdArc;
 use tokio::sync::RwLock;
@@ -366,6 +369,36 @@ impl Session {
         // critical section (the submit path re-reads `last_sync`
         // under the same lock).
         let _submit_guard = self.submit_lock.lock().await;
+        self.store_last_sync_locked(facade, block_ts_secs).await;
+    }
+
+    /// Fold a sync tick into the facade the session holds now rather
+    /// than the one the sync loop last stored: a booking or a release
+    /// written between two ticks must survive the second. The loop's
+    /// own `started_from` stands in until the session holds a facade.
+    pub(crate) async fn fold_last_sync<F>(
+        &self,
+        started_from: FacadeState,
+        block_ts_secs: u64,
+        fold: F,
+    ) -> anyhow::Result<FacadeState>
+    where
+        F: FnOnce(FacadeState) -> anyhow::Result<FacadeState>,
+    {
+        let _submit_guard = self.submit_lock.lock().await;
+        let current = self
+            .last_sync_clone()
+            .await
+            .map_or(started_from, |(facade, _)| facade);
+        let folded = fold(current)?;
+        self.store_last_sync_locked(folded.clone(), block_ts_secs)
+            .await;
+        Ok(folded)
+    }
+
+    /// [`Self::store_last_sync`] for a caller already holding
+    /// `submit_lock`.
+    async fn store_last_sync_locked(&self, facade: FacadeState, block_ts_secs: u64) {
         // Decide (under a brief write lock) whether this tick is due to
         // persist, and grab the store handle. The actual save runs
         // without the lock held since it awaits redb I/O.
@@ -475,6 +508,92 @@ impl Session {
         &self,
     ) -> Option<(moonproof_wallet::FacadeState, u64)> {
         self.inner.read().await.last_sync.clone()
+    }
+
+    /// The synced facade to build an outgoing transaction from, with
+    /// `submit_lock` held: whatever the build reserves must be booked
+    /// with [`Self::book`] before another build or a sync tick reads it.
+    pub(crate) async fn begin_spend(
+        &self,
+    ) -> anyhow::Result<(tokio::sync::OwnedMutexGuard<()>, FacadeState)> {
+        let guard = Arc::clone(&self.submit_lock).lock_owned().await;
+        let (facade, _) = self
+            .last_sync_clone()
+            .await
+            .ok_or_else(|| anyhow::anyhow!("session not yet synced; retry after sync"))?;
+        Ok((guard, facade))
+    }
+
+    /// Replace the cached facade with one that books a just-built
+    /// transaction's spends. Call with the guard from
+    /// [`Self::begin_spend`] still held.
+    pub(crate) async fn book(&self, facade: FacadeState) {
+        let mut s = self.inner.write().await;
+        if let Some((_, block_ts)) = s.last_sync.take() {
+            s.last_sync = Some((facade, block_ts));
+        }
+    }
+
+    /// Follow a submitted transaction in the background until what it
+    /// booked can be settled, then release what the chain did not
+    /// spend: everything when no block can hold it, its failed
+    /// segments' bookings when it lands as a partial success. Holds
+    /// the session only weakly, so a closed session is not kept alive.
+    pub(crate) async fn follow(&self, tx: FinalizedTransaction, watch: SubmissionWatch) {
+        let network = self.inner.read().await.network.clone();
+        let inner = Arc::downgrade(&self.inner);
+        let submit_lock = Arc::downgrade(&self.submit_lock);
+        tokio::spawn(async move {
+            let end = watch.end().await;
+            let indexer = match HttpIndexerClient::new(&network.indexer_http) {
+                Ok(indexer) => indexer,
+                Err(e) => {
+                    tracing::warn!(error = %e, "indexer unreachable; the transaction's TTL frees its bookings");
+                    return;
+                }
+            };
+            // Twice the TTL wallet-built transactions carry, so the TTL
+            // passes first.
+            let follow_limit = std::time::Duration::from_secs(2 * TRANSACTION_TTL_SECS);
+            let Some(result) = ended_transaction_result(&indexer, &tx, end, follow_limit).await
+            else {
+                tracing::warn!("no result for a submitted transaction; leaving its bookings");
+                return;
+            };
+            if result.status == PendingTransactionStatus::Success {
+                return;
+            }
+            let (Some(inner), Some(submit_lock)) = (inner.upgrade(), submit_lock.upgrade()) else {
+                return;
+            };
+            let _guard = submit_lock.lock().await;
+            let mut s = inner.write().await;
+            if s.network.name != network.name || s.network.network_id != network.network_id {
+                return;
+            }
+            if let Some((facade, block_ts)) = s.last_sync.take() {
+                s.last_sync = Some((facade.release_ended(&tx, &result), block_ts));
+            }
+        });
+    }
+
+    /// Release what a transaction the chain rejected had booked.
+    pub(crate) async fn release(&self, transaction_bytes: &[u8]) {
+        let _guard = self.submit_lock.lock().await;
+        let mut s = self.inner.write().await;
+        if let Some((facade, block_ts)) = s.last_sync.take() {
+            let released = match facade
+                .clone()
+                .revert_serialized_transaction(transaction_bytes)
+            {
+                Ok(released) => released,
+                Err(e) => {
+                    tracing::warn!(error = %e, "rejected transaction does not decode; nothing to release");
+                    facade
+                }
+            };
+            s.last_sync = Some((released, block_ts));
+        }
     }
 }
 
@@ -1002,16 +1121,16 @@ pub async fn session_send_native(
         }
     };
     tracing::info!(?backend, "send: proving backend");
-    let outcome = submit_signed_recipe_with_backend(&session_view, recipe, stage, &backend).await?;
-
-    // Submission accepted — store the post-spend facade so UI reads
-    // and the next build see the inputs as spent before the indexer
-    // confirms. Direct write (not `store_last_sync`) because the
-    // submit lock is still held and is not reentrant.
-    {
-        let mut state = session.inner.write().await;
-        state.last_sync = Some((updated_facade, synced.chain_tip_ts().to_secs()));
-    }
+    let (event, raw_tx_bytes) = submit_booking(
+        session,
+        &session_view,
+        recipe,
+        updated_facade,
+        synced.chain_tip_ts().to_secs(),
+        stage,
+        &backend,
+    )
+    .await?;
     drop(_submit_guard);
 
     let activity = {
@@ -1019,14 +1138,7 @@ pub async fn session_send_native(
         state.activity.clone()
     };
     if let Some(stores) = activity.as_ref() {
-        if let Err(e) = record_native_send(
-            stores,
-            &outcome.event,
-            &outcome.raw_tx_bytes,
-            &to_bech32,
-            amount,
-        )
-        .await
+        if let Err(e) = record_native_send(stores, &event, &raw_tx_bytes, &to_bech32, amount).await
         {
             tracing::warn!("recording submission to pending-tx + tx-history failed: {e}");
         }
@@ -1035,7 +1147,6 @@ pub async fn session_send_native(
     // the activity recorder broadcast Upserted events automatically
     // after each pending/history write.
 
-    let event = outcome.event;
     let block = event.block().map(|(h, n)| (h.to_owned(), n as i64));
     Ok(TransferOutcome {
         tx_hash: event.tx_hash().to_owned(),
@@ -1159,17 +1270,18 @@ async fn dust_designation(session: &Session, register: bool) -> anyhow::Result<T
             }
         }
     };
-    let outcome = submit_signed_recipe_with_backend(&session_view, recipe, stage, &backend).await?;
-
-    // Submission accepted — store the post-spend facade (see
-    // `session_send_native` for the rationale).
-    {
-        let mut state = session.inner.write().await;
-        state.last_sync = Some((updated_facade, synced.chain_tip_ts().to_secs()));
-    }
+    let (event, _) = submit_booking(
+        session,
+        &session_view,
+        recipe,
+        updated_facade,
+        synced.chain_tip_ts().to_secs(),
+        stage,
+        &backend,
+    )
+    .await?;
     drop(_submit_guard);
 
-    let event = outcome.event;
     let block = event.block().map(|(h, n)| (h.to_owned(), n as i64));
     Ok(TransferOutcome {
         tx_hash: event.tx_hash().to_owned(),
@@ -1177,6 +1289,38 @@ async fn dust_designation(session: &Session, register: bool) -> anyhow::Result<T
         block_hash: block.as_ref().map(|(h, _)| h.clone()),
         block_height: block.map(|(_, n)| n),
     })
+}
+
+/// Prove and submit `recipe`, wait for `stage`, and store `post_spend`
+/// so UI reads and the next build see its inputs as spent before the
+/// indexer confirms, unless the node refused the transaction so that no
+/// block can hold it. The session then follows the transaction until
+/// what it booked is settled. Call with `submit_lock` held; the store
+/// is a direct write, not `store_last_sync`, because that lock is not
+/// reentrant. Returns the event and the submitted bytes.
+async fn submit_booking(
+    session: &Session,
+    session_view: &WalletSession,
+    recipe: UnprovenTransactionRecipe,
+    post_spend: FacadeState,
+    block_ts_secs: u64,
+    stage: SubmissionStage,
+    backend: &SessionProvingBackend,
+) -> anyhow::Result<(moonproof_node_client::SubmissionEvent, Vec<u8>)> {
+    let finalized = prove_signed_recipe(session_view, recipe, backend).await?;
+    let bytes =
+        serialize_finalized(&finalized).map_err(|e| anyhow::anyhow!("serialize_finalized: {e}"))?;
+    let mut watch = SubmissionWatch::submit(session_view.node.as_ref(), bytes.clone()).await;
+    let reached = watch.wait_for(stage).await;
+    if watch.settled() != Some(SubmissionEnd::Excluded) {
+        {
+            let mut state = session.inner.write().await;
+            state.last_sync = Some((post_spend, block_ts_secs));
+        }
+        session.follow(finalized.transaction, watch).await;
+    }
+    let event = reached.map_err(|e| translate_submission_error(e, &session_view.network.name))?;
+    Ok((event, bytes))
 }
 
 /// Persist the just-submitted native NIGHT transfer into the

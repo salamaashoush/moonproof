@@ -9,7 +9,7 @@ description = "Native Rust wallet for the Midnight blockchain — HD derivation,
 default = []
 # Forwards the ledger generation so the generation-specific trait
 # shapes (e.g. `ProvingProvider::resolver`) compile.
-ledger9 = ["moonproof-ledger/ledger9", "moonproof-prover/ledger9"]
+ledger8 = ["moonproof-ledger/ledger8", "moonproof-prover/ledger8"]
 
 [dependencies]
 # HD key derivation and mnemonic
@@ -104,7 +104,7 @@ futures-util = "0.3"
 # Serialize integration tests that share the genesis wallet on the live
 # harness. Default cargo parallelism races tests that compete for the
 # same NIGHT / DUST UTXOs.
-serial_test = "3"
+serial_test = "4"
 
 [lints]
 workspace = true

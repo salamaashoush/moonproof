@@ -55,6 +55,74 @@ impl NetworkConfig {
     }
 }
 
+/// Environment variable holding a Blockfrost project id.
+/// `BLOCKFROST_PROJECT_ID_<NETWORK>` (e.g. `BLOCKFROST_PROJECT_ID_MAINNET`)
+/// overrides it for one network, since Blockfrost issues one project per
+/// network. Read from the environment rather than a config file so the
+/// id never lands in a committed `moonproof.toml`.
+pub const BLOCKFROST_PROJECT_ID_ENV: &str = "BLOCKFROST_PROJECT_ID";
+
+const PROJECT_ID: &str = "project_id";
+
+fn is_blockfrost(endpoint: &str) -> bool {
+    url::Url::parse(endpoint)
+        .is_ok_and(|u| u.host_str().is_some_and(|h| h.ends_with(".blockfrost.io")))
+}
+
+fn has_project_id(endpoint: &str) -> bool {
+    url::Url::parse(endpoint).is_ok_and(|u| u.query_pairs().any(|(k, _)| k == PROJECT_ID))
+}
+
+impl NetworkConfig {
+    /// Whether an endpoint is Blockfrost's and still lacks the project
+    /// id Blockfrost requires on every request.
+    #[must_use]
+    pub fn needs_project_id(&self) -> bool {
+        [&self.indexer_http, &self.node_ws]
+            .into_iter()
+            .any(|e| is_blockfrost(e) && !has_project_id(e))
+    }
+
+    /// The config with `project_id` on every Blockfrost endpoint, as the
+    /// query parameter Blockfrost accepts on HTTP and WebSocket alike.
+    pub fn with_project_id(mut self, project_id: &str) -> anyhow::Result<Self> {
+        for endpoint in [&mut self.indexer_http, &mut self.node_ws] {
+            if is_blockfrost(endpoint) && !has_project_id(endpoint) {
+                let mut url = url::Url::parse(endpoint)?;
+                url.query_pairs_mut().append_pair(PROJECT_ID, project_id);
+                *endpoint = url.to_string();
+            }
+        }
+        Ok(self)
+    }
+
+    /// Supply the Blockfrost project id from the environment where the
+    /// endpoints need one; see [`BLOCKFROST_PROJECT_ID_ENV`].
+    pub fn authenticated_from_env(self) -> anyhow::Result<Self> {
+        self.authenticated_with(|name| std::env::var(name).ok())
+    }
+
+    fn authenticated_with(self, lookup: impl Fn(&str) -> Option<String>) -> anyhow::Result<Self> {
+        if !self.needs_project_id() {
+            return Ok(self);
+        }
+        let per_network = format!(
+            "{BLOCKFROST_PROJECT_ID_ENV}_{}",
+            self.name.to_ascii_uppercase().replace('-', "_")
+        );
+        let Some(project_id) = lookup(&per_network).or_else(|| lookup(BLOCKFROST_PROJECT_ID_ENV))
+        else {
+            anyhow::bail!(
+                "network `{}` is served by Blockfrost, which needs a project id: set \
+                 {per_network} or {BLOCKFROST_PROJECT_ID_ENV} to a Blockfrost project id for this \
+                 network (https://blockfrost.io)",
+                self.name
+            );
+        };
+        self.with_project_id(&project_id)
+    }
+}
+
 /// Map a `chain_kind` (the canonical chain family label) to the
 /// [`NetworkId`] the wallet facade encodes into transactions.
 #[must_use]
@@ -74,6 +142,36 @@ pub fn network_id_for_chain_kind(chain_kind: &str, fallback: &str) -> NetworkId 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blockfrost_endpoints_take_the_project_id_from_the_environment() {
+        let preprod = crate::session::presets::preprod();
+        assert!(preprod.needs_project_id());
+        let env = |name: &str| (name == "BLOCKFROST_PROJECT_ID_PREPROD").then(|| "nightpreprodX".to_owned());
+        let authed = preprod.authenticated_with(env).unwrap();
+        assert!(!authed.needs_project_id());
+        assert!(authed.indexer_http.ends_with("?project_id=nightpreprodX"));
+        assert!(authed.node_ws.ends_with("?project_id=nightpreprodX"));
+    }
+
+    #[test]
+    fn a_missing_project_id_names_the_variables_to_set() {
+        let err = crate::session::presets::mainnet()
+            .authenticated_with(|_| None)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("BLOCKFROST_PROJECT_ID_MAINNET"), "{err}");
+    }
+
+    #[test]
+    fn self_hosted_endpoints_need_nothing() {
+        let local = crate::session::presets::localdev();
+        assert!(!local.needs_project_id());
+        assert_eq!(
+            local.clone().authenticated_with(|_| None).unwrap().indexer_http,
+            local.indexer_http
+        );
+    }
 
     #[test]
     fn network_id_mapping_covers_known_chain_kinds() {

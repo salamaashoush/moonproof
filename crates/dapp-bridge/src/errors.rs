@@ -24,6 +24,10 @@ pub mod code {
     pub const APPROVAL_TIMEOUT: i32 = -32005;
     /// No active wallet session at all (sign-out state).
     pub const NO_SESSION: i32 = -32006;
+    /// The request is well-formed but the wallet's balance cannot cover
+    /// it — dapp-connector-api 4.1's `InsufficientFunds`, distinct from
+    /// an invalid request.
+    pub const INSUFFICIENT_FUNDS: i32 = -32007;
 }
 
 /// Re-export for ergonomics — callers typically `use RpcErrorCode::*`.
@@ -101,6 +105,11 @@ impl RpcError {
     #[must_use]
     pub fn internal(msg: impl Into<String>) -> Self {
         Self::new(code::INTERNAL_ERROR, msg)
+    }
+
+    #[must_use]
+    pub fn insufficient_funds(msg: impl Into<String>) -> Self {
+        Self::new(code::INSUFFICIENT_FUNDS, msg)
     }
 }
 

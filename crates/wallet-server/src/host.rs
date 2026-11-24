@@ -20,6 +20,11 @@
 //!   it. Two concurrent transfer requests can never select the same
 //!   UTXOs. Reads never block on the lock — they clone the watch
 //!   cell.
+//! - **Releases what the chain did not spend.** Every submission is
+//!   followed past the stage its caller waits for. A transaction no
+//!   block can hold releases everything it booked; one included as a
+//!   partial success releases what its failed segments booked, once
+//!   the indexer reports which those are.
 //! - **Crash-safe persistence.** The facade is checkpointed to the
 //!   same redb snapshot store the CLI uses (single atomic commit per
 //!   save), guarded against checkpoint regression.
@@ -32,13 +37,20 @@ use moonproof_contracts::providers::{WalletStore, WalletStoreConfig};
 use moonproof_node_client::{SubmissionEvent, SubmissionStage};
 use moonproof_wallet::runtime::{ExponentialBackoff, WalletRuntime};
 use moonproof_wallet::session::{
-    submit_signed_recipe, sync_wallet_resumable, ttl_from, WalletSession, TRANSACTION_TTL_SECS,
+    prove_signed_recipe, sync_wallet_resumable, translate_submission_error, ttl_from,
+    ProvingBackend, WalletSession, TRANSACTION_TTL_SECS,
 };
 use moonproof_wallet::{
     build_combined_outputs, build_facade_transfer_recipe, build_registration_recipe,
-    FacadeState, RegistrationParams, TransferOptions, TransferSigningKeys, WalletSnapshot,
+    ended_transaction_result, serialize_finalized, FacadeState, FinalizedTransaction,
+    PendingTransactionStatus, RegistrationParams, SubmissionEnd, SubmissionWatch, TransferOptions,
+    TransferSigningKeys, UnprovenTransactionRecipe, WalletSnapshot,
 };
 use tokio::sync::{Mutex, Notify, RwLock};
+
+/// How long a submitted transaction is followed for its result. Twice
+/// the TTL wallet-built transactions carry, so the TTL passes first.
+const FOLLOW_LIMIT: Duration = Duration::from_secs(2 * TRANSACTION_TTL_SECS);
 
 /// Liveness/health view served by `/ready`.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -140,7 +152,7 @@ impl WalletHost {
                         )
                         .await
                         .map_err(|e| anyhow!("fetch chain parameters: {e}"))?;
-                        match snap.restore(&zswap, &dust_sk, params.dust) {
+                        match snap.restore(&zswap, &dust_sk, params.ledger_parameters.dust) {
                             Ok(facade) => Some(facade),
                             Err(e) => {
                                 tracing::warn!("snapshot restore failed: {e}; replaying from genesis");
@@ -321,9 +333,10 @@ impl WalletHost {
 
     /// Build, prove, sign, and submit a transfer. Serialized against
     /// other spends and against sync rounds; publishes the post-spend
-    /// facade (pending markers) before releasing the lock.
+    /// facade (pending markers) before releasing the lock, unless the
+    /// node refused the transaction so that no block can hold it.
     pub async fn transfer(
-        &self,
+        self: &Arc<Self>,
         recipient: &str,
         amount: u128,
         token: &str,
@@ -355,26 +368,14 @@ impl WalletHost {
             build_facade_transfer_recipe(&mut rng, state, &outputs, &keys, &options)
                 .map_err(|e| anyhow!("build transfer: {e}"))?;
 
-        let outcome = tokio::time::timeout(
-            Duration::from_secs(TRANSACTION_TTL_SECS),
-            submit_signed_recipe(&session, recipe, stage),
-        )
-        .await
-        .map_err(|_| {
-            anyhow!(
-                "transaction did not reach the requested stage within {TRANSACTION_TTL_SECS}s; \
-                 it may still land — check /v1/sync and retry only after it resolves"
-            )
-        })??;
-
-        self.runtime.set(post_spend.clone()).await;
-        self.persist(&post_spend).await;
-        self.sync_soon();
-        Ok(outcome.event)
+        self.submit_built(&session, recipe, post_spend, stage).await
     }
 
     /// Register every unregistered NIGHT UTXO for dust generation.
-    pub async fn register_dust(&self, stage: SubmissionStage) -> Result<SubmissionEvent> {
+    pub async fn register_dust(
+        self: &Arc<Self>,
+        stage: SubmissionStage,
+    ) -> Result<SubmissionEvent> {
         let _guard = self.submit_lock.lock().await;
         let session = self.session().await;
         let state = self.runtime.current().await;
@@ -403,17 +404,48 @@ impl WalletHost {
             build_registration_recipe(&mut rng, state, &candidates, dust_pk, &params)
                 .map_err(|e| anyhow!("build dust registration: {e}"))?;
 
-        let outcome = tokio::time::timeout(
-            Duration::from_secs(TRANSACTION_TTL_SECS),
-            submit_signed_recipe(&session, signed.recipe, stage),
-        )
-        .await
-        .map_err(|_| anyhow!("dust registration timed out"))??;
+        self.submit_built(&session, signed.recipe, post, stage)
+            .await
+    }
 
-        self.runtime.set(post.clone()).await;
-        self.persist(&post).await;
+    /// Prove and submit a recipe built from the live facade under
+    /// `submit_lock`, publish `post_spend` unless no block can hold the
+    /// transaction, and follow it until what it booked is settled.
+    async fn submit_built(
+        self: &Arc<Self>,
+        session: &WalletSession,
+        recipe: UnprovenTransactionRecipe,
+        post_spend: FacadeState,
+        stage: SubmissionStage,
+    ) -> Result<SubmissionEvent> {
+        let finalized = prove_signed_recipe(session, recipe, &ProvingBackend::InProcess).await?;
+        let bytes =
+            serialize_finalized(&finalized).map_err(|e| anyhow!("serialize_finalized: {e}"))?;
+        let mut watch = SubmissionWatch::submit(session.node.as_ref(), bytes).await;
+        let reached = tokio::time::timeout(
+            Duration::from_secs(TRANSACTION_TTL_SECS),
+            watch.wait_for(stage),
+        )
+        .await;
+        if watch.settled() == Some(SubmissionEnd::Excluded) {
+            return Err(match reached {
+                Ok(Err(e)) => translate_submission_error(e, &session.network.name),
+                _ => anyhow!("the node refused the transaction"),
+            });
+        }
+
+        self.runtime.set(post_spend.clone()).await;
+        self.persist(&post_spend).await;
+        self.follow(finalized.transaction, watch);
         self.sync_soon();
-        Ok(outcome.event)
+        match reached {
+            Ok(Ok(event)) => Ok(event),
+            Ok(Err(e)) => Err(translate_submission_error(e, &session.network.name)),
+            Err(_) => Err(anyhow!(
+                "transaction did not reach the requested stage within {TRANSACTION_TTL_SECS}s; \
+                 it may still land — check /v1/sync and retry only after it resolves"
+            )),
+        }
     }
 
     /// `balanceTx` — balance a proven, unbound transaction the caller
@@ -480,25 +512,95 @@ impl WalletHost {
     /// and wait for `stage`. Pairs with [`Self::balance_tx`]. Not
     /// serialized on `submit_lock`: the spend was already reserved at
     /// balance time, so submits pipeline.
+    ///
+    /// A transaction no block can hold releases what `balance_tx`
+    /// reserved for it at once. Any other is followed until its end is
+    /// known: a partial success then releases what its failed segments
+    /// reserved, and a transaction past its TTL in no block releases
+    /// everything.
     pub async fn submit_finalized_tx(
-        &self,
+        self: &Arc<Self>,
         finalized_bytes: Vec<u8>,
         stage: SubmissionStage,
     ) -> Result<SubmissionEvent> {
+        let tx: FinalizedTransaction =
+            moonproof_ledger::serialize::tagged_deserialize(finalized_bytes.as_slice())
+                .map_err(|e| anyhow!("submitTx: not a finalized transaction: {e}"))?;
         let session = self.session().await;
-        let event = tokio::time::timeout(
+        let mut watch = SubmissionWatch::submit(session.node.as_ref(), finalized_bytes).await;
+        let reached = tokio::time::timeout(
             Duration::from_secs(TRANSACTION_TTL_SECS),
-            moonproof_wallet::submit_finalized(
-                session.node.as_ref(),
-                finalized_bytes,
-                moonproof_wallet::SubmissionOptions { stage },
-            ),
+            watch.wait_for(stage),
         )
-        .await
-        .map_err(|_| anyhow!("submitTx did not reach the requested stage in time"))?
-        .map_err(|e| anyhow!("submitTx: {e}"))?;
+        .await;
+        if watch.settled() == Some(SubmissionEnd::Excluded) {
+            self.release_ended(
+                &tx,
+                &moonproof_wallet::PendingTransactionResult {
+                    status: PendingTransactionStatus::Failure,
+                    segments: Vec::new(),
+                },
+            )
+            .await;
+        } else {
+            self.follow(tx, watch);
+        }
         self.sync_soon();
-        Ok(event)
+        match reached {
+            Ok(Ok(event)) => Ok(event),
+            Ok(Err(e)) => Err(anyhow!(
+                "submitTx: {}",
+                translate_submission_error(e, &session.network.name)
+            )),
+            Err(_) => Err(anyhow!(
+                "submitTx did not reach the requested stage in time"
+            )),
+        }
+    }
+
+    /// Follow a submitted transaction in the background until what it
+    /// booked can be settled, then release what the chain did not
+    /// spend. Stops with the sync loop.
+    fn follow(self: &Arc<Self>, tx: FinalizedTransaction, watch: SubmissionWatch) {
+        let host = Arc::clone(self);
+        let cancel = self.runtime.cancel_token();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = cancel.cancelled() => {}
+                () = host.release_when_ended(tx, watch) => {}
+            }
+        });
+    }
+
+    async fn release_when_ended(&self, tx: FinalizedTransaction, watch: SubmissionWatch) {
+        let end = watch.end().await;
+        let indexer_http = self.session().await.network.indexer_http.clone();
+        let indexer = match moonproof_indexer_client::HttpIndexerClient::new(&indexer_http) {
+            Ok(indexer) => indexer,
+            Err(e) => {
+                tracing::warn!(error = %e, "indexer unreachable; the transaction's TTL frees its bookings");
+                return;
+            }
+        };
+        match ended_transaction_result(&indexer, &tx, end, FOLLOW_LIMIT).await {
+            Some(result) => self.release_ended(&tx, &result).await,
+            None => tracing::warn!("no result for a submitted transaction; leaving its bookings"),
+        }
+    }
+
+    /// Release what `tx` booked and the chain did not spend.
+    async fn release_ended(
+        &self,
+        tx: &FinalizedTransaction,
+        result: &moonproof_wallet::PendingTransactionResult,
+    ) {
+        if result.status == PendingTransactionStatus::Success {
+            return;
+        }
+        let _guard = self.submit_lock.lock().await;
+        let released = self.runtime.current().await.release_ended(tx, result);
+        self.runtime.set(released.clone()).await;
+        self.persist(&released).await;
     }
 
     /// Graceful shutdown: stop the sync loop and checkpoint the final

@@ -151,7 +151,7 @@ pub async fn sync_wallet_resumable(
     prior: Option<FacadeState>,
 ) -> Result<FacadeState> {
     tracing::info!(
-        indexer = %session.network.indexer_http,
+        indexer = %moonproof_indexer_client::redact_project_id(&session.network.indexer_http),
         resume = prior.is_some(),
         "sync: fetch_chain_parameters"
     );
@@ -179,13 +179,14 @@ pub async fn sync_wallet_resumable(
                 ShieldedState::init_empty(&zswap_keys, session.network.network_id.clone()),
                 UnshieldedState::empty(),
                 DustState::init_empty(
-                    params.dust,
+                    params.ledger_parameters.dust,
                     &dust_sk,
                     session.network.network_id.clone(),
                 ),
                 session.network.network_id.clone(),
             );
-            (facade, 0, 0, 0)
+            let dust_start = fresh_dust_start(&session.network.indexer_http).await;
+            (facade, 0, 0, dust_start)
         }
     };
 
@@ -243,7 +244,36 @@ pub async fn sync_wallet_resumable(
     };
 
     tracing::info!("sync: done");
-    Ok(facade.with_chain_tip_ts(block_ts))
+    Ok(facade
+        .with_chain_tip_ts(block_ts)
+        .with_ledger_parameters(params.ledger_parameters))
+}
+
+/// Where a fresh dust sync starts. The ledger 8 -> 9 fork reset dust
+/// state and re-emitted it as ledger-9 events, so a ledger-9 build
+/// starts at the first of those and skips history it cannot read; on a
+/// chain born on ledger 9 that is the beginning. Best-effort, as in
+/// midnight-wallet: when the search fails, read from the beginning.
+async fn fresh_dust_start(indexer_http: &str) -> i64 {
+    if moonproof_ledger::ERA != moonproof_ledger::LedgerEra::V9 {
+        return 0;
+    }
+    match moonproof_indexer_client::subscription::find_dust_timeline_start(
+        indexer_http,
+        moonproof_ledger::LEDGER_9_PROTOCOL_VERSION,
+    )
+    .await
+    {
+        Ok(Some(id)) => {
+            tracing::info!(id, "sync: dust starts at the ledger-9 fork");
+            id
+        }
+        Ok(None) => 0,
+        Err(e) => {
+            tracing::warn!(error = %e, "sync: could not locate the ledger-9 dust start; reading from the beginning");
+            0
+        }
+    }
 }
 
 /// Open a `shieldedTransactions` subscription against the indexer and

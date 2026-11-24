@@ -135,14 +135,12 @@ where
         fee_token,
     );
 
-    // Phase 1: non-native tokens.
-    while let Some((token, value)) = {
-        // Scoped borrow: copy out the fields we need so the outer loop can
-        // mutate `counter_offer` freely.
-        counter_offer
-            .find_non_native_imbalance()
-            .map(|v| (v.token.clone(), v.value))
-    } {
+    // Phase 1: non-native tokens. The fields are copied out so the loop
+    // body can mutate `counter_offer` freely.
+    while let Some((token, value)) = counter_offer
+        .find_non_native_imbalance()
+        .map(|v| (v.token.clone(), v.value))
+    {
         coins = settle_token(
             &token,
             value,

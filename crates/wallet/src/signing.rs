@@ -12,8 +12,8 @@
 
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use base64::Engine as _;
-use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
-use moonproof_ledger::serialize::{Deserializable, Serializable};
+use moonproof_ledger::signatures::{Signature, SignatureScheme, SigningKey};
+use moonproof_ledger::serialize::Serializable;
 use rand::rngs::OsRng;
 use rand::{CryptoRng, Rng};
 
@@ -54,31 +54,33 @@ impl DataEncoding {
     }
 }
 
-/// Output of [`sign_data`] — wire-friendly hex-encoded fields the
-/// dApp-connector-api `Signature` shape expects (`{ data, signature,
-/// verifyingKey }`).
+/// Output of [`sign_data`] — the dApp-connector-api `Signature` shape
+/// (`{ data, signature, verifyingKey, scheme }`), hex-encoded.
 #[derive(Debug, Clone)]
 pub struct SignedDataOutput {
     /// Hex of the bytes that were signed (post-decoding). The dApp
     /// receives this verbatim so it can re-verify.
     pub data_hex: String,
-    /// Hex of the Schnorr signature.
+    /// Hex of the 64-byte `r || s` signature.
     pub signature_hex: String,
-    /// Hex of the public verifying key. The dApp pairs this with
-    /// the signature to verify.
+    /// Hex of the verifying key: 32 bytes x-only for `schnorr_bip340`,
+    /// 33 bytes SEC1-compressed for `ecdsa_secp256k1_sha256`.
     pub verifying_key_hex: String,
+    /// `schnorr_bip340` or `ecdsa_secp256k1_sha256` (connector API 4.1).
+    pub scheme: &'static str,
 }
 
 /// Sign `decoded_bytes` with `signing_key`, mirroring the ledger
 /// primitive. Used by the wallet bridge to honor dApp `signData`
 /// requests once the user approves.
 pub fn sign_data(signing_key: &SigningKey, decoded_bytes: &[u8]) -> Result<SignedDataOutput> {
-    let signature = signing_key.sign(&mut OsRng, decoded_bytes);
-    let verifying_key = signing_key.verifying_key();
+    let raw = moonproof_ledger::signatures::sign_raw(signing_key, &mut OsRng, decoded_bytes)
+        .map_err(|e| WalletError::SigningFailed(format!("serialize signData output: {e}")))?;
     Ok(SignedDataOutput {
         data_hex: hex::encode(decoded_bytes),
-        signature_hex: serialize_to_hex(&signature)?,
-        verifying_key_hex: serialize_to_hex(&verifying_key)?,
+        signature_hex: hex::encode(raw.signature),
+        verifying_key_hex: hex::encode(raw.verifying_key),
+        scheme: raw.scheme.as_str(),
     })
 }
 
@@ -156,19 +158,28 @@ pub fn signing_key_from_seed(seed: &[u8], account: u32, index: u32) -> Result<Si
     crate::unshielded::ledger_adapter::signing_key_from_bytes(secret.as_bytes())
 }
 
-/// Verify a hex-encoded signature against a hex-encoded verifying
-/// key + raw payload. Symmetrical helper for tests + dApp-side
-/// verification utilities.
-pub fn verify_data(verifying_key_hex: &str, payload: &[u8], signature_hex: &str) -> Result<bool> {
+/// Verify a hex-encoded signature against a hex-encoded verifying key
+/// and raw payload, in the bare encodings [`sign_data`] returns.
+/// `scheme` is the connector API's `Signature.scheme`; absent means
+/// `schnorr_bip340`, as the API specifies.
+pub fn verify_data(
+    verifying_key_hex: &str,
+    payload: &[u8],
+    signature_hex: &str,
+    scheme: Option<&str>,
+) -> Result<bool> {
+    let scheme = match scheme {
+        None => SignatureScheme::SchnorrBip340,
+        Some(name) => SignatureScheme::parse(name).ok_or_else(|| {
+            WalletError::SigningFailed(format!("unknown signature scheme `{name}`"))
+        })?,
+    };
     let vk_bytes = moonproof_utils::parse_hex(verifying_key_hex)
         .map_err(|e| WalletError::SigningFailed(format!("hex verify_data vk: {e}")))?;
     let sig_bytes = moonproof_utils::parse_hex(signature_hex)
         .map_err(|e| WalletError::SigningFailed(format!("hex verify_data sig: {e}")))?;
-    let vk = VerifyingKey::deserialize(&mut vk_bytes.as_slice(), 0)
-        .map_err(|e| WalletError::SigningFailed(format!("deserialize verifying key: {e}")))?;
-    let sig = Signature::deserialize(&mut sig_bytes.as_slice(), 0)
-        .map_err(|e| WalletError::SigningFailed(format!("deserialize signature: {e}")))?;
-    Ok(moonproof_ledger::signatures::verify(&vk, payload, &sig))
+    moonproof_ledger::signatures::verify_raw(scheme, &vk_bytes, payload, &sig_bytes)
+        .map_err(|e| WalletError::SigningFailed(format!("decode signature or key: {e}")))
 }
 
 #[cfg(test)]
@@ -182,9 +193,14 @@ mod tests {
         let payload = b"hello midnight";
         let out = sign_data(&key, payload).unwrap();
         assert_eq!(out.data_hex, hex::encode(payload));
+        assert_eq!(out.scheme, "schnorr_bip340");
+        assert_eq!(out.signature_hex.len(), 128, "64-byte r || s");
+        assert_eq!(out.verifying_key_hex.len(), 64, "32-byte x-only key");
         let verified =
-            verify_data(&out.verifying_key_hex, payload, &out.signature_hex).unwrap();
+            verify_data(&out.verifying_key_hex, payload, &out.signature_hex, Some(out.scheme))
+                .unwrap();
         assert!(verified);
+        assert!(!verify_data(&out.verifying_key_hex, b"other", &out.signature_hex, None).unwrap());
     }
 
     #[test]

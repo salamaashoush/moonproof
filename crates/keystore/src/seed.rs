@@ -41,6 +41,14 @@ impl Zeroize for SeedBuf {
 /// `word_count` must be one of {12, 15, 18, 21, 24}; anything else is
 /// rejected by the underlying `bip39::Mnemonic::generate_in_with`.
 pub fn generate<R: CryptoRng + RngCore>(rng: &mut R, word_count: usize) -> Result<(String, Seed)> {
+    let word_count = match word_count {
+        12 => bip39::WordCount::Words12,
+        15 => bip39::WordCount::Words15,
+        18 => bip39::WordCount::Words18,
+        21 => bip39::WordCount::Words21,
+        24 => bip39::WordCount::Words24,
+        n => return Err(Error::Bip39(format!("unsupported word count {n}; use 12, 15, 18, 21 or 24"))),
+    };
     let mnemonic = Mnemonic::generate_in_with(rng, bip39::Language::English, word_count)
         .map_err(|e| Error::Bip39(e.to_string()))?;
     let seed = mnemonic.to_seed("");

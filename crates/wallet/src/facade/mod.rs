@@ -26,8 +26,10 @@
 //! the background" loop themselves.
 
 pub mod capabilities;
+pub mod outcome;
 pub mod preview;
 pub mod registration;
+pub mod revert;
 pub mod state;
 pub mod submission;
 pub mod swap;
@@ -38,6 +40,7 @@ pub use capabilities::{
     LedgerProvingCapability, MockProvingCapability, MockSubmissionCapability,
     NodeSubmissionCapability, ProvingCapability, SubmissionCapability,
 };
+pub use outcome::{ended_transaction_result, transaction_result, SubmissionEnd, SubmissionWatch};
 pub use preview::{
     preview_deregistration, preview_registration, preview_swap, preview_transfer, PreviewCost,
     RegistrationPreview, SwapPreview, TransferPreview,
@@ -57,7 +60,7 @@ pub use sync::{fold_dust_events, fold_shielded_ticks, fold_unshielded_ticks};
 pub use transfer::{
     balance_dust_fee, build_combined_outputs, build_dust_balancing_tx, build_transfer_recipe,
     estimate_unproven_fee, has_dust_balancing_intent, parse_shielded_token_label,
-    parse_unshielded_token_label, sign_recipe,
-    CombinedTokenTransfer, ShieldedTokenTransfer, TransferOptions, TransferSigningKeys,
-    UnprovenTransaction, UnprovenTransactionRecipe, UnshieldedTokenTransfer, PRIMARY_SEGMENT_ID,
+    parse_unshielded_token_label, sign_recipe, CombinedTokenTransfer, FeeContext,
+    ShieldedTokenTransfer, TransferOptions, TransferSigningKeys, UnprovenTransaction,
+    UnprovenTransactionRecipe, UnshieldedTokenTransfer, PRIMARY_SEGMENT_ID,
 };

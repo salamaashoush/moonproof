@@ -59,6 +59,7 @@ pub use ledger_adapter::{
 pub use state::{CoinWithFee, DustState, PendingDustSpend, SyncProgressUpdate, UnprovenDustSpend};
 pub use sync::{decode_dust_event, replay_hex_events};
 pub use transacting::{
-    build_dust_generation_recipe, compute_fee_balancing_recipe, find_available_segment_id,
-    next_segment_id_after, DustBalancingRecipe, DustGenerationRecipe, DustRegistrationSpec,
+    build_dust_generation_recipe, compute_fee_balancing_recipe, fee_coverage_estimate,
+    find_available_segment_id, next_segment_id_after, DustBalancingRecipe, DustGenerationRecipe,
+    DustRegistrationSpec, FeeCoverageEstimate,
 };

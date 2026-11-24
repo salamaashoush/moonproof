@@ -102,7 +102,7 @@ where
     R: Rng + CryptoRng,
 {
     let (recipe, _new_state) = build_transfer_recipe(rng, state.clone(), outputs, keys, options)?;
-    let estimated_dust_fee = estimate_unproven_fee(&recipe.transaction);
+    let estimated_dust_fee = estimate_unproven_fee(&recipe.transaction, state.ledger_parameters());
     let (shielded_outputs, unshielded_outputs) = split_outputs(outputs);
     Ok(TransferPreview {
         cost: PreviewCost {
@@ -139,7 +139,7 @@ where
         keys,
         options,
     )?;
-    let estimated_dust_fee = estimate_unproven_fee(&recipe.transaction);
+    let estimated_dust_fee = estimate_unproven_fee(&recipe.transaction, state.ledger_parameters());
     Ok(SwapPreview {
         cost: PreviewCost {
             estimated_dust_fee,
@@ -168,7 +168,7 @@ where
         dust_receiver,
         params,
     )?;
-    let estimated_dust_fee = estimate_unproven_fee(&recipe.recipe.transaction);
+    let estimated_dust_fee = estimate_unproven_fee(&recipe.recipe.transaction, state.ledger_parameters());
     Ok(RegistrationPreview {
         cost: PreviewCost {
             estimated_dust_fee,
@@ -191,7 +191,7 @@ where
 {
     let (recipe, _new_state) =
         build_deregistration_recipe(rng, state.clone(), night_utxos, params)?;
-    let estimated_dust_fee = estimate_unproven_fee(&recipe.recipe.transaction);
+    let estimated_dust_fee = estimate_unproven_fee(&recipe.recipe.transaction, state.ledger_parameters());
     Ok(RegistrationPreview {
         cost: PreviewCost {
             estimated_dust_fee,

@@ -103,7 +103,8 @@ impl WalletSessionBuilder {
     /// Errors if the name doesn't match any built-in preset.
     pub fn network_preset(mut self, name: &str) -> Result<Self> {
         let preset = preset_by_name(name)
-            .ok_or_else(|| anyhow!("unknown network preset `{name}`"))?;
+            .ok_or_else(|| anyhow!("unknown network preset `{name}`"))?
+            .authenticated_from_env()?;
         self.network = Some(preset);
         Ok(self)
     }

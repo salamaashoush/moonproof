@@ -46,11 +46,14 @@ use rand::{CryptoRng, Rng};
 
 use crate::dust::{
     build_dust_generation_intent, build_dust_generation_recipe, build_dust_transaction,
-    sign_dust_intent,
+    fee_coverage_estimate, sign_dust_intent,
 };
 use crate::error::{Result, WalletError};
 use crate::facade::state::FacadeState;
-use crate::facade::transfer::{balance_dust_fee, UnprovenTransactionRecipe, PRIMARY_SEGMENT_ID};
+use crate::facade::transfer::{
+    balance_dust_fee, estimate_unproven_fee, FeeContext, UnprovenTransactionRecipe,
+    PRIMARY_SEGMENT_ID,
+};
 use crate::unshielded::UtxoWithMeta;
 
 /// Unsigned registration recipe — the intent and segment are shaped but
@@ -189,6 +192,36 @@ where
     )?;
     let tx = build_dust_transaction(signed_intent, PRIMARY_SEGMENT_ID, network_label.clone());
 
+    // A first-time registration pays its fee from the dust its NIGHT has
+    // generated so far (`allow_fee_payment`). Below the fee the node
+    // rejects it as BalanceCheckOverspend, so refuse it here, before
+    // anything is booked, with an estimate of when it will be covered.
+    // A re-registration carries no fee payment and is balanced
+    // externally. NIGHT carried across the ledger 8 -> 9 fork arrives
+    // unregistered, since the fork reset dust generation, so it counts
+    // as first-time.
+    if dust_receiver.is_some()
+        && recipe
+            .guaranteed_inputs
+            .iter()
+            .any(|u| !u.meta.registered_for_dust_generation)
+    {
+        let fee = estimate_unproven_fee(&tx, state.ledger_parameters());
+        let fee_payment = recipe.registration.allow_fee_payment;
+        if fee_payment < fee {
+            return Err(WalletError::InsufficientDustForFee {
+                fee,
+                fee_payment,
+                estimate: fee_coverage_estimate(
+                    &dust_state,
+                    &recipe.guaranteed_inputs,
+                    fee,
+                    params.current_time,
+                ),
+            });
+        }
+    }
+
     // Deregistration carries `allow_fee_payment = 0` (the UTxOs are
     // leaving generation, so they can't fund the fee). It must pay from
     // already-generated dust — balance a fee-paying dust spend into the
@@ -210,9 +243,12 @@ where
             state.dust.clone(),
             dust_sk,
             &tx,
-            params.current_time,
-            params.ttl,
-            &network_label,
+            &FeeContext {
+                current_time: params.current_time,
+                ttl: params.ttl,
+                network_id: &network_label,
+                ledger_parameters: state.ledger_parameters(),
+            },
         )?;
         (balanced_tx, Some(dust_after))
     } else {
@@ -259,10 +295,13 @@ mod tests {
         ZswapSecretKeys::from(ZswapSeed::from([b; 32]))
     }
 
+    /// Generous enough that a minute of generation covers a
+    /// registration's fee (~1e15 Specks under the initial parameters),
+    /// which a first-time registration must pay from that dust.
     fn dust_params() -> DustParameters {
         DustParameters {
-            night_dust_ratio: 1_000,
-            generation_decay_rate: 1,
+            night_dust_ratio: 10_000_000_000,
+            generation_decay_rate: 4_000_000_000,
             dust_grace_period: Duration::from_secs(60),
         }
     }
@@ -313,8 +352,49 @@ mod tests {
             night_verifying_key: vk,
             dust_secret_key: dsk,
             ttl: Timestamp::from_secs(3600),
-            current_time: Timestamp::from_secs(0),
+            current_time: Timestamp::from_secs(60),
         }
+    }
+
+    /// Nothing generated yet means no fee payment, which the node would
+    /// reject as BalanceCheckOverspend; the build refuses and says when
+    /// generation will cover the fee.
+    #[test]
+    fn a_first_registration_without_generated_dust_is_refused() {
+        let mut rng = StdRng::seed_from_u64(9);
+        let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
+        let vk = sk.verifying_key();
+        let owner = {
+            use moonproof_ledger::coin_structure::coin::UserAddress;
+            UserAddress::from(vk.clone()).0 .0
+        };
+        let utxos = vec![night_utxo(0x11, 500_000, owner)];
+        let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
+        let unbooked = f.unshielded.available_len();
+        let mut at_creation = params(&sk, &vk, None);
+        at_creation.current_time = Timestamp::from_secs(0);
+        let err =
+            build_registration_recipe(&mut rng, f, &utxos, DustPublicKey::from(dsk), &at_creation)
+                .unwrap_err();
+        match err {
+            WalletError::InsufficientDustForFee {
+                fee,
+                fee_payment,
+                estimate,
+            } => {
+                assert_eq!(fee_payment, 0);
+                assert!(fee > 0);
+                assert!(matches!(
+                    estimate,
+                    crate::dust::FeeCoverageEstimate::Reachable { seconds, .. } if seconds > 0
+                ));
+            }
+            other => panic!("expected InsufficientDustForFee, got {other:?}"),
+        }
+        assert_eq!(
+            unbooked, 1,
+            "the UTxO was available before the refused build"
+        );
     }
 
     #[test]

@@ -699,7 +699,7 @@ impl DappSession for LiveDappSession {
         let desired = parse_desired_outputs(&params)?;
         let bytes = build_combined_transfer_bytes(self.inner.as_ref(), &desired, pay_fees)
             .await
-            .map_err(|e| RpcError::internal(format!("makeTransfer: {e}")))?;
+            .map_err(|e| anyhow_rpc_error("makeTransfer", &e))?;
         Ok(json!({ "tx": hex::encode(bytes) }))
     }
 
@@ -728,7 +728,7 @@ impl DappSession for LiveDappSession {
             )
             .await
         }
-        .map_err(|e| RpcError::internal(format!("makeIntent: {e}")))?;
+        .map_err(|e| anyhow_rpc_error("makeIntent", &e))?;
         Ok(json!({ "tx": hex::encode(bytes) }))
     }
 
@@ -784,6 +784,7 @@ impl DappSession for LiveDappSession {
             "data": out.data_hex,
             "signature": out.signature_hex,
             "verifyingKey": out.verifying_key_hex,
+            "scheme": out.scheme,
         }))
     }
 
@@ -802,15 +803,21 @@ impl DappSession for LiveDappSession {
             .node_client()
             .await
             .ok_or_else(|| RpcError::internal("session is offline; reconnect first"))?;
-        moonproof_wallet::submit_finalized(
-            node.as_ref(),
-            bytes,
-            moonproof_wallet::SubmissionOptions {
-                stage: moonproof_node_client::event::SubmissionStage::Submitted,
-            },
-        )
-        .await
-        .map_err(|e| RpcError::internal(format!("submit_finalized: {e}")))?;
+        let tx = moonproof_ledger::serialize::tagged_deserialize::<
+            moonproof_wallet::FinalizedTransaction,
+        >(bytes.as_slice())
+        .ok();
+        let mut watch =
+            moonproof_wallet::SubmissionWatch::submit(node.as_ref(), bytes.clone()).await;
+        let submitted = watch
+            .wait_for(moonproof_node_client::event::SubmissionStage::Submitted)
+            .await;
+        if watch.settled() == Some(moonproof_wallet::SubmissionEnd::Excluded) {
+            self.inner.release(&bytes).await;
+        } else if let Some(tx) = tx {
+            self.inner.follow(tx, watch).await;
+        }
+        submitted.map_err(|e| RpcError::internal(e.to_string()))?;
         Ok(Value::Null)
     }
 
@@ -977,13 +984,11 @@ async fn balance_serialized_tx(
         return Ok(bytes);
     }
 
-    let last_sync = session
-        .last_sync_clone()
+    let (_spend_guard, facade) = session
+        .begin_spend()
         .await
-        .ok_or_else(|| RpcError::internal("session not yet synced; retry after sync"))?;
-    let (facade, block_ts_secs) = last_sync;
-    let block_ts =
-        moonproof_ledger::base_crypto::time::Timestamp::from_secs(block_ts_secs);
+        .map_err(|e| RpcError::internal(e.to_string()))?;
+    let block_ts = facade.chain_tip_ts();
     let mut rng = rand::rngs::OsRng;
 
     let state = session.inner.read().await;
@@ -1006,21 +1011,25 @@ async fn balance_serialized_tx(
         let original: FinalizedTxAlias =
             moonproof_ledger::serialize::tagged_deserialize(&bytes[..])
                 .map_err(|e| RpcError::invalid_params(format!("deserialize sealed tx: {e}")))?;
-        let (_new_dust, balancing) = build_dust_balancing_tx(
+        let (booked_dust, balancing) = build_dust_balancing_tx(
             &mut rng,
             facade.dust.clone(),
             &dust_sk,
             &original,
-            block_ts,
-            ttl_from(block_ts),
-            &network_label,
+            &moonproof_wallet::FeeContext {
+                current_time: block_ts,
+                ttl: ttl_from(block_ts),
+                network_id: &network_label,
+                ledger_parameters: facade.ledger_parameters(),
+            },
         )
-        .map_err(|e| RpcError::internal(format!("build_dust_balancing_tx: {e}")))?;
+        .map_err(|e| wallet_rpc_error("build_dust_balancing_tx", &e))?;
         // Wire shape: tagged-serialized
         // `(FinalizedTransaction, Option<UnprovenTransaction>)`.
         let mut out = Vec::with_capacity(bytes.len() + 1024);
         moonproof_ledger::serialize::tagged_serialize(&(original, balancing), &mut out)
             .map_err(|e| RpcError::internal(format!("reserialize sealed recipe: {e}")))?;
+        session.book(facade.with_dust(booked_dust)).await;
         return Ok(out);
     }
 
@@ -1032,21 +1041,25 @@ async fn balance_serialized_tx(
             .map(|tx| UnprovenTransactionRecipe { transaction: tx })
             .map_err(|e| RpcError::invalid_params(format!("deserialize unsealed tx: {e}")))?;
 
-    let (_new_dust, balanced) = balance_dust_fee(
+    let (booked_dust, balanced) = balance_dust_fee(
         &mut rng,
         facade.dust.clone(),
         &dust_sk,
         &recipe.transaction,
-        block_ts,
-        ttl_from(block_ts),
-        &network_label,
+        &moonproof_wallet::FeeContext {
+            current_time: block_ts,
+            ttl: ttl_from(block_ts),
+            network_id: &network_label,
+            ledger_parameters: facade.ledger_parameters(),
+        },
     )
-    .map_err(|e| RpcError::internal(format!("balance_dust_fee: {e}")))?;
+    .map_err(|e| wallet_rpc_error("balance_dust_fee", &e))?;
 
     let _finalized: Option<FinalizedTransactionRecipe> = None; // type-affix
     let mut out = Vec::with_capacity(bytes.len() + 1024);
     moonproof_ledger::serialize::tagged_serialize(&balanced, &mut out)
         .map_err(|e| RpcError::internal(format!("reserialize balanced tx: {e}")))?;
+    session.book(facade.with_dust(booked_dust)).await;
     let _ = finalize_recipe::<moonproof_prover::EngineProvingProvider>; // silence unused
     let _ = serialize_finalized; // silence unused
     Ok(out)
@@ -1228,7 +1241,6 @@ async fn build_init_swap_bytes(
     desired_outputs: &[DesiredOutput],
     pay_fees: bool,
 ) -> anyhow::Result<Vec<u8>> {
-    use moonproof_wallet::session::sync::sync_wallet_fresh;
     use moonproof_wallet::session::submit::{build_engine_provider, ttl_from};
     use moonproof_wallet::types::TransactionCostModel;
     use moonproof_wallet::unshielded::ledger_adapter::{
@@ -1268,11 +1280,7 @@ async fn build_init_swap_bytes(
         }
     }
 
-    let session_view = {
-        let state = session.inner.read().await;
-        state.require_session()?
-    };
-    let synced = sync_wallet_fresh(&session_view).await?;
+    let (_spend_guard, synced) = session.begin_spend().await?;
 
     let state = session.inner.read().await;
     let signing_key = state.wallet.signing_key.clone();
@@ -1319,17 +1327,28 @@ async fn build_init_swap_bytes(
     // UnprovenTransaction in our crate. Wrap as recipe.
     let unproven: moonproof_wallet::UnprovenTransaction = signed_tx;
     let mut tx = unproven;
+    let mut booked = synced.clone();
+    for utxo in &recipe.inputs {
+        booked.unshielded = booked
+            .unshielded
+            .spend(utxo)
+            .map_err(|e| anyhow::anyhow!("book init-swap input: {e}"))?;
+    }
     if pay_fees {
-        let (_new_dust, balanced) = balance_dust_fee(
+        let (booked_dust, balanced) = balance_dust_fee(
             &mut rng,
             synced.dust.clone(),
             &dust_sk,
             &tx,
-            synced.chain_tip_ts(),
-            ttl_from(synced.chain_tip_ts()),
-            &network_label,
+            &moonproof_wallet::FeeContext {
+                current_time: synced.chain_tip_ts(),
+                ttl: ttl_from(synced.chain_tip_ts()),
+                network_id: &network_label,
+                ledger_parameters: synced.ledger_parameters(),
+            },
         )
         .map_err(|e| anyhow::anyhow!("balance_dust_fee: {e}"))?;
+        booked = booked.with_dust(booked_dust);
         tx = balanced;
     }
     // Already signed inputs above; sign_recipe is idempotent.
@@ -1342,6 +1361,7 @@ async fn build_init_swap_bytes(
         .map_err(|e| anyhow::anyhow!("finalize_recipe: {e}"))?;
     let bytes = serialize_finalized(&finalized)
         .map_err(|e| anyhow::anyhow!("serialize_finalized: {e}"))?;
+    session.book(booked).await;
     Ok(bytes)
 }
 
@@ -1360,7 +1380,6 @@ async fn build_combined_transfer_bytes(
 ) -> anyhow::Result<Vec<u8>> {
     use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
     use moonproof_wallet::address::ShieldedAddress;
-    use moonproof_wallet::session::sync::sync_wallet_fresh;
     use moonproof_wallet::session::submit::{build_engine_provider, ttl_from};
     use moonproof_wallet::{
         build_facade_transfer_recipe, finalize_recipe, serialize_finalized, sign_recipe,
@@ -1368,11 +1387,7 @@ async fn build_combined_transfer_bytes(
         TransferSigningKeys, UnshieldedTokenTransfer,
     };
 
-    let session_view = {
-        let state = session.inner.read().await;
-        state.require_session()?
-    };
-    let synced = sync_wallet_fresh(&session_view).await?;
+    let (_spend_guard, synced) = session.begin_spend().await?;
 
     let mut shielded: Vec<ShieldedTokenTransfer> = Vec::new();
     let mut unshielded: Vec<UnshieldedTokenTransfer> = Vec::new();
@@ -1437,9 +1452,9 @@ async fn build_combined_transfer_bytes(
         current_time: synced.chain_tip_ts(),
         pay_fees,
     };
-    let (recipe, _updated_facade) =
-        build_facade_transfer_recipe(&mut rng, synced.clone(), &outputs, &keys, &options)
-            .map_err(|e| anyhow::anyhow!("build_facade_transfer_recipe: {e}"))?;
+    let (recipe, booked) =
+        build_facade_transfer_recipe(&mut rng, synced, &outputs, &keys, &options)
+            .map_err(|e| anyhow::Error::new(e).context("build_facade_transfer_recipe"))?;
     drop(state);
     let signed = sign_recipe(recipe, &signing_key, &mut rng)
         .map_err(|e| anyhow::anyhow!("sign_recipe: {e}"))?;
@@ -1449,6 +1464,54 @@ async fn build_combined_transfer_bytes(
         .map_err(|e| anyhow::anyhow!("finalize_recipe: {e}"))?;
     let bytes = serialize_finalized(&finalized)
         .map_err(|e| anyhow::anyhow!("serialize_finalized: {e}"))?;
+    session.book(booked).await;
     Ok(bytes)
 }
 
+/// dapp-connector-api 4.1 gives an unaffordable request its own error
+/// code, distinct from a malformed one.
+fn wallet_rpc_error(context: &str, e: &moonproof_wallet::WalletError) -> RpcError {
+    match e {
+        moonproof_wallet::WalletError::InsufficientFunds { .. } => {
+            RpcError::insufficient_funds(format!("{context}: {e}"))
+        }
+        _ => RpcError::internal(format!("{context}: {e}")),
+    }
+}
+
+fn anyhow_rpc_error(context: &str, e: &anyhow::Error) -> RpcError {
+    let message = format!("{context}: {e:#}");
+    let unaffordable = e.chain().any(|cause| {
+        matches!(
+            cause.downcast_ref::<moonproof_wallet::WalletError>(),
+            Some(moonproof_wallet::WalletError::InsufficientFunds { .. })
+        )
+    });
+    if unaffordable {
+        RpcError::insufficient_funds(message)
+    } else {
+        RpcError::internal(message)
+    }
+}
+
+#[cfg(test)]
+mod rpc_error_tests {
+    use super::*;
+
+    #[test]
+    fn insufficient_funds_keeps_its_own_code_through_context() {
+        let e = anyhow::Error::new(moonproof_wallet::WalletError::InsufficientFunds {
+            token: "NIGHT".to_owned(),
+        })
+        .context("build_facade_transfer_recipe");
+        assert_eq!(
+            anyhow_rpc_error("makeTransfer", &e).code,
+            moonproof_dapp_bridge::RpcErrorCode::INSUFFICIENT_FUNDS
+        );
+        let other = anyhow::anyhow!("node unreachable");
+        assert_eq!(
+            anyhow_rpc_error("makeTransfer", &other).code,
+            moonproof_dapp_bridge::RpcErrorCode::INTERNAL_ERROR
+        );
+    }
+}

@@ -40,7 +40,9 @@ use rand::{CryptoRng, Rng};
 
 use crate::error::{Result, WalletError};
 use crate::facade::state::FacadeState;
-use crate::facade::transfer::{balance_dust_fee, UnprovenTransaction, UnprovenTransactionRecipe};
+use crate::facade::transfer::{
+    balance_dust_fee, FeeContext, UnprovenTransaction, UnprovenTransactionRecipe,
+};
 
 /// Secrets the swap composer needs. Shielded and night signing keys are
 /// the caller's responsibility on the sub-wallet legs (they should
@@ -139,9 +141,12 @@ where
             facade_state.dust.clone(),
             keys.dust_secret_key,
             &base_tx,
-            options.current_time,
-            options.ttl,
-            &network_label,
+            &FeeContext {
+                current_time: options.current_time,
+                ttl: options.ttl,
+                network_id: &network_label,
+                ledger_parameters: facade_state.ledger_parameters(),
+            },
         )?;
         facade_state = facade_state.with_dust(new_dust_state);
         balanced_tx

@@ -153,12 +153,7 @@ pub async fn submit_signed_recipe_with_backend(
     stage: SubmissionStage,
     backend: &ProvingBackend,
 ) -> Result<SubmissionOutcome> {
-    let signed_recipe = {
-        let mut rng = rand::rngs::OsRng;
-        sign_recipe(recipe, &session.wallet.signing_key, &mut rng)
-            .map_err(|e| anyhow!("sign_recipe: {e}"))?
-    };
-    let finalized = finalize_with_backend(signed_recipe, backend).await?;
+    let finalized = prove_signed_recipe(session, recipe, backend).await?;
     let bytes = serialize_finalized(&finalized).map_err(|e| anyhow!("serialize_finalized: {e}"))?;
     let bytes_for_record = bytes.clone();
 
@@ -172,7 +167,27 @@ pub async fn submit_signed_recipe_with_backend(
     })
 }
 
-fn translate_submission_error(err: WalletError, network: &str) -> anyhow::Error {
+/// Sign `recipe` with the session's NIGHT key and prove it through
+/// `backend`, ready to submit. The first half of
+/// [`submit_signed_recipe_with_backend`], for a host that submits
+/// through a [`crate::facade::SubmissionWatch`] to follow the
+/// transaction past the stage it waits for.
+pub async fn prove_signed_recipe(
+    session: &WalletSession,
+    recipe: UnprovenTransactionRecipe,
+    backend: &ProvingBackend,
+) -> Result<crate::FinalizedTransactionRecipe> {
+    let signed_recipe = {
+        let mut rng = rand::rngs::OsRng;
+        sign_recipe(recipe, &session.wallet.signing_key, &mut rng)
+            .map_err(|e| anyhow!("sign_recipe: {e}"))?
+    };
+    finalize_with_backend(signed_recipe, backend).await
+}
+
+/// A submission error, with the name of the ledger error a node
+/// rejection carries as a bare number.
+pub fn translate_submission_error(err: WalletError, network: &str) -> anyhow::Error {
     let rendered = err.to_string();
     match extract_custom_error_code(&rendered).and_then(describe_node_error_code) {
         Some(name) => anyhow!("submission to {network} failed: {rendered} [{name}]"),
@@ -182,7 +197,7 @@ fn translate_submission_error(err: WalletError, network: &str) -> anyhow::Error 
 
 /// Pull the numeric code out of the node's `custom error: N`
 /// rejection string.
-fn extract_custom_error_code(s: &str) -> Option<u16> {
+pub(crate) fn extract_custom_error_code(s: &str) -> Option<u16> {
     let idx = s.find("custom error:")?;
     s[idx + "custom error:".len()..]
         .trim_start()
@@ -194,7 +209,7 @@ fn extract_custom_error_code(s: &str) -> Option<u16> {
 
 /// Human name for the midnight-node ledger error codes embedded in
 /// `Invalid transaction with custom error: N` rejections. Source:
-/// midnight-node `ledger/src/versions/common/types.rs`.
+/// midnight-node `ledger/src/ledger_9/types.rs` (node 2.1.101).
 #[must_use]
 pub fn describe_node_error_code(code: u16) -> Option<&'static str> {
     Some(match code {
@@ -238,6 +253,22 @@ pub fn describe_node_error_code(code: u16) -> Option<&'static str> {
         137 => "TooManyZswapEntries",
         138 => "BalanceCheckOverspend — spending more than available",
         139 => "UnknownError",
+        140 => "SystemTransaction::NotAllowedForCaller",
+        141 => "ContractDustTransfer",
+        142 => "RepeatedCommitteeSignature",
+        143 => "RepeatedDustRegistration",
+        144 => "FeeCalculation::RepeatedEntries",
+        145 => "FeeCalculation::Unknown",
+        146 => "MalformedContractDeploy::TooManyOperations",
+        150 => "LedgerApi::LedgerCacheError",
+        151 => "LedgerApi::NoLedgerState",
+        152 => "LedgerApi::LedgerStateScaleDecodingError",
+        153 => "LedgerApi::ContractCallCostError",
+        154 => "LedgerApi::BlockLimitExceededError",
+        155 => "LedgerApi::FeeCalculationError",
+        156 => "LedgerApi::ContractNotPresent",
+        157 => "LedgerApi::BeneficiaryNotFound",
+        165 => "LedgerApi::GetTransactionContextError",
         166 => "InvalidNetworkId",
         167 => "IllegallyDeclaredGuaranteed",
         169 => "InvalidDustRegistrationSignature",
@@ -267,6 +298,16 @@ pub fn describe_node_error_code(code: u16) -> Option<&'static str> {
         198 => "GenerationInfoAlreadyPresent",
         199 => "InvariantViolation",
         200 => "RewardTooSmall",
+        201 => "SystemTransaction::IllegalPayout",
+        202 => "SystemTransaction::InsufficientTreasuryFunds",
+        203 => "SystemTransaction::CommitmentAlreadyPresent",
+        204 => "SystemTransaction::UnknownError",
+        206 => "SystemTransaction::IllegalReserveDistribution",
+        207 => "SystemTransaction::GenerationInfoAlreadyPresent",
+        208 => "SystemTransaction::InvalidBasisPoints",
+        209 => "SystemTransaction::InvariantViolation",
+        210 => "SystemTransaction::TreasuryDisabled",
+        211 => "SystemTransaction::MerkleTreeError",
         212 => "EffectsCheck::RealCallsSubsetCheckFailure",
         213 => "EffectsCheck::AllCommitmentsSubsetCheckFailure",
         214 => "EffectsCheck::RealUnshieldedSpendsSubsetCheckFailure",
@@ -283,9 +324,9 @@ pub fn describe_node_error_code(code: u16) -> Option<&'static str> {
         225 => "DisjointCheck::ShieldedInputsDisjointFailure",
         226 => "DisjointCheck::ShieldedOutputsDisjointFailure",
         227 => "DisjointCheck::UnshieldedInputsDisjointFailure",
-        228 | 242 => "IntentTtlExpired",
-        229 | 243 => "IntentTtlTooFarInFuture",
-        230 | 244 => "IntentAlreadyExists",
+        228 | 242 | 245 => "IntentTtlExpired",
+        229 | 243 | 246 => "IntentTtlTooFarInFuture",
+        230 | 244 | 247 => "IntentAlreadyExists",
         231 => "FeeCalculation::OutsideTimeToDismiss",
         232 => "FeeCalculation::BlockLimitExceeded",
         233 => "MalformedContractDeploy::NonZeroBalance",
@@ -299,6 +340,11 @@ pub fn describe_node_error_code(code: u16) -> Option<&'static str> {
         241 => "Zswap::UnknownMerkleRoot — wallet state out of sync with chain",
         248 => "DivideByZero",
         249 | 250 => "MerkleTreeError",
+        251 => "BridgeClaimTooSmall",
+        252 => "ContractTooManyOperations — a contract holds at most 256 operations",
+        253 => "TooManyPublicInputs",
+        254 => "TranscriptGasExceedsBlockLimits",
+        255 => "LedgerApi::HostApiError",
         168 | 182 | 186 | 187 | 188 | 193 | 205 => {
             "retired error code — node and wallet ledger versions likely disagree, \
              or wallet state is stale for this chain"
@@ -371,5 +417,33 @@ pub async fn wait_for_dust_balance(
         }
         tokio::time::sleep(WAIT_POLL_INTERVAL).await;
         last = sync_wallet_resumable(session, Some(last)).await?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_the_code_from_a_node_rejection() {
+        assert_eq!(
+            extract_custom_error_code("Invalid transaction with custom error: 170"),
+            Some(170)
+        );
+        assert_eq!(extract_custom_error_code("rejected"), None);
+    }
+
+    /// Codes ledger 9.1 introduced. Unnamed, a rejection reports only
+    /// the bare number.
+    #[test]
+    fn names_the_ledger_9_1_codes() {
+        for code in [140, 141, 142, 143, 144, 146, 150, 157, 201, 211, 251, 252, 253, 254, 255] {
+            assert!(describe_node_error_code(code).is_some(), "code {code} unnamed");
+        }
+        assert_eq!(
+            describe_node_error_code(254),
+            Some("TranscriptGasExceedsBlockLimits")
+        );
+        assert_eq!(describe_node_error_code(999), None);
     }
 }

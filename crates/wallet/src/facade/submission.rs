@@ -22,14 +22,11 @@
 //!    the integration tests' `fetch_chain_dust_parameters` helper.
 
 use moonproof_ledger::signatures::Signature;
-use moonproof_ledger::ledger::dust::DustParameters;
 use moonproof_ledger::ledger::error::TransactionProvingError;
-use moonproof_ledger::ledger::structure::{
-    LedgerParameters, ProofMarker, Transaction, TransactionCostModel as LedgerTransactionCostModel,
-};
+use moonproof_ledger::ledger::structure::{LedgerParameters, ProofMarker, Transaction};
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable};
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
 use moonproof_ledger::transient_crypto::proofs::ProvingProvider;
@@ -47,8 +44,9 @@ pub type FinalizedTransaction =
 /// Chain parameters needed to build recipes that match the live chain.
 #[derive(Debug, Clone)]
 pub struct ChainParameters {
-    pub dust: DustParameters,
-    pub cost_model: LedgerTransactionCostModel,
+    /// The tip block's ledger parameters: its dust parameters, cost
+    /// model and the fee prices transactions are priced against.
+    pub ledger_parameters: LedgerParameters,
     /// Chain tip timestamp, seconds since UNIX epoch. Derived from
     /// `block.timestamp / 1000` (the indexer reports milliseconds).
     pub chain_time_secs: u64,
@@ -171,7 +169,7 @@ pub async fn balance_unbound_transaction<P: ProvingProvider + Send + 'static>(
     network_id: &str,
     prover: P,
 ) -> Result<(crate::facade::FacadeState, FinalizedTransaction)> {
-    use crate::facade::transfer::{build_dust_balancing_tx, UnprovenTransactionRecipe};
+    use crate::facade::transfer::{build_dust_balancing_tx, FeeContext, UnprovenTransactionRecipe};
 
     let mut rng = OsRng;
     let (dust_after, leg_opt) = build_dust_balancing_tx(
@@ -179,9 +177,12 @@ pub async fn balance_unbound_transaction<P: ProvingProvider + Send + 'static>(
         facade.dust.clone(),
         dust_sk,
         &base,
-        current_time,
-        ttl,
-        network_id,
+        &FeeContext {
+            current_time,
+            ttl,
+            network_id,
+            ledger_parameters: facade.ledger_parameters(),
+        },
     )?;
 
     // Bind/seal the already-proven base. `.seal` consumes the base.
@@ -227,18 +228,9 @@ pub fn finalized_tx_handles(bytes: &[u8]) -> Result<FinalizedTxHandles> {
     let tx: FinalizedTransaction = tagged_deserialize(bytes).map_err(|e| {
         WalletError::Serialization(format!("deserialize finalized tx for handles: {e}"))
     })?;
-    let tx_hash = hex::encode(tx.transaction_hash().0 .0);
-    let mut identifiers = Vec::new();
-    for id in tx.identifiers() {
-        let mut buf = Vec::new();
-        Serializable::serialize(&id, &mut buf).map_err(|e| {
-            WalletError::Serialization(format!("serialize transaction identifier: {e}"))
-        })?;
-        identifiers.push(hex::encode(buf));
-    }
     Ok(FinalizedTxHandles {
-        tx_hash,
-        identifiers,
+        tx_hash: hex::encode(tx.transaction_hash().0 .0),
+        identifiers: crate::facade::outcome::identifiers_hex(&tx)?,
     })
 }
 
@@ -279,7 +271,10 @@ pub async fn submit_finalized<C: NodeClient>(
 /// nested `source` chain. The default `Display` only renders the top
 /// variant — the `TransactionInvalid { source: Some(_) }` payload
 /// carries the actual chain rejection reason there.
-fn format_node_error_chain(prefix: &str, err: &moonproof_node_client::NodeClientError) -> String {
+pub(crate) fn format_node_error_chain(
+    prefix: &str,
+    err: &moonproof_node_client::NodeClientError,
+) -> String {
     use std::error::Error;
     let mut s = format!("{prefix}: {err}");
     let mut current: Option<&dyn Error> = err.source();
@@ -315,8 +310,7 @@ pub async fn fetch_chain_parameters(indexer_url: &str) -> Result<ChainParameters
     let chain_time_millis: i64 = block.timestamp;
     let chain_time_secs = u64::try_from(chain_time_millis.max(0) / 1000).unwrap_or(0);
     Ok(ChainParameters {
-        dust: params.dust,
-        cost_model: params.cost_model,
+        ledger_parameters: params,
         chain_time_secs,
     })
 }

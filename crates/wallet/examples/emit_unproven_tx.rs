@@ -21,7 +21,7 @@ use moonproof_wallet::session::{
     NetworkConfig, WalletSession,
 };
 use moonproof_wallet::{
-    balance_dust_fee, build_combined_outputs, build_facade_transfer_recipe, sign_recipe,
+    balance_dust_fee, build_combined_outputs, build_facade_transfer_recipe, sign_recipe, FeeContext,
     TransferOptions, TransferSigningKeys, UnprovenTransactionRecipe,
 };
 
@@ -88,9 +88,12 @@ async fn main() -> anyhow::Result<()> {
                 synced.dust.clone(),
                 &dust_sk,
                 &recipe.transaction,
-                block_ts,
-                ttl_from(block_ts),
-                &network_label,
+                &FeeContext {
+                    current_time: block_ts,
+                    ttl: ttl_from(block_ts),
+                    network_id: &network_label,
+                    ledger_parameters: synced.ledger_parameters(),
+                },
             )?;
             let signed = sign_recipe(
                 UnprovenTransactionRecipe { transaction: balanced },

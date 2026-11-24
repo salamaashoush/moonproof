@@ -77,17 +77,19 @@ pub use dust::{
 };
 pub use error::{Result, WalletError};
 pub use facade::{
-    balance_dust_fee, balance_unbound_transaction, build_combined_outputs,
+    balance_dust_fee, balance_unbound_transaction, build_combined_outputs, FeeContext,
     build_deregistration_recipe, build_dust_balancing_tx, build_init_swap_recipe,
     build_registration_recipe,
-    build_transfer_recipe as build_facade_transfer_recipe, fetch_chain_parameters,
-    finalize_recipe, finalized_tx_handles, fold_dust_events, fold_shielded_ticks,
-    fold_unshielded_ticks, has_dust_balancing_intent, parse_shielded_token_label,
-    parse_unshielded_token_label,
-    serialize_finalized, sign_recipe, submit_finalized, ChainParameters, CombinedTokenTransfer,
+    build_transfer_recipe as build_facade_transfer_recipe, ended_transaction_result,
+    fetch_chain_parameters, finalize_recipe, finalized_tx_handles, fold_dust_events,
+    fold_shielded_ticks, fold_unshielded_ticks, has_dust_balancing_intent,
+    parse_shielded_token_label, parse_unshielded_token_label,
+    serialize_finalized, sign_recipe, submit_finalized, transaction_result, ChainParameters,
+    CombinedTokenTransfer,
     FacadeState, FacadeSyncProgress, FinalizedTransaction, FinalizedTransactionRecipe,
     FinalizedTxHandles, ProvenTransaction, RegistrationParams, ShieldedTokenTransfer,
-    SignedRegistrationRecipe, SubmissionOptions, SwapInputs, SwapOptions, SwapSigningKeys,
+    SignedRegistrationRecipe, SubmissionEnd, SubmissionOptions, SubmissionWatch, SwapInputs,
+    SwapOptions, SwapSigningKeys,
     TransferOptions, TransferSigningKeys, UnprovenTransaction, UnprovenTransactionRecipe,
     UnshieldedTokenTransfer, UnsignedRegistrationRecipe,
 };

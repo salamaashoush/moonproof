@@ -27,6 +27,7 @@
 //!   fan-in driver's job.
 
 use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::structure::{LedgerParameters, INITIAL_PARAMETERS};
 
 use crate::abstractions::{NetworkId, ProtocolVersion, SyncProgress};
 use crate::dust::DustState;
@@ -140,6 +141,11 @@ pub struct FacadeState {
     /// **applied dust event**) — those diverge when no dust events
     /// have arrived since the last block.
     chain_tip_ts: Timestamp,
+    /// Ledger parameters of the block at [`Self::chain_tip_ts`], set
+    /// with it by the sync driver. Fees are priced against them; until
+    /// the first sync they are the ledger's initial parameters, which
+    /// only suit offline construction.
+    ledger_parameters: LedgerParameters,
 }
 
 impl FacadeState {
@@ -163,6 +169,7 @@ impl FacadeState {
             protocol_version: ProtocolVersion::MIN_SUPPORTED,
             unshielded_progress: SyncProgress::default(),
             chain_tip_ts: Timestamp::from_secs(0),
+            ledger_parameters: INITIAL_PARAMETERS,
         }
     }
 
@@ -179,6 +186,21 @@ impl FacadeState {
     #[must_use]
     pub fn with_chain_tip_ts(mut self, ts: Timestamp) -> Self {
         self.chain_tip_ts = ts;
+        self
+    }
+
+    /// Ledger parameters of the block at [`Self::chain_tip_ts`].
+    #[inline]
+    #[must_use]
+    pub fn ledger_parameters(&self) -> &LedgerParameters {
+        &self.ledger_parameters
+    }
+
+    /// Replace the ledger parameters. Set by the sync driver together
+    /// with [`Self::with_chain_tip_ts`], from the same block.
+    #[must_use]
+    pub fn with_ledger_parameters(mut self, ledger_parameters: LedgerParameters) -> Self {
+        self.ledger_parameters = ledger_parameters;
         self
     }
 

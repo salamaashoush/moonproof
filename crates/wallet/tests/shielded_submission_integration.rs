@@ -92,7 +92,7 @@ async fn shielded_transfer_reaches_in_block() {
     let facade = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
         NetworkId::Undeployed,
     );
 

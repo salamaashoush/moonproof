@@ -28,6 +28,18 @@ pub enum WalletError {
     #[error("amount arithmetic overflow")]
     AmountOverflow,
 
+    /// A first-time registration pays its fee from the dust its NIGHT
+    /// has generated so far, and that does not yet cover the fee;
+    /// submitted, the node would reject it as `BalanceCheckOverspend`.
+    #[error(
+        "insufficient dust for the registration fee: {fee_payment} generated, fee {fee} ({estimate:?})"
+    )]
+    InsufficientDustForFee {
+        fee: u128,
+        fee_payment: u128,
+        estimate: crate::dust::transacting::FeeCoverageEstimate,
+    },
+
     #[error(
         "unshielded UTXO not found: intent_hash=0x{} output_no={}",
         hex::encode(id.intent_hash),

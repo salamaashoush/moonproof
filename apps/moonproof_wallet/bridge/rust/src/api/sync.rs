@@ -220,7 +220,7 @@ async fn run_live_sync(
     };
 
     tracing::info!(
-        indexer = %session_view.network.indexer_http,
+        indexer = %moonproof_indexer_client::redact_project_id(&session_view.network.indexer_http),
         resume = prior.is_some(),
         "sync: opening live subscriptions"
     );
@@ -254,7 +254,7 @@ async fn run_live_sync(
         // restore it). Falls back to a fresh empty facade (full
         // replay) when there's no snapshot or it's stale.
         None => match session
-            .restore_persisted_facade(&zswap_keys, &dust_sk, params.dust)
+            .restore_persisted_facade(&zswap_keys, &dust_sk, params.ledger_parameters.dust)
             .await
         {
             Some(restored) => {
@@ -269,7 +269,7 @@ async fn run_live_sync(
                 ShieldedState::init_empty(&zswap_keys, session_view.network.network_id.clone()),
                 UnshieldedState::empty(),
                 DustState::init_empty(
-                    params.dust,
+                    params.ledger_parameters.dust,
                     &dust_sk,
                     session_view.network.network_id.clone(),
                 ),
@@ -359,15 +359,19 @@ async fn run_live_sync(
                         let id = t.transaction_id;
                         let highest = t.highest_transaction_id;
                         let is_progress = t.is_progress();
-                        facade = fold_unshielded_ticks(facade, owner_bytes, std::iter::once(t))
-                            .map_err(|e| anyhow::anyhow!("fold unshielded tick: {e}"))?;
+                        facade = session
+                            .fold_last_sync(facade, block_ts.to_secs(), |f| {
+                                fold_unshielded_ticks(f, owner_bytes, std::iter::once(t))
+                                    .map_err(|e| anyhow::anyhow!("fold unshielded tick: {e}"))
+                            })
+                            .await?;
                         tracing::debug!(
                             id = id.unwrap_or(-1),
                             highest = highest.unwrap_or(-1),
                             is_progress,
                             "sync: unshielded tick"
                         );
-                        if !on_state_changed(session, sink, &facade, block_ts).await {
+                        if !emit_balances_and_progress(sink, &facade, block_ts) {
                             return Ok(SyncOutcome::SinkClosed);
                         }
                     }
@@ -380,14 +384,18 @@ async fn run_live_sync(
                     Some(Ok(t)) => {
                         let highest_relevant = t.highest_relevant_zswap_end_index;
                         let is_progress = t.is_progress();
-                        facade = fold_shielded_ticks(facade, &zswap_keys, std::iter::once(t))
-                            .map_err(|e| anyhow::anyhow!("fold shielded tick: {e}"))?;
+                        facade = session
+                            .fold_last_sync(facade, block_ts.to_secs(), |f| {
+                                fold_shielded_ticks(f, &zswap_keys, std::iter::once(t))
+                                    .map_err(|e| anyhow::anyhow!("fold shielded tick: {e}"))
+                            })
+                            .await?;
                         tracing::debug!(
                             highest_relevant = highest_relevant.unwrap_or(-1),
                             is_progress,
                             "sync: shielded tick"
                         );
-                        if !on_state_changed(session, sink, &facade, block_ts).await {
+                        if !emit_balances_and_progress(sink, &facade, block_ts) {
                             return Ok(SyncOutcome::SinkClosed);
                         }
                     }
@@ -401,24 +409,33 @@ async fn run_live_sync(
                         let id = ev.id;
                         let max_id = ev.max_id;
                         let raw = ev.raw;
-                        let prior_applied = facade.dust.progress().applied_index as i64;
-                        if id > prior_applied {
-                            let (next, _changes) =
-                                fold_dust_events(facade, &dust_sk, &[raw], block_ts)
-                                    .map_err(|e| anyhow::anyhow!("fold dust event {id}: {e}"))?;
-                            // Advance applied_index past this event so
-                            // a reconnect resumes from id+1 instead
-                            // of replaying.
-                            let advanced_dust = next.dust.clone().update_progress(
-                                DustProgressUpdate::new()
-                                    .with_applied_index(id as u64)
-                                    .with_highest_relevant_wallet_index(
-                                        (max_id.max(id)) as u64,
-                                    ),
-                            );
-                            facade = next.with_dust(advanced_dust);
+                        let mut folded = false;
+                        facade = session
+                            .fold_last_sync(facade, block_ts.to_secs(), |f| {
+                                if id <= f.dust.progress().applied_index as i64 {
+                                    return Ok(f);
+                                }
+                                folded = true;
+                                let (next, _changes) =
+                                    fold_dust_events(f, &dust_sk, &[raw], block_ts).map_err(
+                                        |e| anyhow::anyhow!("fold dust event {id}: {e}"),
+                                    )?;
+                                // Advance applied_index past this event so
+                                // a reconnect resumes from id+1 instead
+                                // of replaying.
+                                let advanced_dust = next.dust.clone().update_progress(
+                                    DustProgressUpdate::new()
+                                        .with_applied_index(id as u64)
+                                        .with_highest_relevant_wallet_index(
+                                            (max_id.max(id)) as u64,
+                                        ),
+                                );
+                                Ok(next.with_dust(advanced_dust))
+                            })
+                            .await?;
+                        if folded {
                             tracing::debug!(id, max_id, "sync: dust event");
-                            if !on_state_changed(session, sink, &facade, block_ts).await {
+                            if !emit_balances_and_progress(sink, &facade, block_ts) {
                                 return Ok(SyncOutcome::SinkClosed);
                             }
                         }
@@ -427,19 +444,6 @@ async fn run_live_sync(
             }
         }
     }
-}
-
-/// Persist + emit after a fold. Returns `false` when the sink has
-/// dropped — caller should treat this as a clean shutdown.
-async fn on_state_changed(
-    session: &Session,
-    sink: &StreamSink<SyncEvent>,
-    facade: &FacadeState,
-    block_ts: Timestamp,
-) -> bool {
-    let block_ts_secs = block_ts.to_secs();
-    session.store_last_sync(facade.clone(), block_ts_secs).await;
-    emit_balances_and_progress(sink, facade, block_ts)
 }
 
 fn emit_balances_and_progress(

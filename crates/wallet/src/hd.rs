@@ -458,7 +458,7 @@ mod tests {
 
         // Manual derivation with the exact hardening pattern the TS uses:
         // m/44'/2400'/0'/0/0  (44, 2400, 0 hardened; 0, 0 not hardened).
-        let root = XPrv::new(seed).unwrap();
+        let root = XPrv::new(&seed).unwrap();
         let k = root
             .derive_child(ChildNumber::new(44, true).unwrap())
             .and_then(|k| k.derive_child(ChildNumber::new(2400, true).unwrap()))
