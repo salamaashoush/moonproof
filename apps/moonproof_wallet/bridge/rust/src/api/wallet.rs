@@ -23,7 +23,8 @@ use moonproof_contracts::providers::{
     DiskPendingTransactionsConfig, DiskPendingTransactionsStorage, DiskTransactionHistoryConfig,
     DiskTransactionHistoryStorage, PrivateStoragePassword, WalletStore, WalletStoreConfig,
 };
-use moonproof_wallet::abstractions::NetworkId;
+use moonproof_wallet::abstractions::{NetworkId, ProtocolVersion};
+use moonproof_wallet::connector;
 use moonproof_wallet::address::UnshieldedAddress;
 use moonproof_wallet::facade::transfer::{
     CombinedTokenTransfer, TransferOptions, TransferSigningKeys, UnshieldedTokenTransfer,
@@ -361,8 +362,11 @@ impl Session {
     /// than the one the sync loop last stored: a booking or a release
     /// written between two ticks must survive the second. The loop's
     /// own `started_from` stands in until the session holds a facade.
+    /// A fold for a network the session has since left is refused, so
+    /// the old network's state is never stored over the new one.
     pub(crate) async fn fold_last_sync<F>(
         &self,
+        network: &NetworkConfig,
         started_from: FacadeState,
         block_ts_secs: u64,
         fold: F,
@@ -371,6 +375,12 @@ impl Session {
         F: FnOnce(FacadeState) -> anyhow::Result<FacadeState>,
     {
         let _submit_guard = self.submit_lock.lock().await;
+        if !same_network(&self.inner.read().await.network, network) {
+            anyhow::bail!(
+                "the session moved off `{}` while syncing it; the sync is dropped",
+                network.name
+            );
+        }
         let current = self
             .last_sync_clone()
             .await
@@ -539,30 +549,76 @@ impl Session {
         let submit_lock = Arc::downgrade(&self.submit_lock);
         tokio::spawn(async move {
             let end = watch.end().await;
-            let indexer = match HttpIndexerClient::new(&network.indexer_http) {
-                Ok(indexer) => indexer,
-                Err(e) => {
-                    tracing::warn!(error = %e, "indexer unreachable; the transaction's TTL frees its bookings");
-                    return;
-                }
-            };
-            // Twice the TTL wallet-built transactions carry, so the TTL
-            // passes first.
-            let follow_limit = std::time::Duration::from_secs(2 * TRANSACTION_TTL_SECS);
-            let Some(result) = ended_transaction_result(&indexer, &tx, end, follow_limit).await
-            else {
-                tracing::warn!("no result for a submitted transaction; leaving its bookings");
-                return;
-            };
-            if result.status != PendingTransactionStatus::Success {
-                release_ended(&inner, &submit_lock, &network, &tx, &result).await;
-            }
-            if let Some(recorded) = recorded {
-                if let Err(e) = recorded.record_outcome(&result).await {
-                    tracing::warn!(error = %e, "recording a transaction's outcome failed");
-                }
-            }
+            settle(inner, submit_lock, network, tx, end, recorded).await;
         });
+    }
+
+    /// Follow again every submission the activity stores still hold as
+    /// in flight, as [`Self::follow`] would have had the app stayed
+    /// open: a transaction whose outcome arrived while the app was
+    /// closed gets its history row, and what it booked is released.
+    /// Run on session open and whenever the stores are reopened for
+    /// another network.
+    pub(crate) async fn refollow_pending(&self) {
+        let (stores, network, own) = {
+            let s = self.inner.read().await;
+            (
+                s.activity.clone(),
+                s.network.clone(),
+                s.wallet.owner_bytes(),
+            )
+        };
+        let Some(stores) = stores else {
+            return;
+        };
+        let in_flight = match stores.pending.get_pending().await {
+            Ok(entries) => entries,
+            Err(e) => {
+                tracing::warn!(error = %e, "reading in-flight submissions failed; none re-followed");
+                return;
+            }
+        };
+        for entry in in_flight {
+            let Some(raw) = entry.raw_tx_hex.as_deref() else {
+                continue;
+            };
+            let tx = match hex::decode(raw).map_err(|e| e.to_string()).and_then(|bytes| {
+                moonproof_ledger::serialize::tagged_deserialize::<FinalizedTransaction>(
+                    bytes.as_slice(),
+                )
+                .map_err(|e| e.to_string())
+            }) {
+                Ok(tx) => tx,
+                Err(e) => {
+                    tracing::warn!(tx_hash = %entry.hash, error = %e, "an in-flight submission does not decode; not re-followed");
+                    continue;
+                }
+            };
+            let recorded = RecordedSubmission::resumed(stores.clone(), &entry, &tx, own, &network);
+            tokio::spawn(settle(
+                Arc::downgrade(&self.inner),
+                Arc::downgrade(&self.submit_lock),
+                network.clone(),
+                tx,
+                SubmissionEnd::Undetermined,
+                Some(recorded),
+            ));
+        }
+    }
+
+    /// The proving backend the user selected for the session's network,
+    /// in-process when none was saved.
+    pub(crate) async fn proving_backend(&self) -> SessionProvingBackend {
+        let state = self.inner.read().await;
+        let net_id = state.network.network_id.to_string();
+        let data_dir = state.data_dir.clone();
+        match crate::api::prover::read_proving_backend(net_id, data_dir) {
+            Ok(b) => b.to_session(),
+            Err(e) => {
+                tracing::warn!(error = %e, "could not read proving backend; falling back to in-process");
+                SessionProvingBackend::InProcess
+            }
+        }
     }
 
     /// Release what a transaction the chain rejected had booked.
@@ -585,6 +641,75 @@ impl Session {
     }
 }
 
+/// Learn what became of `tx` from the indexer, record it on `recorded`,
+/// and release what the chain did not spend. A submission re-followed
+/// after a restart can learn its outcome before the session has synced
+/// a facade; its release then waits for the first one.
+async fn settle(
+    inner: std::sync::Weak<RwLock<SessionState>>,
+    submit_lock: std::sync::Weak<tokio::sync::Mutex<()>>,
+    network: NetworkConfig,
+    tx: FinalizedTransaction,
+    end: SubmissionEnd,
+    recorded: Option<RecordedSubmission>,
+) {
+    let indexer = match HttpIndexerClient::new(&network.indexer_http) {
+        Ok(indexer) => indexer,
+        Err(e) => {
+            tracing::warn!(error = %e, "indexer unreachable; the transaction's TTL frees its bookings");
+            return;
+        }
+    };
+    // Twice the TTL wallet-built transactions carry, so the TTL passes
+    // first.
+    let follow_limit = std::time::Duration::from_secs(2 * TRANSACTION_TTL_SECS);
+    let Some(result) = ended_transaction_result(&indexer, &tx, end, follow_limit).await else {
+        tracing::warn!("no result for a submitted transaction; leaving its bookings");
+        return;
+    };
+    if let Some(recorded) = recorded {
+        if let Err(e) = recorded.record_outcome(&result).await {
+            tracing::warn!(error = %e, "recording a transaction's outcome failed");
+        }
+    }
+    if result.status != PendingTransactionStatus::Success
+        && holds_facade_within(&inner, follow_limit).await
+    {
+        release_ended(&inner, &submit_lock, &network, &tx, &result).await;
+    }
+}
+
+/// Whether the session holds a synced facade, waiting up to `limit`
+/// for its sync to store one. `false` once the session has closed.
+async fn holds_facade_within(
+    inner: &std::sync::Weak<RwLock<SessionState>>,
+    limit: std::time::Duration,
+) -> bool {
+    let deadline = tokio::time::Instant::now() + limit;
+    loop {
+        let Some(state) = inner.upgrade() else {
+            return false;
+        };
+        if state.read().await.last_sync.is_some() {
+            return true;
+        }
+        drop(state);
+        if tokio::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+}
+
+/// Whether two configurations name the same chain behind the same
+/// endpoints.
+fn same_network(a: &NetworkConfig, b: &NetworkConfig) -> bool {
+    a.name == b.name
+        && a.network_id == b.network_id
+        && a.indexer_http == b.indexer_http
+        && a.node_ws == b.node_ws
+}
+
 /// Release what `tx` booked and the chain did not spend, in the
 /// session's current facade, unless the session has closed or moved to
 /// another network since `tx` was submitted.
@@ -600,7 +725,7 @@ async fn release_ended(
     };
     let _guard = submit_lock.lock().await;
     let mut s = inner.write().await;
-    if s.network.name != network.name || s.network.network_id != network.network_id {
+    if !same_network(&s.network, network) {
         return;
     }
     if let Some((facade, block_ts)) = s.last_sync.take() {
@@ -662,7 +787,7 @@ pub async fn open_session_with_keystore(
         open_activity_stores(&wallet, &net_cfg, data_dir.as_deref());
     let snapshot_store = open_snapshot_store(&wallet, &net_cfg, data_dir.as_deref());
 
-    Ok(Session {
+    let session = Session {
         inner: Arc::new(RwLock::new(SessionState {
             network: net_cfg,
             wallet,
@@ -677,7 +802,9 @@ pub async fn open_session_with_keystore(
             last_snapshot_save: None,
         })),
         submit_lock: Arc::new(tokio::sync::Mutex::new(())),
-    })
+    };
+    session.refollow_pending().await;
+    Ok(session)
 }
 
 /// Best-effort opener for the activity stores. Opens run inside
@@ -888,6 +1015,9 @@ pub async fn session_connect(
     );
     let node = connect_node(&net_cfg).await?;
     tracing::info!("session: node WebSocket connected");
+    // Under the submit lock so no fold or build straddles the switch:
+    // a fold that started on the old network then finds it changed.
+    let submit_guard = session.submit_lock.lock().await;
     let mut state = session.inner.write().await;
     if needs_rederive {
         // Re-derive the wallet + addresses under the new
@@ -920,6 +1050,11 @@ pub async fn session_connect(
     }
     state.network = net_cfg;
     state.node = Some(node);
+    drop(state);
+    drop(submit_guard);
+    if needs_rederive {
+        session.refollow_pending().await;
+    }
     Ok(())
 }
 
@@ -1025,9 +1160,12 @@ pub async fn session_sync_now(session: &Session) -> anyhow::Result<WalletBalance
     let (started_from, drained) = drain_wallet_sync(&session_view, prior).await?;
     let block_ts_secs = drained.chain_time().to_secs();
     let facade = session
-        .fold_last_sync(started_from, block_ts_secs, |current| {
-            drained.fold_into(current, &session_view.wallet)
-        })
+        .fold_last_sync(
+            &session_view.network,
+            started_from,
+            block_ts_secs,
+            |current| drained.fold_into(current, &session_view.wallet),
+        )
         .await?;
     Ok(balances_from_facade(&facade, block_ts_secs))
 }
@@ -1283,21 +1421,7 @@ async fn submit_booking(
     stage: SubmissionStage,
     send: Option<NativeSend>,
 ) -> anyhow::Result<moonproof_node_client::SubmissionEvent> {
-    // Resolve the persisted proving backend for the active network
-    // (in-process by default; user can flip to a local or remote
-    // proof server in Settings → Configure Midnight Nodes).
-    let backend = {
-        let state = session.inner.read().await;
-        let net_id = state.network.network_id.to_string();
-        let data_dir = state.data_dir.clone();
-        match crate::api::prover::read_proving_backend(net_id, data_dir) {
-            Ok(b) => b.to_session(),
-            Err(e) => {
-                tracing::warn!(error = %e, "could not read proving backend; falling back to in-process");
-                SessionProvingBackend::InProcess
-            }
-        }
-    };
+    let backend = session.proving_backend().await;
     tracing::info!(?backend, "submit: proving backend");
     let finalized = prove_signed_recipe(session_view, recipe, &backend).await?;
     let bytes =
@@ -1305,21 +1429,18 @@ async fn submit_booking(
     let mut watch = SubmissionWatch::submit(session_view.node.as_ref(), bytes.clone()).await;
     let reached = watch.wait_for(stage).await;
     if watch.settled() != Some(SubmissionEnd::Excluded) {
+        let protocol_version = post_spend.protocol_version();
         {
             let mut state = session.inner.write().await;
             state.last_sync = Some((post_spend, block_ts_secs));
         }
-        let recorded = match (&reached, send, session.activity_stores_clone().await) {
-            (Ok(event), Some(send), Some(stores)) => {
-                match record_submitted(stores, event, &bytes, &send).await {
-                    Ok(recorded) => Some(recorded),
-                    Err(e) => {
-                        tracing::warn!("recording submission to pending-tx failed: {e}");
-                        None
-                    }
-                }
+        let recorded = match &reached {
+            Ok(event) => {
+                session
+                    .record(event, &bytes, send.as_ref(), protocol_version)
+                    .await
             }
-            _ => None,
+            Err(_) => None,
         };
         session.follow(finalized.transaction, watch, recorded).await;
     }
@@ -1327,9 +1448,75 @@ async fn submit_booking(
 }
 
 /// A native NIGHT transfer as the Activity tab shows it.
-struct NativeSend {
+pub(crate) struct NativeSend {
     recipient_bech32: String,
     amount_atomic: u128,
+}
+
+impl NativeSend {
+    /// The history row's `unshielded` section for this send.
+    fn section(&self) -> serde_json::Value {
+        serde_json::json!({
+            "direction": "sent",
+            "recipient": self.recipient_bech32,
+            "amount_atomic": self.amount_atomic.to_string(),
+            "token": "native",
+        })
+    }
+
+    /// The send `tx` makes when it pays NIGHT to exactly one owner
+    /// other than `own`, the shape of every transfer the wallet builds.
+    pub(crate) fn of(
+        tx: &FinalizedTransaction,
+        own: [u8; 32],
+        network: &NetworkId,
+    ) -> Option<Self> {
+        use moonproof_ledger::coin_structure::coin::NIGHT;
+        use moonproof_ledger::ledger::structure::Transaction;
+        let Transaction::Standard(stx) = tx else {
+            return None;
+        };
+        let mut paid = stx.intents.iter().flat_map(|entry| {
+            let offer = entry.1.guaranteed_unshielded_offer.clone();
+            offer
+                .map(|offer| offer.outputs.iter().map(|o| (*o).clone()).collect::<Vec<_>>())
+                .unwrap_or_default()
+        });
+        let mut others = paid.by_ref().filter(|o| o.owner.0 .0 != own);
+        let first = others.next()?;
+        if others.next().is_some() || first.type_ != NIGHT {
+            return None;
+        }
+        let recipient_bech32 = UnshieldedAddress(first.owner.0 .0)
+            .encode(network)
+            .and_then(|repr| repr.to_string())
+            .ok()?;
+        Some(Self {
+            recipient_bech32,
+            amount_atomic: first.value,
+        })
+    }
+}
+
+/// The intent segments of `tx`, as its pending entry lists them.
+fn intent_segments(tx: &FinalizedTransaction) -> Vec<u16> {
+    match tx {
+        moonproof_ledger::ledger::structure::Transaction::Standard(stx) => {
+            let mut segments: Vec<u16> = stx.intents.keys().collect();
+            segments.sort_unstable();
+            segments
+        }
+        moonproof_ledger::ledger::structure::Transaction::ClaimRewards(_) => Vec::new(),
+    }
+}
+
+/// Where a history row's protocol version comes from.
+enum OutcomeVersion {
+    /// The synced facade's, when the submission was built.
+    Known(ProtocolVersion),
+    /// The chain tip's, asked of this indexer when the outcome is
+    /// recorded, for a submission re-followed after a restart.
+    TipOf(String),
 }
 
 /// A submission recorded as pending, holding what its history row shows
@@ -1338,16 +1525,52 @@ pub(crate) struct RecordedSubmission {
     stores: ActivityStores,
     tx_hash: String,
     submitted_at_ms: i64,
-    unshielded: serde_json::Value,
+    version: OutcomeVersion,
+    segment_ids: Vec<u16>,
+    unshielded: Option<serde_json::Value>,
     extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl RecordedSubmission {
+    /// The record of a submission still pending in `stores` from an
+    /// earlier run, whose send details are read back from `tx`.
+    fn resumed(
+        stores: ActivityStores,
+        entry: &PendingTransactionEntry,
+        tx: &FinalizedTransaction,
+        own: [u8; 32],
+        network: &NetworkConfig,
+    ) -> Self {
+        let mut extra = serde_json::Map::new();
+        extra.insert(
+            "submitted_at_unix_ms".to_owned(),
+            serde_json::Value::Number(entry.creation_time_ms.into()),
+        );
+        Self {
+            stores,
+            tx_hash: entry.hash.clone(),
+            submitted_at_ms: entry.creation_time_ms,
+            version: OutcomeVersion::TipOf(network.indexer_http.clone()),
+            segment_ids: entry.segment_ids.clone(),
+            unshielded: NativeSend::of(tx, own, &network.network_id).map(|send| send.section()),
+            extra,
+        }
+    }
+
     /// Write the history row with the status the chain gave the
-    /// transaction, listing the segments that failed, then stamp
-    /// `result` on the pending entry. In that order a pending entry
-    /// that has left flight always has its history row.
+    /// transaction and what each segment did, then stamp `result` on
+    /// the pending entry. In that order a pending entry that has left
+    /// flight always has its history row.
     async fn record_outcome(self, result: &PendingTransactionResult) -> anyhow::Result<()> {
+        let protocol_version = match &self.version {
+            OutcomeVersion::Known(version) => *version,
+            OutcomeVersion::TipOf(indexer_http) => {
+                moonproof_wallet::fetch_chain_parameters(indexer_http)
+                    .await
+                    .map_err(|e| anyhow::anyhow!("read the chain's protocol version: {e}"))?
+                    .protocol_version
+            }
+        };
         let mut extra = self.extra;
         let failed_segments: Vec<serde_json::Value> = result
             .segments
@@ -1361,9 +1584,13 @@ impl RecordedSubmission {
                 serde_json::Value::Array(failed_segments),
             );
         }
+        extra.insert(
+            connector::EXECUTION_STATUS_KEY.to_owned(),
+            serde_json::to_value(connector::execution_status(&self.segment_ids, result))?,
+        );
         let history_entry = TransactionHistoryEntry {
             hash: self.tx_hash.clone(),
-            protocol_version: moonproof_wallet::ProtocolVersion(8),
+            protocol_version,
             status: match result.status {
                 PendingTransactionStatus::Success => TransactionHistoryStatus::Success,
                 PendingTransactionStatus::PartialSuccess => {
@@ -1375,7 +1602,7 @@ impl RecordedSubmission {
             timestamp_ms: Some(self.submitted_at_ms),
             fees: None,
             shielded: None,
-            unshielded: Some(self.unshielded),
+            unshielded: self.unshielded,
             dust: None,
             extra: serde_json::Value::Object(extra),
         };
@@ -1392,52 +1619,82 @@ impl RecordedSubmission {
     }
 }
 
-/// Record the just-submitted native NIGHT transfer as pending, keeping
-/// the recipient and amount for the history row its outcome writes so
-/// the Activity tab can render `Sent X NIGHT to <addr>` without
-/// re-deriving them from raw bytes.
+impl Session {
+    /// The protocol version a history row records: the synced facade's,
+    /// or the chain tip's before the first sync.
+    pub(crate) async fn protocol_version(&self) -> anyhow::Result<ProtocolVersion> {
+        let (synced, indexer_http) = {
+            let s = self.inner.read().await;
+            (
+                s.last_sync
+                    .as_ref()
+                    .map(|(facade, _)| facade.protocol_version()),
+                s.network.indexer_http.clone(),
+            )
+        };
+        match synced {
+            Some(version) => Ok(version),
+            None => Ok(moonproof_wallet::fetch_chain_parameters(&indexer_http)
+                .await
+                .map_err(|e| anyhow::anyhow!("read the chain's protocol version: {e}"))?
+                .protocol_version),
+        }
+    }
+
+    /// Record a submission that reached its stage as pending, when the
+    /// session keeps activity stores. A failure to write is logged: the
+    /// transaction is on its way either way.
+    pub(crate) async fn record(
+        &self,
+        event: &moonproof_node_client::SubmissionEvent,
+        tx_bytes: &[u8],
+        send: Option<&NativeSend>,
+        protocol_version: ProtocolVersion,
+    ) -> Option<RecordedSubmission> {
+        let stores = self.activity_stores_clone().await?;
+        match record_submitted(stores, event, tx_bytes, send, protocol_version).await {
+            Ok(recorded) => Some(recorded),
+            Err(e) => {
+                tracing::warn!("recording submission to pending-tx failed: {e}");
+                None
+            }
+        }
+    }
+}
+
+/// Record the just-submitted transaction as pending. A native NIGHT
+/// transfer keeps its recipient and amount for the history row its
+/// outcome writes, so the Activity tab can render `Sent X NIGHT to
+/// <addr>` without re-deriving them from raw bytes.
 async fn record_submitted(
     stores: ActivityStores,
     event: &moonproof_node_client::SubmissionEvent,
     tx_bytes: &[u8],
-    send: &NativeSend,
+    send: Option<&NativeSend>,
+    protocol_version: ProtocolVersion,
 ) -> anyhow::Result<RecordedSubmission> {
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
     let tx_hash = event.tx_hash().to_owned();
+    let segment_ids =
+        moonproof_ledger::serialize::tagged_deserialize::<FinalizedTransaction>(tx_bytes)
+            .map(|tx| intent_segments(&tx))
+            .unwrap_or_default();
 
     stores
         .pending
         .upsert(PendingTransactionEntry {
             hash: tx_hash.clone(),
             creation_time_ms: now_ms,
-            segment_ids: Vec::new(),
+            segment_ids: segment_ids.clone(),
             ttl_secs: Some(TRANSACTION_TTL_SECS as i64),
             raw_tx_hex: Some(hex::encode(tx_bytes)),
             result: None,
         })
         .await
         .map_err(|e| anyhow::anyhow!("upsert pending-tx: {e}"))?;
-
-    let mut unshielded = serde_json::Map::new();
-    unshielded.insert(
-        "direction".to_owned(),
-        serde_json::Value::String("sent".to_owned()),
-    );
-    unshielded.insert(
-        "recipient".to_owned(),
-        serde_json::Value::String(send.recipient_bech32.clone()),
-    );
-    unshielded.insert(
-        "amount_atomic".to_owned(),
-        serde_json::Value::String(send.amount_atomic.to_string()),
-    );
-    unshielded.insert(
-        "token".to_owned(),
-        serde_json::Value::String("native".to_owned()),
-    );
 
     let mut extra = serde_json::Map::new();
     extra.insert(
@@ -1463,7 +1720,9 @@ async fn record_submitted(
         stores,
         tx_hash,
         submitted_at_ms: now_ms,
-        unshielded: serde_json::Value::Object(unshielded),
+        version: OutcomeVersion::Known(protocol_version),
+        segment_ids,
+        unshielded: send.map(NativeSend::section),
         extra,
     })
 }
@@ -1521,7 +1780,7 @@ fn balances_from_facade(facade: &FacadeState, block_ts_secs: u64) -> WalletBalan
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use moonproof_contracts::providers::StaticPassword;
     use moonproof_indexer_client::{BlockRef, UnshieldedTxRaw, UnshieldedUtxoRaw};
     use moonproof_ledger::base_crypto::time::Duration;
@@ -1537,11 +1796,11 @@ mod tests {
 
     const RECIPIENT: &str = "mn_addr_undeployed1recipient";
 
-    fn localdev() -> NetworkConfig {
+    pub(crate) fn localdev() -> NetworkConfig {
         session::preset_by_name("localdev").unwrap()
     }
 
-    fn session_on(
+    pub(crate) fn session_on(
         network: NetworkConfig,
         node: Option<StdArc<PolkadotNodeClient>>,
         activity: Option<ActivityStores>,
@@ -1568,7 +1827,7 @@ mod tests {
         }
     }
 
-    fn activity_stores(dir: &tempfile::TempDir) -> ActivityStores {
+    pub(crate) fn activity_stores(dir: &tempfile::TempDir) -> ActivityStores {
         try_open_activity_stores(
             dir.path().join("wallet.redb"),
             "salama:undeployed".to_owned(),
@@ -1629,6 +1888,10 @@ mod tests {
         }
     }
 
+    pub(crate) fn version() -> ProtocolVersion {
+        ProtocolVersion(2_001_100)
+    }
+
     fn send() -> NativeSend {
         NativeSend {
             recipient_bech32: RECIPIENT.to_owned(),
@@ -1652,7 +1915,7 @@ mod tests {
         session.book(facade.with_unshielded(booked)).await;
         drop(guard);
         let folded = session
-            .fold_last_sync(started_from, 1_700_000_100, |current| {
+            .fold_last_sync(&localdev(), started_from, 1_700_000_100, |current| {
                 fold_unshielded_ticks(current, owner, [creating(2, 0xB2)])
                     .map_err(|e| anyhow::anyhow!("{e}"))
             })
@@ -1673,9 +1936,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let stores = activity_stores(&dir);
 
-        record_submitted(stores.clone(), &in_block("0xaa"), &[1, 2, 3], &send())
-            .await
-            .unwrap();
+        record_submitted(
+            stores.clone(),
+            &in_block("0xaa"),
+            &[1, 2, 3],
+            Some(&send()),
+            version(),
+        )
+        .await
+        .unwrap();
 
         let pending = stores.pending.get("0xaa").await.unwrap().unwrap();
         assert_eq!(pending.result, None);
@@ -1694,9 +1963,15 @@ mod tests {
         ];
 
         for (hash, status, _) in &outcomes {
-            let recorded = record_submitted(stores.clone(), &in_block(hash), &[], &send())
-                .await
-                .unwrap();
+            let recorded = record_submitted(
+                stores.clone(),
+                &in_block(hash),
+                &[],
+                Some(&send()),
+                version(),
+            )
+            .await
+            .unwrap();
             recorded
                 .record_outcome(&PendingTransactionResult {
                     status: *status,
@@ -1749,9 +2024,15 @@ mod tests {
             ],
         };
 
-        let recorded = record_submitted(stores.clone(), &in_block("0xbb"), &[], &send())
-            .await
-            .unwrap();
+        let recorded = record_submitted(
+            stores.clone(),
+            &in_block("0xbb"),
+            &[],
+            Some(&send()),
+            version(),
+        )
+        .await
+        .unwrap();
         recorded.record_outcome(&result).await.unwrap();
 
         let pending = stores.pending.get("0xbb").await.unwrap().unwrap();
@@ -1764,12 +2045,57 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_fold_for_a_network_the_session_left_is_refused() {
+        let session = session_on(localdev(), None, None, None);
+        let wallet = session.inner.read().await.wallet.clone();
+        let started_from = empty_facade(&wallet);
+        session.inner.write().await.network = session::preset_by_name("preview").unwrap();
+
+        let folded = session
+            .fold_last_sync(&localdev(), started_from, 1_700_000_100, Ok)
+            .await;
+
+        assert!(folded.is_err());
+        assert!(session.last_sync_clone().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn an_outcome_records_the_protocol_version_and_what_each_segment_did() {
+        let dir = tempfile::tempdir().unwrap();
+        let stores = activity_stores(&dir);
+        let mut recorded =
+            record_submitted(stores.clone(), &in_block("0xcc"), &[], None, version())
+                .await
+                .unwrap();
+        recorded.segment_ids = vec![1, 2];
+
+        recorded
+            .record_outcome(&PendingTransactionResult {
+                status: PendingTransactionStatus::PartialSuccess,
+                segments: vec![SegmentResult {
+                    id: 2,
+                    success: false,
+                }],
+            })
+            .await
+            .unwrap();
+
+        let history = stores.history.get("0xcc").await.unwrap().unwrap();
+        assert_eq!(history.protocol_version, version());
+        assert_eq!(history.unshielded, None);
+        assert_eq!(
+            history.extra.get(connector::EXECUTION_STATUS_KEY),
+            Some(&serde_json::json!({"0": "Success", "1": "Success", "2": "Failure"}))
+        );
+    }
+
     const LIVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
     /// The genesis wallet on the local harness, proving through its
     /// proof server, with activity stores under `dir`. `None` when the
     /// harness is not running.
-    async fn live_session(dir: &tempfile::TempDir) -> Option<Session> {
+    pub(crate) async fn live_session(dir: &tempfile::TempDir) -> Option<Session> {
         moonproof_test_fixtures::require_local_dev().await?;
         let network = localdev();
         let node = connect_node(&network)
@@ -1796,7 +2122,10 @@ mod tests {
 
     /// Wait until the pending entry for `tx_hash` carries the chain's
     /// result.
-    async fn outcome_of(stores: &ActivityStores, tx_hash: &str) -> PendingTransactionResult {
+    pub(crate) async fn outcome_of(
+        stores: &ActivityStores,
+        tx_hash: &str,
+    ) -> PendingTransactionResult {
         let deadline = tokio::time::Instant::now() + LIVE_TIMEOUT;
         loop {
             let entry = stores.pending.get(tx_hash).await.unwrap();
@@ -2022,5 +2351,98 @@ mod tests {
         );
         let (released, _) = session.last_sync_clone().await.unwrap();
         assert!(released.unshielded.has_available(&booked_utxo.id()));
+    }
+
+    /// A run that quit before its send's outcome arrived leaves only the
+    /// pending entry. Opening the session again follows it to its
+    /// outcome and writes its history row.
+    #[tokio::test]
+    #[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
+    async fn a_send_left_in_flight_by_an_earlier_run_is_settled_on_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(session) = live_session(&dir).await else {
+            return;
+        };
+        let stores = session.activity_stores_clone().await.unwrap();
+        session_sync_now(&session).await.expect("sync");
+        let session_view = session.inner.read().await.require_session().unwrap();
+        let recipient = Wallet::from_hex_seed(
+            "0000000000000000000000000000000000000000000000000000000000000009",
+            NetworkId::Undeployed,
+        )
+        .unwrap();
+
+        let (guard, synced) = session.begin_spend().await.unwrap();
+        let wallet = &session_view.wallet;
+        let now = synced.chain_tip_ts();
+        let (recipe, _) = build_facade_transfer_recipe(
+            &mut rand::rngs::OsRng,
+            synced,
+            &[CombinedTokenTransfer::Unshielded(vec![
+                UnshieldedTokenTransfer {
+                    token_type: TokenType::new("native"),
+                    recipient: recipient.owner_bytes(),
+                    amount: 1_000_000,
+                },
+            ])],
+            &TransferSigningKeys {
+                shielded_secret_keys: &wallet.zswap_secret_keys(),
+                dust_secret_key: &wallet.dust_secret_key(),
+                night_signing_key: &wallet.signing_key,
+                night_verifying_key: &wallet.verifying_key,
+                sender_owner: wallet.owner_bytes(),
+            },
+            &TransferOptions {
+                ttl: ttl_from(now),
+                current_time: now,
+                pay_fees: true,
+            },
+        )
+        .expect("build the send");
+        drop(guard);
+        let finalized =
+            prove_signed_recipe(&session_view, recipe, &session.proving_backend().await)
+                .await
+                .expect("prove the send");
+        let bytes = serialize_finalized(&finalized).unwrap();
+        let mut watch = SubmissionWatch::submit(session_view.node.as_ref(), bytes.clone()).await;
+        let event = watch
+            .wait_for(SubmissionStage::InBlock)
+            .await
+            .expect("the send lands");
+        stores
+            .pending
+            .upsert(PendingTransactionEntry {
+                hash: event.tx_hash().to_owned(),
+                creation_time_ms: 1,
+                segment_ids: intent_segments(&finalized.transaction),
+                ttl_secs: Some(TRANSACTION_TTL_SECS as i64),
+                raw_tx_hex: Some(hex::encode(&bytes)),
+                result: None,
+            })
+            .await
+            .unwrap();
+
+        let reopened = session_on(
+            localdev(),
+            Some(session_view.node.clone()),
+            Some(stores.clone()),
+            None,
+        );
+        reopened.refollow_pending().await;
+
+        let result = outcome_of(&stores, event.tx_hash()).await;
+        assert_eq!(result.status, PendingTransactionStatus::Success);
+        let row = stores.history.get(event.tx_hash()).await.unwrap().unwrap();
+        assert_eq!(row.status, TransactionHistoryStatus::Success);
+        assert_eq!(
+            row.unshielded.as_ref().and_then(|u| u.get("recipient")),
+            Some(&serde_json::json!(recipient.bech32_address)),
+            "the recipient is read back from the transaction"
+        );
+        let tip = moonproof_wallet::fetch_chain_parameters(&session_view.network.indexer_http)
+            .await
+            .unwrap();
+        assert_eq!(row.protocol_version, tip.protocol_version);
     }
 }

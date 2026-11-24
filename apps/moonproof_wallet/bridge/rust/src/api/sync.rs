@@ -28,7 +28,7 @@ use moonproof_wallet::facade::{
 };
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
-    dust_wallet_balance, DustState, FacadeState, TokenType, UnshieldedState,
+    dust_wallet_balance, ChainParameters, DustState, FacadeState, TokenType, UnshieldedState,
 };
 
 use super::wallet::Session;
@@ -278,6 +278,14 @@ async fn run_live_sync(
         },
     };
 
+    // Builds read the chain time, fee prices and protocol version off
+    // the facade, so it carries those of the tip the sync starts from.
+    facade = session
+        .fold_last_sync(&session_view.network, facade, block_ts.to_secs(), |f| {
+            Ok(at_tip(f, &params))
+        })
+        .await?;
+
     // Subscriptions resume from `applied + 1`. Fresh state has
     // applied_index = 0 → start = None (full replay).
     let unshielded_start = {
@@ -338,6 +346,11 @@ async fn run_live_sync(
                             block_ts = new_ts;
                             tracing::debug!(chain_time_secs = p.chain_time_secs, "sync: chain time refreshed");
                         }
+                        facade = session
+                            .fold_last_sync(&session_view.network, facade, block_ts.to_secs(), |f| {
+                                Ok(at_tip(f, &p))
+                            })
+                            .await?;
                     }
                     Err(e) => {
                         tracing::warn!(error = %e, "sync: chain-time refresh failed (non-fatal)");
@@ -360,7 +373,7 @@ async fn run_live_sync(
                         let highest = t.highest_transaction_id;
                         let is_progress = t.is_progress();
                         facade = session
-                            .fold_last_sync(facade, block_ts.to_secs(), |f| {
+                            .fold_last_sync(&session_view.network, facade, block_ts.to_secs(), |f| {
                                 fold_unshielded_ticks(f, owner_bytes, std::iter::once(t))
                                     .map_err(|e| anyhow::anyhow!("fold unshielded tick: {e}"))
                             })
@@ -385,7 +398,7 @@ async fn run_live_sync(
                         let highest_relevant = t.highest_relevant_zswap_end_index;
                         let is_progress = t.is_progress();
                         facade = session
-                            .fold_last_sync(facade, block_ts.to_secs(), |f| {
+                            .fold_last_sync(&session_view.network, facade, block_ts.to_secs(), |f| {
                                 fold_shielded_ticks(f, &zswap_keys, std::iter::once(t))
                                     .map_err(|e| anyhow::anyhow!("fold shielded tick: {e}"))
                             })
@@ -411,7 +424,7 @@ async fn run_live_sync(
                         let raw = ev.raw;
                         let mut folded = false;
                         facade = session
-                            .fold_last_sync(facade, block_ts.to_secs(), |f| {
+                            .fold_last_sync(&session_view.network, facade, block_ts.to_secs(), |f| {
                                 if id <= f.dust.progress().applied_index as i64 {
                                     return Ok(f);
                                 }
@@ -465,4 +478,12 @@ fn emit_balances_and_progress(
         return false;
     }
     true
+}
+
+/// `facade` at the tip `params` describe.
+fn at_tip(facade: FacadeState, params: &ChainParameters) -> FacadeState {
+    facade
+        .with_chain_tip_ts(Timestamp::from_secs(params.chain_time_secs))
+        .with_ledger_parameters(params.ledger_parameters.clone())
+        .with_protocol_version(params.protocol_version)
 }
