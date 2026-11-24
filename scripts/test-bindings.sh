@@ -84,11 +84,10 @@ run_step "ruby: cross-binding contract" \
   "$REPO_ROOT/tests/contract/ruby/run.sh"
 
 # -----------------------------------------------------------------------------
-# .NET — runtime currently blocked on bindgen catching up to UniFFI 0.31.
-# The smoke runner exits 0 with a "BLOCKED" diagnostic; we still run it so
-# the diagnostic shows up in the matrix.
+# .NET — smoke test, compiled into one assembly with the generated
+# binding. A UniFFI contract-version mismatch fails the step.
 # -----------------------------------------------------------------------------
-run_step "dotnet: smoke (BLOCKED upstream — exits 0 if check fires correctly)" \
+run_step "dotnet: smoke" \
   "$REPO_ROOT/tests/bindings/dotnet/run.sh"
 
 # -----------------------------------------------------------------------------
