@@ -38,6 +38,20 @@ pub enum TokenKind {
     Unshielded,
 }
 
+impl std::str::FromStr for TokenKind {
+    type Err = WalletError;
+
+    fn from_str(s: &str) -> Result<Self> {
+        match s {
+            "shielded" => Ok(Self::Shielded),
+            "unshielded" => Ok(Self::Unshielded),
+            other => Err(WalletError::InvalidTokenType(format!(
+                "kind must be \"shielded\" or \"unshielded\", got \"{other}\""
+            ))),
+        }
+    }
+}
+
 /// `DesiredOutput`: send `value` of `type` to `recipient`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct DesiredOutput {
@@ -73,15 +87,9 @@ impl<'de> Deserialize<'de> for IntentId {
             serde_json::Value::String(s) if s == "random" => Ok(Self::Random),
             serde_json::Value::Number(n) => n
                 .as_u64()
-                .and_then(|n| u16::try_from(n).ok())
-                .filter(|n| *n > 0)
-                .map(Self::Segment)
-                .ok_or_else(|| {
-                    serde::de::Error::custom(format!(
-                        "intentId {n} is not a segment id between 1 and {}",
-                        u16::MAX
-                    ))
-                }),
+                .ok_or_else(|| format!("intentId {n} is not a segment id"))
+                .and_then(|n| Self::segment(n).map_err(|e| e.to_string()))
+                .map_err(serde::de::Error::custom),
             other => Err(serde::de::Error::custom(format!(
                 "intentId must be a number or \"random\", got {other}"
             ))),
@@ -90,6 +98,21 @@ impl<'de> Deserialize<'de> for IntentId {
 }
 
 impl IntentId {
+    /// The intent id naming segment `n`, which must be one an intent can
+    /// occupy: 1 to `u16::MAX`.
+    pub fn segment(n: u64) -> Result<Self> {
+        u16::try_from(n)
+            .ok()
+            .filter(|n| *n > 0)
+            .map(Self::Segment)
+            .ok_or_else(|| {
+                WalletError::InvalidAmount(format!(
+                    "intentId {n} is not a segment id between 1 and {}",
+                    u16::MAX
+                ))
+            })
+    }
+
     /// The segment the intent goes to. A random one is never 0, the
     /// guaranteed section.
     #[must_use]
@@ -123,6 +146,34 @@ pub enum SignDataEncoding {
     Hex,
     Base64,
     Text,
+}
+
+impl std::str::FromStr for SignDataKeyType {
+    type Err = WalletError;
+
+    fn from_str(s: &str) -> Result<Self> {
+        match s {
+            "unshielded" => Ok(Self::Unshielded),
+            other => Err(WalletError::SigningFailed(format!(
+                "keyType \"{other}\" is not one the dApp connector defines"
+            ))),
+        }
+    }
+}
+
+impl std::str::FromStr for SignDataEncoding {
+    type Err = WalletError;
+
+    fn from_str(s: &str) -> Result<Self> {
+        match s {
+            "hex" => Ok(Self::Hex),
+            "base64" => Ok(Self::Base64),
+            "text" => Ok(Self::Text),
+            other => Err(WalletError::SigningFailed(format!(
+                "encoding must be \"hex\", \"base64\" or \"text\", got \"{other}\""
+            ))),
+        }
+    }
 }
 
 /// `signData`'s options.
@@ -254,6 +305,72 @@ pub fn swap_inputs(inputs: &[DesiredInput]) -> Result<SwapInputs> {
             .ok_or(WalletError::AmountOverflow)?;
     }
     Ok(out)
+}
+
+/// The wallet's addresses as the API hands them out, all Bech32m on
+/// the wallet's network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WalletAddresses {
+    pub shielded_address: String,
+    pub shielded_coin_public_key: String,
+    pub shielded_encryption_public_key: String,
+    pub unshielded_address: String,
+    pub dust_address: String,
+}
+
+/// `getShieldedAddresses`, `getUnshieldedAddress` and `getDustAddress`
+/// for `wallet`. The Dust address carries the Dust public key as an
+/// integer, as midnight-wallet's `new DustAddress(publicKey)` does.
+pub fn addresses(wallet: &crate::testing::Wallet) -> Result<WalletAddresses> {
+    let network = &wallet.network;
+    let shielded = crate::shielded::own_shielded_address(
+        &crate::shielded::ShieldedState::init_empty(&wallet.zswap_secret_keys(), network.clone()),
+    )?;
+    let dust_public_key =
+        moonproof_ledger::ledger::dust::DustPublicKey::from(wallet.dust_secret_key());
+    let dust = crate::address::DustAddress::new(num_bigint::BigUint::from_bytes_le(
+        &dust_public_key.0.as_le_bytes(),
+    ))?;
+    Ok(WalletAddresses {
+        shielded_address: shielded.encode(network)?.to_string()?,
+        shielded_coin_public_key: shielded.coin_public_key.encode(network)?.to_string()?,
+        shielded_encryption_public_key: shielded
+            .encryption_public_key
+            .encode(network)?
+            .to_string()?,
+        unshielded_address: wallet.bech32_address.clone(),
+        dust_address: dust.encode(network)?.to_string()?,
+    })
+}
+
+/// `getConfiguration`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Configuration {
+    pub indexer_uri: String,
+    pub indexer_ws_uri: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prover_server_uri: Option<String>,
+    pub substrate_node_uri: String,
+    pub network_id: String,
+}
+
+impl Configuration {
+    /// The services `network` names. `prover_server_uri` is the proof
+    /// server the wallet proves through, `None` when it proves in
+    /// process.
+    #[must_use]
+    pub fn of(network: &crate::session::NetworkConfig, prover_server_uri: Option<String>) -> Self {
+        Self {
+            indexer_uri: network.indexer_http.clone(),
+            indexer_ws_uri: moonproof_indexer_client::subscription::graphql_ws_url(
+                &network.indexer_http,
+            ),
+            prover_server_uri,
+            substrate_node_uri: network.node_ws.clone(),
+            network_id: network.network_id.to_string(),
+        }
+    }
 }
 
 /// `getShieldedBalances`: spendable value per raw token type.
@@ -450,11 +567,11 @@ mod tests {
 
     const NIGHT_HEX: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
-    fn addresses(network: &NetworkId) -> moonproof_keystore::format::KeystoreAddresses {
+    fn keystore_addresses(network: &NetworkId) -> moonproof_keystore::format::KeystoreAddresses {
         crate::keystore_addresses::derive_addresses(&[0x42; 32], network).unwrap()
     }
 
-    fn output(kind: &str, token_type: &str, value: serde_json::Value, to: &str) -> DesiredOutput {
+    fn output(kind: &str, token_type: &str, value: &serde_json::Value, to: &str) -> DesiredOutput {
         serde_json::from_value(json!({
             "kind": kind, "type": token_type, "value": value, "recipient": to,
         }))
@@ -463,12 +580,12 @@ mod tests {
 
     #[test]
     fn desired_outputs_group_by_kind_and_map_night_to_native() {
-        let addrs = addresses(&NetworkId::Undeployed);
+        let addrs = keystore_addresses(&NetworkId::Undeployed);
         let night = addrs.night_bech32.unwrap();
         let shielded = addrs.shielded_bech32.unwrap();
         let outputs = [
-            output("unshielded", NIGHT_HEX, json!("12"), &night),
-            output("shielded", &"ab".repeat(32), json!(7), &shielded),
+            output("unshielded", NIGHT_HEX, &json!("12"), &night),
+            output("shielded", &"ab".repeat(32), &json!(7), &shielded),
         ];
         let grouped = transfer_outputs(&outputs, &NetworkId::Undeployed).unwrap();
         assert_eq!(grouped.len(), 2);
@@ -485,25 +602,29 @@ mod tests {
 
     #[test]
     fn desired_outputs_refuse_another_network_a_wrong_kind_and_zero() {
-        let devnet = addresses(&NetworkId::DevNet).night_bech32.unwrap();
+        let devnet = keystore_addresses(&NetworkId::DevNet).night_bech32.unwrap();
         let err = transfer_outputs(
-            &[output("unshielded", NIGHT_HEX, json!("1"), &devnet)],
+            &[output("unshielded", NIGHT_HEX, &json!("1"), &devnet)],
             &NetworkId::Undeployed,
         )
         .unwrap_err();
         assert!(err.to_string().contains("devnet"), "{err}");
 
-        let shielded = addresses(&NetworkId::Undeployed).shielded_bech32.unwrap();
+        let shielded = keystore_addresses(&NetworkId::Undeployed)
+            .shielded_bech32
+            .unwrap();
         assert!(transfer_outputs(
-            &[output("unshielded", NIGHT_HEX, json!("1"), &shielded)],
+            &[output("unshielded", NIGHT_HEX, &json!("1"), &shielded)],
             &NetworkId::Undeployed,
         )
         .is_err());
 
-        let night = addresses(&NetworkId::Undeployed).night_bech32.unwrap();
+        let night = keystore_addresses(&NetworkId::Undeployed)
+            .night_bech32
+            .unwrap();
         assert!(matches!(
             transfer_outputs(
-                &[output("unshielded", NIGHT_HEX, json!("0"), &night)],
+                &[output("unshielded", NIGHT_HEX, &json!("0"), &night)],
                 &NetworkId::Undeployed,
             ),
             Err(WalletError::InvalidAmount(_))
@@ -761,6 +882,80 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["dd", "cc"]
         );
-        assert!(history_page(&pendings, &history, 9, 2).is_empty());
+        assert_eq!(history_page(&pendings, &history, 9, 2), Vec::new());
+    }
+
+    #[test]
+    fn addresses_are_bech32m_on_the_wallet_network_and_decode_back() {
+        let wallet = crate::testing::Wallet::from_seed(&[0x42; 32], NetworkId::Undeployed).unwrap();
+        let addrs = addresses(&wallet).unwrap();
+        let shielded = ShieldedAddress::parse(&addrs.shielded_address).unwrap();
+        assert_eq!(
+            crate::address::ShieldedCoinPublicKey::decode(
+                &MidnightBech32m::parse(&addrs.shielded_coin_public_key).unwrap()
+            )
+            .unwrap(),
+            shielded.coin_public_key
+        );
+        assert_eq!(
+            crate::address::ShieldedEncryptionPublicKey::decode(
+                &MidnightBech32m::parse(&addrs.shielded_encryption_public_key).unwrap()
+            )
+            .unwrap(),
+            shielded.encryption_public_key
+        );
+        assert_eq!(addrs.unshielded_address, wallet.bech32_address);
+        let dust = crate::address::DustAddress::parse(&addrs.dust_address).unwrap();
+        let pk = moonproof_ledger::ledger::dust::DustPublicKey::from(wallet.dust_secret_key());
+        assert_eq!(
+            dust,
+            crate::address::DustAddress::new(num_bigint::BigUint::from_bytes_le(
+                &pk.0.as_le_bytes()
+            ))
+            .unwrap()
+        );
+        for addr in [
+            &addrs.shielded_address,
+            &addrs.shielded_coin_public_key,
+            &addrs.shielded_encryption_public_key,
+            &addrs.dust_address,
+        ] {
+            assert!(addr.contains("_undeployed1"), "{addr}");
+        }
+    }
+
+    #[test]
+    fn configuration_points_at_the_indexer_subscription_endpoint() {
+        let network = crate::session::preset_by_name("localdev").unwrap();
+        let config = Configuration::of(&network, None);
+        assert!(config.indexer_ws_uri.starts_with("ws://"));
+        assert!(config.indexer_ws_uri.ends_with("/graphql/ws"));
+        assert_eq!(config.network_id, "undeployed");
+        assert!(serde_json::to_value(&config)
+            .unwrap()
+            .get("proverServerUri")
+            .is_none());
+    }
+
+    #[test]
+    fn labels_parse_like_their_wire_form() {
+        assert_eq!(
+            "shielded".parse::<TokenKind>().unwrap(),
+            TokenKind::Shielded
+        );
+        assert!("Shielded".parse::<TokenKind>().is_err());
+        assert_eq!(
+            "unshielded".parse::<SignDataKeyType>().unwrap(),
+            SignDataKeyType::Unshielded
+        );
+        assert!("dust".parse::<SignDataKeyType>().is_err());
+        assert_eq!(
+            "base64".parse::<SignDataEncoding>().unwrap(),
+            SignDataEncoding::Base64
+        );
+        assert!("utf8".parse::<SignDataEncoding>().is_err());
+        assert_eq!(IntentId::segment(7).unwrap(), IntentId::Segment(7));
+        assert!(IntentId::segment(0).is_err());
+        assert!(IntentId::segment(65_536).is_err());
     }
 }

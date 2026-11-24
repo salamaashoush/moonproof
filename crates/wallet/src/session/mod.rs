@@ -24,6 +24,7 @@
 
 pub mod builder;
 pub mod connect;
+pub mod connected;
 pub mod network;
 pub mod presets;
 pub mod submit;
@@ -31,6 +32,7 @@ pub mod sync;
 
 pub use builder::WalletSessionBuilder;
 pub use connect::{connect_node, derive_wallet, WalletSession};
+pub use connected::{pay_sealed, seal_unbound, sealed_bytes, ConnectedWallet};
 pub use network::{network_id_for_chain_kind, NetworkConfig};
 pub use presets::{
     all_presets, faucet_browser_url, faucet_url, preset_by_name, DEFAULT_LOCAL_PROOF_SERVER,
