@@ -42,6 +42,21 @@ export interface Signature {
   scheme?: "ecdsa_secp256k1_sha256" | "schnorr_bip340";
 }
 
+/** What each segment of an included transaction did, by segment id. */
+export type ExecutionStatus = Record<number, "Success" | "Failure">;
+
+export type TxStatus =
+  | { status: "finalized"; executionStatus: ExecutionStatus }
+  | { status: "confirmed"; executionStatus: ExecutionStatus }
+  | { status: "pending" }
+  | { status: "discarded" };
+
+export interface HistoryEntry {
+  /** Hex hash of the transaction. */
+  txHash: string;
+  txStatus: TxStatus;
+}
+
 export interface ConnectedConfiguration {
   indexerUri: string;
   indexerWsUri: string;
@@ -73,8 +88,8 @@ export interface ProvingProvider {
 }
 
 /**
- * Subset of `WalletConnectedAPI` Moonproof v1 implements. Extends as
- * the wallet-session surface gains methods.
+ * `WalletConnectedAPI & HintUsage` from `@midnightntwrk/dapp-connector-api`
+ * 4.1.
  *
  * Privileged methods (`makeTransfer` / `signData` / `submitTransaction`
  * / etc.) always pop the wallet's approval modal — the call hangs
@@ -96,6 +111,13 @@ export interface MoonproofWalletAPI {
   }>;
   getUnshieldedAddress(): Promise<{ unshieldedAddress: string }>;
   getDustAddress(): Promise<{ dustAddress: string }>;
+  getTxHistory(pageNumber: number, pageSize: number): Promise<HistoryEntry[]>;
+
+  /**
+   * Tell the wallet which methods the dApp is about to use; the wallet
+   * may ask the user for all of them at once and resolves after.
+   */
+  hintUsage(methodNames: WalletMethodName[]): Promise<void>;
 
   // Privileged.
   makeTransfer(
@@ -119,6 +141,9 @@ export interface MoonproofWalletAPI {
   submitTransaction(tx: string): Promise<void>;
   getProvingProvider(km: KeyMaterialProvider): Promise<ProvingProvider>;
 }
+
+/** A method of the connected API a dApp can hint it will use. */
+export type WalletMethodName = Exclude<keyof MoonproofWalletAPI, "hintUsage">;
 
 /**
  * Represents a transport implementation — one of in-process, loopback
@@ -158,8 +183,29 @@ export interface WalletProviderOptions {
    */
   deepLinkCallback?: string;
   /**
-   * Forced transport selection. By default `connectWallet` probes
-   * transports in priority order (in-process → loopback → deep-link).
+   * A wallet to run in this process with `@moonproof/node-wallet`.
+   * When set, `connectWallet` uses the in-process transport.
+   */
+  inProcess?: InProcessWalletOptions;
+  /**
+   * Forced transport selection. By default `connectWallet` uses the
+   * in-process transport when `inProcess` is set, then probes loopback,
+   * then falls back to deep-link.
    */
   forceTransport?: "in-process" | "loopback" | "deep-link";
+}
+
+/** The wallet the in-process transport opens. */
+export interface InProcessWalletOptions {
+  /**
+   * A preset name (`"localdev"`, `"preview"`, …) or a full
+   * `NetworkConfig` from `@moonproof/node-wallet`.
+   */
+  network: string | import("@moonproof/node-wallet").NetworkConfig;
+  /** Hex master seed. Exactly one of `seedHex` and `mnemonic`. */
+  seedHex?: string;
+  mnemonic?: string;
+  mnemonicPassphrase?: string;
+  /** Prove through this proof server instead of in process. */
+  proofServerUrl?: string;
 }

@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@moonproof/node-proof": "workspace:*",
+    "@moonproof/node-wallet": "workspace:*",
     "@midnightntwrk/midnight-js-protocol": "5.0.3",
     "@midnightntwrk/midnight-js-types": "5.0.3"
   },

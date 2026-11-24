@@ -7,8 +7,8 @@
  * **For midnight-js dApps**: replace your `window.midnight['lace-mn']`
  * (or whichever wallet you previously detected) with the result of
  * `moonproofMidnightProvider()`. The returned object has the exact
- * same method names and signatures `@midnight-ntwrk/dapp-connector-api`
- * v4 expects.
+ * same method names and signatures `@midnightntwrk/dapp-connector-api`
+ * 4.1 defines.
  *
  * @example
  * ```ts
@@ -31,11 +31,17 @@ import type {
   ConnectionStatus,
   DesiredInput,
   DesiredOutput,
+  DappProvingProvider,
+  HistoryEntry,
   KeyMaterialProvider,
   SignDataOptions,
   Signature,
   TokenType,
+  WalletMethodName,
 } from "@moonproof/sdk";
+
+/** The `@midnightntwrk/dapp-connector-api` version this shim implements. */
+export const API_VERSION = "4.1.0";
 
 const RDNS = "com.moonproof.wallet";
 const NAME = "Moonproof Wallet";
@@ -72,10 +78,7 @@ export interface MoonproofConnectedAPI {
   }>;
   getUnshieldedAddress(): Promise<{ unshieldedAddress: string }>;
   getDustAddress(): Promise<{ dustAddress: string }>;
-  getTxHistory(
-    pageNumber: number,
-    pageSize: number,
-  ): Promise<Array<unknown>>;
+  getTxHistory(pageNumber: number, pageSize: number): Promise<HistoryEntry[]>;
   balanceUnsealedTransaction(
     tx: string,
     options?: { payFees?: boolean },
@@ -95,10 +98,10 @@ export interface MoonproofConnectedAPI {
   ): Promise<{ tx: string }>;
   signData(data: string, options: SignDataOptions): Promise<Signature>;
   submitTransaction(tx: string): Promise<void>;
-  getProvingProvider(km: KeyMaterialProvider): Promise<unknown>;
+  getProvingProvider(km: KeyMaterialProvider): Promise<DappProvingProvider>;
   getConfiguration(): Promise<ConnectedConfiguration>;
   getConnectionStatus(): Promise<ConnectionStatus>;
-  hintUsage(methodNames: string[]): Promise<void>;
+  hintUsage(methodNames: WalletMethodName[]): Promise<void>;
 }
 
 /**
@@ -113,18 +116,22 @@ export async function moonproofMidnightProvider(
     rdns: RDNS,
     name: NAME,
     icon: ICON,
-    apiVersion: "1.0.0",
+    apiVersion: API_VERSION,
     connect: async (networkId: string) => {
       const transport = await connectWallet({ ...opts, networkId });
       // Connect call ensures the dApp landed on the right network +
       // primes the per-origin allow-list inside the wallet.
       await transport.getConnectionStatus().catch(() => undefined);
-      return wrap(transport, networkId);
+      return connectedAPI(transport, networkId);
     },
   };
 }
 
-function wrap(t: WalletTransport, networkId: string): MoonproofConnectedAPI {
+/**
+ * The connected API over an already-open transport. `networkId` stands
+ * in for a connection status that does not name its network.
+ */
+export function connectedAPI(t: WalletTransport, networkId: string): MoonproofConnectedAPI {
   return {
     getShieldedBalances: () => t.getShieldedBalances(),
     getUnshieldedBalances: () => t.getUnshieldedBalances(),
@@ -132,11 +139,7 @@ function wrap(t: WalletTransport, networkId: string): MoonproofConnectedAPI {
     getShieldedAddresses: () => t.getShieldedAddresses(),
     getUnshieldedAddress: () => t.getUnshieldedAddress(),
     getDustAddress: () => t.getDustAddress(),
-    getTxHistory: async (_p: number, _ps: number) => {
-      // moonproof v1 doesn't expose tx history through the dApp
-      // surface yet — return empty so dApps don't crash.
-      return [];
-    },
+    getTxHistory: (pageNumber, pageSize) => t.getTxHistory(pageNumber, pageSize),
     balanceUnsealedTransaction: (tx, options) =>
       t.balanceUnsealedTransaction(tx, options),
     balanceSealedTransaction: (tx, options) =>
@@ -156,10 +159,7 @@ function wrap(t: WalletTransport, networkId: string): MoonproofConnectedAPI {
       if ("networkId" in status) return status;
       return { status: "connected", networkId } as ConnectionStatus;
     },
-    hintUsage: async (_methodNames: string[]) => {
-      // moonproof v1 surfaces per-method prompts on first use; the
-      // hint is informational only.
-    },
+    hintUsage: (methodNames) => t.hintUsage(methodNames),
   };
 }
 

@@ -24,13 +24,19 @@ import type {
   ProvingProviderConfig,
 } from "./types.js";
 import { createProofProvider } from "./proof-provider.js";
-import { keyMaterialResolver } from "./key-material.js";
+import { keyMaterialFromProvider, keyMaterialResolver } from "./key-material.js";
+import type { KeyMaterialProvider } from "./wallet/types.js";
 
 const DEFAULT_TIMEOUT = 300_000;
 
 export interface LocalProofProviderOptions extends ProvingProviderConfig {
   /** Where contract circuit keys come from; built-in keys need none. */
   zkConfigProvider?: KeyMaterialSource;
+  /**
+   * A dApp connector `KeyMaterialProvider` to read contract circuit
+   * keys from instead of `zkConfigProvider`.
+   */
+  keyMaterialProvider?: KeyMaterialProvider;
   /** Tracing log level (e.g., "info", "warn", "error"). Defaults to "warn". */
   logLevel?: string;
 }
@@ -62,7 +68,9 @@ export class LocalProofProvider implements ProvingProvider {
     initTracing(options.logLevel ?? "warn");
     this.prover = new MoonproofProver();
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT;
-    this.lookupKey = keyMaterialResolver(options.zkConfigProvider);
+    this.lookupKey = options.keyMaterialProvider
+      ? keyMaterialFromProvider(options.keyMaterialProvider)
+      : keyMaterialResolver(options.zkConfigProvider);
   }
 
   /**

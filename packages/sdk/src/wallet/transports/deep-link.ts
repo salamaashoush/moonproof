@@ -23,11 +23,13 @@ import type {
   ConnectionStatus,
   DesiredInput,
   DesiredOutput,
+  HistoryEntry,
   KeyMaterialProvider,
   ProvingProvider,
   SignDataOptions,
   Signature,
   TokenType,
+  WalletMethodName,
   WalletProviderOptions,
   WalletTransport,
 } from "../types.js";
@@ -156,6 +158,14 @@ export class DeepLinkTransport implements WalletTransport {
   async getDustAddress(): Promise<{ dustAddress: string }> {
     return this.#call("getDustAddress", {});
   }
+  async getTxHistory(pageNumber: number, pageSize: number): Promise<HistoryEntry[]> {
+    return this.#call("getTxHistory", { pageNumber, pageSize });
+  }
+
+  async hintUsage(methodNames: WalletMethodName[]): Promise<void> {
+    await this.#call("hintUsage", { methodNames });
+  }
+
   async makeTransfer(
     desiredOutputs: DesiredOutput[],
     options: { payFees?: boolean } = {},

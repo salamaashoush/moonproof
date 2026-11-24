@@ -5,6 +5,7 @@ import {
   zkConfigToProvingKeyMaterial,
 } from "@midnightntwrk/midnight-js-types";
 import type { KeyMaterialSource } from "./types.js";
+import type { KeyMaterialProvider } from "./wallet/types.js";
 
 /**
  * Resolves a preimage's key location to the proving keys to send with it.
@@ -40,6 +41,27 @@ export function keyMaterialResolver(
       if (isBlocking(error)) throw error;
       return undefined;
     }
+  };
+}
+
+/**
+ * Resolves a preimage's key location through a dApp connector
+ * `KeyMaterialProvider`. A protocol built-in (`midnight/...`) resolves
+ * to `undefined`: the prover holds those keys.
+ */
+export function keyMaterialFromProvider(
+  provider: KeyMaterialProvider,
+): (keyLocation: string) => Promise<ProvingKeyMaterial | undefined> {
+  return async (keyLocation) => {
+    if (keyLocation.startsWith("midnight/")) {
+      return undefined;
+    }
+    const [proverKey, verifierKey, ir] = await Promise.all([
+      provider.getProverKey(keyLocation),
+      provider.getVerifierKey(keyLocation),
+      provider.getZKIR(keyLocation),
+    ]);
+    return { proverKey, verifierKey, ir };
   };
 }
 

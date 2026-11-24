@@ -21,13 +21,13 @@
 import type { WalletProviderOptions, WalletTransport } from "./types.js";
 import { LoopbackTransport } from "./transports/loopback.js";
 import { DeepLinkTransport } from "./transports/deep-link.js";
+import { InProcessTransport } from "./transports/in-process.js";
 
 /**
- * Probe the available transports in priority order and return the
- * first one that works:
+ * Pick a transport and return it:
  *
- * 1. **in-process** — when `@moonproof/node-wallet`'s in-process
- *    session surface lands. v1 stub: skipped.
+ * 1. **in-process** — when `inProcess` names a wallet to run here with
+ *    `@moonproof/node-wallet`.
  * 2. **loopback** — `127.0.0.1:6301/healthz` reachable.
  * 3. **deep-link** — fallback when `deepLinkCallback` is provided.
  *
@@ -40,11 +40,14 @@ export async function connectWallet(
 ): Promise<WalletTransport> {
   const force = opts.forceTransport;
 
-  if (force === "in-process") {
-    throw new Error(
-      "in-process transport requires the moonproof-node-wallet session surface, " +
-        "which is not exposed in moonproof v1. Use loopback or deep-link instead.",
-    );
+  if (force === "in-process" || (force === undefined && opts.inProcess)) {
+    if (!opts.inProcess) {
+      throw new Error(
+        "the in-process transport needs `inProcess`: the network and the seed or " +
+          "mnemonic of the wallet to run in this process",
+      );
+    }
+    return InProcessTransport.open(opts.inProcess);
   }
   if (force === "loopback") {
     return new LoopbackTransport(opts);
@@ -53,7 +56,6 @@ export async function connectWallet(
     return new DeepLinkTransport(opts);
   }
 
-  // Auto: prefer loopback (best UX) then deep-link.
   if (await LoopbackTransport.probe(opts)) {
     return new LoopbackTransport(opts);
   }
@@ -62,10 +64,10 @@ export async function connectWallet(
   }
   throw new Error(
     "Moonproof Wallet not detected. Either start the wallet app " +
-      "(loopback bridge listens on 127.0.0.1:6301) or pass a " +
+      "(loopback bridge listens on 127.0.0.1:6301), pass a " +
       "`deepLinkCallback` URL so dApp calls can hand off via the " +
-      "moonproof:// URL scheme.",
+      "moonproof:// URL scheme, or pass `inProcess` to run the wallet here.",
   );
 }
 
-export { LoopbackTransport, DeepLinkTransport };
+export { LoopbackTransport, DeepLinkTransport, InProcessTransport };

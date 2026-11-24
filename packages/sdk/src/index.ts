@@ -84,6 +84,7 @@ export {
   connectWallet,
   LoopbackTransport,
   DeepLinkTransport,
+  InProcessTransport,
   buildDeepLinkUrl,
 } from "./wallet/index.js";
 
@@ -92,12 +93,17 @@ export type {
   ConnectionStatus,
   DesiredInput,
   DesiredOutput,
+  ExecutionStatus,
+  HistoryEntry,
+  InProcessWalletOptions,
   KeyMaterialProvider,
   MoonproofWalletAPI,
   DappProvingProvider,
   SignDataOptions,
   Signature,
   TokenType,
+  TxStatus,
+  WalletMethodName,
   WalletProviderOptions,
   WalletTransport,
 } from "./wallet/index.js";
