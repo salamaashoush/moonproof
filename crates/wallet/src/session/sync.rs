@@ -22,6 +22,7 @@ use moonproof_indexer_client::{
     UnshieldedTxRaw,
 };
 
+use crate::abstractions::ProtocolVersion;
 use crate::facade::{
     fetch_chain_parameters, fold_dust_events, fold_shielded_ticks, fold_unshielded_ticks,
     FacadeState,
@@ -235,6 +236,7 @@ pub async fn drain_wallet_sync(
         dust_max_id,
         chain_time: block_ts,
         ledger_parameters: params.ledger_parameters,
+        protocol_version: params.protocol_version,
     };
     Ok((facade, drained))
 }
@@ -250,6 +252,7 @@ pub struct DrainedTicks {
     dust_max_id: i64,
     chain_time: Timestamp,
     ledger_parameters: LedgerParameters,
+    protocol_version: ProtocolVersion,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -342,7 +345,8 @@ impl DrainedTicks {
         tracing::info!("sync: done");
         Ok(facade
             .with_chain_tip_ts(self.chain_time)
-            .with_ledger_parameters(self.ledger_parameters))
+            .with_ledger_parameters(self.ledger_parameters)
+            .with_protocol_version(self.protocol_version))
     }
 }
 
@@ -868,7 +872,19 @@ mod tests {
             dust_max_id: -1,
             chain_time: Timestamp::from_secs(1_700_000_100),
             ledger_parameters: INITIAL_PARAMETERS,
+            protocol_version: ProtocolVersion(2_001_100),
         }
+    }
+
+    #[test]
+    fn the_fold_carries_the_tip_protocol_version() {
+        let wallet = wallet();
+        let start = empty_facade(&wallet);
+        let ticks = drained(&start, Vec::new());
+
+        let folded = ticks.fold_into(start, &wallet).unwrap();
+
+        assert_eq!(folded.protocol_version(), ProtocolVersion(2_001_100));
     }
 
     fn book(facade: FacadeState, id: UtxoId) -> FacadeState {

@@ -34,6 +34,7 @@ use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider};
 use moonproof_node_client::{NodeClient, SubmissionEvent, SubmissionStage};
 use rand::rngs::OsRng;
 
+use crate::abstractions::ProtocolVersion;
 use crate::error::{Result, WalletError};
 use crate::facade::transfer::UnprovenTransactionRecipe;
 
@@ -50,6 +51,8 @@ pub struct ChainParameters {
     /// Chain tip timestamp, seconds since UNIX epoch. Derived from
     /// `block.timestamp / 1000` (the indexer reports milliseconds).
     pub chain_time_secs: u64,
+    /// Protocol version of the tip block, as the indexer reports it.
+    pub protocol_version: ProtocolVersion,
 }
 
 /// Output of [`finalize_recipe`] — a transaction in the wire format
@@ -309,9 +312,16 @@ pub async fn fetch_chain_parameters(indexer_url: &str) -> Result<ChainParameters
         .map_err(|e| WalletError::Serialization(format!("deserialize LedgerParameters: {e}")))?;
     let chain_time_millis: i64 = block.timestamp;
     let chain_time_secs = u64::try_from(chain_time_millis.max(0) / 1000).unwrap_or(0);
+    let protocol_version = u64::try_from(block.protocol_version).map_err(|_| {
+        WalletError::Serialization(format!(
+            "indexer reported a negative protocol version {}",
+            block.protocol_version
+        ))
+    })?;
     Ok(ChainParameters {
         ledger_parameters: params,
         chain_time_secs,
+        protocol_version: ProtocolVersion(protocol_version),
     })
 }
 
