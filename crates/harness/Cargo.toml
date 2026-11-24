@@ -14,11 +14,15 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 bollard = { workspace = true }
 sha2 = { workspace = true }
+hex.workspace = true
 regex = { workspace = true }
 reqwest = { workspace = true }
 serde_json = { workspace = true }
 futures = { workspace = true }
 uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -266,12 +266,7 @@ impl Session {
     pub fn call_options(&self) -> CallOptions {
         let block_ts = self.synced.chain_tip_ts();
         let ttl = ttl_from(block_ts);
-        let fee_balancing = FeeBalancingConfig::new(
-            self.synced.dust.clone(),
-            self.inner.wallet.dust_secret_key(),
-            block_ts,
-            ttl,
-        );
+        let fee_balancing = FeeBalancingConfig::from_synced(&self.synced, self.inner.wallet.dust_secret_key(), ttl);
         CallOptions {
             current_time: block_ts,
             network_id: self.network_id.clone(),

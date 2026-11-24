@@ -62,10 +62,11 @@ impl ImagePin {
 /// the generation pass it in.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Ledger {
-    /// Ledger 8 — what mainnet, preview and preprod run.
-    #[default]
+    /// Ledger 8 — the last 1.0.x node line, before the hard fork.
     V8,
-    /// Ledger 9 — release-candidate images across the whole stack.
+    /// Ledger 9 — what every live network runs since the November 2026
+    /// hard fork.
+    #[default]
     V9,
 }
 
@@ -91,20 +92,18 @@ impl std::str::FromStr for Ledger {
     }
 }
 
-/// Default image pin set for a generation. The ledger-8 defaults track
+/// Default image pin set for a generation. The ledger-9 defaults track
 /// the same tags the vendored `harness/standalone.yml` carries;
-/// bumping them is a commit + release in this file. The ledger-9 set
-/// is release-candidate across the board — no live network runs it.
+/// bumping them is a commit + release in this file. The ledger-8 set is
+/// the final release of each pre-fork line.
 #[must_use]
 pub fn default_proof_server_for(ledger: Ledger) -> ImagePin {
     ImagePin {
         container_name: "midnight-proof-server".to_owned(),
         image: "midnightntwrk/proof-server".to_owned(),
         tag: match ledger {
-            Ledger::V8 => "8.1.0",
-            // 9.0.0-rc.7 exists only as `-amd64` / `-arm64` tags with no
-            // multi-arch manifest; rc.6 is the newest pullable on both.
-            Ledger::V9 => "9.0.0-rc.6",
+            Ledger::V8 => "8.1.3",
+            Ledger::V9 => "9.0.2",
         }
         .to_owned(),
         digest: None,
@@ -113,17 +112,16 @@ pub fn default_proof_server_for(ledger: Ledger) -> ImagePin {
 
 #[must_use]
 pub fn default_indexer_for(_ledger: Ledger) -> ImagePin {
-    // One image serves both generations. 4.4.0 indexes the ledger 8->9
+    // One image serves both generations. 4.4.x indexes the ledger 8->9
     // hardfork crossing, so it reads pre-fork ledger-8 blocks and
     // post-fork ledger-9 blocks alike, and its GraphQL schema is the one
-    // vendored under crates/indexer-client. The 4.3.x line carries the
-    // same dust tblock fix but only 68 of the schema's 104 definitions —
-    // it drops the bridge and contract-event types the client is built
-    // against.
+    // vendored under crates/indexer-client. node 2.1.101 requires 4.4.100
+    // or later. The 4.3.x line drops the bridge and contract-event types
+    // the client is built against.
     ImagePin {
         container_name: "midnight-indexer".to_owned(),
         image: "midnightntwrk/indexer-standalone".to_owned(),
-        tag: "4.4.0-rc.2".to_owned(),
+        tag: "4.4.101".to_owned(),
         digest: None,
     }
 }
@@ -134,8 +132,8 @@ pub fn default_node_for(ledger: Ledger) -> ImagePin {
         container_name: "midnight-node".to_owned(),
         image: "midnightntwrk/midnight-node".to_owned(),
         tag: match ledger {
-            Ledger::V8 => "1.0.1",
-            Ledger::V9 => "2.1.0-beta.1",
+            Ledger::V8 => "1.0.400",
+            Ledger::V9 => "2.1.101",
         }
         .to_owned(),
         digest: None,

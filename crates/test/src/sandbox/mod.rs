@@ -343,12 +343,7 @@ impl SandboxRuntime {
 
         let block_ts = session.synced().chain_tip_ts();
         let ttl = moonproof_dapp::ttl_from(block_ts);
-        let fee_balancing = moonproof_dapp::FeeBalancingConfig::new(
-            session.synced().dust.clone(),
-            session.inner().wallet.dust_secret_key(),
-            block_ts,
-            ttl,
-        );
+        let fee_balancing = moonproof_dapp::FeeBalancingConfig::from_synced(&session.synced(), session.inner().wallet.dust_secret_key(), ttl);
         let deploy_options = DeployOptions {
             constructor_args: ctor_args,
             initial_private_state: RuntimeValue::Null,

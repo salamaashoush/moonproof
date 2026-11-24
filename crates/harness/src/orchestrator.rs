@@ -3,13 +3,17 @@
 //! Connection priority (highest first):
 //!   1. `MOONPROOF_DOCKER_HOST` env var (CI override)
 //!   2. `DOCKER_HOST`            env var (Docker convention)
-//!   3. Platform default — Unix socket on Linux/macOS, Named Pipe on
+//!   3. The active docker CLI context (`DOCKER_CONTEXT`, else
+//!      `currentContext` in `$DOCKER_CONFIG/config.json`) — where
+//!      desktop Docker distributions register their socket
+//!   4. Platform default — Unix socket on Linux/macOS, Named Pipe on
 //!      Windows — via `Docker::connect_with_local_defaults`
 //!
 //! The orchestrator owns: pull, create, start, stop, remove, logs,
 //! inspect. Health probes live in [`crate::health`].
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -27,6 +31,7 @@ use bollard::query_parameters::{
 use bollard::Docker;
 use futures::Stream;
 use futures::StreamExt;
+use sha2::{Digest, Sha256};
 
 use super::spec::{HarnessService, HarnessSpec, PortMapping};
 
@@ -35,9 +40,13 @@ const DEFAULT_TIMEOUT_SECS: u64 = 120;
 /// Connect to the Docker daemon honouring the documented env-var
 /// override chain.
 pub fn connect() -> Result<Docker> {
-    let explicit = std::env::var("MOONPROOF_DOCKER_HOST")
+    let explicit = match std::env::var("MOONPROOF_DOCKER_HOST")
         .ok()
-        .or_else(|| std::env::var("DOCKER_HOST").ok());
+        .or_else(|| std::env::var("DOCKER_HOST").ok())
+    {
+        Some(host) => Some(host),
+        None => active_context_host()?,
+    };
 
     if let Some(host) = explicit {
         let path = strip_socket_scheme(&host).to_owned();
@@ -46,6 +55,59 @@ pub fn connect() -> Result<Docker> {
     } else {
         Docker::connect_with_local_defaults().context("connecting to docker via local defaults")
     }
+}
+
+/// The endpoint of the docker CLI's active context, or `None` when
+/// that is the built-in `default` context, which stores no endpoint.
+fn active_context_host() -> Result<Option<String>> {
+    let Some(config_dir) = std::env::var_os("DOCKER_CONFIG")
+        .map(PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|h| h.join(".docker")))
+    else {
+        return Ok(None);
+    };
+    context_host(&config_dir, std::env::var("DOCKER_CONTEXT").ok().as_deref())
+}
+
+/// Resolve a docker context's endpoint the way the docker CLI does:
+/// `context` if given, else `currentContext` from `config.json`, read
+/// from `contexts/meta/<sha256 of the name>/meta.json`. A named context
+/// with no readable metadata is an error rather than a silent fall back
+/// to the platform default, which would point at a different daemon.
+fn context_host(config_dir: &Path, context: Option<&str>) -> Result<Option<String>> {
+    let name = if let Some(name) = context {
+        name.to_owned()
+    } else {
+        let path = config_dir.join("config.json");
+        let raw = match std::fs::read(&path) {
+            Ok(raw) => raw,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+        };
+        let config: serde_json::Value =
+            serde_json::from_slice(&raw).with_context(|| format!("parsing {}", path.display()))?;
+        match config
+            .get("currentContext")
+            .and_then(serde_json::Value::as_str)
+        {
+            Some(name) => name.to_owned(),
+            None => return Ok(None),
+        }
+    };
+    if name.is_empty() || name == "default" {
+        return Ok(None);
+    }
+    let id = hex::encode(Sha256::digest(name.as_bytes()));
+    let path = config_dir.join("contexts/meta").join(id).join("meta.json");
+    let raw = std::fs::read(&path)
+        .with_context(|| format!("docker context `{name}`: reading {}", path.display()))?;
+    let meta: serde_json::Value = serde_json::from_slice(&raw)
+        .with_context(|| format!("docker context `{name}`: parsing {}", path.display()))?;
+    let host = meta
+        .pointer("/Endpoints/docker/Host")
+        .and_then(serde_json::Value::as_str)
+        .with_context(|| format!("docker context `{name}` names no docker endpoint"))?;
+    Ok(Some(host.to_owned()))
 }
 
 fn strip_socket_scheme(host: &str) -> &str {
@@ -461,6 +523,75 @@ mod tests {
             depends_on,
             readiness: ReadinessSignal::LogPattern(".".to_owned()),
         }
+    }
+
+    fn write_context(config_dir: &Path, name: &str, host: &str) {
+        let id = hex::encode(Sha256::digest(name.as_bytes()));
+        let dir = config_dir.join("contexts/meta").join(id);
+        std::fs::create_dir_all(&dir).unwrap();
+        let meta = serde_json::json!({
+            "Name": name,
+            "Endpoints": { "docker": { "Host": host } },
+        });
+        std::fs::write(dir.join("meta.json"), meta.to_string()).unwrap();
+    }
+
+    #[test]
+    fn context_host_follows_current_context() {
+        let dir = tempfile::tempdir().unwrap();
+        write_context(dir.path(), "colima", "unix:///tmp/colima.sock");
+        std::fs::write(
+            dir.path().join("config.json"),
+            r#"{"currentContext":"colima"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            context_host(dir.path(), None).unwrap().as_deref(),
+            Some("unix:///tmp/colima.sock")
+        );
+    }
+
+    #[test]
+    fn context_host_prefers_the_named_context() {
+        let dir = tempfile::tempdir().unwrap();
+        write_context(dir.path(), "colima", "unix:///tmp/colima.sock");
+        write_context(dir.path(), "orbstack", "unix:///tmp/orb.sock");
+        std::fs::write(
+            dir.path().join("config.json"),
+            r#"{"currentContext":"colima"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            context_host(dir.path(), Some("orbstack"))
+                .unwrap()
+                .as_deref(),
+            Some("unix:///tmp/orb.sock")
+        );
+    }
+
+    #[test]
+    fn context_host_is_none_for_the_default_context_or_no_config() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(context_host(dir.path(), None).unwrap(), None);
+        std::fs::write(
+            dir.path().join("config.json"),
+            r#"{"currentContext":"default"}"#,
+        )
+        .unwrap();
+        assert_eq!(context_host(dir.path(), None).unwrap(), None);
+        std::fs::write(dir.path().join("config.json"), "{}").unwrap();
+        assert_eq!(context_host(dir.path(), None).unwrap(), None);
+    }
+
+    #[test]
+    fn context_host_refuses_a_context_without_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("config.json"),
+            r#"{"currentContext":"gone"}"#,
+        )
+        .unwrap();
+        assert!(context_host(dir.path(), None).is_err());
     }
 
     #[test]
