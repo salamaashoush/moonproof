@@ -260,7 +260,7 @@ where
 /// Split a flat list of [`CombinedTokenTransfer`] entries into separate
 /// shielded + unshielded output vectors. Matches the TS reference's
 /// `outputs.filter(...).flatMap(...)` idiom.
-fn partition_outputs(
+pub(crate) fn partition_outputs(
     outputs: &[CombinedTokenTransfer],
 ) -> (Vec<ShieldedTokenTransfer>, Vec<UnshieldedTokenTransfer>) {
     let mut shielded = Vec::new();

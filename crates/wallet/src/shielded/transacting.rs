@@ -319,6 +319,97 @@ pub fn build_shielded_transfer_recipe<R: Rng + CryptoRng + ?Sized>(
     //    token until the balancer pulls inputs.
     let initial = initial_imbalances(transfers)?;
 
+    balance_with_change(
+        rng,
+        state,
+        secret_keys,
+        initial,
+        Imbalances::new(),
+        recipient_outputs,
+    )
+}
+
+/// Build the shielded half of a swap: an offer whose inputs exceed its
+/// change by exactly `desired_inputs`, plus an unfunded output for each
+/// of `desired_outputs`. The counterparty's offer closes both
+/// imbalances; nothing here pays for the outputs.
+///
+/// Mirrors `TransactingCapabilityImplementation.initSwap` in
+/// midnight-wallet's shielded wallet: the guaranteed section is
+/// balanced from empty imbalances towards `desired_inputs` as the
+/// target, and the desired outputs are merged in afterwards.
+///
+/// # Errors
+///
+/// - [`WalletError::InvalidAmount`] when any input or output amount is
+///   zero, or when both lists are empty.
+/// - [`WalletError::InsufficientFunds`] when the wallet's available
+///   coins cannot cover `desired_inputs`.
+pub fn build_shielded_init_swap_recipe<R: Rng + CryptoRng + ?Sized>(
+    rng: &mut R,
+    state: &ShieldedState,
+    secret_keys: &ZswapSecretKeys,
+    desired_inputs: &[(ShieldedTokenType, u128)],
+    desired_outputs: &[ShieldedTransfer],
+) -> Result<ShieldedTransferRecipe> {
+    if desired_inputs.is_empty() && desired_outputs.is_empty() {
+        return Err(WalletError::InvalidAmount(
+            "a shielded swap needs at least one input or output".to_owned(),
+        ));
+    }
+    if desired_outputs.iter().any(|t| t.amount == 0) {
+        return Err(WalletError::InvalidAmount(
+            "shielded swap output amounts must be positive".to_owned(),
+        ));
+    }
+    if desired_inputs.iter().any(|(_, amount)| *amount == 0) {
+        return Err(WalletError::InvalidAmount(
+            "shielded swap input amounts must be positive".to_owned(),
+        ));
+    }
+
+    let recipient_outputs: Vec<ShieldedOutputSpec> = desired_outputs
+        .iter()
+        .map(|t| {
+            ShieldedOutputSpec::new(
+                CoinInfo::new(rng, t.amount, t.token_type),
+                t.recipient.coin_public_key.clone(),
+                t.recipient.encryption_public_key.clone(),
+            )
+        })
+        .collect();
+
+    let mut target = Imbalances::new();
+    for (token_type, amount) in desired_inputs {
+        let token = token_type_to_wallet_string(token_type);
+        let total = target
+            .get(&token)
+            .checked_add(Amount::from(*amount))
+            .ok_or(WalletError::AmountOverflow)?;
+        target.set(token, total);
+    }
+
+    balance_with_change(
+        rng,
+        state,
+        secret_keys,
+        Imbalances::new(),
+        target,
+        recipient_outputs,
+    )
+}
+
+/// Select the wallet's coins that move `initial` to `target`, returning
+/// change to the wallet's own keys, and wrap them with
+/// `recipient_outputs` into a recipe.
+fn balance_with_change<R: Rng + CryptoRng + ?Sized>(
+    rng: &mut R,
+    state: &ShieldedState,
+    secret_keys: &ZswapSecretKeys,
+    initial: Imbalances,
+    target: Imbalances,
+    recipient_outputs: Vec<ShieldedOutputSpec>,
+) -> Result<ShieldedTransferRecipe> {
     // 3. Candidate coins. Wrapped with the wallet TokenType so the
     //    balancer can key on them.
     let coins = candidate_inputs(state, secret_keys);
@@ -338,7 +429,7 @@ pub fn build_shielded_transfer_recipe<R: Rng + CryptoRng + ?Sized>(
         balance(BalanceRequest {
             coins,
             initial_imbalances: initial,
-            target_imbalances: Imbalances::new(),
+            target_imbalances: target,
             cost_model: SHIELDED_COST_MODEL,
             fee_token: placeholder_fee_token,
             selector: &SmallestFirstSelector,
@@ -846,5 +937,119 @@ mod tests {
         let pk: CoinPublicKey = keys.coin_public_key();
         let addr_bytes = ShieldedCoinPublicKey(pk.0 .0);
         assert_eq!(addr_bytes.0, pk.0 .0);
+    }
+
+    fn input_minus_change(r: &ShieldedTransferRecipe, tt: ShieldedTokenType) -> u128 {
+        let spent: u128 = r
+            .inputs
+            .iter()
+            .filter(|c| c.type_ == tt)
+            .map(|c| c.value)
+            .sum();
+        let change: u128 = r
+            .change_outputs
+            .iter()
+            .filter(|o| o.coin.type_ == tt)
+            .map(|o| o.coin.value)
+            .sum();
+        spent - change
+    }
+
+    #[test]
+    fn init_swap_commits_exactly_the_desired_inputs() {
+        let keys = keys_from_byte(0x10);
+        let state = seed_state_with_coins(&keys, &[(1_000, mk_tt(0x51))]);
+        let mut rng = StdRng::seed_from_u64(10);
+        let r =
+            build_shielded_init_swap_recipe(&mut rng, &state, &keys, &[(mk_tt(0x51), 300)], &[])
+                .unwrap();
+        assert_eq!(r.inputs.len(), 1);
+        assert_eq!(input_minus_change(&r, mk_tt(0x51)), 300);
+        assert!(r.recipient_outputs.is_empty());
+        let own = ShieldedCoinPublicKey(keys.coin_public_key().0 .0);
+        assert!(r.change_outputs.iter().all(|o| o.is_self(&own)));
+    }
+
+    #[test]
+    fn init_swap_leaves_desired_outputs_unfunded() {
+        let keys = keys_from_byte(0x11);
+        let state = seed_state_with_coins(&keys, &[(1_000, mk_tt(0x52))]);
+        let mut rng = StdRng::seed_from_u64(11);
+        let wanted = ShieldedTransfer::new(750, mk_tt(0x53), recipient_for(&keys));
+        let r = build_shielded_init_swap_recipe(
+            &mut rng,
+            &state,
+            &keys,
+            &[(mk_tt(0x52), 400)],
+            std::slice::from_ref(&wanted),
+        )
+        .unwrap();
+        assert_eq!(input_minus_change(&r, mk_tt(0x52)), 400);
+        assert_eq!(r.recipient_outputs.len(), 1);
+        assert_eq!(r.recipient_outputs[0].coin.value, 750);
+        assert_eq!(r.recipient_outputs[0].coin.type_, mk_tt(0x53));
+        assert!(
+            r.inputs.iter().all(|c| c.type_ != mk_tt(0x53)),
+            "the wallet must not pay for an output it wants to receive"
+        );
+    }
+
+    #[test]
+    fn init_swap_with_outputs_only_spends_nothing() {
+        let keys = keys_from_byte(0x12);
+        let state = seed_state_with_coins(&keys, &[(1_000, mk_tt(0x54))]);
+        let mut rng = StdRng::seed_from_u64(12);
+        let wanted = ShieldedTransfer::new(10, mk_tt(0x54), recipient_for(&keys));
+        let r = build_shielded_init_swap_recipe(&mut rng, &state, &keys, &[], &[wanted]).unwrap();
+        assert!(r.inputs.is_empty());
+        assert!(r.change_outputs.is_empty());
+        assert_eq!(r.recipient_outputs.len(), 1);
+    }
+
+    #[test]
+    fn init_swap_sums_repeated_input_tokens() {
+        let keys = keys_from_byte(0x13);
+        let state = seed_state_with_coins(&keys, &[(500, mk_tt(0x55)), (600, mk_tt(0x55))]);
+        let mut rng = StdRng::seed_from_u64(13);
+        let r = build_shielded_init_swap_recipe(
+            &mut rng,
+            &state,
+            &keys,
+            &[(mk_tt(0x55), 300), (mk_tt(0x55), 400)],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(input_minus_change(&r, mk_tt(0x55)), 700);
+    }
+
+    #[test]
+    fn init_swap_rejects_zero_amounts_and_empty_requests() {
+        let keys = keys_from_byte(0x14);
+        let state = seed_state_with_coins(&keys, &[(1_000, mk_tt(0x56))]);
+        let mut rng = StdRng::seed_from_u64(14);
+        let zero_in =
+            build_shielded_init_swap_recipe(&mut rng, &state, &keys, &[(mk_tt(0x56), 0)], &[]);
+        assert!(matches!(zero_in, Err(WalletError::InvalidAmount(_))));
+        let zero_out = build_shielded_init_swap_recipe(
+            &mut rng,
+            &state,
+            &keys,
+            &[],
+            &[ShieldedTransfer::new(0, mk_tt(0x56), recipient_for(&keys))],
+        );
+        assert!(matches!(zero_out, Err(WalletError::InvalidAmount(_))));
+        let empty = build_shielded_init_swap_recipe(&mut rng, &state, &keys, &[], &[]);
+        assert!(matches!(empty, Err(WalletError::InvalidAmount(_))));
+    }
+
+    #[test]
+    fn init_swap_beyond_the_balance_is_insufficient_funds() {
+        let keys = keys_from_byte(0x15);
+        let state = seed_state_with_coins(&keys, &[(100, mk_tt(0x57))]);
+        let mut rng = StdRng::seed_from_u64(15);
+        let err =
+            build_shielded_init_swap_recipe(&mut rng, &state, &keys, &[(mk_tt(0x57), 101)], &[])
+                .unwrap_err();
+        assert!(matches!(err, WalletError::InsufficientFunds { .. }));
     }
 }

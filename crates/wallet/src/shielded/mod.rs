@@ -48,6 +48,7 @@ pub use ledger_adapter::{
 pub use state::{InnerLocalState, ShieldedState};
 pub use sync::{decode_zswap_event, replay_hex_zswap_events, replay_relevant_transactions};
 pub use transacting::{
-    build_shielded_transfer_recipe, own_shielded_address, ShieldedInputCoin, ShieldedOutputSpec,
-    ShieldedTransfer, ShieldedTransferRecipe, SHIELDED_COST_MODEL,
+    build_shielded_init_swap_recipe, build_shielded_transfer_recipe, own_shielded_address,
+    ShieldedInputCoin, ShieldedOutputSpec, ShieldedTransfer, ShieldedTransferRecipe,
+    SHIELDED_COST_MODEL,
 };
