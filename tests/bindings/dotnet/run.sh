@@ -9,14 +9,18 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 BINDINGS="$REPO_ROOT/bindings/ffi/csharp"
-LIB_DIR="$BINDINGS/runtimes/linux-x64/native"
 TEST_DIR="$REPO_ROOT/tests/bindings/dotnet"
 WORK_DIR="$REPO_ROOT/target/dotnet-smoke"
 mkdir -p "$WORK_DIR"
 
 # Stage a minimal .csproj so `dotnet run` can compile both sources
 # together. Using net8.0 — matches the SDK pinned in mise.toml.
-cat > "$WORK_DIR/smoke.csproj" <<'EOF'
+#
+# The host's cdylib is copied next to the built assembly, the first
+# place the runtime probes for [LibraryImport("moonproof_ffi")]. A
+# loader path variable would not do: macOS strips DYLD_* from processes
+# started through protected binaries.
+cat > "$WORK_DIR/smoke.csproj" <<EOF
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -27,6 +31,9 @@ cat > "$WORK_DIR/smoke.csproj" <<'EOF'
          for the cdylib to be reachable. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="$BINDINGS/runtimes/\$(NETCoreSdkRuntimeIdentifier)/native/*" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
 EOF
 
@@ -42,7 +49,7 @@ cp "$TEST_DIR/SmokeTest.cs" "$WORK_DIR/SmokeTest.cs"
 sed -i.orig 's|new byte\[\]\[(length)\]|new byte[length][]|g' "$WORK_DIR/moonproof.cs" && rm -f "$WORK_DIR/moonproof.cs.orig"
 
 echo "==> Building .NET smoke test"
-if ! LD_LIBRARY_PATH="$LIB_DIR:${LD_LIBRARY_PATH:-}" mise exec -- dotnet build \
+if ! mise -C "$REPO_ROOT" exec -- dotnet build \
   "$WORK_DIR/smoke.csproj" \
   --configuration Release > "$WORK_DIR/build.log" 2>&1; then
   echo "FAIL: generated moonproof.cs does not compile with uniffi-bindgen-cs $(uniffi-bindgen-cs --version 2>/dev/null | awk '{print $2}')"
@@ -50,9 +57,7 @@ if ! LD_LIBRARY_PATH="$LIB_DIR:${LD_LIBRARY_PATH:-}" mise exec -- dotnet build \
   exit 1
 fi
 
-# Make the cdylib discoverable at runtime. .NET on Linux searches
-# LD_LIBRARY_PATH for P/Invoke libraries by name.
 echo "==> Running .NET smoke test"
-LD_LIBRARY_PATH="$LIB_DIR:${LD_LIBRARY_PATH:-}" mise exec -- dotnet run \
+mise -C "$REPO_ROOT" exec -- dotnet run \
   --project "$WORK_DIR/smoke.csproj" \
   --configuration Release
