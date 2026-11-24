@@ -198,4 +198,21 @@ describe('@moonproof/node-wallet', () => {
       );
     });
   });
+
+  describe('ConnectedWallet', () => {
+    const localdev = () => {
+      const network = w.networkPreset('localdev');
+      if (network === null) throw new Error('localdev preset missing');
+      return network;
+    };
+
+    it('needs exactly one of a seed and a mnemonic', async () => {
+      await expect(w.ConnectedWallet.open({ network: localdev() })).rejects.toThrow(
+        /exactly one of seedHex and mnemonic/,
+      );
+      await expect(
+        w.ConnectedWallet.open({ network: localdev(), seedHex: '01', mnemonic: 'abandon' }),
+      ).rejects.toThrow(/exactly one of seedHex and mnemonic/);
+    });
+  });
 });

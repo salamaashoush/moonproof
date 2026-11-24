@@ -835,6 +835,7 @@ function __napiStampBindingTarget(exportsObject, target) {
 // linked import resolves to `undefined`.
 module.exports.__napiBindingTarget = __napiStampBindingTarget(nativeBinding, __napiLoadedBindingTarget)
 module.exports = nativeBinding
+module.exports.ConnectedWallet = nativeBinding.ConnectedWallet
 module.exports.DustAddress = nativeBinding.DustAddress
 module.exports.DustParameters = nativeBinding.DustParameters
 module.exports.DustPublicKey = nativeBinding.DustPublicKey

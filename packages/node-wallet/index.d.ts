@@ -9,6 +9,39 @@
  */
 export declare const __napiBindingTarget: 'native' | 'wasm32-wasi' | 'wasm32-wasip1'
 
+/**
+ * A synced wallet answering the dApp connector surface in this
+ * process.
+ */
+export declare class ConnectedWallet {
+  /**
+   * Connect to `options.network`, sync the wallet from genesis, and
+   * serve it.
+   */
+  static open(options: ConnectedWalletOptions): Promise<ConnectedWallet>
+  /** Fold what the chain did since the last sync. */
+  sync(): Promise<void>
+  getConfiguration(): ConnectorConfiguration
+  getShieldedAddresses(): ShieldedAddresses
+  getUnshieldedAddress(): string
+  getDustAddress(): string
+  getShieldedBalances(): Promise<Record<string, string>>
+  getUnshieldedBalances(): Promise<Record<string, string>>
+  getDustBalance(): Promise<DustBalance>
+  getTxHistory(pageNumber: number, pageSize: number): Promise<Array<DappHistoryEntry>>
+  /** Hex of a proven transaction ready to submit. */
+  makeTransfer(desiredOutputs: Array<DesiredOutput>, payFees: boolean): Promise<string>
+  /** Hex of this wallet's proven half of a swap. */
+  makeIntent(desiredInputs: Array<DesiredInput>, desiredOutputs: Array<DesiredOutput>, options: MakeIntentOptions): Promise<string>
+  /** Hex of `tx`, an unsealed transaction, sealed and fee-paid. */
+  balanceUnsealedTransaction(tx: string, payFees: boolean): Promise<string>
+  /** Hex of `tx`, a sealed transaction, fee-paid. */
+  balanceSealedTransaction(tx: string, payFees: boolean): Promise<string>
+  signData(data: string, options: SignDataOptions): DappSignature
+  /** Submit a sealed transaction; resolves once the node accepts it. */
+  submitTransaction(tx: string): Promise<void>
+}
+
 export declare class DustAddress {
   /**
    * Construct from a SCALE-compact-encoded byte stream (the
@@ -403,10 +436,75 @@ export interface CombinedTokenTransfer {
 }
 
 /**
+ * How to open a [`ConnectedWallet`]. Exactly one of `seedHex` and
+ * `mnemonic` is required.
+ */
+export interface ConnectedWalletOptions {
+  network: NetworkConfig
+  /** Hex BIP32 master seed. */
+  seedHex?: string
+  /** BIP39 phrase. */
+  mnemonic?: string
+  mnemonicPassphrase?: string
+  /** Prove through this proof server instead of in process. */
+  proofServerUrl?: string
+}
+
+/** `getConfiguration`. */
+export interface ConnectorConfiguration {
+  indexerUri: string
+  indexerWsUri: string
+  proverServerUri?: string
+  substrateNodeUri: string
+  networkId: string
+}
+
+/** `HistoryEntry`. */
+export interface DappHistoryEntry {
+  txHash: string
+  txStatus: DappTxStatus
+}
+
+/** `Signature`. */
+export interface DappSignature {
+  data: string
+  signature: string
+  verifyingKey: string
+  scheme: string
+}
+
+/** `TxStatus`: `executionStatus` is set for `finalized`. */
+export interface DappTxStatus {
+  status: string
+  executionStatus?: Record<string, string>
+}
+
+/**
  * Decode a Bech32m unshielded address string into its 32-byte
  * owner-bytes payload.
  */
 export declare function decodeUnshieldedAddress(encoded: string): Buffer
+
+/** `DesiredInput`. */
+export interface DesiredInput {
+  kind: string
+  type: string
+  value: string
+}
+
+/** `DesiredOutput`. */
+export interface DesiredOutput {
+  kind: string
+  type: string
+  value: string
+  recipient: string
+}
+
+/** `getDustBalance`. */
+export interface DustBalance {
+  cap: string
+  balance: string
+}
 
 export interface DustStateChangesBytes {
   receivedUtxos: Array<Buffer>
@@ -506,6 +604,13 @@ export declare function genesisMintWalletSeedHex(): string
  * across CLI / SDK / napi / uniffi.
  */
 export declare function listNetworkPresets(): Array<NetworkConfig>
+
+/** `makeIntent`'s options. */
+export interface MakeIntentOptions {
+  /** A segment id, or `"random"`. */
+  intentId: number | string
+  payFees: boolean
+}
 
 /** Construct a TokenType. Trims whitespace; refuses an empty label. */
 export declare function makeTokenType(label: string): TokenType
@@ -701,6 +806,13 @@ export interface RoleSecretKey {
  */
 export declare function serializeFinalizedTransaction(recipe: FinalizedTransactionRecipe): Buffer
 
+/** `getShieldedAddresses`. */
+export interface ShieldedAddresses {
+  shieldedAddress: string
+  shieldedCoinPublicKey: string
+  shieldedEncryptionPublicKey: string
+}
+
 /**
  * One shielded transfer instruction. `tokenTypeHex` is the lowercase
  * 64-char hex form of the 32-byte shielded token type; empty string
@@ -713,6 +825,12 @@ export interface ShieldedTokenTransfer {
   recipientBech32M: string
   /** Decimal-string `u128`. */
   amount: string
+}
+
+/** `signData`'s options. */
+export interface SignDataOptions {
+  encoding: string
+  keyType: string
 }
 
 export interface SignedDataOutput {

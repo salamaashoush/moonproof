@@ -23,6 +23,7 @@
 
 pub mod abstractions;
 pub mod address;
+pub mod connected;
 pub mod facade;
 pub mod hd;
 pub mod midnight_keys;
