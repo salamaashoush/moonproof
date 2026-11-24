@@ -34,22 +34,23 @@ import {
   createProvingPayload,
   createCheckPayload,
   parseCheckResult,
-} from "@midnight-ntwrk/ledger-v8";
-import type { ProvingKeyMaterial } from "@midnight-ntwrk/ledger-v8";
+} from "@midnightntwrk/midnight-js-protocol/v9";
+import type { ProvingKeyMaterial } from "@midnightntwrk/midnight-js-protocol/v9";
 import type {
+  KeyMaterialSource,
   ProvingProvider,
   ProvingProviderConfig,
   ProofProvider,
 } from "./types.js";
-import type { ZKConfigProviderLike } from "./http-provider.js";
 import { createProofProvider } from "./proof-provider.js";
+import { keyMaterialResolver } from "./key-material.js";
 
 const DEFAULT_TIMEOUT = 300_000;
 const DEFAULT_BIN = "moonproof";
 
 export interface CliProofProviderOptions extends ProvingProviderConfig {
   /** ZK config provider for resolving circuit proving keys. */
-  zkConfigProvider?: ZKConfigProviderLike;
+  zkConfigProvider?: KeyMaterialSource;
   /**
    * Path to the `moonproof` binary. Defaults to `"moonproof"` —
    * resolved via PATH. Use an absolute path in CI to pin the version.
@@ -87,33 +88,24 @@ export class CliProofProvider implements ProvingProvider {
   private readonly binPath: string;
   private readonly globalArgs: string[];
   private readonly timeout: number;
-  private readonly zkConfigProvider?: ZKConfigProviderLike;
   private readonly concurrency?: number;
+  readonly lookupKey: (keyLocation: string) => Promise<ProvingKeyMaterial | undefined>;
 
   constructor(options: CliProofProviderOptions = {}) {
     this.binPath = options.binPath ?? DEFAULT_BIN;
     this.globalArgs = options.globalArgs ?? [];
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT;
-    this.zkConfigProvider = options.zkConfigProvider;
     this.concurrency = options.concurrency;
-  }
-
-  withTimeout(timeoutMs: number): CliProofProvider {
-    return new CliProofProvider({
-      binPath: this.binPath,
-      globalArgs: this.globalArgs,
-      timeout: timeoutMs,
-      zkConfigProvider: this.zkConfigProvider,
-      concurrency: this.concurrency,
-    });
+    this.lookupKey = keyMaterialResolver(options.zkConfigProvider);
   }
 
   async prove(
     serializedPreimage: Uint8Array,
     keyLocation: string,
     overwriteBindingInput?: bigint,
+    timeoutMs = this.timeout,
   ): Promise<Uint8Array> {
-    const keyMaterial = await this.getKeyMaterial(keyLocation);
+    const keyMaterial = await this.lookupKey(keyLocation);
     const payload = createProvingPayload(
       serializedPreimage,
       overwriteBindingInput,
@@ -131,44 +123,21 @@ export class CliProofProvider implements ProvingProvider {
     if (this.concurrency !== undefined) {
       args.push("--concurrency", String(this.concurrency));
     }
-    return this.run(args, payload);
+    return this.run(args, payload, timeoutMs);
   }
 
   async check(
     serializedPreimage: Uint8Array,
     keyLocation: string,
+    timeoutMs = this.timeout,
   ): Promise<(bigint | undefined)[]> {
-    const keyMaterial = await this.getKeyMaterial(keyLocation);
-    const ir = keyMaterial?.ir;
-    const payload = createCheckPayload(serializedPreimage, ir);
-    const args = [...this.globalArgs, "prove", "check", "--wire", "-"];
-    // `prove check` prints a small JSON status line; for now we treat
-    // any 0-exit as a successful pre-check and return an empty
-    // pi-skip vector. Mirrors the HTTP /check handler's "success
-    // means consistent" semantics for CLI use; downstream code that
-    // needs the pi-skip vector should call HTTP /check or local check.
-    await this.run(args, payload);
-    void parseCheckResult; // reserved for when CLI emits the binary tagged Vec<Option<u64>>
-    return [];
+    const keyMaterial = await this.lookupKey(keyLocation);
+    const payload = createCheckPayload(serializedPreimage, keyMaterial?.ir);
+    const args = [...this.globalArgs, "prove", "check", "--wire", "-", "--out", "-"];
+    return parseCheckResult(await this.run(args, payload, timeoutMs));
   }
 
-  private async getKeyMaterial(
-    keyLocation: string,
-  ): Promise<ProvingKeyMaterial | undefined> {
-    if (!this.zkConfigProvider) return undefined;
-    try {
-      const zkConfig = await this.zkConfigProvider.get(keyLocation);
-      return {
-        proverKey: zkConfig.proverKey,
-        verifierKey: zkConfig.verifierKey,
-        ir: zkConfig.zkir,
-      };
-    } catch {
-      return undefined;
-    }
-  }
-
-  private run(args: string[], stdinBytes: Uint8Array): Promise<Uint8Array> {
+  private run(args: string[], stdinBytes: Uint8Array, timeoutMs: number): Promise<Uint8Array> {
     return new Promise((resolve, reject) => {
       const child = spawn(this.binPath, args, {
         stdio: ["pipe", "pipe", "pipe"],
@@ -187,10 +156,10 @@ export class CliProofProvider implements ProvingProvider {
         }
         reject(
           new Error(
-            `moonproof ${args.join(" ")} timed out after ${this.timeout}ms`,
+            `moonproof ${args.join(" ")} timed out after ${timeoutMs}ms`,
           ),
         );
-      }, this.timeout);
+      }, timeoutMs);
 
       child.stdout.on("data", (b: Buffer) => stdoutChunks.push(b));
       child.stderr.on("data", (b: Buffer) => stderrChunks.push(b));
@@ -246,7 +215,7 @@ export class CliProofProvider implements ProvingProvider {
  * ```
  */
 export function cliProvingProvider(
-  zkConfigProvider?: ZKConfigProviderLike,
+  zkConfigProvider?: KeyMaterialSource,
   options: Omit<CliProofProviderOptions, "zkConfigProvider"> = {},
 ): ProvingProvider {
   return new CliProofProvider({ ...options, zkConfigProvider });
@@ -267,7 +236,7 @@ export function cliProvingProvider(
  * ```
  */
 export function cliProofProvider(
-  zkConfigProvider?: ZKConfigProviderLike,
+  zkConfigProvider?: KeyMaterialSource,
   options: Omit<CliProofProviderOptions, "zkConfigProvider"> = {},
 ): ProofProvider {
   const provingProvider = cliProvingProvider(zkConfigProvider, options);

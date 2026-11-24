@@ -1,12 +1,12 @@
 /**
  * @moonproof/sdk — ZK proof generation SDK for the Midnight blockchain.
  *
- * Drop-in replacement for `@midnight-ntwrk/midnight-js-http-client-proof-provider`.
+ * Drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider`.
  *
  * @example
  * ```ts
  * // Drop-in replacement for official HTTP proof provider
- * // Before: import { httpClientProofProvider } from "@midnight-ntwrk/midnight-js-http-client-proof-provider";
+ * // Before: import { httpClientProofProvider } from "@midnightntwrk/midnight-js-http-client-proof-provider";
  * // After:
  * import { httpClientProofProvider } from "@moonproof/sdk";
  *
@@ -22,26 +22,23 @@
 
 // Types
 export type {
+  KeyMaterialSource,
   ProvingProvider,
   ProvingProviderConfig,
   ProofProvider,
   ProveTxConfig,
-  TimeoutOverridable,
   UnprovenTx,
+  UnboundTx,
   CircuitInfo,
 } from "./types.js";
 
-// Drop-in factory functions (match official @midnight-ntwrk API)
+// Drop-in factory functions (match @midnightntwrk/midnight-js-http-client-proof-provider)
 export {
   httpClientProvingProvider,
   httpClientProofProvider,
 } from "./http-provider.js";
 
-export type {
-  HttpProofProviderOptions,
-  ZKConfigProviderLike,
-  ZKConfigLike,
-} from "./http-provider.js";
+export type { HttpProofProviderOptions } from "./http-provider.js";
 
 // Local native prover factory functions
 export {
@@ -75,13 +72,14 @@ export { CliProofProvider } from "./cli-provider.js";
 
 // Lower-level helpers
 export { createProofProvider } from "./proof-provider.js";
+export { keyMaterialResolver } from "./key-material.js";
 
 // Re-export native prover for direct access
 export { MoonproofProver, initTracing } from "@moonproof/node-proof";
 
 // dApp-facing wallet provider — auto-selects loopback / deep-link
 // transport so dApps don't branch on environment. Mirrors
-// @midnight-ntwrk/dapp-connector-api's WalletConnectedAPI shape.
+// @midnightntwrk/dapp-connector-api's WalletConnectedAPI shape.
 export {
   connectWallet,
   LoopbackTransport,

@@ -1,43 +1,39 @@
 /**
  * Moonproof SDK type definitions.
  *
- * The {@link ProvingProvider} interface is compatible with the Midnight ledger's
- * `ProvingProvider` type, allowing Moonproof providers to be used as drop-in
- * replacements in the Midnight JS SDK ecosystem.
+ * {@link ProvingProvider} is the ledger's circuit-level proving interface,
+ * so a Moonproof provider plugs in wherever midnight-js takes one. The
+ * transaction-level types are midnight-js's own.
  */
 
+import type { ProvingProvider as LedgerProvingProvider } from "@midnightntwrk/midnight-js-protocol/v9";
+import type {
+  ZKConfigProvider,
+  ZKConfigRegistry,
+} from "@midnightntwrk/midnight-js-types";
+
+export type {
+  ProofProvider,
+  ProveTxConfig,
+  UnprovenTx,
+  UnboundTx,
+} from "@midnightntwrk/midnight-js-types";
+
 /**
- * Low-level proving provider interface.
- *
- * Compatible with `@midnight-ntwrk/ledger`'s `ProvingProvider` type.
- * Operates on serialized binary payloads using the Midnight tagged
- * serialization format.
+ * The ledger's `ProvingProvider`, plus an optional per-request timeout so
+ * a `proveTx` timeout reaches every circuit of the transaction.
  */
-export interface ProvingProvider {
-  /**
-   * Check a proof preimage without generating a proof.
-   *
-   * @param serializedPreimage - Binary tagged `ProofPreimage`
-   * @param keyLocation - Circuit identifier used to resolve proving keys
-   * @returns Array of public input skip indices (undefined = not skipped)
-   */
+export interface ProvingProvider extends LedgerProvingProvider {
   check(
     serializedPreimage: Uint8Array,
     keyLocation: string,
+    timeoutMs?: number,
   ): Promise<(bigint | undefined)[]>;
-
-  /**
-   * Generate a zk-SNARK proof.
-   *
-   * @param serializedPreimage - Binary tagged `ProofPreimage`
-   * @param keyLocation - Circuit identifier used to resolve proving keys
-   * @param overwriteBindingInput - Optional binding input override
-   * @returns Binary tagged `Proof`
-   */
   prove(
     serializedPreimage: Uint8Array,
     keyLocation: string,
     overwriteBindingInput?: bigint,
+    timeoutMs?: number,
   ): Promise<Uint8Array>;
 }
 
@@ -50,51 +46,11 @@ export interface ProvingProviderConfig {
 }
 
 /**
- * Transaction-level proof provider interface.
- *
- * Compatible with the Midnight JS SDK's `ProofProvider` type used by
- * `deployContract` and `findDeployedContract`. This is a higher-level
- * interface than {@link ProvingProvider} — it operates on complete
- * transactions rather than individual circuits.
- *
- * Use {@link createProofProvider} from the SDK to wrap a {@link ProvingProvider}
- * into a `ProofProvider`.
+ * Where contract proving keys come from: one compiled contract's
+ * provider, or a registry over several for transactions that call more
+ * than one contract.
  */
-export interface ProofProvider {
-  proveTx(
-    unprovenTx: UnprovenTx,
-    partialProveTxConfig?: ProveTxConfig,
-  ): Promise<unknown>;
-}
-
-/**
- * Per-call overrides accepted by {@link ProofProvider.proveTx}.
- */
-export interface ProveTxConfig {
-  /** Request timeout in milliseconds for this call only. */
-  readonly timeout?: number;
-}
-
-/**
- * A {@link ProvingProvider} that can produce a variant of itself with a
- * different request timeout, so a per-call `proveTx` timeout can take
- * precedence over the construction-time one without rebuilding the
- * provider's other state.
- */
-export interface TimeoutOverridable {
-  withTimeout(timeoutMs: number): ProvingProvider;
-}
-
-/**
- * An unproven transaction from the Midnight SDK.
- * Contains all circuits that need to be proven before submission.
- */
-export interface UnprovenTx {
-  prove(
-    provingProvider: ProvingProvider,
-    costModel: unknown,
-  ): Promise<unknown>;
-}
+export type KeyMaterialSource = ZKConfigProvider<string> | ZKConfigRegistry;
 
 /**
  * Circuit metadata returned by the native prover.

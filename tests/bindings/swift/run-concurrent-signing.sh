@@ -4,7 +4,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-BINDINGS="$REPO_ROOT/bindings/swift"
+BINDINGS="$REPO_ROOT/bindings/ffi/swift/Sources"
+LIB_DIR="$BINDINGS/moonproofFFI/lib"
 TEST_DIR="$REPO_ROOT/tests/bindings/swift"
 SMOKE_WORK="$REPO_ROOT/target/swift-smoke"
 WORK_DIR="$REPO_ROOT/target/swift-concurrent-signing"
@@ -32,12 +33,12 @@ mise exec -- swiftc \
   -I "$SMOKE_WORK" \
   -I "$MODULES_DIR/moonproofFFI" \
   -L "$SMOKE_WORK" \
-  -L "$BINDINGS" \
+  -L "$LIB_DIR" \
   -lmoonproof \
   -lmoonproof_ffi \
   -Xcc -fmodule-map-file="$MODULES_DIR/moonproofFFI/module.modulemap" \
   "$TEST_DIR/ConcurrentSigningTest.swift"
 
 echo "==> Running Swift nonce-reuse regression"
-LD_LIBRARY_PATH="$SMOKE_WORK:$BINDINGS:$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
+LD_LIBRARY_PATH="$SMOKE_WORK:$LIB_DIR:$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
 "$WORK_DIR/concurrent-signing"

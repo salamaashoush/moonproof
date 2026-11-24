@@ -4,8 +4,8 @@
 # Three-axis versioning lives in this script:
 #   1. Workspace Cargo.toml `[workspace.package].version` — source of
 #      truth for every Rust crate.
-#   2. Per-binding pyproject.toml / package.json / Gradle / Package.swift
-#      manifests — pinned to the same value the workspace declares.
+#   2. Per-binding pyproject.toml / package.json / Gradle / gemspec /
+#      csproj manifests — pinned to the same value the workspace declares.
 #   3. Per-host NAPI-RS sub-package version pins inside each
 #      `optionalDependencies` map.
 #
@@ -17,13 +17,9 @@
 # Pushing the resulting tag triggers every publish workflow that keys
 # off `tags: ['v*']`:
 #   - publish.yml             → npm @moonproof/native-proof + @moonproof/sdk
-#   - publish-python.yml      → PyPI moonproof
-#   - publish-kotlin.yml      → Maven Central io.github.salamaashoush.moonproof:moonproof
-#   - publish-swift.yml       → GitHub Release xcframework + Package.swift rewrite
-#   - publish-go.yml          → GitHub Release per-platform tarballs
-#
-# .NET (NuGet) is BLOCKED upstream — uniffi-bindgen-cs caps at UniFFI 0.29.4.
-# Ruby is intentionally skipped per RFC §"Maturity / risk profile".
+#   - publish-ffi.yml         → PyPI moonproof, Maven Central io.moonproof:ffi,
+#                               NuGet Moonproof.RuntimeFfi, RubyGems moonproof,
+#                               the moonproof-go module and moonproof-swift package
 
 set -euo pipefail
 
@@ -166,41 +162,35 @@ if [[ -f packages/sdk/package.json ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 4. Python pyproject.toml [project].version.
+# 4. moonproof-ffi package manifests under bindings/ffi. publish-ffi.yml
+#    refuses a tag any of them disagrees with. Go and Swift take their
+#    version from the tag the workflow pushes to their repositories.
 # ---------------------------------------------------------------------------
-echo "==> bindings/python/pyproject.toml"
-if [[ "$DRY_RUN" -eq 1 ]]; then
-  echo "  [dry-run] sed -i bindings/python/pyproject.toml [project].version"
-else
-  python3 - "$VERSION" <<'PY'
+bump_manifest() {
+  local path="$1" pattern="$2"
+  echo "==> $path"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "  [dry-run] rewrite version in $path"
+    return
+  fi
+  python3 - "$path" "$pattern" "$VERSION" <<'PY'
 import re, sys
-version = sys.argv[1]
-path = 'bindings/python/pyproject.toml'
+path, pattern, version = sys.argv[1], sys.argv[2], sys.argv[3]
 with open(path) as f:
     text = f.read()
-out = re.sub(
-    r'(\[project\][^\[]*?version\s*=\s*")[^"]+(")',
-    r'\g<1>' + version + r'\g<2>',
-    text,
-    flags=re.DOTALL,
-    count=1,
-)
+out, n = re.subn(pattern, r'\g<1>' + version + r'\g<2>', text, count=1, flags=re.MULTILINE)
+if n != 1:
+    print(f'release-bindings: no version found in {path}', file=sys.stderr)
+    sys.exit(1)
 with open(path, 'w') as f:
     f.write(out)
 PY
-fi
+}
 
-# ---------------------------------------------------------------------------
-# 5. Kotlin: no static version in build.gradle.kts — it reads
-#    MOONPROOF_VERSION env at Gradle invocation time. The publish
-#    workflow sets that from the tag automatically.
-#
-# 6. Swift: no static version in Package.swift — the publish workflow
-#    rewrites the binaryTarget URL + checksum on each tag.
-#
-# 7. Go: tarball naming is derived from the tag at publish time;
-#    no manifest to update.
-# ---------------------------------------------------------------------------
+bump_manifest bindings/ffi/python/pyproject.toml '^(version\s*=\s*")[^"]+(")'
+bump_manifest bindings/ffi/kotlin/build.gradle.kts '^(version\s*=\s*")[^"]+(")'
+bump_manifest bindings/ffi/ruby/moonproof.gemspec '^(\s*spec\.version\s*=\s*")[^"]+(")'
+bump_manifest bindings/ffi/csharp/MoonproofFfi.csproj '(<Version>)[^<]+(</Version>)'
 
 # ---------------------------------------------------------------------------
 # 8. Cargo.lock — regenerate so the bumped versions are reflected.
@@ -235,12 +225,8 @@ Release $TAG staged locally. To publish:
 That single tag push fans out to every binding's publish workflow:
 
   npm:           publish.yml             (native-proof + sdk)
-  PyPI:          publish-python.yml
-  Maven Central: publish-kotlin.yml      (staging — promote via Sonatype UI)
-  GitHub:        publish-swift.yml       (xcframework + Package.swift rewrite)
-  GitHub:        publish-go.yml          (per-platform tarballs)
-
-.NET (NuGet) is BLOCKED upstream — auto-resumes when uniffi-bindgen-cs
-catches up to UniFFI 0.31.
+  FFI packages:  publish-ffi.yml         (PyPI, Maven Central, NuGet,
+                                          RubyGems, moonproof-go,
+                                          moonproof-swift)
 
 EOF

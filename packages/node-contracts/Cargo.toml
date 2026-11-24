@@ -10,8 +10,8 @@ license = "MIT"
 crate-type = ["cdylib"]
 
 [dependencies]
-napi = { version = "3.0.0", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async"] }
-napi-derive = { version = "3.0.0", default-features = false, features = ["type-def"] }
+napi = { version = "3.16.3", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async"] }
+napi-derive = { version = "3.7.2", default-features = false, features = ["type-def"] }
 
 # Host-lifecycle pipeline (deploy / call / find / submit /
 # maintenance) + provider adapters. Runtime concepts (IR exec, value

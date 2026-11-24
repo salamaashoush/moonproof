@@ -148,15 +148,6 @@ jobs:
       - name: List packages
         run: ls -R packages/native-proof/npm/
 
-      - name: Delete stale GitHub release
-        working-directory: packages/native-proof
-        run: |
-          VERSION=$(node -e "console.log(require('./package.json').version)")
-          gh release delete "v${VERSION}" --yes 2>/dev/null || true
-          git push origin ":refs/tags/v${VERSION}" 2>/dev/null || true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Publish @moonproof/native-proof
         working-directory: packages/native-proof
         run: npm publish --access public

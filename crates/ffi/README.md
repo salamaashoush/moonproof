@@ -457,17 +457,17 @@ Testing: `FundedTestWallet.genesis(network)` /
 | Python  | first-party | Generated, smoke + concurrent-signing + contract suite pass |
 | Kotlin  | first-party | Generated, smoke + concurrent-signing + contract suite pass |
 | Swift   | first-party | Generated, smoke + concurrent-signing + contract suite pass |
-| Ruby    | first-party | Skipped — bindgen lacks callback-interface support upstream |
+| Ruby    | first-party | Generated, contract suite runs; foreign callback traits skip (uniffi-rs#3010) |
 | Go      | NordSecurity| Generated, smoke + concurrent-signing + contract suite pass |
-| .NET    | NordSecurity| Generated, BLOCKED upstream (bindgen caps at UniFFI 0.29.4)  |
+| .NET    | NordSecurity| Generated with the uniffi-0.31 fork of uniffi-bindgen-cs (`scripts/install-bindgens.sh`) |
 | Node.js | NAPI-RS     | Lives in `packages/node-proof` (separate package layout)   |
 
 ## Build + test
 
 ```sh
 cargo build --workspace --lib
-./scripts/generate-bindings.sh    # regenerates Python / Kotlin / Swift / Go / .NET
-./scripts/test-bindings.sh        # per-binding smoke + cross-binding contract
+./scripts/generate-ffi-packages.sh  # bindings/ffi/<lang> for the host platform
+./scripts/test-bindings.sh          # per-binding smoke + cross-binding contract
 ```
 
 ## Release
@@ -479,29 +479,18 @@ cargo xtask release-bindings --dry-run 0.2.0 # preview without committing
 
 `scripts/release-bindings.sh` rewrites the workspace
 `[workspace.package].version`, the per-NAPI-RS-package `Cargo.toml` +
-`package.json` versions, the Python `pyproject.toml` `[project].version`,
-and pins every `optionalDependencies` to the same value. Pushing the
-resulting tag triggers every publish workflow:
+`package.json` versions, and the version in every `bindings/ffi`
+package manifest, and pins every `optionalDependencies` to the same
+value. Pushing the resulting tag triggers every publish workflow:
 
-| Channel       | Workflow                  | Output                                |
-|---------------|---------------------------|---------------------------------------|
-| npm           | `publish.yml`             | `@moonproof/node-proof` + `@moonproof/sdk` |
-| npm           | `publish-native.yml`      | `@moonproof/native-{wallet,runtime,indexer}` |
-| PyPI          | `publish-python.yml`      | `moonproof-X.Y.Z-py3-none-<plat>.whl` (six platforms) |
-| Maven Central | `publish-kotlin.yml`      | fat JAR (Maven Central staging — promote via Sonatype UI) |
-| GitHub Release| `publish-swift.yml`       | `moonproof.xcframework.zip` + `Package.swift` rewrite |
-| GitHub Release| `publish-go.yml`          | per-platform tarballs (`moonproof-go-vX.Y.Z-<platform>.tar.gz`) |
+- `publish.yml`: npm `@moonproof/node-proof` + `@moonproof/sdk`
+- `publish-native.yml`: npm `@moonproof/native-{wallet,runtime,indexer}`
+- `publish-ffi.yml`: this crate for five platforms, as PyPI wheels,
+  a Maven Central JAR, a NuGet package, RubyGems platform gems, the
+  `moonproof-go` module and the `moonproof-swift` package
 
-Kotlin / Swift / Go don't have static versions in their manifests —
-the publish workflows derive the version from the tag at run time, so
-the release script doesn't need to touch them.
-
-.NET (NuGet) is BLOCKED upstream — `uniffi-bindgen-cs` caps at UniFFI
-0.29.4 while we target 0.31.x. Auto-resumes on the next bindgen
-release; no NuGet workflow ships until then.
-
-Ruby is intentionally skipped per RFC §"Maturity / risk profile" —
-`uniffi-bindgen-ruby` lacks callback-interface support upstream.
+`bindings/ffi/README.md` describes each package and the accounts and
+secrets the release needs.
 
 The `tests/bindings/<lang>/` harnesses exercise the binding's own
 surface; `tests/contract/<lang>/` runs every scenario in

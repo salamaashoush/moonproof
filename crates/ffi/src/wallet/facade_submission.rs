@@ -72,6 +72,9 @@ fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
 /// timestamp in whole seconds since UNIX epoch.
 #[derive(Clone, uniffi::Record)]
 pub struct ChainParameters {
+    /// The tip block's whole `LedgerParameters`, tagged-serialized.
+    /// Fee balancing prices against it.
+    pub ledger_parameters_bytes: Vec<u8>,
     pub dust_parameters: Arc<DustParameters>,
     pub cost_model_bytes: Vec<u8>,
     pub chain_time_secs: u64,
@@ -138,31 +141,15 @@ pub fn serialize_finalized_transaction(
 /// 1000 before returning.
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn fetch_chain_parameters(indexer_url: String) -> Result<ChainParameters, WalletError> {
-    let client = HttpIndexerClient::new(&indexer_url).map_err(|e| WalletError::Serialization {
-        details: format!("fetch_chain_parameters: parse indexer url `{indexer_url}`: {e}"),
-    })?;
-    let block = client
-        .block(None)
+    let params = moonproof_wallet::fetch_chain_parameters(&indexer_url)
         .await
-        .map_err(|e| WalletError::Serialization {
-            details: format!("fetch_chain_parameters: indexer block(None): {e}"),
-        })?
-        .ok_or_else(|| WalletError::Serialization {
-            details: "fetch_chain_parameters: indexer returned no block".to_owned(),
-        })?;
-    let bytes = hex::decode(&block.ledger_parameters).map_err(|e| WalletError::Serialization {
-        details: format!("fetch_chain_parameters: ledger_parameters not valid hex: {e}"),
-    })?;
-    let params: moonproof_ledger::ledger::structure::LedgerParameters =
-        de(bytes.as_slice(), "LedgerParameters")?;
-    let chain_time_millis: i64 = block.timestamp;
-    let chain_time_secs = u64::try_from(chain_time_millis.max(0) / 1000).unwrap_or(0);
-    let cost_model_bytes = ser(&params.cost_model, "ChainParameters.cost_model")?;
-    let dust_parameters = Arc::new(DustParameters { inner: params.dust });
+        .map_err(WalletError::from)?;
+    let lp = params.ledger_parameters;
     Ok(ChainParameters {
-        dust_parameters,
-        cost_model_bytes,
-        chain_time_secs,
+        ledger_parameters_bytes: ser(&lp, "ChainParameters.ledger_parameters")?,
+        cost_model_bytes: ser(&lp.cost_model, "ChainParameters.cost_model")?,
+        dust_parameters: Arc::new(DustParameters { inner: lp.dust }),
+        chain_time_secs: params.chain_time_secs,
     })
 }
 

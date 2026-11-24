@@ -311,22 +311,9 @@ fn rust_scaffold_with_local_paths_emits_path_deps() {
         "harness path includes crates/harness: {cargo}"
     );
     assert!(
-        !moonproof_dep_section(&cargo).contains("github.com"),
+        !cargo.contains("github.com"),
         "no github URLs in local-paths mode: {cargo}"
     );
-}
-
-/// The scaffold's `[dependencies]` / `[dev-dependencies]` lines only —
-/// everything above the `[patch.crates-io]` block.
-///
-/// The patch block names the Midnight ledger crates by git URL no
-/// matter which `--deps` mode is in play (cargo cannot resolve them
-/// from crates.io alone; see `moonproof_codegen_core::patches`), so a
-/// whole-file scan for "github.com" would fail every mode.
-fn moonproof_dep_section(cargo: &str) -> &str {
-    cargo
-        .split_once("[patch.crates-io]")
-        .map_or(cargo, |(before, _)| before)
 }
 
 #[test]
@@ -343,43 +330,28 @@ fn rust_scaffold_with_crates_io_emits_bare_version() {
         "crates.io version emitted: {cargo}"
     );
     assert!(
-        !moonproof_dep_section(&cargo).contains("github.com"),
+        !cargo.contains("github.com"),
         "no github URL in crates-io mode: {cargo}"
     );
     assert!(
-        !moonproof_dep_section(&cargo).contains("path = "),
+        !cargo.contains("path = "),
         "no path = in crates-io mode: {cargo}"
     );
 }
 
-/// Cargo applies `[patch]` only in the manifest that starts the build,
-/// so a scaffolded project has to carry moonproof's own block or the
-/// Midnight ledger crates do not resolve — `midnight-zkir ^2.2.0` was
-/// never published to crates.io at all. Without this the generated
-/// project fails at dependency resolution, before it compiles a line.
+/// Every Midnight ledger crate moonproof depends on resolves from
+/// crates.io, so a scaffolded project needs no `[patch]` table of its
+/// own. One would also go stale silently: cargo applies `[patch]` only
+/// in the manifest that starts the build, so nothing would refresh it
+/// as moonproof's pins move.
 #[test]
-fn rust_scaffold_carries_the_ledger_patch_block() {
+fn rust_scaffold_carries_no_patch_table() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let args = args_for("hello_patch", Language::Rust);
     init::run_at(tmp.path(), args).expect("scaffold");
 
     let cargo = std::fs::read_to_string(tmp.path().join("hello_patch/Cargo.toml")).unwrap();
-    assert!(
-        cargo.contains("[patch.crates-io]"),
-        "patch block emitted: {cargo}"
-    );
-    assert!(
-        cargo.contains("midnight-zkir ="),
-        "patch block carries the unpublished zkir pin: {cargo}"
-    );
-
-    // Copied from the workspace manifest, so the two cannot drift.
-    let workspace_manifest = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml"));
-    let expected = moonproof_codegen_core::patches::patch_crates_io_section(workspace_manifest);
-    assert!(
-        cargo.contains(expected),
-        "emitted patch block matches the workspace's verbatim"
-    );
+    assert!(!cargo.contains("[patch"), "no patch table emitted: {cargo}");
 }
 
 #[test]
@@ -471,6 +443,79 @@ fn every_shipping_language_scaffolds_a_counter() {
             .expect("read project dir")
             .collect();
         assert!(!entries.is_empty(), "scaffold for {lang:?} is non-empty");
+    }
+}
+
+/// The host-language scaffolds install the published moonproof-ffi
+/// package at the CLI's own version, never from a git subdirectory or a
+/// path into a moonproof checkout, and each documents how to point it at
+/// a locally generated package instead.
+#[test]
+fn ffi_scaffolds_pin_the_published_binding() {
+    let version = env!("CARGO_PKG_VERSION");
+    let cases = [
+        (
+            Language::Python,
+            "pyproject.toml",
+            format!("\"moonproof=={version}\""),
+            "README.md",
+            "pip install /path/to/moonproof/bindings/ffi/python",
+        ),
+        (
+            Language::Go,
+            "go.mod",
+            format!("require github.com/salamaashoush/moonproof-go v{version}"),
+            "go.mod",
+            "replace github.com/salamaashoush/moonproof-go => /path/to/moonproof/bindings/ffi/go",
+        ),
+        (
+            Language::Kotlin,
+            "build.gradle.kts",
+            format!("implementation(\"io.moonproof:ffi:{version}\")"),
+            "settings.gradle.kts",
+            "includeBuild(\"$packages/kotlin\")",
+        ),
+        (
+            Language::Swift,
+            "Package.swift",
+            format!(
+                ".package(url: \"https://github.com/salamaashoush/moonproof-swift.git\", exact: \"{version}\")"
+            ),
+            "Package.swift",
+            "MOONPROOF_FFI_PACKAGES",
+        ),
+        (
+            Language::Csharp,
+            "Counter.csproj",
+            format!("<PackageReference Include=\"Moonproof.RuntimeFfi\" Version=\"{version}\" />"),
+            "Counter.csproj",
+            "$(MOONPROOF_FFI_PACKAGES)/csharp/MoonproofFfi.csproj",
+        ),
+        (
+            Language::Ruby,
+            "Gemfile",
+            format!("gem \"moonproof\", \"{version}\""),
+            "Gemfile",
+            "MOONPROOF_FFI_PACKAGES",
+        ),
+    ];
+    for (lang, manifest, pin, override_file, override_marker) in cases {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        init::run_at(tmp.path(), args_for("hello_ffi", lang))
+            .unwrap_or_else(|e| panic!("scaffold {lang:?} failed: {e:#}"));
+        let project = tmp.path().join("hello_ffi");
+
+        let text = std::fs::read_to_string(project.join(manifest)).unwrap();
+        assert!(text.contains(&pin), "{lang:?} {manifest} pins `{pin}`: {text}");
+        for stale in ["git+", "subdirectory=", "MOONPROOF_HOME", "glob:"] {
+            assert!(!text.contains(stale), "{lang:?} {manifest} still has `{stale}`: {text}");
+        }
+
+        let text = std::fs::read_to_string(project.join(override_file)).unwrap();
+        assert!(
+            text.contains(override_marker),
+            "{lang:?} {override_file} documents the local override `{override_marker}`: {text}"
+        );
     }
 }
 

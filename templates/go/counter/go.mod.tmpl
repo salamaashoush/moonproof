@@ -2,15 +2,10 @@ module {{name}}
 
 go 1.23
 
-// The moonproof repo is private. Set GOPRIVATE=github.com/salamaashoush/moonproof
-// before `go build` so go-get fetches via ssh:
-//
-//     export GOPRIVATE=github.com/salamaashoush/moonproof
-//     git config --global url."ssh://git@github.com/".insteadOf "https://github.com/"
-//
-// For local-mode without a github fetch, uncomment the replace
-// directive at the bottom and point it at your moonproof checkout.
+require github.com/salamaashoush/moonproof-go v{{moonproof_version}}
 
-require github.com/salamaashoush/moonproof/bindings/ffi/go v0.1.0
-
-// replace github.com/salamaashoush/moonproof/bindings/ffi/go => ../moonproof/bindings/ffi/go
+// To build against bindings generated from a moonproof checkout
+// (scripts/generate-ffi-packages.sh) instead of the release, uncomment
+// and point this at the checkout:
+//
+// replace github.com/salamaashoush/moonproof-go => /path/to/moonproof/bindings/ffi/go

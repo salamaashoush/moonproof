@@ -201,4 +201,32 @@ impl FacadeState {
     pub fn set_unshielded_progress(&self, progress: SyncProgress) {
         self.mutate(|s| s.with_unshielded_progress(progress.into()));
     }
+
+    /// Release the coins, UTxOs and Dust a transaction booked, after the
+    /// chain rejected it or it was abandoned before submission. Takes
+    /// the tagged bytes of an unproven, proven or finalized transaction.
+    pub fn revert_transaction(
+        &self,
+        transaction_bytes: Vec<u8>,
+    ) -> Result<(), crate::error::WalletError> {
+        self.transform_with(|s| Ok(((), s.revert_serialized_transaction(&transaction_bytes)?)))
+    }
+
+    /// Release what a transaction booked in the fallible segments the
+    /// chain did not apply, after it was included as a partial success.
+    /// The guaranteed segment and the segments that succeeded spent
+    /// their coins on chain, so nothing of theirs is released. Takes the
+    /// tagged bytes of an unproven, proven or finalized transaction.
+    pub fn revert_failed_segments(
+        &self,
+        transaction_bytes: Vec<u8>,
+        failed_segments: Vec<u16>,
+    ) -> Result<(), crate::error::WalletError> {
+        self.transform_with(|s| {
+            Ok((
+                (),
+                s.revert_serialized_failed_segments(&transaction_bytes, &failed_segments)?,
+            ))
+        })
+    }
 }

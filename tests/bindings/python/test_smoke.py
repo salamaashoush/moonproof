@@ -2,13 +2,11 @@
 
 Exercises every UDL function/class once with both happy- and sad-path
 inputs. Run via `pytest tests/bindings/python` after generating bindings
-with `scripts/generate-bindings.sh`.
+with `scripts/generate-ffi-packages.sh`.
 
 The test does NOT depend on `pip install moonproof`; it tweaks
-`sys.path` to import the generated `bindings/python/moonproof.py`
-directly. The `bindings/python` directory must contain the generated
-module + a copy of the cdylib next to it (`generate-bindings.sh` does
-both).
+`sys.path` to import the generated `bindings/ffi/python/moonproof`
+package directly, which carries the cdylib next to its module.
 """
 from __future__ import annotations
 
@@ -18,7 +16,7 @@ import sys
 import unittest
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-BINDINGS = os.path.join(REPO_ROOT, "bindings", "python")
+BINDINGS = os.path.join(REPO_ROOT, "bindings", "ffi", "python")
 if BINDINGS not in sys.path:
     sys.path.insert(0, BINDINGS)
 

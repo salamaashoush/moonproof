@@ -1,0 +1,646 @@
+name: Publish FFI packages
+
+# A v* tag builds the moonproof-ffi cdylib for every platform in
+# scripts/ffi-platforms.sh, generates the UniFFI bindings once, and
+# publishes each language's package:
+#
+#   Python  one wheel per platform              PyPI (trusted publishing)
+#   Kotlin  one JAR carrying every cdylib       Maven Central
+#   C#      one NuGet package, runtimes/<rid>/  nuget.org (trusted publishing)
+#   Ruby    one gem per platform                RubyGems (trusted publishing)
+#   Go      module with every cdylib            tag on GO_MODULE_REPO
+#   Swift   xcframework on the GitHub Release   tag on SWIFT_PACKAGE_REPO
+#
+# Nothing is published until every package has been built. A manual
+# run builds and packages everything and publishes nothing.
+#
+# Accounts and secrets: bindings/ffi/README.md, "Releasing".
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-ffi-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+  GO_MODULE_REPO: salamaashoush/moonproof-go
+  SWIFT_PACKAGE_REPO: salamaashoush/moonproof-swift
+
+jobs:
+  version:
+    name: Check versions
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Match the tag against every package manifest
+        id: version
+        shell: bash
+        run: |
+          workspace=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$workspace"
+          fi
+          status=0
+          check() {
+            if [[ "$2" != "$version" ]]; then
+              echo "::error file=$1::$1 is at version '$2', the release is $version"
+              status=1
+            fi
+          }
+          check Cargo.toml "$workspace"
+          check bindings/ffi/python/pyproject.toml \
+            "$(sed -n 's/^version *= *"\(.*\)"/\1/p' bindings/ffi/python/pyproject.toml)"
+          check bindings/ffi/kotlin/build.gradle.kts \
+            "$(sed -n 's/^version *= *"\(.*\)"/\1/p' bindings/ffi/kotlin/build.gradle.kts)"
+          check bindings/ffi/ruby/moonproof.gemspec \
+            "$(sed -n 's/^ *spec.version *= *"\(.*\)"/\1/p' bindings/ffi/ruby/moonproof.gemspec)"
+          check bindings/ffi/csharp/MoonproofFfi.csproj \
+            "$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' bindings/ffi/csharp/MoonproofFfi.csproj)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04
+          - target: x86_64-apple-darwin
+            os: macos-15
+          - target: aarch64-apple-darwin
+            os: macos-15
+          - target: x86_64-pc-windows-msvc
+            os: windows-2025
+    env:
+      TARGET: ${{ matrix.target }}
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Add the Rust target
+        shell: bash
+        run: rustup target add "$TARGET"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: publish-ffi-${{ matrix.target }}
+
+      - name: Set up zig
+        if: runner.os == 'Linux'
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+
+      - name: Install cargo-zigbuild
+        if: runner.os == 'Linux'
+        run: cargo install --locked cargo-zigbuild --version 0.24.1
+
+      - name: Build the cdylib
+        shell: bash
+        run: |
+          source scripts/ffi-platforms.sh
+          if [[ "$TARGET" == *-linux-gnu ]]; then
+            lib=$(scripts/generate-ffi-packages.sh --build-only --target "$TARGET" --glibc "$(ffi_release_glibc)")
+          else
+            lib=$(scripts/generate-ffi-packages.sh --build-only --target "$TARGET")
+          fi
+          mkdir -p dist
+          cp "$lib" dist/
+
+      - name: Check the glibc floor
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          source scripts/ffi-platforms.sh
+          floor=$(ffi_release_glibc)
+          newest=$(readelf --version-info dist/libmoonproof_ffi.so | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+          echo "newest glibc symbol version: $newest"
+          if [[ "$(printf '%s\n%s\n' "$newest" "$floor" | sort -V | tail -1)" != "$floor" ]]; then
+            echo "::error::the cdylib needs glibc $newest, above the $floor the wheel tags promise"
+            exit 1
+          fi
+
+      # The xcframework is built from the static library. It ships
+      # unstripped: `strip -S` corrupts the relocations in aws-lc's
+      # assembly objects and the consumer's link then fails.
+      - name: Stage the static library
+        if: runner.os == 'macOS'
+        run: cp "target/$TARGET/release/libmoonproof_ffi.a" dist/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffi-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  generate:
+    name: Generate bindings
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: publish-ffi-generate
+
+      - name: Install uniffi-bindgen-go and uniffi-bindgen-cs
+        run: scripts/install-bindgens.sh
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ffi-*-*
+          path: libs
+
+      - name: Generate every package
+        shell: bash
+        run: |
+          source scripts/ffi-platforms.sh
+          args=()
+          for target in $(ffi_targets); do
+            args+=(--lib "$target=libs/ffi-$target/$(ffi_platform lib "$target")")
+          done
+          scripts/generate-ffi-packages.sh --strict "${args[@]}"
+
+      - name: Import the Python package
+        working-directory: bindings/ffi/python
+        run: python3 -I -c "import sys; sys.path.insert(0, '.'); import moonproof; print(moonproof.moonproof_version())"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffi-packages
+          path: bindings/ffi/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  python:
+    name: Package Python wheels
+    needs: [version, generate]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffi-packages
+          path: bindings/ffi
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ffi-*-*
+          path: libs
+
+      - name: Build one wheel per platform
+        shell: bash
+        run: |
+          python -m pip install build==1.3.0 wheel==0.45.1
+          source scripts/ffi-platforms.sh
+          pkg=bindings/ffi/python/moonproof
+          mkdir -p dist
+          for target in $(ffi_targets); do
+            rm -f "$pkg"/*moonproof_ffi.*
+            cp "libs/ffi-$target/$(ffi_platform lib "$target")" "$pkg/"
+            rm -rf bindings/ffi/python/build wheel-out
+            python -m build --wheel --outdir wheel-out bindings/ffi/python
+            python -m wheel tags --remove --platform-tag "$(ffi_platform wheel "$target")" wheel-out/*.whl
+            mv wheel-out/*.whl dist/
+          done
+          ls -l dist
+
+      - name: Install and import the Linux x86_64 wheel
+        run: |
+          python -m venv /tmp/wheel-check
+          /tmp/wheel-check/bin/pip install dist/*manylinux_2_28_x86_64.whl
+          cd /tmp && /tmp/wheel-check/bin/python -c "import moonproof; print(moonproof.moonproof_version())"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-wheels
+          path: dist/
+          if-no-files-found: error
+
+  ruby:
+    name: Package Ruby gems
+    needs: [version, generate]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ruby/setup-ruby@78c62f2208e480ce3d5ae4dfd9b9e181acf48b63 # v1.344.0
+        with:
+          ruby-version: '3.3'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffi-packages
+          path: bindings/ffi
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ffi-*-*
+          path: libs
+
+      - name: Build one gem per platform
+        shell: bash
+        run: |
+          source scripts/ffi-platforms.sh
+          lib_dir=bindings/ffi/ruby/lib/moonproof
+          mkdir -p dist
+          for target in $(ffi_targets); do
+            rm -f "$lib_dir"/*moonproof_ffi.*
+            cp "libs/ffi-$target/$(ffi_platform lib "$target")" "$lib_dir/"
+            gem_platform=$(ffi_platform gem "$target")
+            (cd bindings/ffi/ruby && MOONPROOF_GEM_PLATFORM="$gem_platform" gem build moonproof.gemspec \
+              --output "$GITHUB_WORKSPACE/dist/moonproof-$VERSION-$gem_platform.gem")
+          done
+          ls -l dist
+
+      - name: Install and load the Linux x86_64 gem
+        run: |
+          gem install --install-dir /tmp/gem-check dist/*-x86_64-linux-gnu.gem
+          cd /tmp && GEM_HOME=/tmp/gem-check GEM_PATH=/tmp/gem-check \
+            ruby -e 'require "moonproof"; puts Moonproof.moonproof_version'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ruby-gems
+          path: dist/
+          if-no-files-found: error
+
+  csharp:
+    name: Package NuGet
+    needs: [version, generate]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffi-packages
+          path: bindings/ffi
+
+      - name: Pack
+        run: dotnet pack bindings/ffi/csharp/MoonproofFfi.csproj --configuration Release --output dist
+
+      - name: Check the package carries every runtime
+        shell: bash
+        run: |
+          listing=$(unzip -l dist/*.nupkg)
+          for rid in linux-x64 linux-arm64 osx-x64 osx-arm64 win-x64; do
+            grep -q "runtimes/$rid/native/" <<<"$listing" || { echo "::error::nupkg has no runtimes/$rid/native"; exit 1; }
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuget-package
+          path: dist/
+          if-no-files-found: error
+
+  kotlin:
+    name: Package Kotlin JAR
+    needs: [version, generate]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: '8.14.3'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffi-packages
+          path: bindings/ffi
+
+      - name: Build the JAR
+        working-directory: bindings/ffi/kotlin
+        run: gradle --no-daemon jar
+
+      - name: Check the JAR carries every platform
+        shell: bash
+        run: |
+          listing=$(unzip -l bindings/ffi/kotlin/build/libs/*.jar)
+          for dir in linux-x86_64 linux-aarch64 darwin-x86_64 darwin-arm64 win32-x86_64; do
+            grep -q " $dir/" <<<"$listing" || { echo "::error::JAR has no $dir/ resource"; exit 1; }
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kotlin-jar
+          path: bindings/ffi/kotlin/build/libs/
+          if-no-files-found: error
+
+  xcframework:
+    name: Package Swift xcframework
+    needs: [version, generate]
+    runs-on: macos-15
+    outputs:
+      checksum: ${{ steps.zip.outputs.checksum }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffi-packages
+          path: bindings/ffi
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ffi-*-apple-darwin
+          path: libs
+
+      - name: Build moonproofFFI.xcframework
+        run: |
+          mkdir -p staging/headers
+          lipo -create -output staging/libmoonproof_ffi.a \
+            libs/ffi-x86_64-apple-darwin/libmoonproof_ffi.a \
+            libs/ffi-aarch64-apple-darwin/libmoonproof_ffi.a
+          cp bindings/ffi/swift/Sources/moonproofFFI/include/moonproofFFI.h \
+             bindings/ffi/swift/Sources/moonproofFFI/include/module.modulemap \
+             staging/headers/
+          xcodebuild -create-xcframework \
+            -library staging/libmoonproof_ffi.a -headers staging/headers \
+            -output dist/moonproofFFI.xcframework
+
+      # Builds the released package shape (binary target + generated
+      # sources) against the local xcframework before anything ships.
+      - name: Build a consumer against the xcframework
+        run: |
+          mkdir -p check/Sources/Moonproof check/Sources/check
+          cp bindings/ffi/swift/Sources/Moonproof/Moonproof.swift check/Sources/Moonproof/
+          cp -R dist/moonproofFFI.xcframework check/
+          sed -e 's|url: "@XCFRAMEWORK_URL@",|path: "moonproofFFI.xcframework"|' \
+              -e '/@XCFRAMEWORK_CHECKSUM@/d' \
+              bindings/ffi/swift/release/Package.swift.in > check/Package.swift
+          cat >> check/Package.swift <<'EOF'
+          package.targets.append(.executableTarget(name: "check", dependencies: ["Moonproof"]))
+          EOF
+          echo 'import Moonproof; print(moonproofVersion())' > check/Sources/check/main.swift
+          (cd check && swift build && swift run check)
+
+      - name: Zip and checksum
+        id: zip
+        run: |
+          (cd dist && ditto -c -k --sequesterRsrc --keepParent moonproofFFI.xcframework moonproofFFI.xcframework.zip)
+          echo "checksum=$(swift package compute-checksum dist/moonproofFFI.xcframework.zip)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: swift-xcframework
+          path: dist/moonproofFFI.xcframework.zip
+          if-no-files-found: error
+
+  github-release:
+    name: Attach to the GitHub Release
+    if: github.event_name == 'push'
+    needs: [version, python, ruby, csharp, kotlin, xcframework]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ffi-*-*
+          path: libs
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: swift-xcframework
+          path: assets
+
+      - name: Archive each platform's cdylib
+        shell: bash
+        run: |
+          source scripts/ffi-platforms.sh
+          for target in $(ffi_targets); do
+            tar -czf "assets/moonproof-ffi-$target.tar.gz" -C "libs/ffi-$target" "$(ffi_platform lib "$target")"
+          done
+          ls -l assets
+
+      - name: Upload
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          gh release upload "$TAG" assets/* --clobber
+
+  pypi:
+    name: Publish to PyPI
+    if: github.event_name == 'push'
+    needs: [python, ruby, csharp, kotlin, xcframework]
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/p/moonproof
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: python-wheels
+          path: dist
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
+
+  rubygems:
+    name: Publish to RubyGems
+    if: github.event_name == 'push'
+    needs: [python, ruby, csharp, kotlin, xcframework]
+    runs-on: ubuntu-24.04
+    environment: rubygems
+    permissions:
+      id-token: write
+    steps:
+      - uses: ruby/setup-ruby@78c62f2208e480ce3d5ae4dfd9b9e181acf48b63 # v1.344.0
+        with:
+          ruby-version: '3.3'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ruby-gems
+          path: dist
+
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+
+      - name: Push every platform gem
+        shell: bash
+        run: |
+          for gem in dist/*.gem; do
+            gem push "$gem"
+          done
+
+  nuget:
+    name: Publish to nuget.org
+    if: github.event_name == 'push'
+    needs: [python, ruby, csharp, kotlin, xcframework]
+    runs-on: ubuntu-24.04
+    environment: nuget
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nuget-package
+          path: dist
+
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Push
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push dist/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+
+  maven-central:
+    name: Publish to Maven Central
+    if: github.event_name == 'push'
+    needs: [python, ruby, csharp, kotlin, xcframework]
+    runs-on: ubuntu-24.04
+    environment: maven-central
+    steps:
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: '8.14.3'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffi-packages
+          path: bindings/ffi
+
+      - name: Publish
+        working-directory: bindings/ffi/kotlin
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.MAVEN_SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.MAVEN_SIGNING_KEY_PASSWORD }}
+        run: gradle --no-daemon publishToMavenCentral
+
+  go-module:
+    name: Publish the Go module
+    if: github.event_name == 'push'
+    needs: [version, python, ruby, csharp, kotlin, xcframework]
+    runs-on: ubuntu-24.04
+    environment: go-module
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.23'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffi-packages
+          path: bindings/ffi
+
+      - name: Build the module against its Linux cdylib
+        working-directory: bindings/ffi/go
+        run: go vet . && go build .
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.GO_MODULE_REPO }}
+          ssh-key: ${{ secrets.GO_MODULE_DEPLOY_KEY }}
+          path: module-repo
+          fetch-depth: 0
+
+      - name: Commit and tag v${{ needs.version.outputs.version }}
+        working-directory: module-repo
+        run: |
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R ../bindings/ffi/go/. .
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m "moonproof-ffi $VERSION" -m "Generated from ${{ github.repository }}@${{ github.sha }}."
+          git tag -a "v$VERSION" -m "moonproof-ffi $VERSION"
+          git push origin HEAD "refs/tags/v$VERSION"
+
+  swift-package:
+    name: Publish the Swift package
+    if: github.event_name == 'push'
+    needs: [version, xcframework, github-release]
+    runs-on: ubuntu-24.04
+    environment: swift-package
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      XCFRAMEWORK_URL: https://github.com/${{ github.repository }}/releases/download/v${{ needs.version.outputs.version }}/moonproofFFI.xcframework.zip
+      XCFRAMEWORK_CHECKSUM: ${{ needs.xcframework.outputs.checksum }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffi-packages
+          path: bindings/ffi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.SWIFT_PACKAGE_REPO }}
+          ssh-key: ${{ secrets.SWIFT_PACKAGE_DEPLOY_KEY }}
+          path: package-repo
+          fetch-depth: 0
+
+      - name: Commit and tag ${{ needs.version.outputs.version }}
+        working-directory: package-repo
+        run: |
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          mkdir -p Sources/Moonproof
+          cp ../bindings/ffi/swift/Sources/Moonproof/Moonproof.swift Sources/Moonproof/
+          cp ../bindings/ffi/swift/README.md README.md
+          sed -e "s|@XCFRAMEWORK_URL@|$XCFRAMEWORK_URL|" \
+              -e "s|@XCFRAMEWORK_CHECKSUM@|$XCFRAMEWORK_CHECKSUM|" \
+              ../bindings/ffi/swift/release/Package.swift.in > Package.swift
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m "moonproof-ffi $VERSION" -m "Generated from ${{ github.repository }}@${{ github.sha }}."
+          git tag -a "$VERSION" -m "moonproof-ffi $VERSION"
+          git push origin HEAD "refs/tags/$VERSION"

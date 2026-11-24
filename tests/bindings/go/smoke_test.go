@@ -17,7 +17,7 @@ import (
 	"sync"
 	"testing"
 
-	"moonproof/moonproof"
+	moonproof "github.com/salamaashoush/moonproof-go"
 )
 
 // ---------------------------------------------------------------------------

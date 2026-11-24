@@ -225,7 +225,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     let dust_sk = session.wallet.dust_secret_key();
     let block_ts = synced.chain_tip_ts();
     let ttl = chain::ttl_from(block_ts);
-    let fee_balancing = FeeBalancingConfig::new(synced.dust.clone(), dust_sk, block_ts, ttl);
+    let fee_balancing = FeeBalancingConfig::from_synced(&synced, dust_sk, ttl);
     // Initial private state: prefer --private-state, otherwise `null`.
     // The runtime's call-tx path requires SOMETHING here when no
     // `private_state_id` is configured (which is our case — we don't

@@ -42,8 +42,8 @@ jobs:
       - name: cargo build --workspace --lib
         run: cargo build --workspace --lib
 
-      - name: cargo build --workspace --lib (ledger 9)
-        run: cargo build --workspace --lib --features moonproof-cli/ledger9
+      - name: cargo build --workspace --lib (ledger 8)
+        run: cargo build --workspace --lib --features moonproof-cli/ledger8
 
       - name: cargo test --workspace --lib
         run: cargo test --workspace --lib
@@ -77,10 +77,10 @@ jobs:
       - name: mise install + setup-bindgens
         run: |
           mise install
-          mise run setup-bindgens || true
+          mise run setup-bindgens
 
       - name: Generate bindings
-        run: cargo xtask gen-bindings
+        run: cargo xtask gen-bindings --strict
 
       - name: Run binding tests
         run: cargo xtask test-bindings

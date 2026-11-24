@@ -34,7 +34,7 @@ pub fn run(args: ProveArgs) -> Result<()> {
     match args.command {
         ProveCommand::Preimage(a) => block_on(prove_preimage(a)),
         ProveCommand::Tx(a) => block_on(prove_tx(a)),
-        ProveCommand::Check(a) => check(a),
+        ProveCommand::Check(a) => block_on(check(a)),
         ProveCommand::K(a) => extract_k(a),
         ProveCommand::FetchParams(a) => block_on(fetch_params(a)),
         ProveCommand::Warm(a) => warm::run(a),
@@ -151,42 +151,46 @@ async fn prove_tx(args: ProveTxArgs) -> Result<()> {
 
 // ---------------- check ----------------------------------------------------
 
-fn check(args: ProveCheckArgs) -> Result<()> {
-    let preimage = if let Some(wire_path) = args.wire.as_deref() {
-        let body = read_input(wire_path)
-            .with_context(|| format!("read --wire {wire_path}"))?;
-        // The HTTP /check body is `(ProofPreimageVersioned, Option<WrappedIr>)`.
-        let tuple: (
-            ProofPreimageVersioned,
-            Option<moonproof_prover::WrappedIr>,
-        ) = tagged_deserialize(&body[..])
-            .map_err(|e| anyhow!("decode wire-format check tuple: {e}"))?;
-        tuple.0
+async fn check(args: ProveCheckArgs) -> Result<()> {
+    // Either form becomes the `POST /check` body, so both check the
+    // same way the server does, built-in IR resolution included.
+    let body = if let Some(wire_path) = args.wire.as_deref() {
+        read_input(wire_path).with_context(|| format!("read --wire {wire_path}"))?
     } else {
         let in_path = args.input.as_deref().expect("clap ArgGroup ensures one of --in/--wire");
-        let preimage_bytes = read_input(in_path)
-            .with_context(|| format!("read --in {in_path}"))?;
+        let preimage_bytes = read_input(in_path).with_context(|| format!("read --in {in_path}"))?;
         let preimage: ProofPreimageVersioned = tagged_deserialize(&preimage_bytes[..])
             .map_err(|e| anyhow!("decode ProofPreimageVersioned from --in: {e}"))?;
-
-        if let Some(ir_path) = args.ir.as_deref() {
-            let ir_bytes = read_input(ir_path).with_context(|| format!("read --ir {ir_path}"))?;
-            let _ir = parse_zkir_tagged(&ir_bytes[..])
-                .map_err(|e| anyhow!("decode ZKIR from --ir: {e}"))?;
-        }
-        preimage
+        let ir = match args.ir.as_deref() {
+            Some(ir_path) => Some(moonproof_prover::WrappedIr(
+                read_input(ir_path).with_context(|| format!("read --ir {ir_path}"))?,
+            )),
+            None => None,
+        };
+        let mut body = Vec::new();
+        tagged_serialize(&(preimage, ir), &mut body)
+            .map_err(|e| anyhow!("encode check payload: {e}"))?;
+        body
     };
-
-    println!(
-        "{{\"ok\":true,\"preimage_kind\":{:?}}}",
-        preimage_kind_label(&preimage)
-    );
-    Ok(())
-}
-
-fn preimage_kind_label(p: &ProofPreimageVersioned) -> &'static str {
-    match p {
-        ProofPreimageVersioned::V2(_) => "V2",
+    let engine = build_engine(args.concurrency)?;
+    let pi_skips: Vec<Option<u64>> = engine
+        .check_payload(&body)
+        .await
+        .map_err(|e| anyhow!("check: {e}"))?
+        .into_iter()
+        .map(|i| i.map(|v| v as u64))
+        .collect();
+    match args.output.as_deref() {
+        Some(out) => {
+            let mut buf = Vec::new();
+            tagged_serialize(&pi_skips, &mut buf)
+                .map_err(|e| anyhow!("serialize check result: {e}"))?;
+            write_binary_output(out, &buf)
+        }
+        None => {
+            println!("{}", serde_json::json!({ "ok": true, "piSkips": pi_skips }));
+            Ok(())
+        }
     }
 }
 

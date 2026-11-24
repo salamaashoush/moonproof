@@ -14,22 +14,23 @@ import {
   createProvingPayload,
   createCheckPayload,
   parseCheckResult,
-} from "@midnight-ntwrk/ledger-v8";
-import type { ProvingKeyMaterial } from "@midnight-ntwrk/ledger-v8";
+} from "@midnightntwrk/midnight-js-protocol/v9";
+import type { ProvingKeyMaterial } from "@midnightntwrk/midnight-js-protocol/v9";
 import type {
+  CircuitInfo,
+  KeyMaterialSource,
+  ProofProvider,
   ProvingProvider,
   ProvingProviderConfig,
-  ProofProvider,
-  CircuitInfo,
 } from "./types.js";
-import type { ZKConfigProviderLike } from "./http-provider.js";
 import { createProofProvider } from "./proof-provider.js";
+import { keyMaterialResolver } from "./key-material.js";
 
 const DEFAULT_TIMEOUT = 300_000;
 
 export interface LocalProofProviderOptions extends ProvingProviderConfig {
-  /** ZK config provider for resolving circuit proving keys (prover key, verifier key, ZKIR). */
-  zkConfigProvider?: ZKConfigProviderLike;
+  /** Where contract circuit keys come from; built-in keys need none. */
+  zkConfigProvider?: KeyMaterialSource;
   /** Tracing log level (e.g., "info", "warn", "error"). Defaults to "warn". */
   logLevel?: string;
 }
@@ -55,20 +56,13 @@ export interface LocalProofProviderOptions extends ProvingProviderConfig {
 export class LocalProofProvider implements ProvingProvider {
   private readonly prover: MoonproofProver;
   private readonly timeout: number;
-  private readonly zkConfigProvider?: ZKConfigProviderLike;
+  readonly lookupKey: (keyLocation: string) => Promise<ProvingKeyMaterial | undefined>;
 
   constructor(options: LocalProofProviderOptions = {}) {
     initTracing(options.logLevel ?? "warn");
     this.prover = new MoonproofProver();
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT;
-    this.zkConfigProvider = options.zkConfigProvider;
-  }
-
-  withTimeout(timeoutMs: number): LocalProofProvider {
-    // Shares `prover` — a second MoonproofProver would re-download SRS.
-    const clone: LocalProofProvider = Object.create(LocalProofProvider.prototype);
-    Object.assign(clone, this, { timeout: timeoutMs });
-    return clone;
+    this.lookupKey = keyMaterialResolver(options.zkConfigProvider);
   }
 
   /**
@@ -92,15 +86,13 @@ export class LocalProofProvider implements ProvingProvider {
   async check(
     serializedPreimage: Uint8Array,
     keyLocation: string,
+    timeoutMs = this.timeout,
   ): Promise<(bigint | undefined)[]> {
-    const keyMaterial = await this.getKeyMaterial(keyLocation);
-    const ir = keyMaterial?.ir;
-
-    const payload = createCheckPayload(serializedPreimage, ir);
-
+    const keyMaterial = await this.lookupKey(keyLocation);
+    const payload = createCheckPayload(serializedPreimage, keyMaterial?.ir);
     const result = await withTimeout(
       this.prover.check(Buffer.from(payload)),
-      this.timeout,
+      timeoutMs,
     );
 
     return parseCheckResult(new Uint8Array(result));
@@ -110,45 +102,20 @@ export class LocalProofProvider implements ProvingProvider {
     serializedPreimage: Uint8Array,
     keyLocation: string,
     overwriteBindingInput?: bigint,
+    timeoutMs = this.timeout,
   ): Promise<Uint8Array> {
-    const keyMaterial = await this.getKeyMaterial(keyLocation);
-
+    const keyMaterial = await this.lookupKey(keyLocation);
     const payload = createProvingPayload(
       serializedPreimage,
       overwriteBindingInput,
       keyMaterial,
     );
-
     const result = await withTimeout(
       this.prover.prove(Buffer.from(payload)),
-      this.timeout,
+      timeoutMs,
     );
 
     return new Uint8Array(result);
-  }
-
-  /**
-   * Resolve proving key material from the zkConfigProvider.
-   * Returns undefined if no provider is configured — the native engine
-   * will then try built-in ZSwap/Dust key resolution.
-   */
-  private async getKeyMaterial(
-    keyLocation: string,
-  ): Promise<ProvingKeyMaterial | undefined> {
-    if (!this.zkConfigProvider) {
-      return undefined;
-    }
-
-    try {
-      const zkConfig = await this.zkConfigProvider.get(keyLocation);
-      return {
-        proverKey: zkConfig.proverKey,
-        verifierKey: zkConfig.verifierKey,
-        ir: zkConfig.zkir,
-      };
-    } catch {
-      return undefined;
-    }
   }
 }
 
@@ -169,7 +136,7 @@ export class LocalProofProvider implements ProvingProvider {
  * ```
  */
 export function localProvingProvider(
-  zkConfigProvider?: ZKConfigProviderLike,
+  zkConfigProvider?: KeyMaterialSource,
   config?: ProvingProviderConfig,
 ): ProvingProvider {
   return new LocalProofProvider({ ...config, zkConfigProvider });
@@ -187,7 +154,7 @@ export function localProvingProvider(
  * ```
  */
 export function localProofProvider(
-  zkConfigProvider?: ZKConfigProviderLike,
+  zkConfigProvider?: KeyMaterialSource,
   config?: ProvingProviderConfig,
 ): ProofProvider {
   const provingProvider = localProvingProvider(zkConfigProvider, config);

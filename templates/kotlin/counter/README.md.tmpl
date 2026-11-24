@@ -27,4 +27,10 @@ moonproof.toml                # project + networks + contracts
 `moonproof build` regenerates `src/contracts/counter.kt` whenever
 the `.compact` source changes. The emitted `Contract` class lives
 under `package moonproof.contracts` and depends only on
-`io.moonproof:ffi` (`package uniffi.moonproof`).
+`io.moonproof:ffi` (`package uniffi.moonproof`), pinned to
+{{moonproof_version}} and resolved from Maven Central.
+
+To build against an unreleased moonproof, run
+`scripts/generate-ffi-packages.sh` in your checkout and export
+`MOONPROOF_FFI_PACKAGES=/path/to/moonproof/bindings/ffi`; Gradle then
+substitutes the local binding for the published one.

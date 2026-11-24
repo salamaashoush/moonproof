@@ -13,7 +13,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-BINDINGS="$REPO_ROOT/bindings/swift"
+BINDINGS="$REPO_ROOT/bindings/ffi/swift/Sources"
+LIB_DIR="$BINDINGS/moonproofFFI/lib"
 TEST_DIR="$REPO_ROOT/tests/bindings/swift"
 WORK_DIR="$REPO_ROOT/target/swift-smoke"
 
@@ -35,7 +36,7 @@ mkdir -p "$WORK_DIR"
 # the generated headers, then drop everything in.
 MODULES_DIR="$WORK_DIR/Modules"
 mkdir -p "$MODULES_DIR/moonproofFFI"
-cp "$BINDINGS/moonproofFFI.h" "$MODULES_DIR/moonproofFFI/moonproofFFI.h"
+cp "$BINDINGS/moonproofFFI/include/moonproofFFI.h" "$MODULES_DIR/moonproofFFI/moonproofFFI.h"
 
 # Write a custom modulemap (the generated one points at a relative
 # header path that the compiler doesn't always resolve from -I).
@@ -57,10 +58,10 @@ mise exec -- swiftc \
   -emit-library \
   -o "$WORK_DIR/libmoonproof.so" \
   -I "$MODULES_DIR/moonproofFFI" \
-  -L "$BINDINGS" \
+  -L "$LIB_DIR" \
   -lmoonproof_ffi \
   -Xcc -fmodule-map-file="$MODULES_DIR/moonproofFFI/module.modulemap" \
-  "$BINDINGS/moonproof.swift"
+  "$BINDINGS/Moonproof/Moonproof.swift"
 
 echo "==> Compiling test executable"
 LD_LIBRARY_PATH="$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
@@ -69,12 +70,12 @@ mise exec -- swiftc \
   -I "$WORK_DIR" \
   -I "$MODULES_DIR/moonproofFFI" \
   -L "$WORK_DIR" \
-  -L "$BINDINGS" \
+  -L "$LIB_DIR" \
   -lmoonproof \
   -lmoonproof_ffi \
   -Xcc -fmodule-map-file="$MODULES_DIR/moonproofFFI/module.modulemap" \
   "$TEST_DIR/SmokeTest.swift"
 
 echo "==> Running smoke test"
-LD_LIBRARY_PATH="$WORK_DIR:$BINDINGS:$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
+LD_LIBRARY_PATH="$WORK_DIR:$LIB_DIR:$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
 "$WORK_DIR/smoke"

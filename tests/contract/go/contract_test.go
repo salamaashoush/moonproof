@@ -21,7 +21,7 @@ import (
 	"strings"
 	"testing"
 
-	"moonproof/moonproof"
+	moonproof "github.com/salamaashoush/moonproof-go"
 	counter "moonproof-contract/counter"
 )
 

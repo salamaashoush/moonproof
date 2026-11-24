@@ -417,7 +417,7 @@ async fn deploy_one(
     let dust_sk = session.wallet.dust_secret_key();
     let block_ts = synced.chain_tip_ts();
     let ttl = chain::ttl_from(block_ts);
-    let fee_balancing = FeeBalancingConfig::new(synced.dust.clone(), dust_sk, block_ts, ttl);
+    let fee_balancing = FeeBalancingConfig::from_synced(synced, dust_sk, ttl);
 
     let deploy_opts = DeployOptions {
         constructor_args,
@@ -781,7 +781,7 @@ impl PassFees for CliPassFees<'_> {
         let block_ts = synced.chain_tip_ts();
         let ttl = chain::ttl_from(block_ts);
         Ok(PassFee {
-            fee_balancing: FeeBalancingConfig::new(synced.dust.clone(), dust_sk, block_ts, ttl),
+            fee_balancing: FeeBalancingConfig::from_synced(&synced, dust_sk, ttl),
             current_time: block_ts,
         })
     }

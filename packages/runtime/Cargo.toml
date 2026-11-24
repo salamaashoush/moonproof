@@ -29,8 +29,8 @@ rand = "0.8"
 ethnum = { workspace = true }
 
 # NAPI v3 — same features native-runtime uses (napi6 for typed array APIs).
-napi = { version = "3.0.0", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async"], optional = true }
-napi-derive = { version = "3.0.0", default-features = false, features = ["type-def"], optional = true }
+napi = { version = "3.16.3", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async"], optional = true }
+napi-derive = { version = "3.7.2", default-features = false, features = ["type-def"], optional = true }
 
 # wasm-bindgen for pure wasm32-unknown-unknown browser target.
 wasm-bindgen = { version = "0.2", optional = true }
@@ -43,7 +43,7 @@ console_error_panic_hook = { version = "0.1", optional = true }
 tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-getrandom = { version = "0.3", features = ["wasm_js"] }
+getrandom = { version = "0.4", features = ["wasm_js"] }
 
 [build-dependencies]
 napi-build = "2"

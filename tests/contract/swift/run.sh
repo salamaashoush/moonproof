@@ -4,7 +4,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-BINDINGS="$REPO_ROOT/bindings/swift"
+BINDINGS="$REPO_ROOT/bindings/ffi/swift/Sources"
+LIB_DIR="$BINDINGS/moonproofFFI/lib"
 TEST_DIR="$REPO_ROOT/tests/contract/swift"
 WORK_DIR="$REPO_ROOT/target/swift-contract"
 SMOKE_WORK="$REPO_ROOT/target/swift-smoke"  # reuse moonproof.swiftmodule + libmoonproof.so
@@ -42,7 +43,7 @@ mise exec -- swiftc \
   -I "$SMOKE_WORK" \
   -I "$MODULES_DIR/moonproofFFI" \
   -L "$SMOKE_WORK" \
-  -L "$BINDINGS" \
+  -L "$LIB_DIR" \
   -lmoonproof \
   -lmoonproof_ffi \
   -Xcc -fmodule-map-file="$MODULES_DIR/moonproofFFI/module.modulemap" \
@@ -51,5 +52,5 @@ mise exec -- swiftc \
   "$TEST_DIR/ContractTest.swift"
 
 echo "==> Running Swift contract harness"
-LD_LIBRARY_PATH="$SMOKE_WORK:$BINDINGS:$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
+LD_LIBRARY_PATH="$SMOKE_WORK:$LIB_DIR:$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
 "$WORK_DIR/contract" "$REPO_ROOT/tests/contract/scenarios.json"

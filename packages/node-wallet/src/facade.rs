@@ -242,6 +242,52 @@ pub fn build_transfer_recipe(
     })
 }
 
+/// Release the coins, UTxOs and Dust a transaction booked, after the
+/// chain rejected it or it was abandoned before submission. Takes the
+/// tagged bytes of an unproven, proven or finalized transaction.
+#[napi]
+pub fn revert_transaction(state: &FacadeState, transaction_bytes: Buffer) -> Result<()> {
+    let mut g = state
+        .inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    *g = g
+        .clone()
+        .revert_serialized_transaction(&transaction_bytes)
+        .map_err(|e| Error::from_reason(e.to_string()))?;
+    Ok(())
+}
+
+/// Release what a transaction booked in the fallible segments the
+/// chain did not apply, after it was included as a partial success.
+/// The guaranteed segment and the segments that succeeded spent their
+/// coins on chain, so nothing of theirs is released. Takes the tagged
+/// bytes of an unproven, proven or finalized transaction.
+#[napi]
+pub fn revert_failed_segments(
+    state: &FacadeState,
+    transaction_bytes: Buffer,
+    failed_segments: Vec<u32>,
+) -> Result<()> {
+    let failed_segments = failed_segments
+        .into_iter()
+        .map(|id| {
+            u16::try_from(id).map_err(|_| {
+                Error::from_reason(format!("segment id {id} is not a ledger segment id"))
+            })
+        })
+        .collect::<Result<Vec<u16>>>()?;
+    let mut g = state
+        .inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    *g = g
+        .clone()
+        .revert_serialized_failed_segments(&transaction_bytes, &failed_segments)
+        .map_err(|e| Error::from_reason(e.to_string()))?;
+    Ok(())
+}
+
 #[napi]
 pub fn sign_transfer_recipe(
     recipe: UnprovenTransactionRecipe,
@@ -266,8 +312,13 @@ pub fn balance_dust_fee(
     current_time_secs: i64,
     ttl_secs: i64,
     network_id_label: String,
+    ledger_parameters_bytes: Buffer,
 ) -> Result<Buffer> {
     let base_tx: UnprovenTransaction = de(&base_tx_bytes, "balance_dust_fee.base_tx")?;
+    let ledger_parameters: moonproof_ledger::ledger::structure::LedgerParameters = de(
+        &ledger_parameters_bytes,
+        "balance_dust_fee.ledger_parameters",
+    )?;
     let dsk = dust_secret_key.inner.clone();
     let snap = dust_state.snapshot();
     let mut rng = OsRng;
@@ -276,9 +327,12 @@ pub fn balance_dust_fee(
         snap,
         &dsk,
         &base_tx,
-        Timestamp::from_secs(u64::try_from(current_time_secs).unwrap_or(0)),
-        Timestamp::from_secs(u64::try_from(ttl_secs).unwrap_or(0)),
-        &network_id_label,
+        &rust_xfer::FeeContext {
+            current_time: Timestamp::from_secs(u64::try_from(current_time_secs).unwrap_or(0)),
+            ttl: Timestamp::from_secs(u64::try_from(ttl_secs).unwrap_or(0)),
+            network_id: &network_id_label,
+            ledger_parameters: &ledger_parameters,
+        },
     )
     .map_err(|e| Error::from_reason(e.to_string()))?;
     let mut g = dust_state
@@ -294,12 +348,13 @@ pub fn balance_dust_fee(
 // Submission
 // ============================================================================
 
-/// Chain parameters returned by [`fetch_chain_parameters`]. Both
-/// `dust_parameters_bytes` and `cost_model_bytes` are tagged-
-/// serialized — reconstruct via `DustParameters.fromBytes(...)` /
-/// the runtime crate's parsing helpers.
+/// Chain parameters returned by [`fetch_chain_parameters`]. Every
+/// `*_bytes` field is tagged-serialized. `ledger_parameters_bytes` is
+/// the whole set — pass it to [`balance_dust_fee`], which prices the
+/// fee against it; the other two are its dust and cost-model parts.
 #[napi(object)]
 pub struct ChainParameters {
+    pub ledger_parameters_bytes: Buffer,
     pub dust_parameters_bytes: Buffer,
     pub cost_model_bytes: Buffer,
     pub chain_time_secs: i64,
@@ -322,27 +377,17 @@ pub fn serialize_finalized_transaction(recipe: FinalizedTransactionRecipe) -> Re
 }
 
 /// Fetch chain parameters from the indexer's `block(None)` query.
-/// Both `dust_parameters_bytes` and `cost_model_bytes` are
-/// tagged-serialized for round-trip reconstruction.
 #[napi]
 pub async fn fetch_chain_parameters(indexer_url: String) -> Result<ChainParameters> {
-    let client = HttpIndexerClient::new(&indexer_url)
-        .map_err(|e| Error::from_reason(format!("fetch_chain_parameters: parse url: {e}")))?;
-    let block = client
-        .block(None)
+    let params = moonproof_wallet::fetch_chain_parameters(&indexer_url)
         .await
-        .map_err(|e| Error::from_reason(format!("fetch_chain_parameters: indexer block: {e}")))?
-        .ok_or_else(|| Error::from_reason("fetch_chain_parameters: indexer returned no block"))?;
-    let bytes = hex::decode(&block.ledger_parameters)
-        .map_err(|e| Error::from_reason(format!("ledger_parameters not valid hex: {e}")))?;
-    let params: moonproof_ledger::ledger::structure::LedgerParameters = de(&bytes, "LedgerParameters")?;
-    let cost_model_bytes = ser(&params.cost_model, "ChainParameters.cost_model")?;
-    let dust_parameters_bytes = ser(&params.dust, "ChainParameters.dust")?;
-    let chain_time_secs = block.timestamp.max(0) / 1000;
+        .map_err(|e| Error::from_reason(e.to_string()))?;
+    let lp = &params.ledger_parameters;
     Ok(ChainParameters {
-        dust_parameters_bytes,
-        cost_model_bytes,
-        chain_time_secs,
+        ledger_parameters_bytes: ser(lp, "ChainParameters.ledger_parameters")?,
+        dust_parameters_bytes: ser(&lp.dust, "ChainParameters.dust")?,
+        cost_model_bytes: ser(&lp.cost_model, "ChainParameters.cost_model")?,
+        chain_time_secs: i64::try_from(params.chain_time_secs).unwrap_or(i64::MAX),
     })
 }
 

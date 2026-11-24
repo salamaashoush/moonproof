@@ -2,7 +2,7 @@
 """Diff the runtime API surface between the two FFI stacks.
 
 The napi stack (packages/runtime -> index.d.ts) and the uniffi stack
-(crates/ffi -> bindings/python/moonproof/_native.py) hand-maintain the
+(crates/ffi -> bindings/ffi/python/moonproof/_native.py) hand-maintain the
 same runtime surface. This check turns drift (a method added or removed
 on one side only) into a test failure instead of an archaeology session.
 
@@ -22,7 +22,7 @@ import sys
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 NAPI_DTS = os.path.join(REPO_ROOT, "packages", "runtime", "index.d.ts")
-UNIFFI_PY = os.path.join(REPO_ROOT, "bindings", "python", "moonproof", "_native.py")
+UNIFFI_PY = os.path.join(REPO_ROOT, "bindings", "ffi", "python", "moonproof", "_native.py")
 
 # (napi class, uniffi class) pairs that must expose the same methods.
 PAIRS = [

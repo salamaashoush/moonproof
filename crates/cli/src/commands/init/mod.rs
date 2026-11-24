@@ -111,8 +111,6 @@ pub fn run_at(parent: &Path, args: InitArgs) -> Result<()> {
         name: project_name,
         language: lang_slug.to_string(),
         moonproof_version: env!("CARGO_PKG_VERSION").to_string(),
-        moonproof_repo: dep_repo,
-        moonproof_ref: dep_ref,
         deps: scaffold_deps,
     };
 

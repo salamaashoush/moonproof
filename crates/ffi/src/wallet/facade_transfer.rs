@@ -324,8 +324,11 @@ pub fn balance_dust_fee(
     current_time_secs: u64,
     ttl_secs: u64,
     network_id: String,
+    ledger_parameters_bytes: Vec<u8>,
 ) -> Result<Vec<u8>, WalletError> {
     let base_tx: UnprovenTransaction = de(&base_tx_bytes, "balance_dust_fee.base_tx")?;
+    let ledger_parameters: moonproof_ledger::ledger::structure::LedgerParameters =
+        de(&ledger_parameters_bytes, "balance_dust_fee.ledger_parameters")?;
     let dsk = dust_secret_key.inner.clone();
     let snap = dust_state.snapshot();
     let mut rng = OsRng;
@@ -335,9 +338,12 @@ pub fn balance_dust_fee(
         snap,
         &dsk,
         &base_tx,
-        Timestamp::from_secs(current_time_secs),
-        Timestamp::from_secs(ttl_secs),
-        &network_id,
+        &rust::FeeContext {
+            current_time: Timestamp::from_secs(current_time_secs),
+            ttl: Timestamp::from_secs(ttl_secs),
+            network_id: &network_id,
+            ledger_parameters: &ledger_parameters,
+        },
     )
     .map_err(WalletError::from)?;
 

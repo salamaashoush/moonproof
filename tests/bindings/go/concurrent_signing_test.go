@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"testing"
 
-	"moonproof/moonproof"
+	moonproof "github.com/salamaashoush/moonproof-go"
 )
 
 // nonceLeakingProvider models a Schnorr-style host signer whose nonce

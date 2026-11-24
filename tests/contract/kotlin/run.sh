@@ -6,7 +6,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-BINDINGS="$REPO_ROOT/bindings/kotlin"
+BINDINGS="$REPO_ROOT/bindings/ffi/kotlin/src/main"
 TEST_DIR="$REPO_ROOT/tests/contract/kotlin"
 WORK_DIR="$REPO_ROOT/target/kotlin-contract"
 SHARED_WORK="$REPO_ROOT/target/kotlin-smoke"  # JNA + coroutines from smoke run
@@ -43,13 +43,13 @@ mise exec -- kotlinc \
   -classpath "$JNA_JAR:$COROUTINES_JAR:$JSON_JAR" \
   -include-runtime \
   -d "$JAR" \
-  "$BINDINGS/uniffi/moonproof/moonproof.kt" \
+  "$BINDINGS/kotlin/uniffi/moonproof/moonproof.kt" \
+  "$BINDINGS/kotlin/com/moonproof/runtimeffi/NativeLibraryLoader.kt" \
   "$FACADES/counter.kt" \
   "$TEST_DIR/ContractTest.kt"
 
 echo "==> Running Kotlin contract harness"
 mise exec -- java \
-  -Djna.library.path="$BINDINGS" \
-  -classpath "$JAR:$JNA_JAR:$COROUTINES_JAR:$JSON_JAR" \
+  -classpath "$JAR:$JNA_JAR:$COROUTINES_JAR:$JSON_JAR:$BINDINGS/resources" \
   moonproof.contract.ContractTestKt \
   "$REPO_ROOT/tests/contract/scenarios.json"

@@ -14,6 +14,19 @@ moonproof deploy
 go run .                       # executes main.go
 ```
 
+`go.mod` pins `github.com/salamaashoush/moonproof-go` to
+v{{moonproof_version}}. The module carries the moonproof cdylib for
+linux (amd64, arm64), macOS (amd64, arm64) and windows (amd64), and
+cgo links against it with an rpath into the module cache, so `go run`
+works as is on Linux and macOS. Windows has no rpath: put the module's
+`lib/windows-amd64` on `PATH`, or copy `moonproof_ffi.dll` beside the
+`.exe`. A binary you ship to another machine needs the library from
+`lib/<os>-<arch>/` where its loader looks.
+
+To build against an unreleased moonproof, generate the bindings with
+`scripts/generate-ffi-packages.sh` in your checkout and uncomment the
+`replace` directive in `go.mod`.
+
 ## Layout
 
 ```

@@ -21,6 +21,14 @@ export type RuntimeValue =
   | Array<RuntimeValue>
   | { [key: string]: RuntimeValue };
 
+/**
+ * Which binding artifact the generated loader actually loaded: `'native'` for
+ * a native addon, otherwise the `platformArchABI` of the WASI flavor. Every
+ * flavor napi-rs can build is listed, because `NAPI_RS_NATIVE_LIBRARY_PATH`
+ * can point the loader at a WASI artifact this package does not build itself.
+ */
+export declare const __napiBindingTarget: 'native' | 'wasm32-wasi' | 'wasm32-wasip1'
+
 export declare class ContractRuntimeState {
   /**
    * Construct from a contract address (32 raw bytes OR
@@ -175,9 +183,7 @@ export declare class IrExecutable {
  * `ContractStateHandle.fromBytesWithSchemas` consumes it, no
  * JS-side introspection required.
  */
-export declare class LedgerSchemas {
-
-}
+export declare class LedgerSchemas {}
 
 export declare class RuntimeIrHandle {
   /** Load a `runtime-ir.cbor` from a UTF-8 file path. */
@@ -288,7 +294,7 @@ export interface ArgumentSignature {
 }
 
 /**
- * Sequence of [`midnight_base_crypto::fab::ValueAtom`] values surfaced
+ * Sequence of [`moonproof_ledger::base_crypto::fab::ValueAtom`] values surfaced
  * to JS as one `Uint8Array` per atom. Empty buffer = canonical `Null`
  * representation in inlined positions (e.g. a `Map<K, Null>`-backed
  * `Set` value slot).
@@ -328,7 +334,7 @@ export interface CoinPublicKey {
 
 /**
  * Contract-address wrapper — the descriptor-projection shape; distinct
- * from [`midnight_coin_structure::contract::ContractAddress`].
+ * from [`moonproof_ledger::coin_structure::contract::ContractAddress`].
  */
 export interface CompactContractAddress {
   bytes: Uint8Array

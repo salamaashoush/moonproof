@@ -4,7 +4,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-BINDINGS="$REPO_ROOT/bindings/kotlin"
+BINDINGS="$REPO_ROOT/bindings/ffi/kotlin/src/main"
 TEST_DIR="$REPO_ROOT/tests/bindings/kotlin"
 WORK_DIR="$REPO_ROOT/target/kotlin-smoke"
 
@@ -22,11 +22,11 @@ mise exec -- kotlinc \
   -classpath "$JNA_JAR:$COROUTINES_JAR" \
   -include-runtime \
   -d "$JAR" \
-  "$BINDINGS/uniffi/moonproof/moonproof.kt" \
+  "$BINDINGS/kotlin/uniffi/moonproof/moonproof.kt" \
+  "$BINDINGS/kotlin/com/moonproof/runtimeffi/NativeLibraryLoader.kt" \
   "$TEST_DIR/ConcurrentSigningTest.kt"
 
 echo "==> Running Kotlin nonce-reuse regression"
 mise exec -- java \
-  -Djna.library.path="$BINDINGS" \
-  -classpath "$JAR:$JNA_JAR:$COROUTINES_JAR" \
+  -classpath "$JAR:$JNA_JAR:$COROUTINES_JAR:$BINDINGS/resources" \
   moonproof.tests.ConcurrentSigningTestKt

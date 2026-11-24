@@ -22,6 +22,32 @@ pub struct JubjubPoint {
 }
 
 #[derive(Serialize, Deserialize)]
+pub struct Secp256k1Point {
+    #[serde(with = "serde_bytes")]
+    pub x: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub y: Vec<u8>,
+    pub identity: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Secp256r1Point {
+    #[serde(with = "serde_bytes")]
+    pub x: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub y: Vec<u8>,
+    pub identity: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Curve25519Point {
+    #[serde(with = "serde_bytes")]
+    pub x: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub y: Vec<u8>,
+}
+
+#[derive(Serialize, Deserialize)]
 pub struct MerkleTreeDigest {
     #[serde(with = "serde_bytes")]
     pub field: Vec<u8>,

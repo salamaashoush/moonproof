@@ -28,7 +28,7 @@ import sys
 import unittest
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-BINDINGS = os.path.join(REPO_ROOT, "bindings", "python")
+BINDINGS = os.path.join(REPO_ROOT, "bindings", "ffi", "python")
 if BINDINGS not in sys.path:
     sys.path.insert(0, BINDINGS)
 

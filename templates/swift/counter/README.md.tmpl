@@ -25,4 +25,11 @@ moonproof.toml                     # project + networks + contracts
 ```
 
 `moonproof build` regenerates `Sources/contracts/counter.swift`. The
-emitted `Contract` class depends on `MoonproofRuntimeFfi`.
+emitted `Contract` class depends on the `Moonproof` product of
+[moonproof-swift](https://github.com/salamaashoush/moonproof-swift),
+pinned to {{moonproof_version}}. The released package ships the native
+library as a macOS xcframework.
+
+To build against an unreleased moonproof (or on Linux), run
+`scripts/generate-ffi-packages.sh` in your checkout and export
+`MOONPROOF_FFI_PACKAGES=/path/to/moonproof/bindings/ffi`.

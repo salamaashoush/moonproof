@@ -10,18 +10,15 @@
   </PropertyGroup>
 
   <!--
-    Resolved from the local moonproof checkout via $(MOONPROOF_HOME).
-    The moonproof repo is private — NuGet doesn't apply yet — so we
-    use a project reference. Override MOONPROOF_HOME if your moonproof
-    checkout lives somewhere other than ../moonproof relative to this
-    dapp.
+    Moonproof.RuntimeFfi comes from nuget.org, pinned to the moonproof
+    release this project was scaffolded with. To build against bindings
+    generated from a moonproof checkout (scripts/generate-ffi-packages.sh),
+    set MOONPROOF_FFI_PACKAGES to that checkout's bindings/ffi directory.
   -->
-  <PropertyGroup>
-    <MoonproofHome Condition="'$(MOONPROOF_HOME)' != ''">$(MOONPROOF_HOME)</MoonproofHome>
-    <MoonproofHome Condition="'$(MOONPROOF_HOME)' == ''">$(MSBuildThisFileDirectory)../moonproof</MoonproofHome>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="$(MoonproofHome)/bindings/ffi/csharp/MoonproofFfi.csproj" />
+  <ItemGroup Condition="'$(MOONPROOF_FFI_PACKAGES)' == ''">
+    <PackageReference Include="Moonproof.RuntimeFfi" Version="{{moonproof_version}}" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MOONPROOF_FFI_PACKAGES)' != ''">
+    <ProjectReference Include="$(MOONPROOF_FFI_PACKAGES)/csharp/MoonproofFfi.csproj" />
   </ItemGroup>
 </Project>

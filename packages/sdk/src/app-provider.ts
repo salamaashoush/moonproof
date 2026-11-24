@@ -15,9 +15,15 @@
  * ```
  */
 
-import { HttpProofProvider, type ZKConfigProviderLike } from "./http-provider.js";
+import { HttpProofProvider } from "./http-provider.js";
 import { createProofProvider } from "./proof-provider.js";
-import type { ProvingProvider, ProvingProviderConfig, ProofProvider } from "./types.js";
+import type { ProvingKeyMaterial } from "@midnightntwrk/midnight-js-protocol/v9";
+import type {
+  KeyMaterialSource,
+  ProvingProvider,
+  ProvingProviderConfig,
+  ProofProvider,
+} from "./types.js";
 
 const DEFAULT_APP_URL = "http://localhost:6300";
 const APP_LAUNCH_TIMEOUT = 30_000; // 30s max to wait for app to start
@@ -26,7 +32,7 @@ const MOONPROOF_SCHEME = "moonproof://";
 
 export interface AppProviderOptions extends ProvingProviderConfig {
   /** ZK config provider for resolving circuit proving keys. */
-  zkConfigProvider?: ZKConfigProviderLike;
+  zkConfigProvider?: KeyMaterialSource;
   /** URL of the app's embedded proof server. Defaults to http://localhost:6300. */
   appUrl?: string;
   /** Custom URL scheme for launching the app. Defaults to moonproof://. */
@@ -64,18 +70,24 @@ export class AppProofProvider implements ProvingProvider {
   async check(
     serializedPreimage: Uint8Array,
     keyLocation: string,
+    timeoutMs?: number,
   ): Promise<(bigint | undefined)[]> {
     await this.ensureAppRunning();
-    return this.inner.check(serializedPreimage, keyLocation);
+    return this.inner.check(serializedPreimage, keyLocation, timeoutMs);
   }
 
   async prove(
     serializedPreimage: Uint8Array,
     keyLocation: string,
     overwriteBindingInput?: bigint,
+    timeoutMs?: number,
   ): Promise<Uint8Array> {
     await this.ensureAppRunning();
-    return this.inner.prove(serializedPreimage, keyLocation, overwriteBindingInput);
+    return this.inner.prove(serializedPreimage, keyLocation, overwriteBindingInput, timeoutMs);
+  }
+
+  lookupKey(keyLocation: string): Promise<ProvingKeyMaterial | undefined> {
+    return this.inner.lookupKey(keyLocation);
   }
 
   /**
@@ -190,7 +202,7 @@ export class AppProofProvider implements ProvingProvider {
  * ```
  */
 export function appProvingProvider(
-  zkConfigProvider?: ZKConfigProviderLike,
+  zkConfigProvider?: KeyMaterialSource,
   config?: Omit<AppProviderOptions, "zkConfigProvider">,
 ): ProvingProvider {
   return new AppProofProvider({ ...config, zkConfigProvider });
@@ -208,7 +220,7 @@ export function appProvingProvider(
  * ```
  */
 export function appProofProvider(
-  zkConfigProvider?: ZKConfigProviderLike,
+  zkConfigProvider?: KeyMaterialSource,
   config?: Omit<AppProviderOptions, "zkConfigProvider">,
 ): ProofProvider {
   const provingProvider = appProvingProvider(zkConfigProvider, config);

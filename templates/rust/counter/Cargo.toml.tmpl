@@ -40,11 +40,3 @@ moonproof-simulator = {{dep_simulator}}
 moonproof-harness = {{dep_harness}}
 moonproof-test = {{dep_test_sandbox}}
 tokio = { version = "1", features = ["full", "test-util"] }
-
-# moonproof targets two Midnight ledger generations at once. The crates
-# they share have to resolve to one copy, and cargo applies `[patch]`
-# only in the manifest that starts the build — so this block lives here
-# rather than being inherited from moonproof. It is copied verbatim from
-# moonproof's workspace manifest at `moonproof init` time; re-scaffold or
-# copy it again after upgrading moonproof.
-{{patch_crates_io}}

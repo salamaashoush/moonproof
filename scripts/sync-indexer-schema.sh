@@ -20,7 +20,7 @@ set -euo pipefail
 
 # Must match the tag pinned in harness/standalone.yml for
 # `midnightntwrk/indexer-standalone`. If you bump one, bump the other.
-DEFAULT_REF="v4.4.0-rc.2"
+DEFAULT_REF="v4.4.101"
 REF="${1:-$DEFAULT_REF}"
 REPO="midnightntwrk/midnight-indexer"
 REMOTE_PATH="indexer-api/graphql/schema-v4.graphql"

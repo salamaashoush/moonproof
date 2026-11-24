@@ -2,19 +2,14 @@
 import Foundation
 import PackageDescription
 
-// Standalone SwiftPM package for the moonproof-ffi binding.
-// Consumed by user dapps via a path dependency to a local moonproof
-// checkout — the moonproof repo is private and SwiftPM 5.9 has no
-// clean subdirectory-of-monorepo shape for git remotes.
+// SwiftPM package over a locally generated moonproof-ffi binding
+// (scripts/generate-ffi-packages.sh). Released versions are consumed
+// from the moonproof-swift package instead; see README.md.
 //
-// The C target carries the modulemap + header + bundled cdylib;
-// the Swift target wraps it. SwiftPM's linkerSettings.unsafeFlags
-// resolves relative paths against the consumer's working directory
-// (not the package's directory), so we compute an absolute path
-// from #file at manifest evaluation time and bake it into both
-// `-L` and `-rpath`. That way `swift run` from the consumer's
-// directory still finds the .so without LD_LIBRARY_PATH.
-let here = URL(fileURLWithPath: #file).deletingLastPathComponent().path
+// SwiftPM resolves relative unsafeFlags against the consumer's working
+// directory, not this package's, so the library directory is made
+// absolute from #filePath for both -L and the rpath.
+let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
 let libDir = "\(here)/Sources/moonproofFFI/lib"
 
 let package = Package(
@@ -24,24 +19,22 @@ let package = Package(
         .library(name: "Moonproof", targets: ["Moonproof"]),
     ],
     targets: [
-        .target(
+        .systemLibrary(
             name: "moonproofFFI",
-            path: "Sources/moonproofFFI",
-            sources: [],
-            publicHeadersPath: "include",
+            path: "Sources/moonproofFFI/include"
+        ),
+        .target(
+            name: "Moonproof",
+            dependencies: ["moonproofFFI"],
+            path: "Sources/Moonproof",
             linkerSettings: [
+                .linkedLibrary("moonproof_ffi"),
                 .unsafeFlags([
                     "-L", libDir,
                     "-Xlinker", "-rpath",
                     "-Xlinker", libDir,
                 ]),
-                .linkedLibrary("moonproof_ffi"),
             ]
-        ),
-        .target(
-            name: "Moonproof",
-            dependencies: ["moonproofFFI"],
-            path: "Sources/Moonproof"
         ),
     ]
 )

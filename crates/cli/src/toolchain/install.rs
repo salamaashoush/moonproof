@@ -30,7 +30,7 @@ use super::paths;
 
 /// The compactc fork version moonproof pins by default when the fork
 /// source is requested without an explicit version.
-pub const DEFAULT_FORK_VERSION: &str = "0.34.100-runtime-ir.1";
+pub const DEFAULT_FORK_VERSION: &str = "0.36.1-runtime-ir.1";
 
 /// Where a compactc release is fetched from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

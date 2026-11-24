@@ -1,50 +1,30 @@
-# moonproof-ffi (Python)
+# moonproof (Python)
 
-UniFFI bindings for [`moonproof-runtime`](../../../crates/runtime).
-Mirrors `@moonproof/runtime` (the napi/wasm bridge) for Python hosts.
-
-Consumed by codegen-emitted contract clients via:
+UniFFI bindings of [`moonproof-ffi`](../../../crates/ffi) for Python.
 
 ```python
-from moonproof import (
-    ContractStateHandle, IrExecutable, LedgerSchemasHandle,
-    MerkleTreeSnapshot, RuntimeValue, Witnesses,
-    # ...
-)
+from moonproof import ContractStateHandle, IrExecutable, RuntimeValue
 ```
 
 ## Install
 
-From a scaffolded user dapp's `pyproject.toml`:
-
-```toml
-[project]
-dependencies = [
-    "moonproof @ git+ssh://git@github.com/salamaashoush/moonproof.git#subdirectory=bindings/ffi/python",
-]
+```sh
+pip install moonproof==X.Y.Z
 ```
 
-`pip install -e .` (or any pip-driven install) clones the moonproof
-repo, descends into this subdirectory, and installs the package
-with the bundled `linux-x86_64` cdylib.
+Wheels are published for linux x86_64 and aarch64 (manylinux_2_28),
+macOS x86_64 and arm64 (11.0+) and windows x86_64, each with the
+platform's `libmoonproof_ffi` inside the `moonproof` package. The
+generated loader opens it from the package directory, so no
+`LD_LIBRARY_PATH` is needed. Any Python 3.10 or newer works: the
+binding uses `ctypes`, not the CPython ABI.
 
-The `libmoonproof_ffi.so` sits next to `_native.py`; the
-UniFFI-emitted loader resolves it via `__file__` so no
-`LD_LIBRARY_PATH` is required at runtime.
-
-## Regenerating
+## Local package
 
 ```sh
-bash scripts/generate-ffi-packages.sh
+scripts/generate-ffi-packages.sh
+pip install bindings/ffi/python
 ```
 
-Rebuilds the cdylib, runs `uniffi-bindgen`, and rewrites
-`moonproof/_native.py` + the cdylib. Both are
-checked in: scaffolds consume the package directly from the
-remote, so the generated artifacts must be in the git tree.
-
-## Platforms
-
-`linux-x86_64` only at the moment. Other targets need
-`scripts/generate-ffi-packages.sh` to grow a cross-build
-matrix.
+The generated files (`moonproof/_native.py`, `moonproof/__init__.py`
+and the cdylib) are gitignored.

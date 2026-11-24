@@ -37,7 +37,7 @@ run_step() {
 }
 
 # Make sure bindings are fresh — cheap if nothing changed.
-"$REPO_ROOT/scripts/generate-bindings.sh"
+"$REPO_ROOT/scripts/generate-ffi-packages.sh"
 
 # The two FFI stacks (napi packages/runtime, uniffi crates/ffi)
 # hand-maintain the same runtime surface; drift fails here.

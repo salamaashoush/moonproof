@@ -1208,11 +1208,13 @@ fn sign_message(args: &WalletSignArgs, no_keychain: bool) -> Result<()> {
             "data_hex": output.data_hex,
             "signature_hex": output.signature_hex,
             "verifying_key_hex": output.verifying_key_hex,
+            "scheme": output.scheme,
         }));
     } else {
         println!("data_hex          {}", output.data_hex);
         println!("signature_hex     {}", output.signature_hex);
         println!("verifying_key_hex {}", output.verifying_key_hex);
+        println!("scheme            {}", output.scheme);
     }
     Ok(())
 }
@@ -1220,7 +1222,7 @@ fn sign_message(args: &WalletSignArgs, no_keychain: bool) -> Result<()> {
 fn verify_message(args: &WalletVerifyArgs) -> Result<()> {
     use moonproof_wallet::signing::verify_data;
     let payload = decode_sign_payload(&args.message, args.encoding)?;
-    let ok = verify_data(&args.verifying_key, &payload, &args.signature)
+    let ok = verify_data(&args.verifying_key, &payload, &args.signature, args.scheme.as_deref())
         .map_err(|e| anyhow::anyhow!("verify_data: {e}"))?;
     if ok {
         println!("ok: signature verifies for {} bytes", payload.len());
@@ -1692,7 +1694,7 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
             let zswap = session.wallet.zswap_secret_keys();
             let dust_sk = session.wallet.dust_secret_key();
             match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http).await {
-                Ok(params) => match snap.restore(&zswap, &dust_sk, params.dust) {
+                Ok(params) => match snap.restore(&zswap, &dust_sk, params.ledger_parameters.dust) {
                     Ok(facade) => Some(facade),
                     Err(e) => {
                         eprintln!("note: prior snapshot unusable ({e}); syncing from genesis");

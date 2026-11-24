@@ -1,6 +1,10 @@
 source "https://rubygems.org"
 
-gem "moonproof",
-    git: "{{moonproof_repo}}",
-    branch: "{{moonproof_ref}}",
-    glob: "bindings/ffi/ruby/*.gemspec"
+# To use bindings generated from a moonproof checkout
+# (scripts/generate-ffi-packages.sh) instead of the release, set
+# MOONPROOF_FFI_PACKAGES to that checkout's bindings/ffi directory.
+if (packages = ENV["MOONPROOF_FFI_PACKAGES"])
+  gem "moonproof", path: File.join(packages, "ruby")
+else
+  gem "moonproof", "{{moonproof_version}}"
+end

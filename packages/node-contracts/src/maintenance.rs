@@ -76,8 +76,10 @@ pub struct MaintenanceFeeBalancingConfig {
 impl MaintenanceFeeBalancingConfig {
     /// Build a config from a tagged-serialized `DustLocalState`
     /// snapshot, the dust seed (32 bytes), the network label
-    /// ("MainNet" / "TestNet" / etc), and timestamps. `ttl_secs`
-    /// defaults to one hour past `current_time_secs` if omitted.
+    /// ("MainNet" / "TestNet" / etc), timestamps, and the tagged-
+    /// serialized `LedgerParameters` of the block `current_time_secs`
+    /// comes from. `ttl_secs` defaults to one hour past
+    /// `current_time_secs` if omitted.
     #[napi(factory)]
     pub fn new(
         dust_local_state_bytes: Buffer,
@@ -85,8 +87,13 @@ impl MaintenanceFeeBalancingConfig {
         network_id_label: String,
         current_time_secs: i64,
         ttl_secs: Option<i64>,
+        ledger_parameters_bytes: Buffer,
     ) -> Result<Self> {
         let local = de_local(&dust_local_state_bytes)?;
+        let ledger_parameters = moonproof_ledger::serialize::tagged_deserialize(
+            &mut ledger_parameters_bytes.as_ref(),
+        )
+        .map_err(|e| Error::from_reason(format!("ledger parameters: {e}")))?;
         let sk = dust_secret_key_from_seed(&dust_seed)?;
         let network = moonproof_wallet::NetworkId::from(network_id_label);
         let dust_state = RustDustState::init(local, &sk, network);
@@ -96,7 +103,7 @@ impl MaintenanceFeeBalancingConfig {
             None => current + RustDuration::from_secs(60 * 60),
         };
         Ok(Self {
-            inner: FeeBalancingConfig::new(dust_state, sk, current, ttl),
+            inner: FeeBalancingConfig::new(dust_state, sk, current, ttl, ledger_parameters),
         })
     }
 }

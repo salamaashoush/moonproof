@@ -116,9 +116,12 @@ async fn balance(args: TxBalanceArgs, no_keychain: bool) -> Result<()> {
         synced.dust.clone(),
         &dust_sk,
         &tx,
-        block_ts,
-        chain::ttl_from(block_ts),
-        &network_label,
+        &moonproof_wallet::FeeContext {
+            current_time: block_ts,
+            ttl: chain::ttl_from(block_ts),
+            network_id: &network_label,
+            ledger_parameters: synced.ledger_parameters(),
+        },
     )
     .map_err(|e| anyhow!("balance_dust_fee: {e}"))?;
 
@@ -202,12 +205,14 @@ fn sign(args: TxSignArgs, no_keychain: bool) -> Result<()> {
                 "data_hex": output.data_hex,
                 "signature_hex": output.signature_hex,
                 "verifying_key_hex": output.verifying_key_hex,
+                "scheme": output.scheme,
             })
         );
     } else {
         println!("data_hex          {}", output.data_hex);
         println!("signature_hex     {}", output.signature_hex);
         println!("verifying_key_hex {}", output.verifying_key_hex);
+        println!("scheme            {}", output.scheme);
     }
     Ok(())
 }
@@ -248,9 +253,12 @@ async fn send(args: TxSendArgs, no_keychain: bool) -> Result<()> {
         synced.dust.clone(),
         &dust_sk,
         &tx,
-        block_ts,
-        chain::ttl_from(block_ts),
-        &network_label,
+        &moonproof_wallet::FeeContext {
+            current_time: block_ts,
+            ttl: chain::ttl_from(block_ts),
+            network_id: &network_label,
+            ledger_parameters: synced.ledger_parameters(),
+        },
     )
     .map_err(|e| anyhow!("balance_dust_fee: {e}"))?;
 

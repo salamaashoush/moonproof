@@ -12,9 +12,11 @@ import java.nio.file.StandardCopyOption
  *
  * Falls back to the bare library name when no matching resource
  * is bundled (e.g. running directly against the source tree with
- * the cdylib on `java.library.path`).
+ * the cdylib on `jna.library.path`).
  */
 object NativeLibraryLoader {
+    private const val LIBRARY_NAME = "moonproof_ffi"
+
     @Volatile private var extractedPath: String? = null
     private val lock = Any()
 
@@ -27,15 +29,15 @@ object NativeLibraryLoader {
             extractedPath?.let { return it }
 
             val (osArchDir, libFileName) = currentPlatform() ?: run {
-                extractedPath = componentName
-                return componentName
+                extractedPath = LIBRARY_NAME
+                return LIBRARY_NAME
             }
 
             val resourcePath = "/$osArchDir/$libFileName"
             val stream = NativeLibraryLoader::class.java.getResourceAsStream(resourcePath)
                 ?: run {
-                    extractedPath = componentName
-                    return componentName
+                    extractedPath = LIBRARY_NAME
+                    return LIBRARY_NAME
                 }
 
             val tempDir = Files.createTempDirectory("moonproof-ffi").toFile()

@@ -1,57 +1,35 @@
-# moonproof-ffi (Swift / SwiftPM)
+# Moonproof (Swift)
 
-UniFFI bindings for [`moonproof-runtime`](../../../crates/runtime).
-Mirrors `@moonproof/runtime` for Swift hosts.
-
-Consumed by codegen-emitted contract clients via:
+UniFFI bindings of [`moonproof-ffi`](../../../crates/ffi) for Swift.
 
 ```swift
 import Moonproof
-let executable = try IrExecutable.fromCborSlice(/* ... */)
+let executable = try IrExecutable.fromCborSlice(cbor, witnesses)
 ```
 
 ## Install
 
 ```swift
-// Package.swift
-.package(
-    url: "git@github.com:salamaashoush/moonproof.git",
-    from: "0.1.0"
-),
+.package(url: "https://github.com/salamaashoush/moonproof-swift.git", exact: "X.Y.Z"),
 ```
 
-The repo root is not itself a SwiftPM package; this `Package.swift`
-lives at `bindings/ffi/swift/`. SwiftPM resolves git
-dependencies pointing at a subdirectory by looking for the
-`Package.swift` at the path the URL ends in — for the moonproof repo
-that means a path-style dependency from a local checkout works
-unconditionally, while remote git dependencies require SwiftPM 5.6+
-to follow the subdirectory layout.
+The released package is macOS only (x86_64 and arm64, macOS 11+): its
+`moonproofFFI` target is an xcframework of the static library, attached
+to the moonproof GitHub Release and pinned by checksum in the package
+manifest. `release/Package.swift.in` is that manifest; the release
+workflow fills in the URL and checksum and commits it with the
+generated `Moonproof.swift` to `moonproof-swift`.
 
-For local-mode the recommended form is:
-
-```swift
-.package(path: "../moonproof/bindings/ffi/swift"),
-```
-
-## Layout
-
-- `Sources/Moonproof/Moonproof.swift` — the
-  generated Swift bindings.
-- `Sources/moonproofFFI/include/` — the modulemap +
-  header pair the Swift module imports.
-- `Sources/moonproofFFI/lib/libmoonproof_ffi.so` —
-  the cdylib. Linked via `-L<path> -lmoonproof` and
-  `-Wl,-rpath,<path>` from `linkerSettings`.
-
-## Regenerating
+## Local package
 
 ```sh
-bash scripts/generate-ffi-packages.sh
+scripts/generate-ffi-packages.sh
 ```
 
-## Platforms
+```swift
+.package(name: "Moonproof", path: "/path/to/moonproof/bindings/ffi/swift"),
+```
 
-`linux-x86_64` only at the moment. Apple targets need cross-built
-`.dylib` artifacts under the same `lib/` subdirectory plus a
-matching modulemap.
+The local package links the generated cdylib for the host, so it also
+works on Linux. Its `Package.swift` and `release/` are tracked;
+`Sources/` is generated.

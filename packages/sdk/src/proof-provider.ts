@@ -1,63 +1,48 @@
 /**
- * Transaction-level proof provider adapter.
+ * Transaction-level proof provider over a circuit-level one.
  *
- * Bridges the gap between:
- * - ProofProvider (transaction-level, used by midnight-js-contracts)
- * - ProvingProvider (circuit-level, implemented by HttpProvingProvider/LocalProvingProvider)
- *
- * This is a drop-in replacement for `httpClientProofProvider` from
- * `@midnight-ntwrk/midnight-js-http-client-proof-provider`.
+ * Serves both ledger eras: midnight-js routes each transaction handle to
+ * its era's handler, and the per-circuit proving protocol is the same in
+ * both, so one {@link ProvingProvider} backs both.
  */
 
-import { CostModel } from "@midnight-ntwrk/ledger-v8";
-import type {
-  ProvingProvider,
-  ProofProvider,
-  ProveTxConfig,
-  TimeoutOverridable,
-  UnprovenTx,
-} from "./types.js";
-
-function supportsTimeoutOverride(
-  provider: ProvingProvider,
-): provider is ProvingProvider & TimeoutOverridable {
-  return typeof (provider as Partial<TimeoutOverridable>).withTimeout ===
-    "function";
-}
+import { loadLedger8Protocol } from "@midnightntwrk/midnight-js-protocol";
+import { proveLedger8Transaction } from "@midnightntwrk/midnight-js-protocol/prove";
+import { CostModel, Transaction } from "@midnightntwrk/midnight-js-protocol/v9";
+import { createProofProviderFromHandlers } from "@midnightntwrk/midnight-js-types";
+import type { ProofProvider, ProveTxConfig, ProvingProvider } from "./types.js";
 
 /**
- * Wrap a circuit-level {@link ProvingProvider} into a transaction-level
- * {@link ProofProvider} that the Midnight JS SDK contracts system expects.
+ * Wrap a circuit-level {@link ProvingProvider} into the transaction-level
+ * `ProofProvider` midnight-js's `deployContract` / `submitCallTx` take.
  *
- * Uses `CostModel.initialCostModel()` from `@midnight-ntwrk/ledger-v8`,
- * matching the official `httpClientProofProvider` implementation.
- *
- * @param provingProvider - The underlying circuit-level provider
- * @returns A ProofProvider compatible with `deployContract` / `findDeployedContract`
+ * A `proveTx` timeout applies to every circuit proved for that call.
  *
  * @example
  * ```ts
- * import { HttpProvingProvider, createProofProvider } from "@moonproof/sdk";
+ * import { HttpProofProvider, createProofProvider } from "@moonproof/sdk";
  *
- * const provingProvider = new HttpProvingProvider("http://localhost:6300");
- * const proofProvider = createProofProvider(provingProvider);
+ * const proofProvider = createProofProvider(new HttpProofProvider(url, { zkConfigProvider }));
  * ```
  */
-export function createProofProvider(
-  provingProvider: ProvingProvider,
-): ProofProvider {
-  return {
-    async proveTx(
-      unprovenTx: UnprovenTx,
-      partialProveTxConfig?: ProveTxConfig,
-    ): Promise<unknown> {
-      const timeout = partialProveTxConfig?.timeout;
-      const provider =
-        timeout !== undefined && supportsTimeoutOverride(provingProvider)
-          ? provingProvider.withTimeout(timeout)
-          : provingProvider;
-      const costModel = CostModel.initialCostModel();
-      return unprovenTx.prove(provider, costModel);
-    },
+export function createProofProvider(provingProvider: ProvingProvider): ProofProvider {
+  const forCall = (config?: ProveTxConfig): ProvingProvider => {
+    const timeout = config?.timeout;
+    if (timeout === undefined) return provingProvider;
+    return {
+      check: (preimage, keyLocation) => provingProvider.check(preimage, keyLocation, timeout),
+      prove: (preimage, keyLocation, binding) =>
+        provingProvider.prove(preimage, keyLocation, binding, timeout),
+      lookupKey: (keyLocation) => provingProvider.lookupKey(keyLocation),
+    };
   };
+  return createProofProviderFromHandlers({
+    v8: async (tx, config) =>
+      proveLedger8Transaction(
+        tx.deserialize({ v8: (await loadLedger8Protocol()).Transaction }),
+        forCall(config),
+      ),
+    v9: (tx, config) =>
+      tx.deserialize({ v9: Transaction }).prove(forCall(config), CostModel.initialCostModel()),
+  });
 }

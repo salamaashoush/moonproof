@@ -749,7 +749,7 @@ pub struct TxSignArgs {
     /// Wallet name; defaults to `[wallet] default_wallet`.
     #[arg(long = "wallet")]
     pub keystore: Option<String>,
-    /// Emit JSON `{ "data_hex", "signature_hex", "verifying_key_hex" }`
+    /// Emit JSON `{ "data_hex", "signature_hex", "verifying_key_hex", "scheme" }`
     /// (same shape as `wallet sign`) instead of human text.
     #[arg(long)]
     pub json: bool,
@@ -1125,6 +1125,14 @@ pub struct ProveCheckArgs {
     /// `createCheckPayload` produces. Use `-` for stdin.
     #[arg(long = "wire", conflicts_with_all = ["input", "ir"])]
     pub wire: Option<String>,
+    /// Write the result as the HTTP `POST /check` response, a tagged
+    /// `Vec<Option<u64>>`, to this path (`-` for stdout) instead of
+    /// printing JSON.
+    #[arg(long = "out", short = 'o')]
+    pub output: Option<String>,
+    /// Proving worker threads.
+    #[arg(long)]
+    pub concurrency: Option<usize>,
 }
 
 #[derive(Debug, Args)]
@@ -1401,7 +1409,7 @@ pub struct WalletSignArgs {
     pub encoding: SignEncoding,
     #[arg(long = "wallet")]
     pub keystore: Option<String>,
-    /// Emit JSON `{ "data_hex", "signature_hex", "verifying_key_hex" }`
+    /// Emit JSON `{ "data_hex", "signature_hex", "verifying_key_hex", "scheme" }`
     /// instead of human text.
     #[arg(long)]
     pub json: bool,
@@ -1419,6 +1427,10 @@ pub struct WalletVerifyArgs {
     pub verifying_key: String,
     #[arg(long, value_enum, default_value_t = SignEncoding::Text)]
     pub encoding: SignEncoding,
+    /// Signature scheme, as `wallet sign` reports it:
+    /// `schnorr_bip340` (default) or `ecdsa_secp256k1_sha256`.
+    #[arg(long)]
+    pub scheme: Option<String>,
 }
 
 #[derive(Debug, Args)]

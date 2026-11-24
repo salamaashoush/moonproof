@@ -1,3 +1,3 @@
-module github.com/salamaashoush/moonproof/bindings/ffi/go
+module github.com/salamaashoush/moonproof-go
 
 go 1.23

@@ -34,6 +34,62 @@ impl From<rt_ct::JubjubPoint> for JubjubPoint {
     }
 }
 
+/// Point on secp256k1. `x` and `y` are little-endian 32-byte values in
+/// the secp256k1 base field; `identity` flags the point at infinity.
+#[derive(Clone, uniffi::Record)]
+pub struct Secp256k1Point {
+    pub x: Vec<u8>,
+    pub y: Vec<u8>,
+    pub identity: bool,
+}
+
+impl From<rt_ct::Secp256k1Point> for Secp256k1Point {
+    fn from(p: rt_ct::Secp256k1Point) -> Self {
+        Self {
+            x: p.x.to_vec(),
+            y: p.y.to_vec(),
+            identity: p.identity,
+        }
+    }
+}
+
+/// Point on secp256r1 (P-256), laid out as [`Secp256k1Point`] over the
+/// secp256r1 base field.
+#[derive(Clone, uniffi::Record)]
+pub struct Secp256r1Point {
+    pub x: Vec<u8>,
+    pub y: Vec<u8>,
+    pub identity: bool,
+}
+
+impl From<rt_ct::Secp256r1Point> for Secp256r1Point {
+    fn from(p: rt_ct::Secp256r1Point) -> Self {
+        Self {
+            x: p.x.to_vec(),
+            y: p.y.to_vec(),
+            identity: p.identity,
+        }
+    }
+}
+
+/// Point on Curve25519 in twisted-Edwards form. `x` and `y` are
+/// little-endian 32-byte values in the Curve25519 base field; the
+/// identity is `(0, 1)`, so there is no flag.
+#[derive(Clone, uniffi::Record)]
+pub struct Curve25519Point {
+    pub x: Vec<u8>,
+    pub y: Vec<u8>,
+}
+
+impl From<rt_ct::Curve25519Point> for Curve25519Point {
+    fn from(p: rt_ct::Curve25519Point) -> Self {
+        Self {
+            x: p.x.to_vec(),
+            y: p.y.to_vec(),
+        }
+    }
+}
+
 /// Hash value of a Merkle tree (32-byte digest).
 #[derive(Clone, uniffi::Record)]
 pub struct MerkleTreeDigest {

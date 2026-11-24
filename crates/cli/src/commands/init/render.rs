@@ -14,8 +14,6 @@ pub struct Vars {
     pub name: String,
     pub language: String,
     pub moonproof_version: String,
-    pub moonproof_repo: String,
-    pub moonproof_ref: String,
     pub deps: ScaffoldDeps,
 }
 
@@ -90,8 +88,6 @@ fn substitute(input: &str, vars: &Vars) -> String {
         .replace("{{name_snake}}", &snake_case(&vars.name))
         .replace("{{language}}", &vars.language)
         .replace("{{moonproof_version}}", &vars.moonproof_version)
-        .replace("{{moonproof_repo}}", &vars.moonproof_repo)
-        .replace("{{moonproof_ref}}", &vars.moonproof_ref)
         .replace("{{dep_runtime}}", &vars.deps.runtime)
         .replace("{{dep_dapp}}", &vars.deps.dapp)
         .replace("{{dep_codegen_build}}", &vars.deps.codegen_build)
@@ -99,18 +95,6 @@ fn substitute(input: &str, vars: &Vars) -> String {
         .replace("{{dep_harness}}", &vars.deps.harness)
         .replace("{{dep_test}}", &vars.deps.test)
         .replace("{{dep_test_sandbox}}", &vars.deps.test_sandbox)
-        .replace("{{patch_crates_io}}", ledger_patch_section())
-}
-
-/// The `[patch.crates-io]` block a scaffolded project needs, taken
-/// verbatim from moonproof's own workspace manifest so the two cannot
-/// drift as the ledger pins move. See
-/// [`moonproof_codegen_core::patches`] for why a downstream project has
-/// to carry its own copy.
-fn ledger_patch_section() -> &'static str {
-    const WORKSPACE_MANIFEST: &str =
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml"));
-    moonproof_codegen_core::patches::patch_crates_io_section(WORKSPACE_MANIFEST)
 }
 
 fn snake_case(s: &str) -> String {
@@ -150,8 +134,6 @@ mod tests {
             name: "demo".into(),
             language: "rust".into(),
             moonproof_version: "0.1.0".into(),
-            moonproof_repo: "https://github.com/salamaashoush/moonproof.git".into(),
-            moonproof_ref: "main".into(),
             deps: ScaffoldDeps {
                 runtime: "{ git = \"https://x/y\" }".into(),
                 dapp: "{ git = \"https://x/y\" }".into(),

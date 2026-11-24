@@ -25,4 +25,10 @@ moonproof.toml                 # project + networks + contracts
 ```
 
 `moonproof build` regenerates `src/contracts/counter.rb`. The
-emitted `Contract` class depends on the `moonproof` gem.
+emitted `Contract` class depends on the `moonproof` gem, pinned to
+{{moonproof_version}} in the `Gemfile`.
+
+To build against an unreleased moonproof, run
+`scripts/generate-ffi-packages.sh` in your checkout and export
+`MOONPROOF_FFI_PACKAGES=/path/to/moonproof/bindings/ffi` before
+`bundle install`.

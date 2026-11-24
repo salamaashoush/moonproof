@@ -6,6 +6,10 @@
     <Version>0.1.0</Version>
     <Authors>Salama Ashoush</Authors>
     <Description>UniFFI bindings for moonproof-runtime — IR-driven contract executor, RuntimeValue marshaling, ContractStateHandle ledger readers.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/salamaashoush/moonproof</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/salamaashoush/moonproof</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <RootNamespace>uniffi.moonproof</RootNamespace>
@@ -15,15 +19,15 @@
   </PropertyGroup>
 
   <!--
-    Bundled cdylib lives under runtimes/linux-x64/native/. .NET copies
-    it next to the published DLL via the standard NuGet RID layout, so
-    the P/Invoke `[DllImport("moonproof_ffi")]` resolves
-    without LD_LIBRARY_PATH.
+    The cdylibs sit under runtimes/<rid>/native/, the NuGet layout the
+    runtime resolves [LibraryImport("moonproof_ffi")] from for a
+    PackageReference. A ProjectReference gets no such resolution, so the
+    build host's own cdylib is also copied next to the assembly.
   -->
   <ItemGroup>
-    <None Include="runtimes/**/*.so" Pack="true" PackagePath="runtimes/" CopyToOutputDirectory="PreserveNewest">
-      <Link>%(RecursiveDir)%(Filename)%(Extension)</Link>
-    </None>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="runtimes/**/*" Pack="true" PackagePath="runtimes/" />
+    <None Update="runtimes/$(NETCoreSdkRuntimeIdentifier)/native/*" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

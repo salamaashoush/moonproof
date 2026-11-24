@@ -13,8 +13,8 @@ require "json"
 require "base64"
 
 REPO_ROOT = File.expand_path("../../..", __dir__)
-$LOAD_PATH.unshift File.join(REPO_ROOT, "bindings", "ruby")
-require_relative File.join(REPO_ROOT, "bindings", "ruby", "moonproof")
+$LOAD_PATH.unshift File.join(REPO_ROOT, "bindings", "ffi", "ruby", "lib")
+require_relative File.join(REPO_ROOT, "bindings", "ffi", "ruby", "lib", "moonproof")
 require_relative File.join(REPO_ROOT, "target", "generated-facades", "ruby", "counter")
 
 COUNTER_IR_FIXTURE = File.join(REPO_ROOT, "crates", "runtime-ir", "tests", "fixtures", "counter.cbor")

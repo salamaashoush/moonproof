@@ -58,28 +58,36 @@ pub struct MaintenanceFeeBalancingConfig {
 #[uniffi::export]
 impl MaintenanceFeeBalancingConfig {
     /// Build a config from a snapshot of the host's dust sub-wallet,
-    /// the dust secret key, and the current chain time. `ttl_secs`
-    /// defaults to one hour past `current_time_secs` if `None`.
+    /// the dust secret key, the current chain time and that block's
+    /// tagged-serialized `LedgerParameters` (`ChainParameters.
+    /// ledger_parameters_bytes`). `ttl_secs` defaults to one hour past
+    /// `current_time_secs` if `None`.
     #[uniffi::constructor]
     pub fn new(
         dust_state: Arc<DustState>,
         dust_secret_key: Arc<DustSecretKey>,
         current_time_secs: u64,
         ttl_secs: Option<u64>,
-    ) -> Arc<Self> {
+        ledger_parameters_bytes: Vec<u8>,
+    ) -> Result<Arc<Self>, RuntimeError> {
+        let ledger_parameters = moonproof_ledger::serialize::tagged_deserialize(
+            &mut ledger_parameters_bytes.as_slice(),
+        )
+        .map_err(|e| RuntimeError::runtime(format!("ledger parameters: {e}")))?;
         let current_time = Timestamp::from_secs(current_time_secs);
         let ttl = match ttl_secs {
             Some(s) => Timestamp::from_secs(s),
             None => current_time + Duration::from_secs(60 * 60),
         };
-        Arc::new(Self {
+        Ok(Arc::new(Self {
             inner: FeeBalancingConfig::new(
                 dust_state.snapshot(),
                 dust_secret_key.inner.clone(),
                 current_time,
                 ttl,
+                ledger_parameters,
             ),
-        })
+        }))
     }
 }
 

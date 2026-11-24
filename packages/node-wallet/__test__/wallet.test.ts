@@ -183,5 +183,19 @@ describe('@moonproof/node-wallet', () => {
       expect(changes).toEqual([]);
       expect(facade.progress().dust.isConnected).toBe(true);
     });
+
+    it('revertFailedSegments refuses bytes that are no transaction', () => {
+      const { facade } = emptyFacade();
+      expect(() => w.revertFailedSegments(facade, Buffer.from([1, 2, 3]), [1])).toThrow(
+        /not a finalized, proven or unproven transaction/,
+      );
+    });
+
+    it('revertFailedSegments refuses a segment id the ledger cannot hold', () => {
+      const { facade } = emptyFacade();
+      expect(() => w.revertFailedSegments(facade, Buffer.from([1, 2, 3]), [70000])).toThrow(
+        /segment id 70000/,
+      );
+    });
   });
 });

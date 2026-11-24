@@ -34,8 +34,12 @@ export interface SignDataOptions {
 
 export interface Signature {
   data: string;
+  /** 64-byte `r || s`, hex. */
   signature: string;
+  /** 32-byte x-only key for `schnorr_bip340`, 33-byte SEC1 compressed for ECDSA, hex. */
   verifyingKey: string;
+  /** Absent means `schnorr_bip340` (dapp-connector-api 4.1). */
+  scheme?: "ecdsa_secp256k1_sha256" | "schnorr_bip340";
 }
 
 export interface ConnectedConfiguration {

@@ -1,233 +1,300 @@
 #!/usr/bin/env bash
-# Regenerate every host-language binding for moonproof-ffi and
-# stage them under bindings/ffi/<lang>/ as committable
-# packages consumable from a scaffolded user dapp via:
+# Generate the moonproof-ffi host-language packages under
+# bindings/ffi/<lang>/: the UniFFI module for each language plus the
+# cdylib it loads, laid out the way the language's package manager
+# expects.
 #
-#   pip install moonproof @ git+ssh://git@github.com/salamaashoush/moonproof.git#subdirectory=bindings/ffi/python
-#   includeBuild("../moonproof/bindings/ffi/kotlin")
-#   .package(url: "git@github.com:salamaashoush/moonproof.git", ...)
-#   require github.com/salamaashoush/moonproof/bindings/ffi/go v0.1.0
+# The output is gitignored. Users install the published packages; this
+# script exists for developing against an unreleased checkout and for
+# the release workflow (.github/workflows/publish-ffi.yml), which builds
+# every platform's cdylib, runs this once with one --lib per platform,
+# and packages the result for each registry.
 #
-# Unlike scripts/generate-bindings.sh (which targets the same crate and
-# treats output as gitignored), ffi package output is
-# committed: the user's scaffold consumes it directly from the
-# remote, so the generated module + linux-x86_64 cdylib must be in
-# the git tree.
+# Usage:
+#   scripts/generate-ffi-packages.sh                    # host platform
+#   scripts/generate-ffi-packages.sh --target <triple>  # another platform
+#   scripts/generate-ffi-packages.sh --lib <triple>=<cdylib> [--lib ...]
+#   scripts/generate-ffi-packages.sh --build-only --target <triple>
 #
-# Reads:   crates/ffi/src/*.rs (proc-macro source of truth)
-# Writes:  bindings/ffi/<lang>/...
-# Builds:  target/release/libmoonproof_ffi.so (cdylib, kept
-#                                                     not-stripped)
-#          target/release/uniffi-bindgen (companion bindgen helper)
+# Options:
+#   --target <triple>   Build the cdylib for <triple> (default: the host).
+#                       A Linux target other than the host is built with
+#                       cargo-zigbuild (`cargo install cargo-zigbuild`,
+#                       zig on PATH, `rustup target add <triple>`).
+#   --glibc <version>   Link a Linux cdylib against this glibc with
+#                       cargo-zigbuild. Release builds use
+#                       ffi_release_glibc from scripts/ffi-platforms.sh.
+#   --lib <t>=<path>    Use a prebuilt cdylib for target <t> instead of
+#                       building one. Repeatable; the first one is the
+#                       primary (see below).
+#   --build-only        Build the cdylib, print its path, generate nothing.
+#   --profile <name>    Cargo profile for the cdylib (default: release).
+#   --strict            Fail instead of skipping when uniffi-bindgen-go or
+#                       uniffi-bindgen-cs is missing (`mise run
+#                       setup-bindgens` installs both).
 #
-# Notes:
-#   - C# uses our fork at salamaashoush/uniffi-bindgen-cs (branch
-#     `uniffi-0.31`) — upstream NordSecurity caps at UniFFI 0.29.4
-#     and we need 0.31. The fork tracks jmbryan4's PR #163 against
-#     NordSecurity/uniffi-bindgen-cs#main. Install via `mise run
-#     setup-bindgens`.
-#   - Ruby works iff every foreign-impl trait uses the
-#     `#[uniffi::export(with_foreign)]` form (not
-#     `callback_interface`) — the bindgen panics on
-#     `callback_interface` metadata. moonproof-ffi's `Witnesses` is the
-#     only foreign-impl trait and uses `with_foreign`.
+# Kotlin, C# and Go packages carry every staged platform's cdylib and
+# pick one at load or link time. Python, Ruby and the local SwiftPM
+# package carry exactly one, the primary; the release workflow builds
+# their per-platform wheels and gems by swapping it.
 #
-# Idempotent — safe to run repeatedly.
+# Supported targets are listed in scripts/ffi-platforms.sh.
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+FFI_DIR="$REPO_ROOT/bindings/ffi"
+# shellcheck source=scripts/ffi-platforms.sh
+source "$REPO_ROOT/scripts/ffi-platforms.sh"
+
+die() { echo "generate-ffi-packages: $*" >&2; exit 1; }
+
+TARGET=""
+GLIBC=""
 PROFILE="release"
-CARGO_FLAGS=(--release)
+BUILD_ONLY=0
+STRICT=0
+LIB_TARGETS=()
+LIB_PATHS=()
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --target) TARGET="${2:?--target needs a triple}"; shift 2 ;;
+    --glibc) GLIBC="${2:?--glibc needs a version}"; shift 2 ;;
+    --profile) PROFILE="${2:?--profile needs a name}"; shift 2 ;;
+    --lib)
+      spec="${2:?--lib needs <triple>=<path>}"
+      [[ "$spec" == *=* ]] || die "--lib expects <triple>=<path>, got '$spec'"
+      LIB_TARGETS+=("${spec%%=*}")
+      LIB_PATHS+=("$(cd "$(dirname "${spec#*=}")" && pwd)/$(basename "${spec#*=}")")
+      shift 2 ;;
+    --build-only) BUILD_ONLY=1; shift ;;
+    --strict) STRICT=1; shift ;;
+    -h|--help) sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    *) die "unknown argument '$1' (see --help)" ;;
+  esac
+done
+
+if [[ ${#LIB_TARGETS[@]} -gt 0 && ( -n "$TARGET" || -n "$GLIBC" || $BUILD_ONLY -eq 1 ) ]]; then
+  die "--lib cannot be combined with --target, --glibc or --build-only"
+fi
 
 cd "$REPO_ROOT"
 
-case "$(uname -s)/$(uname -m)" in
-  Linux/x86_64) HOST_TRIPLE="linux-x86_64"; CDYLIB="libmoonproof_ffi.so" ;;
-  *) echo "generate-ffi-packages: only linux-x86_64 supported in local mode (host: $(uname -s)/$(uname -m))" >&2; exit 1 ;;
+HOST="$(rustc -vV | sed -n 's/^host: //p')"
+case "$PROFILE" in
+  dev) PROFILE_DIR="debug" ;;
+  *) PROFILE_DIR="$PROFILE" ;;
 esac
 
-echo "==> Building moonproof-ffi cdylib (release, $HOST_TRIPLE)"
-cargo build -p moonproof-ffi "${CARGO_FLAGS[@]}"
+# Prints the built cdylib's path on stdout; cargo's progress goes to stderr.
+build_cdylib() {
+  local target="$1" lib zig=0 cargo_target="$1"
+  lib="$(ffi_platform lib "$target")"
+  if [[ "$target" == *-linux-gnu ]]; then
+    if [[ -n "$GLIBC" ]]; then
+      cargo_target="$target.$GLIBC"
+      zig=1
+    elif [[ "$target" != "$HOST" ]]; then
+      zig=1
+    fi
+  elif [[ -n "$GLIBC" ]]; then
+    die "--glibc applies to Linux targets only, not $target"
+  fi
 
-echo "==> Building uniffi-bindgen helper"
-cargo build -p moonproof-ffi --bin uniffi-bindgen "${CARGO_FLAGS[@]}"
+  echo "==> Building moonproof-ffi cdylib ($cargo_target, profile $PROFILE)" >&2
+  local path="$REPO_ROOT/target/$target/$PROFILE_DIR/$lib"
+  if [[ $zig -eq 1 ]]; then
+    # zig's linker turns any strip request, including the --strip-debug
+    # that strip = "debuginfo" becomes, into a full strip. That deletes
+    # the symbol table UniFFI's library mode reads the interface
+    # metadata from. Link unstripped, then drop the debug info and local
+    # symbols with the toolchain's own objcopy.
+    local profile_var sysroot
+    profile_var="CARGO_PROFILE_$(echo "$PROFILE" | tr '[:lower:]-' '[:upper:]_')_STRIP"
+    env "$profile_var=none" \
+      cargo zigbuild -p moonproof-ffi --lib --profile "$PROFILE" --target "$cargo_target" >&2
+    sysroot="$(rustc --print sysroot)"
+    [[ -f "$path" ]] || die "cargo finished but $path is missing"
+    DYLD_LIBRARY_PATH="$sysroot/lib" LD_LIBRARY_PATH="$sysroot/lib" \
+      "$sysroot/lib/rustlib/$HOST/bin/rust-objcopy" --strip-debug --discard-all "$path"
+  else
+    cargo build -p moonproof-ffi --lib --profile "$PROFILE" --target "$target" >&2
+  fi
 
-CDYLIB_PATH="$REPO_ROOT/target/$PROFILE/$CDYLIB"
-BINDGEN_BIN="$REPO_ROOT/target/$PROFILE/uniffi-bindgen"
+  [[ -f "$path" ]] || die "cargo finished but $path is missing"
+  echo "$path"
+}
 
-if [[ ! -f "$CDYLIB_PATH" ]]; then
-  echo "missing cdylib: $CDYLIB_PATH" >&2; exit 1
+if [[ ${#LIB_TARGETS[@]} -eq 0 ]]; then
+  target="${TARGET:-$HOST}"
+  ffi_platform lib "$target" >/dev/null || exit 1
+  path="$(build_cdylib "$target")"
+  if [[ $BUILD_ONLY -eq 1 ]]; then
+    echo "$path"
+    exit 0
+  fi
+  LIB_TARGETS=("$target")
+  LIB_PATHS=("$path")
 fi
 
-# ---------------------------------------------------------------------------
-# Python — pip-installable package; loader resolves cdylib via __file__.
-# ---------------------------------------------------------------------------
+for i in "${!LIB_TARGETS[@]}"; do
+  ffi_platform lib "${LIB_TARGETS[$i]}" >/dev/null || exit 1
+  [[ -f "${LIB_PATHS[$i]}" ]] || die "missing cdylib for ${LIB_TARGETS[$i]}: ${LIB_PATHS[$i]}"
+done
+PRIMARY_TARGET="${LIB_TARGETS[0]}"
+PRIMARY_LIB="${LIB_PATHS[0]}"
+PRIMARY_NAME="$(ffi_platform lib "$PRIMARY_TARGET")"
+
+# Runs on the host whatever the targets are: library mode reads the
+# metadata out of any object format.
+echo "==> Building the uniffi-bindgen helper"
+cargo build -p moonproof-ffi --bin uniffi-bindgen
+BINDGEN="$REPO_ROOT/target/debug/uniffi-bindgen"
+[[ -x "$BINDGEN" ]] || BINDGEN="$BINDGEN.exe"
+
+# `sed -i` takes its backup suffix differently on GNU and BSD sed; an
+# attached suffix is the form both accept.
+sed_in_place() {
+  sed -i.orig "$1" "$2"
+  rm -f "$2.orig"
+}
+
+# Third-party bindgens are optional locally and required in --strict.
+have_bindgen() {
+  local name="$1" lang="$2"
+  if command -v "$name" >/dev/null 2>&1; then
+    return 0
+  fi
+  if [[ $STRICT -eq 1 ]]; then
+    die "$name is not on PATH (run \`mise run setup-bindgens\`)"
+  fi
+  echo "==> [$lang] skipped: $name is not on PATH (run \`mise run setup-bindgens\`)"
+  return 1
+}
+
 gen_python() {
-  local out="$REPO_ROOT/bindings/ffi/python"
-  local pkg="$out/moonproof"
-  echo "==> [python] generating bindings"
+  local pkg="$FFI_DIR/python/moonproof"
+  echo "==> [python] $PRIMARY_TARGET"
   rm -rf "$pkg"
   mkdir -p "$pkg"
-  "$BINDGEN_BIN" generate --library --language python --out-dir "$pkg" "$CDYLIB_PATH"
+  "$BINDGEN" generate --library --language python --out-dir "$pkg" "$PRIMARY_LIB"
   mv "$pkg/moonproof.py" "$pkg/_native.py"
-  cp "$CDYLIB_PATH" "$pkg/$CDYLIB"
+  cp "$PRIMARY_LIB" "$pkg/$PRIMARY_NAME"
   cat > "$pkg/__init__.py" <<'EOF'
-"""moonproof-ffi — UniFFI bindings for moonproof-runtime.
-
-Generated by `scripts/generate-ffi-packages.sh`. The
-companion cdylib sits next to `_native.py`; the UniFFI-emitted
-loader resolves it via `__file__`, so this package works from any
-install location without LD_LIBRARY_PATH.
-"""
 from ._native import *  # noqa: F401,F403
 EOF
 }
 
-# ---------------------------------------------------------------------------
-# Kotlin — Gradle library project; consumed via `includeBuild` composite
-# build from a scaffolded user dapp. JAR resources carry the cdylib;
-# NativeLibraryLoader extracts at runtime and the patched
-# findLibraryName returns the absolute path.
-# ---------------------------------------------------------------------------
+# The generated module asks JNA for the bare library name; the patched
+# findLibraryName hands JNA the path NativeLibraryLoader extracted from
+# the JAR resources instead.
 gen_kotlin() {
-  local out="$REPO_ROOT/bindings/ffi/kotlin"
+  local out="$FFI_DIR/kotlin"
   local kt_dst="$out/src/main/kotlin/uniffi/moonproof"
-  local res_dst="$out/src/main/resources/$HOST_TRIPLE"
-  echo "==> [kotlin] generating bindings"
-  rm -rf "$kt_dst" "$res_dst"
-  mkdir -p "$kt_dst" "$res_dst"
+  local res="$out/src/main/resources"
+  echo "==> [kotlin] ${LIB_TARGETS[*]}"
+  rm -rf "$kt_dst" "$res"
+  mkdir -p "$kt_dst"
   local tmp; tmp=$(mktemp -d)
-  "$BINDGEN_BIN" generate --library --language kotlin --out-dir "$tmp" "$CDYLIB_PATH"
+  "$BINDGEN" generate --library --language kotlin --out-dir "$tmp" "$PRIMARY_LIB"
   mv "$tmp/uniffi/moonproof/moonproof.kt" "$kt_dst/moonproof.kt"
   rm -rf "$tmp"
-  # Patch findLibraryName to delegate to NativeLibraryLoader (matches
-  # the existing bindings/kotlin pattern). The generated stub does
-  # `return "moonproof_ffi"`; we replace it with a call into
-  # the loader so JNA gets the absolute extracted path.
-  sed -i 's|    return "moonproof_ffi"|    return com.moonproof.runtimeffi.NativeLibraryLoader.extractAndReturnPath(componentName)|' \
+  sed_in_place 's|    return "moonproof_ffi"|    return com.moonproof.runtimeffi.NativeLibraryLoader.extractAndReturnPath(componentName)|' \
     "$kt_dst/moonproof.kt"
-  cp "$CDYLIB_PATH" "$res_dst/$CDYLIB"
+  grep -q 'NativeLibraryLoader.extractAndReturnPath' "$kt_dst/moonproof.kt" \
+    || die "[kotlin] findLibraryName patch did not apply; the generated loader changed shape"
+  local i dir
+  for i in "${!LIB_TARGETS[@]}"; do
+    dir="$res/$(ffi_platform kotlin "${LIB_TARGETS[$i]}")"
+    mkdir -p "$dir"
+    cp "${LIB_PATHS[$i]}" "$dir/"
+  done
 }
 
-# ---------------------------------------------------------------------------
-# Swift — SwiftPM package. C target carries the modulemap + .so;
-# Swift target depends on it. SwiftPM doesn't bundle dynamic
-# libraries cross-platform via plain targets (no .xcframework
-# required for Linux), so we ship the .so under the C target's path
-# and use unsafeFlags(["-L<dir>"]) to point the linker at it.
-# ---------------------------------------------------------------------------
+# Local SwiftPM package: the C target carries the header, modulemap and
+# cdylib. Releases ship an xcframework from a separate package instead
+# (bindings/ffi/swift/release/).
 gen_swift() {
-  local out="$REPO_ROOT/bindings/ffi/swift"
+  local out="$FFI_DIR/swift"
   local swift_dst="$out/Sources/Moonproof"
   local c_dst="$out/Sources/moonproofFFI"
-  echo "==> [swift] generating bindings"
+  echo "==> [swift] $PRIMARY_TARGET"
   rm -rf "$swift_dst" "$c_dst"
   mkdir -p "$swift_dst" "$c_dst/include" "$c_dst/lib"
   local tmp; tmp=$(mktemp -d)
-  "$BINDGEN_BIN" generate --library --language swift --out-dir "$tmp" "$CDYLIB_PATH"
+  "$BINDGEN" generate --library --language swift --out-dir "$tmp" "$PRIMARY_LIB"
   mv "$tmp/moonproof.swift" "$swift_dst/Moonproof.swift"
   mv "$tmp/moonproofFFI.h" "$c_dst/include/moonproofFFI.h"
   mv "$tmp/moonproofFFI.modulemap" "$c_dst/include/module.modulemap"
   rm -rf "$tmp"
-  cp "$CDYLIB_PATH" "$c_dst/lib/$CDYLIB"
+  cp "$PRIMARY_LIB" "$c_dst/lib/$PRIMARY_NAME"
 }
 
-# ---------------------------------------------------------------------------
-# Go — go module living at the subdirectory path. cgo finds the .so
-# via #cgo LDFLAGS injected from a sibling cgo.go file; ${SRCDIR}
-# resolves at compile time to the package's source directory, which
-# is where the .so lives.
-# ---------------------------------------------------------------------------
+# The module root is the Go package. The hand-written cgo_<os>_<arch>.go
+# files point the linker at lib/<os>-<arch>/.
 gen_go() {
-  local out="$REPO_ROOT/bindings/ffi/go"
-  local go_dst="$out/moonproof"
-  echo "==> [go] generating bindings"
-  rm -rf "$go_dst"
-  mkdir -p "$go_dst"
-  uniffi-bindgen-go --library "$CDYLIB_PATH" --out-dir "$go_dst" >/dev/null
-  # uniffi-bindgen-go emits to <out>/<crate_name>/<crate_name>.{go,h}.
-  # Flatten that into <out>/runtimeffi/<files>; rename package +
-  # rewrite the cgo include header reference to match.
-  if [[ -d "$go_dst/moonproof" ]]; then
-    mv "$go_dst/moonproof/moonproof.go" "$go_dst/moonproof.go"
-    mv "$go_dst/moonproof/moonproof.h" "$go_dst/moonproof.h"
-    rmdir "$go_dst/moonproof"
-    sed -i 's|^package moonproof$|package moonproof|' "$go_dst/moonproof.go"
-    sed -i 's|moonproof\.h|moonproof.h|g' "$go_dst/moonproof.go"
-  fi
-  cp "$CDYLIB_PATH" "$go_dst/$CDYLIB"
-  # Sibling file with the cgo directives — keeps the bindgen output
-  # untouched on every regen but adds the LDFLAGS the plain output
-  # is missing.
-  cat > "$go_dst/cgo.go" <<'EOF'
-package moonproof
-
-// #cgo CFLAGS: -I${SRCDIR}
-// #cgo LDFLAGS: -L${SRCDIR} -lmoonproof_ffi -Wl,-rpath,${SRCDIR}
-import "C"
-EOF
+  have_bindgen uniffi-bindgen-go go || return 0
+  local out="$FFI_DIR/go"
+  echo "==> [go] ${LIB_TARGETS[*]}"
+  rm -rf "${out:?}/lib" "$out/moonproof.go" "$out/moonproof.h"
+  local tmp; tmp=$(mktemp -d)
+  uniffi-bindgen-go --library "$PRIMARY_LIB" --out-dir "$tmp" >/dev/null
+  mv "$tmp/moonproof/moonproof.go" "$out/moonproof.go"
+  mv "$tmp/moonproof/moonproof.h" "$out/moonproof.h"
+  rm -rf "$tmp"
+  local i dir
+  for i in "${!LIB_TARGETS[@]}"; do
+    dir="$out/lib/$(ffi_platform go "${LIB_TARGETS[$i]}")"
+    mkdir -p "$dir"
+    cp "${LIB_PATHS[$i]}" "$dir/"
+  done
 }
 
-# ---------------------------------------------------------------------------
-# Ruby — gem layout. The bindgen emits a single .rb that calls
-# `ffi_lib 'moonproof_ffi'`; we patch it to point at the
-# bundled cdylib via an absolute path computed from __FILE__ so the
-# gem is self-contained without LD_LIBRARY_PATH.
-# ---------------------------------------------------------------------------
+# The generated module loads the library by bare name from the system
+# search path; point it at the copy inside the gem instead, named for
+# whichever platform the gem was built for.
 gen_ruby() {
-  local out="$REPO_ROOT/bindings/ffi/ruby"
+  local out="$FFI_DIR/ruby"
   local lib_dst="$out/lib/moonproof"
-  echo "==> [ruby] generating bindings"
-  rm -rf "$lib_dst" "$out/lib/moonproof.rb"
+  echo "==> [ruby] $PRIMARY_TARGET"
+  rm -rf "${out:?}/lib"
   mkdir -p "$lib_dst"
   local tmp; tmp=$(mktemp -d)
-  "$BINDGEN_BIN" generate --library --language ruby --out-dir "$tmp" "$CDYLIB_PATH"
+  "$BINDGEN" generate --library --language ruby --out-dir "$tmp" "$PRIMARY_LIB"
   mv "$tmp/moonproof.rb" "$lib_dst/native.rb"
   rm -rf "$tmp"
-  cp "$CDYLIB_PATH" "$lib_dst/$CDYLIB"
-  # Default `ffi_lib 'moonproof_ffi'` searches LD_LIBRARY_PATH
-  # / system paths. Rewrite to an absolute path computed from
-  # __FILE__ so the gem works after `bundle install` without env
-  # setup.
-  # native.rb's __dir__ is `lib/moonproof/`, where the
-  # .so sits next to it. Plain filename is enough.
-  sed -i "s|ffi_lib 'moonproof_ffi'|ffi_lib File.expand_path('$CDYLIB', __dir__)|" \
+  sed_in_place "s|ffi_lib 'moonproof_ffi'|ffi_lib File.expand_path(FFI.map_library_name('moonproof_ffi'), __dir__)|" \
     "$lib_dst/native.rb"
+  grep -q "FFI.map_library_name('moonproof_ffi')" "$lib_dst/native.rb" \
+    || die "[ruby] ffi_lib patch did not apply; the generated loader changed shape"
+  cp "$PRIMARY_LIB" "$lib_dst/$PRIMARY_NAME"
   cat > "$out/lib/moonproof.rb" <<'EOF'
-# moonproof-ffi — UniFFI bindings for moonproof-runtime.
-# Generated by scripts/generate-ffi-packages.sh; do not
-# hand-edit. The companion cdylib sits at
-# `lib/moonproof/libmoonproof_ffi.so` and the
-# generated `native.rb` resolves it via __dir__.
 require_relative 'moonproof/native'
 EOF
 }
 
-# ---------------------------------------------------------------------------
-# C# — uses our fork at salamaashoush/uniffi-bindgen-cs (branch
-# `uniffi-0.31`). Output is a .cs source + the cdylib alongside
-# under `runtimes/linux-x64/native/` (per .NET RID convention).
-# ---------------------------------------------------------------------------
 gen_csharp() {
-  if ! command -v uniffi-bindgen-cs >/dev/null 2>&1; then
-    echo "==> [csharp] skip: uniffi-bindgen-cs not on PATH (run \`mise run setup-bindgens\`)"
+  have_bindgen uniffi-bindgen-cs csharp || return 0
+  local version
+  version=$(uniffi-bindgen-cs --version | awk '{print $2}')
+  if [[ "$version" != *"v0.32"* ]]; then
+    local msg="uniffi-bindgen-cs is $version; the cdylib needs a v0.32 build (run \`mise run setup-bindgens\`)"
+    [[ $STRICT -eq 1 ]] && die "$msg"
+    echo "==> [csharp] skipped: $msg"
     return 0
   fi
-  local installed_version
-  installed_version=$(uniffi-bindgen-cs --version | awk '{print $2}')
-  if [[ "$installed_version" != *"v0.31"* ]]; then
-    echo "==> [csharp] skip: uniffi-bindgen-cs is $installed_version; need v0.31+ (run \`mise run setup-bindgens\`)"
-    return 0
-  fi
-  local out="$REPO_ROOT/bindings/ffi/csharp"
-  local src_dst="$out/src"
-  local rid_dst="$out/runtimes/linux-x64/native"
-  echo "==> [csharp] generating bindings"
-  rm -rf "$src_dst" "$rid_dst"
-  mkdir -p "$src_dst" "$rid_dst"
-  uniffi-bindgen-cs --library "$CDYLIB_PATH" --out-dir "$src_dst" >/dev/null
-  cp "$CDYLIB_PATH" "$rid_dst/$CDYLIB"
+  local out="$FFI_DIR/csharp"
+  echo "==> [csharp] ${LIB_TARGETS[*]}"
+  rm -rf "$out/src" "$out/runtimes"
+  mkdir -p "$out/src"
+  uniffi-bindgen-cs --library "$PRIMARY_LIB" --out-dir "$out/src" >/dev/null
+  local i dir
+  for i in "${!LIB_TARGETS[@]}"; do
+    dir="$out/runtimes/$(ffi_platform dotnet "${LIB_TARGETS[$i]}")/native"
+    mkdir -p "$dir"
+    cp "${LIB_PATHS[$i]}" "$dir/"
+  done
 }
 
 gen_python
@@ -238,6 +305,4 @@ gen_ruby
 gen_csharp
 
 echo
-echo
-echo "==> Done. Generated bindings:"
-ls -1 "$REPO_ROOT/bindings/ffi/"
+echo "==> Generated packages under bindings/ffi/ for: ${LIB_TARGETS[*]}"

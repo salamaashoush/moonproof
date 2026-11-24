@@ -11,14 +11,14 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-BINDINGS="$REPO_ROOT/bindings/kotlin"
+BINDINGS="$REPO_ROOT/bindings/ffi/kotlin/src/main"
 TEST_DIR="$REPO_ROOT/tests/bindings/kotlin"
 WORK_DIR="$REPO_ROOT/target/kotlin-smoke"
 mkdir -p "$WORK_DIR"
 
-# JNA is the only runtime dependency the UniFFI Kotlin module uses;
-# the generated `Native.register(..., findLibraryName(...))` calls hit
-# JNA's `java.library.path` resolver.
+# JNA is the only runtime dependency the UniFFI Kotlin module uses. The
+# cdylib is found the way the published JAR finds it: NativeLibraryLoader
+# extracts it from the resources directory on the classpath.
 JNA_VERSION="5.14.0"
 JNA_JAR="$WORK_DIR/jna-${JNA_VERSION}.jar"
 JNA_URL="https://repo1.maven.org/maven2/net/java/dev/jna/jna/${JNA_VERSION}/jna-${JNA_VERSION}.jar"
@@ -45,12 +45,11 @@ mise exec -- kotlinc \
   -classpath "$JNA_JAR:$COROUTINES_JAR" \
   -include-runtime \
   -d "$JAR" \
-  "$BINDINGS/uniffi/moonproof/moonproof.kt" \
+  "$BINDINGS/kotlin/uniffi/moonproof/moonproof.kt" \
+  "$BINDINGS/kotlin/com/moonproof/runtimeffi/NativeLibraryLoader.kt" \
   "$TEST_DIR/SmokeTest.kt"
 
 echo "==> Running smoke test"
 mise exec -- java \
-  -Djna.library.path="$BINDINGS" \
-  -Djava.library.path="$BINDINGS" \
-  -classpath "$JAR:$JNA_JAR:$COROUTINES_JAR" \
+  -classpath "$JAR:$JNA_JAR:$COROUTINES_JAR:$BINDINGS/resources" \
   moonproof.tests.SmokeTestKt

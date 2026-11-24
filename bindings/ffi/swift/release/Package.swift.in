@@ -1,0 +1,36 @@
+// swift-tools-version:5.9
+import PackageDescription
+
+// Manifest of the released moonproof Swift package. The release
+// workflow (.github/workflows/publish-ffi.yml) fills in the
+// xcframework URL and checksum and commits this, with the generated
+// Sources/Moonproof/Moonproof.swift, to the package repository.
+
+let package = Package(
+    name: "Moonproof",
+    platforms: [.macOS(.v11)],
+    products: [
+        .library(name: "Moonproof", targets: ["Moonproof"]),
+    ],
+    targets: [
+        .binaryTarget(
+            name: "moonproofFFI",
+            url: "@XCFRAMEWORK_URL@",
+            checksum: "@XCFRAMEWORK_CHECKSUM@"
+        ),
+        .target(
+            name: "Moonproof",
+            dependencies: ["moonproofFFI"],
+            path: "Sources/Moonproof",
+            // The xcframework holds a static library, so the system
+            // libraries the Rust standard library and its dependencies
+            // link against have to be named by the consumer's link.
+            linkerSettings: [
+                .linkedFramework("CoreFoundation"),
+                .linkedFramework("Security"),
+                .linkedFramework("SystemConfiguration"),
+                .linkedLibrary("iconv"),
+            ]
+        ),
+    ]
+)

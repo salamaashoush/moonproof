@@ -167,6 +167,17 @@ pub enum WalletError {
     Bech32 { details: String },
     #[error("insufficient funds: could not balance token `{token}`")]
     InsufficientFunds { token: String },
+    /// A first-time registration's generated dust does not yet cover
+    /// its fee. Amounts are decimal Specks. `covered_at_secs` is when
+    /// generation will cover it; `None` with `reason` `no_generation` or
+    /// `exceeds_cap` when waiting will not help.
+    #[error("insufficient dust for the registration fee: {fee_payment} generated, fee {fee}")]
+    InsufficientDustForFee {
+        fee: String,
+        fee_payment: String,
+        covered_at_secs: Option<u64>,
+        reason: String,
+    },
     #[error("amount arithmetic overflow")]
     AmountOverflow,
     #[error("unshielded UTXO not found: intent_hash=0x{intent_hash_hex} output_no={output_no}")]
@@ -223,6 +234,24 @@ impl From<RustWalletError> for WalletError {
             RustWalletError::KeyOutOfBounds => Self::KeyOutOfBounds,
             RustWalletError::Bech32(s) => Self::Bech32 { details: s },
             RustWalletError::InsufficientFunds { token } => Self::InsufficientFunds { token },
+            RustWalletError::InsufficientDustForFee {
+                fee,
+                fee_payment,
+                estimate,
+            } => {
+                use moonproof_wallet::dust::FeeCoverageEstimate as E;
+                let (covered_at_secs, reason) = match estimate {
+                    E::Reachable { at, .. } => (Some(at.to_secs()), "reachable"),
+                    E::NoGeneration => (None, "no_generation"),
+                    E::ExceedsCap => (None, "exceeds_cap"),
+                };
+                Self::InsufficientDustForFee {
+                    fee: fee.to_string(),
+                    fee_payment: fee_payment.to_string(),
+                    covered_at_secs,
+                    reason: reason.to_owned(),
+                }
+            }
             RustWalletError::AmountOverflow => Self::AmountOverflow,
             RustWalletError::UtxoNotFound { id } => Self::UtxoNotFound {
                 intent_hash_hex: hex::encode(id.intent_hash),

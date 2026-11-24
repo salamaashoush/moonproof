@@ -26,4 +26,9 @@ moonproof.toml                 # project + networks + contracts
 
 `moonproof build` regenerates `src/contracts/Counter.cs`. The
 emitted `Counter` class depends on the `Moonproof.RuntimeFfi`
-NuGet package.
+NuGet package, pinned to {{moonproof_version}}.
+
+To build against an unreleased moonproof, run
+`scripts/generate-ffi-packages.sh` in your checkout and export
+`MOONPROOF_FFI_PACKAGES=/path/to/moonproof/bindings/ffi`; the project
+then references the local binding instead of the package.

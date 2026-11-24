@@ -13,7 +13,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-BINDINGS="$REPO_ROOT/bindings/dotnet"
+BINDINGS="$REPO_ROOT/bindings/ffi/csharp"
+LIB_DIR="$BINDINGS/runtimes/linux-x64/native"
 TEST_DIR="$REPO_ROOT/tests/bindings/dotnet"
 WORK_DIR="$REPO_ROOT/target/dotnet-smoke"
 mkdir -p "$WORK_DIR"
@@ -34,7 +35,7 @@ cat > "$WORK_DIR/smoke.csproj" <<'EOF'
 </Project>
 EOF
 
-cp "$BINDINGS/moonproof.cs" "$WORK_DIR/moonproof.cs"
+cp "$BINDINGS/src/moonproof.cs" "$WORK_DIR/moonproof.cs"
 cp "$TEST_DIR/SmokeTest.cs" "$WORK_DIR/SmokeTest.cs"
 
 # Patch a known uniffi-bindgen-cs codegen bug: it emits
@@ -52,7 +53,7 @@ sed -i 's|new byte\[\]\[(length)\]|new byte[length][]|g' "$WORK_DIR/moonproof.cs
 # a compile failure of the generated moonproof.cs is the expected
 # BLOCKED state, reported as a diagnostic instead of a test failure.
 echo "==> Building .NET smoke test"
-if ! LD_LIBRARY_PATH="$BINDINGS:${LD_LIBRARY_PATH:-}" mise exec -- dotnet build \
+if ! LD_LIBRARY_PATH="$LIB_DIR:${LD_LIBRARY_PATH:-}" mise exec -- dotnet build \
   "$WORK_DIR/smoke.csproj" \
   --configuration Release > "$WORK_DIR/build.log" 2>&1; then
   echo "BLOCKED: generated moonproof.cs does not compile with uniffi-bindgen-cs $(uniffi-bindgen-cs --version 2>/dev/null | awk '{print $2}')"
@@ -66,6 +67,6 @@ fi
 # Make the cdylib discoverable at runtime. .NET on Linux searches
 # LD_LIBRARY_PATH for P/Invoke libraries by name.
 echo "==> Running .NET smoke test"
-LD_LIBRARY_PATH="$BINDINGS:${LD_LIBRARY_PATH:-}" mise exec -- dotnet run \
+LD_LIBRARY_PATH="$LIB_DIR:${LD_LIBRARY_PATH:-}" mise exec -- dotnet run \
   --project "$WORK_DIR/smoke.csproj" \
   --configuration Release

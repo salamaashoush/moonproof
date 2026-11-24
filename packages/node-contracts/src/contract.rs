@@ -517,7 +517,7 @@ impl ContractCalls {
 
     /// Stage 4 (fire-and-forget) — submit the finalized tx, return
     /// the chain-assigned tx id without waiting for finalization.
-    #[napi]
+    #[napi(ts_args_type = "tx: FinalizedTx")]
     pub async fn submit(&self, tx: FinalizedTxIn) -> Result<String> {
         let inner = self.inner.clone();
         let owned = unwrap_arc(tx.0);
@@ -541,7 +541,7 @@ impl ContractCalls {
     }
 
     /// Stage 4 (one-shot) — submit + wait.
-    #[napi]
+    #[napi(ts_args_type = "tx: FinalizedTx")]
     pub async fn submit_and_wait(&self, tx: FinalizedTxIn) -> Result<FinalizedTxData> {
         let inner = self.inner.clone();
         let owned = unwrap_arc(tx.0);

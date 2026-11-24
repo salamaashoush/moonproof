@@ -11,16 +11,21 @@ moonproof wallet new dev            # encrypted wallet
 moonproof faucet --wallet dev       # fund it from the genesis seed
 moonproof build                     # compactc + codegen python
 python -m venv .venv && source .venv/bin/activate
-pip install -e .                    # pulls moonproof from git
+pip install -e .                    # moonproof=={{moonproof_version}} from PyPI
 moonproof deploy                    # submit deploy tx
 python main.py                      # read the contract surface
 ```
 
-`pip install -e .` resolves the `moonproof` dependency
-via `git+ssh://git@github.com/salamaashoush/moonproof.git` — the
-moonproof repo is private, so your ssh agent must have a key with
-read access to the repo (`ssh -T git@github.com` from this shell to
-verify).
+### Against an unreleased moonproof
+
+To use bindings generated from a moonproof checkout instead of the
+PyPI release, generate them and install that package over the pinned
+one:
+
+```bash
+/path/to/moonproof/scripts/generate-ffi-packages.sh
+pip install /path/to/moonproof/bindings/ffi/python
+```
 
 ## Layout
 

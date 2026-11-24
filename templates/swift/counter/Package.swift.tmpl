@@ -2,25 +2,26 @@
 import Foundation
 import PackageDescription
 
-// The moonproof repo is private and SwiftPM 5.9's git-dependency
-// resolution doesn't have a clean subdirectory-of-monorepo shape,
-// so the binding is consumed via a path-style dependency. Override
-// `MOONPROOF_HOME` to point at your moonproof checkout — the
-// default assumes `../moonproof` next to this dapp.
-let moonproofHome: String = ProcessInfo.processInfo.environment["MOONPROOF_HOME"]
-    ?? "../moonproof"
+// The Moonproof package comes from moonproof-swift, pinned to the
+// moonproof release this project was scaffolded with. To build against
+// bindings generated from a moonproof checkout
+// (scripts/generate-ffi-packages.sh), set MOONPROOF_FFI_PACKAGES to that
+// checkout's bindings/ffi directory.
+let localPackages = ProcessInfo.processInfo.environment["MOONPROOF_FFI_PACKAGES"]
+let moonproof: Package.Dependency = localPackages.map {
+    .package(name: "Moonproof", path: "\($0)/swift")
+} ?? .package(url: "https://github.com/salamaashoush/moonproof-swift.git", exact: "{{moonproof_version}}")
+let moonproofPackage = localPackages == nil ? "moonproof-swift" : "Moonproof"
 
 let package = Package(
     name: "{{name}}",
     platforms: [.macOS(.v13)],
-    dependencies: [
-        .package(name: "Moonproof", path: "\(moonproofHome)/bindings/ffi/swift"),
-    ],
+    dependencies: [moonproof],
     targets: [
         .executableTarget(
             name: "{{name}}",
             dependencies: [
-                .product(name: "Moonproof", package: "Moonproof"),
+                .product(name: "Moonproof", package: moonproofPackage),
             ],
             // SwiftPM's `sources` takes paths and pulls every file
             // under each — passing the contract dir wholesale would

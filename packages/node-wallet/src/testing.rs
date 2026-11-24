@@ -123,6 +123,7 @@ impl Wallet {
             data: out.data_hex,
             signature: out.signature_hex,
             verifying_key: out.verifying_key_hex,
+            scheme: out.scheme.to_owned(),
         })
     }
 }
@@ -131,8 +132,10 @@ impl Wallet {
 pub struct SignedDataOutput {
     /// Hex of the bytes that were signed.
     pub data: String,
-    /// Hex of the Schnorr signature.
+    /// Hex of the 64-byte `r || s` signature.
     pub signature: String,
-    /// Hex of the verifying key.
+    /// Hex of the verifying key (32-byte x-only for `schnorr_bip340`).
     pub verifying_key: String,
+    /// `schnorr_bip340` or `ecdsa_secp256k1_sha256`.
+    pub scheme: String,
 }

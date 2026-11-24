@@ -36,6 +36,39 @@ impl JubjubPoint {
     }
 }
 
+/// Point on secp256k1. `x` and `y` are little-endian 32-byte values in
+/// the secp256k1 base field; `identity` flags the point at infinity.
+// napi-rs would export this as `Secp256K1Point`; the generated bindings
+// codegen's TypeScript emit imports it by the name compact-runtime and
+// `moonproof_runtime` use.
+#[napi(object, js_name = "Secp256k1Point")]
+pub struct Secp256k1Point {
+    pub x: Uint8Array,
+    pub y: Uint8Array,
+    pub identity: bool,
+}
+
+/// Point on secp256r1 (P-256), laid out as [`Secp256k1Point`] over the
+/// secp256r1 base field.
+// napi-rs would export this as `Secp256R1Point`; the generated bindings
+// codegen's TypeScript emit imports it by the name compact-runtime and
+// `moonproof_runtime` use.
+#[napi(object, js_name = "Secp256r1Point")]
+pub struct Secp256r1Point {
+    pub x: Uint8Array,
+    pub y: Uint8Array,
+    pub identity: bool,
+}
+
+/// Point on Curve25519 in twisted-Edwards form. `x` and `y` are
+/// little-endian 32-byte values in the Curve25519 base field; the
+/// identity is `(0, 1)`, so there is no flag.
+#[napi(object)]
+pub struct Curve25519Point {
+    pub x: Uint8Array,
+    pub y: Uint8Array,
+}
+
 /// Hash value of a Merkle tree.
 #[napi(object)]
 pub struct MerkleTreeDigest {
