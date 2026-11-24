@@ -18,7 +18,7 @@ fi
 JAR="$WORK_DIR/concurrent-signing.jar"
 
 echo "==> Compiling Kotlin nonce-reuse regression"
-mise exec -- kotlinc \
+mise -C "$REPO_ROOT" exec -- kotlinc \
   -classpath "$JNA_JAR:$COROUTINES_JAR" \
   -include-runtime \
   -d "$JAR" \
@@ -27,6 +27,6 @@ mise exec -- kotlinc \
   "$TEST_DIR/ConcurrentSigningTest.kt"
 
 echo "==> Running Kotlin nonce-reuse regression"
-mise exec -- java \
+mise -C "$REPO_ROOT" exec -- java \
   -classpath "$JAR:$JNA_JAR:$COROUTINES_JAR:$BINDINGS/resources" \
   moonproof.tests.ConcurrentSigningTestKt

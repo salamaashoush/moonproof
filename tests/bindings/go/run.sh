@@ -27,5 +27,4 @@ EOF
 cp "$TEST_DIR"/*_test.go "$WORK_DIR/"
 
 echo "==> Running Go smoke tests"
-cd "$WORK_DIR"
-mise exec -- go test -v ./...
+mise -C "$REPO_ROOT" exec -- go -C "$WORK_DIR" test -v ./...

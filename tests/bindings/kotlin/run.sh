@@ -41,7 +41,7 @@ fi
 JAR="$WORK_DIR/smoke.jar"
 
 echo "==> Compiling Kotlin smoke test"
-mise exec -- kotlinc \
+mise -C "$REPO_ROOT" exec -- kotlinc \
   -classpath "$JNA_JAR:$COROUTINES_JAR" \
   -include-runtime \
   -d "$JAR" \
@@ -50,6 +50,6 @@ mise exec -- kotlinc \
   "$TEST_DIR/SmokeTest.kt"
 
 echo "==> Running smoke test"
-mise exec -- java \
+mise -C "$REPO_ROOT" exec -- java \
   -classpath "$JAR:$JNA_JAR:$COROUTINES_JAR:$BINDINGS/resources" \
   moonproof.tests.SmokeTestKt

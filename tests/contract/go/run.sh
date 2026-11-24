@@ -29,7 +29,9 @@ FACADES="$WORK_DIR/counter"
 echo "==> Emitting counter facade"
 (cd "$REPO_ROOT" && cargo run -q -p moonproof-codegen --example emit -- counter go "$FACADES" >/dev/null)
 
+# Pass the repo paths explicitly: the test's fallback walks up from
+# WORK_DIR, which never meets the repo when target/ is a symlink.
 echo "==> Running Go contract harness"
-cd "$WORK_DIR"
 MOONPROOF_CONTRACT_SCENARIOS="$REPO_ROOT/tests/contract/scenarios.json" \
-mise exec -- go test -v ./...
+MOONPROOF_COUNTER_IR_FIXTURE="$REPO_ROOT/crates/runtime-ir/tests/fixtures/counter.cbor" \
+mise -C "$REPO_ROOT" exec -- go -C "$WORK_DIR" test -v ./...

@@ -39,7 +39,7 @@ echo "==> Emitting counter facade"
 (cd "$REPO_ROOT" && cargo run -q -p moonproof-codegen --example emit -- counter kotlin "$FACADES" >/dev/null)
 
 echo "==> Compiling Kotlin contract harness"
-mise exec -- kotlinc \
+mise -C "$REPO_ROOT" exec -- kotlinc \
   -classpath "$JNA_JAR:$COROUTINES_JAR:$JSON_JAR" \
   -include-runtime \
   -d "$JAR" \
@@ -49,7 +49,7 @@ mise exec -- kotlinc \
   "$TEST_DIR/ContractTest.kt"
 
 echo "==> Running Kotlin contract harness"
-mise exec -- java \
+mise -C "$REPO_ROOT" exec -- java \
   -classpath "$JAR:$JNA_JAR:$COROUTINES_JAR:$JSON_JAR:$BINDINGS/resources" \
   moonproof.contract.ContractTestKt \
   "$REPO_ROOT/tests/contract/scenarios.json"
