@@ -95,7 +95,7 @@ fn every_fixture_emits_typescript_that_compiles() {
 "#;
     std::fs::write(scratch_dir.join("tsconfig.json"), tsconfig).unwrap();
 
-    for name in ["counter", "mint", "vault", "registry"] {
+    for name in ["counter", "mint", "vault", "registry", "curve_points"] {
         let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
         let out = emit(&typed, Lang::Ts).unwrap();
         std::fs::write(scratch_dir.join(format!("{name}.ts")), &out.source).unwrap();

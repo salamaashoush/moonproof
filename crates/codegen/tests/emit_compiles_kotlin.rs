@@ -48,6 +48,9 @@ sealed class RuntimeValue {
 data class RuntimeValueEntry(val key: String, val value: RuntimeValue)
 
 data class JubjubPoint(val x: ByteArray, val y: ByteArray)
+data class Secp256k1Point(val x: ByteArray, val y: ByteArray, val identity: Boolean)
+data class Secp256r1Point(val x: ByteArray, val y: ByteArray, val identity: Boolean)
+data class Curve25519Point(val x: ByteArray, val y: ByteArray)
 
 data class MapEntry(val key: RuntimeValue, val value: RuntimeValue)
 data class MerkleTreeSnapshot(val root: ByteArray, val height: UInt)
@@ -167,4 +170,10 @@ fn mint_kotlin_compiles() {
 #[ignore = "shells out to kotlinc; opt in with --ignored"]
 fn vault_kotlin_compiles() {
     check_one("vault");
+}
+
+#[test]
+#[ignore = "shells out to kotlinc; opt in with --ignored"]
+fn curve_points_kotlin_compiles() {
+    check_one("curve_points");
 }

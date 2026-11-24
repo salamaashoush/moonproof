@@ -28,8 +28,8 @@ pub fn find_contract_class<'a, 'p>(program: &'p Program<'a>) -> Option<&'p Class
     for stmt in &program.body {
         match stmt {
             Statement::ClassDeclaration(c) if class_named(c, "Contract") => return Some(c),
-            Statement::ExportNamedDeclaration(e) => {
-                if let Some(Declaration::ClassDeclaration(c)) = e.declaration.as_ref()
+            Statement::ExportDeclaration(e) => {
+                if let Declaration::ClassDeclaration(c) = &e.declaration
                     && class_named(c, "Contract") {
                         return Some(c);
                     }

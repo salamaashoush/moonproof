@@ -20,15 +20,15 @@ pub fn parse_module<'a>(
     path: &Path,
 ) -> Result<Program<'a>> {
     let ret = Parser::new(allocator, source, SourceType::mjs()).parse();
-    if ret.panicked {
+    if ret.fatal_error {
         return Err(LiftError::Parse {
             path: path.to_path_buf(),
-            message: "parser panicked".to_string(),
+            message: "parser hit a fatal error".to_string(),
         });
     }
-    if !ret.errors.is_empty() {
+    if !ret.diagnostics.is_empty() {
         let message = ret
-            .errors
+            .diagnostics
             .iter()
             .take(5)
             .map(std::string::ToString::to_string)

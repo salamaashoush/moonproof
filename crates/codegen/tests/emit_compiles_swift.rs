@@ -30,13 +30,27 @@ public protocol Witnesses: AnyObject {}
 
 public enum RuntimeValue {
     case null
-    case bool(Bool)
-    case int(String)
-    case bytes(Data)
-    case str(String)
+    case bool(value: Bool)
+    case int(value: String)
+    case bytes(value: Data)
+    case str(value: String)
     case array(items: [RuntimeValue])
-    case object(entries: [(String, RuntimeValue)])
+    case object(entries: [RuntimeValueEntry])
 }
+
+public struct RuntimeValueEntry {
+    public var key: String
+    public var value: RuntimeValue
+    public init(key: String, value: RuntimeValue) {
+        self.key = key
+        self.value = value
+    }
+}
+
+public struct JubjubPoint { public var x: Data; public var y: Data }
+public struct Secp256k1Point { public var x: Data; public var y: Data; public var identity: Bool }
+public struct Secp256r1Point { public var x: Data; public var y: Data; public var identity: Bool }
+public struct Curve25519Point { public var x: Data; public var y: Data }
 
 public struct MapEntry { public let key: RuntimeValue; public let value: RuntimeValue }
 public struct MerkleTreeSnapshot { public let root: Data; public let height: UInt32 }
@@ -100,7 +114,7 @@ public final class IrExecutable {
 public final class ContractStateHandle {
     public static func fromBytes(bytes: Data) throws -> ContractStateHandle { ContractStateHandle() }
     public static func fromBytesWithSchemas(bytes: Data, schemas: LedgerSchemasHandle) throws -> ContractStateHandle { ContractStateHandle() }
-    public func readCounterField(index: UInt32) throws -> UInt64 { 0 }
+    public func readCounterField(index: UInt32) throws -> String { "0" }
     public func readCellField(index: UInt32) throws -> RuntimeValue { .null }
     public func readMapField(index: UInt32) throws -> [MapEntry] { [] }
     public func readSetField(index: UInt32) throws -> [RuntimeValue] { [] }
@@ -167,4 +181,10 @@ fn mint_swift_compiles() {
 #[ignore = "shells out to swiftc; opt in with --ignored"]
 fn vault_swift_compiles() {
     check_one("vault");
+}
+
+#[test]
+#[ignore = "shells out to swiftc; opt in with --ignored"]
+fn curve_points_swift_compiles() {
+    check_one("curve_points");
 }

@@ -29,6 +29,11 @@ pub struct BindingModel<'a> {
     /// otherwise. `Alias` is transparent — every emitter renders the
     /// aliased shape under the alias name at use sites only.
     pub nominals: Vec<&'a TypeDescriptor>,
+    /// Curve-point host types (`JubjubPoint`, `Secp256r1Point`, …) the
+    /// contract's types reference, sorted. Unlike nominals they are not
+    /// generated: each is a record of the moonproof runtime module, so
+    /// a printer whose language needs it imports exactly these.
+    pub curve_points: Vec<&'static str>,
     /// Exported provable circuits, in IR order.
     pub circuits: Vec<CircuitModel<'a>>,
     pub constructor: ConstructorModel<'a>,
@@ -141,6 +146,27 @@ impl<'a> BindingModel<'a> {
             collect_nominals(&a.arg_type, &mut seen, &mut nominals);
         }
 
+        let mut curve_points = BTreeSet::new();
+        let signatures = ir
+            .circuits
+            .iter()
+            .flat_map(|c| {
+                c.arguments
+                    .iter()
+                    .map(|a| &a.arg_type)
+                    .chain([&c.result_type])
+            })
+            .chain(ir.witnesses.iter().flat_map(|w| {
+                w.arguments
+                    .iter()
+                    .map(|a| &a.arg_type)
+                    .chain([&w.result_type])
+            }))
+            .chain(ir.constructor.arguments.iter().map(|a| &a.arg_type));
+        for d in ir.descriptors.values().chain(signatures) {
+            collect_curve_points(d, &mut curve_points);
+        }
+
         let circuits = ir
             .circuits
             .iter()
@@ -161,6 +187,7 @@ impl<'a> BindingModel<'a> {
         Ok(Self {
             meta,
             nominals,
+            curve_points: curve_points.into_iter().collect(),
             circuits,
             constructor,
             witnesses: &ir.witnesses,
@@ -213,6 +240,48 @@ fn collect_nominals<'a>(
         TypeDescriptor::Map { key, value } => {
             collect_nominals(key, seen, out);
             collect_nominals(value, seen, out);
+        }
+        _ => {}
+    }
+}
+
+fn collect_curve_points(d: &TypeDescriptor, out: &mut BTreeSet<&'static str>) {
+    match d {
+        TypeDescriptor::JubjubPoint => {
+            out.insert("JubjubPoint");
+        }
+        TypeDescriptor::Opaque { ts_type } if ts_type == "JubjubPoint" => {
+            collect_curve_points(&TypeDescriptor::JubjubPoint, out);
+        }
+        TypeDescriptor::Secp256k1Point => {
+            out.insert("Secp256k1Point");
+        }
+        TypeDescriptor::Secp256r1Point => {
+            out.insert("Secp256r1Point");
+        }
+        TypeDescriptor::Curve25519Point => {
+            out.insert("Curve25519Point");
+        }
+        TypeDescriptor::Struct { elements, .. } => {
+            for f in elements {
+                collect_curve_points(&f.field_type, out);
+            }
+        }
+        TypeDescriptor::Alias { of, .. }
+        | TypeDescriptor::Cell { of }
+        | TypeDescriptor::Set { of }
+        | TypeDescriptor::List { of }
+        | TypeDescriptor::MerkleTree { of, .. }
+        | TypeDescriptor::HistoricMerkleTree { of, .. } => collect_curve_points(of, out),
+        TypeDescriptor::Vector { elt_type, .. } => collect_curve_points(elt_type, out),
+        TypeDescriptor::Tuple { types } => {
+            for t in types {
+                collect_curve_points(t, out);
+            }
+        }
+        TypeDescriptor::Map { key, value } => {
+            collect_curve_points(key, out);
+            collect_curve_points(value, out);
         }
         _ => {}
     }

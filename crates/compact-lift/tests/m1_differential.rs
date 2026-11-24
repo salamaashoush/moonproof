@@ -929,45 +929,115 @@ fn default_literal(ty: Option<&Value>) -> Option<Value> {
     }
 }
 
-/// Every fixture under `test-fixtures/contracts` that carries both the
-/// stock `contract/index.js` and the fork's `runtime-ir.cbor`.
-fn differential_fixtures() -> Vec<PathBuf> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-fixtures/contracts");
-    let mut dirs: Vec<PathBuf> = std::fs::read_dir(&root)
+/// Every differential fixture as `(contract dir, fork cbor)`: the
+/// contract dir carries the stock `contract/index.js` and
+/// `compiler/contract-info.json`, the cbor is the fork's IR for the same
+/// source.
+///
+/// Each contract under `test-fixtures/contracts` carries both side by
+/// side. `foreign_curves` is the runtime-ir corpus's
+/// `sources/foreign_curves.compact`, whose fork IR is
+/// `extracted_foreign_curves.cbor`; its stock emit under
+/// `tests/fixtures/foreign_curves` is refreshed with
+/// `compactc --skip-zk <source> <dir>` from the stock toolchain of the
+/// same version, keeping `contract/index.js` and
+/// `compiler/contract-info.json`.
+fn differential_fixtures() -> Vec<(PathBuf, PathBuf)> {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = manifest.join("../test-fixtures/contracts");
+    let mut dirs: Vec<(PathBuf, PathBuf)> = std::fs::read_dir(&root)
         .expect("read contracts dir")
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.join("contract/index.js").is_file() && p.join("runtime-ir.cbor").is_file())
+        .map(|p| {
+            let cbor = p.join("runtime-ir.cbor");
+            (p, cbor)
+        })
         .collect();
     dirs.sort();
+    dirs.push((
+        manifest.join("tests/fixtures/foreign_curves"),
+        manifest.join("../runtime-ir/tests/fixtures/extracted_foreign_curves.cbor"),
+    ));
     dirs
 }
 
-/// Rewrite every `JubjubScalar` type name to `Field`, the type compactc
-/// emits the same runtime descriptor for. See the call site.
-fn unify_field_aliases(v: &mut Value) {
-    match v {
-        Value::Object(map) => {
-            if map.get("type-name") == Some(&Value::String("JubjubScalar".into())) {
-                map.insert("type-name".into(), Value::String("Field".into()));
+/// Replace each native call's `function-uniq` with the native the
+/// executor dispatches it to, minus that native's own `internal-uniq`.
+///
+/// The executor (`moonproof_runtime::ir::interp`) picks a native by name,
+/// then by `function-uniq` against `internal-uniq`, then by being the only
+/// candidate. The uniq values are gensyms the two producers number
+/// differently, so comparing them says nothing; comparing what they
+/// resolve to proves a lifted call reaches the same native as the fork's
+/// — which is what decides `ecAdd` on secp256k1 from `ecAdd` on
+/// secp256r1. A call the rule leaves unresolved keeps no `native`, so it
+/// only matches another unresolved call.
+fn bind_native_calls(ir: &mut Value) {
+    fn walk(v: &mut Value, natives: &[Value]) {
+        match v {
+            Value::Object(map) => {
+                if map.get("expr").and_then(Value::as_str) == Some("call") {
+                    let function = map.get("function").and_then(Value::as_str);
+                    let candidates: Vec<&Value> = natives
+                        .iter()
+                        .filter(|n| n["name"].as_str() == function)
+                        .collect();
+                    let uniq = map.get("function-uniq").and_then(Value::as_u64);
+                    let only = match candidates.as_slice() {
+                        [only] => Some(only),
+                        _ => None,
+                    };
+                    let target = candidates
+                        .iter()
+                        .find(|n| uniq.is_some() && n["internal-uniq"].as_u64() == uniq)
+                        .or(only);
+                    if let Some(target) = target {
+                        let mut target = (*target).clone();
+                        strip_native_uniq(&mut target);
+                        map.remove("function-uniq");
+                        map.insert("native".into(), target);
+                    }
+                }
+                for val in map.values_mut() {
+                    walk(val, natives);
+                }
             }
-            for val in map.values_mut() {
-                unify_field_aliases(val);
-            }
+            Value::Array(items) => items.iter_mut().for_each(|x| walk(x, natives)),
+            _ => {}
         }
-        Value::Array(items) => items.iter_mut().for_each(unify_field_aliases),
-        _ => {}
+    }
+    let natives = ir["natives"].as_array().cloned().unwrap_or_default();
+    for k in ["circuits", "constructor"] {
+        walk(&mut ir[k], &natives);
+    }
+}
+
+fn strip_native_uniq(native: &mut Value) {
+    if let Value::Object(map) = native {
+        map.remove("internal-uniq");
     }
 }
 
 /// Every divergence between the lifted IR and the fork cbor for a single
 /// contract, under the [`norm`] lens.
-fn contract_divergences(dir: &Path) -> Vec<String> {
+fn contract_divergences(dir: &Path, fork_cbor: &Path) -> Vec<String> {
     let ir = moonproof_compact_lift::lift_index_js(dir)
         .unwrap_or_else(|e| panic!("lift {}: {e}", dir.display()));
-    let lifted = serde_json::to_value(&ir).unwrap();
-    let fork =
-        serde_json::to_value(moonproof_runtime_ir::from_path(dir.join("runtime-ir.cbor")).unwrap())
-            .unwrap();
+    let mut lifted = serde_json::to_value(&ir).unwrap();
+    let mut fork =
+        serde_json::to_value(moonproof_runtime_ir::from_path(fork_cbor).unwrap()).unwrap();
+    // Fork IR that predates native `internal-uniq` dispatches a shared
+    // name by matching argument values at run time, which no static lens
+    // can resolve; there the call sites compare with their uniqs dropped,
+    // as for circuit calls.
+    let fork_tags_natives = fork["natives"]
+        .as_array()
+        .is_some_and(|ns| ns.iter().all(|n| n["internal-uniq"].is_u64()));
+    if fork_tags_natives {
+        bind_native_calls(&mut lifted);
+        bind_native_calls(&mut fork);
+    }
 
     let mut miss = Vec::new();
     for k in [
@@ -982,32 +1052,23 @@ fn contract_divergences(dir: &Path) -> Vec<String> {
             miss.push(format!("section {k}"));
         }
     }
-    // The descriptor table compares with `Field` and `JubjubScalar`
-    // unified.
-    //
-    // compactc emits `__compactRuntime.CompactTypeField` for both types
-    // (print-typescript.ss), so a stock emit cannot say which a given
-    // `_descriptor_N` is. The two share an alignment and an encoding and
-    // differ only in valid range, and the one signal available — a
-    // descriptor that nothing references — would just as happily
-    // mislabel an unused `Field` as `JubjubScalar`, narrowing its range
-    // check and rejecting values that are legal. Guessing here would
-    // trade a cosmetic difference for a correctness one.
-    //
-    // This does not weaken the gate where it matters: circuit bodies
-    // still compare exactly, and they carry the real `JubjubScalar`
-    // types, recovered from the declared argument types of the natives
-    // the values flow into.
-    {
-        let (mut ld, mut fd) = (lifted["descriptors"].clone(), fork["descriptors"].clone());
-        unify_field_aliases(&mut ld);
-        unify_field_aliases(&mut fd);
-        if ld != fd {
-            miss.push("section descriptors".to_owned());
-        }
+    // compactc 0.36 names `CompactTypeJubjubScalar` in its emit, so the
+    // descriptor table compares exactly.
+    if lifted["descriptors"] != fork["descriptors"] {
+        miss.push("section descriptors".to_owned());
     }
-    // Natives compare order-independently under the lens.
+    // Natives compare order-independently under the lens, without their
+    // gensym `internal-uniq` (call sites were bound to what it resolves
+    // to above).
     let (mut ln, mut fk_n) = (lifted["natives"].clone(), fork["natives"].clone());
+    for n in ln
+        .as_array_mut()
+        .into_iter()
+        .chain(fk_n.as_array_mut())
+        .flatten()
+    {
+        strip_native_uniq(n);
+    }
     norm(&mut ln);
     norm(&mut fk_n);
     if ln != fk_n {
@@ -1017,12 +1078,15 @@ fn contract_divergences(dir: &Path) -> Vec<String> {
     // Each lifted circuit must match a fork circuit of the same
     // internal-name + exported flag.
     let fork_circuits = fork["circuits"].as_array().unwrap();
-    for c in &ir.circuits {
-        let mut mine = serde_json::to_value(&c.body).unwrap();
+    let lifted_circuits = lifted["circuits"].as_array().unwrap();
+    for c in lifted_circuits {
+        let internal_name = c["internal-name"].as_str();
+        let exported = c["exported"].as_bool();
+        let mut mine = c["body"].clone();
         norm(&mut mine);
         let hit = fork_circuits.iter().any(|fc| {
-            fc["internal-name"].as_str() == Some(c.internal_name.as_str())
-                && fc["exported"].as_bool() == Some(c.exported)
+            fc["internal-name"].as_str() == internal_name
+                && fc["exported"].as_bool() == exported
                 && {
                     let mut fb = fc["body"].clone();
                     norm(&mut fb);
@@ -1030,21 +1094,22 @@ fn contract_divergences(dir: &Path) -> Vec<String> {
                 }
         });
         if !hit {
-            miss.push(format!("circuit {}(exp={})", c.internal_name, c.exported));
+            miss.push(format!(
+                "circuit {}(exp={})",
+                internal_name.unwrap_or_default(),
+                exported.unwrap_or_default()
+            ));
         }
     }
-    if ir.circuits.len() != fork_circuits.len() {
+    if lifted_circuits.len() != fork_circuits.len() {
         miss.push(format!(
             "circuit count {} vs fork {}",
-            ir.circuits.len(),
+            lifted_circuits.len(),
             fork_circuits.len()
         ));
     }
 
-    let (mut mc, mut fc) = (
-        serde_json::to_value(&ir.constructor).unwrap(),
-        fork["constructor"].clone(),
-    );
+    let (mut mc, mut fc) = (lifted["constructor"].clone(), fork["constructor"].clone());
     norm(&mut mc);
     norm(&mut fc);
     for k in [
@@ -1071,9 +1136,9 @@ fn corpus_full_ir_matches_fork() {
     let fixtures = differential_fixtures();
     assert!(!fixtures.is_empty(), "no differential fixtures found");
     let mut report = String::new();
-    for dir in &fixtures {
+    for (dir, fork_cbor) in &fixtures {
         let name = dir.file_name().unwrap().to_string_lossy();
-        let miss = contract_divergences(dir);
+        let miss = contract_divergences(dir, fork_cbor);
         if !miss.is_empty() {
             report.push_str(&format!("\n{name}: {} divergence(s)\n", miss.len()));
             for m in &miss {
@@ -1104,7 +1169,7 @@ fn corpus_bodies_are_bindable() {
             }
         }
     };
-    for dir in differential_fixtures() {
+    for (dir, _) in differential_fixtures() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
         let ir = moonproof_compact_lift::lift_index_js(&dir).expect("lift");
         let cargs = ir

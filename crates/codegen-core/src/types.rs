@@ -279,7 +279,11 @@ impl<'a> Resolver<'a> {
             TypeDescriptor::Field
             | TypeDescriptor::JubjubScalar
             | TypeDescriptor::Secp256k1Base
-            | TypeDescriptor::Secp256k1Scalar => Ok(RustBinding {
+            | TypeDescriptor::Secp256k1Scalar
+            | TypeDescriptor::Secp256r1Base
+            | TypeDescriptor::Secp256r1Scalar
+            | TypeDescriptor::Curve25519Base
+            | TypeDescriptor::Curve25519Scalar => Ok(RustBinding {
                 rendered: self.table.primitives.field.clone(),
                 kind: BindingKind::Primitive,
             }),
@@ -289,6 +293,14 @@ impl<'a> Resolver<'a> {
             }),
             TypeDescriptor::Secp256k1Point => Ok(RustBinding {
                 rendered: "::moonproof_runtime::Secp256k1Point".to_owned(),
+                kind: BindingKind::Primitive,
+            }),
+            TypeDescriptor::Secp256r1Point => Ok(RustBinding {
+                rendered: "::moonproof_runtime::Secp256r1Point".to_owned(),
+                kind: BindingKind::Primitive,
+            }),
+            TypeDescriptor::Curve25519Point => Ok(RustBinding {
+                rendered: "::moonproof_runtime::Curve25519Point".to_owned(),
                 kind: BindingKind::Primitive,
             }),
             TypeDescriptor::Counter => Ok(RustBinding {
@@ -450,12 +462,9 @@ impl<'a> Resolver<'a> {
         fields: &[NominalField],
         descriptor_id: &str,
     ) -> Result<String> {
-        let safe = safe_ident(ir_name);
-        match self.seen_nominals.get(&safe) {
-            None => Ok(safe),
-            Some(prev) if prev.fields == fields && prev.enum_variants.is_empty() => Ok(safe),
-            Some(_) => Ok(format!("{safe}_d{descriptor_id}")),
-        }
+        Ok(self.canonical_name(ir_name, descriptor_id, |prev| {
+            prev.enum_variants.is_empty() && prev.fields == fields
+        }))
     }
 
     fn canonical_enum_name(
@@ -464,11 +473,34 @@ impl<'a> Resolver<'a> {
         variants: &[String],
         descriptor_id: &str,
     ) -> Result<String> {
+        Ok(self.canonical_name(ir_name, descriptor_id, |prev| {
+            prev.fields.is_empty() && prev.enum_variants == variants
+        }))
+    }
+
+    /// Reuse the name of any earlier decl with this IR name and shape,
+    /// not only the first one: a generic like `Either` can appear at
+    /// several shapes, and a nested use of the second shape must land
+    /// on the `_d{id}` name that shape was declared under rather than
+    /// mint a name no decl carries.
+    fn canonical_name(
+        &self,
+        ir_name: &str,
+        descriptor_id: &str,
+        same_shape: impl Fn(&NominalDecl) -> bool,
+    ) -> String {
+        if let Some(prev) = self
+            .seen_nominals
+            .values()
+            .find(|prev| prev.ir_name == ir_name && same_shape(prev))
+        {
+            return prev.canonical_name.clone();
+        }
         let safe = safe_ident(ir_name);
-        match self.seen_nominals.get(&safe) {
-            None => Ok(safe),
-            Some(prev) if prev.fields.is_empty() && prev.enum_variants == variants => Ok(safe),
-            Some(_) => Ok(format!("{safe}_d{descriptor_id}")),
+        if self.seen_nominals.contains_key(&safe) {
+            format!("{safe}_d{descriptor_id}")
+        } else {
+            safe
         }
     }
 }
@@ -527,6 +559,32 @@ mod tests {
             r.resolve("0", &TypeDescriptor::Counter).unwrap().rendered,
             "u64"
         );
+    }
+
+    #[test]
+    fn curve_points_resolve_to_runtime_host_types() {
+        let t = TypesTable::load();
+        let mut r = Resolver::new(&t);
+        for (d, rendered) in [
+            (
+                TypeDescriptor::JubjubPoint,
+                "::moonproof_runtime::JubjubPoint",
+            ),
+            (
+                TypeDescriptor::Secp256k1Point,
+                "::moonproof_runtime::Secp256k1Point",
+            ),
+            (
+                TypeDescriptor::Secp256r1Point,
+                "::moonproof_runtime::Secp256r1Point",
+            ),
+            (
+                TypeDescriptor::Curve25519Point,
+                "::moonproof_runtime::Curve25519Point",
+            ),
+        ] {
+            assert_eq!(r.resolve("0", &d).unwrap().rendered, rendered, "{d:?}");
+        }
     }
 
     #[test]
@@ -628,6 +686,45 @@ mod tests {
         let second = r.resolve("9", &b).unwrap();
         assert_eq!(first.rendered, "Either");
         assert_eq!(second.rendered, "Either_d9");
+    }
+
+    /// compactc 0.36 declares `Maybe<Either<ContractAddress,
+    /// UserAddress>>` beside the contract's own `Either`. The nested
+    /// `Either` has the second shape, so it must take the name that
+    /// shape was already declared under, not one derived from the
+    /// enclosing descriptor that no decl carries.
+    #[test]
+    fn nested_struct_reuses_a_later_shapes_name() {
+        let t = TypesTable::load();
+        let mut r = Resolver::new(&t);
+        let field = |name: &str| StructField {
+            name: name.into(),
+            field_type: TypeDescriptor::Boolean,
+        };
+        let either_a = TypeDescriptor::Struct {
+            name: "Either".into(),
+            elements: vec![field("is_left")],
+        };
+        let either_b = TypeDescriptor::Struct {
+            name: "Either".into(),
+            elements: vec![field("is_left"), field("extra")],
+        };
+        let maybe = TypeDescriptor::Struct {
+            name: "Maybe".into(),
+            elements: vec![
+                field("is_some"),
+                StructField {
+                    name: "value".into(),
+                    field_type: either_b.clone(),
+                },
+            ],
+        };
+        r.resolve("4", &either_a).unwrap();
+        assert_eq!(r.resolve("8", &either_b).unwrap().rendered, "Either_d8");
+        let BindingKind::Struct(decl) = r.resolve("9", &maybe).unwrap().kind else {
+            panic!("Maybe resolves to a struct");
+        };
+        assert_eq!(decl.fields[1].binding.rendered, "Either_d8");
     }
 
     #[test]

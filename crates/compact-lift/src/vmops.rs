@@ -47,7 +47,11 @@ fn lift_op(el: &ArrayExpressionElement<'_>, desc: &Descriptors, reset: bool) -> 
         ArrayExpressionElement::ObjectExpression(o) => lift_op_object(o, desc, reset),
         // bare `'member'` / `'root'` / `'size'` / `'eq'` etc.
         ArrayExpressionElement::StringLiteral(s) => {
-            Ok(single_op(s.value.as_str().to_owned()))
+            let name = s
+                .value
+                .as_str()
+                .ok_or_else(|| LiftError::lone_surrogate("vm-op"))?;
+            Ok(single_op(name.to_owned()))
         }
         other => Err(LiftError::shape(
             "vm-op",
@@ -113,7 +117,11 @@ fn lift_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Result<Run
             .map(RuntimeValue::Int)
             .ok_or_else(|| LiftError::shape("vm-op", "bigint out of i128 range")),
         Expression::BooleanLiteral(b) => Ok(RuntimeValue::Bool(b.value)),
-        Expression::StringLiteral(s) => Ok(RuntimeValue::String(s.value.as_str().to_owned())),
+        Expression::StringLiteral(s) => s
+            .value
+            .as_str()
+            .map(|v| RuntimeValue::String(v.to_owned()))
+            .ok_or_else(|| LiftError::lone_surrogate("vm-op value")),
         Expression::NullLiteral(_) => Ok(RuntimeValue::Null),
         Expression::Identifier(i) if i.name.as_str() == "undefined" => Ok(RuntimeValue::Null),
         other => Err(LiftError::shape("vm-op value", format!("unsupported expression {other:?}"))),
@@ -127,9 +135,11 @@ fn lift_element_value(el: &ArrayExpressionElement<'_>, desc: &Descriptors, reset
         ArrayExpressionElement::BigIntLiteral(b) => ast::bigint_to_i128(b.value.as_str())
             .map(RuntimeValue::Int)
             .ok_or_else(|| LiftError::shape("vm-op", "bigint out of i128 range")),
-        ArrayExpressionElement::StringLiteral(s) => {
-            Ok(RuntimeValue::String(s.value.as_str().to_owned()))
-        }
+        ArrayExpressionElement::StringLiteral(s) => s
+            .value
+            .as_str()
+            .map(|v| RuntimeValue::String(v.to_owned()))
+            .ok_or_else(|| LiftError::lone_surrogate("vm-op array element")),
         ArrayExpressionElement::BooleanLiteral(b) => Ok(RuntimeValue::Bool(b.value)),
         other => Err(LiftError::shape(
             "vm-op array element",
@@ -158,6 +168,32 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
             let mut map = BTreeMap::new();
             map.insert("vm".to_owned(), RuntimeValue::String("value->int".to_owned()));
             map.insert("value".to_owned(), lift_value(unit, desc, reset)?);
+            return Ok(RuntimeValue::Object(map));
+        }
+
+    // `Number(__compactRuntime.maxAlignedSize(_descriptor_N.alignment()))`
+    // → the largest encoding of that type, as `kernel.caller` sizes its
+    // `concat`.
+    if let Some(call) = ast::as_call(e)
+        && ast::as_ident(&call.callee) == Some("Number") {
+            let sized = ast::as_call(call_arg(call, 0)?)
+                .ok_or_else(|| LiftError::shape("max-sizeof", "Number arg not a call"))?;
+            if ast::member_chain(&sized.callee).as_deref() != Some(&["__compactRuntime", "maxAlignedSize"][..]) {
+                return Err(LiftError::shape("max-sizeof", "Number arg is not maxAlignedSize"));
+            }
+            let alignment = ast::as_call(call_arg(sized, 0)?)
+                .ok_or_else(|| LiftError::shape("max-sizeof", "maxAlignedSize arg not a call"))?;
+            let id = match ast::member_chain(&alignment.callee).as_deref() {
+                Some([head, "alignment"]) => ast::descriptor_id(head),
+                _ => None,
+            }
+            .ok_or_else(|| LiftError::shape("max-sizeof", "expected `_descriptor_N.alignment()`"))?;
+            let ty = desc
+                .get(id)
+                .ok_or_else(|| LiftError::shape("max-sizeof", format!("unknown _descriptor_{id}")))?;
+            let mut map = BTreeMap::new();
+            map.insert("vm".to_owned(), RuntimeValue::String("max-sizeof".to_owned()));
+            map.insert("type".to_owned(), crate::value_encode::descriptor_to_value(ty)?);
             return Ok(RuntimeValue::Object(map));
         }
 
@@ -345,7 +381,7 @@ fn lift_object_value(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) 
     // Path wrapper: `{ tag: 'value', value: <align/ref unit> }`.
     if keys == ["tag", "value"]
         && let Some(Expression::StringLiteral(tag)) = ast::prop(o, "tag").map(ast::unparen)
-            && tag.value.as_str() == "value" {
+            && tag.value.as_str() == Some("value") {
                 let inner = ast::prop(o, "value")
                     .ok_or_else(|| LiftError::shape("path element", "missing `value`"))?;
                 return lift_value(inner, desc, reset);
@@ -355,7 +391,7 @@ fn lift_object_value(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) 
     // marker the fork emits for a path index taken from the VM stack.
     if keys == ["tag"]
         && let Some(Expression::StringLiteral(tag)) = ast::prop(o, "tag").map(ast::unparen)
-            && tag.value.as_str() == "stack" {
+            && tag.value.as_str() == Some("stack") {
                 return Ok(RuntimeValue::String("@stack".to_owned()));
             }
 
@@ -401,8 +437,16 @@ fn lift_align_or_ref(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) 
         .first()
         .ok_or_else(|| LiftError::shape("align/ref", "toValue has no argument"))?;
 
-    // bigint literal → align (navigation index)
-    if let Argument::BigIntLiteral(b) = arg {
+    // bigint literal of an unsigned type → align (a navigation index or
+    // an ADT template's immediate, both spelled with a byte width). A
+    // `Field` literal is a value of the cell's type, so it takes the
+    // default / ref path below.
+    if let Argument::BigIntLiteral(b) = arg
+        && !matches!(
+            desc.get(descriptor_id).map(crate::types::unwrap_alias),
+            Some(TypeDescriptor::Field)
+        )
+    {
         let literal = ast::bigint_to_i128(b.value.as_str())
             .ok_or_else(|| LiftError::shape("align", "index bigint out of range"))?;
         let bytes = desc.scalar_align(descriptor_id).ok_or_else(|| {
@@ -419,10 +463,20 @@ fn lift_align_or_ref(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) 
         .get(descriptor_id)
         .ok_or_else(|| LiftError::shape("ref", format!("unresolved _descriptor_{descriptor_id}")))?;
 
-    // A value that equals its type's default (e.g. the field-reset write
-    // in the constructor) lowers to a typed `vm:null` rather than a `ref`
-    // materializing the default — matching the runtime's reset recipe.
-    if reset
+    // A value that equals its type's default lowers to a typed `vm:null`
+    // rather than a `ref` materializing it: the field-reset write in the
+    // constructor, and the `(rt-null T)` a ledger operation's VM code
+    // pushes (`kernel.caller`'s `none`). Outside a reset, compactc binds
+    // every other value to a temp, so only a literal can be that default.
+    let literal_arg = !matches!(
+        arg,
+        Argument::Identifier(_)
+            | Argument::BooleanLiteral(_)
+            | Argument::NumericLiteral(_)
+            | Argument::BigIntLiteral(_)
+            | Argument::StringLiteral(_)
+    );
+    if (reset || literal_arg)
         && let Some(arg_expr) = arg.as_expression()
         && is_js_default(ast::unparen(arg_expr), descriptor)
     {
@@ -469,7 +523,11 @@ fn lift_arg_expr_value(arg: &Argument<'_>) -> Result<RuntimeValue> {
         Argument::BigIntLiteral(b) => ast::bigint_to_i128(b.value.as_str())
             .map(|i| literal(RuntimeValue::Int(i)))
             .ok_or_else(|| LiftError::shape("ref value", "bigint out of range")),
-        Argument::StringLiteral(s) => Ok(literal(RuntimeValue::String(s.value.as_str().to_owned()))),
+        Argument::StringLiteral(s) => s
+            .value
+            .as_str()
+            .map(|v| literal(RuntimeValue::String(v.to_owned())))
+            .ok_or_else(|| LiftError::lone_surrogate("ref value")),
         other => Err(LiftError::Unsupported {
             kind: "ref value".into(),
             name: format!("{other:?}"),
@@ -503,6 +561,22 @@ fn is_js_default(e: &Expression<'_>, td: &TypeDescriptor) -> bool {
                     .is_some_and(|v| is_js_default(ast::unparen(v), &f.field_type))
             })
         }),
+        // print-typescript.ss writes a point's default as an object
+        // literal: `{x: 0n, y: 1n}` on the twisted-Edwards curves,
+        // `{x: 0n, y: 0n, identity: true}` on the secp curves.
+        T::JubjubPoint | T::Curve25519Point => ast::as_object(e).is_some_and(|obj| {
+            ast::key_set(obj) == ["x", "y"]
+                && ast::prop(obj, "x").is_some_and(|v| is_js_zero(ast::unparen(v)))
+                && ast::prop(obj, "y").is_some_and(|v| is_js_one(ast::unparen(v)))
+        }),
+        T::Secp256k1Point | T::Secp256r1Point => ast::as_object(e).is_some_and(|obj| {
+            ast::key_set(obj) == ["identity", "x", "y"]
+                && ast::prop(obj, "identity").is_some_and(
+                    |v| matches!(ast::unparen(v), Expression::BooleanLiteral(b) if b.value),
+                )
+                && ast::prop(obj, "x").is_some_and(|v| is_js_zero(ast::unparen(v)))
+                && ast::prop(obj, "y").is_some_and(|v| is_js_zero(ast::unparen(v)))
+        }),
         T::Vector { length, elt_type } => ast::as_array(e).is_some_and(|arr| {
             arr.elements.len() == *length as usize
                 && arr.elements.iter().all(|el| match el {
@@ -523,6 +597,10 @@ fn is_js_zero(e: &Expression<'_>) -> bool {
         Expression::BigIntLiteral(b) => b.value.as_str() == "0",
         _ => false,
     }
+}
+
+fn is_js_one(e: &Expression<'_>) -> bool {
+    matches!(e, Expression::BigIntLiteral(b) if b.value.as_str() == "1")
 }
 
 /// `new Uint8Array(N)` (zero-filled) or `new Uint8Array([0, …])`.

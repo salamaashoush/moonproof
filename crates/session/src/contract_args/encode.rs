@@ -200,10 +200,15 @@ fn encode_value(
         TypeDescriptor::Field
         | TypeDescriptor::JubjubScalar
         | TypeDescriptor::Secp256k1Base
-        | TypeDescriptor::Secp256k1Scalar => parse_field(literal, descriptor),
-        TypeDescriptor::JubjubPoint | TypeDescriptor::Secp256k1Point => {
-            parse_curve_point(literal, descriptor)
-        }
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar => parse_field(literal, descriptor),
+        TypeDescriptor::JubjubPoint
+        | TypeDescriptor::Secp256k1Point
+        | TypeDescriptor::Secp256r1Point
+        | TypeDescriptor::Curve25519Point => parse_curve_point(literal, descriptor),
         TypeDescriptor::Uint { maxval, .. } => parse_uint(literal, maxval, descriptor),
         TypeDescriptor::Bytes { length } => parse_bytes(literal, *length, descriptor),
         TypeDescriptor::Opaque { ts_type } => parse_opaque(literal, ts_type, descriptor),
@@ -369,10 +374,14 @@ fn parse_curve_point(literal: &str, descriptor: &TypeDescriptor) -> Result<Value
             .unwrap_or_else(|| raw.to_string());
         out.insert(key.to_owned(), parse_field(&text, descriptor)?);
     }
-    if matches!(descriptor, TypeDescriptor::Secp256k1Point) {
-        let identity = obj.get("identity").and_then(serde_json::Value::as_bool).ok_or_else(|| {
-            arg_err(descriptor, "missing boolean 'identity'".to_owned())
-        })?;
+    if matches!(
+        descriptor,
+        TypeDescriptor::Secp256k1Point | TypeDescriptor::Secp256r1Point
+    ) {
+        let identity = obj
+            .get("identity")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or_else(|| arg_err(descriptor, "missing boolean 'identity'".to_owned()))?;
         out.insert("identity".to_owned(), Value::Bool(identity));
     }
     Ok(Value::Object(out))
@@ -763,8 +772,14 @@ pub fn render_type(d: &TypeDescriptor) -> String {
         TypeDescriptor::JubjubScalar => "JubjubScalar".into(),
         TypeDescriptor::Secp256k1Base => "Secp256k1Base".into(),
         TypeDescriptor::Secp256k1Scalar => "Secp256k1Scalar".into(),
+        TypeDescriptor::Secp256r1Base => "Secp256r1Base".into(),
+        TypeDescriptor::Secp256r1Scalar => "Secp256r1Scalar".into(),
+        TypeDescriptor::Curve25519Base => "Curve25519Base".into(),
+        TypeDescriptor::Curve25519Scalar => "Curve25519Scalar".into(),
         TypeDescriptor::JubjubPoint => "JubjubPoint".into(),
         TypeDescriptor::Secp256k1Point => "Secp256k1Point".into(),
+        TypeDescriptor::Secp256r1Point => "Secp256r1Point".into(),
+        TypeDescriptor::Curve25519Point => "Curve25519Point".into(),
         TypeDescriptor::Uint { maxval, .. } => format!("Uint<{maxval}>"),
         TypeDescriptor::Bytes { length } => format!("Bytes<{length}>"),
         TypeDescriptor::Opaque { ts_type } => format!("Opaque<{ts_type}>"),

@@ -1,11 +1,11 @@
-//! Validation gate: every TypeDescriptor in the four moonproof
+//! Validation gate: every `TypeDescriptor` in the moonproof contract
 //! fixtures must resolve to a Rust binding via the type-mapping
 //! pipeline.  Unmapped descriptors hard-error here long before
 //! anyone runs `moonproof codegen` on a real contract.
 
 use std::path::PathBuf;
 
-use moonproof_codegen_core::{load_typed_contract_ir, BindingKind, TypedContractIR};
+use moonproof_codegen_core::{load_typed_contract_ir, BindingKind, BindingModel, TypedContractIR};
 
 fn fixture_dir(name: &str) -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -41,7 +41,7 @@ fn counter_resolves() {
     let either = t.descriptor_bindings.get("4").unwrap();
     assert_eq!(either.rendered, "Either");
     assert!(matches!(either.kind, BindingKind::Struct(_)));
-    assert_eq!(t.descriptor_bindings.get("7").unwrap().rendered, "u8");
+    assert_eq!(t.descriptor_bindings.get("10").unwrap().rendered, "u8");
 }
 
 #[test]
@@ -98,6 +98,41 @@ fn vault_resolves_field_and_vector() {
         .values()
         .find(|b| b.rendered.starts_with('[') && matches!(b.kind, BindingKind::Array));
     assert!(vector.is_some(), "Vector descriptor rendered as array");
+}
+
+#[test]
+fn curve_points_resolves_every_point_to_its_host_type() {
+    let t = load("curve_points");
+    assert_eq!(t.descriptor_bindings.len(), t.runtime_ir.descriptors.len());
+    let rendered: Vec<&str> = t
+        .descriptor_bindings
+        .values()
+        .map(|b| b.rendered.as_str())
+        .collect();
+    for host in [
+        "::moonproof_runtime::JubjubPoint",
+        "::moonproof_runtime::Secp256k1Point",
+        "::moonproof_runtime::Secp256r1Point",
+        "::moonproof_runtime::Curve25519Point",
+    ] {
+        assert!(rendered.contains(&host), "{host} not among {rendered:?}");
+    }
+    let model = BindingModel::build(&t).unwrap();
+    assert_eq!(
+        model.curve_points,
+        [
+            "Curve25519Point",
+            "JubjubPoint",
+            "Secp256k1Point",
+            "Secp256r1Point"
+        ]
+    );
+    for circuit in &model.meta.provable_circuits {
+        assert!(
+            t.manifest.verifier_keys.contains_key(circuit),
+            "verifier key missing for {circuit}"
+        );
+    }
 }
 
 #[test]

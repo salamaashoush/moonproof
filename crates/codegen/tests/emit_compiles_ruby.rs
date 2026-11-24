@@ -73,3 +73,9 @@ fn mint_ruby_compiles() {
 fn vault_ruby_compiles() {
     check_one("vault");
 }
+
+#[test]
+#[ignore = "shells out to ruby; opt in with --ignored"]
+fn curve_points_ruby_compiles() {
+    check_one("curve_points");
+}

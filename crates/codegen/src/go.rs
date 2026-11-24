@@ -13,6 +13,9 @@ use crate::{pascal_case, snake_case, EmittedContract, RenderError};
 
 const LANG: &str = "go";
 
+/// Module path of the published moonproof-ffi Go binding.
+const FFI_MODULE: &str = "github.com/salamaashoush/moonproof-go";
+
 /// Go expression lowering `expr` (a host-typed value) into a
 /// `runtimeffi.RuntimeValue`. See [`moonproof_codegen_core::convert`].
 fn conv_go(conv: &ValueConv, expr: &str) -> Result<String, RenderError> {
@@ -52,12 +55,12 @@ fn conv_go(conv: &ValueConv, expr: &str) -> Result<String, RenderError> {
                     .to_owned(),
             ))
         }
-        ValueConv::JubjubPoint => format!(
+        ValueConv::JubjubPoint | ValueConv::Curve25519Point => format!(
             "runtimeffi.RuntimeValueObject{{Entries: []runtimeffi.RuntimeValueEntry{{\
              {{Key: \"x\", Value: runtimeffi.RuntimeValueBytes{{Value: {expr}.X}}}}, \
              {{Key: \"y\", Value: runtimeffi.RuntimeValueBytes{{Value: {expr}.Y}}}}}}}}"
         ),
-        ValueConv::Secp256k1Point => format!(
+        ValueConv::Secp256k1Point | ValueConv::Secp256r1Point => format!(
             "runtimeffi.RuntimeValueObject{{Entries: []runtimeffi.RuntimeValueEntry{{\
              {{Key: \"x\", Value: runtimeffi.RuntimeValueBytes{{Value: {expr}.X}}}}, \
              {{Key: \"y\", Value: runtimeffi.RuntimeValueBytes{{Value: {expr}.Y}}}}, \
@@ -144,7 +147,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              \"encoding/base64\"\n    \
              \"fmt\"\n    \
              \"math/big\"\n    \
-             runtimeffi \"github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof\"\n\
+             runtimeffi \"{FFI_MODULE}\"\n\
          )\n"
     )
     .map_err(render_err)?;
@@ -327,12 +330,14 @@ fn prune_go_imports(source: String) -> String {
     if body_after_imports.contains("strconv.") {
         keep.push("    \"strconv\"\n");
     }
-    let old_block = "import (\n    \"encoding/base64\"\n    \"fmt\"\n    \"math/big\"\n    runtimeffi \"github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof\"\n)\n";
+    let old_block = format!(
+        "import (\n    \"encoding/base64\"\n    \"fmt\"\n    \"math/big\"\n    runtimeffi \"{FFI_MODULE}\"\n)\n"
+    );
     let new_block = format!(
-        "import (\n{}    runtimeffi \"github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof\"\n)\n",
+        "import (\n{}    runtimeffi \"{FFI_MODULE}\"\n)\n",
         keep.concat()
     );
-    source.replace(old_block, &new_block)
+    source.replace(&old_block, &new_block)
 }
 
 fn render_err(e: std::fmt::Error) -> RenderError {
@@ -482,11 +487,17 @@ pub(crate) fn descriptor_go(d: &TypeDescriptor) -> String {
         TypeDescriptor::Field
         | TypeDescriptor::JubjubScalar
         | TypeDescriptor::Secp256k1Base
-        | TypeDescriptor::Secp256k1Scalar => leaves.field.clone(),
-        // Curve points render by name, as they did when they were
-        // `Opaque<'JubjubPoint'>` before compactc 0.33 promoted them.
-        TypeDescriptor::JubjubPoint => "JubjubPoint".to_owned(),
-        TypeDescriptor::Secp256k1Point => "Secp256k1Point".to_owned(),
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar => leaves.field.clone(),
+        // Curve points are records of the runtime binding package, so
+        // they are qualified like every other type from it.
+        TypeDescriptor::JubjubPoint => "runtimeffi.JubjubPoint".to_owned(),
+        TypeDescriptor::Secp256k1Point => "runtimeffi.Secp256k1Point".to_owned(),
+        TypeDescriptor::Secp256r1Point => "runtimeffi.Secp256r1Point".to_owned(),
+        TypeDescriptor::Curve25519Point => "runtimeffi.Curve25519Point".to_owned(),
         TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
         TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {

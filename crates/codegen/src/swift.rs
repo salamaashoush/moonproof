@@ -36,12 +36,12 @@ fn conv_swift(conv: &ValueConv, expr: &str) -> Result<String, RenderError> {
                 .collect::<Result<Vec<_>, _>>()?;
             format!("RuntimeValue.array(items: [{}])", items.join(", "))
         }
-        ValueConv::JubjubPoint => format!(
+        ValueConv::JubjubPoint | ValueConv::Curve25519Point => format!(
             "RuntimeValue.object(entries: [\
              RuntimeValueEntry(key: \"x\", value: RuntimeValue.bytes(value: {expr}.x)), \
              RuntimeValueEntry(key: \"y\", value: RuntimeValue.bytes(value: {expr}.y))])"
         ),
-        ValueConv::Secp256k1Point => format!(
+        ValueConv::Secp256k1Point | ValueConv::Secp256r1Point => format!(
             "RuntimeValue.object(entries: [\
              RuntimeValueEntry(key: \"x\", value: RuntimeValue.bytes(value: {expr}.x)), \
              RuntimeValueEntry(key: \"y\", value: RuntimeValue.bytes(value: {expr}.y)), \
@@ -398,11 +398,17 @@ pub(crate) fn descriptor_swift(d: &TypeDescriptor) -> String {
         TypeDescriptor::Field
         | TypeDescriptor::JubjubScalar
         | TypeDescriptor::Secp256k1Base
-        | TypeDescriptor::Secp256k1Scalar => leaves.field.clone(),
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar => leaves.field.clone(),
         // Curve points render by name, as they did when they were
         // `Opaque<'JubjubPoint'>` before compactc 0.33 promoted them.
         TypeDescriptor::JubjubPoint => "JubjubPoint".to_owned(),
         TypeDescriptor::Secp256k1Point => "Secp256k1Point".to_owned(),
+        TypeDescriptor::Secp256r1Point => "Secp256r1Point".to_owned(),
+        TypeDescriptor::Curve25519Point => "Curve25519Point".to_owned(),
         TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
         TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {

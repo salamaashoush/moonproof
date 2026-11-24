@@ -4,7 +4,10 @@
 //! native is a host primitive compactc routes through a generated wrapper
 //! method (`_persistentHash_0`, `_createZswapOutput_0`, …) whose body is
 //! essentially one `__compactRuntime.<name>(...)` call. The fork emits a
-//! `natives` entry per wrapper; we reproduce it by name.
+//! `natives` entry per wrapper; we reproduce it from the compact-runtime
+//! function the wrapper calls, since one Compact name covers a native per
+//! curve or field (`_ecAdd_0` may call `secp256k1Add`, `_neg_0`
+//! `curve25519BaseNeg`).
 //!
 //! Argument and result types are fixed by the native declaration (the
 //! same stdlib types the descriptor table carries), except the
@@ -32,7 +35,8 @@ pub struct NativeSpec {
     pub result: fn() -> TypeDescriptor,
 }
 
-/// Every native source name in the catalog.
+/// Every native in the catalog, by the compact-runtime function its
+/// wrapper calls.
 pub const NAMES: &[&str] = &[
     "transientHash",
     "transientCommit",
@@ -41,6 +45,7 @@ pub const NAMES: &[&str] = &[
     "degradeToTransient",
     "upgradeFromTransient",
     "keccak256",
+    "sha512",
     "jubjubPointX",
     "jubjubPointY",
     "ecAdd",
@@ -50,7 +55,7 @@ pub const NAMES: &[&str] = &[
     "hashToCurve",
     "constructJubjubPoint",
     "jubjubScalarFromNative",
-    // secp256k1 — ZKIR v3 only (compiler/zkir-v3-natives.ss).
+    // Foreign curves, ZKIR v3 only: see `foreign_curve_spec`.
     "secp256k1PointX",
     "secp256k1PointY",
     "secp256k1Add",
@@ -60,6 +65,24 @@ pub const NAMES: &[&str] = &[
     "secp256k1ScalarInv",
     "secp256k1BaseNeg",
     "secp256k1BaseInv",
+    "secp256r1PointX",
+    "secp256r1PointY",
+    "secp256r1Add",
+    "secp256r1Mul",
+    "secp256r1MulGenerator",
+    "secp256r1ScalarNeg",
+    "secp256r1ScalarInv",
+    "secp256r1BaseNeg",
+    "secp256r1BaseInv",
+    "curve25519PointX",
+    "curve25519PointY",
+    "curve25519Add",
+    "curve25519Mul",
+    "curve25519MulGenerator",
+    "curve25519ScalarNeg",
+    "curve25519ScalarInv",
+    "curve25519BaseNeg",
+    "curve25519BaseInv",
     "ownPublicKey",
     "createZswapInput",
     "createZswapOutput",
@@ -89,7 +112,8 @@ pub fn inference_sig(name: &str) -> Option<(Vec<TypeDescriptor>, TypeDescriptor)
     Some((args, (spec.result)()))
 }
 
-/// The signature for a native by source name, or `None` if unknown.
+/// The signature for a native by the compact-runtime function its
+/// wrapper calls, or `None` if unknown.
 #[must_use]
 pub fn spec(name: &str) -> Option<NativeSpec> {
     use NArg::{Fixed, Poly};
@@ -155,69 +179,7 @@ pub fn spec(name: &str) -> Option<NativeSpec> {
             jubjub_point,
         ),
         "jubjubScalarFromNative" => s("circuit", false, vec![Fixed("x", field)], jubjub_scalar),
-        // secp256k1, ZKIR v3 only (compiler/zkir-v3-natives.ss). The JS
-        // names differ from the Compact spellings — Compact's `ecMul`
-        // on a secp point emits `__compactRuntime.secp256k1Mul` — and
-        // the lifter keys off the JS name.
-        "secp256k1PointX" => s(
-            "circuit",
-            false,
-            vec![Fixed("pt", secp256k1_point)],
-            secp256k1_base,
-        ),
-        "secp256k1PointY" => s(
-            "circuit",
-            false,
-            vec![Fixed("pt", secp256k1_point)],
-            secp256k1_base,
-        ),
-        "secp256k1Add" => s(
-            "circuit",
-            false,
-            vec![Fixed("a", secp256k1_point), Fixed("b", secp256k1_point)],
-            secp256k1_point,
-        ),
-        "secp256k1Mul" => s(
-            "circuit",
-            false,
-            vec![Fixed("a", secp256k1_point), Fixed("b", secp256k1_scalar)],
-            secp256k1_point,
-        ),
-        "secp256k1MulGenerator" => s(
-            "circuit",
-            false,
-            vec![Fixed("b", secp256k1_scalar)],
-            secp256k1_point,
-        ),
-        "secp256k1ScalarNeg" => s(
-            "circuit",
-            false,
-            vec![Fixed("s", secp256k1_scalar)],
-            secp256k1_scalar,
-        ),
-        "secp256k1ScalarInv" => s(
-            "circuit",
-            false,
-            vec![Fixed("s", secp256k1_scalar)],
-            secp256k1_scalar,
-        ),
-        // `secp256k1{Base,Scalar}{Add,Sub,Mul}` are deliberately absent:
-        // they are not `declare-native-entry` natives but the lowering
-        // of `+`, `-` and `*` on a secp operand (print-typescript.ss).
-        // They lift to a `Binop` carrying the operand type, which is
-        // the shape the runtime-ir fork emits for the same source.
-        "secp256k1BaseNeg" => s(
-            "circuit",
-            false,
-            vec![Fixed("s", secp256k1_base)],
-            secp256k1_base,
-        ),
-        "secp256k1BaseInv" => s(
-            "circuit",
-            false,
-            vec![Fixed("s", secp256k1_base)],
-            secp256k1_base,
-        ),
+        "sha512" => s("circuit", true, vec![Poly("value")], bytes64),
         "ownPublicKey" => s("witness", false, vec![], zswap_coin_public_key),
         "createZswapInput" => s(
             "witness",
@@ -234,8 +196,79 @@ pub fn spec(name: &str) -> Option<NativeSpec> {
             ],
             void,
         ),
-        _ => None,
+        _ => foreign_curve_spec(name),
     }
+}
+
+/// A foreign curve's point, base-field and scalar-field types.
+struct Curve {
+    point: fn() -> TypeDescriptor,
+    base: fn() -> TypeDescriptor,
+    scalar: fn() -> TypeDescriptor,
+}
+
+/// The natives over secp256k1, secp256r1 and Curve25519, ZKIR v3 only
+/// (compiler/zkir-v3-natives.ss). Each curve has the same set, named
+/// `<curve><Op>` in the JS: the Compact spellings are shared across
+/// curves (`ecMul` on a secp256r1 point emits
+/// `__compactRuntime.secp256r1Mul`), so the lifter keys off the JS name.
+///
+/// `<curve>{Base,Scalar}{Add,Sub,Mul}` are deliberately absent: they are
+/// not `declare-native-entry` natives but the lowering of `+`, `-` and
+/// `*` on a foreign-field operand (print-typescript.ss). They lift to a
+/// `Binop` carrying the operand type, which is the shape the runtime-ir
+/// fork emits for the same source.
+fn foreign_curve_spec(name: &str) -> Option<NativeSpec> {
+    use NArg::Fixed;
+    let (curve, op) = [
+        (
+            "secp256k1",
+            Curve {
+                point: secp256k1_point,
+                base: secp256k1_base,
+                scalar: secp256k1_scalar,
+            },
+        ),
+        (
+            "secp256r1",
+            Curve {
+                point: secp256r1_point,
+                base: secp256r1_base,
+                scalar: secp256r1_scalar,
+            },
+        ),
+        (
+            "curve25519",
+            Curve {
+                point: curve25519_point,
+                base: curve25519_base,
+                scalar: curve25519_scalar,
+            },
+        ),
+    ]
+    .into_iter()
+    .find_map(|(prefix, curve)| name.strip_prefix(prefix).map(|op| (curve, op)))?;
+    let (args, result) = match op {
+        "PointX" | "PointY" => (vec![Fixed("pt", curve.point)], curve.base),
+        "Add" => (
+            vec![Fixed("a", curve.point), Fixed("b", curve.point)],
+            curve.point,
+        ),
+        "Mul" => (
+            vec![Fixed("a", curve.point), Fixed("b", curve.scalar)],
+            curve.point,
+        ),
+        "MulGenerator" => (vec![Fixed("b", curve.scalar)], curve.point),
+        "ScalarNeg" | "ScalarInv" => (vec![Fixed("s", curve.scalar)], curve.scalar),
+        "BaseNeg" | "BaseInv" => (vec![Fixed("s", curve.base)], curve.base),
+        _ => return None,
+    };
+    Some(NativeSpec {
+        class: "circuit",
+        poly: false,
+        args,
+        result,
+    })
 }
 
 /// Build the IR `arguments` list for a native, resolving its polymorphic
@@ -266,6 +299,10 @@ fn field() -> TypeDescriptor {
 
 fn bytes32() -> TypeDescriptor {
     TypeDescriptor::Bytes { length: 32 }
+}
+
+fn bytes64() -> TypeDescriptor {
+    TypeDescriptor::Bytes { length: 64 }
 }
 
 fn uint(maxval: u128) -> TypeDescriptor {
@@ -352,4 +389,28 @@ fn secp256k1_base() -> TypeDescriptor {
 
 fn secp256k1_scalar() -> TypeDescriptor {
     TypeDescriptor::Secp256k1Scalar
+}
+
+fn secp256r1_point() -> TypeDescriptor {
+    TypeDescriptor::Secp256r1Point
+}
+
+fn secp256r1_base() -> TypeDescriptor {
+    TypeDescriptor::Secp256r1Base
+}
+
+fn secp256r1_scalar() -> TypeDescriptor {
+    TypeDescriptor::Secp256r1Scalar
+}
+
+fn curve25519_point() -> TypeDescriptor {
+    TypeDescriptor::Curve25519Point
+}
+
+fn curve25519_base() -> TypeDescriptor {
+    TypeDescriptor::Curve25519Base
+}
+
+fn curve25519_scalar() -> TypeDescriptor {
+    TypeDescriptor::Curve25519Scalar
 }

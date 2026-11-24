@@ -45,12 +45,12 @@ fn conv_kt(conv: &ValueConv, expr: &str) -> String {
                 .collect();
             format!("RuntimeValue.Array(listOf({}))", items.join(", "))
         }
-        ValueConv::JubjubPoint => format!(
+        ValueConv::JubjubPoint | ValueConv::Curve25519Point => format!(
             "RuntimeValue.Object(listOf(\
              RuntimeValueEntry(\"x\", RuntimeValue.Bytes({expr}.x)), \
              RuntimeValueEntry(\"y\", RuntimeValue.Bytes({expr}.y))))"
         ),
-        ValueConv::Secp256k1Point => format!(
+        ValueConv::Secp256k1Point | ValueConv::Secp256r1Point => format!(
             "RuntimeValue.Object(listOf(\
              RuntimeValueEntry(\"x\", RuntimeValue.Bytes({expr}.x)), \
              RuntimeValueEntry(\"y\", RuntimeValue.Bytes({expr}.y)), \
@@ -168,17 +168,26 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     // project don't share a top-level namespace. Caller imports as
     // `<project>.contracts.<name>.<Cap>`. Project prefix comes from
     // `[project] name` in moonproof.toml.
+    let mut runtime_imports = vec![
+        "ContractStateHandle",
+        "HistoricMerkleTreeSnapshot",
+        "IrExecutable",
+        "MapEntry",
+        "MerkleTreeSnapshot",
+        "RuntimeValue",
+        "RuntimeValueEntry",
+        "Witnesses",
+    ];
+    runtime_imports.extend(model.curve_points.iter().copied());
+    runtime_imports.sort_unstable();
+    let runtime_imports = runtime_imports.iter().fold(String::new(), |mut out, n| {
+        let _ = writeln!(out, "import uniffi.moonproof.{n}");
+        out
+    });
     writeln!(
         s,
         "package {project_pkg}.contracts.{pkg_seg}\n\n\
-         import uniffi.moonproof.ContractStateHandle\n\
-         import uniffi.moonproof.HistoricMerkleTreeSnapshot\n\
-         import uniffi.moonproof.IrExecutable\n\
-         import uniffi.moonproof.MapEntry\n\
-         import uniffi.moonproof.MerkleTreeSnapshot\n\
-         import uniffi.moonproof.RuntimeValue\n\
-         import uniffi.moonproof.RuntimeValueEntry\n\
-         import uniffi.moonproof.Witnesses\n\
+         {runtime_imports}\
          import java.util.Base64\n"
     )
     .map_err(render_err)?;
@@ -473,11 +482,17 @@ pub(crate) fn descriptor_kt(d: &TypeDescriptor) -> String {
         TypeDescriptor::Field
         | TypeDescriptor::JubjubScalar
         | TypeDescriptor::Secp256k1Base
-        | TypeDescriptor::Secp256k1Scalar => leaves.field.clone(),
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar => leaves.field.clone(),
         // Curve points render by name, as they did when they were
         // `Opaque<'JubjubPoint'>` before compactc 0.33 promoted them.
         TypeDescriptor::JubjubPoint => "JubjubPoint".to_owned(),
         TypeDescriptor::Secp256k1Point => "Secp256k1Point".to_owned(),
+        TypeDescriptor::Secp256r1Point => "Secp256r1Point".to_owned(),
+        TypeDescriptor::Curve25519Point => "Curve25519Point".to_owned(),
         TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
         TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {

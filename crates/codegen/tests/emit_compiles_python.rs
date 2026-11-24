@@ -74,3 +74,9 @@ fn mint_python_compiles() {
 fn vault_python_compiles() {
     check_one("vault");
 }
+
+#[test]
+#[ignore = "shells out to python3; opt in with --ignored"]
+fn curve_points_python_compiles() {
+    check_one("curve_points");
+}

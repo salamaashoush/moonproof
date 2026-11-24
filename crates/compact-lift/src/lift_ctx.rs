@@ -12,6 +12,12 @@ pub struct LiftCtx<'a> {
     /// `_folder_N` / `_mapper_N` method name → loop length, for lifting
     /// fold / map calls (the length is erased from the call site).
     pub folders: std::collections::HashMap<String, u32>,
+    /// Native wrapper method name (`_ecAdd_0`) → the `internal-uniq` of
+    /// the native it lifts to, which every call site carries.
+    pub natives: std::collections::HashMap<String, u64>,
+    /// Declared contract types, which a cross-contract call names by
+    /// interface.
+    pub contract_types: Vec<TypeDescriptor>,
 }
 
 impl<'a> LiftCtx<'a> {
@@ -21,12 +27,26 @@ impl<'a> LiftCtx<'a> {
             descriptors,
             ledger,
             folders: std::collections::HashMap::new(),
+            natives: std::collections::HashMap::new(),
+            contract_types: Vec::new(),
         }
+    }
+
+    #[must_use]
+    pub fn with_contract_types(mut self, contract_types: Vec<TypeDescriptor>) -> Self {
+        self.contract_types = contract_types;
+        self
     }
 
     #[must_use]
     pub fn with_folders(mut self, folders: std::collections::HashMap<String, u32>) -> Self {
         self.folders = folders;
+        self
+    }
+
+    #[must_use]
+    pub fn with_natives(mut self, natives: std::collections::HashMap<String, u64>) -> Self {
+        self.natives = natives;
         self
     }
 

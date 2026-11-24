@@ -99,6 +99,11 @@ fn vault_snapshot() {
 }
 
 #[test]
+fn curve_points_snapshot() {
+    snapshot("curve_points");
+}
+
+#[test]
 fn counter_ts_snapshot() {
     ts_snapshot("counter");
 }
@@ -118,8 +123,13 @@ fn vault_ts_snapshot() {
     ts_snapshot("vault");
 }
 
+#[test]
+fn curve_points_ts_snapshot() {
+    ts_snapshot("curve_points");
+}
+
 // ============================================================================
-// Per-language host snapshots × 4 fixtures (counter / mint / vault / registry)
+// Per-language host snapshots, one per fixture
 // ============================================================================
 
 const PY_CBOR: &str = "RUNTIME_IR_CBOR_BASE64 = \"";
@@ -182,3 +192,16 @@ fn mint_rb_snapshot() { host_snapshot("mint", Lang::Ruby, "rb", RB_CBOR); }
 fn vault_rb_snapshot() { host_snapshot("vault", Lang::Ruby, "rb", RB_CBOR); }
 #[test]
 fn registry_rb_snapshot() { host_snapshot("registry", Lang::Ruby, "rb", RB_CBOR); }
+
+#[test]
+fn curve_points_py_snapshot() { host_snapshot("curve_points", Lang::Python, "py", PY_CBOR); }
+#[test]
+fn curve_points_kt_snapshot() { host_snapshot("curve_points", Lang::Kotlin, "kt", KT_CBOR); }
+#[test]
+fn curve_points_swift_snapshot() { host_snapshot("curve_points", Lang::Swift, "swift", SWIFT_CBOR); }
+#[test]
+fn curve_points_cs_snapshot() { host_snapshot("curve_points", Lang::Csharp, "cs", CS_CBOR); }
+#[test]
+fn curve_points_go_snapshot() { host_snapshot("curve_points", Lang::Go, "go", GO_CBOR); }
+#[test]
+fn curve_points_rb_snapshot() { host_snapshot("curve_points", Lang::Ruby, "rb", RB_CBOR); }

@@ -20,7 +20,6 @@ pub mod ir;
 pub mod load;
 pub mod lock;
 pub mod manifest;
-pub mod patches;
 pub mod types;
 
 pub use convert::{value_conv, ValueConv};

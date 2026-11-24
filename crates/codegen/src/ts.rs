@@ -71,6 +71,10 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     writeln!(s).map_err(render_err)?;
 
     // ----- imports — runtime ONLY -----
+    let point_imports = model.curve_points.iter().fold(String::new(), |mut out, n| {
+        let _ = writeln!(out, "  type {n},");
+        out
+    });
     writeln!(
         s,
         "import {{\n  \
@@ -81,6 +85,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
          type RuntimeValue,\n  \
          type WitnessInvokeArgs,\n  \
          type WitnessInvocation,\n\
+         {point_imports}\
          }} from \"@moonproof/runtime\";\n"
     )
     .map_err(render_err)?;
@@ -477,8 +482,11 @@ fn emit_ledger_field_getter(
         Storage::Counter => format!(
             "      get {n}() {{ return handle.readCounterField({idx}); }},"
         ),
-        Storage::Cell { .. } => format!(
-            "      get {n}() {{ return handle.readCellField({idx}); }},"
+        // The reader returns the cell's decoded `RuntimeValue`, which
+        // is the declared type's shape, the way a circuit result is.
+        Storage::Cell { of } => format!(
+            "      get {n}() {{ return handle.readCellField({idx}) as unknown as {}; }},",
+            descriptor_ts(of)
         ),
         Storage::Map { .. } => format!(
             "      get {n}() {{ return handle.readMapField({idx}); }},"
@@ -528,11 +536,17 @@ pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
         TypeDescriptor::Field
         | TypeDescriptor::JubjubScalar
         | TypeDescriptor::Secp256k1Base
-        | TypeDescriptor::Secp256k1Scalar => leaves.field.clone(),
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar => leaves.field.clone(),
         // Curve points render by name, as they did when they were
         // `Opaque<'JubjubPoint'>` before compactc 0.33 promoted them.
         TypeDescriptor::JubjubPoint => "JubjubPoint".to_owned(),
         TypeDescriptor::Secp256k1Point => "Secp256k1Point".to_owned(),
+        TypeDescriptor::Secp256r1Point => "Secp256r1Point".to_owned(),
+        TypeDescriptor::Curve25519Point => "Curve25519Point".to_owned(),
         TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
         TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {

@@ -38,4 +38,8 @@ impl LiftError {
             detail: detail.into(),
         }
     }
+
+    pub(crate) fn lone_surrogate(context: impl Into<String>) -> Self {
+        LiftError::shape(context, "string literal holds a lone surrogate")
+    }
 }

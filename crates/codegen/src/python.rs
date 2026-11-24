@@ -76,6 +76,22 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     writeln!(s).map_err(render_err)?;
 
     // ----- imports -----
+    let mut runtime_imports = vec![
+        "ContractStateHandle",
+        "HistoricMerkleTreeSnapshot",
+        "IrExecutable",
+        "MapEntry",
+        "MerkleTreeSnapshot",
+        "RuntimeValue",
+        "RuntimeValueEntry",
+        "Witnesses",
+    ];
+    runtime_imports.extend(model.curve_points.iter().copied());
+    runtime_imports.sort_unstable();
+    let runtime_imports = runtime_imports.iter().fold(String::new(), |mut out, n| {
+        let _ = writeln!(out, "    {n},");
+        out
+    });
     writeln!(
         s,
         "from __future__ import annotations\n\
@@ -84,18 +100,51 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
          from dataclasses import dataclass, fields, is_dataclass\n\
          from typing import Any, Awaitable, List, Optional, Union\n\
          \n\
-         from moonproof import (\n    \
-             ContractStateHandle,\n    \
-             HistoricMerkleTreeSnapshot,\n    \
-             IrExecutable,\n    \
-             MapEntry,\n    \
-             MerkleTreeSnapshot,\n    \
-             RuntimeValue,\n    \
-             RuntimeValueEntry,\n    \
-             Witnesses,\n\
+         from moonproof import (\n\
+         {runtime_imports}\
          )\n"
     )
     .map_err(render_err)?;
+
+    // The runtime's curve-point records are dataclasses whose fields
+    // uniffi-bindgen does not declare, so `fields()` sees none and the
+    // dataclass branch below would lower a point to an empty object.
+    // Each point type the contract uses gets its own branch ahead of it.
+    let isinstance = |names: &[&str]| -> Option<String> {
+        let used: Vec<&str> = names
+            .iter()
+            .copied()
+            .filter(|n| model.curve_points.contains(n))
+            .collect();
+        match used.as_slice() {
+            [] => None,
+            [one] => Some(format!("({one},)")),
+            many => Some(format!("({})", many.join(", "))),
+        }
+    };
+    let coordinates = "            \
+        RuntimeValueEntry(key=\"x\", value=RuntimeValue.BYTES(value=bytes(v.x))),\n            \
+        RuntimeValueEntry(key=\"y\", value=RuntimeValue.BYTES(value=bytes(v.y))),\n";
+    let mut point_branches = String::new();
+    if let Some(types) = isinstance(&["Curve25519Point", "JubjubPoint"]) {
+        let _ = write!(
+            point_branches,
+            "    if isinstance(v, {types}):\n        \
+                 return RuntimeValue.OBJECT(entries=[\n\
+             {coordinates}        \
+                 ])\n"
+        );
+    }
+    if let Some(types) = isinstance(&["Secp256k1Point", "Secp256r1Point"]) {
+        let _ = write!(
+            point_branches,
+            "    if isinstance(v, {types}):\n        \
+                 return RuntimeValue.OBJECT(entries=[\n\
+             {coordinates}            \
+                     RuntimeValueEntry(key=\"identity\", value=RuntimeValue.BOOL(value=v.identity)),\n        \
+                 ])\n"
+        );
+    }
 
     // ----- RuntimeValue <-> native coercion helpers -----
     // Callers live in Python land; the typed RuntimeValue enum is an
@@ -121,7 +170,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              if isinstance(v, dict):\n        \
                  return RuntimeValue.OBJECT(entries=[\n            \
                      RuntimeValueEntry(key=str(k), value=_to_runtime_value(x)) for k, x in v.items()\n        \
-                 ])\n    \
+                 ])\n\
+         {point_branches}    \
              if is_dataclass(v) and not isinstance(v, type):\n        \
                  return RuntimeValue.OBJECT(entries=[\n            \
                      RuntimeValueEntry(key=f.name, value=_to_runtime_value(getattr(v, f.name)))\n            \
@@ -465,11 +515,17 @@ pub(crate) fn descriptor_py(d: &TypeDescriptor) -> String {
         TypeDescriptor::Field
         | TypeDescriptor::JubjubScalar
         | TypeDescriptor::Secp256k1Base
-        | TypeDescriptor::Secp256k1Scalar => leaves.field.clone(),
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar => leaves.field.clone(),
         // Curve points render by name, as they did when they were
         // `Opaque<'JubjubPoint'>` before compactc 0.33 promoted them.
         TypeDescriptor::JubjubPoint => "JubjubPoint".to_owned(),
         TypeDescriptor::Secp256k1Point => "Secp256k1Point".to_owned(),
+        TypeDescriptor::Secp256r1Point => "Secp256r1Point".to_owned(),
+        TypeDescriptor::Curve25519Point => "Curve25519Point".to_owned(),
         TypeDescriptor::Uint { maxval, .. } => leaves.uint_for(maxval).to_owned(),
         TypeDescriptor::Bytes { .. } => leaves.bytes.clone(),
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {

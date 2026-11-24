@@ -61,7 +61,7 @@ pub fn resolve_network(name: Option<&str>) -> Result<NetworkConfig> {
         .unwrap_or_else(|| network_name.clone());
     let network_id = network_id_for_chain_kind(&chain_kind, &network_name);
 
-    Ok(NetworkConfig {
+    NetworkConfig {
         name: network_name,
         indexer_http,
         node_ws,
@@ -69,7 +69,8 @@ pub fn resolve_network(name: Option<&str>) -> Result<NetworkConfig> {
         proof_server_remote_url: None,
         network_id,
         chain_kind,
-    })
+    }
+    .authenticated_from_env()
 }
 
 /// Drain the indexer subscriptions for `wallet`, fold them into a
@@ -171,7 +172,7 @@ pub async fn sync_wallet_persisted(
                 match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http)
                     .await
                 {
-                    Ok(params) => match snap.restore(&zswap, &dust_sk, params.dust) {
+                    Ok(params) => match snap.restore(&zswap, &dust_sk, params.ledger_parameters.dust) {
                         Ok(facade) => Some(facade),
                         Err(e) => {
                             tracing::warn!(

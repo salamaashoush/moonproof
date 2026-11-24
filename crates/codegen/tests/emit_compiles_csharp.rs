@@ -58,6 +58,9 @@ public record RuntimeValue {
 public record RuntimeValueEntry(string Key, RuntimeValue Value);
 
 public record JubjubPoint(byte[] X, byte[] Y);
+public record Secp256k1Point(byte[] X, byte[] Y, bool Identity);
+public record Secp256r1Point(byte[] X, byte[] Y, bool Identity);
+public record Curve25519Point(byte[] X, byte[] Y);
 
 public sealed record MapEntry(RuntimeValue Key, RuntimeValue Value);
 public sealed record MerkleTreeSnapshot(byte[] Root, uint Height);
@@ -157,4 +160,10 @@ fn mint_csharp_compiles() {
 #[ignore = "shells out to dotnet; opt in with --ignored"]
 fn vault_csharp_compiles() {
     check_one("vault");
+}
+
+#[test]
+#[ignore = "shells out to dotnet; opt in with --ignored"]
+fn curve_points_csharp_compiles() {
+    check_one("curve_points");
 }

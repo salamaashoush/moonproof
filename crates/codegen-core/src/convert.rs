@@ -16,15 +16,15 @@
 //! |---|---|
 //! | `Boolean` | `Bool` |
 //! | `Uint`, `Counter` | `Int` |
-//! | `Field`, `JubjubScalar`, `Secp256k1Base`, `Secp256k1Scalar` | `Bytes` (32-byte LE scalar) |
+//! | `Field`, `JubjubScalar`, the secp256k1 / secp256r1 / Curve25519 fields | `Bytes` (32-byte LE scalar) |
 //! | `Bytes<N>` | `Bytes` |
 //! | `Opaque<"string">` | `Str` |
 //! | `Opaque<"Uint8Array">` | `Bytes` |
 //! | `Vector`, `Tuple` | `Array` |
 //! | `Struct` | `Object`, keyed by field name |
 //! | `Enum` | `Str` — the *variant name*, not its ordinal |
-//! | `JubjubPoint` | `Object { x, y }` |
-//! | `Secp256k1Point` | `Object { x, y, identity }` |
+//! | `JubjubPoint`, `Curve25519Point` | `Object { x, y }` |
+//! | `Secp256k1Point`, `Secp256r1Point` | `Object { x, y, identity }` |
 //! | `Alias`, `Cell` | whatever they wrap |
 //!
 //! Container descriptors (`Map`, `Set`, `List`, the merkle trees) and
@@ -72,6 +72,12 @@ pub enum ValueConv {
     /// `Object { x, y, identity }` — the coordinates are
     /// `Secp256k1Base`, the flag a `Bool`.
     Secp256k1Point,
+    /// `Object { x, y, identity }` — the coordinates are
+    /// `Secp256r1Base`, the flag a `Bool`.
+    Secp256r1Point,
+    /// `Object { x, y }`, both `Curve25519Base`. An Edwards point has
+    /// no flag: its identity is `(0, 1)`.
+    Curve25519Point,
 }
 
 impl ValueConv {
@@ -95,10 +101,16 @@ pub fn value_conv(descriptor: &TypeDescriptor) -> Result<ValueConv> {
         TypeDescriptor::Field
         | TypeDescriptor::JubjubScalar
         | TypeDescriptor::Secp256k1Base
-        | TypeDescriptor::Secp256k1Scalar => ValueConv::Field,
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar => ValueConv::Field,
         TypeDescriptor::Bytes { .. } => ValueConv::Bytes,
         TypeDescriptor::JubjubPoint => ValueConv::JubjubPoint,
         TypeDescriptor::Secp256k1Point => ValueConv::Secp256k1Point,
+        TypeDescriptor::Secp256r1Point => ValueConv::Secp256r1Point,
+        TypeDescriptor::Curve25519Point => ValueConv::Curve25519Point,
         TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
             "string" => ValueConv::Str,
             "Uint8Array" => ValueConv::Bytes,
@@ -175,6 +187,18 @@ mod tests {
             TypeDescriptor::Secp256k1Scalar,
         ] {
             assert_eq!(value_conv(&d).unwrap(), ValueConv::Field, "{d:?}");
+        }
+    }
+
+    #[test]
+    fn every_curve_point_has_its_own_lowering() {
+        for (d, conv) in [
+            (TypeDescriptor::JubjubPoint, ValueConv::JubjubPoint),
+            (TypeDescriptor::Secp256k1Point, ValueConv::Secp256k1Point),
+            (TypeDescriptor::Secp256r1Point, ValueConv::Secp256r1Point),
+            (TypeDescriptor::Curve25519Point, ValueConv::Curve25519Point),
+        ] {
+            assert_eq!(value_conv(&d).unwrap(), conv, "{d:?}");
         }
     }
 

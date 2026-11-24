@@ -28,32 +28,6 @@ fn fixture_dir(name: &str) -> PathBuf {
     p
 }
 
-/// The workspace's `[patch.crates-io]` block, verbatim.
-///
-/// The scratch crate declares its own `[workspace]`, so it is not a
-/// member of ours and inherits none of our patches. It still depends on
-/// `moonproof-runtime`, whose ledger-9 side needs entries that do not
-/// exist on crates.io at the required versions (`midnight-zkir ^2.2.0`
-/// resolves to nothing there — 2.1.0 is the newest published). Without
-/// the patches the scratch build fails at resolution, before it ever
-/// type-checks the emitted code the test is actually about.
-///
-/// Copied from the root manifest rather than restated so the two cannot
-/// drift as ledger pins move.
-fn workspace_patch_section(workspace: &std::path::Path) -> String {
-    let manifest = std::fs::read_to_string(workspace.join("Cargo.toml"))
-        .expect("read workspace Cargo.toml");
-    let Some(start) = manifest.find("[patch.crates-io]") else {
-        return String::new();
-    };
-    // Runs to the next top-level table, or to EOF.
-    let rest = &manifest[start + "[patch.crates-io]".len()..];
-    let end = rest
-        .find("\n[")
-        .map_or(manifest.len(), |i| start + "[patch.crates-io]".len() + i);
-    manifest[start..end].to_owned()
-}
-
 fn check_one(name: &str) {
     let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
     let out = emit(&typed, Lang::Rust).unwrap();
@@ -92,12 +66,10 @@ serde = {{ version = "1", features = ["derive"] }}
 serde_json = "1"
 
 [workspace]
-{patches}
 "#,
         rt = runtime_path.display(),
         rt_ir = runtime_ir_path.display(),
         test = test_path.display(),
-        patches = workspace_patch_section(&workspace),
     );
     std::fs::write(crate_dir.join("Cargo.toml"), cargo_toml).unwrap();
 
@@ -147,4 +119,10 @@ fn mint_compiles() {
 #[ignore = "spawns cargo check; opt in with --ignored"]
 fn vault_compiles() {
     check_one("vault");
+}
+
+#[test]
+#[ignore = "spawns cargo check; opt in with --ignored"]
+fn curve_points_compiles() {
+    check_one("curve_points");
 }

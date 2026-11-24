@@ -187,6 +187,12 @@ fn struct_name_of(class_name: &str) -> &str {
 /// `fromValue` return object; field types from the referenced
 /// descriptors. Its alignment is composite (multi-segment) — not a
 /// ledger-key scalar — so `align` is `None`.
+///
+/// compactc 0.36 also emits a class per tuple type, `class _tuple_K`,
+/// whose `fromValue` returns an array literal of the same
+/// `_descriptor_M.fromValue(v)` calls; that resolves to a `Tuple`. The
+/// shape of the return, not the class name, decides: a user struct may
+/// itself be called `tuple`.
 fn resolve_struct_class(
     class_name: &str,
     class: &oxc_ast::ast::Class<'_>,
@@ -216,8 +222,29 @@ fn resolve_struct_class(
             _ => None,
         })
         .ok_or_else(|| LiftError::shape(ctx(), "`fromValue` has no return"))?;
-    let obj = ast::as_object(ret)
-        .ok_or_else(|| LiftError::shape(ctx(), "`fromValue` does not return an object literal"))?;
+
+    if let Some(arr) = ast::as_array(ret) {
+        let types = arr
+            .elements
+            .iter()
+            .enumerate()
+            .map(|(i, el)| {
+                let what = format!("element {i}");
+                let e = el.as_expression().ok_or_else(|| {
+                    LiftError::shape(ctx(), format!("{what} is not an expression"))
+                })?;
+                from_value_descriptor(e, by_id, &ctx, &what)
+            })
+            .collect::<Result<_>>()?;
+        return Ok((TypeDescriptor::Tuple { types }, None));
+    }
+
+    let obj = ast::as_object(ret).ok_or_else(|| {
+        LiftError::shape(
+            ctx(),
+            "`fromValue` returns neither an object nor an array literal",
+        )
+    })?;
 
     let mut elements = Vec::new();
     for p in &obj.properties {
@@ -226,35 +253,8 @@ fn resolve_struct_class(
         };
         let field_name =
             ast::key_name(&op.key).ok_or_else(|| LiftError::shape(ctx(), "computed field key"))?;
-        // value is `_descriptor_M.fromValue(value_0)` — pull M from the
-        // callee's member chain.
-        let call = ast::as_call(&op.value).ok_or_else(|| {
-            LiftError::shape(
-                ctx(),
-                format!("field `{field_name}` is not a fromValue call"),
-            )
-        })?;
-        let chain = ast::member_chain(&call.callee).ok_or_else(|| {
-            LiftError::shape(
-                ctx(),
-                format!("field `{field_name}` callee not a member chain"),
-            )
-        })?;
-        let did = chain
-            .first()
-            .and_then(|head| ast::descriptor_id(head))
-            .ok_or_else(|| {
-                LiftError::shape(
-                    ctx(),
-                    format!("field `{field_name}` not a `_descriptor_N` ref"),
-                )
-            })?;
-        let field_type = by_id.get(did).cloned().ok_or_else(|| {
-            LiftError::shape(
-                ctx(),
-                format!("field `{field_name}` references unresolved _descriptor_{did}"),
-            )
-        })?;
+        let field_type =
+            from_value_descriptor(&op.value, by_id, &ctx, &format!("field `{field_name}`"))?;
         elements.push(StructField {
             name: field_name.to_owned(),
             field_type,
@@ -268,6 +268,31 @@ fn resolve_struct_class(
         },
         None,
     ))
+}
+
+/// The descriptor a `_descriptor_M.fromValue(value_0)` component of a
+/// generated class's `fromValue` decodes with: `M`, pulled from the
+/// callee's member chain.
+fn from_value_descriptor(
+    e: &Expression<'_>,
+    by_id: &[TypeDescriptor],
+    ctx: &dyn Fn() -> String,
+    what: &str,
+) -> Result<TypeDescriptor> {
+    let call = ast::as_call(e)
+        .ok_or_else(|| LiftError::shape(ctx(), format!("{what} is not a fromValue call")))?;
+    let chain = ast::member_chain(&call.callee)
+        .ok_or_else(|| LiftError::shape(ctx(), format!("{what} callee not a member chain")))?;
+    let did = chain
+        .first()
+        .and_then(|head| ast::descriptor_id(head))
+        .ok_or_else(|| LiftError::shape(ctx(), format!("{what} not a `_descriptor_N` ref")))?;
+    by_id.get(did).cloned().ok_or_else(|| {
+        LiftError::shape(
+            ctx(),
+            format!("{what} references unresolved _descriptor_{did}"),
+        )
+    })
 }
 
 fn method_key<'b>(key: &'b PropertyKey<'_>) -> Option<&'b str> {
@@ -330,19 +355,22 @@ fn resolve_descriptor(
 fn scalar_descriptor(ty: &str) -> Result<(TypeDescriptor, Option<u32>)> {
     match ty {
         "CompactTypeBoolean" => Ok((TypeDescriptor::Boolean, Some(1))),
-        // compactc emits `CompactTypeField` for both `Field` and
-        // `JubjubScalar` (print-typescript.ss), so the JS emit alone
-        // cannot tell them apart. They share an alignment and an
-        // encoding, differing only in the valid range, and
-        // `contract-info.json` does name `JubjubScalar` — a caller that
-        // needs the distinction resolves it from there.
         "CompactTypeField" => Ok((TypeDescriptor::Field, Some(32))),
+        // Same single-atom alignment as `Field`; only the valid range
+        // differs.
+        "CompactTypeJubjubScalar" => Ok((TypeDescriptor::JubjubScalar, Some(32))),
         // Curve points and secp field elements are composite (multiple
         // atoms), never a ledger-key scalar, so `align` is `None`.
         "CompactTypeJubjubPoint" => Ok((TypeDescriptor::JubjubPoint, None)),
         "CompactTypeSecp256k1Point" => Ok((TypeDescriptor::Secp256k1Point, None)),
         "CompactTypeSecp256k1Base" => Ok((TypeDescriptor::Secp256k1Base, None)),
         "CompactTypeSecp256k1Scalar" => Ok((TypeDescriptor::Secp256k1Scalar, None)),
+        "CompactTypeSecp256r1Point" => Ok((TypeDescriptor::Secp256r1Point, None)),
+        "CompactTypeSecp256r1Base" => Ok((TypeDescriptor::Secp256r1Base, None)),
+        "CompactTypeSecp256r1Scalar" => Ok((TypeDescriptor::Secp256r1Scalar, None)),
+        "CompactTypeCurve25519Point" => Ok((TypeDescriptor::Curve25519Point, None)),
+        "CompactTypeCurve25519Base" => Ok((TypeDescriptor::Curve25519Base, None)),
+        "CompactTypeCurve25519Scalar" => Ok((TypeDescriptor::Curve25519Scalar, None)),
         other => Err(LiftError::Unsupported {
             kind: "descriptor".into(),
             name: other.into(),

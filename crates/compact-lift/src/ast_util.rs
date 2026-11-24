@@ -100,11 +100,12 @@ pub fn member_chain<'b>(e: &'b Expression<'_>) -> Option<Vec<&'b str>> {
 }
 
 /// Property-key name for both `{ foo: … }` (identifier) and
-/// `{ "foo": … }` (string-literal) keys. Computed keys return `None`.
+/// `{ "foo": … }` (string-literal) keys. Computed keys, and string keys
+/// holding a lone surrogate, return `None`.
 pub fn key_name<'b>(key: &'b PropertyKey<'_>) -> Option<&'b str> {
     match key {
         PropertyKey::StaticIdentifier(id) => Some(id.name.as_str()),
-        PropertyKey::StringLiteral(s) => Some(s.value.as_str()),
+        PropertyKey::StringLiteral(s) => s.value.as_str(),
         _ => None,
     }
 }

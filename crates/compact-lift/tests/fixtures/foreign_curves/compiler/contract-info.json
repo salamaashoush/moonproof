@@ -1,0 +1,674 @@
+{
+  "compiler-version": "0.36.1",
+  "compiler-commit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "circuits": [
+    {
+      "name": "k1BaseOps",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "a",
+          "type": {
+            "type-name": "Secp256k1Base"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "type-name": "Secp256k1Base"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+          {
+            "type-name": "Secp256k1Base"
+          },
+          {
+            "type-name": "Secp256k1Base"
+          },
+          {
+            "type-name": "Secp256k1Base"
+          },
+          {
+            "type-name": "Secp256k1Base"
+          },
+          {
+            "type-name": "Secp256k1Base"
+          }
+        ]
+      }
+    },
+    {
+      "name": "k1ScalarOps",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "a",
+          "type": {
+            "type-name": "Secp256k1Scalar"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "type-name": "Secp256k1Scalar"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+          {
+            "type-name": "Secp256k1Scalar"
+          },
+          {
+            "type-name": "Secp256k1Scalar"
+          },
+          {
+            "type-name": "Secp256k1Scalar"
+          },
+          {
+            "type-name": "Secp256k1Scalar"
+          },
+          {
+            "type-name": "Secp256k1Scalar"
+          }
+        ]
+      }
+    },
+    {
+      "name": "r1BaseOps",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "a",
+          "type": {
+            "type-name": "Secp256r1Base"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "type-name": "Secp256r1Base"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+          {
+            "type-name": "Secp256r1Base"
+          },
+          {
+            "type-name": "Secp256r1Base"
+          },
+          {
+            "type-name": "Secp256r1Base"
+          },
+          {
+            "type-name": "Secp256r1Base"
+          },
+          {
+            "type-name": "Secp256r1Base"
+          }
+        ]
+      }
+    },
+    {
+      "name": "r1ScalarOps",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "a",
+          "type": {
+            "type-name": "Secp256r1Scalar"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "type-name": "Secp256r1Scalar"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+          {
+            "type-name": "Secp256r1Scalar"
+          },
+          {
+            "type-name": "Secp256r1Scalar"
+          },
+          {
+            "type-name": "Secp256r1Scalar"
+          },
+          {
+            "type-name": "Secp256r1Scalar"
+          },
+          {
+            "type-name": "Secp256r1Scalar"
+          }
+        ]
+      }
+    },
+    {
+      "name": "c25519BaseOps",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "a",
+          "type": {
+            "type-name": "Curve25519Base"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "type-name": "Curve25519Base"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+          {
+            "type-name": "Curve25519Base"
+          },
+          {
+            "type-name": "Curve25519Base"
+          },
+          {
+            "type-name": "Curve25519Base"
+          },
+          {
+            "type-name": "Curve25519Base"
+          },
+          {
+            "type-name": "Curve25519Base"
+          }
+        ]
+      }
+    },
+    {
+      "name": "c25519ScalarOps",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "a",
+          "type": {
+            "type-name": "Curve25519Scalar"
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "type-name": "Curve25519Scalar"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+          {
+            "type-name": "Curve25519Scalar"
+          },
+          {
+            "type-name": "Curve25519Scalar"
+          },
+          {
+            "type-name": "Curve25519Scalar"
+          },
+          {
+            "type-name": "Curve25519Scalar"
+          },
+          {
+            "type-name": "Curve25519Scalar"
+          }
+        ]
+      }
+    },
+    {
+      "name": "k1Points",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "s",
+          "type": {
+            "type-name": "Secp256k1Scalar"
+          }
+        },
+        {
+          "name": "t",
+          "type": {
+            "type-name": "Secp256k1Scalar"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+          {
+            "type-name": "Secp256k1Point"
+          },
+          {
+            "type-name": "Secp256k1Point"
+          },
+          {
+            "type-name": "Secp256k1Base"
+          },
+          {
+            "type-name": "Secp256k1Base"
+          }
+        ]
+      }
+    },
+    {
+      "name": "k1Identity",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "s",
+          "type": {
+            "type-name": "Secp256k1Scalar"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Secp256k1Point"
+      }
+    },
+    {
+      "name": "r1Points",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "s",
+          "type": {
+            "type-name": "Secp256r1Scalar"
+          }
+        },
+        {
+          "name": "t",
+          "type": {
+            "type-name": "Secp256r1Scalar"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+          {
+            "type-name": "Secp256r1Point"
+          },
+          {
+            "type-name": "Secp256r1Point"
+          },
+          {
+            "type-name": "Secp256r1Base"
+          },
+          {
+            "type-name": "Secp256r1Base"
+          }
+        ]
+      }
+    },
+    {
+      "name": "r1Identity",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "s",
+          "type": {
+            "type-name": "Secp256r1Scalar"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Secp256r1Point"
+      }
+    },
+    {
+      "name": "c25519Points",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "s",
+          "type": {
+            "type-name": "Curve25519Scalar"
+          }
+        },
+        {
+          "name": "t",
+          "type": {
+            "type-name": "Curve25519Scalar"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+          {
+            "type-name": "Curve25519Point"
+          },
+          {
+            "type-name": "Curve25519Point"
+          },
+          {
+            "type-name": "Curve25519Base"
+          },
+          {
+            "type-name": "Curve25519Base"
+          }
+        ]
+      }
+    },
+    {
+      "name": "c25519Identity",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "s",
+          "type": {
+            "type-name": "Curve25519Scalar"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Curve25519Point"
+      }
+    },
+    {
+      "name": "jubjubNeg",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "s",
+          "type": {
+            "type-name": "JubjubScalar"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "JubjubPoint"
+      }
+    },
+    {
+      "name": "hashes",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "v",
+          "type": {
+            "type-name": "Vector",
+            "length": 3,
+            "type": {
+              "type-name": "Field"
+            }
+          }
+        },
+        {
+          "name": "b",
+          "type": {
+            "type-name": "Bytes",
+            "length": 5
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+          {
+            "type-name": "Bytes",
+            "length": 32
+          },
+          {
+            "type-name": "Bytes",
+            "length": 64
+          }
+        ]
+      }
+    },
+    {
+      "name": "myKey",
+      "pure": false,
+      "proof": false,
+      "arguments": [
+      ],
+      "result-type": {
+        "type-name": "Struct",
+        "name": "ZswapCoinPublicKey",
+        "elements": [
+          {
+            "name": "bytes",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "casts",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "b",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "w",
+          "type": {
+            "type-name": "Bytes",
+            "length": 64
+          }
+        },
+        {
+          "name": "x",
+          "type": {
+            "type-name": "Secp256r1Base"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Tuple",
+        "types": [
+          {
+            "type-name": "Secp256k1Scalar"
+          },
+          {
+            "type-name": "Secp256r1Base"
+          },
+          {
+            "type-name": "Curve25519Scalar"
+          },
+          {
+            "type-name": "Curve25519Base"
+          },
+          {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        ]
+      }
+    },
+    {
+      "name": "verifyK1",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "h",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "sig",
+          "type": {
+            "type-name": "Struct",
+            "name": "Secp256k1EcdsaSignature",
+            "elements": [
+              {
+                "name": "r",
+                "type": {
+                  "type-name": "Secp256k1Scalar"
+                }
+              },
+              {
+                "name": "s",
+                "type": {
+                  "type-name": "Secp256k1Scalar"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "pk",
+          "type": {
+            "type-name": "Secp256k1Point"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Boolean"
+      }
+    },
+    {
+      "name": "verifyR1",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "h",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        },
+        {
+          "name": "sig",
+          "type": {
+            "type-name": "Struct",
+            "name": "Secp256r1EcdsaSignature",
+            "elements": [
+              {
+                "name": "r",
+                "type": {
+                  "type-name": "Secp256r1Scalar"
+                }
+              },
+              {
+                "name": "s",
+                "type": {
+                  "type-name": "Secp256r1Scalar"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "pk",
+          "type": {
+            "type-name": "Secp256r1Point"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Boolean"
+      }
+    },
+    {
+      "name": "verifyEd",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "msg",
+          "type": {
+            "type-name": "Bytes",
+            "length": 5
+          }
+        },
+        {
+          "name": "sig",
+          "type": {
+            "type-name": "Struct",
+            "name": "Ed25519Signature",
+            "elements": [
+              {
+                "name": "r",
+                "type": {
+                  "type-name": "Curve25519Point"
+                }
+              },
+              {
+                "name": "s",
+                "type": {
+                  "type-name": "Curve25519Scalar"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "pk",
+          "type": {
+            "type-name": "Curve25519Point"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Boolean"
+      }
+    },
+    {
+      "name": "ethAddress",
+      "pure": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "pk",
+          "type": {
+            "type-name": "Secp256k1Point"
+          }
+        }
+      ],
+      "result-type": {
+        "type-name": "Bytes",
+        "length": 20
+      }
+    }
+  ],
+  "witnesses": [
+  ],
+  "contracts": [
+  ],
+  "ledger": [
+  ]
+}

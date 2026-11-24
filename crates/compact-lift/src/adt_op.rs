@@ -16,6 +16,7 @@ use moonproof_runtime_ir::RuntimeValue;
 
 use crate::error::{LiftError, Result};
 use crate::lift_ctx::LiftCtx;
+use crate::value_encode::descriptor_to_value;
 
 /// What kind of ledger access a recipe performs, inferred from its op
 /// sequence.
@@ -134,6 +135,55 @@ fn result_type(access: Access, storage: &Storage) -> TypeDescriptor {
     }
 }
 
+/// compactc writes a contract-typed cell through the `ContractAddress`
+/// descriptor it substitutes for the type (`subst-tcontract`), so the
+/// recipe's typed values name that struct where the IR names the
+/// contract type the field declares.
+fn retype_contract_values(vm_ops: Vec<VmInstr>, storage: &Storage) -> Result<Vec<VmInstr>> {
+    fn walk(v: &mut RuntimeValue, from: &RuntimeValue, to: &RuntimeValue) {
+        match v {
+            RuntimeValue::Object(map) => {
+                let typed = matches!(
+                    map.get("vm").and_then(RuntimeValue::as_str),
+                    Some("ref" | "null")
+                );
+                if typed && map.get("type") == Some(from) {
+                    map.insert("type".to_owned(), to.clone());
+                }
+                for x in map.values_mut() {
+                    walk(x, from, to);
+                }
+            }
+            RuntimeValue::Array(items) => {
+                for x in items {
+                    walk(x, from, to);
+                }
+            }
+            _ => {}
+        }
+    }
+    let Storage::Cell { of } = storage else {
+        return Ok(vm_ops);
+    };
+    if !matches!(
+        crate::types::unwrap_alias(of),
+        TypeDescriptor::Contract { .. }
+    ) {
+        return Ok(vm_ops);
+    }
+    let address_type = descriptor_to_value(&TypeDescriptor::contract_address())?;
+    let contract_type = descriptor_to_value(of)?;
+    Ok(vm_ops
+        .into_iter()
+        .map(|VmInstr(mut map)| {
+            for v in map.values_mut() {
+                walk(v, &address_type, &contract_type);
+            }
+            VmInstr(map)
+        })
+        .collect())
+}
+
 /// Build the `resetToDefault` ADT-Op for a constructor field-reset
 /// recipe. The operation + `remove` op-class are fixed; the field is
 /// recovered from the recipe's navigation index.
@@ -142,6 +192,7 @@ pub fn reconstruct_reset(vm_ops: Vec<VmInstr>, ctx: &LiftCtx<'_>) -> Result<AdtO
     let field = ctx
         .field_at(index)
         .ok_or_else(|| LiftError::shape("reset", format!("no ledger field at index {index}")))?;
+    let vm_ops = retype_contract_values(vm_ops, &field.storage)?;
     Ok(AdtOpInvocation {
         adt: LiftCtx::adt_of(&field.storage).to_owned(),
         operation: "resetToDefault".to_owned(),
@@ -190,6 +241,7 @@ pub fn reconstruct(
     let access = infer_access(&vm_ops, &field.storage)?;
     let adt = LiftCtx::adt_of(&field.storage).to_owned();
     let result_type = result_type(access, &field.storage);
+    let vm_ops = retype_contract_values(vm_ops, &field.storage)?;
 
     Ok(AdtOpInvocation {
         adt,

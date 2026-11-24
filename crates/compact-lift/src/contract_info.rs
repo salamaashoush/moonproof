@@ -33,6 +33,20 @@ pub struct ContractInfo {
 
     #[serde(default)]
     pub circuits: Vec<CiCircuitSig>,
+
+    /// The contract types the program declares, for its cross-contract
+    /// calls.
+    #[serde(default)]
+    pub contracts: Vec<CiContractType>,
+}
+
+/// A declared contract type. The IR spells the same entry as a tagged
+/// [`TypeDescriptor::Contract`].
+#[derive(Debug, Deserialize)]
+pub struct CiContractType {
+    pub name: String,
+    #[serde(default)]
+    pub circuits: Vec<moonproof_runtime_ir::ir::ContractCircuitSig>,
 }
 
 /// Witness entry. Differs from the IR's [`Witness`] only in the
@@ -78,6 +92,17 @@ impl ContractInfo {
             path: path.to_path_buf(),
             message: format!("contract-info.json: {e}"),
         })
+    }
+
+    /// Declared contract types in IR shape.
+    pub fn contract_types(&self) -> Vec<TypeDescriptor> {
+        self.contracts
+            .iter()
+            .map(|c| TypeDescriptor::Contract {
+                name: c.name.clone(),
+                circuits: c.circuits.clone(),
+            })
+            .collect()
     }
 
     /// Witnesses in IR shape.

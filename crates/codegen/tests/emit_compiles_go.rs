@@ -41,7 +41,7 @@ type Witnesses interface{}
 
 // The shape uniffi-bindgen-go gives a Rust enum: an interface with a
 // `Destroy()` marker, one struct per variant. Copied from the
-// checked-in output at `bindings/ffi/go/moonproof/moonproof.go`.
+// uniffi-bindgen-go output at `bindings/ffi/go/moonproof.go`.
 // Spelled out here (rather than as a bare `interface{}`) so the gate
 // rejects an emit that hands a host-typed value straight to an FFI
 // parameter declared `RuntimeValue`.
@@ -69,6 +69,23 @@ func (RuntimeValueArray) Destroy()  {}
 func (RuntimeValueObject) Destroy() {}
 
 type JubjubPoint struct {
+    X []byte
+    Y []byte
+}
+
+type Secp256k1Point struct {
+    X        []byte
+    Y        []byte
+    Identity bool
+}
+
+type Secp256r1Point struct {
+    X        []byte
+    Y        []byte
+    Identity bool
+}
+
+type Curve25519Point struct {
     X []byte
     Y []byte
 }
@@ -179,7 +196,7 @@ fn check_one(name: &str) {
     let rewritten = out
         .source
         .replace(
-            "github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof",
+            "github.com/salamaashoush/moonproof-go",
             "emit_check/runtimeffi",
         )
         .replace("\"runtimeffi\"", "\"emit_check/runtimeffi\"");
@@ -220,4 +237,10 @@ fn mint_go_compiles() {
 #[ignore = "shells out to go; opt in with --ignored"]
 fn vault_go_compiles() {
     check_one("vault");
+}
+
+#[test]
+#[ignore = "shells out to go; opt in with --ignored"]
+fn curve_points_go_compiles() {
+    check_one("curve_points");
 }

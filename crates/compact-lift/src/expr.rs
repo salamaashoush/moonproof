@@ -35,9 +35,13 @@ pub fn lift_expr(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> {
                 value: RuntimeValue::Int(i),
             })
             .ok_or_else(|| LiftError::shape("expr", "bigint out of range")),
-        JsExpr::StringLiteral(s) => Ok(Expression::Literal {
-            value: RuntimeValue::String(s.value.as_str().to_owned()),
-        }),
+        JsExpr::StringLiteral(s) => s
+            .value
+            .as_str()
+            .map(|v| Expression::Literal {
+                value: RuntimeValue::String(v.to_owned()),
+            })
+            .ok_or_else(|| LiftError::lone_surrogate("expr")),
         JsExpr::NullLiteral(_) => Ok(Expression::Literal {
             value: RuntimeValue::Null,
         }),
@@ -129,6 +133,8 @@ pub fn lift_expr(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> {
         // `new Uint8Array([b0, b1, …])` → a `Bytes<N>` literal.
         JsExpr::NewExpression(n) => lift_new(n, ctx),
 
+        JsExpr::ComputedMemberExpression(m) => lift_constant_index(m, ctx),
+
         // A bare identifier is a circuit argument / local binding.
         JsExpr::Identifier(i) => Ok(Expression::Var {
             name: i.name.as_str().to_owned(),
@@ -138,6 +144,189 @@ pub fn lift_expr(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> {
             "expr",
             format!("unsupported expression {other:?}"),
         )),
+    }
+}
+
+/// `v[k]` with a constant `k` — compactc's `tuple-ref`, which also
+/// indexes a vector at a constant position.
+fn lift_constant_index(
+    m: &oxc_ast::ast::ComputedMemberExpression<'_>,
+    ctx: &LiftCtx<'_>,
+) -> Result<Expression> {
+    let index = match ast::unparen(&m.expression) {
+        JsExpr::NumericLiteral(k) => numeric_u128(k),
+        _ => None,
+    }
+    .ok_or_else(|| LiftError::shape("expr", "index is not a constant"))?;
+    Ok(Expression::TupleRef {
+        value: Box::new(lift_expr(&m.object, ctx)?),
+        index: moonproof_runtime_ir::ir::IntLit::from_u128(index),
+    })
+}
+
+/// A numeric literal's exact value as an unsigned integer, read from its
+/// source text rather than its `f64` value.
+fn numeric_u128(n: &oxc_ast::ast::NumericLiteral<'_>) -> Option<u128> {
+    n.raw.as_ref()?.parse().ok()
+}
+
+/// `Array.from(bytes, BigInt)` is compactc's `bytes->vector`, and
+/// `Uint8Array.from(vector, Number)` its `vector->bytes`
+/// (print-typescript.ss). A vector literal's length is its item count;
+/// any other operand's length is its type's, which the inference pass
+/// fills in.
+fn lift_bytes_vector(
+    ctor: &str,
+    call: &oxc_ast::ast::CallExpression<'_>,
+    ctx: &LiftCtx<'_>,
+) -> Result<Expression> {
+    let what = format!("{ctor}.from");
+    let element = if ctor == "Array" { "BigInt" } else { "Number" };
+    if call.arguments.len() != 2
+        || call.arguments.get(1).and_then(ast::arg_as_ident) != Some(element)
+    {
+        return Err(LiftError::shape(
+            what,
+            format!("expected `({{operand}}, {element})`"),
+        ));
+    }
+    let operand = first_expr_arg(call)?;
+    if ctor == "Array" {
+        return Ok(Expression::BytesToVector {
+            length: 0,
+            value: Box::new(lift_expr(operand, ctx)?),
+        });
+    }
+    // The operand of `vector->bytes` is a vector, so a literal one is the
+    // compiler's `vector` node rather than the `tuple` an array literal
+    // otherwise lifts to.
+    match lift_expr(operand, ctx)? {
+        Expression::Tuple { items } => Ok(Expression::VectorToBytes {
+            length: u32::try_from(items.len())
+                .map_err(|_| LiftError::shape(what, "vector literal too long"))?,
+            value: Box::new(Expression::Vector { items }),
+        }),
+        value => Ok(Expression::VectorToBytes {
+            length: 0,
+            value: Box::new(value),
+        }),
+    }
+}
+
+/// An immediately-applied arrow, matched against the two shapes
+/// print-typescript.ss emits:
+///
+/// * `((e, i) => e.slice(i, i+N))(x, Number(k))` — `bytes-slice` or
+///   `vector-slice` of `x` from `k`, `N` long. The two print the same; the
+///   inference pass picks by the operand's type.
+/// * `((t1) => { if (t1 > Nn) { throw … } return t1; })(x)` —
+///   `downcast-unsigned` of `x` to `Uint<0..N>`. The source bound is the
+///   operand's type, left to the inference pass.
+fn lift_applied_arrow(
+    arrow: &oxc_ast::ast::ArrowFunctionExpression<'_>,
+    call: &oxc_ast::ast::CallExpression<'_>,
+    ctx: &LiftCtx<'_>,
+) -> Result<Expression> {
+    use moonproof_runtime_ir::ir::IntLit;
+    use oxc_ast::ast::{BinaryOperator, Statement as JsStmt};
+
+    let params: Vec<&str> = arrow
+        .params
+        .items
+        .iter()
+        .map(|p| match &p.pattern {
+            oxc_ast::ast::BindingPattern::BindingIdentifier(id) => Some(id.name.as_str()),
+            _ => None,
+        })
+        .collect::<Option<_>>()
+        .ok_or_else(|| LiftError::shape("arrow", "destructured parameter"))?;
+    let is_param = |e: &JsExpr<'_>, i: usize| ast::as_ident(e) == params.get(i).copied();
+    let args: Vec<&JsExpr<'_>> = call
+        .arguments
+        .iter()
+        .map(|a| a.as_expression())
+        .collect::<Option<_>>()
+        .ok_or_else(|| LiftError::shape("arrow", "spread argument"))?;
+
+    let statements = arrow
+        .get_function_body()
+        .map_or(&[][..], |b| b.statements.as_slice());
+    match (
+        params.len(),
+        args.as_slice(),
+        arrow.get_expression(),
+        statements,
+    ) {
+        (2, [operand, start], Some(body), _) => {
+            let slice = ast::as_call(body)
+                .filter(|c| {
+                    ast::as_static_member(&c.callee).is_some_and(|m| {
+                        m.property.name.as_str() == "slice" && is_param(&m.object, 0)
+                    })
+                })
+                .ok_or_else(|| LiftError::shape("arrow", "expression body is not `e.slice(…)`"))?;
+            let length = match slice.arguments.as_slice() {
+                [Argument::Identifier(from), Argument::BinaryExpression(end)]
+                    if Some(from.name.as_str()) == params.get(1).copied()
+                        && end.operator == BinaryOperator::Addition
+                        && is_param(&end.left, 1) =>
+                {
+                    match ast::unparen(&end.right) {
+                        JsExpr::NumericLiteral(n) => numeric_u128(n),
+                        _ => None,
+                    }
+                    .ok_or_else(|| LiftError::shape("arrow", "slice length not constant"))?
+                }
+                _ => return Err(LiftError::shape("arrow", "slice bounds are not `(i, i+N)`")),
+            };
+            let start = match ast::as_call(start) {
+                Some(n) if ast::as_ident(&n.callee) == Some("Number") && n.arguments.len() == 1 => {
+                    first_expr_arg(n)?
+                }
+                _ => return Err(LiftError::shape("arrow", "slice start is not `Number(k)`")),
+            };
+            Ok(Expression::BytesSlice {
+                value: Box::new(lift_expr(operand, ctx)?),
+                start: Box::new(lift_expr(start, ctx)?),
+                length: IntLit::from_u128(length),
+                result_type: TypeDescriptor::Unknown,
+            })
+        }
+        (1, [operand], None, [JsStmt::IfStatement(check), JsStmt::ReturnStatement(ret)])
+            if check.alternate.is_none()
+                && ret.argument.as_ref().is_some_and(|r| is_param(r, 0)) =>
+        {
+            let JsExpr::BinaryExpression(test) = ast::unparen(&check.test) else {
+                return Err(LiftError::shape("arrow", "range check is not a comparison"));
+            };
+            let bound = match ast::unparen(&test.right) {
+                JsExpr::BigIntLiteral(b)
+                    if test.operator == BinaryOperator::GreaterThan && is_param(&test.left, 0) =>
+                {
+                    b.value.as_str()
+                }
+                _ => return Err(LiftError::shape("arrow", "range check is not `t > Nn`")),
+            };
+            let throws = match &check.consequent {
+                JsStmt::BlockStatement(b) => {
+                    matches!(b.body.as_slice(), [JsStmt::ThrowStatement(_)])
+                }
+                JsStmt::ThrowStatement(_) => true,
+                _ => false,
+            };
+            if !throws {
+                return Err(LiftError::shape("arrow", "range check does not throw"));
+            }
+            let bound: ethnum::I256 = bound
+                .parse()
+                .map_err(|_| LiftError::shape("arrow", "range bound not a valid integer"))?;
+            Ok(Expression::DowncastUnsigned {
+                from_bits: None,
+                to_bits: IntLit(bound),
+                value: Box::new(lift_expr(operand, ctx)?),
+            })
+        }
+        _ => Err(LiftError::shape("arrow", "unsupported applied arrow")),
     }
 }
 
@@ -313,12 +502,24 @@ fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> 
         if chain == ["__compactRuntime", "assert"] {
             return lift_assert(call, ctx);
         }
+        if chain == ["__compactRuntime", "crossContractCall"] {
+            return lift_cross_contract_call(call, ctx);
+        }
         if chain.len() == 2
             && chain[0] == "__compactRuntime"
             && let Some(expr) = lift_runtime_call(chain[1], call, ctx)?
         {
             return Ok(expr);
         }
+        if let [ctor @ ("Array" | "Uint8Array"), "from"] = chain.as_slice() {
+            return lift_bytes_vector(ctor, call, ctx);
+        }
+    }
+
+    // `((params) => body)(args)` — the immediately-applied arrows
+    // print-typescript.ss emits for slices and narrowing casts.
+    if let JsExpr::ArrowFunctionExpression(arrow) = ast::unparen(&call.callee) {
+        return lift_applied_arrow(arrow, call, ctx);
     }
 
     // `this._method_0(...)` — circuit call, witness/native call, or the
@@ -356,7 +557,7 @@ fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> 
             .collect::<Result<_>>()?;
         return Ok(Expression::Call {
             function: circuit_source_name(name).to_owned(),
-            function_uniq: None,
+            function_uniq: ctx.natives.get(name).copied(),
             arguments,
         });
     }
@@ -368,10 +569,14 @@ fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> 
 /// node. Returns `None` for names handled elsewhere (assert,
 /// queryLedgerState) so the caller can continue.
 /// A string-literal argument, if that position holds one.
-fn str_arg(call: &oxc_ast::ast::CallExpression<'_>, i: usize) -> Option<String> {
+fn str_arg(call: &oxc_ast::ast::CallExpression<'_>, i: usize) -> Result<Option<String>> {
     match call.arguments.get(i) {
-        Some(Argument::StringLiteral(s)) => Some(s.value.as_str().to_owned()),
-        _ => None,
+        Some(Argument::StringLiteral(s)) => s
+            .value
+            .as_str()
+            .map(|v| Some(v.to_owned()))
+            .ok_or_else(|| LiftError::lone_surrogate("call argument")),
+        _ => Ok(None),
     }
 }
 
@@ -388,6 +593,10 @@ fn type_from_cast_name(
         "JubjubScalar" => TypeDescriptor::JubjubScalar,
         "Secp256k1Base" => TypeDescriptor::Secp256k1Base,
         "Secp256k1Scalar" => TypeDescriptor::Secp256k1Scalar,
+        "Secp256r1Base" => TypeDescriptor::Secp256r1Base,
+        "Secp256r1Scalar" => TypeDescriptor::Secp256r1Scalar,
+        "Curve25519Base" => TypeDescriptor::Curve25519Base,
+        "Curve25519Scalar" => TypeDescriptor::Curve25519Scalar,
         // The bound is a bigint the `int_arg` helper only reads when it
         // fits `u32`; wider bounds fall to the inference pass, as before.
         _ => maxval.map_or(TypeDescriptor::Unknown, |m| TypeDescriptor::Uint {
@@ -448,7 +657,7 @@ fn lift_runtime_call(
             } else {
                 (0, 1)
             };
-            let to = match str_arg(call, 3).filter(|_| named_shape) {
+            let to = match str_arg(call, 3)?.filter(|_| named_shape) {
                 Some(name) => type_from_cast_name(&name, int_arg(0).ok()),
                 // Pre-0.33: the callee name is the only signal, and a
                 // `Uint` target's bound is left to the inference pass.
@@ -461,27 +670,59 @@ fn lift_runtime_call(
                 value: Box::new(lift_expr(nth(value_at)?, ctx)?),
             }
         }
+        // `x as JubjubScalar`. compactc 0.36 emits the cast explicitly
+        // and reduces the operand modulo the scalar field; earlier
+        // toolchains erased it, which `infer::backfill_alias_casts`
+        // recovers. The operand's type is left to the inference pass.
+        "convertNumericToJubjubScalar" => Expression::CastToField {
+            field_type: moonproof_runtime_ir::ir::FieldType::JubjubScalar,
+            from: TypeDescriptor::Unknown,
+            value: Box::new(lift_expr(nth(0)?, ctx)?),
+        },
         // Field arithmetic (non-range-provable). print-typescript.ss
         // lowers `+`, `-` and `*` to a per-field function, so the
         // callee name carries both the operator and the operand type;
         // the runtime-ir fork emits the same pair as a typed `Binop`.
-        "addField" | "subField" | "mulField" | "secp256k1BaseAdd" | "secp256k1BaseSub"
-        | "secp256k1BaseMul" | "secp256k1ScalarAdd" | "secp256k1ScalarSub"
-        | "secp256k1ScalarMul" => {
-            let op = if fname.ends_with("Add") {
+        "addField"
+        | "subField"
+        | "mulField"
+        | "secp256k1BaseAdd"
+        | "secp256k1BaseSub"
+        | "secp256k1BaseMul"
+        | "secp256k1ScalarAdd"
+        | "secp256k1ScalarSub"
+        | "secp256k1ScalarMul"
+        | "secp256r1BaseAdd"
+        | "secp256r1BaseSub"
+        | "secp256r1BaseMul"
+        | "secp256r1ScalarAdd"
+        | "secp256r1ScalarSub"
+        | "secp256r1ScalarMul"
+        | "curve25519BaseAdd"
+        | "curve25519BaseSub"
+        | "curve25519BaseMul"
+        | "curve25519ScalarAdd"
+        | "curve25519ScalarSub"
+        | "curve25519ScalarMul" => {
+            // `addField` names its operator first, the curve helpers last.
+            let op = if fname.starts_with("add") || fname.ends_with("Add") {
                 "+"
-            } else if fname.ends_with("Sub") {
+            } else if fname.starts_with("sub") || fname.ends_with("Sub") {
                 "-"
             } else {
                 "*"
             };
-            let of_type = if fname.starts_with("secp256k1Base") {
-                TypeDescriptor::Secp256k1Base
-            } else if fname.starts_with("secp256k1Scalar") {
-                TypeDescriptor::Secp256k1Scalar
-            } else {
-                TypeDescriptor::Field
-            };
+            let of_type = [
+                ("secp256k1Base", TypeDescriptor::Secp256k1Base),
+                ("secp256k1Scalar", TypeDescriptor::Secp256k1Scalar),
+                ("secp256r1Base", TypeDescriptor::Secp256r1Base),
+                ("secp256r1Scalar", TypeDescriptor::Secp256r1Scalar),
+                ("curve25519Base", TypeDescriptor::Curve25519Base),
+                ("curve25519Scalar", TypeDescriptor::Curve25519Scalar),
+            ]
+            .into_iter()
+            .find_map(|(prefix, ty)| fname.starts_with(prefix).then_some(ty))
+            .unwrap_or(TypeDescriptor::Field);
             Expression::Binop {
                 op: op.to_owned(),
                 bits: None,
@@ -579,16 +820,23 @@ fn lift_function_ref(arg: &Argument<'_>) -> Result<RuntimeValue> {
         return Err(LiftError::shape("fold/map", "function is not an arrow"));
     };
     // Find the `this._circuit_N(...)` call inside the arrow body.
-    let name = arrow.body.statements.iter().find_map(|s| {
-        let call = match s {
-            oxc_ast::ast::Statement::ExpressionStatement(es) => ast::as_call(&es.expression),
-            oxc_ast::ast::Statement::ReturnStatement(r) => {
-                r.argument.as_ref().and_then(ast::as_call)
-            }
-            _ => None,
-        }?;
-        this_method_name(call).map(circuit_source_name)
-    });
+    let circuit = |call| this_method_name(call).map(circuit_source_name);
+    let name = match arrow.get_function_body() {
+        Some(body) => body.statements.iter().find_map(|s| {
+            let call = match s {
+                oxc_ast::ast::Statement::ExpressionStatement(es) => ast::as_call(&es.expression),
+                oxc_ast::ast::Statement::ReturnStatement(r) => {
+                    r.argument.as_ref().and_then(ast::as_call)
+                }
+                _ => None,
+            }?;
+            circuit(call)
+        }),
+        None => arrow
+            .get_expression()
+            .and_then(ast::as_call)
+            .and_then(circuit),
+    };
     let name =
         name.ok_or_else(|| LiftError::shape("fold/map", "arrow body has no circuit call"))?;
     Ok(obj([
@@ -631,10 +879,84 @@ fn lift_query_ledger(
     Ok(Expression::AdtOp(inv))
 }
 
+/// `crossContractCall({ interfaceName, calleeCircuitId, calleeAddress:
+/// decodeContractAddress((<address>).bytes), args: [...], ... })`, the
+/// lowering print-typescript.ss gives a `contract-call`.
+fn lift_cross_contract_call(
+    call: &oxc_ast::ast::CallExpression<'_>,
+    ctx: &LiftCtx<'_>,
+) -> Result<Expression> {
+    const WHAT: &str = "crossContractCall";
+    let options = ast::as_object(first_expr_arg(call)?)
+        .ok_or_else(|| LiftError::shape(WHAT, "argument is not an options object"))?;
+    let field = |name: &str| -> Result<&JsExpr<'_>> {
+        options
+            .properties
+            .iter()
+            .find_map(|p| match p {
+                ObjectPropertyKind::ObjectProperty(op) if ast::key_name(&op.key) == Some(name) => {
+                    Some(&op.value)
+                }
+                _ => None,
+            })
+            .ok_or_else(|| LiftError::shape(WHAT, format!("no `{name}`")))
+    };
+    let string = |name: &str| -> Result<String> {
+        match ast::unparen(field(name)?) {
+            JsExpr::StringLiteral(s) => s
+                .value
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| LiftError::lone_surrogate(WHAT)),
+            _ => Err(LiftError::shape(WHAT, format!("`{name}` is not a string"))),
+        }
+    };
+    let interface = string("interfaceName")?;
+    let address_type = ctx
+        .contract_types
+        .iter()
+        .find(|t| matches!(t, TypeDescriptor::Contract { name, .. } if *name == interface))
+        .cloned()
+        .ok_or_else(|| {
+            LiftError::shape(WHAT, format!("contract type '{interface}' is not declared"))
+        })?;
+    let decode = ast::as_call(field("calleeAddress")?)
+        .filter(|c| {
+            ast::member_chain(&c.callee).as_deref()
+                == Some(&["__compactRuntime", "decodeContractAddress"][..])
+        })
+        .ok_or_else(|| LiftError::shape(WHAT, "`calleeAddress` is not decodeContractAddress"))?;
+    let bytes = ast::as_static_member(first_expr_arg(decode)?)
+        .filter(|m| m.property.name.as_str() == "bytes")
+        .ok_or_else(|| LiftError::shape(WHAT, "decodeContractAddress of other than `.bytes`"))?;
+    let JsExpr::ArrayExpression(args) = ast::unparen(field("args")?) else {
+        return Err(LiftError::shape(WHAT, "`args` is not an array"));
+    };
+    let arguments = args
+        .elements
+        .iter()
+        .map(|el| {
+            el.as_expression()
+                .ok_or_else(|| LiftError::shape(WHAT, "spread in `args`"))
+                .and_then(|e| lift_expr(e, ctx))
+        })
+        .collect::<Result<_>>()?;
+    Ok(Expression::ContractCall {
+        circuit: string("calleeCircuitId")?,
+        address: Box::new(lift_expr(&bytes.object, ctx)?),
+        address_type,
+        arguments,
+    })
+}
+
 fn lift_assert(call: &oxc_ast::ast::CallExpression<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> {
     let cond = first_expr_arg(call)?;
     let message = match call.arguments.get(1) {
-        Some(Argument::StringLiteral(s)) => s.value.as_str().to_owned(),
+        Some(Argument::StringLiteral(s)) => s
+            .value
+            .as_str()
+            .ok_or_else(|| LiftError::lone_surrogate("assert"))?
+            .to_owned(),
         _ => String::new(),
     };
     Ok(Expression::Assert {

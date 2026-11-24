@@ -35,9 +35,12 @@ impl Default for Sig {
     }
 }
 
-/// Callable signatures keyed by source name.
+/// Callable signatures keyed by source name, plus each lifted native's
+/// signature keyed by its `internal-uniq`. A call site that names its
+/// native by uniq resolves through the second map: the source name alone
+/// is ambiguous when one Compact name covers a native per curve or field.
 #[derive(Default)]
-pub struct Sigs(pub HashMap<String, Sig>);
+pub struct Sigs(pub HashMap<String, Sig>, HashMap<u64, Sig>);
 
 const UNKNOWN: TypeDescriptor = TypeDescriptor::Unknown;
 
@@ -62,9 +65,25 @@ impl Sigs {
                 },
             );
         }
-        let mut s = Self(map);
+        let mut s = Self(map, HashMap::new());
         s.add_native_catalog();
         s
+    }
+
+    /// Register each lifted native's signature under its uniq, from the
+    /// catalog entry of the compact-runtime function it calls.
+    #[must_use]
+    pub fn with_natives(mut self, natives: &[moonproof_runtime_ir::ir::Native]) -> Self {
+        for n in natives {
+            let host = n.host_symbol.strip_prefix("__compactRuntime.");
+            if let (Some(uniq), Some((args, result))) = (
+                n.internal_uniq,
+                host.and_then(crate::natives::inference_sig),
+            ) {
+                self.1.insert(uniq, Sig { args, result });
+            }
+        }
+        self
     }
 
     /// Add natives whose result is a struct (looked up by name in the
@@ -97,6 +116,10 @@ impl Sigs {
 
     fn get(&self, name: &str) -> Option<&Sig> {
         self.0.get(name)
+    }
+
+    fn for_call(&self, name: &str, uniq: Option<u64>) -> Option<&Sig> {
+        uniq.and_then(|u| self.1.get(&u)).or_else(|| self.get(name))
     }
 }
 
@@ -747,7 +770,7 @@ impl Inferrer<'_> {
                 function_uniq,
                 arguments,
             } => {
-                let sig = self.sigs.get(&function).cloned();
+                let sig = self.sigs.for_call(&function, function_uniq).cloned();
                 let mut arg_types = Vec::with_capacity(arguments.len());
                 let arguments = arguments
                     .into_iter()
@@ -846,7 +869,22 @@ impl Inferrer<'_> {
             Expression::If { cond, then, r#else } => {
                 let (cond, _) = self.expr(*cond, Some(&TypeDescriptor::Boolean), env);
                 let (then, tt) = self.expr(*then, expected, env);
-                let (r#else, _) = self.expr(*r#else, expected, env);
+                let (r#else, et) = self.expr(*r#else, expected, env);
+                // Untyped by context, two `Uint` branches join at the
+                // wider one, the narrower widened to it (infer-types.ss).
+                if expected.is_none()
+                    && let (Some(a), Some(b)) = (uint_bound(&then, &tt), uint_bound(&r#else, &et))
+                {
+                    let joined = uint_type(a.max(b));
+                    return (
+                        Expression::If {
+                            cond: Box::new(cond),
+                            then: Box::new(coerce(then, &tt, &joined)),
+                            r#else: Box::new(coerce(r#else, &et, &joined)),
+                        },
+                        joined,
+                    );
+                }
                 (
                     Expression::If {
                         cond: Box::new(cond),
@@ -922,12 +960,10 @@ impl Inferrer<'_> {
                 // is drawn from the native field — the only other
                 // option.
                 let field_type = field_type.or_else(|| {
-                    Some(match types::unwrap_alias(&vt) {
-                        TypeDescriptor::JubjubScalar => FieldType::JubjubScalar,
-                        TypeDescriptor::Secp256k1Base => FieldType::Secp256k1Base,
-                        TypeDescriptor::Secp256k1Scalar => FieldType::Secp256k1Scalar,
-                        _ => FieldType::Field,
-                    })
+                    Some(
+                        FieldType::of_descriptor(types::unwrap_alias(&vt))
+                            .unwrap_or(FieldType::Field),
+                    )
                 });
                 let target = field_type.map_or(TypeDescriptor::Field, FieldType::descriptor);
                 let value = coerce(value, &vt, &target);
@@ -1029,6 +1065,160 @@ impl Inferrer<'_> {
                 let result = inv.result_type.clone();
                 (Expression::AdtOp(inv), result)
             }
+            Expression::TupleRef { value, index } => {
+                let (value, vt) = self.expr(*value, None, env);
+                let elt = match (types::unwrap_alias(&vt), index.as_u32()) {
+                    (TypeDescriptor::Vector { elt_type, .. }, _) => (**elt_type).clone(),
+                    (TypeDescriptor::Tuple { types }, Some(i)) => {
+                        types.get(i as usize).cloned().unwrap_or(UNKNOWN)
+                    }
+                    _ => UNKNOWN,
+                };
+                (
+                    Expression::TupleRef {
+                        value: Box::new(value),
+                        index,
+                    },
+                    elt,
+                )
+            }
+            // The lifter leaves a non-literal operand's length for the
+            // operand's type to supply.
+            Expression::BytesToVector { length, value } => {
+                let (value, vt) = self.expr(*value, None, env);
+                let length = match types::unwrap_alias(&vt) {
+                    TypeDescriptor::Bytes { length } => *length,
+                    _ => length,
+                };
+                (
+                    Expression::BytesToVector {
+                        length,
+                        value: Box::new(value),
+                    },
+                    TypeDescriptor::Vector {
+                        length,
+                        elt_type: Box::new(byte_type()),
+                    },
+                )
+            }
+            Expression::VectorToBytes { length, value } => {
+                let (value, vt) = self.expr(*value, None, env);
+                let length = match types::unwrap_alias(&vt) {
+                    TypeDescriptor::Vector { length, .. } => *length,
+                    _ => length,
+                };
+                (
+                    Expression::VectorToBytes {
+                        length,
+                        value: Box::new(value),
+                    },
+                    TypeDescriptor::Bytes { length },
+                )
+            }
+            Expression::Vector { items } => {
+                let items: Vec<_> = items
+                    .into_iter()
+                    .map(|mut it| {
+                        let (v, t) = self.expr(it.value, None, env);
+                        it.value = v;
+                        (it, t)
+                    })
+                    .collect();
+                let elt = items.first().map_or(UNKNOWN, |(_, t)| t.clone());
+                let length = u32::try_from(items.len()).unwrap_or(u32::MAX);
+                (
+                    Expression::Vector {
+                        items: items.into_iter().map(|(it, _)| it).collect(),
+                    },
+                    TypeDescriptor::Vector {
+                        length,
+                        elt_type: Box::new(elt),
+                    },
+                )
+            }
+            // `bytes-slice` and `vector-slice` print identically; the
+            // operand's type tells them apart. Both record the operand's
+            // type, not the slice's, as their `result-type`
+            // (infer-types.ss).
+            Expression::BytesSlice {
+                value,
+                start,
+                length,
+                ..
+            } => {
+                let (value, vt) = self.expr(*value, None, env);
+                let (start, _) = self.expr(*start, None, env);
+                match types::unwrap_alias(&vt).clone() {
+                    TypeDescriptor::Vector { elt_type, .. } => (
+                        Expression::VectorSlice {
+                            value: Box::new(value),
+                            start: Box::new(start),
+                            length,
+                            result_type: vt,
+                        },
+                        TypeDescriptor::Vector {
+                            length: length.as_u32().unwrap_or(0),
+                            elt_type,
+                        },
+                    ),
+                    _ => (
+                        Expression::BytesSlice {
+                            value: Box::new(value),
+                            start: Box::new(start),
+                            length,
+                            result_type: vt,
+                        },
+                        TypeDescriptor::Bytes {
+                            length: length.as_u32().unwrap_or(0),
+                        },
+                    ),
+                }
+            }
+            // The source bound is the operand's `Uint` bound.
+            Expression::DowncastUnsigned {
+                from_bits,
+                to_bits,
+                value,
+            } => {
+                let (value, vt) = self.expr(*value, None, env);
+                let from_bits = from_bits.or(match types::unwrap_alias(&vt) {
+                    TypeDescriptor::Uint { maxval, .. } => Some(*maxval),
+                    _ => None,
+                });
+                (
+                    Expression::DowncastUnsigned {
+                        from_bits,
+                        to_bits,
+                        value: Box::new(value),
+                    },
+                    TypeDescriptor::Uint {
+                        maxval: to_bits,
+                        alignment_bytes: None,
+                    },
+                )
+            }
+            // An explicit cast (compactc 0.36's `convertNumericToJubjubScalar`)
+            // names its target but not its operand's type.
+            Expression::CastToField {
+                field_type,
+                from,
+                value,
+            } => {
+                let (value, operand_ty) = self.expr(*value, None, env);
+                let from = if matches!(from, TypeDescriptor::Unknown) {
+                    operand_ty
+                } else {
+                    from
+                };
+                (
+                    Expression::CastToField {
+                        field_type,
+                        from,
+                        value: Box::new(value),
+                    },
+                    field_type.descriptor(),
+                )
+            }
             other => {
                 let ty = expected.cloned().unwrap_or(UNKNOWN);
                 (other, ty)
@@ -1091,6 +1281,31 @@ impl Inferrer<'_> {
         let is_cmp = matches!(op.as_str(), "<" | "<=" | ">" | ">=");
         let (mut left, lt) = self.expr(left, None, env);
         let (mut right, rt) = self.expr(right, opt_ref(&lt), env);
+        // `Uint<0..m> + Uint<0..n>` is `Uint<0..m+n>` and `*` likewise
+        // `Uint<0..m*n>`, each operand widened to the result
+        // (infer-types.ss). A literal operand counts at its own value.
+        if let ("+" | "*", Some(m), Some(n)) =
+            (op.as_str(), uint_bound(&left, &lt), uint_bound(&right, &rt))
+        {
+            let bound = if op == "+" {
+                m.0.checked_add(n.0)
+            } else {
+                m.0.checked_mul(n.0)
+            };
+            if let Some(bound) = bound {
+                let result = uint_type(IntLit(bound));
+                return (
+                    Expression::Binop {
+                        op,
+                        bits: None,
+                        of_type: Some(result.clone()),
+                        left: Box::new(coerce(left, &lt, &result)),
+                        right: Box::new(coerce(right, &rt, &result)),
+                    },
+                    result,
+                );
+            }
+        }
         let common = pick_type(lt, rt);
         if let TypeDescriptor::Uint { .. } = types::unwrap_alias(&common) {
             left = widen_literal(left, &common);
@@ -1163,12 +1378,7 @@ fn coerce(expr: Expression, from_ty: &TypeDescriptor, target: &TypeDescriptor) -
 /// deliberately excluded: a value already in the native field needs no
 /// cast to stay there.
 fn foreign_field_of(ty: &TypeDescriptor) -> Option<FieldType> {
-    match types::unwrap_alias(ty) {
-        TypeDescriptor::JubjubScalar => Some(FieldType::JubjubScalar),
-        TypeDescriptor::Secp256k1Base => Some(FieldType::Secp256k1Base),
-        TypeDescriptor::Secp256k1Scalar => Some(FieldType::Secp256k1Scalar),
-        _ => None,
-    }
+    FieldType::of_descriptor(types::unwrap_alias(ty)).filter(|f| *f != FieldType::Field)
 }
 
 fn is_widening(from: &TypeDescriptor, to: &TypeDescriptor) -> bool {
@@ -1277,6 +1487,34 @@ fn fref_name(function: &RuntimeValue) -> Option<String> {
             .get("name")
             .and_then(RuntimeValue::as_str)
             .map(str::to_owned),
+        _ => None,
+    }
+}
+
+/// `Uint<8>`, the element of a vector a `Bytes` value converts to.
+fn byte_type() -> TypeDescriptor {
+    uint_type(IntLit::from_u128(255))
+}
+
+fn uint_type(maxval: IntLit) -> TypeDescriptor {
+    TypeDescriptor::Uint {
+        maxval,
+        alignment_bytes: None,
+    }
+}
+
+/// The bound of an unsigned operand: a non-negative integer literal's
+/// own value (its Compact type is `Uint<0..v>`, whatever the context
+/// typed it as), otherwise its type's `maxval` if that is a `Uint`.
+fn uint_bound(expr: &Expression, ty: &TypeDescriptor) -> Option<IntLit> {
+    match (expr, types::unwrap_alias(ty)) {
+        (
+            Expression::Literal {
+                value: RuntimeValue::Int(v),
+            },
+            _,
+        ) if *v >= 0 => Some(IntLit::from_i128(*v)),
+        (_, TypeDescriptor::Uint { maxval, .. }) => Some(*maxval),
         _ => None,
     }
 }

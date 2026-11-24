@@ -25,7 +25,13 @@ pub fn struct_fields(desc: &TypeDescriptor) -> Option<&[StructField]> {
 pub fn is_composite(desc: &TypeDescriptor) -> bool {
     matches!(
         unwrap_alias(desc),
-        TypeDescriptor::Struct { .. } | TypeDescriptor::Vector { .. } | TypeDescriptor::Tuple { .. }
+        TypeDescriptor::Struct { .. }
+            | TypeDescriptor::Vector { .. }
+            | TypeDescriptor::Tuple { .. }
+            | TypeDescriptor::JubjubPoint
+            | TypeDescriptor::Secp256k1Point
+            | TypeDescriptor::Secp256r1Point
+            | TypeDescriptor::Curve25519Point
     )
 }
 
@@ -82,6 +88,25 @@ pub fn is_default(expr: &Expression, desc: &TypeDescriptor) -> bool {
             }
             _ => false,
         },
+        // print-typescript.ss writes a curve point's default as an
+        // object literal: the twisted-Edwards identity `{x: 0n, y: 1n}`
+        // for jubjub and Curve25519, and for the secp curves
+        // `{x: 0n, y: 0n, identity: true}`.
+        TypeDescriptor::JubjubPoint | TypeDescriptor::Curve25519Point => {
+            matches!(expr, Expression::New { arguments, .. }
+            if matches!(arguments.as_slice(), [
+                Expression::Literal { value: RuntimeValue::Int(0) },
+                Expression::Literal { value: RuntimeValue::Int(1) },
+            ]))
+        }
+        TypeDescriptor::Secp256k1Point | TypeDescriptor::Secp256r1Point => {
+            matches!(expr, Expression::New { arguments, .. }
+            if matches!(arguments.as_slice(), [
+                Expression::Literal { value: RuntimeValue::Int(0) },
+                Expression::Literal { value: RuntimeValue::Int(0) },
+                Expression::Literal { value: RuntimeValue::Bool(true) },
+            ]))
+        }
         // Opaque / Map / Set / tree types have no inline default literal.
         _ => false,
     }

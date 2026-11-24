@@ -25,7 +25,7 @@ use crate::lift_ctx::LiftCtx;
 use crate::{parse, stmt};
 
 /// The witness + JS-helper method source names that are not circuits.
-/// Natives are classified structurally by [`is_native_wrapper`] before
+/// Natives are classified structurally by [`native_host_fn`] before
 /// this set is consulted; the remainder are the witness wrappers and
 /// compactc's `==`/map/fold helpers.
 fn non_circuit_names(ci: &ContractInfo) -> HashSet<String> {
@@ -69,7 +69,10 @@ pub fn assemble(
     let class = circuit::find_contract_class(program)
         .ok_or_else(|| LiftError::shape("contract", "no `class Contract`"))?;
     let folders = circuit::folder_lengths(class);
-    let ctx = LiftCtx::new(descriptors, &info.ledger).with_folders(folders);
+    let ctx = LiftCtx::new(descriptors, &info.ledger)
+        .with_folders(folders)
+        .with_natives(native_uniqs(class))
+        .with_contract_types(info.contract_types());
 
     let skip = non_circuit_names(info);
     let exported: HashSet<&str> = info.circuits.iter().map(|c| c.name.as_str()).collect();
@@ -94,8 +97,8 @@ pub fn assemble(
         let src = source_name(method);
         let func = m.value.as_ref();
 
-        if is_native_wrapper(func) {
-            natives.push(lift_native(src, func, descriptors)?);
+        if let Some(&uniq) = ctx.natives.get(method) {
+            natives.push(lift_native(src, uniq, func, descriptors)?);
             continue;
         }
         if skip.contains(src) {
@@ -127,7 +130,9 @@ pub fn assemble(
     // Recover every signature, then re-type each body with it.
     let sigs = infer::infer_signatures(
         &defs,
-        Sigs::from_contract_info(info).with_struct_natives(descriptors),
+        Sigs::from_contract_info(info)
+            .with_struct_natives(descriptors)
+            .with_natives(&natives),
     );
 
     // The compiler emits a method per circuit — both the internal impl
@@ -194,7 +199,7 @@ pub fn assemble(
     let constructor = lift_constructor(class, &ctx, info, &sigs)?;
 
     Ok(RuntimeIr {
-        contracts: Vec::new(),
+        contracts: info.contract_types(),
         schema_version: moonproof_runtime_ir::loader::SUPPORTED_SCHEMA_VERSION,
         compiler_version: info.compiler_version.clone(),
         language_version: info.language_version.clone(),
@@ -265,17 +270,32 @@ fn threads_context(func: &Function<'_>) -> bool {
     }) == Some("context")
 }
 
-/// A native wrapper's body wraps a single `__compactRuntime.<native>(…)`
-/// host call, where `<native>` is a known stdlib primitive.
-fn is_native_wrapper(func: &Function<'_>) -> bool {
-    native_host_call(func).is_some()
+/// Number every native wrapper method (`_ecAdd_0`, `_neg_3`, …) with
+/// the `internal-uniq` its native and each of its call sites carry. The
+/// executor dispatches a native call by name and then by uniq, and one
+/// Compact name may cover a native per curve or field whose arguments
+/// share a layout, so the name alone does not pick the right one.
+fn native_uniqs(class: &Class<'_>) -> std::collections::HashMap<String, u64> {
+    class
+        .body
+        .body
+        .iter()
+        .filter_map(|el| match el {
+            ClassElement::MethodDefinition(m) if native_host_fn(m.value.as_ref()).is_some() => {
+                ast::key_name(&m.key).map(str::to_owned)
+            }
+            _ => None,
+        })
+        .zip(0..)
+        .collect()
 }
 
-/// The host call inside a native wrapper, if its callee is a known
-/// stdlib native: `const r = __compactRuntime.<native>(…)`.
-fn native_host_call<'a, 'b>(
+/// The host call inside a native wrapper and the compact-runtime
+/// function it calls, if that is a known stdlib native:
+/// `const r = __compactRuntime.<native>(…)`.
+fn native_host_fn<'a, 'b>(
     func: &'b Function<'a>,
-) -> Option<&'b oxc_ast::ast::CallExpression<'a>> {
+) -> Option<(&'b oxc_ast::ast::CallExpression<'a>, &'b str)> {
     let body = func.body.as_ref()?;
     body.statements.iter().find_map(|s| {
         let oxc_ast::ast::Statement::VariableDeclaration(decl) = s else {
@@ -285,16 +305,23 @@ fn native_host_call<'a, 'b>(
             let call = d.init.as_ref().and_then(ast::as_call)?;
             let chain = ast::member_chain(&call.callee)?;
             match chain.as_slice() {
-                ["__compactRuntime", f] if crate::natives::is_native(f) => Some(call),
+                ["__compactRuntime", f] if crate::natives::is_native(f) => Some((call, *f)),
                 _ => None,
             }
         })
     })
 }
 
-fn lift_native(src: &str, func: &Function<'_>, descriptors: &Descriptors) -> Result<Native> {
-    let spec = crate::natives::spec(src)
-        .ok_or_else(|| LiftError::shape("native", format!("unknown native `{src}`")))?;
+fn lift_native(
+    src: &str,
+    uniq: u64,
+    func: &Function<'_>,
+    descriptors: &Descriptors,
+) -> Result<Native> {
+    let (_, host) = native_host_fn(func)
+        .ok_or_else(|| LiftError::shape("native", format!("`{src}` wraps no known native")))?;
+    let spec = crate::natives::spec(host)
+        .ok_or_else(|| LiftError::shape("native", format!("unknown native `{host}`")))?;
     // A polymorphic native passes its type-parameter descriptor as the
     // host call's first argument (`__compactRuntime.<fn>(_descriptor_N, …)`).
     let poly_type = if spec.poly {
@@ -304,7 +331,8 @@ fn lift_native(src: &str, func: &Function<'_>, descriptors: &Descriptors) -> Res
     };
     Ok(Native {
         name: src.to_owned(),
-        host_symbol: format!("__compactRuntime.{src}"),
+        internal_uniq: Some(uniq),
+        host_symbol: format!("__compactRuntime.{host}"),
         class: spec.class.to_owned(),
         arguments: crate::natives::arguments(&spec, poly_type),
         result_type: (spec.result)(),
@@ -314,7 +342,7 @@ fn lift_native(src: &str, func: &Function<'_>, descriptors: &Descriptors) -> Res
 /// The polymorphic value type of a native: the descriptor in the host
 /// call's first argument (`__compactRuntime.<fn>(_descriptor_N, …)`).
 fn native_poly_type(func: &Function<'_>, descriptors: &Descriptors) -> Option<TypeDescriptor> {
-    let call = native_host_call(func)?;
+    let (call, _) = native_host_fn(func)?;
     let id = call
         .arguments
         .first()
@@ -435,6 +463,7 @@ fn lift_constructor(
     let mut register_operations: Vec<String> = init
         .and_then(|f| f.body.as_ref())
         .map(|b| collect_set_operations(&b.statements))
+        .transpose()?
         .unwrap_or_default();
     register_operations.sort();
 
@@ -587,7 +616,7 @@ fn constructor_args(
 
 /// Circuit names registered by `…setOperation('<name>', …)` in the
 /// constructor body.
-fn collect_set_operations(statements: &[oxc_ast::ast::Statement<'_>]) -> Vec<String> {
+fn collect_set_operations(statements: &[oxc_ast::ast::Statement<'_>]) -> Result<Vec<String>> {
     use oxc_ast::ast::Statement as JsStmt;
     let mut out = Vec::new();
     for s in statements {
@@ -604,10 +633,14 @@ fn collect_set_operations(statements: &[oxc_ast::ast::Statement<'_>]) -> Vec<Str
             continue;
         }
         if let Some(oxc_ast::ast::Argument::StringLiteral(name)) = call.arguments.first() {
-            out.push(name.value.as_str().to_owned());
+            let name = name
+                .value
+                .as_str()
+                .ok_or_else(|| LiftError::lone_surrogate("setOperation"))?;
+            out.push(name.to_owned());
         }
     }
-    out
+    Ok(out)
 }
 
 fn is_this_method_call(call: &oxc_ast::ast::CallExpression<'_>) -> bool {
