@@ -145,6 +145,14 @@ impl Extension for TestingExtension {
         )?;
         let environment = Arc::clone(&self.environment);
         testing.set(
+            "accountWallet",
+            Function::new(ctx.clone(), move |name: String| -> Option<String> {
+                let project = environment.project().ok()?;
+                project.config.dev.as_ref()?.accounts.get(&name)?.wallet.clone()
+            })?,
+        )?;
+        let environment = Arc::clone(&self.environment);
+        testing.set(
             "contract",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>, name: String| {
                 let artifact = environment.artifact(&name).map_err(|e| throw(&ctx, e))?;
@@ -169,6 +177,7 @@ fn account_object<'js>(ctx: &Ctx<'js>, account: &Account) -> rquickjs::Result<Ob
 fn artifact_object<'js>(ctx: &Ctx<'js>, artifact: &Artifact) -> rquickjs::Result<Object<'js>> {
     let obj = Object::new(ctx.clone())?;
     obj.set("name", artifact.name())?;
+    obj.set("dir", artifact.dir().display().to_string())?;
     let circuits: Vec<String> = artifact.circuits().iter().filter(|c| c.exported).map(|c| c.name.clone()).collect();
     obj.set("circuits", circuits)?;
     let fields: Vec<String> = artifact.ledger_fields().iter().map(|f| f.name.clone()).collect();

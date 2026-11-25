@@ -117,6 +117,7 @@ impl ObjectModule for MoonproofModule {
         "assert",
         "assertEq",
         "simulator",
+        "connect",
     ];
 
     fn build<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Object<'js>> {

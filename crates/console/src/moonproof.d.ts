@@ -87,7 +87,7 @@ declare module "moonproof" {
   };
 
   export interface DeployOptions<S extends ContractShape, PS> {
-    /** Who deploys: the constructor's `ownPublicKey()`. Defaults to `alice`. */
+    /** Who deploys: the constructor's `ownPublicKey()`. Defaults to `alice` on the simulator, the wallet on a network. */
     as?: Account;
     /** The constructor's arguments. */
     args?: S["constructorArgs"];
@@ -97,32 +97,47 @@ declare module "moonproof" {
     privateState?: PS;
   }
 
-  /** Deploy a project contract; `alice` deploys unless `as` names another. */
+  /** Deploy a project contract. */
   export type Deploy = <K extends [keyof Contracts] extends [never] ? string : keyof Contracts & string, PS = unknown>(
     contract: K,
     options?: DeployOptions<ShapeOf<K>, PS>,
   ) => Promise<Contract<ShapeOf<K>, PS>>;
 
   /**
-   * An in-process chain: the project's contracts execute their circuits
-   * directly against their ledger state, without proofs, fees or a node.
+   * A chain to deploy the project's contracts on: the in-process
+   * simulator, or a configured network signing with the unlocked wallet.
    */
-  export interface Simulator {
-    readonly kind: "simulator";
+  export interface Chain {
+    /** `"simulator"`, or the network's name. */
+    readonly kind: string;
     deploy: Deploy;
-    /** An account by any name; a name the project declares uses its keys. */
+    /**
+     * An account by name. On the simulator any name has keys of its own;
+     * on a network only names mapped to the unlocked wallet resolve.
+     */
     account(name: string): Account;
-    /** Block time, in seconds since the Unix epoch. */
+    /** Block time, in seconds since the Unix epoch. Simulator only. */
     now(): Promise<number>;
-    /** Move the clock forward. */
+    /** Move the clock forward. Simulator only. */
     advance(seconds: number): Promise<void>;
-    /** Save the chain's state; `revert` returns to it, as often as needed. */
+    /** Save the chain's state; `revert` returns to it, as often as needed. Simulator only. */
     snapshot(): Promise<number>;
     revert(snapshot: number): Promise<void>;
   }
 
+  /**
+   * The in-process chain: the project's contracts execute their circuits
+   * directly against their ledger state, without proofs, fees or a node.
+   */
+  export interface Simulator extends Chain {
+    readonly kind: "simulator";
+  }
+
   /** A new simulator for the project the working directory is in. */
   export function simulator(): Simulator;
+
+  /** The configured network `network` (the session's when omitted). */
+  export function connect(network?: string): Promise<Chain>;
 
   export const hex: {
     encode(bytes: Uint8Array | ArrayLike<number>): string;
@@ -158,16 +173,16 @@ declare module "moonproof" {
 
 declare module "moonproof/test" {
   import type { Expect, MatcherReturn, TestFixtures, TestType } from "ferrijs/test";
-  import type { Account, Deploy, Simulator } from "moonproof";
+  import type { Account, Chain, Deploy } from "moonproof";
 
   export { describe, mergeExpects, mergeTests } from "ferrijs/test";
-  export type { Account, Contract, ContractShape, Contracts, DeployOptions, Simulator, Witnesses } from "moonproof";
+  export type { Account, Chain, Contract, ContractShape, Contracts, DeployOptions, Simulator, Witnesses } from "moonproof";
 
   export interface MoonproofFixtures {
-    /** Which chain the tests run on: `test.use({ chainKind })`. */
-    chainKind: "simulator";
-    /** The worker's chain; every test starts from its state. */
-    chain: Simulator;
+    /** Which chain the tests run on: `"simulator"` or a network's name. */
+    chainKind: string;
+    /** The worker's chain; on the simulator every test starts from its state. */
+    chain: Chain;
     alice: Account;
     bob: Account;
     carol: Account;

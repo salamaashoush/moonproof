@@ -19,9 +19,7 @@ import {
 
 function chainFor(kind) {
   if (kind === "simulator") return globalThis.simulator();
-  throw new Error(
-    `chain "${kind}" is not available to tests: they run on the in-process simulator ("simulator")`,
-  );
+  return globalThis.connect(kind);
 }
 
 export const test = baseTest.extend({
@@ -31,15 +29,18 @@ export const test = baseTest.extend({
 
   chain: [
     async ({ chainKind }, use) => {
-      await use(chainFor(chainKind));
+      await use(await chainFor(chainKind));
     },
     { scope: "worker" },
   ],
 
-  // Every test starts from the chain as the worker left it and leaves it
-  // that way: the chain is shared by the worker's tests, never their state.
+  // On the simulator every test starts from the chain as the worker left
+  // it and leaves it that way: the chain is shared by the worker's tests,
+  // never their state. A network cannot roll back, so there each test
+  // works with the contracts it deploys.
   _isolateChain: [
     async ({ chain }, use) => {
+      if (chain.kind !== "simulator") return use();
       const saved = await chain.snapshot();
       await use();
       await chain.revert(saved);
@@ -55,8 +56,8 @@ export const test = baseTest.extend({
 
   account: async ({ chain }, use) => use((name) => chain.account(name)),
 
-  deploy: async ({ chain, alice }, use) => {
-    await use((contract, options = {}) => chain.deploy(contract, { ...options, as: options.as ?? alice }));
+  deploy: async ({ chain }, use) => {
+    await use((contract, options) => chain.deploy(contract, options));
   },
 });
 

@@ -19,6 +19,7 @@ pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
         "wallet",
         &[
             ("address", Function::new(ctx.clone(), address)?),
+            ("account", Function::new(ctx.clone(), |ctx: Ctx<'js>| -> rquickjs::Result<Promise<'js>> { account(&ctx) })?),
             ("balance", Function::new(ctx.clone(), balance)?),
             ("sync", Function::new(ctx.clone(), sync)?),
             ("coins", Function::new(ctx.clone(), coins)?),
@@ -38,6 +39,28 @@ fn address(ctx: Ctx<'_>) -> rquickjs::Result<Promise<'_>> {
         &ctx,
         async move { Ok(session.ensure_wallet().await?.wallet.bech32_address.clone()) },
         |ctx, address| super::to_js(ctx, &address),
+    )
+}
+
+/// `{ name, address, coinPublicKey }` for the unlocked wallet: the
+/// account a network chain deploys and calls as.
+fn account<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Promise<'js>> {
+    let session = super::session(ctx)?;
+    super::promise(
+        ctx,
+        async move {
+            let name = session.wallet_name()?;
+            let wallet = session.ensure_wallet().await?;
+            let coin_public_key = hex::encode(wallet.wallet.zswap_secret_keys().coin_public_key().0 .0);
+            Ok((name, wallet.wallet.bech32_address.clone(), coin_public_key))
+        },
+        |ctx, (name, address, coin_public_key): (String, String, String)| {
+            let obj = Object::new(ctx.clone())?;
+            obj.set("name", name)?;
+            obj.set("address", address)?;
+            obj.set("coinPublicKey", coin_public_key)?;
+            Ok(obj.into_value())
+        },
     )
 }
 

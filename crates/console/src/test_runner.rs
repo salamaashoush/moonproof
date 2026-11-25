@@ -20,12 +20,31 @@ pub const TEST_MODULE_SPECIFIER: &str = "moonproof/test";
 
 /// Run the project's test files: discover them under `config`, bundle
 /// them once, and run them on workers whose realms carry the project's
-/// contract environment. `Ok(None)` when no test file matched.
+/// contract environment, signing on a network with `wallet` (else the
+/// configured default). `Ok(None)` when no test file matched.
 ///
 /// # Errors
 ///
 /// When the test files cannot be bundled or collected.
-pub async fn run(project: TestProject, config: TestConfig, overrides: CliOverrides) -> anyhow::Result<Option<i32>> {
+pub async fn run(
+    project: TestProject,
+    mut config: TestConfig,
+    mut overrides: CliOverrides,
+    wallet: Option<String>,
+) -> anyhow::Result<Option<i32>> {
+    let chain_kind = overrides
+        .use_options
+        .get("chainKind")
+        .or_else(|| config.use_options.get("chainKind"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("simulator")
+        .to_owned();
+    // Every worker on a network signs with the one unlocked wallet, and
+    // two transactions spending its coins at once would collide.
+    if chain_kind != "simulator" {
+        config.workers = Some(1);
+        overrides.workers = Some(1);
+    }
     let root = project.root.clone();
     let project = Arc::new(project);
     let realm = move || {
@@ -43,7 +62,14 @@ pub async fn run(project: TestProject, config: TestConfig, overrides: CliOverrid
                 ..Limits::default()
             })
             .identity(Identity::new("moonproof", env!("CARGO_PKG_VERSION")))
+            .fs_global(true)
             .extension(crate::host::testing::TestingExtension::new(Arc::clone(&project)))
+            .extension(crate::host::MoonproofExtension::new(crate::session::ReplSession::new(
+                crate::ConsoleArgs {
+                    wallet: wallet.clone(),
+                    ..crate::ConsoleArgs::default()
+                },
+            )))
     };
     let frontend = JsFrontend::new(Arc::new(realm), "moonproof")
         .with_bundler_options(BundlerOptions::default().virtual_module(TEST_MODULE_SPECIFIER, TEST_MODULE));
