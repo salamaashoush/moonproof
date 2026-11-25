@@ -276,16 +276,51 @@ fn install_call<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, env: Arc<Environment>, c
                 let work = ferrijs::host::scoped(&ctx, async move {
                     let caller = env.account(&caller)?;
                     let id = contract_id(id);
-                    let outcome = chain.call(id, &circuit, args, &caller).await?;
+                    let outcome = match chain.call(id, &circuit, args, &caller).await {
+                        Ok(outcome) => outcome,
+                        Err(moonproof_testkit::Error::Reverted { contract, circuit, reason }) => {
+                            return Ok(Err(Revert { contract, circuit, reason }));
+                        },
+                        Err(other) => return Err(other.into()),
+                    };
                     let artifact = chain.artifact(id).await?;
-                    Ok((outcome, artifact.circuit(&circuit)?.result_type.clone()))
+                    Ok(Ok((outcome, artifact.circuit(&circuit)?.result_type.clone())))
                 });
-                super::promise(&ctx, work, |ctx, (outcome, ty): (CallOutcome, TypeDescriptor)| {
-                    super::receipt::receipt_to_js(ctx, &outcome, &ty)
+                super::promise(&ctx, work, |ctx, called: Result<(CallOutcome, TypeDescriptor), Revert>| match called {
+                    Ok((outcome, ty)) => super::receipt::receipt_to_js(ctx, &outcome, &ty),
+                    Err(revert) => Err(revert.throw(ctx)),
                 })
             },
         )?,
     )
+}
+
+/// A call whose circuit's `assert` did not hold.
+struct Revert {
+    contract: String,
+    circuit: String,
+    reason: String,
+}
+
+impl Revert {
+    /// Throw it as an `Error` carrying `contract`, `circuit` and `reason`,
+    /// so a test matches the assertion's own message.
+    fn throw(&self, ctx: &Ctx<'_>) -> rquickjs::Error {
+        let message = format!("{}.{} reverted: {}", self.contract, self.circuit, self.reason);
+        let thrown = ferrijs::value::throw_error(ctx, "Error", None, &message);
+        let error = ctx.catch();
+        if let Some(obj) = error.as_object() {
+            let annotate = || -> rquickjs::Result<()> {
+                obj.set("contract", self.contract.as_str())?;
+                obj.set("circuit", self.circuit.as_str())?;
+                obj.set("reason", self.reason.as_str())
+            };
+            if annotate().is_ok() {
+                return ctx.throw(error);
+            }
+        }
+        thrown
+    }
 }
 
 /// `read(id, field)`, `ledger(id)`, `privateState(id)` and `address(id)`.

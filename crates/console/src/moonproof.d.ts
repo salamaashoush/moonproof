@@ -464,8 +464,12 @@ declare module "moonproof/test" {
   export const test: TestType<TestFixtures & MoonproofFixtures>;
 
   export const expect: Expect<{
-    /** The call was rejected; with `reason`, its message contains it. */
-    toRevert(received: Promise<unknown>, reason?: string): Promise<MatcherReturn>;
+    /**
+     * The call was rejected; with `reason`, its assertion message contains
+     * the string or matches the RegExp. The rejection is an `Error` with
+     * `reason`, `contract` and `circuit` when an `assert` failed.
+     */
+    toRevert(received: Promise<unknown>, reason?: string | RegExp): Promise<MatcherReturn>;
     /** The call (a receipt, from `contract.tx.<circuit>()`) moved `holder`'s balance of `token` by `delta`. */
     toChangeBalance(
       received: Receipt | Promise<Receipt>,

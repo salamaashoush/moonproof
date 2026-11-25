@@ -84,7 +84,17 @@ function format(value) {
 }
 
 function describeRevert(reason) {
-  return reason === undefined ? "to revert" : `to revert with "${reason}"`;
+  if (reason === undefined) return "to revert";
+  return reason instanceof RegExp ? `to revert with a reason matching ${reason}` : `to revert with "${reason}"`;
+}
+
+// Whether `error` is a revert `reason` describes: its assertion message
+// (or, for a rejection with no assertion, its message) contains the
+// string or matches the RegExp.
+function revertMatches(error, reason) {
+  if (reason === undefined) return true;
+  const text = typeof error?.reason === "string" ? error.reason : String(error?.message ?? error);
+  return reason instanceof RegExp ? reason.test(text) : text.includes(reason);
 }
 
 export const expect = baseExpect.extend({
@@ -124,7 +134,8 @@ export const expect = baseExpect.extend({
 
   /**
    * `await expect(contract.someCircuit()).toRevert(reason?)`: the call was
-   * rejected, and its message contains `reason` when one is given.
+   * rejected; with `reason`, its assertion message contains the string or
+   * matches the RegExp (`/^not the owner$/` for an exact one).
    */
   async toRevert(received, reason) {
     let error;
@@ -134,7 +145,7 @@ export const expect = baseExpect.extend({
       error = thrown;
     }
     const message = error === undefined ? undefined : String(error?.message ?? error);
-    const pass = error !== undefined && (reason === undefined || message.includes(reason));
+    const pass = error !== undefined && revertMatches(error, reason);
     return {
       pass,
       message: () => {
