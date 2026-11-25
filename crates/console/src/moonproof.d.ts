@@ -359,8 +359,14 @@ declare module "moonproof/test" {
   export type { Account, Chain, Contract, ContractShape, Contracts, DeployOptions, Simulator, Witnesses } from "moonproof";
 
   export interface MoonproofFixtures {
-    /** Which chain the tests run on: `"simulator"` or a network's name. */
+    /**
+     * Which chain the tests run on: `"simulator"` or a network's name. Set
+     * per file or `describe` with `test.use({ chainKind })`, per project,
+     * or for the run with `--chain`.
+     */
     chainKind: string;
+    /** A test's timeout on a network, in milliseconds. Ten minutes unless `use` says otherwise. */
+    networkTimeout: number;
     /** The worker's chain; on the simulator every test starts from its state. */
     chain: Chain;
     alice: Account;

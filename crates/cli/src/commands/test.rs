@@ -462,10 +462,6 @@ fn wait_for_event(
 
 /// The runner's configuration: `[test]` from `moonproof.toml`, anchored
 /// at the project root, with the command line's overrides on top.
-/// A test's budget on a network when `[test] timeout` sets none: every
-/// call there is proven and waits for finality, tens of seconds apiece.
-const NETWORK_TEST_TIMEOUT_MS: u64 = 10 * 60 * 1000;
-
 fn builtin_config(
     args: &TestArgs,
     cfg: &ResolvedConfig,
@@ -501,15 +497,6 @@ fn builtin_config(
         overrides
             .use_options
             .insert("chainKind".into(), serde_json::Value::String(chain.clone()));
-    }
-    let on_network = overrides
-        .use_options
-        .get("chainKind")
-        .or_else(|| config.use_options.get("chainKind"))
-        .and_then(serde_json::Value::as_str)
-        .is_some_and(|kind| kind != "simulator");
-    if on_network && !cfg.merged.test.contains_key("timeout") {
-        overrides.timeout = Some(NETWORK_TEST_TIMEOUT_MS);
     }
     let config = ferrijs_test::config::resolve_config_from(config, &overrides);
     Ok((config, overrides))

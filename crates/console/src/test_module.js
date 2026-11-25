@@ -34,13 +34,20 @@ export const test = baseTest.extend({
     { scope: "worker" },
   ],
 
+  // A test's budget on a network, where every call is proven and waits
+  // for finality: tens of seconds apiece.
+  networkTimeout: [10 * 60 * 1000, { option: true }],
+
   // On the simulator every test starts from the chain as the worker left
   // it and leaves it that way: the chain is shared by the worker's tests,
   // never their state. A network cannot roll back, so there each test
-  // works with the contracts it deploys.
+  // works with the contracts it deploys, under the network's budget.
   _isolateChain: [
-    async ({ chain }, use) => {
-      if (chain.kind !== "simulator") return use();
+    async ({ chain, networkTimeout }, use, testInfo) => {
+      if (chain.kind !== "simulator") {
+        testInfo.setTimeout(networkTimeout);
+        return use();
+      }
       const saved = await chain.snapshot();
       await use();
       await chain.revert(saved);

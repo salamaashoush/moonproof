@@ -28,23 +28,10 @@ pub const TEST_MODULE_SPECIFIER: &str = "moonproof/test";
 /// When the test files cannot be bundled or collected.
 pub async fn run(
     project: TestProject,
-    mut config: TestConfig,
-    mut overrides: CliOverrides,
+    config: TestConfig,
+    overrides: CliOverrides,
     wallet: Option<String>,
 ) -> anyhow::Result<Option<i32>> {
-    let chain_kind = overrides
-        .use_options
-        .get("chainKind")
-        .or_else(|| config.use_options.get("chainKind"))
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("simulator")
-        .to_owned();
-    // Every worker on a network signs with the one unlocked wallet, and
-    // two transactions spending its coins at once would collide.
-    if chain_kind != "simulator" {
-        config.workers = Some(1);
-        overrides.workers = Some(1);
-    }
     let root = project.root.clone();
     let project = Arc::new(project);
     let realm = move || {
