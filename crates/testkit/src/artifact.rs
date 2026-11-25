@@ -1,0 +1,120 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use moonproof_codegen_core::TypedContractIR;
+use moonproof_runtime_ir::ir::{CircuitBody, LedgerField};
+
+use crate::error::{Error, Result};
+
+/// A compiled contract: its runtime IR and the typed view of it that
+/// decodes ledger fields and checks circuit names.
+#[derive(Clone)]
+pub struct Artifact {
+    name: String,
+    dir: PathBuf,
+    typed: Arc<TypedContractIR>,
+}
+
+impl std::fmt::Debug for Artifact {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Artifact")
+            .field("name", &self.name)
+            .field("dir", &self.dir)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Artifact {
+    /// The contract compiled into `dir` (its `runtime-ir.cbor` at the top
+    /// or under `compiler/`), named `name`.
+    ///
+    /// # Errors
+    ///
+    /// When `dir` holds no runtime IR or the IR does not load.
+    pub fn from_dir(name: &str, dir: &Path) -> Result<Self> {
+        if !dir.join("runtime-ir.cbor").is_file() && !dir.join("compiler").join("runtime-ir.cbor").is_file() {
+            return Err(Error::MissingArtifact(dir.join("compiler").join("runtime-ir.cbor")));
+        }
+        let typed = moonproof_codegen_core::load::load_typed_contract_ir(name, dir).map_err(|e| Error::Load {
+            name: name.to_owned(),
+            message: e.to_string(),
+        })?;
+        Ok(Self {
+            name: name.to_owned(),
+            dir: dir.to_path_buf(),
+            typed: Arc::new(typed),
+        })
+    }
+
+    /// The project contract `name`, from `[contracts.<name>]` in the
+    /// project at `root`: its `output_dir` when set, else
+    /// `managed/<name>/`.
+    ///
+    /// # Errors
+    ///
+    /// When the project declares no such contract or it has not been
+    /// built.
+    pub fn from_project(root: &Path, config: &moonproof_config::Config, name: &str) -> Result<Self> {
+        let Some(section) = config.contracts.get(name) else {
+            return Err(Error::UnknownContract {
+                name: name.to_owned(),
+                declared: config.contracts.keys().cloned().collect::<Vec<_>>().join(", "),
+            });
+        };
+        let dir = section
+            .output_dir
+            .as_deref()
+            .map_or_else(|| moonproof_config::paths::managed_dir(root, name), |out| root.join(out));
+        Self::from_dir(name, &dir)
+    }
+
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The directory the artifact was loaded from.
+    #[must_use]
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Where the runtime IR lives in [`Self::dir`].
+    #[must_use]
+    pub fn ir_path(&self) -> PathBuf {
+        let nested = self.dir.join("compiler").join("runtime-ir.cbor");
+        if nested.is_file() {
+            nested
+        } else {
+            self.dir.join("runtime-ir.cbor")
+        }
+    }
+
+    /// Every exported circuit.
+    #[must_use]
+    pub fn circuits(&self) -> &[CircuitBody] {
+        &self.typed.runtime_ir.circuits
+    }
+
+    /// Every ledger field, in declaration order.
+    #[must_use]
+    pub fn ledger_fields(&self) -> &[LedgerField] {
+        &self.typed.runtime_ir.ledger
+    }
+
+    pub(crate) fn circuit(&self, name: &str) -> Result<&CircuitBody> {
+        self.circuits().iter().find(|c| c.name == name).ok_or_else(|| Error::UnknownCircuit {
+            contract: self.name.clone(),
+            circuit: name.to_owned(),
+            available: self.circuits().iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", "),
+        })
+    }
+
+    pub(crate) fn ledger_field(&self, name: &str) -> Result<&LedgerField> {
+        self.ledger_fields().iter().find(|f| f.name == name).ok_or_else(|| Error::UnknownField {
+            contract: self.name.clone(),
+            field: name.to_owned(),
+            available: self.ledger_fields().iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", "),
+        })
+    }
+}

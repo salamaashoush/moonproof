@@ -1,0 +1,150 @@
+//! The in-process chain against the compiled fixture contracts.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use moonproof_runtime::ir::error::Result as IrResult;
+use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
+use moonproof_testkit::{Account, Artifact, Chain, Error, RuntimeValue};
+
+fn fixture(name: &str) -> Artifact {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../test-fixtures/contracts").join(name);
+    Artifact::from_dir(name, &dir).expect("fixture loads")
+}
+
+#[derive(Debug)]
+struct NoWitnesses;
+
+impl Witnesses for NoWitnesses {
+    fn invoke(&self, name: &str, _args: &RuntimeValue, _private: &RuntimeValue) -> IrResult<WitnessResult> {
+        panic!("unexpected witness {name}")
+    }
+}
+
+/// `localCount()` answers what the private state holds, and counts its
+/// own calls there.
+#[derive(Debug)]
+struct LocalCount;
+
+impl Witnesses for LocalCount {
+    fn invoke(&self, name: &str, _args: &RuntimeValue, private: &RuntimeValue) -> IrResult<WitnessResult> {
+        assert_eq!(name, "localCount");
+        let RuntimeValue::Int(count) = private else {
+            panic!("private state is the count, got {private:?}")
+        };
+        Ok(WitnessResult {
+            observed: RuntimeValue::Int(*count),
+            next_private_state: RuntimeValue::Int(count + 1),
+        })
+    }
+}
+
+fn alice() -> Account {
+    Account::named(None, "alice").unwrap()
+}
+
+#[tokio::test]
+async fn a_call_changes_the_ledger_it_reads_back() {
+    let chain = Chain::simulator();
+    let counter = fixture("counter");
+    let id = chain
+        .deploy(&counter, RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    assert_eq!(chain.read(id, "round").await.unwrap(), RuntimeValue::Int(0));
+    chain.call(id, "increment", RuntimeValue::Null, &alice()).await.unwrap();
+    chain.call(id, "increment", RuntimeValue::Null, &alice()).await.unwrap();
+    assert_eq!(chain.read(id, "round").await.unwrap(), RuntimeValue::Int(2));
+    let RuntimeValue::Object(ledger) = chain.ledger(id).await.unwrap() else {
+        panic!("the ledger is an object")
+    };
+    assert_eq!(ledger.get("round"), Some(&RuntimeValue::Int(2)));
+}
+
+#[tokio::test]
+async fn a_circuit_returns_its_value() {
+    let chain = Chain::simulator();
+    let id = chain
+        .deploy(&fixture("adder"), RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    chain.call(id, "add", RuntimeValue::Int(3), &alice()).await.unwrap();
+    let outcome = chain.call(id, "add", RuntimeValue::Int(4), &alice()).await.unwrap();
+    let total = chain.read(id, "total").await.unwrap();
+    assert_eq!(outcome.result, total);
+    assert_ne!(total, RuntimeValue::Null);
+}
+
+#[tokio::test]
+async fn witnesses_see_and_rotate_the_private_state() {
+    let chain = Chain::simulator();
+    let id = chain
+        .deploy(&fixture("registry"), RuntimeValue::Null, Arc::new(LocalCount), RuntimeValue::Int(10), &alice())
+        .await
+        .unwrap();
+    let first = chain.call(id, "incrementBy", RuntimeValue::Int(5), &alice()).await.unwrap();
+    let second = chain.call(id, "incrementBy", RuntimeValue::Int(5), &alice()).await.unwrap();
+    assert_eq!(first.result, RuntimeValue::Int(10));
+    assert_eq!(second.result, RuntimeValue::Int(11));
+    assert_eq!(chain.private_state(id).await.unwrap(), RuntimeValue::Int(12));
+    assert_eq!(chain.read(id, "round").await.unwrap(), RuntimeValue::Int(10));
+}
+
+#[tokio::test]
+async fn an_unknown_circuit_or_field_names_what_exists() {
+    let chain = Chain::simulator();
+    let id = chain
+        .deploy(&fixture("counter"), RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let err = chain.call(id, "decrement", RuntimeValue::Null, &alice()).await.unwrap_err();
+    assert!(matches!(&err, Error::UnknownCircuit { available, .. } if available == "increment"), "{err}");
+    let err = chain.read(id, "rounds").await.unwrap_err();
+    assert!(matches!(&err, Error::UnknownField { available, .. } if available == "round"), "{err}");
+}
+
+#[tokio::test]
+async fn a_snapshot_restores_contracts_the_clock_and_forgets_later_deploys() {
+    let chain = Chain::simulator();
+    let counter = fixture("counter");
+    let id = chain
+        .deploy(&counter, RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    chain.call(id, "increment", RuntimeValue::Null, &alice()).await.unwrap();
+    let start = chain.now().await;
+    let saved = chain.snapshot().await;
+
+    chain.call(id, "increment", RuntimeValue::Null, &alice()).await.unwrap();
+    chain.advance(3_600).await;
+    let later = chain
+        .deploy(&counter, RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    assert_eq!(chain.now().await, start + 3_600);
+
+    chain.revert(saved).await.unwrap();
+    assert_eq!(chain.read(id, "round").await.unwrap(), RuntimeValue::Int(1));
+    assert_eq!(chain.now().await, start);
+    assert!(matches!(chain.read(later, "round").await, Err(Error::UnknownContractId(_))));
+
+    // The snapshot is reusable: one setup, returned to before each test.
+    chain.call(id, "increment", RuntimeValue::Null, &alice()).await.unwrap();
+    chain.revert(saved).await.unwrap();
+    assert_eq!(chain.read(id, "round").await.unwrap(), RuntimeValue::Int(1));
+}
+
+#[tokio::test]
+async fn contracts_get_distinct_addresses() {
+    let chain = Chain::simulator();
+    let counter = fixture("counter");
+    let a = chain
+        .deploy(&counter, RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let b = chain
+        .deploy(&counter, RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    assert_ne!(chain.address(a).await.unwrap(), chain.address(b).await.unwrap());
+}

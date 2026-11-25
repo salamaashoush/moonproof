@@ -92,13 +92,24 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         executable: Arc<IrExecutable<W>>,
         ctor_args: Value,
     ) -> Result<Self> {
-        let coin_public_key = CoinPublicKey([0u8; 32]);
+        Self::deploy_as(executable, ctor_args, CoinPublicKey([0u8; 32]), Value::Null).await
+    }
+
+    /// [`Self::deploy`], with the constructor run as `coin_public_key`
+    /// (what its `ownPublicKey()` returns) and starting from
+    /// `initial_private_state`.
+    pub async fn deploy_as(
+        executable: Arc<IrExecutable<W>>,
+        ctor_args: Value,
+        coin_public_key: CoinPublicKey,
+        initial_private_state: Value,
+    ) -> Result<Self> {
         let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
             .map_err(|e| SimulatorError::Genesis(format!("signing key: {e:?}")))?;
         let init = executable
             .initialize(
                 ConstructorContext {
-                    initial_private_state: Value::Null,
+                    initial_private_state,
                     initial_zswap_local_state: CompactZswapLocalState::empty(coin_public_key),
                     coin_public_key,
                     signing_key,

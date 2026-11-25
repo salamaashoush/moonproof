@@ -1,0 +1,23 @@
+//! The contract environment a test, a script or a REPL drives, in any
+//! language.
+//!
+//! A [`Chain`] deploys contract [`Artifact`]s, calls their circuits as a
+//! named [`Account`], reads their ledger fields as typed
+//! [`RuntimeValue`]s and, where the chain allows, moves time and rolls
+//! state back. Values cross this API as `RuntimeValue`s; each language
+//! binding converts to its own types once, at its edge.
+//!
+//! The in-process chain executes circuits directly, without proofs,
+//! fees or a node: a test runs in milliseconds.
+
+mod account;
+mod artifact;
+mod chain;
+mod error;
+mod ledger;
+
+pub use account::Account;
+pub use artifact::Artifact;
+pub use chain::{CallOutcome, Chain, ContractId, Snapshot, Witnesses};
+pub use error::{Error, Result};
+pub use moonproof_runtime_ir::RuntimeValue;

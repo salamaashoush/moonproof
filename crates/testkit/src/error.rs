@@ -1,0 +1,32 @@
+use std::path::PathBuf;
+
+/// Why an environment operation failed.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("no contract named `{name}` in this project (declared: {declared})")]
+    UnknownContract { name: String, declared: String },
+    #[error("contract artifact not found at {}: run `moonproof build` first", .0.display())]
+    MissingArtifact(PathBuf),
+    #[error("loading contract `{name}`: {message}")]
+    Load { name: String, message: String },
+    #[error("account `{name}`: {message}")]
+    Account { name: String, message: String },
+    #[error("`{contract}` has no circuit `{circuit}` (circuits: {available})")]
+    UnknownCircuit { contract: String, circuit: String, available: String },
+    #[error("`{contract}` has no ledger field `{field}` (fields: {available})")]
+    UnknownField { contract: String, field: String, available: String },
+    #[error("deploying `{contract}`: {message}")]
+    Deploy { contract: String, message: String },
+    /// A circuit's assertion failed or its execution was rejected; the
+    /// contract's state is unchanged.
+    #[error("{contract}.{circuit} failed: {message}")]
+    Call { contract: String, circuit: String, message: String },
+    #[error("reading `{contract}.{field}`: {message}")]
+    Ledger { contract: String, field: String, message: String },
+    #[error("no contract {0} on this chain")]
+    UnknownContractId(String),
+    #[error("no snapshot {0} on this chain")]
+    UnknownSnapshot(u64),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;

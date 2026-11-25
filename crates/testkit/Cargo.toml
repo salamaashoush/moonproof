@@ -1,0 +1,26 @@
+[package]
+name = "moonproof-testkit"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+description = "The contract environment tests and scripts drive in any language: contract artifacts, accounts, deploy, call, typed ledger reads and cheatcodes on an in-process chain"
+
+[lints]
+workspace = true
+
+[dependencies]
+moonproof-codegen-core = { workspace = true }
+moonproof-config = { workspace = true }
+moonproof-contracts = { workspace = true }
+moonproof-keystore = { workspace = true }
+moonproof-ledger = { workspace = true }
+moonproof-runtime = { workspace = true }
+moonproof-runtime-ir = { workspace = true }
+moonproof-simulator = { workspace = true }
+moonproof-wallet = { workspace = true }
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
