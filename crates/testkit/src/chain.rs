@@ -103,6 +103,11 @@ pub struct CallOutcome {
     pub calls: Vec<CalleeOutcome>,
     /// The balances it changed, across every contract it reached.
     pub balance_changes: Vec<BalanceChange>,
+    /// Everything the call puts on chain, serialized: each contract call's
+    /// public transcript (pushed values and path keys), the values it
+    /// read back and its effects. A value appearing in these bytes is
+    /// disclosed by the call.
+    pub public_data: Vec<u8>,
 }
 
 /// A call one contract made to another.
@@ -244,12 +249,12 @@ impl Chain {
             .enumerate()
             .filter(|(i, _)| *i != id.0)
             .map(|(i, d)| {
-                let callee = CalleeContract {
+                let bound = CalleeContract {
                     ir: Arc::clone(d.artifact.ir()),
                     state: d.sim.contract_state().clone(),
                     verifier_keys: d.artifact.verifier_keys().clone(),
                 };
-                (*d.sim.contract_address(), (i, callee))
+                (*d.sim.contract_address(), (i, bound))
             })
             .collect();
         let before: Vec<moonproof_simulator::Snapshot> = contracts.iter().map(|d| d.sim.snapshot()).collect();
@@ -281,6 +286,7 @@ impl Chain {
             }
         }
 
+        let public_data = public_data(&tree).map_err(|e| fail(format!("serializing the transcript: {e}")))?;
         let effects = CallEffects::from_ledger(&tree.root.effects);
         let callee_effects: Vec<([u8; 32], CallEffects)> = tree
             .callees
@@ -342,7 +348,31 @@ impl Chain {
                 })
                 .collect(),
             balance_changes,
+            public_data,
         })
+    }
+
+    /// Contract `id`'s public state, serialized as the ledger holds it: a
+    /// value appearing in these bytes is visible to everyone.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn public_state(&self, id: ContractId) -> Result<Vec<u8>> {
+        let state = self.state.lock().await;
+        let deployed = state
+            .contracts
+            .get(id.0)
+            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        let mut out = Vec::new();
+        moonproof_ledger::serialize::tagged_serialize(&deployed.sim.contract_state().data, &mut out).map_err(
+            |e| Error::Ledger {
+                contract: deployed.artifact.name().to_owned(),
+                field: "<state>".to_owned(),
+                message: e.to_string(),
+            },
+        )?;
+        Ok(out)
     }
 
     /// Add `amount` of `token` to `holder`'s balance: an account's, or a
@@ -580,6 +610,25 @@ impl Chain {
     }
 }
 
+/// The bytes a call tree puts on chain: each call's transcript ops, the
+/// values it read and its effects.
+fn public_data(tree: &moonproof_runtime::CallTreeResult) -> std::io::Result<Vec<u8>> {
+    use moonproof_ledger::serialize::tagged_serialize;
+    let mut out = Vec::new();
+    let calls = std::iter::once((&tree.root.public_transcript, &tree.root.popeq_read_results, &tree.root.effects))
+        .chain(tree.callees.iter().map(|c| (&c.public_transcript, &c.popeq_read_results, &c.effects)));
+    for (transcript, reads, effects) in calls {
+        for op in transcript {
+            tagged_serialize(op, &mut out)?;
+        }
+        for read in reads {
+            tagged_serialize(read, &mut out)?;
+        }
+        tagged_serialize(effects, &mut out)?;
+    }
+    Ok(out)
+}
+
 fn contract_balance(contracts: &[Deployed], address: [u8; 32], token: Token) -> u128 {
     contracts
         .iter()
@@ -615,3 +664,4 @@ fn address_for(name: &str, id: ContractId) -> moonproof_contracts::types::Contra
     let digest: [u8; 32] = Sha256::digest(format!("moonproof testkit contract {name} {}", id.0)).into();
     moonproof_contracts::types::ContractAddress(HashOutput(digest))
 }
+

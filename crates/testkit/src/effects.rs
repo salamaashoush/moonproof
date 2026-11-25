@@ -334,17 +334,17 @@ mod tests {
     #[test]
     fn value_one_contract_pays_another_moves_between_them() {
         const CALLEE: [u8; 32] = [4; 32];
-        let caller_effects = CallEffects {
+        let paying = CallEffects {
             unshielded_outputs: vec![(Token::NIGHT, 25)],
             claimed_unshielded_spends: vec![(Token::NIGHT, Holder::Contract(CALLEE), 25)],
             ..CallEffects::default()
         };
-        let callee_effects = CallEffects {
+        let receiving = CallEffects {
             unshielded_inputs: vec![(Token::NIGHT, 25)],
             ..CallEffects::default()
         };
         let mut changes = settle(
-            &[(CONTRACT, &caller_effects), (CALLEE, &callee_effects)],
+            &[(CONTRACT, &paying), (CALLEE, &receiving)],
             CALLER,
             |_, _| MINTED,
             |holder, _| u128::from(holder == Holder::Contract(CONTRACT)) * 100,

@@ -90,7 +90,7 @@ pub fn merkle_path(
         Some(index) => tree
             .path_for_leaf(index, hash)
             .ok()
-            .filter(|_| tree.index(index).is_some_and(|(leaf, _)| leaf == hash)),
+            .filter(|_| tree.index(index).is_some_and(|(leaf, ())| leaf == hash)),
         None => tree.find_path_for_hashed_leaf_within_range(hash, ..),
     };
     Ok(found.map(|path| {
