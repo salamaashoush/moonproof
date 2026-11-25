@@ -28,6 +28,7 @@ pub use sync::{
     replay_unshielded_subscription, scan_transactions_for_owner, synthesize_claim_rewards_utxo,
 };
 pub use transacting::{
+    build_balancing_recipe as build_unshielded_balancing_recipe,
     build_init_swap_recipe as build_init_swap_unshielded_recipe, build_transfer_recipe,
     TransferRecipe, UnshieldedOutputSpec, UnshieldedTransfer,
 };

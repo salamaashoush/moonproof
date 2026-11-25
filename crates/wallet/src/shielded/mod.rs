@@ -39,7 +39,7 @@ pub use balances::{
     available_coins, pending_coins, total_coins, wallet_balance, AvailableCoin, PendingCoin,
     ShieldedBalanceSummary, ShieldedCoin,
 };
-pub use contract_call_balancer::balance_contract_call_tx;
+pub use contract_call_balancer::{balance_contract_call_tx, build_shielded_balancing_tx};
 pub use ledger_adapter::{
     build_shielded_offer, build_shielded_transaction, finalize_shielded_transaction,
     serialize_finalized_shielded_transaction, ShieldedFinalizedTransaction,

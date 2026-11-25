@@ -21,10 +21,10 @@ use crate::connector::{
     SignDataOptions, WalletAddresses,
 };
 use crate::facade::{
-    balance_unbound_transaction, build_dust_balancing_tx, build_transfer_recipe,
-    ended_transaction_result, init_swap, serialize_finalized, sign_recipe, FacadeState, FeeContext,
-    FinalizedTransaction, FinalizedTransactionRecipe, ProvenTransaction, SubmissionEnd,
-    SubmissionWatch, SwapOptions, TransferOptions, TransferSigningKeys, UnprovenTransactionRecipe,
+    balance_sealed_recipe, balance_unbound_recipe, build_transfer_recipe, ended_transaction_result,
+    init_swap, serialize_finalized, sign_recipe, FacadeState, FinalizedTransaction,
+    FinalizedTransactionRecipe, ProvenTransaction, SubmissionEnd, SubmissionWatch, SwapOptions,
+    TransferOptions, TransferSigningKeys, UnprovenTransaction, UnprovenTransactionRecipe,
 };
 use crate::pending_tx::{
     InMemoryPendingTransactionsStorage, PendingTransactionEntry, PendingTransactionResult,
@@ -35,100 +35,106 @@ use crate::tx_history::{
     InMemoryTransactionHistoryStorage, TransactionHistoryEntry, TransactionHistoryStatus,
     TransactionHistoryStorage,
 };
-use crate::WalletError;
+use crate::{Wallet, WalletError};
 
 use super::{
-    build_engine_provider, drain_wallet_sync, finalize_with_backend, sync_wallet_fresh, ttl_from,
-    ProvingBackend, WalletSession, TRANSACTION_TTL_SECS,
+    drain_wallet_sync, finalize_with_backend, sync_wallet_fresh, ttl_from, ProvingBackend,
+    WalletSession, TRANSACTION_TTL_SECS,
 };
 
 /// How long a submission is followed for its outcome: twice the TTL
 /// wallet-built transactions carry, so the TTL passes first.
 const FOLLOW_LIMIT: StdDuration = StdDuration::from_secs(2 * TRANSACTION_TTL_SECS);
 
-/// Seal a proven, unbound transaction, first merging in a proven Dust
-/// leg that pays its fee when `pay_fees` is set. Returns the facade with
-/// the Dust spent when a leg was paid, and the sealed transaction.
+/// `balanceUnsealedTransaction`: close the token imbalances of a
+/// proven, unbound transaction from `wallet`'s coins, pay its fee in
+/// Dust when `pay_fees` is set, and seal it. Returns the facade with
+/// the spends booked, and the transaction ready to submit.
 pub async fn seal_unbound(
     facade: FacadeState,
     base: ProvenTransaction,
-    dust_secret_key: &DustSecretKey,
+    wallet: &Wallet,
     pay_fees: bool,
     backend: &ProvingBackend,
-) -> Result<(Option<FacadeState>, FinalizedTransaction)> {
-    if !pay_fees {
-        return Ok((None, base.seal(rand::rngs::OsRng)));
-    }
-    let now = facade.chain_tip_ts();
-    let network = facade.network_id().as_str().to_owned();
-    let (booked, sealed) = match backend {
-        ProvingBackend::InProcess => {
-            balance_unbound_transaction(
-                facade,
-                base,
-                dust_secret_key,
-                now,
-                ttl_from(now),
-                &network,
-                build_engine_provider()?,
-            )
-            .await
-        }
-        ProvingBackend::HttpServer { base_url } => {
-            balance_unbound_transaction(
-                facade,
-                base,
-                dust_secret_key,
-                now,
-                ttl_from(now),
-                &network,
-                moonproof_prover::HttpProvingProvider::new(base_url.clone()),
-            )
-            .await
-        }
-    }
+) -> Result<(FacadeState, FinalizedTransaction)> {
+    let zswap = wallet.zswap_secret_keys();
+    let dust = wallet.dust_secret_key();
+    let options = balancing_options(&facade, pay_fees);
+    let (recipe, booked) = balance_unbound_recipe(
+        &mut rand::rngs::OsRng,
+        facade,
+        base,
+        &signing_keys(wallet, &zswap, &dust),
+        &options,
+    )
     .map_err(anyhow::Error::new)?;
-    Ok((Some(booked), sealed))
+    let leg = prove_leg(recipe.balancing.clone(), backend).await?;
+    let sealed = recipe.complete(leg).map_err(anyhow::Error::new)?;
+    Ok((booked, sealed))
 }
 
-/// Merge a proven, sealed Dust leg that pays the fee of `original`, a
-/// sealed transaction, into it when `pay_fees` is set. Returns the
-/// facade with the Dust spent when a leg was paid, and the result.
+/// `balanceSealedTransaction`: merge into `original`, a sealed
+/// transaction, a proven leg that closes its token imbalances from
+/// `wallet`'s coins and, when `pay_fees` is set, pays its fee in Dust.
+/// Returns the facade with the spends booked, and the transaction ready
+/// to submit.
 pub async fn pay_sealed(
     facade: FacadeState,
     original: FinalizedTransaction,
-    dust_secret_key: &DustSecretKey,
+    wallet: &Wallet,
     pay_fees: bool,
     backend: &ProvingBackend,
-) -> Result<(Option<FacadeState>, FinalizedTransaction)> {
-    if !pay_fees {
-        return Ok((None, original));
-    }
-    let now = facade.chain_tip_ts();
-    let network = facade.network_id().as_str().to_owned();
-    let (booked_dust, leg) = build_dust_balancing_tx(
+) -> Result<(FacadeState, FinalizedTransaction)> {
+    let zswap = wallet.zswap_secret_keys();
+    let dust = wallet.dust_secret_key();
+    let options = balancing_options(&facade, pay_fees);
+    let (recipe, booked) = balance_sealed_recipe(
         &mut rand::rngs::OsRng,
-        facade.dust.clone(),
-        dust_secret_key,
-        &original,
-        &FeeContext {
-            current_time: now,
-            ttl: ttl_from(now),
-            network_id: &network,
-            ledger_parameters: facade.ledger_parameters(),
-        },
+        facade,
+        original,
+        &signing_keys(wallet, &zswap, &dust),
+        &options,
     )
     .map_err(anyhow::Error::new)?;
-    let Some(leg) = leg else {
-        return Ok((Some(facade.with_dust(booked_dust)), original));
+    let leg = prove_leg(recipe.balancing.clone(), backend).await?;
+    let paid = recipe.complete(leg).map_err(anyhow::Error::new)?;
+    Ok((booked, paid))
+}
+
+fn balancing_options(facade: &FacadeState, pay_fees: bool) -> TransferOptions {
+    let now = facade.chain_tip_ts();
+    TransferOptions {
+        ttl: ttl_from(now),
+        current_time: now,
+        pay_fees,
+    }
+}
+
+fn signing_keys<'a>(
+    wallet: &'a Wallet,
+    zswap: &'a moonproof_ledger::zswap::keys::SecretKeys,
+    dust: &'a DustSecretKey,
+) -> TransferSigningKeys<'a> {
+    TransferSigningKeys {
+        shielded_secret_keys: zswap,
+        dust_secret_key: dust,
+        night_signing_key: &wallet.signing_key,
+        night_verifying_key: &wallet.verifying_key,
+        sender_owner: wallet.owner_bytes(),
+    }
+}
+
+async fn prove_leg(
+    leg: Option<UnprovenTransaction>,
+    backend: &ProvingBackend,
+) -> Result<Option<FinalizedTransaction>> {
+    let Some(transaction) = leg else {
+        return Ok(None);
     };
-    let leg = finalize_with_backend(UnprovenTransactionRecipe { transaction: leg }, backend)
+    let proven = finalize_with_backend(UnprovenTransactionRecipe { transaction }, backend)
         .await
-        .context("prove the fee leg")?;
-    let paid = original
-        .merge(&leg.transaction)
-        .map_err(|e| anyhow!("merge the fee leg: {e:?}"))?;
-    Ok((Some(facade.with_dust(booked_dust)), paid))
+        .context("prove the balancing leg")?;
+    Ok(Some(proven.transaction))
 }
 
 /// Tagged wire bytes of a sealed transaction.
@@ -237,13 +243,7 @@ impl ConnectedWallet {
         zswap: &'a moonproof_ledger::zswap::keys::SecretKeys,
         dust: &'a DustSecretKey,
     ) -> TransferSigningKeys<'a> {
-        TransferSigningKeys {
-            shielded_secret_keys: zswap,
-            dust_secret_key: dust,
-            night_signing_key: &self.session.wallet.signing_key,
-            night_verifying_key: &self.session.wallet.verifying_key,
-            sender_owner: self.session.wallet.owner_bytes(),
-        }
+        signing_keys(&self.session.wallet, zswap, dust)
     }
 
     /// Sign and prove `recipe`, then book `booked`. Call with `spend`
@@ -337,13 +337,16 @@ impl ConnectedWallet {
     ) -> Result<Vec<u8>> {
         let _spend = self.spend.lock().await;
         let facade = self.facade.read().await.clone();
-        let dust = self.session.wallet.dust_secret_key();
-        let (booked, sealed) =
-            Box::pin(seal_unbound(facade, base, &dust, pay_fees, &self.backend)).await?;
+        let (booked, sealed) = Box::pin(seal_unbound(
+            facade,
+            base,
+            &self.session.wallet,
+            pay_fees,
+            &self.backend,
+        ))
+        .await?;
         let bytes = sealed_bytes(sealed)?;
-        if let Some(booked) = booked {
-            *self.facade.write().await = booked;
-        }
+        *self.facade.write().await = booked;
         Ok(bytes)
     }
 
@@ -355,12 +358,16 @@ impl ConnectedWallet {
     ) -> Result<Vec<u8>> {
         let _spend = self.spend.lock().await;
         let facade = self.facade.read().await.clone();
-        let dust = self.session.wallet.dust_secret_key();
-        let (booked, paid) = pay_sealed(facade, original, &dust, pay_fees, &self.backend).await?;
+        let (booked, paid) = Box::pin(pay_sealed(
+            facade,
+            original,
+            &self.session.wallet,
+            pay_fees,
+            &self.backend,
+        ))
+        .await?;
         let bytes = sealed_bytes(paid)?;
-        if let Some(booked) = booked {
-            *self.facade.write().await = booked;
-        }
+        *self.facade.write().await = booked;
         Ok(bytes)
     }
 

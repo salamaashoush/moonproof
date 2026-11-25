@@ -94,6 +94,11 @@ pub use facade::{
     TransferOptions, TransferSigningKeys, UnprovenTransaction, UnprovenTransactionRecipe,
     UnshieldedTokenTransfer, UnsignedRegistrationRecipe,
 };
+pub use facade::{
+    balance_sealed_recipe, balance_unbound_recipe, balance_unproven_transaction,
+    finalize_sealed_recipe, finalize_unbound_recipe, imbalances_of, sign_unshielded_inputs,
+    SealedBalancingRecipe, TransactionImbalances, UnboundBalancingRecipe,
+};
 pub use hd::{AccountKey, CompositeRoleKey, HDWallet, Role, RoleKey, SecretKey};
 pub use display::{format_dust, format_night};
 pub use keystore_addresses::derive_addresses;

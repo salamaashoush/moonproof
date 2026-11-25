@@ -24,6 +24,7 @@
 //! helpers fold one batch of ticks; they don't own the "sync forever in
 //! the background" loop themselves.
 
+pub mod balancing;
 pub mod capabilities;
 pub mod outcome;
 pub mod preview;
@@ -35,6 +36,11 @@ pub mod swap;
 pub mod sync;
 pub mod transfer;
 
+pub use balancing::{
+    balance_sealed_recipe, balance_unbound_recipe, balance_unproven_transaction,
+    finalize_sealed_recipe, finalize_unbound_recipe, imbalances_of, SealedBalancingRecipe,
+    TransactionImbalances, UnboundBalancingRecipe,
+};
 pub use capabilities::{
     LedgerProvingCapability, MockProvingCapability, MockSubmissionCapability,
     NodeSubmissionCapability, ProvingCapability, SubmissionCapability,
@@ -59,7 +65,7 @@ pub use sync::{fold_dust_events, fold_shielded_ticks, fold_unshielded_ticks};
 pub use transfer::{
     balance_dust_fee, build_combined_outputs, build_dust_balancing_tx, build_transfer_recipe,
     estimate_unproven_fee, has_dust_balancing_intent, parse_shielded_token_label,
-    parse_unshielded_token_label, sign_recipe, CombinedTokenTransfer, FeeContext,
-    ShieldedTokenTransfer, TransferOptions, TransferSigningKeys, UnprovenTransaction,
+    parse_unshielded_token_label, sign_recipe, sign_unshielded_inputs, CombinedTokenTransfer,
+    FeeContext, ShieldedTokenTransfer, TransferOptions, TransferSigningKeys, UnprovenTransaction,
     UnprovenTransactionRecipe, UnshieldedTokenTransfer, PRIMARY_SEGMENT_ID,
 };

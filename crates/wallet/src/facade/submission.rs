@@ -136,76 +136,34 @@ pub type ProvenTransaction =
 /// Balance a proven, unbound transaction and return the sealed,
 /// submittable [`FinalizedTransaction`].
 ///
-/// This is moonproof's `WalletProvider.balanceTx` — the operation a
+/// This is moonproof's `WalletProvider.balanceTx`: the operation a
 /// contract layer (midnight-js-contracts, or our own runtime) calls
-/// after proving a contract deploy/call it built unbalanced: the
-/// wallet adds the dust intent that pays the transaction's fee, then
-/// seals.
-///
-/// Faithful port of the TS `balanceUnboundTransaction` +
-/// `finalizeRecipe` (UNBOUND case): build a standalone dust fee leg
-/// (unproven), prove **only that leg**, `bind`/seal the already-proven
-/// base, and merge the two sealed transactions. The base is never
+/// after proving a contract deploy/call it built unbalanced. The wallet
+/// closes the shielded and unshielded imbalances, pays the fee in Dust
+/// when `options.pay_fees` is set, then proves only its own leg, seals
+/// the already-proven base and merges the two
+/// ([`crate::facade::balance_unbound_recipe`] then
+/// [`crate::facade::finalize_unbound_recipe`]). The base is never
 /// re-proven.
 ///
-/// Returns the post-spend [`FacadeState`] (dust spends marked pending,
-/// so a later sync doesn't double-count them) alongside the finalized
-/// transaction.
-///
-/// # Scope
-/// Balances the **dust fee** only. A base carrying an unclosed
-/// **shielded** imbalance (a contract that sends/receives shielded
-/// coins) is not handled here — contract calls that move shielded
-/// value must balance their zswap offer at build time. Such a base
-/// surfaces its imbalance as a node rejection at submit, never as a
-/// silently-wrong balance.
+/// Returns the facade with the spends booked (so a later sync doesn't
+/// double-count them) alongside the finalized transaction.
 ///
 /// # Errors
-/// - [`WalletError::InsufficientFunds`] if dust can't cover the fee.
+/// - [`WalletError::InsufficientFunds`] if the wallet can't close an
+///   imbalance or cover the fee.
 /// - proving / merge / seal errors.
 pub async fn balance_unbound_transaction<P: ProvingProvider + Send + 'static>(
     facade: crate::facade::FacadeState,
     base: ProvenTransaction,
-    dust_sk: &moonproof_ledger::ledger::dust::DustSecretKey,
-    current_time: moonproof_ledger::base_crypto::time::Timestamp,
-    ttl: moonproof_ledger::base_crypto::time::Timestamp,
-    network_id: &str,
+    keys: &crate::facade::TransferSigningKeys<'_>,
+    options: &crate::facade::TransferOptions,
     prover: P,
 ) -> Result<(crate::facade::FacadeState, FinalizedTransaction)> {
-    use crate::facade::transfer::{build_dust_balancing_tx, FeeContext, UnprovenTransactionRecipe};
-
-    let mut rng = OsRng;
-    let (dust_after, leg_opt) = build_dust_balancing_tx(
-        &mut rng,
-        facade.dust.clone(),
-        dust_sk,
-        &base,
-        &FeeContext {
-            current_time,
-            ttl,
-            network_id,
-            ledger_parameters: facade.ledger_parameters(),
-        },
-    )?;
-
-    // Bind/seal the already-proven base. `.seal` consumes the base.
-    let sealed_base = base.seal(OsRng);
-
-    let finalized = match leg_opt {
-        Some(leg) => {
-            let leg_recipe = UnprovenTransactionRecipe { transaction: leg };
-            let leg_final = finalize_recipe(&leg_recipe, prover).await?;
-            sealed_base.merge(&leg_final.transaction).map_err(|e| {
-                WalletError::Serialization(format!("balance_unbound_transaction merge: {e:?}"))
-            })?
-        }
-        // Fee already zero / no dust needed — the sealed base is
-        // already submittable.
-        None => sealed_base,
-    };
-
-    let post = facade.with_dust(dust_after);
-    Ok((post, finalized))
+    let (recipe, booked) =
+        crate::facade::balance_unbound_recipe(&mut OsRng, facade, base, keys, options)?;
+    let finalized = crate::facade::finalize_unbound_recipe(recipe, prover).await?;
+    Ok((booked, finalized))
 }
 
 /// Indexer-resolvable handles for a submitted transaction: the ledger

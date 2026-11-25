@@ -26,9 +26,15 @@ use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
 use moonproof_ledger::ledger::dust::DustSecretKey;
-use moonproof_ledger::ledger::structure::{LedgerParameters, ProofPreimageMarker, Transaction};
+use moonproof_ledger::ledger::structure::{
+    LedgerParameters, PedersenDowngradeable, ProofKind, ProofPreimageMarker, StandardTransaction,
+    Transaction, UnshieldedOffer,
+};
+use moonproof_ledger::serialize::Serializable;
+use moonproof_ledger::storage::arena::Sp;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
+use moonproof_ledger::storage::Storable;
 use moonproof_ledger::transient_crypto::commitment::{Pedersen, PedersenRandomness};
 use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
 use rand::rngs::StdRng;
@@ -712,69 +718,132 @@ const FEE_BLOCKS_MARGIN: usize = 5;
 
 /// Sign every unshielded offer inside `recipe.transaction` using the
 /// supplied NIGHT [`SigningKey`], returning the same recipe with
-/// signatures populated on each intent's `guaranteed_unshielded_offer`.
+/// signatures populated on each offer's inputs.
 ///
 /// Mirrors TS `WalletFacade.signRecipe` / `signUnprovenTransaction` but
-/// takes the signing key directly instead of a callback — matching
-/// moonproof's existing [`crate::unshielded::ledger_adapter::sign_intent`]
-/// pattern. Multi-owner wallets can compose with
-/// [`crate::unshielded::ledger_adapter::sign_intent`] directly.
-///
-/// Dust balancing intents (no unshielded inputs, no registrations) are
-/// left alone; `sign_intent` would error on the zero-key / zero-input
-/// mismatch check otherwise. Intents at segments other than
-/// [`PRIMARY_SEGMENT_ID`] are also passed through untouched — the only
-/// intent `build_transfer_recipe` produces that needs signing is the
-/// unshielded transfer at [`PRIMARY_SEGMENT_ID`].
+/// takes the signing key directly instead of a callback. See
+/// [`sign_unshielded_inputs`] for which offers it signs.
 pub fn sign_recipe<R>(
     recipe: UnprovenTransactionRecipe,
-    signing_key: &moonproof_ledger::signatures::SigningKey,
+    signing_key: &SigningKey,
     rng: &mut R,
 ) -> Result<UnprovenTransactionRecipe>
 where
     R: Rng + CryptoRng,
 {
-    use crate::unshielded::ledger_adapter::sign_intent;
+    Ok(UnprovenTransactionRecipe {
+        transaction: sign_unshielded_inputs(recipe.transaction, signing_key, rng)?,
+    })
+}
 
-    let tx = recipe.transaction;
-    match tx {
-        Transaction::Standard(stx) => {
-            let mut out_intents: StorageHashMap<u16, _, InMemoryDB> = StorageHashMap::new();
-            for entry in stx.intents.iter() {
-                let pair = std::ops::Deref::deref(&entry);
-                let seg: u16 = *std::ops::Deref::deref(&pair.0);
-                let intent = std::ops::Deref::deref(&pair.1).clone();
-
-                let input_count = intent
-                    .guaranteed_unshielded_offer
-                    .as_ref()
-                    .map_or(0, |o| o.inputs.len());
-
-                let already_signed = intent
-                    .guaranteed_unshielded_offer
-                    .as_ref()
-                    .is_some_and(|o| !o.signatures.is_empty());
-
-                if input_count > 0 && !already_signed {
-                    let signing_keys = vec![signing_key.clone(); input_count];
-                    let signed = sign_intent(intent, seg, &signing_keys, rng)?;
-                    out_intents = out_intents.insert(seg, signed);
-                } else {
-                    out_intents = out_intents.insert(seg, intent);
-                }
-            }
-            let rebuilt: UnprovenTransaction = Transaction::new(
-                stx.network_id.clone(),
-                out_intents,
-                stx.guaranteed_coins.as_ref().map(|sp| (**sp).clone()),
-                stx.fallible_coins.clone(),
-            );
-            Ok(UnprovenTransactionRecipe {
-                transaction: rebuilt,
-            })
+/// Sign, with `signing_key`, every unshielded offer in `tx` that holds
+/// inputs but no signatures yet, in its guaranteed and its fallible
+/// section alike. Offers already signed, and intents with no unsigned
+/// offer (a dust-fee intent, a registration signed by its builder),
+/// pass through unchanged. Works at any proof stage: the signed data
+/// erases proofs and signatures, so it is the same before proving and
+/// after.
+///
+/// Mirrors the unshielded wallet's `signUnprovenTransaction` /
+/// `signUnboundTransaction` in midnight-wallet.
+///
+/// # Errors
+///
+/// [`WalletError::SigningFailed`] when an offer to sign spends an input
+/// `signing_key` does not own, or is partly signed: its signatures
+/// covered the intent before inputs were added, so they no longer hold.
+pub fn sign_unshielded_inputs<P, B, R>(
+    tx: Transaction<Signature, P, B, InMemoryDB>,
+    signing_key: &SigningKey,
+    rng: &mut R,
+) -> Result<Transaction<Signature, P, B, InMemoryDB>>
+where
+    P: ProofKind<InMemoryDB>,
+    B: Storable<InMemoryDB> + PedersenDowngradeable<InMemoryDB> + Serializable,
+    R: Rng + CryptoRng,
+{
+    let Transaction::Standard(stx) = tx else {
+        return Ok(tx);
+    };
+    let verifying_key = signing_key.verifying_key();
+    let mut intents = stx.intents.clone();
+    for segment in stx.intents.keys() {
+        let Some(intent) = stx.intents.get(&segment) else {
+            continue;
+        };
+        let mut intent = (*intent).clone();
+        if !needs_signing(intent.guaranteed_unshielded_offer.as_deref())
+            && !needs_signing(intent.fallible_unshielded_offer.as_deref())
+        {
+            continue;
         }
-        Transaction::ClaimRewards(_) => Ok(UnprovenTransactionRecipe { transaction: tx }),
+        let data = intent
+            .erase_proofs()
+            .erase_signatures()
+            .data_to_sign(segment);
+        intent.guaranteed_unshielded_offer = sign_offer(
+            intent.guaranteed_unshielded_offer.as_deref(),
+            signing_key,
+            &verifying_key,
+            &data,
+            rng,
+        )?
+        .or(intent.guaranteed_unshielded_offer);
+        intent.fallible_unshielded_offer = sign_offer(
+            intent.fallible_unshielded_offer.as_deref(),
+            signing_key,
+            &verifying_key,
+            &data,
+            rng,
+        )?
+        .or(intent.fallible_unshielded_offer);
+        intents = intents.insert(segment, intent);
     }
+    Ok(Transaction::Standard(StandardTransaction {
+        network_id: stx.network_id.clone(),
+        intents,
+        guaranteed_coins: stx.guaranteed_coins.clone(),
+        fallible_coins: stx.fallible_coins.clone(),
+        binding_randomness: stx.binding_randomness,
+    }))
+}
+
+fn needs_signing(offer: Option<&UnshieldedOffer<Signature, InMemoryDB>>) -> bool {
+    offer.is_some_and(|o| o.signatures.len() < o.inputs.len())
+}
+
+/// The signed copy of `offer` when it needs signing, else `None`.
+fn sign_offer<R>(
+    offer: Option<&UnshieldedOffer<Signature, InMemoryDB>>,
+    signing_key: &SigningKey,
+    verifying_key: &VerifyingKey,
+    data: &[u8],
+    rng: &mut R,
+) -> Result<Option<Sp<UnshieldedOffer<Signature, InMemoryDB>, InMemoryDB>>>
+where
+    R: Rng + CryptoRng,
+{
+    let Some(offer) = offer.filter(|o| needs_signing(Some(o))) else {
+        return Ok(None);
+    };
+    if !offer.signatures.is_empty() {
+        return Err(WalletError::SigningFailed(
+            "an unshielded offer is partly signed; its signatures no longer cover the intent"
+                .to_owned(),
+        ));
+    }
+    let mut signatures = Vec::with_capacity(offer.inputs.len());
+    for input in offer.inputs.iter() {
+        if input.owner != *verifying_key {
+            return Err(WalletError::SigningFailed(
+                "an unsigned unshielded input belongs to another key".to_owned(),
+            ));
+        }
+        signatures.push(signing_key.sign(rng, data));
+    }
+    let mut signed = offer.clone();
+    signed.add_signatures(signatures);
+    Ok(Some(Sp::new(signed)))
 }
 
 /// True when `tx` already carries a dust-balancing intent (any intent

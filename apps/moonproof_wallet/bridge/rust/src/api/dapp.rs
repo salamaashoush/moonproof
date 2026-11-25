@@ -947,10 +947,10 @@ fn decode_optional_fr_le_hex(
 }
 
 
-/// `balanceUnsealedTransaction`: seal a proven, unbound transaction
-/// (`Transaction<SignatureEnabled, Proof, PreBinding>`) into one ready
-/// for submission, merging in a proven Dust leg that pays its fee when
-/// `pay_fees` is set.
+/// `balanceUnsealedTransaction`: close the token imbalances of a
+/// proven, unbound transaction (`Transaction<SignatureEnabled, Proof,
+/// PreBinding>`) from the wallet's coins, pay its fee with a proven Dust
+/// leg when `pay_fees` is set, and seal it, ready for submission.
 async fn balance_unsealed_bytes(
     session: &super::wallet::Session,
     bytes: &[u8],
@@ -969,20 +969,19 @@ async fn balance_unsealed_bytes(
         .begin_spend()
         .await
         .map_err(|e| RpcError::internal(e.to_string()))?;
-    let dust_sk = session.inner.read().await.wallet.dust_secret_key();
-    let (booked, sealed) = seal_unbound(facade, base, &dust_sk, pay_fees, &backend)
+    let wallet = session.inner.read().await.wallet.clone();
+    let (booked, sealed) = seal_unbound(facade, base, &wallet, pay_fees, &backend)
         .await
         .map_err(|e| anyhow_rpc_error("balanceUnsealedTransaction", &e))?;
     let out = sealed_bytes(sealed).map_err(|e| RpcError::internal(format!("{e:#}")))?;
-    if let Some(booked) = booked {
-        session.book(booked).await;
-    }
+    session.book(booked).await;
     Ok(out)
 }
 
-/// `balanceSealedTransaction`: merge a proven, sealed Dust leg that pays
-/// the fee of a sealed transaction into it when `pay_fees` is set. The
-/// result is ready for submission.
+/// `balanceSealedTransaction`: merge into a sealed transaction a proven
+/// leg that closes its token imbalances from the wallet's coins and,
+/// when `pay_fees` is set, pays its fee in Dust. The result is ready
+/// for submission.
 async fn balance_sealed_bytes(
     session: &super::wallet::Session,
     bytes: &[u8],
@@ -999,14 +998,12 @@ async fn balance_sealed_bytes(
         .begin_spend()
         .await
         .map_err(|e| RpcError::internal(e.to_string()))?;
-    let dust_sk = session.inner.read().await.wallet.dust_secret_key();
-    let (booked, paid) = pay_sealed(facade, original, &dust_sk, pay_fees, &backend)
+    let wallet = session.inner.read().await.wallet.clone();
+    let (booked, paid) = pay_sealed(facade, original, &wallet, pay_fees, &backend)
         .await
         .map_err(|e| anyhow_rpc_error("balanceSealedTransaction", &e))?;
     let out = sealed_bytes(paid).map_err(|e| RpcError::internal(format!("{e:#}")))?;
-    if let Some(booked) = booked {
-        session.book(booked).await;
-    }
+    session.book(booked).await;
     Ok(out)
 }
 

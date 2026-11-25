@@ -28,12 +28,10 @@
 
 use std::collections::BTreeMap;
 
-use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::coin_structure::coin::{ShieldedTokenType, TokenType};
-use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction};
+use moonproof_ledger::ledger::structure::Transaction;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
-use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
 use rand::{CryptoRng, Rng};
 
@@ -79,15 +77,56 @@ where
             "Transaction::balance failed while reading shielded imbalances: {e:?}"
         ))
     })?;
-
-    let shielded_imbalances = group_shielded_imbalances_by_segment(&raw_imbalances);
-    if shielded_imbalances.is_empty() {
+    let (balancing, state) =
+        build_shielded_balancing_tx(rng, state, secret_keys, &raw_imbalances, network_id)?;
+    let Some(balancing) = balancing else {
         return Ok((tx, state));
-    }
+    };
+    let tx = tx.merge(&balancing).map_err(|e| {
+        WalletError::ShieldedOffer(format!(
+            "Transaction::merge of the shielded balancing tx failed: {e:?}"
+        ))
+    })?;
+    Ok((tx, state))
+}
 
-    let mut tx = tx;
+/// The standalone transaction that closes every shielded imbalance in
+/// `imbalances` (as [`Transaction::balance`] reports them) from this
+/// wallet's coins: the guaranteed offer for segment 0, a fallible offer
+/// for each other segment, each with its change, and any surplus
+/// collected back to the wallet. Returns `None` when nothing is
+/// imbalanced, so the caller has no leg to prove.
+///
+/// Port of midnight-wallet's shielded `balanceTransaction`: fallible
+/// segments are balanced first, then the guaranteed one, each against
+/// the coins the previous segments left unbooked. The spends are booked
+/// and the change watched for in the returned state.
+///
+/// Errors:
+/// - [`WalletError::InsufficientFunds`] if the wallet's coins can't
+///   close a deficit for some shielded token.
+/// - [`WalletError::ShieldedOffer`] from building an offer.
+pub fn build_shielded_balancing_tx<R>(
+    rng: &mut R,
+    state: ShieldedState,
+    secret_keys: &ZswapSecretKeys,
+    imbalances: &BTreeMap<(TokenType, u16), i128>,
+    network_id: &str,
+) -> Result<(Option<ShieldedSignedTransaction>, ShieldedState)>
+where
+    R: Rng + CryptoRng,
+{
+    let mut by_segment = group_shielded_imbalances_by_segment(imbalances);
+    if by_segment.is_empty() {
+        return Ok((None, state));
+    }
+    // Fallible segments first, the guaranteed one last.
+    by_segment.sort_by_key(|(segment, _)| (*segment == 0, *segment));
+
     let mut state = state;
-    for (segment, segment_imbalances) in shielded_imbalances {
+    let mut guaranteed = None;
+    let mut fallible: StorageHashMap<u16, _, InMemoryDB> = StorageHashMap::new();
+    for (segment, segment_imbalances) in by_segment {
         let candidate_pool = shielded_candidate_inputs(&state, secret_keys);
         let our_coin_pk = crate::address::ShieldedCoinPublicKey(state.coin_public_key().0 .0);
         let our_enc_pk_bytes = encode_enc_pk(&state.encryption_public_key())?;
@@ -108,20 +147,15 @@ where
             create_output: |r| {
                 let value = u128::try_from(r.value.max(Amount::ZERO)).unwrap_or(0);
                 let tt = shielded_token_type_from_wallet_string(&r.token_type).unwrap_or(
-                    ShieldedTokenType(moonproof_ledger::transient_crypto::hash::HashOutput([0u8; 32])),
+                    ShieldedTokenType(moonproof_ledger::transient_crypto::hash::HashOutput(
+                        [0u8; 32],
+                    )),
                 );
                 let coin = moonproof_ledger::coin_structure::coin::Info::new(rng, value, tt);
                 ShieldedOutputSpec::new(coin, our_coin_pk.clone(), our_enc_pk.clone())
             },
             is_coin_equal: |a, b| a.qci.nonce == b.qci.nonce,
         })?;
-
-        if recipe.inputs.is_empty() && recipe.outputs.is_empty() {
-            // Reference `Transacting.ts::balanceTransaction` returns
-            // `undefined` when nothing needs to change — preserve that
-            // behaviour per segment.
-            continue;
-        }
 
         let transfer_recipe = ShieldedTransferRecipe {
             inputs: recipe.inputs.into_iter().map(|c| c.qci).collect(),
@@ -134,33 +168,20 @@ where
             continue;
         };
         state = next_state;
-
-        // Mirror the reference `Transacting.ts::balanceTransaction`:
-        // build a standalone `Transaction` carrying the balancing offer
-        // at its proper segment, then `tx.merge(balancing)`.
-        let intents: StorageHashMap<u16, _, InMemoryDB> = StorageHashMap::new();
-        let balancing_tx: Transaction<
-            Signature,
-            ProofPreimageMarker,
-            PedersenRandomness,
-            InMemoryDB,
-        > = if segment == 0 {
-            Transaction::new(network_id, intents, Some(offer), StorageHashMap::new())
+        if segment == 0 {
+            guaranteed = Some(offer);
         } else {
-            // Fallible-segment path: pass the offer in via fallible_coins.
-            let mut fc: StorageHashMap<u16, _, InMemoryDB> = StorageHashMap::new();
-            fc = fc.insert(segment, offer);
-            Transaction::new(network_id, intents, None, fc)
-        };
-
-        tx = tx.merge(&balancing_tx).map_err(|e| {
-            WalletError::ShieldedOffer(format!(
-                "Transaction::merge of shielded balancing tx (segment {segment}) failed: {e:?}"
-            ))
-        })?;
+            fallible = fallible.insert(segment, offer);
+        }
     }
 
-    Ok((tx, state))
+    if guaranteed.is_none() && fallible.size() == 0 {
+        return Ok((None, state));
+    }
+    let intents: StorageHashMap<u16, _, InMemoryDB> = StorageHashMap::new();
+    let balancing: ShieldedSignedTransaction =
+        Transaction::new(network_id, intents, guaranteed, fallible);
+    Ok((Some(balancing), state))
 }
 
 /// Reduce the raw `(TokenType, segment) -> i128` imbalance map to the

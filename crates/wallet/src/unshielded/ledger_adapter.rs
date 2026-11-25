@@ -265,6 +265,50 @@ pub fn build_intent<R: RngCore + CryptoRng>(
     Ok(Some(intent))
 }
 
+/// Fold `recipe`'s inputs (spent by `spender_verifying_key`) and outputs
+/// into `existing`, an unsigned offer of someone else's intent, or into
+/// a fresh offer when there is none. The ledger rejects an offer whose
+/// inputs or outputs are out of order, so both are sorted after the
+/// merge; the offer is left unsigned, for the intent it sits in to be
+/// signed once it is complete.
+///
+/// # Errors
+///
+/// [`WalletError::SigningFailed`] when `existing` already carries
+/// signatures: they cover the intent as it was, so extending it would
+/// invalidate them.
+pub fn merge_into_offer(
+    existing: Option<&UnshieldedOffer<Signature, Db>>,
+    recipe: &TransferRecipe,
+    spender_verifying_key: &VerifyingKey,
+) -> Result<UnshieldedOffer<Signature, Db>> {
+    let (mut inputs, mut outputs): (Vec<UtxoSpend>, Vec<UtxoOutput>) = match existing {
+        Some(offer) => {
+            if !offer.signatures.is_empty() {
+                return Err(WalletError::SigningFailed(
+                    "cannot add inputs or outputs to an unshielded offer that is already signed"
+                        .to_owned(),
+                ));
+            }
+            (Vec::from(&offer.inputs), Vec::from(&offer.outputs))
+        }
+        None => (Vec::new(), Vec::new()),
+    };
+    for utxo in &recipe.inputs {
+        inputs.push(utxo_to_spend(utxo, spender_verifying_key)?);
+    }
+    for spec in recipe.all_outputs() {
+        outputs.push(spec_to_output(spec)?);
+    }
+    inputs.sort();
+    outputs.sort();
+    Ok(UnshieldedOffer {
+        inputs: inputs.into(),
+        outputs: outputs.into(),
+        signatures: Vec::<Signature>::new().into(),
+    })
+}
+
 // --- Signing --------------------------------------------------------------
 
 /// Sign an Intent's guaranteed unshielded inputs in place. The number of

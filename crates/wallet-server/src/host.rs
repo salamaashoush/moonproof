@@ -455,14 +455,15 @@ impl WalletHost {
     /// This is the wallet-host's implementation of the midnight-js
     /// `WalletProvider.balanceTx(UnboundTransaction, ttl)` interface:
     /// the contract layer builds + proves the tx, hands the proven
-    /// bytes here, the host adds the dust fee + seals against its
-    /// live, continuously-synced state, and returns finalized bytes
-    /// the caller submits via [`Self::submit_finalized_tx`].
+    /// bytes here, the host closes its shielded and unshielded
+    /// imbalances, adds the dust fee and seals against its live,
+    /// continuously-synced state, and returns finalized bytes the
+    /// caller submits via [`Self::submit_finalized_tx`].
     ///
     /// Serialized on `submit_lock` against transfers and sync rounds,
-    /// and publishes the post-spend facade (dust pending) before
-    /// releasing — so concurrent balanceTx calls never reserve the
-    /// same dust.
+    /// and publishes the post-spend facade (coins and dust pending)
+    /// before releasing — so concurrent balanceTx calls never reserve
+    /// the same coins or dust.
     pub async fn balance_tx(&self, proven_tx_bytes: &[u8], ttl_ms: Option<i64>) -> Result<Vec<u8>> {
         use moonproof_ledger::serialize::tagged_deserialize;
 
@@ -472,8 +473,15 @@ impl WalletHost {
 
         let base: moonproof_wallet::ProvenTransaction = tagged_deserialize(proven_tx_bytes)
             .map_err(|e| anyhow!("deserialize proven tx for balanceTx: {e}"))?;
+        let zswap = session.wallet.zswap_secret_keys();
         let dust_sk = session.wallet.dust_secret_key();
-        let network_id = state.network_id().as_str().to_owned();
+        let keys = moonproof_wallet::TransferSigningKeys {
+            shielded_secret_keys: &zswap,
+            dust_secret_key: &dust_sk,
+            night_signing_key: &session.wallet.signing_key,
+            night_verifying_key: &session.wallet.verifying_key,
+            sender_owner: session.wallet.owner_bytes(),
+        };
         let block_ts = state.chain_tip_ts();
         let ttl = match ttl_ms {
             Some(ms) if ms > 0 => {
@@ -481,20 +489,18 @@ impl WalletHost {
             }
             _ => ttl_from(block_ts),
         };
+        let options = moonproof_wallet::TransferOptions {
+            ttl,
+            current_time: block_ts,
+            pay_fees: true,
+        };
 
         let prover = moonproof_wallet::session::build_engine_provider()
             .map_err(|e| anyhow!("init prover for balanceTx: {e}"))?;
-        let (post, finalized) = moonproof_wallet::balance_unbound_transaction(
-            state,
-            base,
-            &dust_sk,
-            block_ts,
-            ttl,
-            &network_id,
-            prover,
-        )
-        .await
-        .map_err(|e| anyhow!("balanceTx: {e}"))?;
+        let (post, finalized) =
+            moonproof_wallet::balance_unbound_transaction(state, base, &keys, &options, prover)
+                .await
+                .map_err(|e| anyhow!("balanceTx: {e}"))?;
 
         let bytes = moonproof_wallet::serialize_finalized(
             &moonproof_wallet::FinalizedTransactionRecipe {
