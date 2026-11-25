@@ -5,15 +5,13 @@
   "type": "module",
   "scripts": {
     "build": "moonproof build",
-    "codegen": "moonproof codegen --lang ts",
-    "dev": "moonproof dev start",
-    "deploy": "moonproof deploy",
     "test": "moonproof test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dev": "moonproof dev start",
+    "deploy": "moonproof deploy"
   },
   "dependencies": {
-    "@moonproof/sdk": "^0.1.0",
-    "@moonproof/native-runtime": "^0.1.0"
+    "@moonproof/runtime": "^0.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

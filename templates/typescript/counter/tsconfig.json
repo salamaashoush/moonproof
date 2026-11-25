@@ -5,16 +5,11 @@
     "moduleResolution": "bundler",
     "lib": ["es2022"],
     "strict": true,
-    "esModuleInterop": true,
-    "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
-    "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "isolatedModules": true,
-    "verbatimModuleSyntax": false,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist", "zk", ".moonproof"]
+  "include": ["src/**/*.ts", "tests/**/*.ts", ".moonproof/types/*.d.ts"]
 }

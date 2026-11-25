@@ -1,59 +1,49 @@
 # {{name}}
 
-Moonproof TypeScript dapp.
-
-## Setup
+A Compact contract with TypeScript tests, built and tested by moonproof.
 
 ```bash
-# Install deps (bun or npm both work)
-bun install            # or: npm install
-
-# Bring up local harness
-moonproof dev start
-
-# Create + fund a wallet
-moonproof wallet new dev
-moonproof faucet --wallet dev
+moonproof build      # compile contracts/, generate src/contracts/ and test types
+moonproof test       # run tests/ on the in-process chain
 ```
 
-## Build + codegen
+## Tests
 
-```bash
-moonproof build                     # compactc + codegen ts + tsc
-moonproof codegen --lang ts --watch # incremental on .compact changes
-```
-
-`moonproof build` runs compactc on every `[contracts.*]` source, then
-emits typed TS clients into `src/contracts/`. The generated module
-shape per contract:
+Tests are Playwright-style and run on moonproof's own runner, against an
+in-process chain: no node, no proofs, milliseconds per test.
 
 ```ts
-import { Counter, PROVABLE_CIRCUITS, CONTRACT_NAME, VERIFIER_KEY_DIGESTS }
-  from "./contracts/counter.ts";
+import { test, expect } from "moonproof/test";
+
+test("increment advances the round", async ({ deploy, bob }) => {
+  const counter = await deploy("counter");
+  await counter.as(bob).increment();
+  expect(await counter.ledger.round()).toBe(1n);
+});
 ```
 
-`Counter` exposes one async method per provable circuit + one async
-accessor per exported ledger field, wrapping
-`@moonproof/native-runtime`'s `DeployedFromIr`.
+- `deploy(name, { as, args, witnesses, privateState })` deploys a project
+  contract; circuits are methods, ledger fields are `counter.ledger.<field>()`.
+- `alice` to `eve` are accounts; `[dev.accounts]` in `moonproof.toml`
+  gives a name its keys. `counter.as(bob)` calls as someone else.
+- `chain.advance(seconds)` moves the clock; every test starts from a clean
+  chain.
+- `await expect(call).toRevert("reason")` checks a failed assertion.
+- A witness is `(privateState, ...args) => ({ observed, next })`.
 
-## Deploy + call
+`moonproof build` writes declarations to `.moonproof/types`, so a wrong
+contract, circuit or argument is a type error (`npm run typecheck`).
+`moonproof test increment` runs the tests whose title matches;
+`moonproof test --help` lists the rest (`--workers`, `--reporter`,
+`--shard`, `--retries`, `--list`).
+
+## Against a local network
 
 ```bash
-moonproof deploy                # every [contracts.*] entry
+moonproof dev start              # node, indexer and proof server
+moonproof wallet new dev
+moonproof faucet --wallet dev
+moonproof deploy
 moonproof contract call counter increment
 moonproof contract read counter round
-```
-
-## Run
-
-```bash
-node src/index.ts               # node 22+ runs .ts natively
-bun run src/index.ts            # or via bun
-```
-
-## Test
-
-```bash
-moonproof test                   # dispatches to bun test by default
-moonproof test --integration     # auto-spins sandbox, runs harness tests
 ```

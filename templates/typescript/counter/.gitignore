@@ -1,9 +1,10 @@
 .moonproof/
 managed/
+src/contracts/
+test-results/
 *.key
 *.password
 *mnemonic*
 wallets/
-target/
 node_modules/
 dist/
