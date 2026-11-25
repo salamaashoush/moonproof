@@ -233,19 +233,16 @@ pub fn build_transfer_recipe(
 
 /// Build an unshielded swap-init recipe.
 ///
-/// Mirrors midnight-wallet's `unshielded.initSwap`. Unlike
-/// [`build_transfer_recipe`], the wallet's spend isn't paired with
-/// recipient outputs — `desired_inputs` are amounts the contract
-/// counterparty will fill on the output side, so the resulting
-/// intent is intentionally unbalanced. The wallet picks UTXOs to
-/// cover those imbalances + emits change. `desired_outputs` are
-/// regular recipient outputs the wallet sends out (matching
-/// `desiredOutputs` in the dApp connector API).
+/// Mirrors midnight-wallet's `unshielded.initSwap`: the wallet commits
+/// inputs worth exactly `desired_inputs` (change returns to
+/// `sender_address`) and lists `desired_outputs` without funding them.
+/// Both sides are left for the counterparty to close, so the resulting
+/// intent is intentionally unbalanced: a surplus of `desired_inputs`
+/// and a deficit of `desired_outputs`.
 ///
-/// Returns a [`TransferRecipe`] whose `inputs` cover both the
-/// `desired_outputs` total **plus** `desired_inputs` (which is what
-/// the contract gets), and whose `recipient_outputs` reflect the
-/// dApp's recipient list.
+/// Returns a [`TransferRecipe`] whose `inputs` and `change_outputs`
+/// cover `desired_inputs` alone, and whose `recipient_outputs` are the
+/// dApp's `desired_outputs`.
 pub fn build_init_swap_recipe(
     state: &UnshieldedState,
     sender_address: [u8; 32],
@@ -281,11 +278,10 @@ pub fn build_init_swap_recipe(
         .map(|t| UnshieldedOutputSpec::new(t.amount, t.token_type.clone(), t.recipient))
         .collect();
 
-    // Initial imbalance: -outputs (wallet must source those amounts).
-    let initial = initial_imbalances(desired_outputs, &fee_token, &cost_model)?;
     // Target imbalance: positive `desired_inputs` — wallet must
-    // commit those amounts as inputs (the contract counterparty
-    // produces matching outputs on its leg).
+    // commit those amounts as inputs (the counterparty produces the
+    // matching outputs on its leg). The desired outputs stay out of
+    // the balance: the counterparty funds them.
     let target = Imbalances::from_entries(
         desired_inputs
             .iter()
@@ -297,7 +293,7 @@ pub fn build_init_swap_recipe(
 
     let br = balance(BalanceRequest {
         coins,
-        initial_imbalances: initial,
+        initial_imbalances: Imbalances::new(),
         target_imbalances: target,
         cost_model,
         fee_token,
@@ -312,6 +308,40 @@ pub fn build_init_swap_recipe(
     Ok(TransferRecipe {
         inputs: br.inputs,
         recipient_outputs,
+        change_outputs: br.outputs,
+    })
+}
+
+/// The inputs and change outputs that bring one segment of someone
+/// else's transaction to zero: a deficit pulls this wallet's UTXOs, a
+/// surplus (and the change of every input) comes back to `owner`.
+/// Mirrors the unshielded wallet's `#balanceSegment` in midnight-wallet,
+/// with its zero cost model: unshielded fees are paid in Dust, so an
+/// overhead here would burn NIGHT the chain then rejects.
+///
+/// Returns an empty recipe when `imbalances` is already zero.
+pub fn build_balancing_recipe(
+    state: &UnshieldedState,
+    owner: [u8; 32],
+    imbalances: Imbalances,
+) -> Result<TransferRecipe> {
+    let coins: Vec<UtxoWithMeta> = state.available().cloned().collect();
+    let br = balance(BalanceRequest {
+        coins,
+        initial_imbalances: imbalances,
+        target_imbalances: Imbalances::new(),
+        cost_model: TransactionCostModel::ZERO,
+        fee_token: TokenType::new("native"),
+        selector: &SmallestFirstSelector,
+        create_output: move |r| {
+            let v = u128::try_from(r.value.max(Amount::ZERO)).unwrap_or(0);
+            UnshieldedOutputSpec::new(v, r.token_type, owner)
+        },
+        is_coin_equal: |a, b| a.id() == b.id(),
+    })?;
+    Ok(TransferRecipe {
+        inputs: br.inputs,
+        recipient_outputs: Vec::new(),
         change_outputs: br.outputs,
     })
 }
@@ -572,8 +602,9 @@ mod tests {
 
     #[test]
     fn init_swap_with_outputs_routes_recipients_too() {
-        // Combined: dApp wants wallet to commit 20 NATIVE + send 10
-        // NATIVE to a recipient. Wallet pulls one input >= 30.
+        // The dApp commits 20 NATIVE and wants 10 NATIVE paid to a
+        // recipient. The wallet funds the 20 only; the 10 is listed for
+        // the counterparty to fund.
         let state = seed(vec![utxo(0x01, 0, 100, NATIVE)]);
         let r = build_init_swap_recipe(
             &state,
@@ -589,7 +620,24 @@ mod tests {
         assert_eq!(r.recipient_outputs[0].value, 10);
         assert_eq!(r.recipient_outputs[0].owner, RECIPIENT);
         let change: u128 = r.change_outputs.iter().map(|c| c.value).sum();
-        assert_eq!(change, 70); // 100 - 20 - 10
+        assert_eq!(change, 80); // 100 - 20; the 10 is not the wallet's to fund
+    }
+
+    #[test]
+    fn init_swap_with_only_outputs_spends_nothing() {
+        let state = seed(vec![utxo(0x01, 0, 100, NATIVE)]);
+        let r = build_init_swap_recipe(
+            &state,
+            SENDER,
+            &[],
+            &[UnshieldedTransfer::new(10, tok(NATIVE), RECIPIENT)],
+            tok(NATIVE),
+            TransactionCostModel::ZERO,
+        )
+        .unwrap();
+        assert!(r.inputs.is_empty());
+        assert!(r.change_outputs.is_empty());
+        assert_eq!(r.recipient_outputs.len(), 1);
     }
 
     #[test]

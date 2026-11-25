@@ -45,8 +45,8 @@ use crate::unshielded::ledger_adapter::{
     build_intent, build_transaction, IntentParams, UnshieldedIntent,
 };
 use crate::unshielded::{
-    build_init_swap_unshielded_recipe as build_unshielded_init_swap_recipe, TransferRecipe,
-    UnshieldedOutputSpec, UnshieldedState,
+    build_init_swap_unshielded_recipe as build_unshielded_init_swap_recipe, UnshieldedState,
+    UnshieldedTransfer,
 };
 
 /// Secrets the swap composer needs. Shielded and night signing keys are
@@ -230,28 +230,18 @@ where
     }
     let desired_inputs: Vec<(TokenType, u128)> =
         inputs.iter().map(|(t, v)| (t.clone(), *v)).collect();
-    // The outputs are added after balancing so the wallet does not
-    // fund them: they are what the counterparty pays this wallet.
-    let mut recipe = if desired_inputs.is_empty() {
-        TransferRecipe {
-            inputs: Vec::new(),
-            recipient_outputs: Vec::new(),
-            change_outputs: Vec::new(),
-        }
-    } else {
-        build_unshielded_init_swap_recipe(
-            &unshielded,
-            keys.sender_owner,
-            &desired_inputs,
-            &[],
-            TokenType::new("native"),
-            TransactionCostModel::ZERO,
-        )?
-    };
-    recipe.recipient_outputs = outputs
+    let desired_outputs: Vec<UnshieldedTransfer> = outputs
         .iter()
-        .map(|t| UnshieldedOutputSpec::new(t.amount, t.token_type.clone(), t.recipient))
+        .map(|t| UnshieldedTransfer::new(t.amount, t.token_type.clone(), t.recipient))
         .collect();
+    let recipe = build_unshielded_init_swap_recipe(
+        &unshielded,
+        keys.sender_owner,
+        &desired_inputs,
+        &desired_outputs,
+        TokenType::new("native"),
+        TransactionCostModel::ZERO,
+    )?;
 
     let mut next = unshielded;
     for input in &recipe.inputs {
