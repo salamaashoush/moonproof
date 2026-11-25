@@ -6,8 +6,9 @@ use moonproof_node_client::SubmissionStage;
 use moonproof_wallet::{
     build_facade_transfer_recipe, build_registration_recipe, CombinedTokenTransfer,
     Wallet, RegistrationParams, TokenType, TransferOptions, TransferSigningKeys,
-    UnshieldedTokenTransfer, GENESIS_MINT_WALLET_SEED_HEX,
+    UnshieldedTokenTransfer, WalletError, GENESIS_MINT_WALLET_SEED_HEX,
 };
+use moonproof_wallet::dust::FeeCoverageEstimate;
 
 use crate::cli::FaucetArgs;
 use crate::config::resolver;
@@ -315,20 +316,13 @@ async fn register_dust_for_recipient(
     let dust_sk = recipient_wallet.dust_secret_key();
     let dust_pk = DustPublicKey::from(dust_sk);
 
-    // The chain rejects a registration whose `allow_fee_payment` is
-    // less than the tx's actual dust fee. `allow_fee_payment` is
-    // computed at recipe-build time from
-    // `(current_time - utxo.ctime) * dust_rate * value`. A UTXO that
-    // was just funded has ctime ≈ now, so on the first sync after
-    // funding the projected dust is too small. Re-sync up to N times
-    // with a delay so chain time advances and the next recipe's
-    // estimate covers the fee. Each retry rebuilds the recipe against
-    // the latest sync.
-    const MAX_REGISTRATION_ATTEMPTS: u32 = 5;
-    const RETRY_BACKOFF: std::time::Duration = std::time::Duration::from_secs(6);
-
-    let mut last_err: Option<anyhow::Error> = None;
-    for attempt in 1..=MAX_REGISTRATION_ATTEMPTS {
+    // A first registration pays its fee from the dust the NIGHT has
+    // generated since it landed, which on a just-funded UTXO is not yet
+    // enough. The recipe builder says when it will be; wait for the
+    // chain to reach that time and build again, as midnight-wallet's
+    // estimateRegistration + waitForGeneratedDust do.
+    const MAX_GENERATION_WAIT: std::time::Duration = std::time::Duration::from_secs(600);
+    loop {
         let candidates: Vec<_> = synced
             .unshielded
             .available()
@@ -343,54 +337,38 @@ async fn register_dust_for_recipient(
         }
 
         let block_ts = synced.chain_tip_ts();
-        let ttl = chain::ttl_from(block_ts);
         let params = RegistrationParams {
             night_signing_key: &recipient_wallet.signing_key,
             night_verifying_key: &recipient_wallet.verifying_key,
             dust_secret_key: None,
-            ttl,
+            ttl: chain::ttl_from(block_ts),
             current_time: block_ts,
         };
         let mut rng = rand::rngs::OsRng;
-        let (signed, _) = build_registration_recipe(
-            &mut rng,
-            synced.clone(),
-            &candidates,
-            dust_pk,
-            &params,
-        )
-        .map_err(|e| anyhow::anyhow!("build_registration_recipe: {e}"))?;
-
-        match chain::submit_signed_recipe(
-            &recipient_session,
-            signed.recipe,
-            SubmissionStage::InBlock,
-        )
-        .await
-        {
-            Ok(event) => {
+        match build_registration_recipe(&mut rng, synced.clone(), &candidates, dust_pk, &params) {
+            Ok((signed, _)) => {
+                let event = chain::submit_signed_recipe(
+                    &recipient_session,
+                    signed.recipe,
+                    SubmissionStage::InBlock,
+                )
+                .await?;
                 eprintln!(
                     "   register-dust landed: tx_hash={} ({} UTXO(s))",
                     event.tx_hash(),
                     candidates.len()
                 );
-                last_err = None;
                 break;
             }
-            Err(e) => {
-                if attempt < MAX_REGISTRATION_ATTEMPTS {
-                    eprintln!("   register-dust attempt {attempt} rejected: {e:#}; retrying");
-                }
-                last_err = Some(e);
-                if attempt < MAX_REGISTRATION_ATTEMPTS {
-                    tokio::time::sleep(RETRY_BACKOFF).await;
-                    synced = chain::sync_wallet(&recipient_session).await?;
-                }
+            Err(WalletError::InsufficientDustForFee {
+                estimate: FeeCoverageEstimate::Reachable { seconds, at },
+                ..
+            }) if seconds <= MAX_GENERATION_WAIT.as_secs() => {
+                eprintln!("   waiting {seconds}s for generated DUST to cover the registration fee");
+                synced = wait_for_chain_time(&recipient_session, synced, at).await?;
             }
+            Err(e) => return Err(anyhow::anyhow!("build_registration_recipe: {e}")),
         }
-    }
-    if let Some(e) = last_err {
-        return Err(e.context("register-dust submission rejected after retries"));
     }
 
     // Wait for at least one DUST coin to accrue against the registered
@@ -418,4 +396,17 @@ mod tests {
         // Matches midnight-local-dev/src/funding.ts:19.
         assert_eq!(MAX_BATCH_COUNT, 10);
     }
+}
+
+/// Sync `session` until the chain tip's time reaches `at`.
+async fn wait_for_chain_time(
+    session: &chain::WalletSession,
+    mut synced: moonproof_wallet::FacadeState,
+    at: moonproof_ledger::base_crypto::time::Timestamp,
+) -> Result<moonproof_wallet::FacadeState> {
+    while synced.chain_tip_ts() < at {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        synced = moonproof_wallet::session::sync_wallet_resumable(session, Some(synced)).await?;
+    }
+    Ok(synced)
 }
