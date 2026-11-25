@@ -156,19 +156,199 @@ declare module "moonproof" {
   export function assertEq<T>(actual: T, expected: T, message?: string): void;
 
   // The network surface: the console's wallet, deployments and
-  // transactions on the project's configured network. Declared untyped.
-  export const load: any;
-  export const deploy: any;
-  export const join: any;
-  export const scopedTx: any;
-  export const wallet: any;
-  export const network: any;
-  export const contracts: any;
-  export const tx: any;
-  export const prove: any;
-  export const address: any;
-  export const rng: any;
-  export const bytes: any;
+  // transactions on the project's configured network. `connect()` wraps
+  // `load`, `deploy` and `join` in the typed contract handles above.
+
+  /** Bytes as a `Uint8Array`, a hex string, or the path of a file holding them. */
+  export type ByteInput = Uint8Array | string;
+
+  /** Where a submitted transaction stands. */
+  export type Submission =
+    | { stage: "submitted"; txHash: string }
+    | { stage: "in-block" | "finalized"; txHash: string; blockHash: string; blockHeight: number };
+
+  export interface Finalized {
+    txHash: string;
+    blockHash: string;
+    blockHeight: number;
+  }
+
+  /** A compiled contract loaded into the session. */
+  export interface IrHandle {
+    readonly id: string;
+    readonly name: string;
+    readonly contractDir: string;
+    readonly circuits: string[];
+    readonly ledger: string[];
+    readonly witnesses: string[];
+  }
+
+  /** What a circuit call on the network answered. */
+  export interface CircuitTx {
+    circuit: string;
+    address: string;
+    txHash: string;
+    blockHeight: number;
+    result: unknown;
+  }
+
+  /**
+   * A contract deployed or joined on the network. Each circuit is a
+   * method answering a `CircuitTx`; read it as `handle[name]`.
+   */
+  export interface DeployedHandle {
+    readonly id: string;
+    readonly name: string;
+    /** `0x`-prefixed hex. */
+    readonly address: string;
+    readonly circuits: string[];
+    readonly ledger: Record<string, () => Promise<unknown>>;
+    privateState(): unknown;
+    readonly circuitMaintenanceTx: Record<
+      string,
+      { removeVerifierKey(): Promise<Finalized>; insertVerifierKey(verifierKey: ByteInput): Promise<Finalized> }
+    >;
+    readonly contractMaintenanceTx: { replaceAuthority(signingKey: ByteInput): Promise<Finalized> };
+    readonly [circuit: string]: unknown;
+  }
+
+  export interface DeployHandleOptions {
+    /** Each witness as `(privateState, args) => ({ observed, next })`. */
+    witnesses?: Record<string, (privateState: any, args: unknown[]) => { observed: unknown; next: unknown }>;
+    initialState?: unknown;
+  }
+
+  /** Load a compiled contract: a `.compact` source, its output directory, or its `runtime-ir.cbor`. */
+  export function load(path: string): IrHandle;
+  export function deploy(contract: IrHandle, args?: unknown, options?: DeployHandleOptions): Promise<DeployedHandle>;
+  export function join(contract: IrHandle, address: string, options?: DeployHandleOptions): Promise<DeployedHandle>;
+  /** Run `body`, merging every circuit call it makes into one transaction. */
+  export function scopedTx(body: () => unknown | Promise<unknown>, options?: { scopeName?: string }): Promise<Finalized>;
+
+  export const wallet: {
+    address(): Promise<string>;
+    /** The unlocked wallet as an account: what a network chain signs with. */
+    account(): Promise<Account>;
+    balance(): Promise<{
+      address: string;
+      network: string;
+      nightAvailable: bigint;
+      nightPending: bigint;
+      dustAvailable: bigint;
+      shielded: Record<string, { available: bigint; pending: bigint }>;
+    }>;
+    sync(): Promise<true>;
+    coins(): Promise<Array<{ color: string; value: bigint; nonce: string; mtIndex: number }>>;
+    /** Send `amount` of `token` (NIGHT by default) to `address`. */
+    transfer(address: string, amount: number | bigint | string, token?: string): Promise<Submission>;
+    /** Fund the wallet from the network's genesis faucet. */
+    faucet(amount?: number | bigint | string): Promise<Submission>;
+    registerDust(): Promise<Submission>;
+    sign(
+      message: string,
+      encoding?: "text" | "hex" | "base64" | "file",
+    ): Promise<{ dataHex: string; signatureHex: string; verifyingKeyHex: string; scheme: string }>;
+    verify(
+      message: string,
+      signatureHex: string,
+      verifyingKeyHex: string,
+      encoding?: "text" | "hex" | "base64" | "file",
+      scheme?: string,
+    ): boolean;
+    history(): Promise<
+      Array<{ hash: string; status: "Success" | "Failure" | "PartialSuccess"; timestampMs?: number; fees?: bigint }>
+    >;
+  };
+
+  export interface NetworkInfo {
+    name: string;
+    chainKind: string;
+    indexerHttp: string;
+    nodeWs: string;
+    proofServerUrl: string;
+  }
+
+  export const network: {
+    current(): NetworkInfo;
+    list(): Array<{ name: string; indexerHttp?: string; nodeWs?: string; proofServerUrl?: string }>;
+    use(name: string): NetworkInfo;
+  };
+
+  export const contracts: {
+    list(): Array<{ name: string; source?: string; outputDir?: string }>;
+    /** The project's last deployment of `name` on the current network, or `null`. */
+    deployed(name: string): { name: string; network: string; address?: string; txHash?: string } | null;
+    inspect(name: string): {
+      name: string;
+      compactcVersion: string;
+      languageVersion: string;
+      runtimeVersion: string;
+      schemaVersion: number;
+      contractDir: string;
+      manifest: { verifierKeys: number; proverKeys: number; zkir: number };
+      circuits: Array<{ name: string; arguments: string[]; result: string }>;
+      ledger: Array<{ name: string; exported: boolean }>;
+      witnesses: Array<{ name: string; arguments: string[]; result: string }>;
+    };
+    /** Compare a deployment's verifier keys with the local build. */
+    verify(
+      name: string,
+      address?: string,
+    ): Promise<{ name: string; network: string; address: string; matched: string[]; mismatched: string[]; ok: boolean }>;
+  };
+
+  /** A transaction as the indexer records it. */
+  export interface IndexedTransaction {
+    kind: "Regular" | "System" | "BridgeClaim";
+    id: number;
+    hash: string;
+    protocol_version: number;
+    raw: string;
+    block: { hash: string; height: number };
+    regular: unknown;
+    bridge_claim: unknown;
+    dust_ledger_events: Array<{ kind: string; id: number; raw: string; max_id: number }>;
+  }
+
+  /** A transaction from the indexer, by hash. */
+  export const tx: {
+    (hash: string): Promise<IndexedTransaction>;
+    /** Poll until the indexer has the transaction. */
+    wait(hash: string, options?: { intervalMs?: number; timeoutMs?: number }): Promise<IndexedTransaction>;
+  };
+
+  export const prove: {
+    /** The circuit size of a ZKIR circuit. */
+    k(zkir: ByteInput): number;
+    /** Fetch the SRS for circuits of size `k`. */
+    fetchParams(k: number): Promise<true>;
+    circuitInfo(zkirJson: string): { k: number; version: string };
+    preimage(preimage: ByteInput): Promise<Uint8Array>;
+    tx(unproven: ByteInput): Promise<Uint8Array>;
+    check(preimage: ByteInput): Promise<Array<string | null>>;
+  };
+
+  export const address: {
+    parseUnshielded(address: string): { kind: "unshielded"; hex: string };
+    formatUnshielded(hex: string, network?: string): string;
+    parseShielded(address: string): { kind: "shielded"; coinPublicKeyHex: string; encryptionPublicKeyHex: string };
+  };
+
+  /** The session's randomness: seed it for reproducible runs. */
+  export const rng: {
+    seed(seed: number | bigint | string): number;
+    reset(): boolean;
+    seeded(): boolean;
+    bytes(n: number): Uint8Array;
+  };
+
+  export const bytes: {
+    utf8Encode(text: string): Uint8Array;
+    utf8Decode(bytes: Uint8Array | ArrayLike<number>): string;
+    sha256(input: Uint8Array | string): Uint8Array;
+    base64Encode(input: Uint8Array | string): string;
+    base64Decode(base64: string): Uint8Array;
+  };
 }
 
 declare module "moonproof/test" {
