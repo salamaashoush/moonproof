@@ -102,7 +102,7 @@ pub use pending_tx::{
     PendingTransactionResult, PendingTransactionStatus, PendingTransactionsStorage, SegmentResult,
 };
 pub use signing::{
-    sign_data, sign_raw, verify_data, DataEncoding, InProcessSigner, SignCallback,
+    sign_data, sign_raw, signed_message, verify_data, DataEncoding, InProcessSigner, SignCallback,
     SignedDataOutput,
 };
 pub use snapshot::{

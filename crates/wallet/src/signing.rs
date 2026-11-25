@@ -70,12 +70,26 @@ pub struct SignedDataOutput {
     pub scheme: &'static str,
 }
 
-/// Sign `decoded_bytes` with `signing_key`, mirroring the ledger
-/// primitive. Used by the wallet bridge to honor dApp `signData`
-/// requests once the user approves.
+/// The bytes a `signData` signature covers: the dApp connector
+/// specification's `midnight_signed_message:<data_size>:` prefix, then
+/// the data. The prefix keeps a signed message from ever being valid as
+/// a transaction signature.
+#[must_use]
+pub fn signed_message(data: &[u8]) -> Vec<u8> {
+    let mut message = format!("midnight_signed_message:{}:", data.len()).into_bytes();
+    message.extend_from_slice(data);
+    message
+}
+
+/// Sign `decoded_bytes` as the dApp connector's `signData`: the
+/// signature covers [`signed_message`] of the data.
 pub fn sign_data(signing_key: &SigningKey, decoded_bytes: &[u8]) -> Result<SignedDataOutput> {
-    let raw = moonproof_ledger::signatures::sign_raw(signing_key, &mut OsRng, decoded_bytes)
-        .map_err(|e| WalletError::SigningFailed(format!("serialize signData output: {e}")))?;
+    let raw = moonproof_ledger::signatures::sign_raw(
+        signing_key,
+        &mut OsRng,
+        &signed_message(decoded_bytes),
+    )
+    .map_err(|e| WalletError::SigningFailed(format!("serialize signData output: {e}")))?;
     Ok(SignedDataOutput {
         data_hex: hex::encode(decoded_bytes),
         signature_hex: hex::encode(raw.signature),
@@ -158,8 +172,8 @@ pub fn signing_key_from_seed(seed: &[u8], account: u32, index: u32) -> Result<Si
     crate::unshielded::ledger_adapter::signing_key_from_bytes(secret.as_bytes())
 }
 
-/// Verify a hex-encoded signature against a hex-encoded verifying key
-/// and raw payload, in the bare encodings [`sign_data`] returns.
+/// Verify a [`sign_data`] signature over `payload` (the data before
+/// the [`signed_message`] prefix), in the encodings it returns.
 /// `scheme` is the connector API's `Signature.scheme`; absent means
 /// `schnorr_bip340`, as the API specifies.
 pub fn verify_data(
@@ -178,13 +192,40 @@ pub fn verify_data(
         .map_err(|e| WalletError::SigningFailed(format!("hex verify_data vk: {e}")))?;
     let sig_bytes = moonproof_utils::parse_hex(signature_hex)
         .map_err(|e| WalletError::SigningFailed(format!("hex verify_data sig: {e}")))?;
-    moonproof_ledger::signatures::verify_raw(scheme, &vk_bytes, payload, &sig_bytes)
-        .map_err(|e| WalletError::SigningFailed(format!("decode signature or key: {e}")))
+    moonproof_ledger::signatures::verify_raw(
+        scheme,
+        &vk_bytes,
+        &signed_message(payload),
+        &sig_bytes,
+    )
+    .map_err(|e| WalletError::SigningFailed(format!("decode signature or key: {e}")))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_signature_covers_the_connector_prefix() {
+        let sk = crate::unshielded::ledger_adapter::signing_key_from_bytes(&[0x11; 32]).unwrap();
+        let out = sign_data(&sk, b"hello").unwrap();
+        assert_eq!(signed_message(b"hello"), b"midnight_signed_message:5:hello");
+        assert!(verify_data(
+            &out.verifying_key_hex,
+            b"hello",
+            &out.signature_hex,
+            Some(out.scheme)
+        )
+        .unwrap());
+        let vk = hex::decode(&out.verifying_key_hex).unwrap();
+        let sig = hex::decode(&out.signature_hex).unwrap();
+        let scheme = SignatureScheme::parse(out.scheme).unwrap();
+        assert!(
+            !moonproof_ledger::signatures::verify_raw(scheme, &vk, b"hello", &sig).unwrap(),
+            "a signData signature must not verify over the bare data"
+        );
+        assert_eq!(out.data_hex, hex::encode(b"hello"));
+    }
     use rand::rngs::OsRng;
 
     #[test]
