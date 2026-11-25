@@ -66,8 +66,8 @@ pub use providers::{
 
 pub use state_fold::fold_contract_actions;
 pub use transaction::{
-    with_contract_scoped_transaction, CachedStateIdentity, CachedStates, ScopedTransactionOptions,
-    TransactionContextImpl,
+    with_contract_scoped_transaction, CachedStateIdentity, CachedStates, DeferredSubmission,
+    ScopedTransactionOptions, TransactionContextImpl,
 };
 
 pub use contract::{
@@ -77,10 +77,11 @@ pub use contract::{
 pub use maintenance::build_unproven_maintenance_tx;
 
 pub use incremental_deploy::{
-    deploy_contract_incremental, measure_deploy_tx_bytes, plan_deploy, plan_incremental_deploy,
-    CircuitWeight, DeployPlan, IncrementalDeployOptions, IncrementalDeployOutcome,
-    MaintenancePassResult, PackBudget, PassFee, PassFees, PlannedCircuit, DEFAULT_MAX_TX_BYTES,
-    LEDGER_TX_BYTE_LIMIT,
+    deploy_contract_incremental, measure_deploy_tx, measure_tx, plan_deploy,
+    plan_incremental_deploy, CircuitWeight, CostVector, DeployPlan, IncrementalDeployOptions,
+    IncrementalDeployOutcome, MaintenancePassResult, PackBudget, PassFee, PassFees,
+    PlannedCircuit, TransactionBudget, TxMeasure, DEFAULT_MAX_TX_BYTES, LEDGER_TX_BYTE_LIMIT,
+    NORMAL_TRANSACTION_SHARE_PPM,
 };
 
 pub use tx_interfaces::{
@@ -107,8 +108,8 @@ pub use submit_replace_authority_tx::{
 };
 pub use submit_tx::{submit_tx, submit_tx_async};
 pub use unproven_call_tx::{
-    create_unproven_call_tx, create_unproven_call_tx_from_initial_states, BuildCallOptions,
-    InitialStates,
+    create_unproven_call_tx, create_unproven_call_tx_from_initial_states,
+    create_unproven_call_tx_in_scope, BuildCallOptions, InitialStates,
 };
 pub use unproven_deploy_tx::{
     create_unproven_deploy_tx, create_unproven_deploy_tx_from_keys, DeployOptions,
@@ -118,13 +119,17 @@ pub use sync::{spawn as spawn_sync, Watcher};
 
 pub use utils::ledger_utils::{
     build_contract_call_prototype, build_contract_call_prototypes, build_contract_deploy,
-    one_intent_at_segment_one, ttl_one_hour, ContractCallParts, ContractCallPrototypeInputs,
+    create_unproven_ledger_call_tx, one_intent_at_segment_one, ttl_one_hour,
+    user_addressed_unshielded_outputs, AssembledCall, ContractCallParts,
+    ContractCallPrototypeInputs,
 };
 pub use utils::zswap_utils::{
-    create_encryption_public_key_resolver, create_zswap_output,
-    encryption_public_key_resolver_for_zswap_state, zswap_state_to_new_coins, zswap_state_to_offer,
-    ContractInputContext, EncryptionPublicKeyResolver, BURN_ENCRYPTION_PUBLIC_KEY,
-    DEFAULT_SEGMENT_NUMBER, SHIELDED_BURN_COIN_PUBLIC_KEY,
+    assert_receives_match_claims, create_encryption_public_key_resolver, create_zswap_output,
+    encryption_public_key_resolver_for_zswap_state, zswap_calls_to_segmented_offer,
+    zswap_state_to_new_coins, zswap_state_to_offer, ContractInputContext,
+    EncryptionPublicKeyResolver, PartitionedTranscriptRef, SegmentedOffers,
+    ZswapCallContribution, BURN_ENCRYPTION_PUBLIC_KEY, DEFAULT_SEGMENT_NUMBER,
+    GUARANTEED_SEGMENT_NUMBER, SHIELDED_BURN_COIN_PUBLIC_KEY,
 };
 
 pub use chain_state::{

@@ -964,7 +964,12 @@ fn parse_unshielded_utxo(v: &Value) -> Result<UnshieldedUtxo> {
     let intent_hash_hex = required_str(v, "intentHash")?;
     let token_type_hex = required_str(v, "tokenType")?;
     let value_str = required_str(v, "value")?;
-    let owner_bytes = hex::decode(&owner_hex)?;
+    // The schema types `owner` as a Bech32m `UnshieldedAddress`, which is
+    // what the indexer serves; a bare hex owner is still read as hex.
+    let owner_bytes = match moonproof_wallet::address::UnshieldedAddress::parse(&owner_hex) {
+        Ok(address) => address.0.to_vec(),
+        Err(_) => hex::decode(&owner_hex)?,
+    };
     if owner_bytes.len() != 32 {
         return Err(ContractRuntimeError::Indexer(format!(
             "UnshieldedUtxo.owner expected 32 bytes, got {}",
@@ -1366,6 +1371,26 @@ mod tests {
         });
         let parsed = parse_unshielded_utxo(&utxo).unwrap();
         assert_eq!(parsed.value, 999);
+    }
+
+    /// The indexer serves `owner` as the Bech32m `UnshieldedAddress` its
+    /// schema declares.
+    #[test]
+    fn parse_unshielded_utxo_reads_a_bech32m_owner() {
+        let owner = moonproof_wallet::address::UnshieldedAddress([0x7E; 32]);
+        let encoded = owner
+            .encode(&moonproof_wallet::abstractions::NetworkId::Undeployed)
+            .unwrap()
+            .to_string()
+            .unwrap();
+        let utxo = json!({
+            "owner": encoded,
+            "intentHash": zero_hex_32(),
+            "tokenType": zero_hex_32(),
+            "value": "5",
+        });
+        let parsed = parse_unshielded_utxo(&utxo).unwrap();
+        assert_eq!(parsed.owner.0 .0, [0x7E; 32]);
     }
 
     #[test]

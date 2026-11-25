@@ -245,6 +245,7 @@ async fn incremental_deploy_lands_all_circuits_across_passes() {
     }
     let executable = Arc::new(base_exec.with_verifier_keys(vk_map));
 
+    let ledger_parameters = fee_balancing.ledger_parameters.clone();
     let deploy_opts = DeployOptions {
         constructor_args: owner_arg(coin_pk),
         initial_private_state: RuntimeValue::Null,
@@ -264,6 +265,7 @@ async fn incremental_deploy_lands_all_circuits_across_passes() {
         deploy: deploy_opts,
         circuits: planned,
         max_tx_bytes: TEST_MAX_TX_BYTES,
+        ledger_parameters,
         network_id: "undeployed".to_owned(),
         pass_fees: &pass_fees,
         sync_timeout: StdDuration::from_secs(180),
@@ -308,6 +310,150 @@ async fn incremental_deploy_lands_all_circuits_across_passes() {
         );
     }
     eprintln!("[incremental] all {} circuits present on-chain ✓", CIRCUITS.len());
+}
+
+fn foreign_curves_root() -> PathBuf {
+    let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    p.pop();
+    p.push("runtime-ir/tests/fixtures/extracted_foreign_curves_provable");
+    p
+}
+
+/// The 13-circuit foreign-curves contract: its deploy is a few dozen
+/// kilobytes, far under the byte limit, yet writes more state than one
+/// transaction may. Planned by the ledger's cost model with no byte cap,
+/// it lands across a deploy and maintenance passes, every circuit
+/// installed.
+#[tokio::test]
+#[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
+#[serial_test::serial(harness)]
+async fn foreign_curves_deploy_lands_split_by_the_cost_limits() {
+    if !moonproof_ledger::HAS_ZKIR_V3 {
+        return;
+    }
+    let Some(endpoints) = require_local_dev().await else {
+        return;
+    };
+    let indexer_http = endpoints.indexer_graphql_url();
+
+    let (_sender, block_ts, fee_balancing) = {
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            match sync_genesis_fees(&indexer_http).await {
+                Ok(v) => break v,
+                Err(e) if attempt < 6 => {
+                    eprintln!(
+                        "WARN: genesis fee sync attempt {attempt}/6 not ready ({e}); retry in 10s"
+                    );
+                    tokio::time::sleep(StdDuration::from_secs(10)).await;
+                }
+                Err(e) => panic!("genesis fee sync never ready: {e}"),
+            }
+        }
+    };
+
+    let zk_config = Arc::new(FileSystemZkConfigProvider::new(foreign_curves_root()));
+    let prover_engine =
+        Arc::new(ProverEngine::from_env().expect("init ProverEngine from MIDNIGHT_DATA_DIR"));
+    let node_url = Url::parse(&endpoints.node_ws_url()).expect("valid ws url");
+    let node_client = Arc::new(
+        PolkadotNodeClient::connect(NodeClientConfig::new(node_url))
+            .await
+            .expect("connect to local harness node"),
+    );
+    let providers = Arc::new(
+        ErasedProviders::builder()
+            .private_state(Arc::new(InMemoryPrivateStateProvider::new()))
+            .public_data(Arc::new(
+                IndexerPublicDataProvider::new(&indexer_http).expect("public data provider"),
+            ))
+            .zk_config(zk_config.clone())
+            .proof(Arc::new(
+                InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
+                    .with_zk_config(zk_config.clone()),
+            ))
+            .wallet(Arc::new(FacadeWalletProvider::new(
+                CoinPublicKey([0u8; 32]),
+                EncPublicKey([0u8; 32]),
+            )))
+            .midnight(Arc::new(NodeClientMidnightProvider::new(node_client)))
+            .build(),
+    );
+
+    let mut ir_path = foreign_curves_root();
+    ir_path.set_extension("cbor");
+    let base_exec =
+        IrExecutable::from_path(ir_path, Arc::new(NoWitnesses)).expect("foreign curves IR loads");
+    let mut planned = Vec::new();
+    let mut vk_map = std::collections::HashMap::new();
+    for id in base_exec.provable_circuit_ids() {
+        let vk = zk_config
+            .get_verifier_key(&id)
+            .await
+            .unwrap_or_else(|e| panic!("verifier key for {}: {e}", id.as_str()));
+        vk_map.insert(id.as_str().to_owned(), vk.clone());
+        planned.push(PlannedCircuit { id, vk });
+    }
+    assert_eq!(planned.len(), 13);
+    let names: Vec<CircuitId> = planned.iter().map(|c| c.id.clone()).collect();
+    let executable = Arc::new(base_exec.with_verifier_keys(vk_map));
+
+    let ledger_parameters = fee_balancing.ledger_parameters.clone();
+    let deploy_opts = DeployOptions {
+        constructor_args: RuntimeValue::Null,
+        initial_private_state: RuntimeValue::Null,
+        signing_key: None,
+        additional_coin_enc_public_key_mappings: None,
+        current_time: block_ts,
+        network_id: "undeployed".to_owned(),
+        persistent_state: None,
+        fee_balancing: Some(fee_balancing),
+        register_circuits: None,
+    };
+    let pass_fees = GenesisPassFees {
+        indexer_http: indexer_http.clone(),
+    };
+    let opts = IncrementalDeployOptions::new(
+        deploy_opts,
+        planned,
+        ledger_parameters,
+        "undeployed".to_owned(),
+        &pass_fees,
+    );
+    let seed: u64 = rand::thread_rng().r#gen();
+    eprintln!("[foreign-curves] incremental deploy, rng seed {seed:#x}");
+    let mut rng = StdRng::seed_from_u64(seed);
+    let outcome = deploy_contract_incremental(&mut rng, executable, providers.clone(), opts)
+        .await
+        .expect("incremental deploy");
+
+    let address = *outcome.contract.contract_address();
+    eprintln!(
+        "[foreign-curves] deployed at {} across {} tx(s): deploy carries {:?}, maintenance {:?}",
+        moonproof_runtime::state::contract_address_to_hex(&address),
+        outcome.plan.total_transactions(),
+        outcome.plan.deploy_batch,
+        outcome.plan.maintenance_batches,
+    );
+    assert!(!outcome.plan.is_single_shot());
+    assert_eq!(outcome.plan.total_circuits(), 13);
+
+    let state = providers
+        .public_data()
+        .query_contract_state(&address, None)
+        .await
+        .expect("query final contract state")
+        .expect("contract state present");
+    for id in &names {
+        let entry: moonproof_ledger::onchain_runtime::state::EntryPointBuf =
+            id.as_str().as_bytes().into();
+        assert!(
+            state.operations.get(&entry).is_some(),
+            "circuit `{}` missing from on-chain operations after incremental deploy",
+            id.as_str()
+        );
+    }
 }
 
 // ── Indexer draining helpers (mirror maintenance_tx_reaches_in_block) ──

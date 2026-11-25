@@ -15,9 +15,9 @@ use moonproof_contracts::providers::{
 };
 use moonproof_contracts::types::{CircuitId, CoinPublicKey, EncPublicKey, VerifierKey};
 use moonproof_contracts::{
-    deploy_contract, deploy_contract_incremental, measure_deploy_tx_bytes, plan_deploy,
-    DeployOptions, FeeBalancingConfig, IncrementalDeployOptions, PassFee, PassFees, PlannedCircuit,
-    DEFAULT_MAX_TX_BYTES,
+    deploy_contract, deploy_contract_incremental, measure_deploy_tx, plan_deploy, DeployOptions,
+    FeeBalancingConfig, IncrementalDeployOptions, PassFee, PassFees, PlannedCircuit,
+    TransactionBudget, DEFAULT_MAX_TX_BYTES,
 };
 use moonproof_runtime::IrExecutable;
 use moonproof_wallet::TokenType;
@@ -432,6 +432,8 @@ async fn deploy_one(
     };
 
     let max_tx_bytes = args.max_tx_bytes.unwrap_or(DEFAULT_MAX_TX_BYTES);
+    let ledger_parameters = synced.ledger_parameters().clone();
+    let budget = TransactionBudget::new(&ledger_parameters, max_tx_bytes);
 
     // ── Incremental deploy ──────────────────────────────────────────
     // Split the contract across a deploy + maintenance transactions.
@@ -441,6 +443,7 @@ async fn deploy_one(
             deploy: deploy_opts,
             circuits: planned,
             max_tx_bytes,
+            ledger_parameters,
             network_id: session.network.network_id.to_string(),
             pass_fees: &pass_fees,
             sync_timeout: Duration::from_secs(180),
@@ -504,17 +507,23 @@ async fn deploy_one(
     }
 
     // ── Single-shot oversize guard ──────────────────────────────────
-    // Before attempting a one-transaction deploy, measure it. If it
-    // would overflow the budget (and thus risk the ledger's per-tx
-    // limit), stop with a hint to use --incremental rather than submit a
-    // doomed transaction.
+    // Before attempting a one-transaction deploy, measure it as the
+    // node will price it. If it would exceed the per-transaction limits,
+    // stop with a hint to use --incremental rather than submit a doomed
+    // transaction.
     {
         let mut rng = rand::rngs::StdRng::from_entropy_compat();
-        let single_shot_bytes =
-            measure_deploy_tx_bytes(&mut rng, executable.as_ref(), &providers, &deploy_opts, None)
-                .await
-                .with_context(|| format!("measuring single-shot deploy size for `{name}`"))?;
-        if single_shot_bytes > max_tx_bytes {
+        let single_shot = measure_deploy_tx(
+            &mut rng,
+            executable.as_ref(),
+            &providers,
+            &deploy_opts,
+            None,
+            &ledger_parameters,
+        )
+        .await
+        .with_context(|| format!("measuring single-shot deploy for `{name}`"))?;
+        if let Some(excess) = budget.excess(&single_shot) {
             let mut rng = rand::rngs::StdRng::from_entropy_compat();
             let plan = plan_deploy(
                 &mut rng,
@@ -522,7 +531,8 @@ async fn deploy_one(
                 &providers,
                 &deploy_opts,
                 &planned,
-                max_tx_bytes,
+                &budget,
+                &ledger_parameters,
             )
             .await
             .with_context(|| format!("planning incremental deploy for `{name}`"))?;
@@ -536,15 +546,14 @@ async fn deploy_one(
                     finished_at: Some(chrono::Utc::now().to_rfc3339()),
                     retry_count: 0,
                     last_step: Some("oversize-precheck".to_owned()),
-                    last_error: Some("deploy exceeds per-transaction budget".to_owned()),
+                    last_error: Some("deploy exceeds the per-transaction limits".to_owned()),
                 },
             )?;
             bail!(
-                "contract `{name}`: a single-shot deploy is ~{single_shot_bytes} bytes, over the \
-                 {max_tx_bytes}-byte budget ({} circuit(s)) — one transaction would risk the \
-                 ledger's per-transaction limit. Re-run with `--incremental` to deploy across {} \
-                 transaction(s) (1 deploy + {} maintenance pass(es)); tune the threshold with \
-                 `--max-tx-bytes`.",
+                "contract `{name}`: a single-shot deploy needs {excess} ({} circuit(s)), so the \
+                 node would refuse it. Re-run with `--incremental` to deploy across {} \
+                 transaction(s) (1 deploy + {} maintenance pass(es)); cap transaction size \
+                 further with `--max-tx-bytes`.",
                 planned.len(),
                 plan.total_transactions(),
                 plan.maintenance_batches.len(),

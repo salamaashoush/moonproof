@@ -29,11 +29,13 @@ use moonproof_runtime_ir::RuntimeValue;
 use moonproof_runtime::ir_executable::IrExecutable;
 use crate::providers::{PrivateStateProvider, Providers};
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
-use crate::transaction::TransactionContextImpl;
+use crate::transaction::{DeferredSubmission, TransactionContextImpl};
 use crate::tx_model::{FinalizedCallTxData, SubmittedCallTx};
 use crate::tx_phase::UnprovenTx;
 use crate::types::PrivateStateId;
-use crate::unproven_call_tx::{create_unproven_call_tx, BuildCallOptions};
+use crate::unproven_call_tx::{
+    create_unproven_call_tx, create_unproven_call_tx_in_scope, BuildCallOptions,
+};
 
 /// Serializer closure type — takes a reference to the circuit's
 /// next-private-state (always [`RuntimeValue`] at the host layer) and
@@ -112,16 +114,27 @@ where
     let circuit_id = options.circuit_id.clone();
     let private_state_id = options.private_state_id.clone();
 
-    let unproven = create_unproven_call_tx(rng, executable, providers, options).await?;
-
-    // Scoped path — defer submission into the transaction context.
+    // Scoped path — build against the scope's states and defer
+    // submission into it. The fee is balanced once, over the merged
+    // transaction, when the scope submits.
     if let Some(ctx) = tx_ctx {
+        let deferred = DeferredSubmission {
+            fee_balancing: options.fee_balancing.take(),
+            network_id: options.network_id.clone(),
+            serialize_next_private_state: serializer,
+        };
+        let unproven =
+            create_unproven_call_tx_in_scope(rng, executable, providers, options, Some(ctx))
+                .await?;
         ctx.merge_unsubmitted_call_tx_data(circuit_id, unproven.clone(), private_state_id);
+        ctx.defer_submission(deferred);
         return Ok(CallTxOutcome {
             finalized: None,
             unsubmitted: unproven,
         });
     }
+
+    let unproven = create_unproven_call_tx(rng, executable, providers, options).await?;
 
     // Run the pre-submit hook (e.g. wallet-side shielded balancing)
     // before prove.

@@ -29,29 +29,26 @@
 //!
 //! # Submission scope
 //!
-//! The Rust port lands the cache + identity-validation surface that
-//! the TS test files exercise (`scoped-transaction.test.ts`,
-//! `transaction-identity.test.ts`). The actual end-to-end submission
-//! of the merged queue (i.e. [`TransactionContextImpl::submit`])
-//! routes through [`crate::submit_tx::submit_tx`] when one or more
-//! call tx data values have been merged. The
-//! `submit_call_tx(providers, opts, txCtx)` routing — where
-//! [`crate::submit_call_tx::submit_call_tx`] is given a context to
-//! defer submission into — is a follow-up slice; for now, callers
-//! that want to use scoped transactions invoke
-//! [`crate::unproven_call_tx::create_unproven_call_tx`] themselves and
-//! pass the resulting `UnsubmittedCallTxData` to
-//! [`TransactionContextImpl::merge_unsubmitted_call_tx_data`].
+//! A call made with the scope ([`crate::submit_call_tx::submit_call_tx`]
+//! given `Some(ctx)`) runs against the scope's cached states, so a
+//! second call to the same contract sees the first one's effects, and
+//! is merged into the scope's queue instead of being submitted. Each
+//! call's transaction carries its intent at a segment of its own, so
+//! [`TransactionContextImpl::submit`] merges them into one, balances the
+//! fee once over the merged transaction, and submits it through
+//! [`crate::submit_tx::submit_tx`].
 
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result, ScopedTxIdentity};
+use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 use crate::providers::ErasedProviders;
+use crate::submit_call_tx::PrivateStateSerializer;
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
 use crate::tx_model::{FinalizedCallTxData, UnsubmittedCallTxData};
-use crate::types::{CircuitId, CoinPublicKey, EncPublicKey, PrivateStateId};
+use crate::types::{BlockHash, CircuitId, CoinPublicKey, EncPublicKey, PrivateStateId};
 
 // =====================================================================
 // Public configuration
@@ -108,6 +105,29 @@ pub struct CachedStates {
 type LastUnsubmittedCallSlot =
     Option<(UnsubmittedCallTxData, Option<PrivateStateId>)>;
 
+/// The states a scope caches, with the identity they were read for and
+/// the block they were read at.
+struct CachedEntry {
+    identity: CachedStateIdentity,
+    states: CachedStates,
+    block_hash: Option<BlockHash>,
+}
+
+/// What submitting a scope needs from its calls beyond their
+/// transactions. Passed with each merged call; the last call's wins.
+#[derive(Default)]
+pub struct DeferredSubmission {
+    /// Balances the merged transaction's fee once. A call made in a
+    /// scope is built without balancing: each call balancing its own
+    /// transaction would spend the same dust twice.
+    pub fee_balancing: Option<FeeBalancingConfig>,
+    /// Network the fee-balancing intent is built for.
+    pub network_id: String,
+    /// Serializes the last call's next private state for the
+    /// private-state provider, as the unscoped path does.
+    pub serialize_next_private_state: Option<PrivateStateSerializer>,
+}
+
 /// In-scope state for a single
 /// [`with_contract_scoped_transaction`] invocation.
 ///
@@ -117,8 +137,9 @@ type LastUnsubmittedCallSlot =
 pub struct TransactionContextImpl {
     providers: Arc<ErasedProviders>,
     options: ScopedTransactionOptions,
-    cached_states: Mutex<Option<(CachedStateIdentity, CachedStates)>>,
+    cached_states: Mutex<Option<CachedEntry>>,
     current_unsubmitted_call: Mutex<LastUnsubmittedCallSlot>,
+    deferred: Mutex<DeferredSubmission>,
     /// Each merged call's typed unproven transaction is pushed onto
     /// this queue. On submit, they are merged via
     /// `Transaction::merge` and the result is fed into [`submit_tx`].
@@ -138,6 +159,7 @@ impl TransactionContextImpl {
             options,
             cached_states: Mutex::new(None),
             current_unsubmitted_call: Mutex::new(None),
+            deferred: Mutex::new(DeferredSubmission::default()),
             accumulated_unproven_txs: Mutex::new(Vec::new()),
             accumulated_circuit_ids: Mutex::new(Vec::new()),
         }
@@ -163,7 +185,33 @@ impl TransactionContextImpl {
     /// rest of the scope. Port of TS `[CacheStates]`. Overwrites any
     /// previously cached states.
     pub fn cache_states(&self, states: CachedStates, identity: CachedStateIdentity) {
-        *self.cached_states.lock().unwrap() = Some((identity, states));
+        self.cache_states_at(states, identity, None);
+    }
+
+    /// Like [`Self::cache_states`], recording the block the states were
+    /// read at: later calls in the scope read their callees at the same
+    /// block, so the whole scope sees one chain snapshot.
+    pub fn cache_states_at(
+        &self,
+        states: CachedStates,
+        identity: CachedStateIdentity,
+        block_hash: Option<BlockHash>,
+    ) {
+        *self.cached_states.lock().unwrap() = Some(CachedEntry {
+            identity,
+            states,
+            block_hash,
+        });
+    }
+
+    /// The block the cached states were read at, when it was recorded.
+    #[must_use]
+    pub fn cached_block_hash(&self) -> Option<BlockHash> {
+        self.cached_states
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|entry| entry.block_hash.clone())
     }
 
     /// Look up the cached states **only if** `identity` matches the
@@ -176,7 +224,12 @@ impl TransactionContextImpl {
         identity: &CachedStateIdentity,
     ) -> Result<Option<CachedStates>> {
         let guard = self.cached_states.lock().unwrap();
-        let Some((cached_identity, states)) = guard.as_ref() else {
+        let Some(CachedEntry {
+            identity: cached_identity,
+            states,
+            ..
+        }) = guard.as_ref()
+        else {
             return Ok(None);
         };
         if cached_identity != identity {
@@ -209,7 +262,7 @@ impl TransactionContextImpl {
             .lock()
             .unwrap()
             .as_ref()
-            .map(|(_, s)| s.clone())
+            .map(|entry| entry.states.clone())
     }
 
     /// Returns the most-recent unsubmitted call's data + optional
@@ -229,21 +282,21 @@ impl TransactionContextImpl {
     /// 2. Appends the call's unproven tx bytes onto the accumulator
     ///    queue (deferred merging — see module-level docs).
     /// 3. Appends `circuit_id` onto the circuit-id list.
-    /// 4. If states are cached, overwrites the private-state slot
-    ///    with the call's `next_private_state` (TS preserves
-    ///    `zswap_chain_state` and `ledger_parameters` verbatim;
-    ///    ports of those tests live below).
+    /// 4. If states are cached, advances them by the call: the
+    ///    contract's data becomes the call's next contract state and
+    ///    the private-state slot its `next_private_state`, so the next
+    ///    call in the scope runs against them. The zswap chain state,
+    ///    the ledger parameters and the pinned block stay as read.
     pub fn merge_unsubmitted_call_tx_data(
         &self,
         circuit_id: CircuitId,
         call_data: UnsubmittedCallTxData,
         private_state_id: Option<PrivateStateId>,
     ) {
-        // Update the cached state's private slot in place — preserve
-        // contract / zswap / ledger-parameters fields verbatim per
-        // TS contract.
-        if let Some((_id, ref mut cached)) = self.cached_states.lock().unwrap().as_mut() {
-            cached.private_state = Some(call_data.result.private.next_private_state.clone());
+        if let Some(entry) = self.cached_states.lock().unwrap().as_mut() {
+            entry.states.contract_state.data =
+                call_data.result.public.next_contract_state.data.clone();
+            entry.states.private_state = Some(call_data.result.private.next_private_state.clone());
         }
 
         self.accumulated_unproven_txs
@@ -255,6 +308,12 @@ impl TransactionContextImpl {
             .unwrap()
             .push(circuit_id);
         *self.current_unsubmitted_call.lock().unwrap() = Some((call_data, private_state_id));
+    }
+
+    /// Record what submitting the scope needs from the call just
+    /// merged: its fee-balancing inputs and private-state serializer.
+    pub fn defer_submission(&self, deferred: DeferredSubmission) {
+        *self.deferred.lock().unwrap() = deferred;
     }
 
     /// Submit the accumulated calls as a single transaction. Port of
@@ -285,6 +344,20 @@ impl TransactionContextImpl {
         let chunks = self.accumulated_unproven_txs.lock().unwrap().clone();
         let circuit_ids = self.accumulated_circuit_ids.lock().unwrap().clone();
         let merged = merge_unproven_tx_chunks(chunks)?;
+        let DeferredSubmission {
+            fee_balancing,
+            network_id,
+            serialize_next_private_state,
+        } = std::mem::take(&mut *self.deferred.lock().unwrap());
+        let merged = match fee_balancing {
+            Some(config) => crate::tx_phase::UnprovenTx::new(apply_fee_balancing(
+                &mut rand::thread_rng(),
+                merged.into_inner(),
+                &config,
+                &network_id,
+            )?),
+            None => merged,
+        };
 
         let submit_opts = SubmitTxOptions {
             unproven_tx: merged,
@@ -299,18 +372,14 @@ impl TransactionContextImpl {
             ));
         }
 
-        // On success, persist next-private-state if the caller's
-        // last merge included a private-state-id — matches TS's
-        // post-success `privateStateProvider.set(privateStateId, ...)`.
-        if let Some(psi) = last_psi.as_ref() {
-            // The runtime stores private state as opaque bytes; the
-            // caller who chose to scope this call by id is expected
-            // to handle serialization themselves before reaching
-            // this function. To preserve TS parity we still call
-            // `set` with an empty payload as a no-op marker — the
-            // caller-provided serializer wiring lands alongside
-            // `submit_call_tx(txCtx)` in the follow-up slice.
-            self.providers.private_state.set(psi, Vec::new()).await?;
+        // On success, persist the last call's next private state — as
+        // the unscoped path does, only when the call named an id and
+        // supplied a serializer.
+        if let (Some(psi), Some(serialize)) =
+            (last_psi.as_ref(), serialize_next_private_state.as_ref())
+        {
+            let bytes = serialize(&last_call.result.private.next_private_state)?;
+            self.providers.private_state.set(psi, bytes).await?;
         }
 
         Ok(FinalizedCallTxData {
@@ -948,5 +1017,144 @@ mod tests {
         let err = ctx.submit().await.unwrap_err();
         let msg = format!("{err}");
         assert!(msg.contains("No calls were submitted"), "{msg}");
+    }
+
+    /// Two calls in one scope build one valid transaction: the second
+    /// runs against the state the first left, and their transactions,
+    /// each with its intent at a segment of its own, merge.
+    #[tokio::test]
+    async fn two_scoped_calls_chain_their_states_and_merge() {
+        use crate::providers::public_data::ZSwapAndContractState;
+        use crate::submit_call_tx::submit_call_tx;
+        use crate::test_helpers::scripted_providers_with_real_prover;
+        use crate::unproven_call_tx::BuildCallOptions;
+        use rand::SeedableRng;
+
+        let state = fresh_contract_state().await;
+        let bundle = ZSwapAndContractState {
+            zswap_chain_state_bytes: Vec::new(),
+            contract_state: state.clone(),
+            ledger_parameters_bytes: crate::test_helpers::initial_ledger_parameters_bytes(),
+        };
+        let (providers, _) = scripted_providers_with_real_prover(
+            None,
+            Some(state),
+            Some(bundle),
+            TxStatus::SucceedEntirely,
+        );
+        let providers = Arc::new(providers);
+        let ctx = Arc::new(TransactionContextImpl::new(
+            providers.clone(),
+            ScopedTransactionOptions::default(),
+        ));
+        let executable = counter_ir_executable().await;
+        let mut rng = rand::rngs::StdRng::seed_from_u64(0x5C0);
+        let options = || BuildCallOptions {
+            contract_address: dummy_address(),
+            circuit_id: CircuitId::new("increment"),
+            initial_private_state: Some(RuntimeValue::Null),
+            network_id: "local-test".into(),
+            ..BuildCallOptions::default()
+        };
+        let first = submit_call_tx(&mut rng, &executable, &providers, options(), Some(&ctx))
+            .await
+            .unwrap();
+        let second = submit_call_tx(&mut rng, &executable, &providers, options(), Some(&ctx))
+            .await
+            .unwrap();
+
+        assert_ne!(
+            first.unsubmitted.result.public.next_contract_state.data,
+            second.unsubmitted.result.public.next_contract_state.data,
+            "the second increment ran against the first's state"
+        );
+        let id = CachedStateIdentity {
+            contract_address: dummy_address(),
+            private_state_id: None,
+        };
+        assert_eq!(
+            ctx.get_current_states_for_identity(&id)
+                .unwrap()
+                .unwrap()
+                .contract_state
+                .data,
+            second.unsubmitted.result.public.next_contract_state.data
+        );
+
+        let chunks = ctx.accumulated_unproven_txs.lock().unwrap().clone();
+        let merged = merge_unproven_tx_chunks(chunks).expect("the calls merge");
+        match merged.as_inner() {
+            moonproof_ledger::ledger::structure::Transaction::Standard(stx) => {
+                assert_eq!(stx.intents.size(), 2);
+            }
+            other @ moonproof_ledger::ledger::structure::Transaction::ClaimRewards(_) => {
+                panic!("expected a standard transaction, got {other:?}")
+            }
+        }
+    }
+
+    /// A call for another contract in a scope already holding one's
+    /// states is refused, as midnight-js refuses it.
+    #[tokio::test]
+    async fn a_scoped_call_for_another_contract_is_refused() {
+        use crate::providers::public_data::ZSwapAndContractState;
+        use crate::submit_call_tx::submit_call_tx;
+        use crate::test_helpers::scripted_providers_with_real_prover;
+        use crate::unproven_call_tx::BuildCallOptions;
+        use rand::SeedableRng;
+
+        let state = fresh_contract_state().await;
+        let bundle = ZSwapAndContractState {
+            zswap_chain_state_bytes: Vec::new(),
+            contract_state: state.clone(),
+            ledger_parameters_bytes: crate::test_helpers::initial_ledger_parameters_bytes(),
+        };
+        let (providers, _) = scripted_providers_with_real_prover(
+            None,
+            Some(state),
+            Some(bundle),
+            TxStatus::SucceedEntirely,
+        );
+        let providers = Arc::new(providers);
+        let ctx = Arc::new(TransactionContextImpl::new(
+            providers.clone(),
+            ScopedTransactionOptions::default(),
+        ));
+        let executable = counter_ir_executable().await;
+        let mut rng = rand::rngs::StdRng::seed_from_u64(0x5C1);
+        let options = |address| BuildCallOptions {
+            contract_address: address,
+            circuit_id: CircuitId::new("increment"),
+            initial_private_state: Some(RuntimeValue::Null),
+            network_id: "local-test".into(),
+            ..BuildCallOptions::default()
+        };
+        submit_call_tx(
+            &mut rng,
+            &executable,
+            &providers,
+            options(dummy_address()),
+            Some(&ctx),
+        )
+        .await
+        .unwrap();
+        let err = submit_call_tx(
+            &mut rng,
+            &executable,
+            &providers,
+            options(dummy_address_with_nonce(0xB2)),
+            Some(&ctx),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                ContractRuntimeError::Contracts(
+                    ContractsError::ScopedTransactionIdentityMismatch { .. }
+                )
+            ),
+            "{err}"
+        );
     }
 }

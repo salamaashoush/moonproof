@@ -20,7 +20,7 @@
 use std::collections::HashMap;
 
 use moonproof_ledger::base_crypto::time::Timestamp;
-use moonproof_ledger::ledger::structure::{LedgerParameters, Transaction};
+use moonproof_ledger::ledger::structure::LedgerParameters;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::serialize::tagged_deserialize;
 use moonproof_ledger::storage::db::InMemoryDB;
@@ -38,16 +38,18 @@ use crate::providers::{
     HasContractModules, HasPrivateState, HasPublicData, HasWallet, PrivateStateProvider,
     PublicDataProvider, WalletProvider,
 };
+use crate::transaction::{CachedStateIdentity, CachedStates, TransactionContextImpl};
 use crate::tx_model::{UnsubmittedCallTxData, UnsubmittedTxData};
 use crate::types::{
     BlockHash, CallEvent, CallResult, CallResultPrivate, CallResultPublic, CircuitId,
     CoinPublicKey, ContractStateQueryAt, EncPublicKey, PrivateStateId,
 };
-use crate::utils::ledger_utils::{build_contract_call_prototypes, ContractCallParts};
-use moonproof_runtime::CalleeCall;
-use crate::utils::zswap_utils::{
-    create_encryption_public_key_resolver, zswap_state_to_new_coins, zswap_state_to_offer,
+use crate::utils::ledger_utils::{
+    build_contract_call_prototypes, create_unproven_ledger_call_tx, ttl_one_hour, AssembledCall,
+    ContractCallParts,
 };
+use moonproof_runtime::CalleeCall;
+use crate::utils::zswap_utils::{create_encryption_public_key_resolver, zswap_state_to_new_coins};
 
 /// Configuration for [`submit_call_tx`](crate::submit_call_tx) and
 /// the lower-level [`create_unproven_call_tx`] /
@@ -88,7 +90,7 @@ pub struct BuildCallOptions {
     /// circuit call + the dust spend in one pass.
     pub fee_balancing: Option<FeeBalancingConfig>,
     /// Optional extra `(CoinPublicKey, EncPublicKey)` mappings — fed
-    /// into the [`zswap_state_to_offer`] resolver so circuits that
+    /// into the shielded-output resolver so circuits that
     /// emit shielded outputs to recipients other than the calling
     /// wallet can encrypt them.
     ///
@@ -142,7 +144,7 @@ pub struct InitialStates {
     /// for stateless contracts.
     pub initial_private_state: RuntimeValue,
     /// Tagged-serialized zswap chain state, passed through to the
-    /// `zswap_state_to_offer` translator. For the counter-style
+    /// shielded-offer builder. For the counter-style
     /// no-zswap-coin circuits it isn't consulted.
     pub zswap_chain_state_bytes: Vec<u8>,
     /// Tagged-serialized ledger parameters of the block the call is
@@ -279,135 +281,81 @@ where
     // `Intent::add_call` places each call before the first call it
     // claims, so adding callees first leaves every caller ahead of its
     // callees, the order the ledger's sequencing check demands.
-    let prototypes = build_contract_call_prototypes(calls, &ledger_parameters)?;
+    let mut prototypes = build_contract_call_prototypes(calls, &ledger_parameters)?;
+    let root_partitioned_transcript = prototypes.last().map_or((None, None), |root| {
+        (
+            root.guaranteed_public_transcript.clone(),
+            root.fallible_public_transcript.clone(),
+        )
+    });
 
-    // (3) Build the Intent via the ledger helper.
-    let intents = crate::utils::ledger_utils::one_intent_at_segment_one(
-        rng,
-        prototypes,
-        Vec::new(),
-        Vec::new(),
-        options.current_time,
-    );
-    let network_id = options.network_id.clone();
-
-    // (4) Translate the circuit's compact-runtime zswap state into a
-    // ledger-typed `Offer<ProofPreimage>` if the circuit emitted any
-    // shielded coins. For the counter-style "no zswap" circuits this
-    // returns `None` and the resulting tx has no offer attached;
-    // for mint / shielded-map circuits we get a real offer with
-    // outputs (and possibly inputs / transients) that lives in the
-    // tx's `guaranteed_coins` slot at segment 0.
+    // (3) Each call's coins are anchored, when it spends a coin settled
+    // on chain, in its own contract's view of the commitment tree: the
+    // root's from the input state, a callee's from the state read beside
+    // its contract state.
     let resolver = create_encryption_public_key_resolver(
         coin_public_key,
         encryption_public_key,
         options.additional_coin_enc_public_key_mappings.clone(),
     );
-
-    // Contract-input anchoring: when the circuit produced
-    // `inputs` (e.g. a vault's withdraw circuit spending a
-    // contract-owned shielded coin), `zswap_state_to_offer` needs
-    // to look those inputs up in the on-chain `ZswapChainState`'s
-    // commitment tree to build their merkle proofs. The chain
-    // state bytes already flow through `query_public` →
-    // `InitialStates::zswap_chain_state_bytes`; deserialize them
-    // and construct a `ContractInputContext` only when there's at
-    // least one input to anchor (avoids spending CPU on contracts
-    // that only emit outputs).
-    //
-    // For circuits with co-located inputs/outputs (transients,
-    // produced by the same execution that consumes them), the
-    // chain-state lookup is unnecessary — `zswap_state_to_offer`
-    // detects the match and routes through the transient path
-    // before consulting the context. So passing the context
-    // unconditionally would also work, just slightly wastefully.
-    let zswap_chain_state_for_inputs: Option<moonproof_ledger::zswap::ledger::State<InMemoryDB>> =
-        if !exec.next_zswap_local_state.inputs.is_empty()
-            && !initial.zswap_chain_state_bytes.is_empty()
-        {
-            let mut cursor = initial.zswap_chain_state_bytes.as_slice();
-            Some(
-                moonproof_ledger::serialize::tagged_deserialize(&mut cursor).map_err(|e| {
-                    ContractRuntimeError::Deserialize {
-                        context: "unproven_call_tx::tagged_deserialize(ZswapChainState)",
-                        source: e,
-                    }
-                })?,
-            )
-        } else {
-            None
-        };
-    let contract_input_ctx = zswap_chain_state_for_inputs.as_ref().map(|st| {
-        crate::utils::zswap_utils::ContractInputContext {
-            contract_address: options.contract_address,
-            zswap_chain_state: st,
-        }
-    });
-    let mut offer = zswap_state_to_offer(
-        rng,
+    let root_chain_state = chain_state_for_inputs(
         &exec.next_zswap_local_state,
-        &resolver,
-        contract_input_ctx,
+        &initial.zswap_chain_state_bytes,
+        "unproven_call_tx::tagged_deserialize(ZswapChainState)",
     )?;
-    // A callee's coins reach the offer too: a coin sent to a contract is
-    // credited only if that contract claims it in the same transaction,
-    // and a contract-owned input is bound to the contract that spent it.
-    for call in latest_call_per_callee(&callee_calls) {
-        let state = &call.zswap_local_state;
-        if state.outputs.is_empty() && state.inputs.is_empty() {
+    let mut callee_chain_state: HashMap<_, moonproof_ledger::zswap::ledger::State<InMemoryDB>> =
+        HashMap::new();
+    for call in &callee_calls {
+        if callee_chain_state.contains_key(&call.contract_address) {
             continue;
         }
-        let chain_state: Option<moonproof_ledger::zswap::ledger::State<InMemoryDB>> =
-            match callee_chain_states.get(&call.contract_address) {
-                Some(bytes) if !state.inputs.is_empty() && !bytes.is_empty() => Some(
-                    moonproof_ledger::serialize::tagged_deserialize(&mut bytes.as_slice())
-                        .map_err(|e| ContractRuntimeError::Deserialize {
-                            context: "unproven_call_tx::tagged_deserialize(callee ZswapChainState)",
-                            source: e,
-                        })?,
-                ),
-                _ => None,
-            };
-        let input_ctx =
-            chain_state
-                .as_ref()
-                .map(|st| crate::utils::zswap_utils::ContractInputContext {
-                    contract_address: call.contract_address,
-                    zswap_chain_state: st,
-                });
-        let callee_offer = zswap_state_to_offer(rng, state, &resolver, input_ctx)?;
-        offer = match (offer, callee_offer) {
-            (Some(a), Some(b)) => {
-                Some(a.merge(&b).map_err(|e| ContractRuntimeError::Provider {
-                    provider: "unproven_call_tx",
-                    message: format!("merging a callee's coins into the transaction: {e:?}"),
-                })?)
-            }
-            (a, b) => a.or(b),
-        };
+        let bytes = callee_chain_states
+            .get(&call.contract_address)
+            .map_or(&[][..], Vec::as_slice);
+        let state = chain_state_for_inputs(
+            &call.zswap_local_state,
+            bytes,
+            "unproven_call_tx::tagged_deserialize(callee ZswapChainState)",
+        )?;
+        if let Some(state) = state {
+            callee_chain_state.insert(call.contract_address, state);
+        }
     }
 
-    // Wrap the intents (and contract-emitted offer, if any) into a
-    // Transaction. The result is intentionally **unbalanced** when
-    // the contract emitted an `Output(Contract(self))` without a
-    // matching input (e.g. Compact's `receiveShielded(coin)`): the
-    // wallet-side balancer at the [`WalletProvider::balance_tx`]
-    // boundary picks coins, builds a balancing offer, and merges it
-    // in.  Mirrors the canonical pipeline in
-    // `midnight-wallet/packages/shielded-wallet/src/v1/Transacting.ts::
-    // balanceTransaction` and `midnight-ledger/ledger/src/test_utilities
-    // .rs::balance_tx`.
-    let tx: Transaction<
-        moonproof_ledger::signatures::Signature,
-        moonproof_ledger::ledger::structure::ProofPreimageMarker,
-        moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
-        InMemoryDB,
-    > = Transaction::new(
-        network_id.clone(),
-        intents,
-        offer,
-        moonproof_ledger::storage::storage::HashMap::new(),
-    );
+    // (4) Assemble the transaction from every call in the tree. It is
+    // intentionally **unbalanced** when the contract emitted an
+    // `Output(Contract(self))` without a matching input (e.g. Compact's
+    // `receiveShielded(coin)`): the wallet-side balancer picks coins,
+    // builds a balancing offer, and merges it in (midnight-wallet's
+    // `Transacting.ts::balanceTransaction`).
+    let root_prototype = prototypes
+        .pop()
+        .ok_or_else(|| ContractRuntimeError::Provider {
+            provider: "unproven_call_tx",
+            message: "the call tree produced no prototype for the root call".to_owned(),
+        })?;
+    let mut assembled: Vec<AssembledCall<'_>> = callee_calls
+        .iter()
+        .zip(prototypes)
+        .map(|(call, prototype)| AssembledCall {
+            prototype,
+            zswap_local_state: &call.zswap_local_state,
+            zswap_chain_state: callee_chain_state.get(&call.contract_address),
+        })
+        .collect();
+    assembled.push(AssembledCall {
+        prototype: root_prototype,
+        zswap_local_state: &exec.next_zswap_local_state,
+        zswap_chain_state: root_chain_state.as_ref(),
+    });
+    let network_id = options.network_id.clone();
+    let tx = create_unproven_ledger_call_tx(
+        rng,
+        assembled,
+        &resolver,
+        &network_id,
+        ttl_one_hour(options.current_time),
+    )?;
 
     // Optional dust-fee balancing — see docstring on
     // [`BuildCallOptions::fee_balancing`] for why this happens
@@ -439,7 +387,7 @@ where
             public: CallResultPublic {
                 next_contract_state: exec.next_contract_state,
                 public_transcript: public_transcript_for_result,
-                partitioned_transcript: (None, None),
+                partitioned_transcript: root_partitioned_transcript,
                 events: exec
                     .emitted_events
                     .into_iter()
@@ -464,6 +412,21 @@ where
             new_coins,
         },
     })
+}
+
+/// The zswap chain state a call's inputs prove against, deserialized
+/// only when the call spends a coin: pure outputs never consult it.
+fn chain_state_for_inputs(
+    zswap_local_state: &moonproof_runtime::zswap_local::CompactZswapLocalState,
+    bytes: &[u8],
+    context: &'static str,
+) -> Result<Option<moonproof_ledger::zswap::ledger::State<InMemoryDB>>> {
+    if zswap_local_state.inputs.is_empty() || bytes.is_empty() {
+        return Ok(None);
+    }
+    tagged_deserialize(&mut &bytes[..])
+        .map(Some)
+        .map_err(|source| ContractRuntimeError::Deserialize { context, source })
 }
 
 /// Each callee's last call: its zswap state accumulates across every
@@ -504,6 +467,34 @@ where
     R: Rng + CryptoRng,
     C: HasWallet + HasPrivateState + HasPublicData + HasContractModules + ?Sized,
 {
+    create_unproven_call_tx_in_scope(rng, executable, providers, options, None).await
+}
+
+/// [`create_unproven_call_tx`] within a scoped transaction. Port of TS
+/// `createUnprovenCallTx(providers, options, transactionContext)`.
+///
+/// The first call in the scope reads the contract's states at the
+/// latest block and caches them, with the block, in `scope`; every
+/// later call runs against the cached states, which each merged call
+/// advances, and reads its callees at the same block. A call for a
+/// different contract or private-state id than the cached one is
+/// refused ([`ContractsError::ScopedTransactionIdentityMismatch`]).
+///
+/// # Errors
+///
+/// As [`create_unproven_call_tx`], plus the identity mismatch.
+pub async fn create_unproven_call_tx_in_scope<W, R, C>(
+    rng: &mut R,
+    executable: &IrExecutable<W>,
+    providers: &C,
+    options: BuildCallOptions,
+    scope: Option<&TransactionContextImpl>,
+) -> Result<UnsubmittedCallTxData>
+where
+    W: Witnesses + 'static,
+    R: Rng + CryptoRng,
+    C: HasWallet + HasPrivateState + HasPublicData + HasContractModules + ?Sized,
+{
     let coin_pk = providers.wallet().coin_public_key();
     let enc_pk = providers.wallet().encryption_public_key();
 
@@ -514,87 +505,81 @@ where
         .set_contract_address(&options.contract_address)
         .await?;
 
-    // With callees to resolve, every state in the tree is read at one
-    // block: the latest when the call is built (midnight-js 5 pins the
-    // same way).
-    let pinned = match providers.contract_modules() {
-        None => None,
-        Some(_) => {
-            let block = providers
-                .public_data()
-                .query_block(None)
-                .await?
-                .ok_or_else(|| {
-                    ContractRuntimeError::NotFound(
-                        "the indexer reports no block to read the call tree at".to_owned(),
-                    )
-                })?;
-            Some(ContractStateQueryAt::BlockHash(BlockHash::new(block.hash)))
-        }
+    let identity = CachedStateIdentity {
+        contract_address: options.contract_address,
+        private_state_id: options.private_state_id.clone(),
     };
+    let cached = scope
+        .map(|scope| {
+            scope
+                .get_current_states_for_identity(&identity)
+                .map(|states| states.map(|states| (states, scope.cached_block_hash())))
+        })
+        .transpose()?
+        .flatten();
 
-    // Fetch current states. Two paths: with or without private state.
-    let fetched_initial: InitialStates = if let Some(psi) = &options.private_state_id {
-        // Public + private path.
-        let states = query_with_private_state_at(
-            providers.public_data(),
-            providers.private_state(),
-            &options.contract_address,
-            psi,
-            pinned.clone(),
-        )
-        .await?;
-        // The provider stores opaque bytes; deserialization back
-        // into [`RuntimeValue`] is a caller-side concern. Use the
-        // explicitly-supplied `initial_private_state` when set;
-        // otherwise raise a clear error so the call doesn't
-        // silently run against a stale or empty state.
-        let ps =
-            options
-                .initial_private_state
-                .ok_or_else(|| ContractRuntimeError::Provider {
-                    provider: "unproven_call_tx",
-                    message: "private_state_id was set but initial_private_state was None — \
-                          callers must supply the typed initial private state alongside \
-                          the id; opaque-bytes → typed-state deserialization is a \
-                          caller-side concern"
-                        .to_owned(),
-                })?;
-        let _ = states.private_state; // bytes form, not used here
-        InitialStates {
+    let (fetched_initial, pinned) = if let Some((states, block)) = cached {
+        // The private-state path runs against the state the scope's
+        // last call left; the public path, like TS, against none but
+        // what the caller supplies.
+        let private_state = if options.private_state_id.is_some() {
+            states
+                .private_state
+                .or_else(|| options.initial_private_state.clone())
+        } else {
+            options.initial_private_state.clone()
+        };
+        let initial = InitialStates {
             contract_state: states.contract_state,
-            initial_private_state: ps,
+            initial_private_state: private_state
+                .ok_or_else(|| missing_initial_private_state(&options))?,
             zswap_chain_state_bytes: states.zswap_chain_state_bytes,
             ledger_parameters_bytes: states.ledger_parameters_bytes,
-        }
+        };
+        (initial, block.map(ContractStateQueryAt::BlockHash))
     } else {
-        // Public-only path.
-        let pub_states = query_public_at(
-            providers.public_data(),
+        // With callees to resolve, every state in the tree is read
+        // at one block: the latest when the call is built
+        // (midnight-js 5 pins the same way). A scope keeps the block
+        // so its later calls read their callees there too.
+        let block_hash = if providers.contract_modules().is_some() {
+            Some(latest_block_hash(providers.public_data()).await?)
+        } else {
+            None
+        };
+        let pinned = block_hash.clone().map(ContractStateQueryAt::BlockHash);
+        let initial_private_state = options
+            .initial_private_state
+            .clone()
+            .ok_or_else(|| missing_initial_private_state(&options))?;
+        let initial = read_initial_states(
+            providers,
             &options.contract_address,
+            options.private_state_id.as_ref(),
+            initial_private_state,
             pinned.clone(),
         )
         .await?;
-        // Stateless contracts pass `RuntimeValue::Null`; stateful
-        // contracts without a `private_state_id` must still
-        // supply an explicit `initial_private_state`. Anything
-        // else is ambiguous — fail fast.
-        let ps = options
-            .initial_private_state
-            .ok_or(ContractRuntimeError::Contracts(
-                ContractsError::IncompleteCallTxPrivateStateConfig,
-            ))?;
-        InitialStates {
-            contract_state: pub_states.contract_state,
-            initial_private_state: ps,
-            zswap_chain_state_bytes: pub_states.zswap_chain_state_bytes,
-            ledger_parameters_bytes: pub_states.ledger_parameters_bytes,
+        if let Some(scope) = scope {
+            scope.cache_states_at(
+                CachedStates {
+                    contract_state: initial.contract_state.clone(),
+                    zswap_chain_state_bytes: initial.zswap_chain_state_bytes.clone(),
+                    ledger_parameters_bytes: initial.ledger_parameters_bytes.clone(),
+                    private_state: options
+                        .private_state_id
+                        .is_some()
+                        .then(|| initial.initial_private_state.clone()),
+                },
+                identity,
+                block_hash,
+            );
         }
+        (initial, pinned)
     };
 
-    // Move options into the inner call — we already consumed
-    // `initial_private_state` above, so reconstruct a fresh options
-    // value with `initial_private_state: None` to avoid moving twice.
+    // Move options into the inner call — the initial private state now
+    // lives in `fetched_initial`.
     let inner_options = BuildCallOptions {
         initial_private_state: None,
         ..options
@@ -620,9 +605,75 @@ where
     .await
 }
 
+async fn latest_block_hash<D: PublicDataProvider + ?Sized>(public_data: &D) -> Result<BlockHash> {
+    let block = public_data.query_block(None).await?.ok_or_else(|| {
+        ContractRuntimeError::NotFound(
+            "the indexer reports no block to read the call tree at".to_owned(),
+        )
+    })?;
+    Ok(BlockHash::new(block.hash))
+}
+
+fn missing_initial_private_state(options: &BuildCallOptions) -> ContractRuntimeError {
+    if options.private_state_id.is_some() {
+        // The provider stores opaque bytes; deserializing them back into
+        // a [`RuntimeValue`] is the caller's concern.
+        ContractRuntimeError::Provider {
+            provider: "unproven_call_tx",
+            message: "private_state_id was set but initial_private_state was None — \
+                      callers must supply the typed initial private state alongside \
+                      the id; opaque-bytes → typed-state deserialization is a \
+                      caller-side concern"
+                .to_owned(),
+        }
+    } else {
+        // Stateless contracts pass `RuntimeValue::Null`; stateful ones
+        // without a `private_state_id` must still supply the state.
+        ContractRuntimeError::Contracts(ContractsError::IncompleteCallTxPrivateStateConfig)
+    }
+}
+
+/// Read the contract's states from the chain, at `pinned` when given.
+async fn read_initial_states<C>(
+    providers: &C,
+    contract_address: &moonproof_ledger::coin_structure::contract::ContractAddress,
+    private_state_id: Option<&PrivateStateId>,
+    initial_private_state: RuntimeValue,
+    pinned: Option<ContractStateQueryAt>,
+) -> Result<InitialStates>
+where
+    C: HasPrivateState + HasPublicData + ?Sized,
+{
+    if let Some(psi) = private_state_id {
+        let states = query_with_private_state_at(
+            providers.public_data(),
+            providers.private_state(),
+            contract_address,
+            psi,
+            pinned,
+        )
+        .await?;
+        Ok(InitialStates {
+            contract_state: states.contract_state,
+            initial_private_state,
+            zswap_chain_state_bytes: states.zswap_chain_state_bytes,
+            ledger_parameters_bytes: states.ledger_parameters_bytes,
+        })
+    } else {
+        let states = query_public_at(providers.public_data(), contract_address, pinned).await?;
+        Ok(InitialStates {
+            contract_state: states.contract_state,
+            initial_private_state,
+            zswap_chain_state_bytes: states.zswap_chain_state_bytes,
+            ledger_parameters_bytes: states.ledger_parameters_bytes,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use moonproof_ledger::ledger::structure::Transaction;
     use moonproof_runtime::ir::witnesses::NoWitnesses;
     use moonproof_runtime::ir_executable::IrExecutable;
     use crate::test_helpers::counter_ir_executable;

@@ -1,0 +1,37 @@
+// Moonproof test fixture: a contract that pays unshielded tokens to a
+// user address.
+//
+// `payout` mints `amount` of this contract's token under `domainSep`
+// straight to `recipient`: the call claims an unshielded spend to a
+// user, which the transaction must carry as an output of its
+// unshielded offer. `deposit` mints to the contract itself, and
+// `withdraw` sends from that balance to a user, the same claim made
+// from funds the contract already holds.
+//
+// Compile with `scripts/compile-fixtures.sh`.
+
+import CompactStandardLibrary;
+
+export circuit payout(domainSep: Bytes<32>, amount: Uint<64>, recipient: UserAddress): Bytes<32> {
+  return mintUnshieldedToken(
+    disclose(domainSep),
+    disclose(amount),
+    right<ContractAddress, UserAddress>(disclose(recipient))
+  );
+}
+
+export circuit deposit(domainSep: Bytes<32>, amount: Uint<64>): Bytes<32> {
+  return mintUnshieldedToken(
+    disclose(domainSep),
+    disclose(amount),
+    left<ContractAddress, UserAddress>(kernel.self())
+  );
+}
+
+export circuit withdraw(color: Bytes<32>, amount: Uint<128>, recipient: UserAddress): [] {
+  sendUnshielded(
+    disclose(color),
+    disclose(amount),
+    right<ContractAddress, UserAddress>(disclose(recipient))
+  );
+}

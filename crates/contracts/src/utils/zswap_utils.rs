@@ -17,6 +17,7 @@ use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::coin_structure::transfer::Recipient;
+use moonproof_ledger::onchain_runtime::transcript::Transcript;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::proofs::ProofPreimage;
 use moonproof_ledger::zswap::ledger::State as ZswapChainState;
@@ -349,6 +350,526 @@ pub fn zswap_state_to_offer<R: Rng + CryptoRng>(
 
     let outputs: Vec<Output<ProofPreimage, InMemoryDB>> = output_map.into_values().collect();
     Ok(Offer::new(input_vec, outputs, transient_vec))
+}
+
+/// The segment a guaranteed Zswap item is built for.
+pub const GUARANTEED_SEGMENT_NUMBER: u16 = 0;
+
+/// One call's shielded activity, the input to
+/// [`zswap_calls_to_segmented_offer`].
+#[derive(Clone, Copy)]
+pub struct ZswapCallContribution<'a> {
+    /// The contract whose circuit ran. `None` only for a state whose
+    /// owner is unknown, which can pair inputs into transients but not
+    /// spend a settled coin.
+    pub contract_address: Option<ContractAddress>,
+    pub zswap_local_state: &'a CompactZswapLocalState,
+    /// The owner's own view of the commitment tree, needed only to spend
+    /// a coin settled on chain.
+    pub zswap_chain_state: Option<&'a ZswapChainState<InMemoryDB>>,
+    pub partitioned_transcript: PartitionedTranscriptRef<'a>,
+}
+
+/// A transaction's shielded offers, one per segment kind.
+pub struct SegmentedOffers {
+    pub guaranteed: Option<Offer<ProofPreimage, InMemoryDB>>,
+    /// Built for the segment passed to
+    /// [`zswap_calls_to_segmented_offer`].
+    pub fallible: Option<Offer<ProofPreimage, InMemoryDB>>,
+}
+
+/// A call's transcript, split into its guaranteed and fallible halves.
+pub type PartitionedTranscriptRef<'a> = (
+    Option<&'a Transcript<InMemoryDB>>,
+    Option<&'a Transcript<InMemoryDB>>,
+);
+
+/// Which segment kind a coin movement belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum SegmentKind {
+    Guaranteed,
+    Fallible,
+}
+
+impl SegmentKind {
+    fn number(self, fallible_segment: u16) -> u16 {
+        match self {
+            SegmentKind::Guaranteed => GUARANTEED_SEGMENT_NUMBER,
+            SegmentKind::Fallible => fallible_segment,
+        }
+    }
+}
+
+/// The segment of the first transcript half that claims an item.
+/// Guaranteed takes precedence over fallible, across every transcript
+/// the owner produced: its local state accumulates over its calls, so a
+/// later call reports coins only an earlier call's transcript claims.
+fn segment_for_match(
+    claims: impl Fn(&Transcript<InMemoryDB>) -> bool,
+    transcripts: &[PartitionedTranscriptRef<'_>],
+    what: impl FnOnce() -> String,
+) -> Result<SegmentKind> {
+    if transcripts
+        .iter()
+        .any(|(guaranteed, _)| guaranteed.is_some_and(&claims))
+    {
+        return Ok(SegmentKind::Guaranteed);
+    }
+    if transcripts
+        .iter()
+        .any(|(_, fallible)| fallible.is_some_and(&claims))
+    {
+        return Ok(SegmentKind::Fallible);
+    }
+    if transcripts
+        .iter()
+        .any(|(guaranteed, fallible)| guaranteed.is_some() && fallible.is_some())
+    {
+        return Err(ContractRuntimeError::Provider {
+            provider: "zswap_calls_to_segmented_offer",
+            message: format!(
+                "{} is not present in either segment of the partitioned transcript; the local \
+                 zswap state does not match the contract's declared effects",
+                what()
+            ),
+        });
+    }
+    Ok(SegmentKind::Guaranteed)
+}
+
+/// The ledger routes an output by the union of a transcript's claimed
+/// receives and spends: a contract-owned output is a receive, a
+/// user-bound one a spend.
+fn segment_for_commitment(
+    commitment: &moonproof_ledger::coin_structure::coin::Commitment,
+    transcripts: &[PartitionedTranscriptRef<'_>],
+) -> Result<SegmentKind> {
+    segment_for_match(
+        |t| {
+            t.effects.claimed_shielded_receives.member(commitment)
+                || t.effects.claimed_shielded_spends.member(commitment)
+        },
+        transcripts,
+        || format!("shielded commitment {}", hex::encode(commitment.0 .0)),
+    )
+}
+
+fn segment_for_nullifier(
+    nullifier: &moonproof_ledger::coin_structure::coin::Nullifier,
+    transcripts: &[PartitionedTranscriptRef<'_>],
+) -> Result<SegmentKind> {
+    segment_for_match(
+        |t| t.effects.claimed_nullifiers.member(nullifier),
+        transcripts,
+        || format!("shielded nullifier {}", hex::encode(nullifier.0 .0)),
+    )
+}
+
+/// One owner's shielded activity across the call tree: coins unioned by
+/// identity, since each call's local state is a view of one growing
+/// accumulator, and every transcript the owner produced.
+struct OwnerActivity<'a> {
+    owner: Option<ContractAddress>,
+    chain_state: Option<&'a ZswapChainState<InMemoryDB>>,
+    outputs: indexmap::IndexMap<
+        moonproof_ledger::coin_structure::coin::Commitment,
+        &'a CompactZswapOutput,
+    >,
+    inputs: indexmap::IndexMap<(CoinInfoKey, u64), QualifiedCoinInfo>,
+    transcripts: Vec<PartitionedTranscriptRef<'a>>,
+}
+
+fn group_by_owner<'a>(contributions: &[ZswapCallContribution<'a>]) -> Vec<OwnerActivity<'a>> {
+    let mut owners: indexmap::IndexMap<Option<ContractAddress>, OwnerActivity<'a>> =
+        indexmap::IndexMap::new();
+    for contribution in contributions {
+        let activity = owners
+            .entry(contribution.contract_address)
+            .or_insert_with(|| OwnerActivity {
+                owner: contribution.contract_address,
+                chain_state: None,
+                outputs: indexmap::IndexMap::new(),
+                inputs: indexmap::IndexMap::new(),
+                transcripts: Vec::new(),
+            });
+        // Only a spend of a settled coin needs the chain state, so the call
+        // reporting that spend is not necessarily the one that carried it.
+        if activity.chain_state.is_none() {
+            activity.chain_state = contribution.zswap_chain_state;
+        }
+        activity
+            .transcripts
+            .push(contribution.partitioned_transcript);
+        for output in &contribution.zswap_local_state.outputs {
+            activity
+                .outputs
+                .insert(output.coin_info.commitment(&output.recipient), output);
+        }
+        for input in &contribution.zswap_local_state.inputs {
+            activity
+                .inputs
+                .insert((CoinInfoKey::from_qualified(input), input.mt_index), *input);
+        }
+    }
+    owners.into_values().collect()
+}
+
+#[derive(Default)]
+struct SegmentBucket {
+    inputs: indexmap::IndexMap<
+        moonproof_ledger::coin_structure::coin::Nullifier,
+        Input<ProofPreimage, InMemoryDB>,
+    >,
+    outputs: indexmap::IndexMap<
+        moonproof_ledger::coin_structure::coin::Commitment,
+        Output<ProofPreimage, InMemoryDB>,
+    >,
+    transients: indexmap::IndexMap<
+        moonproof_ledger::coin_structure::coin::Commitment,
+        Transient<ProofPreimage, InMemoryDB>,
+    >,
+}
+
+impl SegmentBucket {
+    fn into_offer(self) -> Option<Offer<ProofPreimage, InMemoryDB>> {
+        Offer::new(
+            self.inputs.into_values().collect(),
+            self.outputs.into_values().collect(),
+            self.transients.into_values().collect(),
+        )
+    }
+}
+
+/// Build a transaction's guaranteed and fallible shielded offers from
+/// the shielded activity of every call in its call tree. Port of
+/// midnight-js 5's `zswapCallsToSegmentedOffer`.
+///
+/// A coin sent to a contract is credited only if that contract claims
+/// the receive in the same transaction, so a callee's coins reach the
+/// offers as the root's do, and each contract-owned input is bound to
+/// the contract that spent it. Routing follows the ledger's own
+/// (`midnight-ledger/ledger/src/construct.rs`), applied per owner:
+///
+/// - an output goes where a transcript claims its commitment as a
+///   receive or a spend;
+/// - an input goes where a transcript claims its nullifier;
+/// - an input that pairs with an output of the same coin and owner,
+///   anywhere in the tree, becomes a transient in the output's segment.
+///
+/// The fallible offer is built for `fallible_segment`, the segment of
+/// the intent carrying the calls.
+///
+/// # Errors
+///
+/// - A coin movement no transcript half claims while both halves exist.
+/// - One commitment claimed in different segments by two owners.
+/// - A settled coin spent without a known owner or owner chain state.
+/// - An output to a user the resolver has no encryption key for.
+pub fn zswap_calls_to_segmented_offer<R: Rng + CryptoRng>(
+    rng: &mut R,
+    contributions: &[ZswapCallContribution<'_>],
+    resolver: &EncryptionPublicKeyResolver,
+    fallible_segment: u16,
+) -> Result<SegmentedOffers> {
+    let activities = group_by_owner(contributions);
+    let mut offers = OfferAssembly {
+        fallible_segment,
+        buckets: std::collections::HashMap::new(),
+        segment_of_output: std::collections::HashMap::new(),
+        commitments_by_coin: std::collections::HashMap::new(),
+    };
+    // Outputs first, so that a coin created and spent in the same
+    // transaction is known by the time its input folds into a transient.
+    for activity in &activities {
+        offers.add_outputs(rng, activity, resolver)?;
+    }
+    for activity in &activities {
+        offers.add_inputs(rng, activity)?;
+    }
+    let mut buckets = offers.buckets;
+    Ok(SegmentedOffers {
+        guaranteed: buckets
+            .remove(&SegmentKind::Guaranteed)
+            .and_then(SegmentBucket::into_offer),
+        fallible: buckets
+            .remove(&SegmentKind::Fallible)
+            .and_then(SegmentBucket::into_offer),
+    })
+}
+
+/// The offers [`zswap_calls_to_segmented_offer`] fills, one owner at a
+/// time.
+struct OfferAssembly {
+    fallible_segment: u16,
+    buckets: std::collections::HashMap<SegmentKind, SegmentBucket>,
+    segment_of_output:
+        std::collections::HashMap<moonproof_ledger::coin_structure::coin::Commitment, SegmentKind>,
+    commitments_by_coin: std::collections::HashMap<
+        CoinInfoKey,
+        Vec<moonproof_ledger::coin_structure::coin::Commitment>,
+    >,
+}
+
+impl OfferAssembly {
+    /// Bucket an owner's outputs, keyed by commitment: one coin sent by
+    /// one contract and received by another collapses to a single offer
+    /// output, since the ledger rejects a repeated commitment.
+    fn add_outputs<R: Rng + CryptoRng>(
+        &mut self,
+        rng: &mut R,
+        activity: &OwnerActivity<'_>,
+        resolver: &EncryptionPublicKeyResolver,
+    ) -> Result<()> {
+        for (commitment, output) in &activity.outputs {
+            let segment = segment_for_commitment(commitment, &activity.transcripts)?;
+            if let Some(already) = self.segment_of_output.get(commitment) {
+                // A guaranteed call cannot contain a fallible one, so both
+                // sides of a send/receive pair must agree.
+                if *already != segment {
+                    return Err(ContractRuntimeError::Provider {
+                        provider: "zswap_calls_to_segmented_offer",
+                        message: format!(
+                            "shielded commitment {} is claimed in the {already:?} segment by one \
+                             call and the {segment:?} segment by another; the calls' transcripts \
+                             disagree",
+                            hex::encode(commitment.0 .0)
+                        ),
+                    });
+                }
+                continue;
+            }
+            self.segment_of_output.insert(*commitment, segment);
+            self.commitments_by_coin
+                .entry(CoinInfoKey::from(&output.coin_info))
+                .or_default()
+                .push(*commitment);
+            let built = create_zswap_output(
+                rng,
+                output,
+                resolver,
+                Some(segment.number(self.fallible_segment)),
+            )?;
+            self.buckets
+                .entry(segment)
+                .or_default()
+                .outputs
+                .insert(*commitment, built);
+        }
+        Ok(())
+    }
+
+    /// Bucket an owner's inputs: each pairs into a transient with an
+    /// output of the same coin and owner anywhere in the tree, or is a
+    /// settled coin spent against the owner's commitment tree.
+    fn add_inputs<R: Rng + CryptoRng>(
+        &mut self,
+        rng: &mut R,
+        activity: &OwnerActivity<'_>,
+    ) -> Result<()> {
+        let mut rehashed: Option<ZswapChainState<InMemoryDB>> = None;
+        for qcoin in activity.inputs.values() {
+            let coin = CoinInfo::from(qcoin);
+            let own_commitment = match activity.owner {
+                Some(address) => Some(coin.commitment(&Recipient::Contract(address))),
+                None => sole_commitment_for(&coin, &self.commitments_by_coin)?,
+            };
+            if let Some((commitment, segment)) = own_commitment
+                .and_then(|c| self.segment_of_output.get(&c).map(|segment| (c, *segment)))
+            {
+                self.add_transient(rng, &coin, commitment, segment)?;
+                continue;
+            }
+            // A settled coin proves against the commitment tree as its
+            // owner sees it, and its nullifier binds that owner.
+            let Some(address) = activity.owner else {
+                return Err(ContractRuntimeError::Provider {
+                    provider: "zswap_calls_to_segmented_offer",
+                    message: "a call that spends a settled shielded coin must name the contract \
+                              that spent it, since the nullifier binds the spender"
+                        .to_owned(),
+                });
+            };
+            let chain_state =
+                activity
+                    .chain_state
+                    .ok_or_else(|| ContractRuntimeError::Provider {
+                        provider: "zswap_calls_to_segmented_offer",
+                        message: format!(
+                            "contract {} spends a shielded coin with no co-located output, and no \
+                     anchoring chain state (ContractInputContext) was provided; non-transient \
+                     inputs require an anchored chain state",
+                            moonproof_runtime::state::contract_address_to_hex(&address)
+                        ),
+                    })?;
+            let tree = rehashed.get_or_insert_with(|| {
+                moonproof_ledger::zswap_post_block_update(
+                    chain_state,
+                    moonproof_ledger::base_crypto::time::Timestamp::from_secs(
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0, |d| d.as_secs()),
+                    ),
+                )
+            });
+            let nullifier = coin.nullifier(
+                &moonproof_ledger::coin_structure::transfer::SenderEvidence::Contract(address),
+            );
+            let segment = segment_for_nullifier(&nullifier, &activity.transcripts)?;
+            let input = Input::new_contract_owned(
+                rng,
+                qcoin,
+                Some(segment.number(self.fallible_segment)),
+                address,
+                &tree.coin_coms,
+            )
+            .map_err(|e| ContractRuntimeError::Provider {
+                provider: "zswap_calls_to_segmented_offer",
+                message: format!("Input::new_contract_owned failed: {e:?}"),
+            })?;
+            self.buckets
+                .entry(segment)
+                .or_default()
+                .inputs
+                .insert(nullifier, input);
+        }
+        Ok(())
+    }
+
+    /// Replace the output `commitment` names with a transient spending it.
+    fn add_transient<R: Rng + CryptoRng>(
+        &mut self,
+        rng: &mut R,
+        coin: &CoinInfo,
+        commitment: moonproof_ledger::coin_structure::coin::Commitment,
+        segment: SegmentKind,
+    ) -> Result<()> {
+        let bucket = self.buckets.entry(segment).or_default();
+        let output = bucket.outputs.shift_remove(&commitment).ok_or_else(|| {
+            ContractRuntimeError::Provider {
+                provider: "zswap_calls_to_segmented_offer",
+                message: format!(
+                    "no bucketed output for transient commitment {}",
+                    hex::encode(commitment.0 .0)
+                ),
+            }
+        })?;
+        // The transient's input proves against a tree holding only its own
+        // output, at index 0
+        // (`zswap/src/construct.rs::new_from_contract_owned_output`); the
+        // reported `mt_index` is a position among the transaction's
+        // commitments and names the wrong leaf there.
+        let transient = Transient::new_from_contract_owned_output(
+            rng,
+            &coin.qualify(0),
+            Some(segment.number(self.fallible_segment)),
+            output,
+        )
+        .map_err(|e| ContractRuntimeError::Provider {
+            provider: "zswap_calls_to_segmented_offer",
+            message: format!("Transient::new_from_contract_owned_output failed: {e:?}"),
+        })?;
+        bucket.transients.insert(commitment, transient);
+        Ok(())
+    }
+}
+
+/// The output an input of unknown owner pairs with, found by coin
+/// contents alone. Several candidates cannot be told apart.
+fn sole_commitment_for(
+    coin: &CoinInfo,
+    commitments_by_coin: &std::collections::HashMap<
+        CoinInfoKey,
+        Vec<moonproof_ledger::coin_structure::coin::Commitment>,
+    >,
+) -> Result<Option<moonproof_ledger::coin_structure::coin::Commitment>> {
+    match commitments_by_coin
+        .get(&CoinInfoKey::from(coin))
+        .map(Vec::as_slice)
+    {
+        None | Some([]) => Ok(None),
+        Some([only]) => Ok(Some(*only)),
+        Some(candidates) => Err(ContractRuntimeError::Provider {
+            provider: "zswap_calls_to_segmented_offer",
+            message: format!(
+                "ambiguous transient: {} outputs carry the coin of an input whose spending \
+                 contract is unknown, so the pair cannot be identified",
+                candidates.len()
+            ),
+        }),
+    }
+}
+
+/// Check that every coin the offers address to a contract is claimed as
+/// received by that contract, per segment, exactly as many times as the
+/// offers carry it. The ledger enforces the same equality after proving
+/// but reports only an error code; checking here names both sides.
+/// Port of midnight-js 5's `assertReceivesMatchClaims`.
+///
+/// `calls` pairs each call's contract with its partitioned transcript.
+///
+/// # Errors
+///
+/// When the offered and claimed counts differ for some coin.
+pub fn assert_receives_match_claims(
+    calls: &[(ContractAddress, PartitionedTranscriptRef<'_>)],
+    offers: &SegmentedOffers,
+) -> Result<()> {
+    type Key = (
+        u8,
+        moonproof_ledger::coin_structure::coin::Commitment,
+        ContractAddress,
+    );
+    let mut counts: indexmap::IndexMap<Key, (usize, usize)> = indexmap::IndexMap::new();
+    for (segment, offer) in [(0u8, &offers.guaranteed), (1u8, &offers.fallible)] {
+        let Some(offer) = offer else { continue };
+        let outputs = offer
+            .outputs
+            .iter()
+            .map(|o| (o.coin_com, o.contract_address.as_ref().map(|a| **a)));
+        let transients = offer
+            .transient
+            .iter()
+            .map(|t| (t.coin_com, t.contract_address.as_ref().map(|a| **a)));
+        for (commitment, address) in outputs.chain(transients) {
+            if let Some(address) = address {
+                counts.entry((segment, commitment, address)).or_default().0 += 1;
+            }
+        }
+    }
+    for (address, (guaranteed, fallible)) in calls {
+        for (segment, half) in [(0u8, guaranteed), (1u8, fallible)] {
+            let Some(transcript) = half else { continue };
+            for commitment in transcript.effects.claimed_shielded_receives.iter() {
+                counts
+                    .entry((segment, **commitment, *address))
+                    .or_default()
+                    .1 += 1;
+            }
+        }
+    }
+    let differences: Vec<String> = counts
+        .iter()
+        .filter(|(_, (offered, claimed))| offered != claimed)
+        .map(|((segment, commitment, address), (offered, claimed))| {
+            format!(
+                "  segment {segment} / {} / {}: offered {offered}, claimed {claimed}",
+                hex::encode(commitment.0 .0),
+                moonproof_runtime::state::contract_address_to_hex(address)
+            )
+        })
+        .collect();
+    if differences.is_empty() {
+        return Ok(());
+    }
+    Err(ContractRuntimeError::Provider {
+        provider: "assert_receives_match_claims",
+        message: format!(
+            "a shielded coin addressed to a contract must be claimed as received by that \
+             contract as many times as the offers carry it, and these do not match; the ledger \
+             rejects such a transaction after proving. Offer count vs claim count:\n{}",
+            differences.join("\n")
+        ),
+    })
 }
 
 /// Equality key for matching an [`Input`] against an [`Output`]

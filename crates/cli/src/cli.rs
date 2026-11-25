@@ -560,14 +560,15 @@ pub struct DeployArgs {
     /// Deploy a contract too large for one transaction across several:
     /// the ledger + a subset of circuits in the deploy, then the
     /// remaining circuits via maintenance transactions. Without this
-    /// flag, a deploy that would exceed the per-transaction byte limit
-    /// is rejected up front with a hint to re-run with `--incremental`.
+    /// flag, a deploy that would exceed the per-transaction limits (the
+    /// ledger's byte limit, and the node's share of the block limits as
+    /// the ledger's cost model prices it) is rejected up front with a
+    /// hint to re-run with `--incremental`.
     #[arg(long)]
     pub incremental: bool,
-    /// Per-transaction byte budget the incremental planner packs
-    /// against, and the threshold for the single-shot oversize hint.
-    /// Defaults to a value well under the ledger's 1 MiB hard cap to
-    /// leave proving headroom.
+    /// A per-transaction byte cap tighter than the ledger's and the
+    /// node's, which always apply: the incremental planner packs under
+    /// it, and a single-shot deploy over it gets the oversize hint.
     #[arg(long = "max-tx-bytes")]
     pub max_tx_bytes: Option<usize>,
     /// Compile each target's `.compact` source before deploying (the
