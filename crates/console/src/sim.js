@@ -199,7 +199,8 @@
           return Object.fromEntries(about.fields.map((field, i) => [field, values[i]]));
         },
         privateState: async (handle) => handle.privateState(),
-        address: async (handle) => handle.address,
+        // The simulator's form: bare hex, as midnight-js writes addresses.
+        address: async (handle) => handle.address.replace(/^0x/, ""),
       };
       return new Contract(backend, deployed, info, deployer);
     }
