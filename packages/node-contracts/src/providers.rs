@@ -34,6 +34,7 @@ use crate::callbacks::{
     LoggerProvider, MidnightProvider, PrivateStateProvider, ProofProvider, PublicDataProvider,
     WalletProvider, ZkConfigProvider,
 };
+use crate::contract_modules::ContractModuleProvider;
 
 // ============================================================================
 // ContractProviders bundle.
@@ -112,6 +113,16 @@ impl ContractProviders {
             .clone()
             .map(|inner| LoggerProvider { inner })
     }
+
+    /// Pull the optional contract-module slot off this bundle, if
+    /// attached.
+    #[napi]
+    pub fn contract_modules(&self) -> Option<ContractModuleProvider> {
+        self.inner
+            .contract_modules
+            .clone()
+            .map(|inner| ContractModuleProvider { inner })
+    }
 }
 
 // ============================================================================
@@ -165,6 +176,7 @@ struct BuilderState {
     wallet: Option<Arc<dyn rt::wallet::WalletProvider>>,
     midnight: Option<Arc<dyn rt::midnight::MidnightProvider>>,
     logger: Option<Arc<dyn rt::logger::LoggerProvider>>,
+    contract_modules: Option<Arc<dyn rt::ContractModuleProvider>>,
 }
 
 /// Fluent builder for [`ContractProviders`]. Each `with*` setter
@@ -274,6 +286,22 @@ impl ContractProvidersBuilder {
         this
     }
 
+    /// Set the optional contract-module slot: the code of the contracts
+    /// a circuit calls. Calls through the built bundle run the whole
+    /// call tree and carry every call in one transaction.
+    #[napi]
+    pub fn with_contract_modules(
+        &self,
+        this: Reference<ContractProvidersBuilder>,
+        provider: &ContractModuleProvider,
+    ) -> Reference<ContractProvidersBuilder> {
+        self.state
+            .lock()
+            .expect("builder lock poisoned")
+            .contract_modules = Some(provider.inner.clone());
+        this
+    }
+
     /// Validate every required slot is populated and assemble the
     /// bundle. Throws a typed [`BuildErrorCode`]-coded JS Error on
     /// failure.
@@ -298,6 +326,9 @@ impl ContractProvidersBuilder {
             .build();
         if let Some(logger) = staged.logger {
             bundle = bundle.with_logger(logger);
+        }
+        if let Some(modules) = staged.contract_modules {
+            bundle = bundle.with_contract_modules(modules);
         }
         Ok(ContractProviders::from_inner(bundle))
     }

@@ -1624,6 +1624,15 @@ impl ContractProviders {
             .clone()
             .map(|inner| Arc::new(LoggerProvider { inner }))
     }
+
+    /// Pull the optional contract-module slot off this bundle, if
+    /// attached.
+    pub fn contract_modules(&self) -> Option<Arc<crate::contract_modules::ContractModuleProvider>> {
+        self.inner
+            .contract_modules
+            .clone()
+            .map(|inner| Arc::new(crate::contract_modules::ContractModuleProvider { inner }))
+    }
 }
 
 // =============================================================================

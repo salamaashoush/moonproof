@@ -110,6 +110,44 @@ export declare class ContractMaintenanceTx {
 }
 
 /**
+ * A compiled contract a cross-contract call can run: its runtime IR
+ * and the provider of its ZK artifacts.
+ */
+export declare class ContractModule {
+  /**
+   * Build from the contract's `runtime-ir.cbor` bytes and its ZK
+   * artifacts.
+   */
+  constructor(runtimeIrCborBytes: Uint8Array, zkConfig: ZkConfigProvider)
+}
+
+/**
+ * Binds callee addresses to the code deployed there. Construct via a
+ * static factory and attach with
+ * `ContractProvidersBuilder.withContractModules(...)`.
+ */
+export declare class ContractModuleProvider {
+  /** The modules `registry` holds now; later inserts are not seen. */
+  static registry(registry: ContractModuleRegistry): ContractModuleProvider
+  /**
+   * Wrap a host-implemented async resolver: given a callee's 32-byte
+   * address, the module deployed there, or `null` when it binds
+   * nothing there.
+   */
+  static fromDelegate(resolve: (contractAddress: Buffer) => Promise<ContractModule | null | undefined>): ContractModuleProvider
+}
+
+/** A fixed address-to-module map. */
+export declare class ContractModuleRegistry {
+  constructor()
+  /**
+   * Bind `module` to the contract at `contractAddress` (32 raw
+   * bytes).
+   */
+  insert(contractAddress: Buffer, module: ContractModule): void
+}
+
+/**
  * The six-provider bundle the contract-pipeline runtime needs. Build
  * via [`ContractProvidersBuilder`].
  */
@@ -128,6 +166,11 @@ export declare class ContractProviders {
   zkConfig(): ZkConfigProvider
   /** Pull the optional logger slot off this bundle, if attached. */
   logger(): LoggerProvider | null
+  /**
+   * Pull the optional contract-module slot off this bundle, if
+   * attached.
+   */
+  contractModules(): ContractModuleProvider | null
 }
 
 /**
@@ -152,6 +195,12 @@ export declare class ContractProvidersBuilder {
   withMidnight(provider: MidnightProvider): ContractProvidersBuilder
   /** Set the optional logger slot. */
   withLogger(provider: LoggerProvider): ContractProvidersBuilder
+  /**
+   * Set the optional contract-module slot: the code of the contracts
+   * a circuit calls. Calls through the built bundle run the whole
+   * call tree and carry every call in one transaction.
+   */
+  withContractModules(provider: ContractModuleProvider): ContractProvidersBuilder
   /**
    * Validate every required slot is populated and assemble the
    * bundle. Throws a typed [`BuildErrorCode`]-coded JS Error on

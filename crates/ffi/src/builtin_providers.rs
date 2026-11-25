@@ -29,6 +29,7 @@ use std::sync::{Arc, Mutex};
 use moonproof_contracts::providers as rt;
 use moonproof_contracts::providers::ErasedProviders as RustContractProviders;
 
+use crate::contract_modules::ContractModuleProvider;
 use crate::error::BuildError;
 use crate::providers::{
     ContractProviders, LoggerProvider, MidnightProvider, PrivateStateProvider, ProofProvider,
@@ -44,6 +45,7 @@ struct BuilderState {
     wallet: Option<Arc<dyn rt::wallet::WalletProvider>>,
     midnight: Option<Arc<dyn rt::midnight::MidnightProvider>>,
     logger: Option<Arc<dyn rt::logger::LoggerProvider>>,
+    contract_modules: Option<Arc<dyn rt::ContractModuleProvider>>,
 }
 
 /// Fluent builder for [`ContractProviders`]. Each `with_*` call sets
@@ -126,6 +128,20 @@ impl ContractProvidersBuilder {
         self
     }
 
+    /// Set the optional contract-module slot: the code of the contracts
+    /// a circuit calls. Calls through the built bundle run the whole
+    /// call tree and carry every call in one transaction.
+    pub fn with_contract_modules(
+        self: Arc<Self>,
+        provider: Arc<ContractModuleProvider>,
+    ) -> Arc<Self> {
+        self.state
+            .lock()
+            .expect("builder mutex poisoned")
+            .contract_modules = Some(provider.inner.clone());
+        self
+    }
+
     /// Validate every required slot is populated and assemble the
     /// bundle. Returns a structured [`BuildError`] on failure — hosts
     /// pattern-match on the variant.
@@ -161,6 +177,9 @@ impl ContractProvidersBuilder {
             .build();
         if let Some(logger) = staged.logger {
             bundle = bundle.with_logger(logger);
+        }
+        if let Some(modules) = staged.contract_modules {
+            bundle = bundle.with_contract_modules(modules);
         }
         Ok(Arc::new(ContractProviders::from_runtime(bundle)))
     }

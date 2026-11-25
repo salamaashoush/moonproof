@@ -17,6 +17,8 @@
 //!   `ThreadsafeFunction`, plus typed transaction-phase handles
 //!   (`UnprovenTx` / `ProvenTx` / `FinalizedTx`).
 //! - [`providers`] — `ContractProviders` bundle + builder.
+//! - [`contract_modules`] — `ContractModule` / `ContractModuleRegistry`
+//!   / `ContractModuleProvider`: the callees a cross-contract call runs.
 //! - [`maintenance`] — `submit_insert_verifier_key_tx` /
 //!   `submit_remove_verifier_key_tx` / `submit_replace_authority_tx`
 //!   + `MaintenanceFeeBalancingConfig` + helpers.
@@ -28,6 +30,7 @@
 pub mod callbacks;
 pub mod chain_state;
 pub mod contract;
+pub mod contract_modules;
 pub mod maintenance;
 pub mod providers;
 pub mod runtime_value;
