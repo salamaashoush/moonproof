@@ -127,6 +127,16 @@ declare module "moonproof" {
   export type Contract<S extends ContractShape = UntypedContract, PS = unknown> = Circuits<S> & {
     /** Each circuit, answering the call's receipt rather than its value. */
     readonly tx: Transactions<S>;
+    /**
+     * The path to `leaf` in Merkle-tree ledger field `field`, as Compact's
+     * `MerkleTreePath`, found by value or at `index`; `undefined` when the
+     * tree holds no such leaf. Simulator only.
+     */
+    merklePath(
+      field: keyof S["ledger"] & string,
+      leaf: unknown,
+      index?: number,
+    ): Promise<{ leaf: any; path: Array<{ sibling: { field: Uint8Array }; goes_left: boolean }> } | undefined>;
     /** The unshielded token this contract mints under `domainSep`. Simulator only. */
     mintedToken(domainSep: Uint8Array): Promise<Token>;
     /** The contract's name in the project. */

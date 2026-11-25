@@ -231,6 +231,7 @@ fn chain_object<'js>(ctx: &Ctx<'js>, environment: Arc<Environment>, chain: &Arc<
     install_reads(ctx, &obj, chain)?;
     install_time(ctx, &obj, chain)?;
     install_balances(ctx, &obj, chain)?;
+    install_merkle(ctx, &obj, chain)?;
     obj.set("kind", "simulator")?;
     Ok(obj)
 }
@@ -450,6 +451,34 @@ fn ledger_object<'js>(ctx: &Ctx<'js>, value: &RuntimeValue, artifact: &Artifact)
         }
     }
     Ok(obj.into_value())
+}
+
+/// `merklePath(id, field, leaf, index?)`: the `MerkleTreePath` to a leaf,
+/// or `undefined` when the tree holds none.
+fn install_merkle<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> rquickjs::Result<()> {
+    let ch = Arc::clone(chain);
+    obj.set(
+        "merklePath",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, id: u32, field: String, leaf: Value<'js>, index: Opt<Value<'js>>| -> rquickjs::Result<Promise<'js>> {
+                let leaf = js_to_runtime(&ctx, leaf).map_err(|e| throw(&ctx, e))?;
+                let index = match value_or_null(&ctx, index)? {
+                    RuntimeValue::Null => None,
+                    RuntimeValue::Int(i) => {
+                        Some(u64::try_from(i).map_err(|_| throw(&ctx, anyhow!("a leaf index is not negative")))?)
+                    },
+                    other => return Err(throw(&ctx, anyhow!("a leaf index is a whole number, not {other}"))),
+                };
+                let ch = Arc::clone(&ch);
+                let work = async move { Ok(ch.merkle_path(contract_id(id), &field, &leaf, index).await?) };
+                super::promise(&ctx, work, |ctx, path: Option<RuntimeValue>| match path {
+                    Some(path) => runtime_to_js(ctx, &path),
+                    None => Ok(Value::new_undefined(ctx.clone())),
+                })
+            },
+        )?,
+    )
 }
 
 /// `snapshot()`, `revert(snapshot)`, `advance(seconds)` and `now()`.

@@ -103,6 +103,16 @@
       return this.#backend.address(this.#id);
     }
 
+    // The `MerkleTreePath` to `leaf` in Merkle-tree field `field`, found
+    // by value or at `index`; `undefined` when the tree holds none. A
+    // witness proving membership answers it.
+    merklePath(field, leaf, index) {
+      if (!this.#backend.merklePath) {
+        return Promise.reject(new Error("merklePath() is only available on the simulator"));
+      }
+      return this.#backend.merklePath(this.#id, field, leaf, index);
+    }
+
     mintedToken(domainSep) {
       if (!this.#backend.mintedToken) {
         return Promise.reject(new Error("mintedToken() is only available on the simulator"));
@@ -184,6 +194,7 @@
         privateState: (id) => chain.privateState(id),
         address: (id) => chain.address(id),
         mintedToken: (id, domainSep) => chain.mintedToken(id, domainSep),
+        merklePath: (id, field, leaf, index) => chain.merklePath(id, field, leaf, index),
       };
       return new Contract(backend, id, info, deployer);
     }
