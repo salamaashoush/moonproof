@@ -131,6 +131,9 @@ fn merge_into(base: &mut Config, incoming: &Config) {
     for (key, val) in &incoming.scripts {
         base.scripts.insert(key.clone(), val.clone());
     }
+    for (key, val) in &incoming.test {
+        base.test.insert(key.clone(), val.clone());
+    }
 }
 
 fn merge_project(dst: &mut ProjectSection, src: &ProjectSection) {
@@ -331,6 +334,7 @@ mod tests {
             private_state: None,
             toolchain: None,
             scripts: BTreeMap::new(),
+            test: toml::Table::new(),
         }
     }
 

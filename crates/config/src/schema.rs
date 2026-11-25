@@ -35,6 +35,11 @@ pub struct Config {
     /// `[project] language`.
     #[serde(default)]
     pub scripts: BTreeMap<String, String>,
+    /// The built-in test runner's configuration (Playwright's: `testMatch`,
+    /// `timeout`, `workers`, `retries`, `reporter`, `use`, `projects`, ...),
+    /// read by `moonproof test` for TypeScript and JavaScript projects.
+    #[serde(default, skip_serializing_if = "toml::Table::is_empty")]
+    pub test: toml::Table,
 }
 
 impl Config {
@@ -230,6 +235,7 @@ pub fn defaults() -> Config {
         private_state: None,
         toolchain: None,
         scripts: BTreeMap::new(),
+        test: toml::Table::new(),
     }
 }
 
