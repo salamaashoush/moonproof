@@ -107,6 +107,9 @@ async-trait = "0.1"
 # API the console registers its own surface through. Re-exports the
 # `rquickjs` it is built on, so no crate names `rquickjs` directly.
 ferrijs = "0.10.1"
+ferrijs-bundle = "0.10.1"
+ferrijs-test = "0.10.1"
+ferrijs-testjs = "0.10.1"
 
 # Typestate builder — compile-time required-field enforcement, field-order
 # independence, zero runtime cost. Drives the `ContractProviders::builder()`
@@ -322,6 +325,10 @@ ferrijs-fetch = { path = "../ferrijs/crates/ferrijs-fetch" }
 ferrijs-permissions = { path = "../ferrijs/crates/ferrijs-permissions" }
 ferrijs-serde = { path = "../ferrijs/crates/ferrijs-serde" }
 ferrijs-std = { path = "../ferrijs/crates/ferrijs-std" }
+ferrijs-bundle = { path = "../ferrijs/crates/ferrijs-bundle" }
+ferrijs-expect = { path = "../ferrijs/crates/ferrijs-expect" }
+ferrijs-test = { path = "../ferrijs/crates/ferrijs-test" }
+ferrijs-testjs = { path = "../ferrijs/crates/ferrijs-testjs" }
 
 # =============================================================================
 # Release profile — size-optimized for distribution.

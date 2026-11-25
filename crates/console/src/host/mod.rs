@@ -33,6 +33,7 @@ mod network;
 pub(super) mod prove;
 mod rng;
 mod scoped;
+pub(crate) mod testing;
 mod tx;
 mod wallet;
 

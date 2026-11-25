@@ -48,6 +48,21 @@ impl moonproof_runtime::witnesses::Witnesses for HostWitnesses {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ContractId(usize);
 
+impl ContractId {
+    /// The contract's position on its chain, for a host that hands ids
+    /// across a language boundary.
+    #[must_use]
+    pub fn index(self) -> usize {
+        self.0
+    }
+
+    /// The id a host handed back by its position.
+    #[must_use]
+    pub fn from_index(index: usize) -> Self {
+        Self(index)
+    }
+}
+
 impl std::fmt::Display for ContractId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "#{}", self.0)

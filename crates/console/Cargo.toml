@@ -9,6 +9,7 @@ description = "moonproof console — embedded JS REPL (QuickJS) for Compact cont
 
 [dependencies]
 moonproof-runtime = { workspace = true }
+moonproof-testkit = { workspace = true }
 moonproof-contracts = { workspace = true }
 moonproof-runtime-ir = { workspace = true }
 # Lift stock compactc output (`contract/index.js`) into runtime-ir.cbor
@@ -35,6 +36,9 @@ url = { workspace = true }
 # library under a permission policy, and the host-module API the
 # console's own surface is registered through.
 ferrijs = { workspace = true }
+ferrijs-bundle = { workspace = true }
+ferrijs-test = { workspace = true }
+ferrijs-testjs = { workspace = true }
 
 # The realm's event loop and every async host fn run on this runtime.
 tokio = { workspace = true }

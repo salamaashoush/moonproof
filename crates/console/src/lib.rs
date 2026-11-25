@@ -15,6 +15,7 @@ pub mod engine;
 mod host;
 mod repl;
 mod session;
+pub mod test_runner;
 mod witnesses;
 
 pub use engine::Engine;
