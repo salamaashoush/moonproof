@@ -27,7 +27,6 @@ moonproof-node-client = { workspace = true }
 moonproof-prover = { workspace = true }
 rand = { workspace = true }
 sha2 = { workspace = true }
-blake2b_simd = { workspace = true }
 bech32 = { workspace = true }
 toml = { workspace = true }
 url = { workspace = true }

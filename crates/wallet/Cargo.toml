@@ -53,7 +53,6 @@ tracing.workspace = true
 # Midnight ledger — used for primitive types, Intent construction, signing
 moonproof-ledger = { workspace = true }
 # Hashing
-blake2b_simd.workspace = true
 hex.workspace = true
 base64.workspace = true
 

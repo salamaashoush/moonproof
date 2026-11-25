@@ -7,7 +7,6 @@
 
 use std::io::IsTerminal as _;
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::{anyhow, Context as _, Result};
 use ferrijs::rquickjs::{self, CatchResultExt as _, CaughtError, Ctx, Function, Value};
@@ -19,11 +18,6 @@ use ferrijs::{
 use crate::host::MoonproofExtension;
 use crate::session::ReplSession;
 use crate::ConsoleArgs;
-
-/// The realm's per-run deadline. ferrijs bounds every run; a REPL input
-/// that deploys a contract or waits on `until(...)` legitimately runs
-/// for minutes, so the bound is a day rather than ferrijs's default.
-const EVAL_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// One realm plus the tokio runtime that drives it. The realm is
 /// declared first so it is dropped first, while the runtime that owns
@@ -142,21 +136,37 @@ async fn build_realm(args: ConsoleArgs) -> Result<Runtime, ScriptError> {
     let session = ReplSession::new(args);
     Runtime::builder()
         .permissions(permissions)
+        // A REPL input that deploys a contract or waits on `until(...)`
+        // runs as long as the network takes, so no run has a deadline.
         .limits(Limits {
-            timeout: EVAL_TIMEOUT,
+            timeout: None,
             ..Limits::default()
         })
         .identity(Identity::new("moonproof", env!("CARGO_PKG_VERSION")))
-        .process(ProcessOptions { cwd: None, argv })
+        .process(ProcessOptions {
+            argv,
+            ..ProcessOptions::default()
+        })
         .console(ConsoleOptions {
             sink: Some(Arc::new(TerminalConsole)),
             ..ConsoleOptions::default()
         })
         .fs_global(true)
         .on_uncaught(|error| eprintln!("uncaught {}", error.message))
+        .on_exit(exit_process)
         .extension(MoonproofExtension::new(session))
         .build()
         .await
+}
+
+/// `process.exit(code)` ends the console process, as it does under
+/// Node: the console is the process the script was started as, and
+/// `--exec` scripts use it to set their exit status.
+fn exit_process(code: i32) {
+    use std::io::Write as _;
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    std::process::exit(code);
 }
 
 /// One REPL input. Evaluated as global code in promise mode so

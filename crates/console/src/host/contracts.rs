@@ -34,7 +34,7 @@ use moonproof_session::deployments::{
 use ferrijs::rquickjs::{self, function::Opt, Array, Ctx, Function, Object, Promise, Value};
 
 use crate::session::{DeployedEntry, ReplSession};
-use crate::witnesses::{collect_js_witnesses, ctx_tls, DynamicWitnesses, JsWitnesses};
+use crate::witnesses::{collect_js_witnesses, DynamicWitnesses, JsWitnesses};
 
 use super::{install_namespace, throw};
 
@@ -73,7 +73,7 @@ fn deploy<'js>(
         .map_err(|e| throw(&ctx, e))?
         .unwrap_or(moonproof_runtime_ir::RuntimeValue::Null);
     let session = super::session(&ctx)?;
-    let work = ctx_tls::scoped(&ctx, async move {
+    let work = ferrijs::host::scoped(&ctx, async move {
         let (deployed_id, entry) =
             deploy_handle(&session, &id, constructor_args, witnesses, initial_state).await?;
         Ok((session, deployed_id, entry))
@@ -91,7 +91,7 @@ fn join<'js>(
     let witnesses = build_witnesses(&ctx, opts.0.as_ref())?
         .unwrap_or_else(|| Arc::new(DynamicWitnesses(Arc::new(NoWitnesses))));
     let session = super::session(&ctx)?;
-    let work = ctx_tls::scoped(&ctx, async move {
+    let work = ferrijs::host::scoped(&ctx, async move {
         let (deployed_id, entry) = join_handle(&session, &id, &addr, witnesses).await?;
         Ok((session, deployed_id, entry))
     });

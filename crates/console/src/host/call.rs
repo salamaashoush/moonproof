@@ -21,7 +21,6 @@ use moonproof_session::contract_args::{encode_arguments, EncodeOptions, NoSentin
 use serde::Serialize;
 
 use crate::session::ReplSession;
-use crate::witnesses::ctx_tls;
 
 use super::scoped::{current_scope, ConsoleScopedCtx};
 
@@ -43,7 +42,7 @@ fn call_circuit<'js>(
     // the future next runs: a `scopedTx` callback's later calls are
     // still made while its scope is open.
     let scope = current_scope(&ctx);
-    let work = ctx_tls::scoped(&ctx, async move {
+    let work = ferrijs::host::scoped(&ctx, async move {
         invoke_circuit(&session, &deployed_id, &circuit_name, &args_json, scope).await
     });
     super::promise(&ctx, work, |ctx, outcome| super::to_js(ctx, &outcome))

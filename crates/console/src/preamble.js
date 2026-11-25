@@ -131,8 +131,7 @@ globalThis.assertEq = function (a, b, msg) {
 
 // `bytes` namespace over the standard library: UTF-8 through
 // TextEncoder / TextDecoder, SHA-256 through `node:crypto`, base64
-// through Buffer. BLAKE2b at an arbitrary digest length is native
-// (`__blake2b`). Hex stays on its own top-level global (`hex.encode`,
+// through Buffer. Hex stays on its own top-level global (`hex.encode`,
 // `hex.decode`) for backward compat. Every byte result is a plain
 // Uint8Array, as it was before these moved onto the standard library.
 {
@@ -149,9 +148,6 @@ globalThis.assertEq = function (a, b, msg) {
     },
     sha256(input) {
       return plain(createHash("sha256").update(input).digest());
-    },
-    blake2b(input, outBytes) {
-      return __blake2b(input, outBytes);
     },
     base64Encode(input) {
       return Buffer.from(input).toString("base64");

@@ -2826,8 +2826,6 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 [[package]]
 name = "ferrijs"
 version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f40f0b4753cea6d21a5a4b0ddc82777ca9b438faed45ea5ef684ff76acc4fe4"
 dependencies = [
  "bytes",
  "ferrijs-fetch",
@@ -2849,8 +2847,6 @@ dependencies = [
 [[package]]
 name = "ferrijs-fetch"
 version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8841c487448eb204b02b1087240e45aa75c4b0d9a71aedaeca67aadd972ec6c0"
 dependencies = [
  "bytes",
  "ferrijs-permissions",
@@ -2869,14 +2865,10 @@ dependencies = [
 [[package]]
 name = "ferrijs-permissions"
 version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c8b5725fcbcb9d69ee5a557cbcaf5caef7e49863f20b8984062ed074663c5a67"
 
 [[package]]
 name = "ferrijs-serde"
 version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b607137df808e692c1cfc8ebeb0c0a28ee8c76c34c47e5851235b367f7dca715"
 dependencies = [
  "rquickjs",
  "serde",
@@ -2885,13 +2877,12 @@ dependencies = [
 [[package]]
 name = "ferrijs-std"
 version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e20b9c3d7f8f8213bd20e76bc2569d6a545a95e1f63a896f205ef6248d3c0152"
 dependencies = [
  "aes-gcm",
  "aws-lc-rs",
  "base64 0.23.1",
  "base64-simd",
+ "blake2 0.11.0",
  "brotli",
  "const-oid 0.10.3",
  "crc32c",
@@ -6621,7 +6612,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bech32",
- "blake2b_simd",
  "chrono",
  "dirs",
  "ferrijs",
@@ -6942,7 +6932,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
- "blake2b_simd",
  "hex",
  "lru 0.19.2",
  "moonproof-ledger",
@@ -7163,7 +7152,6 @@ dependencies = [
  "bech32",
  "bip32",
  "bip39 3.0.0",
- "blake2b_simd",
  "ethnum",
  "futures",
  "futures-util",

@@ -296,7 +296,7 @@ fn print_help() {
     println!("  fs / path                        node:fs and node:path, bound globally");
     println!("  require('node:…') / await import('…')   the Node modules, and 'moonproof' for this surface");
     println!("  fetch / Buffer / TextEncoder / crypto.getRandomValues / setTimeout");
-    println!("  bytes.utf8Encode / utf8Decode / sha256 / blake2b / base64Encode / base64Decode");
+    println!("  bytes.utf8Encode / utf8Decode / sha256 / base64Encode / base64Decode");
     println!("  hex.encode(bytes) / hex.decode(str)");
     println!("  rng.seed(n) / rng.reset() / rng.seeded() / rng.bytes(n)");
     println!("  await time.sleep(ms)");
@@ -501,7 +501,6 @@ const HINTS: &[(&str, &str)] = &[
     ("bytes.utf8Encode", "(str)"),
     ("bytes.utf8Decode", "(bytes)"),
     ("bytes.sha256", "(input)"),
-    ("bytes.blake2b", "(input, outBytes?)"),
     ("bytes.base64Encode", "(input)"),
     ("bytes.base64Decode", "(str)"),
     ("fs.readFileSync", "(path, encoding?)"),

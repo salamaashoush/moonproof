@@ -130,7 +130,6 @@ tower-http = { version = "0.7", features = ["cors", "trace"] }
 base64 = "0.23"
 hex = "0.4"
 rand = "0.8"
-blake2b_simd = "1"
 const-hex = "1"
 # AES-256-GCM authenticated encryption + PBKDF2-HMAC-SHA256 key
 # derivation. Used by the in-memory private-state provider's
@@ -324,6 +323,16 @@ midnight-zk-stdlib = ">=1.2"
 midnight-proofs = ">=0.7"
 midnight-curves = ">=0.2"
 midnight-circuits = ">=6.2"
+
+# The console builds on ferrijs's embedding API from the sibling
+# ferrijs checkout (branch embedding-gaps), which crates.io does not
+# carry yet.
+[patch.crates-io]
+ferrijs = { path = "../ferrijs/crates/ferrijs" }
+ferrijs-fetch = { path = "../ferrijs/crates/ferrijs-fetch" }
+ferrijs-permissions = { path = "../ferrijs/crates/ferrijs-permissions" }
+ferrijs-serde = { path = "../ferrijs/crates/ferrijs-serde" }
+ferrijs-std = { path = "../ferrijs/crates/ferrijs-std" }
 
 # =============================================================================
 # Release profile — size-optimized for distribution.

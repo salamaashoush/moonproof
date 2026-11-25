@@ -25,7 +25,6 @@ use ferrijs::{Extension, ModuleRegistry, NativeModule, ObjectModule};
 use crate::session::ReplSession;
 
 mod address;
-mod blake2b;
 mod call;
 mod contracts;
 pub(crate) mod json_bridge;
@@ -88,8 +87,6 @@ impl Extension for MoonproofExtension {
         rng::install(ctx)?;
         maintenance::install(ctx)?;
         scoped::install(ctx)?;
-        blake2b::install(ctx)?;
-        install_process_exit(ctx)?;
         install_node_globals(ctx)?;
         ctx.eval::<(), _>(PREAMBLE)
     }
@@ -128,22 +125,6 @@ impl ObjectModule for MoonproofModule {
         }
         Ok(module)
     }
-}
-
-/// `process.exit(code)` ends the console process, as it does under
-/// Node. ferrijs withholds it because an embedded realm must not kill
-/// its host; here the console is the process the script was started
-/// as, and `--exec` scripts use it to set their exit status.
-fn install_process_exit(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
-    let process: Object<'_> = ctx.globals().get("process")?;
-    process.set("exit", Function::new(ctx.clone(), process_exit)?)
-}
-
-fn process_exit(code: rquickjs::function::Opt<i32>) {
-    use std::io::Write as _;
-    let _ = std::io::stdout().flush();
-    let _ = std::io::stderr().flush();
-    std::process::exit(code.0.unwrap_or(0));
 }
 
 /// `fs` comes from `Builder::fs_global`; `path` is the same module

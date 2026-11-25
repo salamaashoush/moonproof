@@ -2,8 +2,7 @@
 //!
 //! Used by every host fn that needs to surface dynamically-typed
 //! Rust data into JS (or vice-versa). RuntimeValue is the canonical
-//! dynamic-value enum (no JSON intermediate); the conversion walks
-//! the tree directly to/from QuickJS values.
+//! dynamic-value enum (no JSON intermediate).
 //!
 //! Mapping per variant:
 //!
@@ -19,57 +18,46 @@
 //!
 //! The legacy module name (`json_bridge`) is preserved to avoid
 //! churn on the host-fn import sites; the bridge itself no longer
-//! uses serde_json. ferrijs-serde cannot carry this mapping: it has no
-//! byte-string form (`Bytes` must land as a `Uint8Array`) and lowers
-//! 64-bit integers to `f64`, where `Int` needs `bigint` past 2^53.
+//! uses serde_json.
+//!
+//! Into JS, ferrijs-serde builds every value. `RuntimeValue`'s own
+//! `Serialize` is not handed to it as is: that writes `Bytes` as hex to
+//! a human-readable serializer, which ferrijs-serde's reports itself to
+//! be, so [`ScriptValue`] restates the mapping with `Bytes` always as
+//! bytes.
+//!
+//! Out of JS stays a walk of the value. `RuntimeValue`'s `Deserialize`
+//! asks for whatever the value is, and asked that way ferrijs-serde
+//! answers a `bigint` with its decimal string and a `Uint8Array` with an
+//! object keyed by index; only a typed target reads them as an integer
+//! or as bytes, which is what the walk asks for.
 
 use anyhow::{anyhow, Context as _, Result};
-use ferrijs::rquickjs::{self, Array, Ctx, Function, Object, TypedArray};
+use ferrijs::rquickjs::{self, Array, CatchResultExt as _, Ctx, TypedArray};
 use moonproof_runtime_ir::RuntimeValue;
-
-const SAFE_INT_LIMIT: i128 = 1i128 << 53;
+use serde::{Serialize, Serializer};
 
 pub(crate) fn runtime_to_js<'js>(
     ctx: &Ctx<'js>,
     value: &RuntimeValue,
 ) -> rquickjs::Result<rquickjs::Value<'js>> {
-    match value {
-        RuntimeValue::Null => Ok(rquickjs::Value::new_null(ctx.clone())),
-        RuntimeValue::Bool(b) => Ok(rquickjs::Value::new_bool(ctx.clone(), *b)),
-        RuntimeValue::Int(i) => {
-            // Within the f64-safe-integer range: emit a JS Number so
-            // JS-side `x + 1` keeps working without coercion. Outside
-            // that range: route through `BigInt(decimalString)` to
-            // preserve every bit.
-            if (-SAFE_INT_LIMIT..SAFE_INT_LIMIT).contains(i) {
-                Ok(rquickjs::Value::new_int(ctx.clone(), *i as i32))
-            } else {
-                let big: Function = ctx.globals().get("BigInt")?;
-                let result: rquickjs::BigInt = big.call((i.to_string(),))?;
-                Ok(result.into_value())
+    ferrijs::value::serde_to_js(ctx, &ScriptValue(value))
+}
+
+struct ScriptValue<'a>(&'a RuntimeValue);
+
+impl Serialize for ScriptValue<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            RuntimeValue::Null => serializer.serialize_unit(),
+            RuntimeValue::Bool(b) => serializer.serialize_bool(*b),
+            RuntimeValue::Int(i) => serializer.serialize_i128(*i),
+            RuntimeValue::Bytes(b) => serializer.serialize_bytes(b),
+            RuntimeValue::String(s) => serializer.serialize_str(s),
+            RuntimeValue::Array(items) => serializer.collect_seq(items.iter().map(ScriptValue)),
+            RuntimeValue::Object(map) => {
+                serializer.collect_map(map.iter().map(|(k, v)| (k, ScriptValue(v))))
             }
-        }
-        RuntimeValue::Bytes(b) => {
-            let arr = TypedArray::<u8>::new(ctx.clone(), b.as_slice())?;
-            Ok(arr.into_value())
-        }
-        RuntimeValue::String(s) => {
-            let js = rquickjs::String::from_str(ctx.clone(), s)?;
-            Ok(js.into_value())
-        }
-        RuntimeValue::Array(arr) => {
-            let js_arr = Array::new(ctx.clone())?;
-            for (i, item) in arr.iter().enumerate() {
-                js_arr.set(i, runtime_to_js(ctx, item)?)?;
-            }
-            Ok(js_arr.into_value())
-        }
-        RuntimeValue::Object(map) => {
-            let obj = Object::new(ctx.clone())?;
-            for (k, v) in map {
-                obj.set(k.as_str(), runtime_to_js(ctx, v)?)?;
-            }
-            Ok(obj.into_value())
         }
     }
 }
@@ -88,12 +76,11 @@ pub(crate) fn js_to_runtime<'js>(
     if let Some(b) = value.as_bool() {
         return Ok(RuntimeValue::Bool(b));
     }
-    if let Some(big) = value.as_big_int() {
-        let n = big
-            .clone()
-            .to_i64()
-            .map_err(|e| anyhow!("BigInt decode (out of i64 range): {e}"))?;
-        return Ok(RuntimeValue::Int(i128::from(n)));
+    if value.is_big_int() {
+        let n = ferrijs::value::serde_from_js::<i128>(ctx, value)
+            .catch(ctx)
+            .map_err(|e| anyhow!("BigInt decode: {e}"))?;
+        return Ok(RuntimeValue::Int(n));
     }
     if let Some(n) = value.as_number() {
         if n.fract() == 0.0 && n.is_finite() && n.abs() < (1u64 << 53) as f64 {

@@ -20,7 +20,6 @@ use moonproof_contracts::transaction::{
 };
 
 use crate::session::ReplSession;
-use crate::witnesses::ctx_tls;
 
 /// Concrete instantiation of `TransactionContextImpl` used by every
 /// console-side scoped tx.
@@ -84,7 +83,7 @@ fn scoped_tx<'js>(
     let session = super::session(&ctx)?;
     let callback = Callback::save(&ctx, callback);
     let run_ctx = ctx.clone();
-    let work = ctx_tls::scoped(&ctx, async move {
+    let work = ferrijs::host::scoped(&ctx, async move {
         let providers = resolve_providers(&session)?;
         with_contract_scoped_transaction(
             providers,
