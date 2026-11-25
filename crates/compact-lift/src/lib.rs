@@ -24,6 +24,7 @@ pub mod lift_ctx;
 pub mod natives;
 pub mod parse;
 pub mod stmt;
+mod stdlib;
 pub mod types;
 pub mod value_encode;
 pub mod vmops;

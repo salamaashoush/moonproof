@@ -119,13 +119,16 @@ pub fn assemble(
         };
         let params = circuit::circuit_params(func);
         let pure = !threads_context(func);
-        let known = exported.contains(src).then(|| {
-            let c = info.circuits.iter().find(|c| c.name == src).unwrap();
-            Sig {
-                args: c.arguments.iter().map(|a| a.arg_type.clone()).collect(),
-                result: c.result_type.clone(),
-            }
-        });
+        let known = exported
+            .contains(src)
+            .then(|| {
+                let c = info.circuits.iter().find(|c| c.name == src).unwrap();
+                Sig {
+                    args: c.arguments.iter().map(|a| a.arg_type.clone()).collect(),
+                    result: c.result_type.clone(),
+                }
+            })
+            .or_else(|| crate::stdlib::signature(src).filter(|sig| sig.args.len() == params.len()));
         defs.push(CircuitDef {
             name: src.to_owned(),
             uniq: circuit_uniqs.get(method).copied(),
@@ -148,12 +151,15 @@ pub fn assemble(
     });
 
     // Recover every signature, then re-type each body with it.
-    let sigs = infer::infer_signatures(
-        &defs,
-        Sigs::from_contract_info(info)
-            .with_struct_natives(descriptors)
-            .with_natives(&natives),
-    );
+    let mut seeded = Sigs::from_contract_info(info)
+        .with_struct_natives(descriptors)
+        .with_natives(&natives);
+    for def in &defs {
+        if let Some(known) = &def.known {
+            seeded.0.entry(def.name.clone()).or_insert_with(|| known.clone());
+        }
+    }
+    let sigs = infer::infer_signatures(&defs, seeded);
 
     // The compiler emits a method per circuit — both the internal impl
     // (`_owner_0`, the read) and the exported wrapper (`_owner_1`,
