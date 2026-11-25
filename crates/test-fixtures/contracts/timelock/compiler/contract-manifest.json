@@ -1,0 +1,59 @@
+{
+  "manifest-version": "1",
+  "compiler-version": "0.36.1",
+  "compiler-commit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "compiler": {
+    "type": "directory",
+    "contract-info.json": {
+      "type": "file",
+      "size": 1289,
+      "hash": "101380e03ad53d83d793d3a0606ec44fcab5bddc074bfe842f9620694c035d21"
+    }
+  },
+  "contract": {
+    "type": "directory",
+    "index.d.ts": {
+      "type": "file",
+      "size": 1534,
+      "hash": "004219494cc8bba22536264fddd259d5b51609da04cf642d4a6577dc6ee720f6"
+    },
+    "index.js": {
+      "type": "file",
+      "size": 26889,
+      "hash": "2381c1d2a1f1fc90853988286432354d1f530613043b8f874b8bb73b203faef7"
+    },
+    "index.js.map": {
+      "type": "file",
+      "size": 1001,
+      "hash": "390f593472be0d4e2125f2c0c8f7e5021bfda1633d8bb62cc094d8fb6b9c5715"
+    }
+  },
+  "zkir": {
+    "type": "directory",
+    "open.bzkir": {
+      "type": "file",
+      "size": 366,
+      "hash": "ad8e7b97588b88563ee4a2a48e72ffe126b94314193cf29bf0fefe81c126f304"
+    },
+    "open.zkir": {
+      "type": "file",
+      "size": 1299,
+      "hash": "3fc9dffbf7ac332338141e6db5f8413447de1ec9d0164c54b679a7f931ed7ed5"
+    }
+  },
+  "keys": {
+    "type": "directory",
+    "open.prover": {
+      "type": "file",
+      "size": 113726,
+      "hash": "9a3ae327e52f4cd9aee560b8ee4396791d68bfd54644f6436c0bd31bbcef550f"
+    },
+    "open.verifier": {
+      "type": "file",
+      "size": 1353,
+      "hash": "b127e823e55edd4ee4ea59b8161a5617ad2d46a6e78aee5d2dc845812376eda9"
+    }
+  }
+}

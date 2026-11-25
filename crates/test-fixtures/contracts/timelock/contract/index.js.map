@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "../../../contracts/",
+  "sources": ["timelock.compact", "compiler/standard-library.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAaA;;;;;;;;;;;;;MAMA,AAAA,IAGC;;;;;;;;;;;;;;;;;;;;;;;OAAA;;;;GALA;EAJD;;;;;UAAY,IAAY;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IALxB;;;;;;;;;yEAA8C;IAC9C;;;;;;;;;yEAAmC;IACnC;;;;;;;;;yEAAiC;IACjC;;;;;;;;;yEAA8B;UAG5B,KAAsB;;;IAAtB;;;;;;;2HAAA,KAAsB;;yEAAA;UACtB,KAAU;IAAV;;;;;;;2HAAA,KAAU;;yEAAA;IACV;;;;;;;2HAAoB,IAAE;;yEAAd;;;;;;;GACT;ECiQD,AAAA,gDAA2B;mCAClB;;;;;;;;;;;0JAAyB;;;;;;EAGlC,AAAA,iDAA4B;iEACN;;EDlRtB,AAAA,YAA8B;;0DAA9B,SAA8B;;;;;;;;;;;;;;GAAA;EAc9B,AAAA,aAGC;;;+EAFqB;;;;;;;;;;;oJAAQ;;UAC5B,KAAM;IAAN;;;;;;;;;;6FAAA,KAAM;;;;wEAAA;;GACP;;;;;;;;;;;;;;;;IAdD;qCAAA;;;;;;;;;;;0GAA8C;KAAA;IAC9C;qCAAA;;;;;;;;;;;0GAAmC;KAAA;IACnC;qCAAA;;;;;;;;;;;0GAAiC;KAAA;IACjC;qCAAA;;;;;;;;;;;0GAA8B;KAAA;;;;;;;;;;;;;;;;;;"
+}

@@ -148,3 +148,50 @@ async fn contracts_get_distinct_addresses() {
         .unwrap();
     assert_ne!(chain.address(a).await.unwrap(), chain.address(b).await.unwrap());
 }
+
+/// `nextNonce()` answers what the private state holds, and counts its
+/// own calls there.
+#[derive(Debug)]
+struct NextNonce;
+
+impl Witnesses for NextNonce {
+    fn invoke(&self, name: &str, _args: &RuntimeValue, private: &RuntimeValue) -> IrResult<WitnessResult> {
+        assert_eq!(name, "nextNonce");
+        let RuntimeValue::Int(nonce) = private else {
+            panic!("private state is the nonce, got {private:?}")
+        };
+        Ok(WitnessResult {
+            observed: RuntimeValue::Int(*nonce),
+            next_private_state: RuntimeValue::Int(nonce + 1),
+        })
+    }
+}
+
+/// An hour after the chain's genesis.
+const AN_HOUR_IN: i128 = 1_767_225_600 + 3600;
+
+#[tokio::test]
+async fn a_constructor_runs_on_the_chain_clock_and_keeps_its_witnesses_private_state() {
+    let chain = Chain::simulator();
+    let id = chain
+        .deploy(&fixture("timelock"), RuntimeValue::Int(AN_HOUR_IN), Arc::new(NextNonce), RuntimeValue::Int(7), &alice())
+        .await
+        .unwrap();
+    assert_eq!(chain.read(id, "deployedBeforeFebruary").await.unwrap(), RuntimeValue::Bool(true));
+    assert_eq!(chain.read(id, "firstNonce").await.unwrap(), RuntimeValue::Int(7));
+    assert_eq!(chain.private_state(id).await.unwrap(), RuntimeValue::Int(8));
+}
+
+#[tokio::test]
+async fn a_time_lock_opens_once_the_clock_passes_it() {
+    let chain = Chain::simulator();
+    let id = chain
+        .deploy(&fixture("timelock"), RuntimeValue::Int(AN_HOUR_IN), Arc::new(NextNonce), RuntimeValue::Int(0), &alice())
+        .await
+        .unwrap();
+    let locked = chain.call(id, "open", RuntimeValue::Null, &alice()).await.unwrap_err();
+    assert!(locked.to_string().contains("still locked"), "{locked}");
+    chain.advance(3600).await;
+    chain.call(id, "open", RuntimeValue::Null, &alice()).await.unwrap();
+    assert_eq!(chain.read(id, "opened").await.unwrap(), RuntimeValue::Int(1));
+}
