@@ -37,6 +37,12 @@ contract, circuit or argument is a type error (`npm run typecheck`).
 `moonproof test --help` lists the rest (`--workers`, `--reporter`,
 `--shard`, `--retries`, `--list`).
 
+## Scripts
+
+`moonproof run scripts/simulate.ts` runs a file once with the `moonproof`
+module: `simulator()` gives the same contracts and accounts tests use,
+outside a test.
+
 ## Against a local network
 
 ```bash
