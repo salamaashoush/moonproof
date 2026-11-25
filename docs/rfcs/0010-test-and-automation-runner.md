@@ -17,13 +17,13 @@ languages can drive later.
 ```ts
 import { test, expect } from "moonproof/test";
 
-test.use({ chain: "simulator" });
+test.use({ chainKind: "simulator" });
 
 test("only the owner can increment", async ({ deploy, alice, bob }) => {
   const counter = await deploy("counter", { as: alice });
   await counter.increment();
   expect(await counter.ledger.round()).toBe(1n);
-  await expect(counter.as(bob).increment()).rejects.toRevert("not owner");
+  await expect(counter.as(bob).increment()).toRevert("not owner");
 });
 ```
 
@@ -96,31 +96,42 @@ Matchers are Jest's, plus contract-specific ones:
 
 Built-in fixtures:
 
-- `chain`: the environment, with its cheatcodes (`chain.warp`,
-  `chain.snapshot`).
+- `chain`: the environment, with its cheatcodes (`chain.advance`,
+  `chain.snapshot`, `chain.revert`). It is worker-scoped; an automatic
+  test-scoped fixture snapshots it before each test and reverts after.
 - `deploy`: deploys a contract by name.
 - `alice` ... `eve`: named accounts. Fresh per test on a network; distinct
   keys on the simulator.
-- `contracts`: the project's contract artifacts.
 
 Options set through `test.use`:
 
-- `chain`: `"simulator"` or a network name;
+- `chainKind`: `"simulator"` or a network name (a fixture is already
+  named `chain`, and an option cannot share a fixture's name);
 - `fund`: per-account NIGHT on a network.
 
 Every test runs on the simulator by default. The same file runs on a network
 with `--chain localdev`.
 
-Types come from the binary: `moonproof codegen --lang ts-test` writes
-`moonproof.d.ts` and one declaration per contract (typed circuits, ledger
-fields and witnesses) under `.moonproof/types`, which the template's
-`tsconfig.json` includes. No npm package is needed to write or type-check a
-test.
+Types come from the binary: `moonproof build` writes `ferrijs-test.d.ts`,
+`moonproof.d.ts` (the `moonproof` and `moonproof/test` modules) and
+`contracts.d.ts` (each compiled contract's circuits, ledger fields,
+witnesses and constructor arguments) under `.moonproof/types`, which the
+template's `tsconfig.json` includes. No npm package is needed to write or
+type-check a test, and `deploy` refuses a contract name the project does not
+declare.
+
+Values cross by their declared type, so each has one JS type: a `Uint`
+whose bound fits a JS number is a `number`, a wider `Uint` and a `Counter`
+a `bigint`, bytes a `Uint8Array`, an enum its variant's name, and a circuit
+returning `[]` answers `undefined`. A witness is
+`(privateState, ...args) => ({ observed, next })`.
 
 ## Scripts
 
 `moonproof run deploy.ts` runs a file once with the `moonproof` module
-bound, on the network the project configures. Deployments go through the same
+bound, on the network the project configures. `simulator()` in the same
+module answers the chain tests use, with the same contract handles, so a
+script can rehearse on the simulator what it then does on a network. Deployments go through the same
 deploy journal `moonproof deploy` uses, so a rerun is idempotent and
 resumable. The console's `--exec` becomes the same path, which gives it
 TypeScript, imports and the bytecode cache.
@@ -129,19 +140,22 @@ TypeScript, imports and the bytecode cache.
 
 `moonproof test` dispatches by the files the project has:
 
-- Rust test targets go to `cargo test` as today;
-- `*.test.ts` and `*.spec.ts` go to the runner.
+- TypeScript and JavaScript projects (`[project] language`) go to the
+  runner, which discovers `*.test.ts`, `*.spec.ts` and their `.js` forms;
+- other languages go to their own test command (`cargo test`, `pytest`, ...).
 
 Both are driven by one `[test]` section in `moonproof.toml`:
 
-- `testMatch`, `timeout`, `retries`, `workers`, `reporter`;
-- `chain`, the default chain.
+- `testDir`, `testMatch`, `timeout`, `retries`, `workers`, `reporter`,
+  `projects`;
+- `use.chainKind`, the default chain.
 
 The runner's flags mirror Playwright's:
 
-- `--grep`, `--project`, `--shard`, `--workers`, `--retries`,
-  `--reporter`, `--list`, `--forbid-only`;
-- `--chain`.
+- a positional filter (Playwright's `--grep`), `--project`, `--shard`,
+  `--workers`, `--retries`, `--reporter`, `--list`, `--forbid-only`,
+  `--update-snapshots`;
+- `--chain`, which sets `use.chainKind`.
 
 ## Isolation and performance
 
