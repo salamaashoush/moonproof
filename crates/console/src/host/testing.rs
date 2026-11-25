@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::anyhow;
 use ferrijs::rquickjs::function::Opt;
@@ -32,27 +32,64 @@ pub struct TestProject {
     pub config: moonproof_config::Config,
 }
 
+/// The `simulator()` API every realm with this extension gets.
+const SIMULATOR: &str = include_str!("../sim.js");
+
+/// Where a realm's project comes from: handed in, or found from the
+/// working directory the first time a contract or account is asked for.
+enum ProjectSource {
+    Given(Arc<TestProject>),
+    WorkingDirectory(OnceLock<Result<Arc<TestProject>, String>>),
+}
+
 /// What one realm's chains share: the project, and the artifacts loaded
 /// from it so far.
 struct Environment {
-    project: Arc<TestProject>,
+    project: ProjectSource,
     artifacts: Mutex<HashMap<String, Artifact>>,
 }
 
 impl Environment {
+    fn project(&self) -> anyhow::Result<Arc<TestProject>> {
+        match &self.project {
+            ProjectSource::Given(project) => Ok(Arc::clone(project)),
+            ProjectSource::WorkingDirectory(found) => found
+                .get_or_init(|| project_from_working_directory().map(Arc::new).map_err(|e| format!("{e:#}")))
+                .clone()
+                .map_err(|e| anyhow!(e)),
+        }
+    }
+
     fn artifact(&self, name: &str) -> anyhow::Result<Artifact> {
         let mut cache = self.artifacts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(found) = cache.get(name) {
             return Ok(found.clone());
         }
-        let artifact = Artifact::from_project(&self.project.root, &self.project.config, name)?;
+        let project = self.project()?;
+        let artifact = Artifact::from_project(&project.root, &project.config, name)?;
         cache.insert(name.to_owned(), artifact.clone());
         Ok(artifact)
     }
 
     fn account(&self, name: &str) -> anyhow::Result<Account> {
-        Ok(Account::named(Some(&self.project.config), name)?)
+        let project = self.project().ok();
+        Ok(Account::named(project.as_ref().map(|p| &p.config), name)?)
     }
+}
+
+/// The project whose `moonproof.toml` the working directory is in.
+fn project_from_working_directory() -> anyhow::Result<TestProject> {
+    let resolved = moonproof_config::resolver::resolve()?;
+    let root = resolved
+        .project_path
+        .as_deref()
+        .and_then(std::path::Path::parent)
+        .ok_or_else(|| anyhow!("simulator() deploys a project's contracts, and no moonproof.toml was found here or above"))?
+        .to_path_buf();
+    Ok(TestProject {
+        root,
+        config: resolved.merged,
+    })
 }
 
 /// The testing surface as a realm extension.
@@ -61,8 +98,20 @@ pub struct TestingExtension {
 }
 
 impl TestingExtension {
+    /// The testing surface for `project`.
     #[must_use]
     pub fn new(project: Arc<TestProject>) -> Self {
+        Self::with(ProjectSource::Given(project))
+    }
+
+    /// The testing surface for the project the working directory is in,
+    /// found when a script first deploys or names an account.
+    #[must_use]
+    pub fn from_working_directory() -> Self {
+        Self::with(ProjectSource::WorkingDirectory(OnceLock::new()))
+    }
+
+    fn with(project: ProjectSource) -> Self {
         Self {
             environment: Arc::new(Environment {
                 project,
@@ -102,7 +151,8 @@ impl Extension for TestingExtension {
                 artifact_object(&ctx, &artifact)
             })?,
         )?;
-        ctx.globals().set("__moonproofTesting", testing)
+        ctx.globals().set("__moonproofTesting", testing)?;
+        ctx.eval::<(), _>(SIMULATOR)
     }
 }
 

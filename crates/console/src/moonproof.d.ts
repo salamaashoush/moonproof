@@ -1,13 +1,10 @@
-// Type declarations for `moonproof/test`: Playwright's test API with
+// Type declarations for the `moonproof` module scripts, the console and
+// tests share, and for `moonproof/test`, Playwright's test API with
 // Compact contract fixtures. `moonproof build` declares each project
 // contract in `Contracts`, which types `deploy` and the handle it
 // returns; until then any name deploys, untyped.
 
-declare module "moonproof/test" {
-  import type { Expect, MatcherReturn, TestFixtures, TestType } from "ferrijs/test";
-
-  export { describe, mergeExpects, mergeTests } from "ferrijs/test";
-
+declare module "moonproof" {
   /** A named party: the keys a deploy or a call is made with. */
   export interface Account {
     readonly name: string;
@@ -100,28 +97,77 @@ declare module "moonproof/test" {
     privateState?: PS;
   }
 
-  /** Deploy a project contract. */
+  /** Deploy a project contract; `alice` deploys unless `as` names another. */
   export type Deploy = <K extends [keyof Contracts] extends [never] ? string : keyof Contracts & string, PS = unknown>(
     contract: K,
     options?: DeployOptions<ShapeOf<K>, PS>,
   ) => Promise<Contract<ShapeOf<K>, PS>>;
 
-  /** The chain the worker's tests share; every test starts from its state. */
-  export interface Chain {
+  /**
+   * An in-process chain: the project's contracts execute their circuits
+   * directly against their ledger state, without proofs, fees or a node.
+   */
+  export interface Simulator {
     readonly kind: "simulator";
+    deploy: Deploy;
+    /** An account by any name; a name the project declares uses its keys. */
+    account(name: string): Account;
     /** Block time, in seconds since the Unix epoch. */
     now(): Promise<number>;
     /** Move the clock forward. */
     advance(seconds: number): Promise<void>;
-    /** Save the chain's state; `revert` returns to it. */
+    /** Save the chain's state; `revert` returns to it, as often as needed. */
     snapshot(): Promise<number>;
     revert(snapshot: number): Promise<void>;
   }
 
+  /** A new simulator for the project the working directory is in. */
+  export function simulator(): Simulator;
+
+  export const hex: {
+    encode(bytes: Uint8Array | ArrayLike<number>): string;
+    decode(hex: string): Uint8Array;
+  };
+  export const time: {
+    now(): number;
+    sleep(ms: number): Promise<void>;
+  };
+  /** Resolves with the predicate's first truthy answer; rejects on timeout. */
+  export function until<T>(
+    predicate: () => T | Promise<T>,
+    options?: { intervalMs?: number; timeoutMs?: number },
+  ): Promise<T>;
+  export function assert(condition: unknown, message?: string): asserts condition;
+  export function assertEq<T>(actual: T, expected: T, message?: string): void;
+
+  // The network surface: the console's wallet, deployments and
+  // transactions on the project's configured network. Declared untyped.
+  export const load: any;
+  export const deploy: any;
+  export const join: any;
+  export const scopedTx: any;
+  export const wallet: any;
+  export const network: any;
+  export const contracts: any;
+  export const tx: any;
+  export const prove: any;
+  export const address: any;
+  export const rng: any;
+  export const bytes: any;
+}
+
+declare module "moonproof/test" {
+  import type { Expect, MatcherReturn, TestFixtures, TestType } from "ferrijs/test";
+  import type { Account, Deploy, Simulator } from "moonproof";
+
+  export { describe, mergeExpects, mergeTests } from "ferrijs/test";
+  export type { Account, Contract, ContractShape, Contracts, DeployOptions, Simulator, Witnesses } from "moonproof";
+
   export interface MoonproofFixtures {
     /** Which chain the tests run on: `test.use({ chainKind })`. */
     chainKind: "simulator";
-    chain: Chain;
+    /** The worker's chain; every test starts from its state. */
+    chain: Simulator;
     alice: Account;
     bob: Account;
     carol: Account;

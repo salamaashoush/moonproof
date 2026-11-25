@@ -6,15 +6,18 @@
 //! the lexical declarations of earlier inputs, persist between runs.
 
 use std::io::IsTerminal as _;
+use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context as _, Result};
 use ferrijs::rquickjs::{self, CatchResultExt as _, CaughtError, Ctx, Function, Value};
+use ferrijs_bundle::{Bundler, BundlerOptions, BytecodeCache};
 use ferrijs::{
     ConsoleEntry, ConsoleLevel, ConsoleOptions, ConsoleSink, Identity, Limits, Permissions,
     ProcessOptions, RunOptions, Runtime, ScriptError,
 };
 
+use crate::host::testing::TestingExtension;
 use crate::host::MoonproofExtension;
 use crate::session::ReplSession;
 use crate::ConsoleArgs;
@@ -54,6 +57,35 @@ impl Engine {
             Box::new(move |ctx| Box::pin(async move { eval_body(&ctx, &source).await })),
         ));
         run.result.map_err(|e| anyhow!("{}", e.message))
+    }
+
+    /// Run the file at `path` once. TypeScript and ES modules are bundled
+    /// (imports resolved, types stripped, bytecode cached between runs)
+    /// and evaluated as a module, printing nothing; a plain script is
+    /// evaluated as a REPL input and answers its last value.
+    pub fn run_file(&self, path: &Path) -> Result<Option<String>> {
+        let path = std::fs::canonicalize(path).with_context(|| format!("reading {}", path.display()))?;
+        let source = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+        if !ferrijs_bundle::is_typescript_path(&path) && !ferrijs_bundle::source_is_es_module(&source) {
+            return self.eval(&source);
+        }
+        let root = path.parent().map_or_else(std::path::PathBuf::new, Path::to_path_buf);
+        let name = path
+            .file_name()
+            .map_or_else(|| "script.js".to_owned(), |n| n.to_string_lossy().into_owned());
+        let bundler = Bundler::new(
+            BundlerOptions::default(),
+            Arc::clone(self.realm.registry()),
+            BytecodeCache::for_app("moonproof"),
+        );
+        let run = self.tokio.block_on(async {
+            let module = bundler
+                .compile(std::slice::from_ref(&path), &root, &name)
+                .await
+                .map_err(|e| anyhow!("{e}"))?;
+            Ok::<_, anyhow::Error>(self.realm.eval_module(&module, &[], RunOptions::default()).await)
+        })?;
+        run.result.map(|_| None).map_err(|e| anyhow!("{}", e.message))
     }
 
     /// Return the JS `typeof` of `expr`. Falls back to `"undefined"`
@@ -154,6 +186,7 @@ async fn build_realm(args: ConsoleArgs) -> Result<Runtime, ScriptError> {
         .fs_global(true)
         .on_uncaught(|error| eprintln!("uncaught {}", error.message))
         .on_exit(exit_process)
+        .extension(TestingExtension::from_working_directory())
         .extension(MoonproofExtension::new(session))
         .build()
         .await

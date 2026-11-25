@@ -79,16 +79,14 @@ fn history_path(args: &ConsoleArgs) -> Result<PathBuf> {
     Ok(cfg.join("moonproof").join("repl_history"))
 }
 
-/// Non-interactive entry point: build the same engine the REPL uses,
-/// evaluate the entire file body in promise mode, print the last
-/// expression's value (when not `undefined`), and return. Errors
+/// Non-interactive entry point: build the same engine the REPL uses and
+/// run the file once ([`Engine::run_file`]), printing a plain script's
+/// last value (when not `undefined`). Errors
 /// surface as `Err(_)` so the CLI translates them into a non-zero
 /// process exit code. No history loading, no banner — pipeline-mode.
 pub fn exec_file(args: ConsoleArgs, path: &std::path::Path) -> Result<()> {
-    let source = std::fs::read_to_string(path)
-        .with_context(|| format!("reading {}", path.display()))?;
     let engine = Engine::new(args)?;
-    if let Some(rendered) = engine.eval(&source)? {
+    if let Some(rendered) = engine.run_file(path)? {
         println!("{rendered}");
     }
     Ok(())
