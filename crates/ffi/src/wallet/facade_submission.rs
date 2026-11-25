@@ -28,7 +28,6 @@ use moonproof_ledger::ledger::structure::{ProofMarker, Transaction};
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
-use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider};
 use moonproof_node_client::NodeClient as RustNodeClientTrait;
 
 use crate::error::{NodeClientError, WalletError};

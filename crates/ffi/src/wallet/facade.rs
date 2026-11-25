@@ -139,16 +139,6 @@ impl FacadeState {
         *g = next;
         Ok(result)
     }
-
-    /// Shared snapshot for read-only sibling helpers (sync folds, swap
-    /// recipe builders) that need a complete `RustFacadeState` without
-    /// committing changes back.
-    pub(crate) fn snapshot(&self) -> RustFacadeState {
-        self.inner
-            .lock()
-            .expect("FacadeState mutex poisoned")
-            .clone()
-    }
 }
 
 #[uniffi::export]

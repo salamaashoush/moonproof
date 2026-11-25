@@ -14,8 +14,7 @@ use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use moonproof_ledger::transient_crypto::hash::HashOutput;
 use moonproof_indexer_client::{
-    HttpIndexerClient, PublicDataProvider, ShieldedTxRaw as RustShieldedTxRaw,
-    UnshieldedTxRaw as RustUnshieldedTxRaw,
+    ShieldedTxRaw as RustShieldedTxRaw, UnshieldedTxRaw as RustUnshieldedTxRaw,
 };
 use moonproof_wallet::address::ShieldedAddress as RustShieldedAddress;
 use moonproof_wallet::facade::{

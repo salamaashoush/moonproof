@@ -43,8 +43,8 @@ use moonproof_contracts::types::{
 };
 
 use crate::types::{
-    CircuitId, ContractStateQueryAt, FinalizedTxData, LoggerProviderDelegate,
-    ProverKey, TransactionId, UnshieldedBalance, VerifierKey, ZkConfig, Zkir,
+    CircuitId, ContractStateQueryAt, FinalizedTxData, ProverKey, TransactionId, UnshieldedBalance,
+    VerifierKey, ZkConfig, Zkir,
 };
 
 // =============================================================================
@@ -499,16 +499,6 @@ pub struct ZSwapAndContractState {
     pub zswap_chain_state_bytes: Vec<u8>,
     pub contract_state: ContractStateBytes,
     pub ledger_parameters_bytes: Vec<u8>,
-}
-
-impl ZSwapAndContractState {
-    pub(crate) fn from_rust(v: RustZSwapAndContractState) -> RuntimeResult<Self> {
-        Ok(Self {
-            zswap_chain_state_bytes: v.zswap_chain_state_bytes,
-            contract_state: ContractStateBytes::from_rust(&v.contract_state)?,
-            ledger_parameters_bytes: v.ledger_parameters_bytes,
-        })
-    }
 }
 
 // =============================================================================
@@ -1005,10 +995,6 @@ fn map_query_at(
             ContractStateQueryAt::BlockHashAt { hash: h.into() }
         }
     })
-}
-
-fn unshielded_balances_to_ffi(v: moonproof_contracts::UnshieldedBalances) -> Vec<UnshieldedBalance> {
-    v.into_iter().map(UnshieldedBalance::from).collect()
 }
 
 fn unshielded_balances_from_ffi(
