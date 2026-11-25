@@ -10,7 +10,14 @@ use moonproof_cli::{cli, commands, logging};
 
 fn main() -> ExitCode {
     let cli = cli::Cli::parse();
-    logging::init(cli.verbose, cli.quiet, cli.log_format);
+    // A command running the user's own program leaves the terminal to
+    // it: moonproof's progress logs start one level quieter there.
+    let hosts_program = matches!(
+        cli.command,
+        cli::Command::Run(_) | cli::Command::Console(_) | cli::Command::Test(_)
+    );
+    let quiet = cli.quiet.saturating_add(u8::from(hosts_program));
+    logging::init(cli.verbose, quiet, cli.log_format);
 
     match commands::dispatch(cli) {
         Ok(()) => ExitCode::SUCCESS,

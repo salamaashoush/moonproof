@@ -6,7 +6,9 @@
 //!   1. `MOONPROOF_LOG` env var (full directive syntax)
 //!   2. `RUST_LOG`        env var (standard fallback)
 //!   3. `--verbose` / `--quiet` flags (numeric level)
-//!   4. Default: `info` for moonproof crates, `warn` elsewhere
+//!   4. Default: `info` for moonproof crates, `warn` elsewhere; one level
+//!      quieter for `run`, `console` and `test`, which host the user's
+//!      program
 
 use tracing_subscriber::{fmt, prelude::*, EnvFilter};
 
