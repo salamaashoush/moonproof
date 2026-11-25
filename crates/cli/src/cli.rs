@@ -118,6 +118,10 @@ pub enum Command {
     /// engine. Loads `runtime-ir.cbor` files and drives deploy / call
     /// against the active network.
     Console(ConsoleArgs),
+    /// Run a TypeScript or JavaScript file once with the `moonproof`
+    /// module: deploy, call and inspect contracts on the project's
+    /// network or its in-process simulator.
+    Run(RunArgs),
     /// Generate shell completion scripts.
     Completions(CompletionsArgs),
     /// Print version, build, and toolchain identity.
@@ -801,9 +805,9 @@ pub struct ConsoleArgs {
     /// `<config_dir>/moonproof/repl_history`.
     #[arg(long)]
     pub history_path: Option<PathBuf>,
-    /// Evaluate a JS file and exit instead of entering the interactive
-    /// loop. Top-level `await` is supported; the last expression's
-    /// value is printed unless it is `undefined`.
+    /// Run a file and exit instead of entering the interactive loop, as
+    /// `moonproof run` does. A plain script's last value is printed
+    /// unless it is `undefined`.
     #[arg(long, value_name = "FILE")]
     pub exec: Option<PathBuf>,
     /// Positional arguments forwarded to the script as
@@ -812,6 +816,22 @@ pub struct ConsoleArgs {
     /// (e.g. `moonproof console --exec script.js -- --foo bar`).
     #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
     pub script_args: Vec<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct RunArgs {
+    /// The file to run: TypeScript or JavaScript, with imports.
+    pub file: PathBuf,
+    /// Network preset name from `[networks.<name>]`. Defaults to
+    /// `[dev] default_network`.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Wallet name to unlock when the script first needs one.
+    #[arg(long)]
+    pub wallet: Option<String>,
+    /// Arguments for the script, as `process.argv` after the file.
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    pub args: Vec<String>,
 }
 
 // ---------- verify ----------
