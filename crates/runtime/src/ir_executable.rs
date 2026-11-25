@@ -311,6 +311,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                 constructor_time,
                 &[],
                 None,
+                &moonproof_ledger::onchain_runtime::context::Effects::default(),
             );
             let result = qctx
                 .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
@@ -347,6 +348,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                 tblock: constructor_time,
                 caller: None,
                 call_tree: None,
+                effects: moonproof_ledger::onchain_runtime::context::Effects::default(),
             };
             crate::ir::interp::run_statement(&mut state, body).map_err(driver_to_runtime_err)?;
             contract_state = state.contract_state;
@@ -465,6 +467,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             tblock: ctx.tblock,
             caller: None,
             call_tree,
+            effects: moonproof_ledger::onchain_runtime::context::Effects::default(),
         };
 
         let result_value = run_statement(&mut state, &circuit.body)?;
@@ -483,6 +486,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             public_transcript: state.public_transcript,
             private_transcript_outputs: state.private_transcript_outputs,
             popeq_read_results: state.popeq_read_results,
+            effects: state.effects,
         })
     }
 }

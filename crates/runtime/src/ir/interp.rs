@@ -75,6 +75,10 @@ pub struct InterpState<'a> {
     /// The call tree this circuit runs in. `None` when the host ran it
     /// on its own, which refuses cross-contract calls.
     pub call_tree: Option<&'a mut CallTreeRun>,
+    /// What the call has claimed and moved so far: each VM query starts
+    /// from it and leaves its additions here, as one call's queries share
+    /// one effects record on the ledger.
+    pub effects: moonproof_ledger::onchain_runtime::context::Effects<InMemoryDB>,
 }
 
 /// The query context VM ops run in, filled the way compact-runtime's
@@ -89,8 +93,10 @@ pub(crate) fn query_context(
     tblock: Timestamp,
     coin_commitments: &[(moonproof_ledger::coin_structure::coin::Commitment, u64)],
     caller: Option<ContractAddress>,
+    effects: &moonproof_ledger::onchain_runtime::context::Effects<InMemoryDB>,
 ) -> QueryContext<InMemoryDB> {
     let mut qctx = QueryContext::new(contract_state.data.clone(), address);
+    qctx.effects = effects.clone();
     qctx.call_context.own_address = address;
     qctx.call_context.tblock = tblock;
     qctx.call_context.balance = contract_state.balance.clone();
@@ -1557,6 +1563,7 @@ fn eval_circuit_call(
         popeq_read_results,
         next_zswap_local_state,
         emitted_events,
+        effects,
         result,
     ) = {
         let mut callee_state = InterpState {
@@ -1578,6 +1585,7 @@ fn eval_circuit_call(
             coin_commitments: caller.coin_commitments.clone(),
             caller: caller.caller,
             call_tree: caller.call_tree.as_deref_mut(),
+            effects: std::mem::take(&mut caller.effects),
             next_zswap_local_state: {
                 let cpk = caller.next_zswap_local_state.coin_public_key;
                 std::mem::replace(
@@ -1595,6 +1603,7 @@ fn eval_circuit_call(
             callee_state.popeq_read_results,
             callee_state.next_zswap_local_state,
             callee_state.emitted_events,
+            callee_state.effects,
             result,
         )
     };
@@ -1605,6 +1614,7 @@ fn eval_circuit_call(
     caller.popeq_read_results = popeq_read_results;
     caller.next_zswap_local_state = next_zswap_local_state;
     caller.emitted_events = emitted_events;
+    caller.effects = effects;
     Ok(result)
 }
 
@@ -1740,6 +1750,7 @@ fn eval_contract_call(
         tblock: state.tblock,
         caller: Some(caller_address),
         call_tree: Some(run),
+        effects: moonproof_ledger::onchain_runtime::context::Effects::default(),
     };
     let result = run_statement(&mut callee_state, &body.body)?;
     let input = encode_input(body, &callee_state.args)?;
@@ -1752,6 +1763,7 @@ fn eval_contract_call(
         next_zswap_local_state,
         emitted_events,
         call_tree,
+        effects: callee_effects,
         ..
     } = callee_state;
     let run = call_tree.ok_or_else(|| {
@@ -1781,6 +1793,7 @@ fn eval_contract_call(
         private_transcript_outputs,
         zswap_local_state: next_zswap_local_state,
         communication_commitment_rand: rand,
+        effects: callee_effects,
     });
     state.emitted_events = emitted_events;
     state.private_transcript_outputs.push(output);
@@ -2622,11 +2635,13 @@ fn run_ops(
         state.tblock,
         &state.coin_commitments,
         state.caller,
+        &state.effects,
     );
     let result = qctx
         .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
         .map_err(|e| IrDriverError::VmOp(format!("vm-op exec: {e:?}")))?;
     state.contract_state.data = result.context.state;
+    state.effects = result.context.effects;
     state.public_transcript.extend(ops);
     Ok(result.events)
 }
@@ -2648,6 +2663,7 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
         state.tblock,
         &state.coin_commitments,
         state.caller,
+        &state.effects,
     );
     let result = qctx
         .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
@@ -2660,6 +2676,7 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
     // Move the post-query state in rather than clone it — `result`
     // owns it and is only read for its `events` afterward.
     state.contract_state.data = result.context.state;
+    state.effects = result.context.effects;
     state.public_transcript.extend(ops);
 
     // Each `popeq` op fires a `GatherEvent::Read(av)` carrying the

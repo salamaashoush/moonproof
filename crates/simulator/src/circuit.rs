@@ -201,6 +201,22 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         &self.zswap_local_state
     }
 
+    /// The contract's balance of `token`.
+    #[must_use]
+    pub fn balance(&self, token: moonproof_ledger::coin_structure::coin::TokenType) -> u128 {
+        self.contract_state.balance.get(&token).map_or(0, |b| *b)
+    }
+
+    /// Set the contract's balance of `token`, as its state holds it: what
+    /// `kernel.balance` reads in the next call.
+    pub fn set_balance(&mut self, token: moonproof_ledger::coin_structure::coin::TokenType, amount: u128) {
+        self.contract_state.balance = if amount == 0 {
+            self.contract_state.balance.remove(&token)
+        } else {
+            self.contract_state.balance.insert(token, amount)
+        };
+    }
+
     #[must_use]
     pub fn contract_address(&self) -> &ContractAddress {
         &self.contract_address

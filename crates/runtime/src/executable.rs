@@ -33,6 +33,10 @@ use crate::zswap_local::CompactZswapLocalState;
 /// assemble a `ContractDeploy` / `ContractCallPrototype` downstream.
 #[derive(Debug, Clone)]
 pub struct ExecuteCircuitResult {
+    /// What the call claimed and moved: nullifiers, coin receives and
+    /// spends, contract calls, mints and unshielded transfers, as the
+    /// ledger checks them against the transaction.
+    pub effects: moonproof_ledger::onchain_runtime::context::Effects<InMemoryDB>,
     /// The contract state after circuit execution.
     pub next_contract_state: ContractState<InMemoryDB>,
     /// The private state after circuit execution. Walked by the

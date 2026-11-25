@@ -74,6 +74,8 @@ pub struct CalleeCall {
     /// The randomness the caller committed to this call's input and
     /// output with. The call's proof must reuse it.
     pub communication_commitment_rand: Fr,
+    /// What the callee claimed and moved.
+    pub effects: moonproof_ledger::onchain_runtime::context::Effects<InMemoryDB>,
 }
 
 /// A completed call tree.
