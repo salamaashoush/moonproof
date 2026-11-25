@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use moonproof_codegen_core::TypedContractIR;
-use moonproof_runtime_ir::ir::{CircuitBody, LedgerField};
+use moonproof_runtime_ir::ir::{CircuitBody, Constructor, LedgerField, Witness};
 
 use crate::error::{Error, Result};
 
@@ -96,13 +96,30 @@ impl Artifact {
         &self.typed.runtime_ir.circuits
     }
 
+    /// The constructor, with the arguments a deploy passes it.
+    #[must_use]
+    pub fn constructor(&self) -> &Constructor {
+        &self.typed.runtime_ir.constructor
+    }
+
     /// Every ledger field, in declaration order.
     #[must_use]
     pub fn ledger_fields(&self) -> &[LedgerField] {
         &self.typed.runtime_ir.ledger
     }
 
-    pub(crate) fn circuit(&self, name: &str) -> Result<&CircuitBody> {
+    /// The witnesses its circuits call, with their argument and result types.
+    #[must_use]
+    pub fn witnesses(&self) -> &[Witness] {
+        &self.typed.runtime_ir.witnesses
+    }
+
+    /// The circuit `name`.
+    ///
+    /// # Errors
+    ///
+    /// When the contract has no such circuit.
+    pub fn circuit(&self, name: &str) -> Result<&CircuitBody> {
         self.circuits().iter().find(|c| c.name == name).ok_or_else(|| Error::UnknownCircuit {
             contract: self.name.clone(),
             circuit: name.to_owned(),
@@ -110,7 +127,12 @@ impl Artifact {
         })
     }
 
-    pub(crate) fn ledger_field(&self, name: &str) -> Result<&LedgerField> {
+    /// The ledger field `name`.
+    ///
+    /// # Errors
+    ///
+    /// When the contract has no such field.
+    pub fn ledger_field(&self, name: &str) -> Result<&LedgerField> {
         self.ledger_fields().iter().find(|f| f.name == name).ok_or_else(|| Error::UnknownField {
             contract: self.name.clone(),
             field: name.to_owned(),

@@ -263,6 +263,20 @@ impl Chain {
         Ok(deployed.sim.private_state().clone())
     }
 
+    /// The artifact contract `id` was deployed from.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn artifact(&self, id: ContractId) -> Result<Artifact> {
+        let state = self.state.lock().await;
+        state
+            .contracts
+            .get(id.0)
+            .map(|deployed| deployed.artifact.clone())
+            .ok_or_else(|| Error::UnknownContractId(id.to_string()))
+    }
+
     /// Contract `id`'s address, hex-encoded.
     ///
     /// # Errors
