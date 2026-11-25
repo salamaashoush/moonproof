@@ -557,7 +557,7 @@ fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> 
             .collect::<Result<_>>()?;
         return Ok(Expression::Call {
             function: circuit_source_name(name).to_owned(),
-            function_uniq: ctx.natives.get(name).copied(),
+            function_uniq: ctx.natives.get(name).or_else(|| ctx.circuits.get(name)).copied(),
             arguments,
         });
     }

@@ -16,6 +16,8 @@
 //!     ⇒  { vm: "state-value", kind: "null" }
 //! __compactRuntime.leafHash(inner)
 //!     ⇒  { vm: "leaf-hash", value: <inner> }
+//! __compactRuntime.alignedConcat(a, b, …)
+//!     ⇒  { vm: "aligned-concat", values: [<a>, <b>, …] }
 //! ```
 //!
 //! Align vs ref turns on the `toValue` argument: a compile-time bigint
@@ -252,6 +254,18 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
             let mut map = BTreeMap::new();
             map.insert("vm".to_owned(), RuntimeValue::String("state-value".to_owned()));
             map.insert("kind".to_owned(), RuntimeValue::String("null".to_owned()));
+            Ok(RuntimeValue::Object(map))
+        }
+        // `alignedConcat(a, b, …)` → one aligned value of the parts in
+        // order, as a kernel op builds a compound key such as a claimed
+        // unshielded spend's (token type, recipient).
+        ["__compactRuntime", "alignedConcat"] => {
+            let values = (0..call.arguments.len())
+                .map(|i| lift_value(call_arg(call, i)?, desc, reset))
+                .collect::<Result<Vec<_>>>()?;
+            let mut map = BTreeMap::new();
+            map.insert("vm".to_owned(), RuntimeValue::String("aligned-concat".to_owned()));
+            map.insert("values".to_owned(), RuntimeValue::Array(values));
             Ok(RuntimeValue::Object(map))
         }
         ["__compactRuntime", "leafHash"] => {

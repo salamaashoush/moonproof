@@ -35,12 +35,18 @@ impl Default for Sig {
     }
 }
 
-/// Callable signatures keyed by source name, plus each lifted native's
-/// signature keyed by its `internal-uniq`. A call site that names its
-/// native by uniq resolves through the second map: the source name alone
-/// is ambiguous when one Compact name covers a native per curve or field.
+/// What a signature is filed under: a callable's source name, and the
+/// `internal-uniq` that tells apart the definitions sharing it.
+pub type SigKey = (String, Option<u64>);
+
+/// Callable signatures keyed by source name, plus each lifted native's and
+/// each helper circuit's keyed by name and `internal-uniq`. A call site
+/// that carries a uniq resolves through those first: the source name alone
+/// is ambiguous when one Compact name covers a native per curve or field,
+/// or a generic helper per instantiation (`left<ContractAddress,
+/// UserAddress>` and `left<Bytes<32>, Bytes<32>>` are both `left`).
 #[derive(Default)]
-pub struct Sigs(pub HashMap<String, Sig>, HashMap<u64, Sig>);
+pub struct Sigs(pub HashMap<String, Sig>, HashMap<(String, u64), Sig>, HashMap<(String, u64), Sig>);
 
 const UNKNOWN: TypeDescriptor = TypeDescriptor::Unknown;
 
@@ -65,7 +71,7 @@ impl Sigs {
                 },
             );
         }
-        let mut s = Self(map, HashMap::new());
+        let mut s = Self(map, HashMap::new(), HashMap::new());
         s.add_native_catalog();
         s
     }
@@ -80,7 +86,7 @@ impl Sigs {
                 n.internal_uniq,
                 host.and_then(crate::natives::inference_sig),
             ) {
-                self.1.insert(uniq, Sig { args, result });
+                self.1.insert((n.name.clone(), uniq), Sig { args, result });
             }
         }
         self
@@ -118,8 +124,27 @@ impl Sigs {
         self.0.get(name)
     }
 
-    fn for_call(&self, name: &str, uniq: Option<u64>) -> Option<&Sig> {
-        uniq.and_then(|u| self.1.get(&u)).or_else(|| self.get(name))
+    /// The signature a call to `name` (with `uniq`, when it carries one)
+    /// resolves to.
+    pub fn for_call(&self, name: &str, uniq: Option<u64>) -> Option<&Sig> {
+        uniq.and_then(|u| {
+            let key = (name.to_owned(), u);
+            self.2.get(&key).or_else(|| self.1.get(&key))
+        })
+        .or_else(|| self.get(name))
+    }
+
+    fn for_def(&self, c: &CircuitDef) -> Option<&Sig> {
+        self.for_call(&c.name, c.uniq)
+    }
+
+    /// The entry a definition's inferred signature is written to: a
+    /// helper's own, by uniq; otherwise the one its name shares.
+    fn def_entry(&mut self, c: &CircuitDef) -> &mut Sig {
+        match (c.known.is_none(), c.uniq) {
+            (true, Some(u)) => self.2.entry((c.name.clone(), u)).or_default(),
+            _ => self.0.entry(c.name.clone()).or_default(),
+        }
     }
 }
 
@@ -294,11 +319,26 @@ fn backfill_destructure_types(s: &mut Statement, assigns: &Env) {
 /// A circuit awaiting signature inference.
 pub struct CircuitDef {
     pub name: String,
+    /// The `internal-uniq` its call sites name it by; `None` for the
+    /// constructor.
+    pub uniq: Option<u64>,
     pub params: Vec<String>,
     pub body: Statement,
     /// Result type when known up front (exported circuits from
     /// contract-info); `None` for helpers.
     pub known: Option<Sig>,
+}
+
+impl CircuitDef {
+    fn key(&self) -> SigKey {
+        (self.name.clone(), self.uniq)
+    }
+
+    /// The keys its call sites file observations under: its own, and the
+    /// bare name a call without a uniq (a fold's function reference) uses.
+    fn observed_keys(&self) -> impl Iterator<Item = SigKey> + '_ {
+        std::iter::once(self.key()).chain(self.uniq.map(|_| (self.name.clone(), None)))
+    }
 }
 
 /// Call-graph fixed-point: starting from the exported-circuit + witness +
@@ -320,14 +360,14 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
         .collect();
     for _ in 0..16 {
         let mut changed = false;
-        let mut callsites: HashMap<String, Vec<Vec<TypeDescriptor>>> = HashMap::new();
-        let mut results: HashMap<String, TypeDescriptor> = HashMap::new();
-        let mut result_obs: HashMap<String, Vec<TypeDescriptor>> = HashMap::new();
+        let mut callsites: HashMap<SigKey, Vec<Vec<TypeDescriptor>>> = HashMap::new();
+        let mut results: HashMap<SigKey, TypeDescriptor> = HashMap::new();
+        let mut result_obs: HashMap<SigKey, Vec<TypeDescriptor>> = HashMap::new();
         // (circuit, param-var) -> expected types observed at use sites.
-        let mut var_uses: HashMap<(String, String), Vec<TypeDescriptor>> = HashMap::new();
+        let mut var_uses: HashMap<(SigKey, String), Vec<TypeDescriptor>> = HashMap::new();
 
         for (ci, c) in circuits.iter().enumerate() {
-            let arg_types = sigs.get(&c.name).map_or_else(
+            let arg_types = sigs.for_def(c).map_or_else(
                 || vec![UNKNOWN; c.params.len()],
                 |s| {
                     let mut a = s.args.clone();
@@ -343,7 +383,7 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
                 env.entry(name.clone()).or_insert_with(|| td.clone());
             }
 
-            let result_expect = sigs.get(&c.name).map_or(UNKNOWN, |s| s.result.clone());
+            let result_expect = sigs.for_def(c).map_or(UNKNOWN, |s| s.result.clone());
             let mut inf = Inferrer {
                 sigs: &sigs,
                 obs: Vec::new(),
@@ -352,7 +392,7 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
                 assign_types: Vec::new(),
             };
             let (_, rty) = inf.infer_stmt_collect(c.body.clone(), &result_expect, &mut env);
-            results.insert(c.name.clone(), rty);
+            results.insert(c.key(), rty);
             for (callee, atypes) in inf.obs {
                 callsites.entry(callee).or_default().push(atypes);
             }
@@ -360,7 +400,7 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
                 result_obs.entry(callee).or_default().push(rt);
             }
             for (var, t) in inf.var_obs {
-                var_uses.entry((c.name.clone(), var)).or_default().push(t);
+                var_uses.entry((c.key(), var)).or_default().push(t);
             }
         }
 
@@ -368,15 +408,17 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
             // Result type: helpers learn it from their body; exported
             // circuits keep their contract-info result.
             if c.known.is_none() {
-                let body_rty = results.get(&c.name).cloned().unwrap_or(UNKNOWN);
-                let caller_rty = result_obs
-                    .get(&c.name)
-                    .and_then(|v| v.iter().find(|t| !matches!(t, TypeDescriptor::Unknown)))
+                let body_rty = results.get(&c.key()).cloned().unwrap_or(UNKNOWN);
+                let caller_rty = c
+                    .observed_keys()
+                    .filter_map(|k| result_obs.get(&k))
+                    .flatten()
+                    .find(|t| !matches!(t, TypeDescriptor::Unknown))
                     .cloned()
                     .unwrap_or(UNKNOWN);
                 let rty = pick_type(body_rty, caller_rty);
                 if !matches!(rty, TypeDescriptor::Unknown) {
-                    let entry = sigs.0.entry(c.name.clone()).or_default();
+                    let entry = sigs.def_entry(c);
                     if type_differs(&entry.result, &rty) {
                         entry.result = rty;
                         changed = true;
@@ -384,9 +426,15 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
                 }
             }
             // Argument types: merge observations across call sites.
-            if let Some(arglists) = callsites.get(&c.name) {
-                let merged = merge_positional(arglists, c.params.len());
-                let entry = sigs.0.entry(c.name.clone()).or_default();
+            let arglists: Vec<Vec<TypeDescriptor>> = c
+                .observed_keys()
+                .filter_map(|k| callsites.get(&k))
+                .flatten()
+                .cloned()
+                .collect();
+            if !arglists.is_empty() {
+                let merged = merge_positional(&arglists, c.params.len());
+                let entry = sigs.def_entry(c);
                 if entry.args.len() != merged.len() {
                     entry.args = vec![UNKNOWN; c.params.len()];
                 }
@@ -413,7 +461,7 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
                 continue;
             }
             for (i, pname) in c.params.iter().enumerate() {
-                let key = (c.name.clone(), pname.clone());
+                let key = (c.key(), pname.clone());
                 // A parameter whose only typed use is a ledger write
                 // (a vm-op `ref`) learns its type from that anchor; the
                 // constructor, which has no callers, relies on this.
@@ -427,7 +475,7 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
                         .map(|(_, t)| t)
                 };
                 if let Some(t) = used.or_else(anchored) {
-                    let entry = sigs.0.entry(c.name.clone()).or_default();
+                    let entry = sigs.def_entry(c);
                     if entry.args.len() < c.params.len() {
                         entry.args.resize(c.params.len(), UNKNOWN);
                     }
@@ -581,8 +629,8 @@ fn child_exprs_mut(e: &mut Expression) -> Vec<&mut Expression> {
 /// its result type from its callers).
 struct Inferrer<'a> {
     sigs: &'a Sigs,
-    obs: Vec<(String, Vec<TypeDescriptor>)>,
-    obs_result: Vec<(String, TypeDescriptor)>,
+    obs: Vec<(SigKey, Vec<TypeDescriptor>)>,
+    obs_result: Vec<(SigKey, TypeDescriptor)>,
     /// `var name → expected type` seen at a typed use site. Lets a
     /// circuit's parameter learn its type from how it is used (e.g.
     /// passed to a call whose parameter type is known).
@@ -816,9 +864,9 @@ impl Inferrer<'_> {
                         e
                     })
                     .collect();
-                self.obs.push((function.clone(), arg_types));
+                self.obs.push(((function.clone(), function_uniq), arg_types));
                 if let Some(e) = expected {
-                    self.obs_result.push((function.clone(), e.clone()));
+                    self.obs_result.push(((function.clone(), function_uniq), e.clone()));
                 }
                 let result = sig.map_or(UNKNOWN, |s| s.result);
                 (
@@ -1041,8 +1089,8 @@ impl Inferrer<'_> {
                 if let Some(name) = fref_name(&function) {
                     let mut params = vec![acc_ty.clone()];
                     params.extend(elt_types);
-                    self.obs.push((name.clone(), params));
-                    self.obs_result.push((name, acc_ty.clone()));
+                    self.obs.push(((name.clone(), None), params));
+                    self.obs_result.push(((name, None), acc_ty.clone()));
                 }
                 (
                     Expression::Fold {
@@ -1073,7 +1121,7 @@ impl Inferrer<'_> {
                     .and_then(|n| self.sigs.get(&n).map(|s| s.result.clone()))
                     .unwrap_or(UNKNOWN);
                 if let Some(name) = fref_name(&function) {
-                    self.obs.push((name, elt_types));
+                    self.obs.push(((name, None), elt_types));
                 }
                 let result = TypeDescriptor::Vector {
                     length: length.as_u32().unwrap_or(0),

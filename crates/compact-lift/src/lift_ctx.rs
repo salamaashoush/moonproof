@@ -15,6 +15,9 @@ pub struct LiftCtx<'a> {
     /// Native wrapper method name (`_ecAdd_0`) → the `internal-uniq` of
     /// the native it lifts to, which every call site carries.
     pub natives: std::collections::HashMap<String, u64>,
+    /// Each circuit method's `internal-uniq`, by method name (`_left_0`):
+    /// what a call names when one source name has several definitions.
+    pub circuits: std::collections::HashMap<String, u64>,
     /// Declared contract types, which a cross-contract call names by
     /// interface.
     pub contract_types: Vec<TypeDescriptor>,
@@ -28,6 +31,7 @@ impl<'a> LiftCtx<'a> {
             ledger,
             folders: std::collections::HashMap::new(),
             natives: std::collections::HashMap::new(),
+            circuits: std::collections::HashMap::new(),
             contract_types: Vec::new(),
         }
     }
@@ -47,6 +51,12 @@ impl<'a> LiftCtx<'a> {
     #[must_use]
     pub fn with_natives(mut self, natives: std::collections::HashMap<String, u64>) -> Self {
         self.natives = natives;
+        self
+    }
+
+    #[must_use]
+    pub fn with_circuits(mut self, circuits: std::collections::HashMap<String, u64>) -> Self {
+        self.circuits = circuits;
         self
     }
 

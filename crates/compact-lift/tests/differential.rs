@@ -704,6 +704,7 @@ fn all_circuits_fixedpoint_typed_match_fork() {
             });
         defs.push(moonproof_compact_lift::infer::CircuitDef {
             name: internal.to_owned(),
+            uniq: None,
             params,
             body: stmt,
             known,

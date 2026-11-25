@@ -74,12 +74,15 @@ pub fn assemble(
     let class = circuit::find_contract_class(program)
         .ok_or_else(|| LiftError::shape("contract", "no `class Contract`"))?;
     let folders = circuit::folder_lengths(class);
+    let skip = non_circuit_names(info);
+    let native_uniqs = native_uniqs(class);
+    let circuit_uniqs = circuit_uniqs(class, &native_uniqs, &skip);
     let ctx = LiftCtx::new(descriptors, &info.ledger)
         .with_folders(folders)
-        .with_natives(native_uniqs(class))
+        .with_natives(native_uniqs)
+        .with_circuits(circuit_uniqs.clone())
         .with_contract_types(info.contract_types());
 
-    let skip = non_circuit_names(info);
     let exported: HashSet<&str> = info.circuits.iter().map(|c| c.name.as_str()).collect();
 
     // Lift natives from their wrapper methods.
@@ -125,6 +128,7 @@ pub fn assemble(
         });
         defs.push(CircuitDef {
             name: src.to_owned(),
+            uniq: circuit_uniqs.get(method).copied(),
             params: params.clone(),
             body: body.clone(),
             known,
@@ -137,6 +141,7 @@ pub fn assemble(
     let ctor = lift_constructor(class, &ctx, info)?;
     defs.push(CircuitDef {
         name: CONSTRUCTOR_SIG.to_owned(),
+        uniq: None,
         params: ctor.params.clone(),
         body: ctor.body.clone(),
         known: None,
@@ -157,8 +162,9 @@ pub fn assemble(
     let exported_methods = exported_method_names(class);
 
     let mut circuits = Vec::new();
-    for (idx, (method, name, body, params, pure)) in method_bodies.iter().enumerate() {
-        let sig = sigs.0.get(name);
+    for (method, name, body, params, pure) in &method_bodies {
+        let uniq = circuit_uniqs.get(method).copied();
+        let sig = sigs.for_call(name, uniq);
         let arguments: Vec<Argument> = params
             .iter()
             .enumerate()
@@ -200,8 +206,8 @@ pub fn assemble(
             name: name.clone(),
             internal_name: name.clone(),
             // Self-consistent uniq (the fork's gensym values are not in
-            // the JS); call sites match it consistently.
-            internal_uniq: Some(idx as u64),
+            // the JS); call sites name the same one.
+            internal_uniq: uniq,
             exported: is_exported,
             pure: *pure,
             proof: is_exported,
@@ -290,6 +296,33 @@ fn threads_context(func: &Function<'_>) -> bool {
 /// executor dispatches a native call by name and then by uniq, and one
 /// Compact name may cover a native per curve or field whose arguments
 /// share a layout, so the name alone does not pick the right one.
+/// Each circuit method's `internal-uniq`, numbered in class order: every
+/// method the circuit loop lifts (not a native wrapper, the constructor or
+/// a non-circuit), so a call site can name the one definition it means.
+fn circuit_uniqs(
+    class: &Class<'_>,
+    natives: &std::collections::HashMap<String, u64>,
+    skip: &HashSet<String>,
+) -> std::collections::HashMap<String, u64> {
+    class
+        .body
+        .body
+        .iter()
+        .filter_map(|el| match el {
+            ClassElement::MethodDefinition(m) => ast::key_name(&m.key).filter(|method| {
+                *method != "constructor"
+                    && *method != "initialState"
+                    && !natives.contains_key(*method)
+                    && !skip.contains(source_name(method))
+                    && m.value.body.is_some()
+            }),
+            _ => None,
+        })
+        .map(str::to_owned)
+        .zip(0..)
+        .collect()
+}
+
 fn native_uniqs(class: &Class<'_>) -> std::collections::HashMap<String, u64> {
     class
         .body
