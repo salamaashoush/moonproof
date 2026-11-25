@@ -110,7 +110,15 @@ Options set through `test.use`:
 - `fund`: per-account NIGHT on a network.
 
 Every test runs on the simulator by default. The same file runs on a network
-with `--chain localdev`.
+with `--chain localdev` (and `--wallet`, else `[wallet] default_wallet`).
+There, `connect()` builds the chain: calls are proven and wait for
+finality, so the run uses one worker and a test gets ten minutes unless
+`[test] timeout` says otherwise; `advance`, `snapshot` and `revert` reject,
+so each test works with the contracts it deploys. Every call is signed by
+the unlocked wallet, and an account name resolves only when
+`[dev.accounts.<name>] wallet` maps it to that wallet. Funding a fresh
+wallet per account (the `fund` option) is the step that lets `alice` and
+`bob` differ on a network.
 
 Types come from the binary: `moonproof build` writes `ferrijs-test.d.ts`,
 `moonproof.d.ts` (the `moonproof` and `moonproof/test` modules) and
@@ -129,9 +137,10 @@ returning `[]` answers `undefined`. A witness is
 ## Scripts
 
 `moonproof run deploy.ts` runs a file once with the `moonproof` module
-bound, on the network the project configures. `simulator()` in the same
-module answers the chain tests use, with the same contract handles, so a
-script can rehearse on the simulator what it then does on a network. Deployments go through the same
+bound, on the network the project configures. `simulator()` and
+`connect(network?)` in the same module answer the chains tests use, with
+the same contract handles, so a script rehearses on the simulator what it
+then does on a network. Deployments go through the same
 deploy journal `moonproof deploy` uses, so a rerun is idempotent and
 resumable. The console's `--exec` becomes the same path, which gives it
 TypeScript, imports and the bytecode cache.
