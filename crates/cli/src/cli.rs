@@ -791,8 +791,7 @@ pub struct TxSendArgs {
 #[derive(Debug, Args)]
 pub struct ConsoleArgs {
     /// Network preset name from `[networks.<name>]`. Defaults to
-    /// `[dev] default_network` once the session host functions are
-    /// wired in; ignored by the Day 1-2 scaffold.
+    /// `[dev] default_network`.
     #[arg(long)]
     pub network: Option<String>,
     /// Wallet name to unlock for the session.

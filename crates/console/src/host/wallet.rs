@@ -332,7 +332,9 @@ async fn submit_transfer(
         .map_err(|e| anyhow!("build_facade_transfer_recipe: {e}"))?;
 
     let stage = moonproof_node_client::SubmissionStage::InBlock;
-    let event = chain::submit_signed_recipe(&s, recipe, stage).await?;
+    let event = chain::submit_signed_recipe(&s, recipe, stage).await;
+    session.forget_sync();
+    let event = event?;
     Ok(event)
 }
 
@@ -390,61 +392,38 @@ async fn submit_faucet(
         .map_err(|e| anyhow!("build_facade_transfer_recipe: {e}"))?;
 
     let stage = moonproof_node_client::SubmissionStage::InBlock;
-    let event = chain::submit_signed_recipe(&sender_session, recipe, stage).await?;
+    let event = chain::submit_signed_recipe(&sender_session, recipe, stage).await;
+    session.forget_sync();
+    let event = event?;
     Ok(event)
 }
 
 async fn submit_register_dust(
     session: &ReplSession,
 ) -> Result<moonproof_node_client::SubmissionEvent> {
-    use moonproof_ledger::ledger::dust::DustPublicKey;
     use moonproof_session::wallet::chain;
-    use moonproof_wallet::{build_registration_recipe, RegistrationParams};
 
     let s = session.ensure_wallet().await?;
     let synced = session.refresh_sync().await?;
-
-    let candidates: Vec<_> = synced
-        .unshielded
-        .available()
-        .filter(|u| !u.meta.registered_for_dust_generation)
-        .cloned()
-        .collect();
-    if candidates.is_empty() {
-        return Err(anyhow!(
-            "nothing to register: every available NIGHT UTXO is already generating DUST"
-        ));
-    }
-
-    let dust_sk = s.wallet.dust_secret_key();
-    let dust_pk = DustPublicKey::from(dust_sk);
-    let block_ts = synced.chain_tip_ts();
-    let ttl = chain::ttl_from(block_ts);
-    let params = RegistrationParams {
-        night_signing_key: &s.wallet.signing_key,
-        night_verifying_key: &s.wallet.verifying_key,
-        dust_secret_key: None,
-        ttl,
-        current_time: block_ts,
-    };
-
-    let mut rng = session.next_rng();
-    let (signed, _) = build_registration_recipe(
-        &mut rng,
-        synced.clone(),
-        &candidates,
-        dust_pk,
-        &params,
-    )
-    .map_err(|e| anyhow!("build_registration_recipe: {e}"))?;
-
-    let event = chain::submit_signed_recipe(
+    let registration = chain::register_unregistered_night(
         &s,
-        signed.recipe,
+        synced,
         moonproof_node_client::SubmissionStage::InBlock,
     )
-    .await?;
-    Ok(event)
+    .await;
+    session.forget_sync();
+    match registration? {
+        chain::DustRegistration::Registered { event, .. } => {
+            // Resolve once the registered NIGHT has generated spendable
+            // dust, as `moonproof wallet register-dust` does, so the
+            // next deploy or call can pay its fee.
+            chain::wait_for_dust_balance(&s, 1).await?;
+            Ok(event)
+        }
+        chain::DustRegistration::NothingToRegister => Err(anyhow!(
+            "nothing to register: every available NIGHT UTXO is already generating DUST"
+        )),
+    }
 }
 
 #[derive(serde::Serialize)]

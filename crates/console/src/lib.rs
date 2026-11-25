@@ -29,7 +29,7 @@ use anyhow::Result;
 #[derive(Debug, Clone, Default)]
 pub struct ConsoleArgs {
     /// Network preset to bind the session to (e.g. `localdev`,
-    /// `testnet`). Resolved later — Day 1-2 scaffold only stores it.
+    /// `testnet`). Defaults to `[dev] default_network`.
     pub network: Option<String>,
     /// Wallet keystore name to unlock for the session.
     pub wallet: Option<String>,

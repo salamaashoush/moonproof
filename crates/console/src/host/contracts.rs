@@ -14,7 +14,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context as _, Result};
 use moonproof_codegen_core::load_typed_contract_ir;
@@ -37,9 +36,6 @@ use crate::session::{DeployedEntry, ReplSession};
 use crate::witnesses::{collect_js_witnesses, DynamicWitnesses, JsWitnesses};
 
 use super::{install_namespace, throw};
-
-const REGISTER_DUST_RETRIES: u32 = 5;
-const REGISTER_DUST_BACKOFF: Duration = Duration::from_secs(6);
 
 pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
     let globals = ctx.globals();
@@ -206,8 +202,7 @@ fn install_contracts_namespace<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
                     Err(e) => return Err(throw(&ctx, anyhow!("loading layered config: {e}"))),
                 };
                 let arr = rquickjs::Array::new(ctx.clone())?;
-                let mut idx = 0;
-                for (name, sec) in &cfg.merged.contracts {
+                for (idx, (name, sec)) in cfg.merged.contracts.iter().enumerate() {
                     let entry = Object::new(ctx.clone())?;
                     entry.set("name", name.clone())?;
                     if let Some(src) = &sec.source {
@@ -217,7 +212,6 @@ fn install_contracts_namespace<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
                         entry.set("outputDir", dir.clone())?;
                     }
                     arr.set(idx, entry)?;
-                    idx += 1;
                 }
                 Ok(arr)
             },
@@ -399,12 +393,12 @@ fn build_inspect<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Function<'js>> {
             obj.set("manifest", manifest)?;
 
             let circuits = Array::new(ctx.clone())?;
-            let mut idx = 0;
-            for c in typed
+            for (idx, c) in typed
                 .runtime_ir
                 .circuits
                 .iter()
                 .filter(|c| c.exported && c.proof)
+                .enumerate()
             {
                 let entry = Object::new(ctx.clone())?;
                 entry.set("name", c.name.clone())?;
@@ -416,7 +410,6 @@ fn build_inspect<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Function<'js>> {
                 entry.set("arguments", args_arr)?;
                 entry.set("result", descriptor_summary(&c.result_type))?;
                 circuits.set(idx, entry)?;
-                idx += 1;
             }
             obj.set("circuits", circuits)?;
 
@@ -855,7 +848,7 @@ async fn deploy_handle(
     let exec = Arc::new(exec);
 
     let session_handle = session.ensure_wallet().await?;
-    let synced = session.ensure_synced().await?;
+    let synced = session.refresh_sync().await?;
     let dust_sk = session_handle.wallet.dust_secret_key();
     let block_ts = synced.chain_tip_ts();
     let ttl = moonproof_session::wallet::chain::ttl_from(block_ts);
@@ -874,56 +867,26 @@ async fn deploy_handle(
         register_circuits: None,
     };
 
-    let mut last_err: Option<anyhow::Error> = None;
-    for attempt in 0..=REGISTER_DUST_RETRIES {
-        let exec_clone = exec.clone();
-        let providers_clone = providers.clone();
-        let opts_clone = clone_deploy_opts(&opts);
-        let mut rng = session.next_rng();
-        let result = deploy_contract(&mut rng, exec_clone, providers_clone, opts_clone).await;
-        match result {
-            Ok(deployed) => {
-                let entry = DeployedEntry {
-                    address: *deployed.contract_address(),
-                    ir_id: ir_id.to_owned(),
-                    executable: exec.clone(),
-                    providers: providers.clone(),
-                };
-                let id = session.register_deployed(entry.clone());
-                // Persist the deployment to
-                // `.moonproof/deployments/<network>.toml` so CLI
-                // verbs (`contract list`, `contract read`,
-                // `verify`, `deploy --resume`) see this contract.
-                // Best-effort: a missing project root or unwritable
-                // .moonproof dir surfaces as a tracing warning, not
-                // an error — REPL deploys are interactive and the
-                // session-local registry is authoritative for the
-                // current process.
-                if let Err(e) =
-                    persist_deployment_cache(session, &ir_entry, &deployed)
-                {
-                    tracing::warn!(target: "moonproof::console",
-                        "failed to update deployment cache: {e:#}");
-                }
-                return Ok((id, entry));
-            }
-            Err(e) => {
-                let msg = format!("{e}");
-                if attempt < REGISTER_DUST_RETRIES && msg.to_lowercase().contains("dust") {
-                    tracing::warn!(
-                        "  dust-accrual race on attempt {}/{REGISTER_DUST_RETRIES}; retrying in {}s",
-                        attempt + 1,
-                        REGISTER_DUST_BACKOFF.as_secs(),
-                    );
-                    tokio::time::sleep(REGISTER_DUST_BACKOFF).await;
-                    last_err = Some(anyhow!(e));
-                    continue;
-                }
-                return Err(anyhow!(e).context(format!("deploying `{}`", ir_entry.name)));
-            }
-        }
+    let mut rng = session.next_rng();
+    let deployed = deploy_contract(&mut rng, exec.clone(), providers.clone(), opts).await;
+    session.forget_sync();
+    let deployed = deployed
+        .map_err(|e| anyhow!(e).context(format!("deploying `{}`", ir_entry.name)))?;
+    let entry = DeployedEntry {
+        address: *deployed.contract_address(),
+        ir_id: ir_id.to_owned(),
+        executable: exec,
+        providers,
+    };
+    let id = session.register_deployed(entry.clone());
+    // Persist the deployment to `.moonproof/deployments/<network>.toml`
+    // so CLI verbs (`contract list`, `contract read`, `verify`,
+    // `deploy --resume`) see this contract. Best-effort: the
+    // session-local registry is authoritative for the current process.
+    if let Err(e) = persist_deployment_cache(session, &ir_entry, &deployed) {
+        tracing::warn!(target: "moonproof::console", "failed to update deployment cache: {e:#}");
     }
-    Err(last_err.unwrap_or_else(|| anyhow!("deploy retries exhausted")))
+    Ok((id, entry))
 }
 
 /// Mirror the CLI's `moonproof deploy` cache write: same path, same
@@ -988,22 +951,6 @@ fn persist_deployment_cache(
         },
     )?;
     Ok(())
-}
-
-fn clone_deploy_opts(o: &DeployOptions) -> DeployOptions {
-    DeployOptions {
-        constructor_args: o.constructor_args.clone(),
-        initial_private_state: o.initial_private_state.clone(),
-        signing_key: o.signing_key.clone(),
-        additional_coin_enc_public_key_mappings: o
-            .additional_coin_enc_public_key_mappings
-            .clone(),
-        current_time: o.current_time,
-        network_id: o.network_id.clone(),
-        persistent_state: None,
-        fee_balancing: o.fee_balancing.clone(),
-        register_circuits: o.register_circuits.clone(),
-    }
 }
 
 fn ir_path_for(contract_dir: &Path) -> PathBuf {

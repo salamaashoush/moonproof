@@ -262,6 +262,12 @@ impl ReplSession {
         Ok(synced)
     }
 
+    /// Drop the cached sync, so the next read syncs again. Called after
+    /// every submission: the cache predates the transaction's spends.
+    pub fn forget_sync(&self) {
+        self.inner.state.lock().unwrap().synced = None;
+    }
+
     /// Cached sync — runs [`refresh_sync`](Self::refresh_sync) only
     /// when no prior snapshot is available.
     pub async fn ensure_synced(&self) -> Result<FacadeState> {
