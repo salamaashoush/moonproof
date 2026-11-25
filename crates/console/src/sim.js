@@ -113,6 +113,15 @@
       return this.#backend.merklePath(this.#id, field, leaf, index);
     }
 
+    // The contract's public state as the ledger holds it, serialized:
+    // what `toExpose` searches.
+    publicState() {
+      if (!this.#backend.publicState) {
+        return Promise.reject(new Error("publicState() is only available on the simulator"));
+      }
+      return this.#backend.publicState(this.#id);
+    }
+
     mintedToken(domainSep) {
       if (!this.#backend.mintedToken) {
         return Promise.reject(new Error("mintedToken() is only available on the simulator"));
@@ -195,6 +204,7 @@
         address: (id) => chain.address(id),
         mintedToken: (id, domainSep) => chain.mintedToken(id, domainSep),
         merklePath: (id, field, leaf, index) => chain.merklePath(id, field, leaf, index),
+        publicState: (id) => chain.publicState(id),
       };
       return new Contract(backend, id, info, deployer);
     }
@@ -308,6 +318,7 @@
   globalThis.simulator = () => new Simulator(testing.simulator());
   globalThis.NIGHT = NIGHT;
   globalThis.__moonproofHolderOf = holderOf;
+  globalThis.__moonproofContract = Contract;
 
   globalThis.connect = async (name) => {
     if (name !== undefined) globalThis.network.use(name);

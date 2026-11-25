@@ -41,6 +41,7 @@ pub(super) fn receipt_to_js<'js>(
         calls.set(i, entry)?;
     }
     obj.set("calls", calls)?;
+    obj.set("publicData", TypedArray::<u8>::new(ctx.clone(), outcome.public_data.as_slice())?)?;
     Ok(obj.into_value())
 }
 

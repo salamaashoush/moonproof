@@ -97,7 +97,66 @@ function revertMatches(error, reason) {
   return reason instanceof RegExp ? reason.test(text) : text.includes(reason);
 }
 
+// The bytes a secret is stored and sent as: a Uint8Array as is, a string
+// as UTF-8, an integer little-endian. Trailing zero bytes are dropped, as
+// the ledger drops them from every value it stores.
+function secretBytes(secret) {
+  let bytes;
+  if (secret instanceof Uint8Array) bytes = secret;
+  else if (typeof secret === "string") bytes = new TextEncoder().encode(secret);
+  else if (typeof secret === "bigint" || typeof secret === "number") {
+    let n = BigInt(secret);
+    if (n < 0n) throw new TypeError("a secret integer is not negative");
+    const out = [];
+    while (n > 0n) {
+      out.push(Number(n & 0xffn));
+      n >>= 8n;
+    }
+    bytes = Uint8Array.from(out);
+  } else throw new TypeError("a secret is a Uint8Array, a string or an integer");
+  let end = bytes.length;
+  while (end > 0 && bytes[end - 1] === 0) end--;
+  if (end < 4) throw new TypeError("a secret shorter than 4 significant bytes would match by chance");
+  return bytes.subarray(0, end);
+}
+
+function contains(haystack, needle) {
+  outer: for (let i = 0; i + needle.length <= haystack.length; i++) {
+    for (let j = 0; j < needle.length; j++) {
+      if (haystack[i + j] !== needle[j]) continue outer;
+    }
+    return true;
+  }
+  return false;
+}
+
 export const expect = baseExpect.extend({
+  /**
+   * `expect(contract).not.toExpose(secret)`: the contract's public state
+   * holds no trace of `secret`; on a receipt (`contract.tx.<circuit>()`),
+   * nothing the call puts on chain does.
+   */
+  async toExpose(received, secret) {
+    const target = await received;
+    let data;
+    let where;
+    if (target instanceof globalThis.__moonproofContract) {
+      data = await target.publicState();
+      where = "the contract's public state";
+    } else if (target && target.publicData instanceof Uint8Array) {
+      data = target.publicData;
+      where = "what the call puts on chain";
+    } else {
+      throw new TypeError("toExpose takes a deployed contract or a receipt from `contract.tx.<circuit>()`");
+    }
+    const pass = contains(data, secretBytes(secret));
+    return {
+      pass,
+      message: () =>
+        this.isNot ? `expected the secret to stay out of ${where}, but it is there` : `expected ${where} to hold the secret`,
+    };
+  },
+
   /**
    * `await expect(contract.tx.someCircuit()).toChangeBalance(who, delta, token?)`:
    * the call moved `who`'s balance of `token` (NIGHT by default) by `delta`.

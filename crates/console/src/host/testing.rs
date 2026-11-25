@@ -365,6 +365,17 @@ fn install_reads<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> 
     )?;
     let ch = Arc::clone(chain);
     obj.set(
+        "publicState",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: u32| -> rquickjs::Result<Promise<'js>> {
+            let ch = Arc::clone(&ch);
+            let work = async move { Ok(ch.public_state(contract_id(id)).await?) };
+            super::promise(&ctx, work, |ctx, bytes: Vec<u8>| {
+                Ok(rquickjs::TypedArray::<u8>::new(ctx.clone(), bytes.as_slice())?.into_value())
+            })
+        })?,
+    )?;
+    let ch = Arc::clone(chain);
+    obj.set(
         "address",
         Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: u32| -> rquickjs::Result<Promise<'js>> {
             let ch = Arc::clone(&ch);

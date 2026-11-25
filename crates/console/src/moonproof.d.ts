@@ -48,6 +48,8 @@ declare module "moonproof" {
     balanceChanges: Array<{ holder: HolderRef; token: Token; delta: bigint }>;
     /** Each call it made to another contract, in order. */
     calls: Array<{ contract: string; circuit: string; effects: Effects }>;
+    /** Everything the call puts on chain, serialized: what `toExpose` searches. */
+    publicData: Uint8Array;
   }
 
   /** What a circuit call answered on a network. */
@@ -137,6 +139,8 @@ declare module "moonproof" {
       leaf: unknown,
       index?: number,
     ): Promise<{ leaf: any; path: Array<{ sibling: { field: Uint8Array }; goes_left: boolean }> } | undefined>;
+    /** The contract's public state as the ledger holds it, serialized. Simulator only. */
+    publicState(): Promise<Uint8Array>;
     /** The unshielded token this contract mints under `domainSep`. Simulator only. */
     mintedToken(domainSep: Uint8Array): Promise<Token>;
     /** The contract's name in the project. */
@@ -487,6 +491,12 @@ declare module "moonproof/test" {
       delta: number | bigint,
       token?: Token | Uint8Array,
     ): Promise<MatcherReturn>;
+    /**
+     * `expect(contract).not.toExpose(secret)`: no trace of `secret` in the
+     * contract's public state, or (on a receipt) in what the call puts on
+     * chain. A secret is a Uint8Array, a UTF-8 string or an integer.
+     */
+    toExpose(received: Contract<any, any> | Receipt | Promise<Receipt>, secret: Uint8Array | string | bigint | number): Promise<MatcherReturn>;
     /** The call (a receipt) emitted an event of that standard-library kind or tag. */
     toEmit(received: Receipt | Promise<Receipt>, kindOrTag: string | number): Promise<MatcherReturn>;
   }>;
