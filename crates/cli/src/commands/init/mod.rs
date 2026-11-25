@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-use crate::cli::{InitArgs, Language};
+use crate::cli::{DepMode, InitArgs, Language};
 
 mod deps;
 mod fetch;
@@ -98,11 +98,19 @@ pub fn run_at(parent: &Path, args: InitArgs) -> Result<()> {
         .source
         .clone()
         .unwrap_or_else(|| source.repo_url());
+    let (dep_mode, workspace_root) = match (args.deps, &args.workspace_root) {
+        (Some(mode), root) => (mode, root.clone()),
+        (None, Some(root)) => (DepMode::LocalPaths, Some(root.clone())),
+        (None, None) => match deps::source_checkout() {
+            Some(checkout) => (DepMode::LocalPaths, Some(checkout)),
+            None => (DepMode::Ssh, None),
+        },
+    };
     let scaffold_deps = deps::compute(
-        args.deps,
+        dep_mode,
         &dep_repo,
         &dep_ref,
-        args.workspace_root.as_deref(),
+        workspace_root.as_deref(),
         args.deps_version.as_deref(),
     )
     .with_context(|| "compute scaffold dependency specs")?;
@@ -122,7 +130,7 @@ pub fn run_at(parent: &Path, args: InitArgs) -> Result<()> {
         vars.name,
         dir.display(),
         source.describe(),
-        args.deps,
+        dep_mode,
     );
     println!("next steps:");
     println!("  cd {}", dir.display());

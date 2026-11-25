@@ -194,6 +194,18 @@ impl DepRenderer {
     }
 }
 
+/// The moonproof checkout a debug build was compiled from, when it is
+/// still on disk: a development binary scaffolds against the sources
+/// it was built from rather than a published commit.
+#[must_use]
+pub fn source_checkout() -> Option<PathBuf> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent()?.parent()?.to_path_buf();
+    verify_workspace_layout(&root).ok().map(|()| root)
+}
+
 fn ref_pin(git_ref: &str) -> Option<RefPin> {
     let r = git_ref.trim();
     if r.is_empty() || r == "main" || r == "master" || r == "HEAD" {

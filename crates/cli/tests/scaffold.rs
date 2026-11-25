@@ -28,7 +28,7 @@ fn args_for(name: &str, language: Language) -> InitArgs {
         source: None,
         offline: false,
         local_templates: Some(repo_templates_dir()),
-        deps: DepMode::Https,
+        deps: Some(DepMode::Https),
         workspace_root: None,
         deps_version: None,
     }
@@ -273,7 +273,7 @@ fn workspace_root() -> PathBuf {
 fn rust_scaffold_with_ssh_deps_emits_ssh_url() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let mut args = args_for("hello_ssh", Language::Rust);
-    args.deps = DepMode::Ssh;
+    args.deps = Some(DepMode::Ssh);
     init::run_at(tmp.path(), args).expect("scaffold");
 
     let cargo = std::fs::read_to_string(tmp.path().join("hello_ssh/Cargo.toml")).unwrap();
@@ -296,7 +296,7 @@ fn rust_scaffold_with_local_paths_emits_path_deps() {
         .canonicalize()
         .unwrap();
     let mut args = args_for("hello_local", Language::Rust);
-    args.deps = DepMode::LocalPaths;
+    args.deps = Some(DepMode::LocalPaths);
     args.workspace_root = Some(workspace.clone());
     init::run_at(tmp.path(), args).expect("scaffold");
 
@@ -320,7 +320,7 @@ fn rust_scaffold_with_local_paths_emits_path_deps() {
 fn rust_scaffold_with_crates_io_emits_bare_version() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let mut args = args_for("hello_crates", Language::Rust);
-    args.deps = DepMode::CratesIo;
+    args.deps = Some(DepMode::CratesIo);
     args.deps_version = Some("0.5.2".into());
     init::run_at(tmp.path(), args).expect("scaffold");
 
@@ -528,4 +528,27 @@ fn rejects_unknown_template_variant() {
     let msg = err.to_string();
     assert!(msg.contains("not found"), "error mentions missing template: {msg}");
     assert!(msg.contains("counter"), "error lists known variants: {msg}");
+}
+
+/// With no source, ref or deps mode, a scaffold uses the templates built
+/// into the binary and, from a debug build of this checkout, depends on
+/// the checkout itself.
+#[test]
+fn a_plain_init_scaffolds_what_the_binary_was_built_from() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mut args = args_for("plain", Language::Rust);
+    args.local_templates = None;
+    args.deps = None;
+    init::run_at(tmp.path(), args).expect("scaffold");
+
+    let cargo = std::fs::read_to_string(tmp.path().join("plain/Cargo.toml")).unwrap();
+    let checkout = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    assert!(
+        cargo.contains(&format!("path = \"{}/crates/runtime\"", checkout.display())),
+        "{cargo}"
+    );
+    assert!(tmp.path().join("plain/contracts/counter.compact").is_file());
 }

@@ -55,7 +55,9 @@ impl TemplateSource {
             })?;
             return Ok(Self::Local { root: canonical });
         }
-        if args.offline {
+        // The templates compiled into this binary match its version;
+        // GitHub is only consulted when the caller names a source or ref.
+        if args.offline || (args.source.is_none() && args.git_ref.is_none()) {
             return Ok(Self::Bundled {
                 root: materialize_bundled()?,
             });
@@ -96,10 +98,13 @@ impl TemplateSource {
         }
     }
 
+    /// The ref the scaffold's moonproof dependencies pin to: the fetched
+    /// ref, or else the commit this binary was built from, so a project
+    /// compiles against the moonproof it was scaffolded by.
     pub fn git_ref(&self) -> String {
         match self {
             Self::Github { git_ref, .. } => git_ref.clone(),
-            _ => DEFAULT_REF.to_string(),
+            _ => built_from_commit().unwrap_or(DEFAULT_REF).to_string(),
         }
     }
 
@@ -155,4 +160,11 @@ pub(super) fn cache_root() -> Result<PathBuf> {
         .context("cache dir unknown for this platform")?
         .join("moonproof")
         .join("templates"))
+}
+
+/// The full commit SHA this binary was built from, when the build
+/// recorded one (a build outside a git checkout does not).
+fn built_from_commit() -> Option<&'static str> {
+    let sha = env!("VERGEN_GIT_SHA");
+    (sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())).then_some(sha)
 }

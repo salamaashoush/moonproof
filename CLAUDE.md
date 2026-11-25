@@ -24,9 +24,9 @@ The `moonproof` binary is the entry point for everything dev-loop. The bash scri
 moonproof init my-counter            # scaffold project (rust | typescript template)
 moonproof dev start                  # bring up node + indexer + proof-server via bollard
 moonproof wallet new dev             # encrypted keystore (Argon2id+AES, OS keychain optional)
-moonproof faucet --keystore dev      # 50000 NIGHT from genesis seed + auto register-dust
-moonproof wallet balance --keystore dev
-moonproof wallet transfer <addr> <amount> --keystore dev
+moonproof faucet --wallet dev      # 50000 NIGHT from genesis seed + auto register-dust
+moonproof wallet balance --wallet dev
+moonproof wallet transfer <addr> <amount> --wallet dev
 moonproof doctor                     # all subsystem diagnostics
 moonproof dev stop
 ```

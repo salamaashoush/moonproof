@@ -949,8 +949,9 @@ pub struct InitArgs {
     #[arg(long = "template", default_value = "counter")]
     pub template: String,
 
-    /// Git ref (tag, branch, or commit) to fetch templates from.
-    /// Defaults to `main`.
+    /// Git ref (tag, branch, or commit) to fetch templates from. Without
+    /// it (and without `--source`) the templates built into this
+    /// binary are used.
     #[arg(long = "ref")]
     pub git_ref: Option<String>,
 
@@ -970,16 +971,16 @@ pub struct InitArgs {
     pub local_templates: Option<PathBuf>,
 
     /// How to wire up the moonproof Cargo deps in the scaffolded
-    /// project. `ssh` (default) emits `ssh://git@github.com/...`
-    /// URLs that resolve via the user's ssh keys — required while
-    /// the moonproof repo is private. `https` emits public github
-    /// URLs (combine with the scaffold's `.cargo/config.toml` so
-    /// private repos resolve via the user's git auth — gh-cli,
-    /// credential helper, etc.). `local-paths` emits `path = ...`
-    /// deps against a local moonproof checkout — pass
-    /// `--workspace-root` or set `MOONPROOF_DEV_REPO`.
-    #[arg(long = "deps", value_enum, default_value_t = DepMode::Ssh)]
-    pub deps: DepMode,
+    /// project. `ssh` emits `ssh://git@github.com/...` URLs pinned to
+    /// the commit this binary was built from. `https` emits public
+    /// github URLs (combine with the scaffold's `.cargo/config.toml`
+    /// so private repos resolve via the user's git auth). `local-paths`
+    /// emits `path = ...` deps against a local moonproof checkout —
+    /// pass `--workspace-root` or set `MOONPROOF_DEV_REPO`. Default: a
+    /// debug build whose source checkout still exists uses that
+    /// checkout (`local-paths`); any other build uses `ssh`.
+    #[arg(long = "deps", value_enum)]
+    pub deps: Option<DepMode>,
 
     /// Local moonproof checkout used by `--deps local-paths`. Falls
     /// back to the `MOONPROOF_DEV_REPO` env var when omitted.

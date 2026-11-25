@@ -37,12 +37,12 @@ moonproof dev start
 
 # 3. encrypted keystore + funding
 moonproof wallet new dev
-moonproof faucet --keystore dev      # 50000 NIGHT + auto-DUST registration
+moonproof faucet --wallet dev      # 50000 NIGHT + auto-DUST registration
 
 # 4. day-to-day operations
-moonproof wallet balance --keystore dev
-moonproof wallet transfer <addr> <amount> --keystore dev
-moonproof wallet register-dust --keystore dev   # for fresh NIGHT UTXOs
+moonproof wallet balance --wallet dev
+moonproof wallet transfer <addr> <amount> --wallet dev
+moonproof wallet register-dust --wallet dev   # for fresh NIGHT UTXOs
 
 # 5. diagnostics + teardown
 moonproof doctor
