@@ -156,7 +156,9 @@ pub fn ensure_runtime_ir(out_dir: &Path, source: &Path, mode: IrSource) -> Resul
             // emits stock JS, which we then lift — no fork required.
             if source.exists() && resolve_compactc().is_some() {
                 run_compactc(source, out_dir)?;
-                if cbor.is_file() {
+                // Only a fork writes runtime-ir.cbor; after an upstream
+                // compile the one on disk is still the stale one.
+                if cbor.is_file() && up_to_date(source, &cbor)? {
                     return Ok(CompileOutcome::Compiled);
                 }
                 if stock_index_js(out_dir).is_file() {
