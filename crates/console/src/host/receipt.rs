@@ -12,8 +12,8 @@ use moonproof_testkit::{BalanceChange, CallEffects, CallOutcome, Event, Holder, 
 
 use super::json_bridge::typed_to_js;
 
-/// `{ result, effects, events, balanceChanges }`, the result shaped by the
-/// circuit's declared type.
+/// `{ result, effects, events, balanceChanges, calls }`, the result shaped
+/// by the circuit's declared type.
 pub(super) fn receipt_to_js<'js>(
     ctx: &Ctx<'js>,
     outcome: &CallOutcome,
@@ -32,6 +32,15 @@ pub(super) fn receipt_to_js<'js>(
         changes.set(i, balance_change_to_js(ctx, change)?)?;
     }
     obj.set("balanceChanges", changes)?;
+    let calls = Array::new(ctx.clone())?;
+    for (i, call) in outcome.calls.iter().enumerate() {
+        let entry = Object::new(ctx.clone())?;
+        entry.set("contract", hex(&call.contract))?;
+        entry.set("circuit", call.circuit.as_str())?;
+        entry.set("effects", effects_to_js(ctx, &call.effects)?)?;
+        calls.set(i, entry)?;
+    }
+    obj.set("calls", calls)?;
     Ok(obj.into_value())
 }
 

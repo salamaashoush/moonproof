@@ -46,6 +46,8 @@ declare module "moonproof" {
     effects: Effects;
     events: ContractEvent[];
     balanceChanges: Array<{ holder: HolderRef; token: Token; delta: bigint }>;
+    /** Each call it made to another contract, in order. */
+    calls: Array<{ contract: string; circuit: string; effects: Effects }>;
   }
 
   /** What a circuit call answered on a network. */

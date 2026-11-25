@@ -173,8 +173,13 @@ fn ts(d: &TypeDescriptor, flow: Flow) -> String {
         | TypeDescriptor::Secp256r1Scalar
         | TypeDescriptor::Curve25519Base
         | TypeDescriptor::Curve25519Scalar
-        | TypeDescriptor::Bytes { .. }
-        | TypeDescriptor::Contract { .. } => "Uint8Array".to_owned(),
+        | TypeDescriptor::Bytes { .. } => "Uint8Array".to_owned(),
+        // A contract reference is its address struct; a deployed handle
+        // passed in is turned into one.
+        TypeDescriptor::Contract { .. } => match flow {
+            Flow::In => "{ bytes: Uint8Array } | Contract<any, any>".to_owned(),
+            Flow::Out => "{ bytes: Uint8Array }".to_owned(),
+        },
         TypeDescriptor::JubjubPoint | TypeDescriptor::Curve25519Point => "{ x: Uint8Array; y: Uint8Array }".to_owned(),
         TypeDescriptor::Secp256k1Point | TypeDescriptor::Secp256r1Point => {
             "{ x: Uint8Array; y: Uint8Array; identity: boolean }".to_owned()

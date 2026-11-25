@@ -111,6 +111,20 @@
     }
   }
 
+  function bytesOfHex(hex) {
+    const out = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    return out;
+  }
+
+  // A deployed contract passed where a contract type is taken becomes the
+  // `{ bytes }` reference that type is.
+  async function asArgument(value) {
+    if (value instanceof Contract) return { bytes: bytesOfHex(await value.address()) };
+    if (Array.isArray(value)) return Promise.all(value.map(asArgument));
+    return value;
+  }
+
   // The positional arguments of a circuit, as the in-process executor
   // takes them: nothing, the one value, or the list.
   function circuitArgs(args) {
@@ -156,14 +170,15 @@
       const info = testing.contract(contract);
       const id = await this.#chain.deploy(
         contract,
-        options.args ?? null,
+        (await asArgument(options.args)) ?? null,
         spreadWitnesses(options.witnesses),
         options.privateState ?? null,
         deployer.name,
       );
       const chain = this.#chain;
       const backend = {
-        call: (id, circuit, args, account) => chain.call(id, circuit, circuitArgs(args), account.name),
+        call: async (id, circuit, args, account) =>
+          chain.call(id, circuit, circuitArgs(await asArgument(args)), account.name),
         read: (id, field) => chain.read(id, field),
         ledger: (id) => chain.ledger(id),
         privateState: (id) => chain.privateState(id),
@@ -228,14 +243,14 @@
       const deployer = options.as ?? this.#signer;
       this.#check(deployer);
       const info = testing.contract(contract);
-      const deployed = await globalThis.deploy(globalThis.load(info.dir), options.args, {
+      const deployed = await globalThis.deploy(globalThis.load(info.dir), await asArgument(options.args), {
         witnesses: spreadWitnesses(options.witnesses),
         initialState: options.privateState,
       });
       const backend = {
         call: async (handle, circuit, args, account) => {
           this.#check(account);
-          const { result, txHash, blockHeight } = await handle[circuit](...args);
+          const { result, txHash, blockHeight } = await handle[circuit](...(await asArgument(args)));
           return { result, txHash, blockHeight };
         },
         read: (handle, field) => handle.ledger[field](),
