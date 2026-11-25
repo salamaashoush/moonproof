@@ -328,6 +328,7 @@ async fn submit_transfer(
         TransferSigningKeys,
     };
 
+    let _turn = session.signing_turn().await?;
     let s = session.ensure_wallet().await?;
     let synced = session.refresh_sync().await?;
     let zswap_keys = s.wallet.zswap_secret_keys();
@@ -371,6 +372,7 @@ async fn submit_faucet(
         TransferSigningKeys, UnshieldedTokenTransfer, GENESIS_MINT_WALLET_SEED_HEX,
     };
 
+    let _turn = session.genesis_turn().await?;
     let s = session.ensure_wallet().await?;
     let recipient = s.wallet.owner_bytes();
 
@@ -426,6 +428,7 @@ async fn submit_register_dust(
 ) -> Result<moonproof_node_client::SubmissionEvent> {
     use moonproof_session::wallet::chain;
 
+    let _turn = session.signing_turn().await?;
     let s = session.ensure_wallet().await?;
     let synced = session.refresh_sync().await?;
     let registration = chain::register_unregistered_night(

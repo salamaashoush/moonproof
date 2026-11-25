@@ -194,6 +194,11 @@ async fn invoke_circuit(
     let providers = deployed.providers.clone();
     let exec = deployed.executable.clone();
     let address = deployed.address;
+    // A call inside a `scopedTx` only queues; the scope holds the turn.
+    let _turn = match scope_ctx {
+        None => Some(session.signing_turn().await?),
+        Some(_) => None,
+    };
     let submit_ctx = session.submit_context().await?;
 
     let mut rng = session.next_rng();

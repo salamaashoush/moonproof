@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use anyhow::{anyhow, Context as _, Result};
 use moonproof_ledger::coin_structure::contract::ContractAddress;
@@ -113,7 +113,37 @@ pub struct DeployedEntry {
     pub private_state: Arc<Mutex<moonproof_runtime_ir::RuntimeValue>>,
 }
 
+/// A transaction is built from its signer's coins as last synced, so two
+/// built at once spend the same coins and one is rejected. Every session
+/// in the process signing as one wallet on one network takes turns here,
+/// each holding its turn from the sync a transaction is built on until
+/// the chain has it.
+static TURNS: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Mutex::default);
+
+async fn turn(signer: String) -> tokio::sync::OwnedMutexGuard<()> {
+    let lock = Arc::clone(
+        TURNS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(signer)
+            .or_default(),
+    );
+    lock.lock_owned().await
+}
+
 impl ReplSession {
+    /// This session's wallet's turn to build and submit a transaction.
+    pub async fn signing_turn(&self) -> Result<tokio::sync::OwnedMutexGuard<()>> {
+        let network = self.ensure_network()?;
+        Ok(turn(format!("{}/{}", network.name, self.wallet_name()?)).await)
+    }
+
+    /// The genesis wallet's turn, for a faucet transfer out of it.
+    pub async fn genesis_turn(&self) -> Result<tokio::sync::OwnedMutexGuard<()>> {
+        let network = self.ensure_network()?;
+        Ok(turn(format!("{}/genesis", network.name)).await)
+    }
+
     #[must_use]
     pub fn new(args: ConsoleArgs) -> Self {
         Self {

@@ -106,6 +106,7 @@ async fn remove_verifier_key(
     let providers: Arc<_> = deployed.providers.clone();
     let address = deployed.address;
     let circuit_id = CircuitId::new(circuit_name.to_owned());
+    let _turn = session.signing_turn().await?;
     let opts = build_maintenance_options(session).await?;
     let mut rng = session.next_rng();
     let tx = CircuitMaintenanceTx::new(providers, address, circuit_id);
@@ -129,6 +130,7 @@ async fn insert_verifier_key(
     // VerifierKey is the tagged-serialized byte form; the runtime
     // deserializes it internally inside `submit_insert_verifier_key_tx`.
     let new_vk = VerifierKey(vk_bytes.to_vec());
+    let _turn = session.signing_turn().await?;
     let opts = build_maintenance_options(session).await?;
     let mut rng = session.next_rng();
     let tx = CircuitMaintenanceTx::new(providers, address, circuit_id);
@@ -155,6 +157,7 @@ async fn replace_authority_op(
     }
     let new_authority = moonproof_ledger::signatures::schnorr_signing_key(sk_bytes)
         .map_err(|e| anyhow!("SigningKey::from_bytes: {e}"))?;
+    let _turn = session.signing_turn().await?;
     let opts = build_maintenance_options(session).await?;
     let mut rng = session.next_rng();
     let tx = ContractMaintenanceTx::new(providers, address);

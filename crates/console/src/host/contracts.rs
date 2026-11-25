@@ -863,6 +863,7 @@ async fn deploy_handle(
     let exec = attach_verifier_keys(exec, &typed, providers.as_ref()).await?;
     let exec = Arc::new(exec);
 
+    let _turn = session.signing_turn().await?;
     let session_handle = session.ensure_wallet().await?;
     let synced = session.refresh_sync().await?;
     let dust_sk = session_handle.wallet.dust_secret_key();

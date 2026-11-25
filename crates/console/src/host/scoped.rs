@@ -85,6 +85,7 @@ fn scoped_tx<'js>(
     let run_ctx = ctx.clone();
     let work = ferrijs::host::scoped(&ctx, async move {
         let providers = resolve_providers(&session)?;
+        let _turn = session.signing_turn().await?;
         with_contract_scoped_transaction(
             providers,
             move |scope_ctx| async move {
