@@ -41,7 +41,7 @@ pub enum RuntimeValue {
     Int(i128),
     /// Raw byte buffer — `Bytes<N>`, `Opaque<Uint8Array>`, `Field`
     /// (32-byte LE), `JubjubPoint` coords.
-    #[serde(with = "byte_buf_serde")]
+    #[serde(serialize_with = "byte_buf_serde::serialize")]
     Bytes(Vec<u8>),
     /// `Opaque<string>` and enum variant names.
     String(String),
@@ -365,11 +365,10 @@ impl std::fmt::Display for RuntimeValue {
 }
 
 mod byte_buf_serde {
-    //! Serialise `Bytes` as base64 / deserialise from base64 or
-    //! `[u8]` / hex string. Keeps cbor + json round trips honest:
-    //! cbor stores raw bytes (efficient), json stores hex (matches
-    //! upstream IR-on-disk shape from compactc).
-    use serde::{Deserializer, Serializer};
+    //! Serialise `Bytes` so cbor stores raw bytes (efficient) and json
+    //! stores hex (matches upstream IR-on-disk shape from compactc).
+    //! Deserialising is the hand-written `RuntimeValue` visitor's job.
+    use serde::Serializer;
 
     pub fn serialize<S: Serializer>(v: &Vec<u8>, s: S) -> Result<S::Ok, S::Error> {
         // Use serde_bytes for binary cbor; falls back to a string
@@ -380,37 +379,6 @@ mod byte_buf_serde {
         } else {
             s.serialize_bytes(v)
         }
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
-        use serde::de::{Error, Visitor};
-        struct V;
-        impl<'de> Visitor<'de> for V {
-            type Value = Vec<u8>;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("byte buffer (raw bytes, hex string, or array of u8)")
-            }
-            fn visit_bytes<E: Error>(self, v: &[u8]) -> Result<Vec<u8>, E> {
-                Ok(v.to_vec())
-            }
-            fn visit_byte_buf<E: Error>(self, v: Vec<u8>) -> Result<Vec<u8>, E> {
-                Ok(v)
-            }
-            fn visit_str<E: Error>(self, v: &str) -> Result<Vec<u8>, E> {
-                hex::decode(v).map_err(|e| Error::custom(format!("hex decode: {e}")))
-            }
-            fn visit_seq<A: serde::de::SeqAccess<'de>>(
-                self,
-                mut seq: A,
-            ) -> Result<Vec<u8>, A::Error> {
-                let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0));
-                while let Some(b) = seq.next_element::<u8>()? {
-                    out.push(b);
-                }
-                Ok(out)
-            }
-        }
-        d.deserialize_any(V)
     }
 }
 

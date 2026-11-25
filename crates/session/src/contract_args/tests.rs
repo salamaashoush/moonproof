@@ -4,7 +4,6 @@
 
 use moonproof_runtime::ir::descriptor::encode_literal;
 use moonproof_runtime_ir::ir::{Argument, IntLit, StructField, TypeDescriptor};
-use serde_json::json;
 
 /// Test-local helper: build a RuntimeValue via JSON literal syntax.
 macro_rules! rv {

@@ -80,13 +80,6 @@ pub fn emit_use_block() -> TokenStream {
     }
 }
 
-/// Helper: build a doc-comment attribute as a `TokenStream`.  Used by
-/// every emitter section so the generated source has discoverable
-/// per-item documentation.
-pub fn doc(s: &str) -> TokenStream {
-    quote! { #[doc = #s] }
-}
-
 /// Result alias for emitter-internal calls that want to return
 /// `TokenStream`.
 #[allow(dead_code)]

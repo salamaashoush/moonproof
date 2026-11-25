@@ -622,7 +622,6 @@ fn truncate_for_error(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     /// Test-local helper: build a RuntimeValue via JSON literal syntax.
     macro_rules! rv {

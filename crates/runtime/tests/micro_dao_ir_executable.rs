@@ -217,11 +217,20 @@ async fn loaded() -> (IrExecutable<MicroDaoWitnesses>, InitializeResult) {
 ///    is correct.
 /// 3. `VmFault(msg)` — the VM rejected an op (e.g. type mismatch).
 ///    Distinct from `Unimplemented` driver gaps.
-#[derive(Debug)]
 enum CircuitOutcome {
     Cleanly,
     ContractAssert(String),
     VmFault(String),
+}
+
+impl std::fmt::Display for CircuitOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Cleanly => f.write_str("ran cleanly"),
+            Self::ContractAssert(msg) => write!(f, "contract assert: {msg}"),
+            Self::VmFault(msg) => write!(f, "VM fault: {msg}"),
+        }
+    }
 }
 
 async fn drive_circuit(
@@ -380,7 +389,7 @@ async fn ir_micro_dao_initialize_succeeds() {
 async fn ir_micro_dao_advance_walks_full_ir() {
     let (exec, init) = loaded().await;
     let outcome = drive_circuit(&exec, &init, "advance", Value::Null).await;
-    eprintln!("advance: {outcome:?}");
+    eprintln!("advance: {outcome}");
 }
 
 #[tokio::test]
@@ -388,21 +397,21 @@ async fn ir_micro_dao_set_topic_walks_full_ir() {
     let (exec, init) = loaded().await;
     let args = set_topic_args("hello", [0x88u8; 32]);
     let outcome = drive_circuit(&exec, &init, "setTopic", args).await;
-    eprintln!("setTopic: {outcome:?}");
+    eprintln!("setTopic: {outcome}");
 }
 
 #[tokio::test]
 async fn ir_micro_dao_vote_commit_walks_full_ir() {
     let (exec, init) = loaded().await;
     let outcome = drive_circuit(&exec, &init, "voteCommit", Value::Bool(true)).await;
-    eprintln!("voteCommit: {outcome:?}");
+    eprintln!("voteCommit: {outcome}");
 }
 
 #[tokio::test]
 async fn ir_micro_dao_vote_reveal_walks_full_ir() {
     let (exec, init) = loaded().await;
     let outcome = drive_circuit(&exec, &init, "voteReveal", Value::Null).await;
-    eprintln!("voteReveal: {outcome:?}");
+    eprintln!("voteReveal: {outcome}");
 }
 
 #[tokio::test]
@@ -410,14 +419,14 @@ async fn ir_micro_dao_buy_in_walks_full_ir() {
     let (exec, init) = loaded().await;
     let coin = shielded_coin_info([0xAAu8; 32], [0xBBu8; 32], 100_000);
     let outcome = drive_circuit(&exec, &init, "buyIn", coin).await;
-    eprintln!("buyIn: {outcome:?}");
+    eprintln!("buyIn: {outcome}");
 }
 
 #[tokio::test]
 async fn ir_micro_dao_cash_out_walks_full_ir() {
     let (exec, init) = loaded().await;
     let outcome = drive_circuit(&exec, &init, "cashOut", Value::Null).await;
-    eprintln!("cashOut: {outcome:?}");
+    eprintln!("cashOut: {outcome}");
 }
 
 // ===== Single-step success: setTopic with matching authority ========
