@@ -43,6 +43,9 @@ pub fn run(args: BuildArgs) -> Result<()> {
         let lang = project_lang(&cfg);
         println!("step 2/3: codegen ({})", lang_label(lang));
         run_codegen(&cfg, &project_root, args.contract.as_deref(), lang)?;
+        if matches!(lang, moonproof_codegen::Lang::Ts) {
+            write_test_types(&cfg, &project_root)?;
+        }
     } else {
         println!("step 2/3: codegen (skipped, --no-codegen)");
     }
@@ -123,6 +126,19 @@ fn run_codegen(
     Ok(())
 }
 
+/// Declarations for test files: `moonproof/test` and each compiled
+/// contract's shape, where the project's tsconfig includes them.
+fn write_test_types(cfg: &crate::config::resolver::ResolvedConfig, project_root: &Path) -> Result<()> {
+    let project = moonproof_console::test_runner::TestProject {
+        root: project_root.to_path_buf(),
+        config: cfg.merged.clone(),
+    };
+    let dir = moonproof_config::paths::types_dir(project_root);
+    moonproof_console::test_types::write(&project, &dir)?;
+    println!("  test types: -> {}", dir.display());
+    Ok(())
+}
+
 fn run_cargo_build(project_root: &Path) -> Result<()> {
     let cargo = which("cargo").ok_or_else(|| anyhow!("cargo not on PATH"))?;
     let status = Command::new(&cargo)
@@ -167,7 +183,7 @@ fn project_lang(cfg: &crate::config::resolver::ResolvedConfig) -> moonproof_code
         .unwrap_or("rust");
     match raw {
         "rust" => moonproof_codegen::Lang::Rust,
-        "typescript" | "ts" => moonproof_codegen::Lang::Ts,
+        "typescript" | "ts" | "javascript" | "js" => moonproof_codegen::Lang::Ts,
         "python" => moonproof_codegen::Lang::Python,
         "kotlin" => moonproof_codegen::Lang::Kotlin,
         "swift" => moonproof_codegen::Lang::Swift,
