@@ -1,0 +1,18 @@
+// Moonproof test fixture: membership in a Merkle tree, proven with a
+// witness that answers the path to the member's leaf.
+
+import CompactStandardLibrary;
+
+export ledger members: MerkleTree<10, Bytes<32>>;
+
+witness membership(member: Bytes<32>): MerkleTreePath<10, Bytes<32>>;
+
+export circuit join(member: Bytes<32>): [] {
+  members.insert(disclose(member));
+}
+
+export circuit prove(member: Bytes<32>): [] {
+  const path = membership(member);
+  assert(path.leaf == member, "the path is for another leaf");
+  assert(members.checkRoot(disclose(merkleTreePathRoot<10, Bytes<32>>(path))), "not a member");
+}

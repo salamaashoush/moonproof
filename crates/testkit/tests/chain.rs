@@ -327,3 +327,38 @@ async fn a_callee_sees_the_calling_contract_and_a_top_level_call_sees_no_caller(
     assert_eq!(either.get("is_left"), Some(&RuntimeValue::Bool(true)));
     assert_eq!(either.get("left"), Some(&contract_ref(proxy_address)));
 }
+
+/// `membership(member)` answers whatever path the test last put in it.
+#[derive(Debug)]
+struct Membership(std::sync::Mutex<RuntimeValue>);
+
+impl Witnesses for Membership {
+    fn invoke(&self, name: &str, _args: &RuntimeValue, private: &RuntimeValue) -> IrResult<WitnessResult> {
+        assert_eq!(name, "membership");
+        Ok(WitnessResult {
+            observed: self.0.lock().unwrap().clone(),
+            next_private_state: private.clone(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_merkle_path_proves_membership() {
+    let chain = Chain::simulator();
+    let witness = Arc::new(Membership(std::sync::Mutex::new(RuntimeValue::Null)));
+    let id = chain
+        .deploy(&fixture("members"), RuntimeValue::Null, witness.clone(), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let member = |n: u8| RuntimeValue::Bytes(vec![n; 32]);
+    for n in 1..=3 {
+        chain.call(id, "join", member(n), &alice()).await.unwrap();
+    }
+    let path = chain.merkle_path(id, "members", &member(2), None).await.unwrap().expect("a member");
+    assert_eq!(chain.merkle_path(id, "members", &member(2), Some(1)).await.unwrap(), Some(path.clone()));
+    assert_eq!(chain.merkle_path(id, "members", &member(9), None).await.unwrap(), None);
+    *witness.0.lock().unwrap() = path;
+    chain.call(id, "prove", member(2), &alice()).await.unwrap();
+    let wrong = chain.call(id, "prove", member(3), &alice()).await.unwrap_err();
+    assert!(matches!(wrong, Error::Reverted { ref reason, .. } if reason == "the path is for another leaf"), "{wrong}");
+}

@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "../../../contracts/",
+  "sources": ["members.compact", "compiler/standard-library.compact", "compiler/zkir-v3-library.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAAA;;;;;;;;;;;;;MAMA,AAAA,IAEC;;;;;cAFmB,QAAiB;;;;;;;;;;;;;;;;;;yCAAjB,QAAiB;;;;;;;uEAAjB,QAAiB;;;;OAEpC;MAED,AAAA,KAIC;;;;;cAJoB,QAAiB;;;;;;;;;;;;;;;;;;yCAAjB,QAAiB;;;;;;;wEAAjB,QAAiB;;;;OAIrC;;;;;;;;;;GACA;EAfD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAEA;;;;;;;;;;;;;yEAAiD;;;;;;;GAahD;ECgDD,AAAA,sBAAyC;;;;;;;oFAG8E;8BAChG;;EAYvB,AAAA,2BACE,mBACA;UAEM,SAAO,oBAAkB,oBAAkB;UAC3C,UAAQ;oBAAkB;oBAAsB;kCACd,QAAM;;ECrFhD,AAAA,iBAAA;mEAAA;;;EAAA,AAAA,kBAAA;oEAAA;;;EAAA,AAAA,sBAAA;yDAAA;;;EFIA,AAAA,aAAqE,4BAAlD,QAAiB;;0DAApC,UAAqE;qEAAlD,QAAiB;;;;;;;;;;;;;;GAAiC;EAErE,AAAA,aAEC,4BAFmB,QAAiB;IACnC;;;;;;;;;;;;;;;;;;;;;;;;6HAAwB,QAAM;;;;;;;;;;;;wEAAvB;;GACR;EAED,AAAA,cAIC,4BAJoB,QAAiB;UAC9B,MAAyB,iDAAP,QAAM;0CACvB,MAAI,OAAS,QAAM;;QACnB,KAAO;gEAAsD,MAAI;qDAAjE;;;;;;;;;;;;;;;;;;4KAAA,KAAO;;;;0HAAA;;;GACf;;;;;;;;;;;;;;;;;;;;;;;;IAZD;;;;;uCAAA;;;;;;;;;;;;;;;;;;;;;;4GAAiD;;;;;;;;;;;;;;uCAAjD;;;;;;;;;;;;;;;;;;;;;;4GAAiD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;KAAA;;;;;;;;;;;;;;;;;;;;"
+}

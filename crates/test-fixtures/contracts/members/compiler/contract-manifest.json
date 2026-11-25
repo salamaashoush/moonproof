@@ -1,0 +1,79 @@
+{
+  "manifest-version": "1",
+  "compiler-version": "0.36.1",
+  "compiler-commit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "compiler": {
+    "type": "directory",
+    "contract-info.json": {
+      "type": "file",
+      "size": 2612,
+      "hash": "771de4b3042211ec534b93894c4feead0494b0f60687305e3e202f66ec84c429"
+    }
+  },
+  "contract": {
+    "type": "directory",
+    "index.d.ts": {
+      "type": "file",
+      "size": 2488,
+      "hash": "9cb167e7cec2ae506a7e15af0c2a5c255c342f9308e209181b31beb15785b7ac"
+    },
+    "index.js": {
+      "type": "file",
+      "size": 33165,
+      "hash": "4eb284d58329cc42e809c6c095e9ede2bedc5bb238cae37196ece13e93c573c5"
+    },
+    "index.js.map": {
+      "type": "file",
+      "size": 1381,
+      "hash": "f331cd8737dea6cd2cc46d3fcebe7eea3f5d093bba910b590dceb60c09be6698"
+    }
+  },
+  "zkir": {
+    "type": "directory",
+    "join.bzkir": {
+      "type": "file",
+      "size": 420,
+      "hash": "da9a810636428442d74ebf0be61fdfdfeb82edd68a9b200e59298a1621dbc2e8"
+    },
+    "join.zkir": {
+      "type": "file",
+      "size": 1491,
+      "hash": "cc80edd9cf876d995474b2b3ffe2b1bd8b520d20056e074edd1850ca97855adf"
+    },
+    "prove.bzkir": {
+      "type": "file",
+      "size": 2314,
+      "hash": "325fbe7a8f1d3fabcab0cd030d22304771b49d1bcc1db904e69a9b9c54724361"
+    },
+    "prove.zkir": {
+      "type": "file",
+      "size": 7831,
+      "hash": "df8dedfa05ee4d9f719d79496628e54b338981a77c1ab80123b6500223bf1ad1"
+    }
+  },
+  "keys": {
+    "type": "directory",
+    "join.prover": {
+      "type": "file",
+      "size": 11276980,
+      "hash": "cbde1d392200d4e19436cd227f214c9a68f4c13c73f65a8d1ad5b3f85c4d9467"
+    },
+    "join.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "314a516a95cd967ec596d70718dfb65d824f90ea86bf4afef0a7deaaa6be4e4a"
+    },
+    "prove.prover": {
+      "type": "file",
+      "size": 11278874,
+      "hash": "09f0096f678490393c4d6503434ccaa83829c9731dafe32833f0dca52b86e0dd"
+    },
+    "prove.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "95b9db44c29844deed70f743e35f92bb66ff814fee0441bee2326fb0cdd6bb1f"
+    }
+  }
+}

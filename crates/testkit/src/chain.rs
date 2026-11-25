@@ -433,6 +433,37 @@ impl Chain {
         })
     }
 
+    /// The path to `leaf` in contract `id`'s Merkle-tree field `field`, as
+    /// Compact's `MerkleTreePath`, found by value or at `index`; `None`
+    /// when the tree holds no such leaf. A witness proving membership
+    /// answers it.
+    ///
+    /// # Errors
+    ///
+    /// When the contract has no such field, it is not a Merkle tree, or
+    /// the leaf does not encode as its element type.
+    pub async fn merkle_path(
+        &self,
+        id: ContractId,
+        field: &str,
+        leaf: &RuntimeValue,
+        index: Option<u64>,
+    ) -> Result<Option<RuntimeValue>> {
+        let state = self.state.lock().await;
+        let deployed = state
+            .contracts
+            .get(id.0)
+            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        let descriptor = deployed.artifact.ledger_field(field)?;
+        crate::ledger::merkle_path(deployed.sim.contract_state(), descriptor, leaf, index).map_err(|message| {
+            Error::Ledger {
+                contract: deployed.artifact.name().to_owned(),
+                field: field.to_owned(),
+                message,
+            }
+        })
+    }
+
     /// Every ledger field of contract `id`, keyed by name.
     ///
     /// # Errors
