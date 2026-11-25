@@ -125,6 +125,12 @@ fn call_witness(
                  expected `{{observed, next}}`"
         ))
     })?;
+    if !result_obj.contains_key("observed").unwrap_or(false) {
+        return Err(IrDriverError::Witness(format!(
+            "witness `{witness_name}` returned an object without `observed`; \
+             expected `{{observed, next}}`: the value the circuit sees and the next private state"
+        )));
+    }
     let observed_js: Value = result_obj
         .get("observed")
         .map_err(|e| IrDriverError::Witness(format!("get observed: {e}")))?;
