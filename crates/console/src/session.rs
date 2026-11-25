@@ -72,7 +72,7 @@ pub enum RngMode {
 #[derive(Default)]
 struct SessionState {
     network: Option<NetworkConfig>,
-    unlocked: Option<UnlockedKeystore>,
+    unlocked: Option<Arc<UnlockedKeystore>>,
     wallet_session: Option<Arc<WalletSession>>,
     synced: Option<FacadeState>,
     /// Loaded runtime IRs keyed by an opaque id the JS layer holds
@@ -119,6 +119,35 @@ pub struct DeployedEntry {
 /// each holding its turn from the sync a transaction is built on until
 /// the chain has it.
 static TURNS: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Mutex::default);
+
+/// Keystores already unlocked in this process, by network and wallet:
+/// every session signing as one wallet (a test worker each) shares one
+/// unlock, so the password is asked once and the first unlock is waited
+/// for rather than repeated.
+type Unlocked = (Arc<UnlockedKeystore>, moonproof_wallet::Wallet);
+static UNLOCKED: LazyLock<tokio::sync::Mutex<HashMap<String, Unlocked>>> = LazyLock::new(Default::default);
+
+async fn unlock_once(net: &NetworkConfig, wallet_name: String) -> Result<Unlocked> {
+    let mut unlocked = UNLOCKED.lock().await;
+    let key = format!("{}/{wallet_name}", net.name);
+    if let Some(found) = unlocked.get(&key) {
+        return Ok(found.clone());
+    }
+    // The unlock may prompt on the terminal, and both it and the key
+    // derivation are CPU-bound, so neither runs on the event loop.
+    let derive_net = net.clone();
+    let fresh = tokio::task::spawn_blocking(move || -> Result<Unlocked> {
+        let keystore = ks_unlock::unlock_keystore(&wallet_name, false)
+            .with_context(|| format!("unlocking wallet `{wallet_name}`"))?;
+        let wallet = ks_unlock::with_seed_bytes(&keystore, |seed| chain::derive_wallet(seed, &derive_net))
+            .context("deriving wallet from seed")?;
+        Ok((Arc::new(keystore), wallet))
+    })
+    .await
+    .context("keystore unlock task")??;
+    unlocked.insert(key, fresh.clone());
+    Ok(fresh)
+}
 
 async fn turn(signer: String) -> tokio::sync::OwnedMutexGuard<()> {
     let lock = Arc::clone(
@@ -263,20 +292,7 @@ impl ReplSession {
         }
         let net = self.ensure_network()?;
         let wallet_name = self.wallet_name()?;
-        // The unlock may prompt on the terminal, and both it and the key
-        // derivation are CPU-bound, so neither runs on the event loop.
-        let derive_net = net.clone();
-        let (unlocked, wallet) = tokio::task::spawn_blocking(move || -> Result<_> {
-            let unlocked = ks_unlock::unlock_keystore(&wallet_name, false)
-                .with_context(|| format!("unlocking wallet `{wallet_name}`"))?;
-            let wallet = ks_unlock::with_seed_bytes(&unlocked, |seed| {
-                chain::derive_wallet(seed, &derive_net)
-            })
-            .context("deriving wallet from seed")?;
-            Ok((unlocked, wallet))
-        })
-        .await
-        .context("keystore unlock task")??;
+        let (unlocked, wallet) = unlock_once(&net, wallet_name).await?;
         let node = chain::connect_node(&net)
             .await
             .context("connecting to node")?;
@@ -328,7 +344,7 @@ impl ReplSession {
             .unlocked
             .as_ref()
             .ok_or_else(|| anyhow!("no wallet unlocked yet (call wallet.address / wallet.balance first)"))?;
-        Ok(ks_unlock::with_seed_bytes(unlocked, f))
+        Ok(ks_unlock::with_seed_bytes(unlocked.as_ref(), f))
     }
 
     /// Switch the active network preset. Drops the cached wallet,
