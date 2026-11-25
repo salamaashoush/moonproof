@@ -1,0 +1,15 @@
+// Moonproof test fixture: a contract that takes both kinds of token.
+//
+// `deposit(coin, night)` receives a shielded coin and `night` units of
+// unshielded NIGHT. The call carries neither: its zswap offer holds a
+// contract-owned output with no input to fund it, and its transcript
+// records an unshielded input to the contract with no offer paying it.
+// Whoever balances the call (the wallet, over `balanceUnsealedTransaction`)
+// supplies both from its own coins.
+
+import CompactStandardLibrary;
+
+export circuit deposit(coin: ShieldedCoinInfo, night: Uint<128>): [] {
+  receiveShielded(disclose(coin));
+  receiveUnshielded(nativeToken(), disclose(night));
+}

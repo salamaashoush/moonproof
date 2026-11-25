@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "",
+  "sources": ["crates/test-fixtures/contracts/token_deposit/token_deposit.compact", "compiler/standard-library.compact", "compiler/zkir-v3-library.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EASA;;;;;;;;;;MAEA,AAAA,OAGC;;;;;cAHsB,MAAsB;cAAE,OAAgB;;;;;;;;;;;;;;;;;;;;;;;;;yCAAxC,MAAsB,+BAAE,OAAgB;;;;;;;;;+CAAxC,MAAsB;+CAAE,OAAgB;;;;OAG9D;;;;GACA;EAND;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;GAMC;ECsBD,AAAA,QAA0B;kCACkB;;EAG5C,AAAA,SAA2B;yEACqC;;EAsEhE,AAAA;;;EAuCA,AAAA,oDAA+B;UACvB,oDAAuD;;;;;;;;;;;;yDAC3C,QAAM;UACxB,+BAA4C,QAAM;IAAlD;;;;;;;;;;;2HAAA;;;;;;;;EA8FF,AAAA,kBACE,QACA;;;0CAKU;8CACI;;sCACJ;sCAAoB;sCAAuB;;EAgEvD,AAAA,sDAAiC,SAAkB;UACjD,qBAAsD;IAAtD;;;;;;;;;;;2HAAA;;;;;;2HAA8D;;;;;;;;;;;;;;;EClUhE,AAAA,kBAAA;oEAAA;;;EAAA,AAAA,gDAAA,QAAA;;wDAAA;wDAAA;;;;;;;EFWA,AAAA,gBAGC,4BAHsB,MAAsB,EAAE,OAAgB;6DACpC,MAAI;;;;oCACa,OAAK;;GAChD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;"
+}
