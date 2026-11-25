@@ -946,9 +946,14 @@ pub struct TestArgs {
     #[arg(long = "forbid-only")]
     pub forbid_only: bool,
     /// The chain tests run on (built-in runner): `simulator`, the
-    /// default, sets `use.chainKind`.
+    /// default, or a configured network such as `localdev`; sets
+    /// `use.chainKind`.
     #[arg(long)]
     pub chain: Option<String>,
+    /// The wallet that signs on a network chain (built-in runner).
+    /// Defaults to `[wallet] default_wallet`.
+    #[arg(long)]
+    pub wallet: Option<String>,
 }
 
 // ---------- codegen ----------
