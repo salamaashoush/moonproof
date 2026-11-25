@@ -9,9 +9,7 @@
 //! by hand are expected to fetch the bytes from the indexer or
 //! synthesise them via the wallet bindings.
 
-use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
-use moonproof_ledger::coin_structure::transfer::Recipient;
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::serialize::tagged_serialize;
 use moonproof_runtime::types::CoinPublicKey as RtCoinPublicKey;
 use moonproof_runtime::zswap_local as rt_zswap;
 use napi::bindgen_prelude::*;
@@ -34,15 +32,6 @@ impl CompactZswapOutput {
         Ok(Self {
             coin_info_bytes: ser(&o.coin_info, "CoinInfo")?,
             recipient_bytes: ser(&o.recipient, "Recipient")?,
-        })
-    }
-
-    pub(crate) fn into_rust(self) -> Result<rt_zswap::CompactZswapOutput> {
-        let coin_info: CoinInfo = de(&self.coin_info_bytes, "CoinInfo")?;
-        let recipient: Recipient = de(&self.recipient_bytes, "Recipient")?;
-        Ok(rt_zswap::CompactZswapOutput {
-            coin_info,
-            recipient,
         })
     }
 }
@@ -71,33 +60,6 @@ impl CompactZswapLocalState {
             coin_public_key_bytes: Uint8Array::from(s.coin_public_key.0.to_vec()),
             current_index: u64_to_bigint(s.current_index),
             inputs_bytes,
-            outputs,
-        })
-    }
-
-    pub(crate) fn into_rust(self) -> Result<rt_zswap::CompactZswapLocalState> {
-        if self.coin_public_key_bytes.len() != 32 {
-            return Err(Error::from_reason(format!(
-                "CompactZswapLocalState.coin_public_key_bytes: expected 32 bytes, got {}",
-                self.coin_public_key_bytes.len()
-            )));
-        }
-        let mut cpk = [0u8; 32];
-        cpk.copy_from_slice(&self.coin_public_key_bytes);
-        let current_index = bigint_to_u64(self.current_index)?;
-        let mut inputs = Vec::with_capacity(self.inputs_bytes.len());
-        for bytes in &self.inputs_bytes {
-            let q: QualifiedCoinInfo = de(bytes, "QualifiedCoinInfo")?;
-            inputs.push(q);
-        }
-        let mut outputs = Vec::with_capacity(self.outputs.len());
-        for o in self.outputs {
-            outputs.push(o.into_rust()?);
-        }
-        Ok(rt_zswap::CompactZswapLocalState {
-            coin_public_key: RtCoinPublicKey(cpk),
-            current_index,
-            inputs,
             outputs,
         })
     }
@@ -138,27 +100,9 @@ where
     Ok(Uint8Array::from(out))
 }
 
-fn de<T>(bytes: &[u8], what: &'static str) -> Result<T>
-where
-    T: moonproof_ledger::serialize::Deserializable + moonproof_ledger::serialize::Tagged,
-{
-    tagged_deserialize(&mut std::io::Cursor::new(bytes))
-        .map_err(|e| Error::from_reason(format!("{what} deserialize: {e}")))
-}
-
 fn u64_to_bigint(v: u64) -> BigInt {
     BigInt {
         sign_bit: false,
         words: vec![v],
     }
-}
-
-fn bigint_to_u64(b: BigInt) -> Result<u64> {
-    if b.sign_bit {
-        return Err(Error::from_reason("expected non-negative u64".to_owned()));
-    }
-    if b.words.len() > 1 && b.words[1] != 0 {
-        return Err(Error::from_reason("u64 overflow".to_owned()));
-    }
-    Ok(*b.words.first().unwrap_or(&0))
 }

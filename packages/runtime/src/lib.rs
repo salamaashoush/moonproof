@@ -11,7 +11,7 @@
 //! shows up on both.
 
 #[cfg(feature = "backend-napi")]
-mod napi;
+pub mod napi;
 
 #[cfg(feature = "backend-wasm")]
 mod wasm;

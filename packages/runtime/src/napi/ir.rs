@@ -160,14 +160,6 @@ pub struct RuntimeIrHandle {
     inner: Arc<RuntimeIr>,
 }
 
-impl RuntimeIrHandle {
-    /// Sibling-module accessor: clone the inner Arc<RuntimeIr> for
-    /// the entry-points module's deploy_from_ir / find_deployed_from_ir.
-    pub(crate) fn inner_ir(&self) -> Arc<RuntimeIr> {
-        Arc::clone(&self.inner)
-    }
-}
-
 #[napi]
 impl RuntimeIrHandle {
     /// Load a `runtime-ir.cbor` from a UTF-8 file path.

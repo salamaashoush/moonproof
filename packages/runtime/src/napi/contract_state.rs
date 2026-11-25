@@ -69,10 +69,6 @@ impl LedgerSchemas {
     pub(crate) fn from_arc(inner: Arc<Vec<LedgerFieldSchema>>) -> Self {
         Self { inner }
     }
-
-    pub(crate) fn schemas(&self) -> &[LedgerFieldSchema] {
-        &self.inner
-    }
 }
 
 // =====================================================================
