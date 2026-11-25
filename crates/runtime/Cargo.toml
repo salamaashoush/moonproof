@@ -7,7 +7,6 @@ description = "Wasm-friendly Compact contract runtime core — IR walker, IR-dri
 
 [dependencies]
 # Async / errors (light)
-async-trait.workspace = true
 thiserror.workspace = true
 anyhow.workspace = true
 futures.workspace = true

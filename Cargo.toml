@@ -45,14 +45,12 @@ members = [
 version = "0.1.0"
 authors = ["sashoush"]
 edition = "2021"
-description = "Third-party ZK proof generation toolkit for the Midnight blockchain"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/salamaashoush/moonproof"
 
 [workspace.dependencies]
 # Internal crates
 moonproof-prover = { path = "crates/prover" }
-moonproof-backend = { path = "crates/proof-backend" }
 moonproof-wallet-server = { path = "crates/wallet-server" }
 moonproof-server = { path = "crates/proof-server" }
 moonproof-indexer-client = { path = "crates/indexer-client" }
@@ -67,10 +65,8 @@ moonproof-runtime = { path = "crates/runtime" }
 moonproof-runtime-ir = { path = "crates/runtime-ir" }
 moonproof-contracts = { path = "crates/contracts" }
 moonproof-dapp = { path = "crates/dapp" }
-moonproof-ffi = { path = "crates/ffi" }
 moonproof-codegen-core = { path = "crates/codegen-core" }
 moonproof-codegen = { path = "crates/codegen" }
-moonproof-codegen-build = { path = "crates/codegen-build" }
 moonproof-compactc-runner = { path = "crates/compactc-runner" }
 moonproof-compact-lift = { path = "crates/compact-lift" }
 moonproof-console = { path = "crates/console" }
@@ -79,7 +75,6 @@ moonproof-witness-adapters = { path = "crates/witness-adapters" }
 moonproof-dapp-bridge = { path = "crates/dapp-bridge" }
 moonproof-simulator = { path = "crates/simulator" }
 moonproof-harness = { path = "crates/harness" }
-moonproof-test = { path = "crates/test" }
 moonproof-test-macros = { path = "crates/test-macros" }
 moonproof-config = { path = "crates/config" }
 moonproof-utils = { path = "crates/utils" }
@@ -99,7 +94,6 @@ moonproof-test-fixtures = { path = "crates/test-fixtures" }
 # Serialization
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-bincode = "3"
 
 # Async runtime
 tokio = { version = "1", features = ["full"] }
@@ -130,7 +124,6 @@ tower-http = { version = "0.7", features = ["cors", "trace"] }
 base64 = "0.23"
 hex = "0.4"
 rand = "0.8"
-const-hex = "1"
 # AES-256-GCM authenticated encryption + PBKDF2-HMAC-SHA256 key
 # derivation. Used by the in-memory private-state provider's
 # byte-for-byte-compatible export/import implementation (matches the
@@ -190,7 +183,6 @@ rpassword = "7"
 
 
 # Utilities
-lru = "0.19"
 parking_lot = "0.13"
 num_cpus = "1"
 chrono = { version = "0.4", features = ["serde"] }
@@ -225,7 +217,6 @@ oxc_ast = "0.160"
 oxc_ast_visit = "0.160"
 oxc_allocator = "0.160"
 oxc_span = "0.160"
-oxc_syntax = "0.160"
 
 # UUID v4 — used by the dApp bridge to mint per-request handles.
 uuid = { version = "1", features = ["v4", "serde"] }
@@ -264,10 +255,6 @@ heck = "0.5"
 # Snapshot testing for the codegen emitter — committed expected
 # output per fixture.
 insta = { version = "1", features = ["yaml", "json"] }
-
-# NAPI
-napi = { version = "3", features = ["napi9", "async", "serde-json"] }
-napi-derive = "3"
 
 # Rayon — CPU-pool dispatch for proof gen. Sized to num_cpus rather
 # than tokio's blocking pool (~512 threads), preventing thread blowup

@@ -37,7 +37,7 @@ fn parses_v3_zkir_via_engine_parse() {
         assert_eq!(ir.major(), 3, "expected v3 major");
         assert!(ir.k() > 0, "k must be positive");
     } else {
-        let msg = format!("{}", parsed.err().expect("v3 must not parse on ledger 8"));
+        let msg = format!("{}", parsed.expect_err("v3 must not parse on ledger 8"));
         assert!(
             msg.contains("ledger-9"),
             "ledger-8 build must explain that v3 needs the ledger-9 stack, got: {msg}"

@@ -215,12 +215,8 @@ async fn handle_rpc(
         origin, method = ?envelope.method, id = %envelope.id, "rpc"
     );
     let body = dispatch(&state, origin, envelope).await;
-    let status = if body.error.is_some() {
-        StatusCode::OK // dApps expect HTTP 200 + RPC error body
-    } else {
-        StatusCode::OK
-    };
-    (status, Json(body))
+    // dApps expect HTTP 200 + RPC error body
+    (StatusCode::OK, Json(body))
 }
 
 async fn dispatch(state: &BridgeState, origin: &str, env: RpcEnvelope) -> RpcReply {
