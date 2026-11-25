@@ -103,8 +103,8 @@ pub enum Command {
     Build(BuildArgs),
     /// Deploy contracts to the configured network.
     Deploy(DeployArgs),
-    /// Run the project's tests (cargo test wrapper with optional
-    /// sandbox spin-up, coverage, fuzz, and watch).
+    /// Run the project's tests: TypeScript and JavaScript on the built-in
+    /// runner, other languages on their own test command.
     Test(TestArgs),
     /// Re-run a command on file changes. Defaults to
     /// `moonproof build && moonproof test` when no command is given.
@@ -859,9 +859,9 @@ pub struct WatchArgs {
 
 #[derive(Debug, Args)]
 pub struct TestArgs {
-    /// Optional test name filter passed verbatim to `cargo test`.
-    /// Same shape as `cargo test <filter>` — substring match against
-    /// every test name in the workspace.
+    /// Run only the tests whose name matches: a regular expression over
+    /// the test's title path on the built-in runner, the language test
+    /// command's own filter otherwise.
     pub filter: Option<String>,
     /// Spin up the bollard sandbox before running tests, run
     /// `cargo test -- --ignored` (the harness-required tests gated

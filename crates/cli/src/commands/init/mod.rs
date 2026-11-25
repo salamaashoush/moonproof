@@ -134,8 +134,8 @@ pub fn run_at(parent: &Path, args: InitArgs) -> Result<()> {
     );
     println!("next steps:");
     println!("  cd {}", dir.display());
-    println!("  moonproof dev start");
-    println!("  moonproof wallet new dev");
+    println!("  moonproof test        # build the contracts and run the tests");
+    println!("  moonproof dev start   # a local network to deploy to");
     Ok(())
 }
 
