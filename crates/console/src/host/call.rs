@@ -3,49 +3,94 @@
 //! These two host functions are the dispatch targets the JS Proxy
 //! wrapping a `DeployedContract` calls into:
 //!
-//! - `__callCircuit(deployedId, circuitName, argsJson)` — resolves
-//!   once `find_deployed_contract` + `CallTx::call` finish, with the
-//!   resulting tx hash + block height.
+//! - `__callCircuit(deployedId, circuitName, args)` — resolves once
+//!   `find_deployed_contract` + `CallTx::call` finish, with the
+//!   circuit's return value, the tx hash and the block height.
 //! - `__readLedger(deployedId, fieldName)` — resolves to a single
 //!   ledger field read from the indexer-backed contract state.
+//! - `__privateState(deployedId)` — what the contract's witnesses last
+//!   left.
 //!
-//! Both answer promises; resolved values are JS objects, never JSON
-//! strings.
+//! Arguments arrive as JS values and results leave shaped by their
+//! declared types, as on the in-process chain.
 
 use anyhow::{anyhow, Context as _, Result};
+use ferrijs::rquickjs::function::Opt;
 use ferrijs::rquickjs::{self, Ctx, Function, Promise};
 use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_contracts::types::CircuitId;
 use moonproof_contracts::{find_deployed_contract, FindDeployedContractOptions};
-use moonproof_session::contract_args::{encode_arguments, EncodeOptions, NoSentinels};
-use serde::Serialize;
+use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
+use moonproof_runtime_ir::RuntimeValue;
 
 use crate::session::ReplSession;
 
+use super::json_bridge::{js_to_runtime, ledger_to_js, runtime_to_js, typed_to_js};
 use super::scoped::{current_scope, ConsoleScopedCtx};
 
-pub fn install(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
     ctx.globals()
         .set("__callCircuit", Function::new(ctx.clone(), call_circuit)?)?;
     ctx.globals()
-        .set("__readLedger", Function::new(ctx.clone(), read_ledger)?)
+        .set("__readLedger", Function::new(ctx.clone(), read_ledger)?)?;
+    ctx.globals().set(
+        "__privateState",
+        Function::new(ctx.clone(), |ctx: Ctx<'js>, deployed_id: String| -> rquickjs::Result<rquickjs::Value<'js>> {
+            let session = super::session(&ctx)?;
+            let deployed = session
+                .deployed(&deployed_id)
+                .ok_or_else(|| super::throw(&ctx, anyhow!("unknown deployed contract id `{deployed_id}`")))?;
+            let state = deployed
+                .private_state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            runtime_to_js(&ctx, &state)
+        })?,
+    )
 }
 
 fn call_circuit<'js>(
     ctx: Ctx<'js>,
     deployed_id: String,
     circuit_name: String,
-    args_json: String,
+    args: Opt<rquickjs::Array<'js>>,
 ) -> rquickjs::Result<Promise<'js>> {
+    let args = circuit_args(&ctx, args.0)?;
     let session = super::session(&ctx)?;
     // The scope is the one active when script made the call, not when
     // the future next runs: a `scopedTx` callback's later calls are
     // still made while its scope is open.
     let scope = current_scope(&ctx);
     let work = ferrijs::host::scoped(&ctx, async move {
-        invoke_circuit(&session, &deployed_id, &circuit_name, &args_json, scope).await
+        Box::pin(invoke_circuit(&session, &deployed_id, &circuit_name, args, scope)).await
     });
-    super::promise(&ctx, work, |ctx, outcome| super::to_js(ctx, &outcome))
+    super::promise(&ctx, work, |ctx, outcome: CircuitOutcome| {
+        let obj = rquickjs::Object::new(ctx.clone())?;
+        obj.set("circuit", outcome.circuit.as_str())?;
+        obj.set("address", outcome.address.as_str())?;
+        obj.set("txHash", outcome.tx_hash.as_str())?;
+        obj.set("blockHeight", super::to_js(ctx, &outcome.block_height)?)?;
+        obj.set("result", typed_to_js(ctx, &outcome.result, &outcome.result_type)?)?;
+        Ok(obj.into_value())
+    })
+}
+
+/// A circuit's positional arguments as the executor takes them: nothing,
+/// the one value, or the list.
+fn circuit_args<'js>(ctx: &Ctx<'js>, args: Option<rquickjs::Array<'js>>) -> rquickjs::Result<RuntimeValue> {
+    let Some(args) = args else {
+        return Ok(RuntimeValue::Null);
+    };
+    let mut values = Vec::with_capacity(args.len());
+    for arg in args.iter::<rquickjs::Value<'js>>() {
+        values.push(js_to_runtime(ctx, arg?).map_err(|e| super::throw(ctx, e))?);
+    }
+    Ok(match values.len() {
+        0 => RuntimeValue::Null,
+        1 => values.pop().unwrap_or(RuntimeValue::Null),
+        _ => RuntimeValue::Array(values),
+    })
 }
 
 fn read_ledger<'js>(
@@ -57,7 +102,7 @@ fn read_ledger<'js>(
     super::promise(
         &ctx,
         async move { read_ledger_field(&session, &deployed_id, &field).await },
-        |ctx, value| ferrijs::value::json_to_js(ctx, &value),
+        |ctx, (value, storage): (RuntimeValue, Storage)| ledger_to_js(ctx, &value, &storage),
     )
 }
 
@@ -65,10 +110,9 @@ async fn read_ledger_field(
     session: &ReplSession,
     deployed_id: &str,
     field: &str,
-) -> Result<serde_json::Value> {
+) -> Result<(RuntimeValue, Storage)> {
     use moonproof_codegen_core::load_typed_contract_ir;
     use moonproof_contracts::query_full;
-    use moonproof_runtime::ledger;
 
     let deployed = session
         .deployed(deployed_id)
@@ -78,12 +122,11 @@ async fn read_ledger_field(
         .ok_or_else(|| anyhow!("deployed contract refers to missing IR `{}`", deployed.ir_id))?;
     let typed = load_typed_contract_ir(&ir_entry.name, &ir_entry.contract_dir)
         .with_context(|| format!("loading typed IR for `{}`", ir_entry.name))?;
-    let (field_index, storage) = typed
+    let declared = typed
         .runtime_ir
         .ledger
         .iter()
-        .enumerate()
-        .find_map(|(i, f)| (f.name == field).then(|| (i, f.storage.clone())))
+        .find(|f| f.name == field)
         .ok_or_else(|| {
             anyhow!(
                 "ledger field `{field}` not found on contract `{}` (have: {})",
@@ -97,126 +140,28 @@ async fn read_ledger_field(
                     .join(", "),
             )
         })?;
-    let providers = deployed.providers.clone();
-    let address = deployed.address;
-
-    {
-        let state = query_full(&*providers, &address)
-            .await
-            .map_err(|e| anyhow!("fetch contract state for `{field}`: {e}"))?;
-        let cell = ledger::field_at(&state, field_index)
-            .map_err(|e| anyhow!("read field `{field}` at index {field_index}: {e}"))?;
-
-        let result: Result<serde_json::Value> = match &storage {
-            moonproof_runtime_ir::ir::Storage::Counter => {
-                let buf = ledger::counter_atoms(&cell)
-                    .map_err(|e| anyhow!("read Counter `{field}`: {e}"))?;
-                ledger::project_atoms_as_json(&buf, &counter_descriptor())
-                    .map_err(|e| anyhow!("project Counter `{field}`: {e}"))
-            }
-            moonproof_runtime_ir::ir::Storage::Cell { of } => {
-                let buf = ledger::cell_atoms(&cell)
-                    .map_err(|e| anyhow!("read Cell `{field}`: {e}"))?;
-                ledger::project_atoms_as_json(&buf, of)
-                    .map_err(|e| anyhow!("project Cell `{field}`: {e}"))
-            }
-            moonproof_runtime_ir::ir::Storage::Map { key, value } => {
-                let entries = ledger::map_entries(&cell)
-                    .map_err(|e| anyhow!("read Map `{field}`: {e}"))?;
-                let mut obj = serde_json::Map::with_capacity(entries.len());
-                for (k_buf, v_buf) in &entries {
-                    let k_json = ledger::project_atoms_as_json(k_buf, key)
-                        .map_err(|e| anyhow!("project Map key `{field}`: {e}"))?;
-                    let v_json = if v_buf.atoms.is_empty() {
-                        serde_json::Value::Null
-                    } else {
-                        ledger::project_atoms_as_json(v_buf, value)
-                            .map_err(|e| anyhow!("project Map value `{field}`: {e}"))?
-                    };
-                    let key_str = match k_json {
-                        serde_json::Value::String(s) => s,
-                        other => other.to_string(),
-                    };
-                    obj.insert(key_str, v_json);
-                }
-                Ok(serde_json::Value::Object(obj))
-            }
-            moonproof_runtime_ir::ir::Storage::Set { of } => {
-                let entries = ledger::set_entries(&cell)
-                    .map_err(|e| anyhow!("read Set `{field}`: {e}"))?;
-                let mut arr = Vec::with_capacity(entries.len());
-                for buf in &entries {
-                    arr.push(
-                        ledger::project_atoms_as_json(buf, of)
-                            .map_err(|e| anyhow!("project Set entry `{field}`: {e}"))?,
-                    );
-                }
-                Ok(serde_json::Value::Array(arr))
-            }
-            moonproof_runtime_ir::ir::Storage::List { of } => {
-                let entries = ledger::list_entries(&cell)
-                    .map_err(|e| anyhow!("read List `{field}`: {e}"))?;
-                let mut arr = Vec::with_capacity(entries.len());
-                for buf in &entries {
-                    if buf.atoms.is_empty() {
-                        arr.push(serde_json::Value::Null);
-                    } else {
-                        arr.push(
-                            ledger::project_atoms_as_json(buf, of)
-                                .map_err(|e| anyhow!("project List entry `{field}`: {e}"))?,
-                        );
-                    }
-                }
-                Ok(serde_json::Value::Array(arr))
-            }
-            moonproof_runtime_ir::ir::Storage::MerkleTree { .. } => {
-                let snap = ledger::merkle_tree_snapshot(&cell)
-                    .map_err(|e| anyhow!("read MerkleTree `{field}`: {e}"))?;
-                Ok(serde_json::json!({
-                    "root": hex::encode(&snap.root),
-                    "height": snap.height,
-                }))
-            }
-            moonproof_runtime_ir::ir::Storage::HistoricMerkleTree { .. } => {
-                let snap = ledger::historic_merkle_tree_snapshot(&cell)
-                    .map_err(|e| anyhow!("read HistoricMerkleTree `{field}`: {e}"))?;
-                Ok(serde_json::json!({
-                    "live": {
-                        "root": hex::encode(&snap.live.root),
-                        "height": snap.live.height,
-                    },
-                    "history": snap.history.iter().map(|s| serde_json::json!({
-                        "root": hex::encode(&s.root),
-                        "height": s.height,
-                    })).collect::<Vec<_>>(),
-                }))
-            }
-        };
-        result
-    }
+    let state = query_full(&*deployed.providers, &deployed.address)
+        .await
+        .map_err(|e| anyhow!("fetch contract state for `{field}`: {e}"))?;
+    let value = moonproof_testkit::read_ledger_field(&state, declared)
+        .map_err(|e| anyhow!("read field `{field}`: {e}"))?;
+    Ok((value, declared.storage.clone()))
 }
 
-fn counter_descriptor() -> moonproof_runtime_ir::ir::TypeDescriptor {
-    moonproof_runtime_ir::ir::TypeDescriptor::Uint {
-        maxval: moonproof_runtime_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
-        alignment_bytes: None,
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct CircuitOutcome {
     circuit: String,
     address: String,
     tx_hash: String,
     block_height: u64,
+    result: RuntimeValue,
+    result_type: TypeDescriptor,
 }
 
 async fn invoke_circuit(
     session: &ReplSession,
     deployed_id: &str,
     circuit_name: &str,
-    args_json: &str,
+    encoded_args: RuntimeValue,
     scope_ctx: Option<ConsoleScopedCtx>,
 ) -> Result<CircuitOutcome> {
     let deployed = session
@@ -245,28 +190,7 @@ async fn invoke_circuit(
             )
         })?;
 
-    let parsed: Vec<serde_json::Value> = if args_json.trim().is_empty() {
-        Vec::new()
-    } else {
-        serde_json::from_str(args_json).context("parsing circuit args JSON")?
-    };
-    let args_strs: Vec<String> = parsed
-        .iter()
-        .map(|v| match v {
-            serde_json::Value::String(s) => s.clone(),
-            other => other.to_string(),
-        })
-        .collect();
-
-    let encoded_args = encode_arguments(
-        &circuit_def.arguments,
-        &args_strs,
-        &NoSentinels,
-        &EncodeOptions::default(),
-    )
-    .with_context(|| format!("encoding args for `{circuit_name}`"))?;
-    let encoded_args: moonproof_runtime_ir::RuntimeValue = encoded_args;
-
+    let result_type = circuit_def.result_type.clone();
     let providers = deployed.providers.clone();
     let exec = deployed.executable.clone();
     let address = deployed.address;
@@ -301,7 +225,13 @@ async fn invoke_circuit(
             current_time: submit_ctx.current_time,
             network_id: submit_ctx.network_id,
             fee_balancing: Some(submit_ctx.fee_balancing),
-            initial_private_state: Some(moonproof_runtime_ir::RuntimeValue::Null),
+            initial_private_state: Some(
+                deployed
+                    .private_state
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone(),
+            ),
             ..CallOptions::default()
         };
         let circuit_id = CircuitId::new(circuit_name.to_owned());
@@ -353,10 +283,17 @@ async fn invoke_circuit(
         ),
         None => (String::new(), 0u64),
     };
+    let private = &outcome.unsubmitted.result.private;
+    *deployed
+        .private_state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = private.next_private_state.clone();
     Ok(CircuitOutcome {
         circuit: circuit_name.to_owned(),
         address: format!("0x{}", hex::encode(address.0 .0)),
         tx_hash,
         block_height,
+        result: private.result.clone(),
+        result_type,
     })
 }

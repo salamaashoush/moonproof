@@ -191,6 +191,7 @@ globalThis.__wrapDeployed = function (meta) {
     "ledger",
     "circuitMaintenanceTx",
     "contractMaintenanceTx",
+    "privateState",
     "__handleKind",
   ]);
   const circuitSet = new Set(meta.circuits);
@@ -255,10 +256,10 @@ globalThis.__wrapDeployed = function (meta) {
       if (prop === "ledger") return ledgerProxy;
       if (prop === "circuitMaintenanceTx") return circuitMaintenanceTx;
       if (prop === "contractMaintenanceTx") return contractMaintenanceTx;
+      if (prop === "privateState") return () => __privateState(t.id);
       if (reserved.has(prop)) return t[prop];
       if (circuitSet.has(prop)) {
-        return (...args) =>
-          __callCircuit(t.id, prop, JSON.stringify(args ?? []));
+        return (...args) => __callCircuit(t.id, prop, args);
       }
       return Reflect.get(t, prop);
     },
@@ -268,7 +269,8 @@ globalThis.__wrapDeployed = function (meta) {
         circuitSet.has(prop) ||
         prop === "ledger" ||
         prop === "circuitMaintenanceTx" ||
-        prop === "contractMaintenanceTx"
+        prop === "contractMaintenanceTx" ||
+        prop === "privateState"
       );
     },
     ownKeys(t) {
@@ -280,6 +282,7 @@ globalThis.__wrapDeployed = function (meta) {
         "ledger",
         "circuitMaintenanceTx",
         "contractMaintenanceTx",
+        "privateState",
       ];
     },
     getOwnPropertyDescriptor() {

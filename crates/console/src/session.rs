@@ -108,6 +108,9 @@ pub struct DeployedEntry {
     pub ir_id: String,
     pub executable: Arc<IrExecutable<DynamicWitnesses>>,
     pub providers: Arc<ErasedProviders>,
+    /// What the contract's witnesses last left: each call starts from it
+    /// and stores the private state the call produced.
+    pub private_state: Arc<Mutex<moonproof_runtime_ir::RuntimeValue>>,
 }
 
 impl ReplSession {
@@ -210,6 +213,18 @@ impl ReplSession {
     /// default), prompting the user when no OS-keychain entry is
     /// available. Returns a shared handle so host fns can read the
     /// session fields without re-deriving the wallet on every call.
+    /// The wallet the session signs with: `--wallet`, else the
+    /// configuration's `[wallet] default_wallet`.
+    pub fn wallet_name(&self) -> Result<String> {
+        if let Some(name) = &self.inner.args.wallet {
+            return Ok(name.clone());
+        }
+        moonproof_config::resolver::resolve()
+            .ok()
+            .and_then(|cfg| cfg.merged.wallet.and_then(|w| w.default_wallet))
+            .ok_or_else(|| anyhow!("no wallet to sign with: pass `--wallet <name>` or set `[wallet] default_wallet`"))
+    }
+
     pub async fn ensure_wallet(&self) -> Result<Arc<WalletSession>> {
         let _init = self.inner.wallet_init.lock().await;
         let cached = self.inner.state.lock().unwrap().wallet_session.clone();
@@ -217,12 +232,7 @@ impl ReplSession {
             return Ok(ws);
         }
         let net = self.ensure_network()?;
-        let wallet_name = self
-            .inner
-            .args
-            .wallet
-            .clone()
-            .ok_or_else(|| anyhow!("no --wallet given; pass `--wallet <wallet-name>`"))?;
+        let wallet_name = self.wallet_name()?;
         // The unlock may prompt on the terminal, and both it and the key
         // derivation are CPU-bound, so neither runs on the event loop.
         let derive_net = net.clone();

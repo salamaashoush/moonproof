@@ -63,12 +63,12 @@ fn deploy<'js>(
         Some(v) => crate::host::json_bridge::js_to_runtime(&ctx, v).map_err(|e| throw(&ctx, e))?,
         None => moonproof_runtime_ir::RuntimeValue::Null,
     };
-    let witnesses = build_witnesses(&ctx, opts.0.as_ref())?
+    let session = super::session(&ctx)?;
+    let witnesses = build_witnesses(&ctx, &session, &id, opts.0.as_ref())?
         .unwrap_or_else(|| Arc::new(DynamicWitnesses(Arc::new(NoWitnesses))));
     let initial_state = read_initial_state(&ctx, opts.0.as_ref())
         .map_err(|e| throw(&ctx, e))?
         .unwrap_or(moonproof_runtime_ir::RuntimeValue::Null);
-    let session = super::session(&ctx)?;
     let work = ferrijs::host::scoped(&ctx, async move {
         let (deployed_id, entry) =
             deploy_handle(&session, &id, constructor_args, witnesses, initial_state).await?;
@@ -84,11 +84,14 @@ fn join<'js>(
     opts: Opt<Object<'js>>,
 ) -> rquickjs::Result<Promise<'js>> {
     let id: String = handle.get("id")?;
-    let witnesses = build_witnesses(&ctx, opts.0.as_ref())?
-        .unwrap_or_else(|| Arc::new(DynamicWitnesses(Arc::new(NoWitnesses))));
     let session = super::session(&ctx)?;
+    let witnesses = build_witnesses(&ctx, &session, &id, opts.0.as_ref())?
+        .unwrap_or_else(|| Arc::new(DynamicWitnesses(Arc::new(NoWitnesses))));
+    let initial_state = read_initial_state(&ctx, opts.0.as_ref())
+        .map_err(|e| throw(&ctx, e))?
+        .unwrap_or(moonproof_runtime_ir::RuntimeValue::Null);
     let work = ferrijs::host::scoped(&ctx, async move {
-        let (deployed_id, entry) = join_handle(&session, &id, &addr, witnesses).await?;
+        let (deployed_id, entry) = join_handle(&session, &id, &addr, witnesses, initial_state).await?;
         Ok((session, deployed_id, entry))
     });
     super::promise(&ctx, work, wrap_deployed)
@@ -122,11 +125,14 @@ fn read_initial_state<'js>(
 }
 
 /// Parse the `{witnesses: {name: fn}}` option object into a
-/// `DynamicWitnesses` bundle. Returns `Ok(None)` when no option was
-/// passed or the bundle is empty so the caller can fall back to
-/// `NoWitnesses`.
+/// `DynamicWitnesses` bundle, each witness handed its arguments shaped
+/// by the types IR handle `ir_id` declares. Returns `Ok(None)` when no
+/// option was passed or the bundle is empty so the caller can fall back
+/// to `NoWitnesses`.
 fn build_witnesses<'js>(
     ctx: &Ctx<'js>,
+    session: &ReplSession,
+    ir_id: &str,
     opts: Option<&Object<'js>>,
 ) -> rquickjs::Result<Option<Arc<DynamicWitnesses>>> {
     let Some(opts) = opts else {
@@ -146,7 +152,15 @@ fn build_witnesses<'js>(
     let Some(map) = collected else {
         return Ok(None);
     };
-    let bundle: Arc<dyn Witnesses> = Arc::new(JsWitnesses::new(map));
+    let arguments = session.ir(ir_id).map_or_else(std::collections::HashMap::new, |entry| {
+        entry
+            .ir
+            .witnesses
+            .iter()
+            .map(|w| (w.name.clone(), w.arguments.iter().map(|a| a.arg_type.clone()).collect()))
+            .collect()
+    });
+    let bundle: Arc<dyn Witnesses> = Arc::new(JsWitnesses::new(map).with_argument_types(arguments));
     Ok(Some(Arc::new(DynamicWitnesses(bundle))))
 }
 
@@ -168,6 +182,7 @@ async fn join_handle(
     ir_id: &str,
     addr: &str,
     witnesses: Arc<DynamicWitnesses>,
+    initial_private_state: moonproof_runtime_ir::RuntimeValue,
 ) -> Result<(String, DeployedEntry)> {
     let ir_entry = session
         .ir(ir_id)
@@ -187,6 +202,7 @@ async fn join_handle(
         ir_id: ir_id.to_owned(),
         executable: exec,
         providers,
+        private_state: Arc::new(std::sync::Mutex::new(initial_private_state)),
     };
     let id = session.register_deployed(entry.clone());
     Ok((id, entry))
@@ -855,6 +871,7 @@ async fn deploy_handle(
     let fee_balancing =
         FeeBalancingConfig::from_synced(&synced, dust_sk, ttl);
 
+    let private_state = Arc::new(std::sync::Mutex::new(initial_private_state.clone()));
     let opts = DeployOptions {
         constructor_args,
         initial_private_state,
@@ -877,6 +894,7 @@ async fn deploy_handle(
         ir_id: ir_id.to_owned(),
         executable: exec,
         providers,
+        private_state,
     };
     let id = session.register_deployed(entry.clone());
     // Persist the deployment to `.moonproof/deployments/<network>.toml`
