@@ -9,7 +9,7 @@
 //! decryption fails before any plaintext is returned.
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
-use aes_gcm::{Aes256Gcm, Key, Nonce};
+use aes_gcm::Aes256Gcm;
 use rand::RngCore;
 
 use crate::kdf::{DerivedKey, KEY_LEN};
@@ -36,7 +36,7 @@ pub struct Sealed {
 fn cipher_from_key(key: &DerivedKey) -> Aes256Gcm {
     key.expose(|buf| {
         let arr: &[u8; KEY_LEN] = &buf.0;
-        Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(arr))
+        Aes256Gcm::new(arr.into())
     })
 }
 
@@ -55,7 +55,7 @@ pub fn encrypt<R: RngCore>(
     rng.fill_bytes(&mut iv);
     let ct_with_tag = gcm
         .encrypt(
-            Nonce::from_slice(&iv),
+            (&iv).into(),
             Payload {
                 msg: plaintext,
                 aad,
@@ -88,7 +88,7 @@ pub fn decrypt(
     ct_with_tag.extend_from_slice(ciphertext);
     ct_with_tag.extend_from_slice(tag);
     gcm.decrypt(
-        Nonce::from_slice(iv),
+        iv.into(),
         Payload {
             msg: &ct_with_tag,
             aad,
