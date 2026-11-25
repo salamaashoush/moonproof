@@ -167,6 +167,7 @@ async fn submit(args: TxSubmitArgs) -> Result<()> {
     let event = submit_finalized(node.as_ref(), bytes, SubmissionOptions { stage })
         .await
         .map_err(|e| anyhow!("submit_finalized: {e}"))?;
+    moonproof_wallet::session::wait_until_indexed(&network.indexer_http, &event).await?;
 
     report_submission(&event, &network, args.watch, args.json).await
 }

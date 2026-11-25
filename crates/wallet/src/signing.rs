@@ -98,14 +98,6 @@ pub fn sign_data(signing_key: &SigningKey, decoded_bytes: &[u8]) -> Result<Signe
     })
 }
 
-fn serialize_to_hex<T: Serializable>(value: &T) -> Result<String> {
-    let mut buf = Vec::new();
-    value
-        .serialize(&mut buf)
-        .map_err(|e| WalletError::SigningFailed(format!("serialize signData output: {e}")))?;
-    Ok(hex::encode(buf))
-}
-
 /// Generic sign-callback the wallet can hand to recipe signers so
 /// dApps can plug in their own multi-key signers (hardware wallets,
 /// HSM signers, multi-account flows). Mirrors midnight-wallet's

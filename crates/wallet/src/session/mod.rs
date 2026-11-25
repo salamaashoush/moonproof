@@ -41,6 +41,7 @@ pub use presets::{
 pub use submit::{
     build_engine_provider, default_submission_stage, finalize_with_backend, prove_signed_recipe,
     submit_signed_recipe, submit_signed_recipe_with_backend, translate_submission_error, ttl_from,
+    wait_until_indexed,
     wait_for_dust_balance, wait_for_native_balance, ProvingBackend, SubmissionOutcome,
     TRANSACTION_TTL_SECS,
 };

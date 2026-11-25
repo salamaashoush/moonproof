@@ -160,11 +160,52 @@ pub async fn submit_signed_recipe_with_backend(
     let event = submit_finalized(session.node.as_ref(), bytes, SubmissionOptions { stage })
         .await
         .map_err(|e| translate_submission_error(e, &session.network.name))?;
+    wait_until_indexed(&session.network.indexer_http, &event).await?;
 
     Ok(SubmissionOutcome {
         event,
         raw_tx_bytes: bytes_for_record,
     })
+}
+
+/// How long a landed transaction's block may take to reach the indexer,
+/// which ingests finalized blocks only.
+const INDEXING_TIMEOUT: StdDuration = StdDuration::from_secs(180);
+
+/// Wait until the indexer serves the block `event` landed in.
+///
+/// Every wallet sync reads the indexer, so a transaction it has not
+/// indexed is invisible to the next sync: that sync offers the spent
+/// UTXOs and dust coins again, and the node rejects whatever is built
+/// from them. Waiting here means a submission that returns is one every
+/// later sync, in this process or another, already sees.
+pub async fn wait_until_indexed(indexer_http: &str, event: &SubmissionEvent) -> Result<()> {
+    use moonproof_indexer_client::{BlockOffset, HttpIndexerClient, PublicDataProvider};
+
+    let block_hash = match event {
+        SubmissionEvent::Submitted { .. } => return Ok(()),
+        SubmissionEvent::InBlock { block_hash, .. } | SubmissionEvent::Finalized { block_hash, .. } => {
+            block_hash.trim_start_matches("0x").to_ascii_lowercase()
+        }
+    };
+    let indexer = HttpIndexerClient::new(indexer_http).map_err(|e| anyhow!("indexer URL parse: {e}"))?;
+    let deadline = std::time::Instant::now() + INDEXING_TIMEOUT;
+    loop {
+        match indexer.block(Some(BlockOffset::Hash(block_hash.clone()))).await {
+            Ok(Some(_)) => return Ok(()),
+            Ok(None) => {}
+            Err(e) => tracing::debug!("indexer block lookup for {block_hash}: {e}"),
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(anyhow!(
+                "transaction {} landed in block {block_hash}, but the indexer at {indexer_http} \
+                 had not indexed that block after {}s",
+                event.tx_hash(),
+                INDEXING_TIMEOUT.as_secs()
+            ));
+        }
+        tokio::time::sleep(StdDuration::from_millis(500)).await;
+    }
 }
 
 /// Sign `recipe` with the session's NIGHT key and prove it through
