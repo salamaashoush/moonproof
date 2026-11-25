@@ -17,8 +17,11 @@ pub enum Error {
     UnknownField { contract: String, field: String, available: String },
     #[error("deploying `{contract}`: {message}")]
     Deploy { contract: String, message: String },
-    /// A circuit's assertion failed or its execution was rejected; the
-    /// contract's state is unchanged.
+    /// A circuit's `assert` did not hold; the chain is unchanged.
+    #[error("{contract}.{circuit} reverted: {reason}")]
+    Reverted { contract: String, circuit: String, reason: String },
+    /// A circuit's execution failed, or the ledger would reject what it
+    /// did (an overspend); the chain is unchanged.
     #[error("{contract}.{circuit} failed: {message}")]
     Call { contract: String, circuit: String, message: String },
     #[error("reading `{contract}.{field}`: {message}")]

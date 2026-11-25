@@ -69,6 +69,10 @@ pub enum ContractRuntimeError {
     #[error("wallet error: {0}")]
     Wallet(#[from] moonproof_wallet::WalletError),
 
+    /// A circuit's `assert` did not hold; carries its message.
+    #[error("assert failed: {0}")]
+    AssertionFailed(String),
+
     #[error("circuit execution failed: {0}")]
     CircuitExecution(String),
 
@@ -111,6 +115,7 @@ impl From<moonproof_runtime::ContractRuntimeError> for ContractRuntimeError {
             RE::Serialize { context, source } => Self::Serialize { context, source },
             RE::AddressMismatch { expected, got } => Self::AddressMismatch { expected, got },
             RE::NotFound(s) => Self::NotFound(s),
+            RE::AssertionFailed(s) => Self::AssertionFailed(s),
             RE::CircuitExecution(s) => Self::CircuitExecution(s),
             RE::Provider { provider, message } => Self::Provider { provider, message },
             RE::Io { context, source } => Self::Io { context, source },

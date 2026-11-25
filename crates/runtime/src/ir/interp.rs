@@ -435,7 +435,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
                 .as_bool()
                 .ok_or_else(|| IrDriverError::TypeMismatch(format!("assert cond not bool: {c}")))?;
             if !cb {
-                return Err(IrDriverError::VmOp(format!("assert failed: {message}")));
+                return Err(IrDriverError::AssertionFailed(message.clone()));
             }
             // The assert returns a unit (empty tuple). Use null to
             // surface "no value" — every consumer ignores asserts'

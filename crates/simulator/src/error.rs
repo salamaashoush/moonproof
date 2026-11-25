@@ -8,6 +8,10 @@ pub enum SimulatorError {
     #[error("transaction application failed: {0}")]
     Apply(String),
 
+    /// A circuit's `assert` did not hold; the call changed nothing.
+    #[error("circuit {circuit} reverted: {reason}")]
+    Reverted { circuit: String, reason: String },
+
     #[error("block production failed: {0}")]
     BlockProduction(String),
 

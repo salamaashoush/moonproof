@@ -266,7 +266,14 @@ impl Chain {
             .sim
             .call_tree(circuit, args, &|address| callees.get(address).map(|(_, c)| c.clone()))
             .await
-            .map_err(|e| fail(e.to_string()))?;
+            .map_err(|e| match e {
+                moonproof_simulator::SimulatorError::Reverted { reason, .. } => Error::Reverted {
+                    contract: name.clone(),
+                    circuit: circuit.to_owned(),
+                    reason,
+                },
+                other => fail(other.to_string()),
+            })?;
         let root_address = *deployed.sim.contract_address();
         for call in &tree.callees {
             if let Some((i, _)) = callees.get(&call.contract_address) {

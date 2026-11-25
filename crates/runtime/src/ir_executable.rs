@@ -547,8 +547,11 @@ fn bind_args(
 }
 
 fn driver_to_runtime_err(e: IrDriverError) -> ContractRuntimeError {
-    ContractRuntimeError::Provider {
-        provider: "runtime-ir-driver",
-        message: e.to_string(),
+    match e {
+        IrDriverError::AssertionFailed(message) => ContractRuntimeError::AssertionFailed(message),
+        other => ContractRuntimeError::Provider {
+            provider: "runtime-ir-driver",
+            message: other.to_string(),
+        },
     }
 }

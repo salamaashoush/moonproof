@@ -243,8 +243,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         };
         let outcome = self.executable.execute_circuit(circuit_name, ctx, args).await;
         self.coverage.record(circuit_name, outcome.is_ok());
-        let result = outcome
-            .map_err(|e| SimulatorError::Apply(format!("circuit {circuit_name}: {e:?}")))?;
+        let result = outcome.map_err(|e| circuit_error(circuit_name, e))?;
         self.contract_state = result.next_contract_state.clone();
         self.private_state = result.next_private_state.clone();
         self.zswap_local_state = result.next_zswap_local_state.clone();
@@ -298,7 +297,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
                         }
                     }
                 }
-                Err(e) => break Err(SimulatorError::Apply(format!("circuit {circuit_name}: {e:?}"))),
+                Err(e) => break Err(circuit_error(circuit_name, e)),
             }
         };
         self.coverage.record(circuit_name, outcome.is_ok());
@@ -464,5 +463,16 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         // calls afterward without surprise mutations.
         self.revert_to(baseline);
         report
+    }
+}
+
+/// A circuit's failure: a revert when its `assert` did not hold.
+fn circuit_error(circuit: &str, error: moonproof_runtime::ContractRuntimeError) -> SimulatorError {
+    match error {
+        moonproof_runtime::ContractRuntimeError::AssertionFailed(reason) => SimulatorError::Reverted {
+            circuit: circuit.to_owned(),
+            reason,
+        },
+        other => SimulatorError::Apply(format!("circuit {circuit}: {other}")),
     }
 }

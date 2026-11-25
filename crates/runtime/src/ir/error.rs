@@ -36,6 +36,10 @@ pub enum IrDriverError {
     #[error("VM op execution failed: {0}")]
     VmOp(String),
 
+    /// A circuit's `assert` did not hold; carries the assertion's message.
+    #[error("assert failed: {0}")]
+    AssertionFailed(String),
+
     #[error("invalid IR shape: {0}")]
     InvalidIr(String),
 

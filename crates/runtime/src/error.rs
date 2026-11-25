@@ -45,6 +45,11 @@ pub enum ContractRuntimeError {
     #[error("no contract deployed at address {0}")]
     NotFound(String),
 
+    /// A circuit's `assert` did not hold: the call reverts with the
+    /// assertion's message.
+    #[error("assert failed: {0}")]
+    AssertionFailed(String),
+
     /// A circuit execution failed inside the IR-driven executor.
     #[error("circuit execution failed: {0}")]
     CircuitExecution(String),
