@@ -30,6 +30,9 @@ use moonproof_runtime::NoWitnesses;
 pub struct TestProject {
     pub root: PathBuf,
     pub config: moonproof_config::Config,
+    /// Where every simulator of the run counts its circuit calls, when the
+    /// run reports coverage.
+    pub coverage: Option<Arc<moonproof_testkit::Coverage>>,
 }
 
 /// The `simulator()` API every realm with this extension gets.
@@ -89,6 +92,7 @@ fn project_from_working_directory() -> anyhow::Result<TestProject> {
     Ok(TestProject {
         root,
         config: resolved.merged,
+        coverage: None,
     })
 }
 
@@ -132,7 +136,11 @@ impl Extension for TestingExtension {
         testing.set(
             "simulator",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
-                chain_object(&ctx, Arc::clone(&environment), &Arc::new(Chain::simulator()))
+                let mut chain = Chain::simulator();
+                if let Some(coverage) = environment.project().ok().and_then(|p| p.coverage.clone()) {
+                    chain = chain.with_coverage(coverage);
+                }
+                chain_object(&ctx, Arc::clone(&environment), &Arc::new(chain))
             })?,
         )?;
         let environment = Arc::clone(&self.environment);

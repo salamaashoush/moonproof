@@ -132,6 +132,7 @@ fn write_test_types(cfg: &crate::config::resolver::ResolvedConfig, project_root:
     let project = moonproof_console::test_runner::TestProject {
         root: project_root.to_path_buf(),
         config: cfg.merged.clone(),
+        coverage: None,
     };
     let dir = moonproof_config::paths::types_dir(project_root);
     moonproof_console::test_types::write(&project, &dir)?;

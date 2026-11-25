@@ -253,7 +253,11 @@ mod tests {
             "#,
         )
         .unwrap();
-        TestProject { root: fixtures, config }
+        TestProject {
+            root: fixtures,
+            config,
+            coverage: None,
+        }
     }
 
     #[test]

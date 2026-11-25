@@ -505,9 +505,9 @@ fn builtin_config(
 /// Run the project's `*.test.ts` / `*.spec.ts` files on moonproof's own
 /// runner.
 fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Result<()> {
-    if args.coverage || args.integration {
+    if args.integration {
         bail!(
-            "`--coverage` and `--integration` drive an external test command; \
+            "`--integration` drives an external test command; \
              TypeScript tests choose their chain with `--chain` or `use.chainKind`"
         );
     }
@@ -516,6 +516,7 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
     let project = moonproof_console::test_runner::TestProject {
         root: project_root.to_path_buf(),
         config: cfg.merged.clone(),
+        coverage: args.coverage.then(Default::default),
     };
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

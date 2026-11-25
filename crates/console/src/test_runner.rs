@@ -33,6 +33,7 @@ pub async fn run(
     wallet: Option<String>,
 ) -> anyhow::Result<Option<i32>> {
     let root = project.root.clone();
+    let coverage = project.coverage.clone();
     let project = Arc::new(project);
     let realm = move || {
         Runtime::builder()
@@ -63,7 +64,41 @@ pub async fn run(
     let Some((plan, sessions)) = frontend.plan(&config, &root).await? else {
         return Ok(None);
     };
+    let output_dir = config.output_dir.clone();
     let code = TestRunner::new(config, overrides).run_with_signals(plan).await;
     sessions.teardown().await;
+    if let Some(coverage) = &coverage {
+        report_coverage(coverage, &output_dir)?;
+    }
     Ok(Some(code))
+}
+
+/// Print which circuits the run called, per contract, and write the
+/// counts to `coverage.json` in the output directory for CI to read.
+fn report_coverage(coverage: &moonproof_testkit::Coverage, output_dir: &std::path::Path) -> anyhow::Result<()> {
+    use std::fmt::Write as _;
+    let report = coverage.report();
+    let mut out = String::from("\nCircuit coverage\n");
+    let (mut called, mut total) = (0usize, 0usize);
+    for (contract, circuits) in &report {
+        let hit = circuits.values().filter(|c| c.called()).count();
+        called += hit;
+        total += circuits.len();
+        let _ = writeln!(out, "  {contract}: {hit}/{} circuits", circuits.len());
+        for (circuit, counts) in circuits {
+            let mark = if counts.called() { "+" } else { "-" };
+            let _ = writeln!(
+                out,
+                "    {mark} {circuit}: {} ok, {} reverted, {} failed",
+                counts.succeeded, counts.reverted, counts.failed
+            );
+        }
+    }
+    let _ = writeln!(out, "  {called}/{total} circuits called");
+    print!("{out}");
+    std::fs::create_dir_all(output_dir)?;
+    let path = output_dir.join("coverage.json");
+    std::fs::write(&path, serde_json::to_vec_pretty(&report)?)?;
+    println!("  written to {}", path.display());
+    Ok(())
 }
