@@ -5,9 +5,61 @@
 // returns; until then any name deploys, untyped.
 
 declare module "moonproof" {
+  /**
+   * A token: an unshielded type as 64 hex digits (`NIGHT` is all zeros),
+   * `shielded:` and 64 hex digits for a shielded one, or `dust`. Where a
+   * token is taken, a 32-byte color as a circuit returns one also works.
+   */
+  export type Token = string;
+
+  /** NIGHT, the native unshielded token. */
+  export const NIGHT: Token;
+
+  /** A balance's holder in a receipt: a user's address or a contract's, in hex. */
+  export type HolderRef = { user: string } | { contract: string };
+
+  /** What a call claimed and moved, as the ledger checks it against the transaction. */
+  export interface Effects {
+    claimedNullifiers: string[];
+    claimedShieldedReceives: string[];
+    claimedShieldedSpends: string[];
+    claimedContractCalls: Array<{ sequence: bigint; address: string; entryPoint: string }>;
+    shieldedMints: Array<{ domainSep: string; amount: bigint }>;
+    unshieldedMints: Array<{ domainSep: string; amount: bigint }>;
+    unshieldedInputs: Array<{ token: Token; amount: bigint }>;
+    unshieldedOutputs: Array<{ token: Token; amount: bigint }>;
+    claimedUnshieldedSpends: Array<{ token: Token; recipient: HolderRef; amount: bigint }>;
+  }
+
+  /** One `emit`: its standard-library kind when its tag has one, and the logged atoms. */
+  export interface ContractEvent {
+    contract: string;
+    version: number;
+    tag: number;
+    kind?: string;
+    data: Uint8Array[];
+  }
+
+  /** What a circuit call returned and did, on the simulator. */
+  export interface Receipt<R = unknown> {
+    result: R;
+    effects: Effects;
+    events: ContractEvent[];
+    balanceChanges: Array<{ holder: HolderRef; token: Token; delta: bigint }>;
+  }
+
+  /** What a circuit call answered on a network. */
+  export interface NetworkReceipt<R = unknown> {
+    result: R;
+    txHash: string;
+    blockHeight: number;
+  }
+
   /** A named party: the keys a deploy or a call is made with. */
   export interface Account {
     readonly name: string;
+    /** The 32-byte unshielded address, hex-encoded: what holds the account's balances. */
+    readonly userAddress: string;
     /** The unshielded address, bech32m-encoded. */
     readonly address: string;
     /** What a circuit's `ownPublicKey()` returns, hex-encoded. */
@@ -63,8 +115,18 @@ declare module "moonproof" {
       : never;
   };
 
+  type Transactions<S extends ContractShape> = {
+    [K in keyof S["circuits"]]: S["circuits"][K] extends (...args: infer A) => infer R
+      ? (...args: A) => Promise<Receipt<R>>
+      : never;
+  };
+
   /** A deployed contract, calling its circuits as one account. */
   export type Contract<S extends ContractShape = UntypedContract, PS = unknown> = Circuits<S> & {
+    /** Each circuit, answering the call's receipt rather than its value. */
+    readonly tx: Transactions<S>;
+    /** The unshielded token this contract mints under `domainSep`. Simulator only. */
+    mintedToken(domainSep: Uint8Array): Promise<Token>;
     /** The contract's name in the project. */
     readonly name: string;
     /** The account its circuits are called as. */
@@ -116,6 +178,10 @@ declare module "moonproof" {
      * on a network only names mapped to the unlocked wallet resolve.
      */
     account(name: string): Account;
+    /** Add `amount` of `token` (NIGHT by default) to an account's or a contract's balance. Simulator only. */
+    fund(holder: Account | Contract<any, any>, amount: number | bigint, token?: Token | Uint8Array): Promise<void>;
+    /** An account's or a contract's balance of `token` (NIGHT by default). Simulator only. */
+    balance(holder: Account | Contract<any, any>, token?: Token | Uint8Array): Promise<bigint>;
     /** Block time, in seconds since the Unix epoch. Simulator only. */
     now(): Promise<number>;
     /** Move the clock forward. Simulator only. */
@@ -353,10 +419,24 @@ declare module "moonproof" {
 
 declare module "moonproof/test" {
   import type { Expect, MatcherReturn, TestFixtures, TestType } from "ferrijs/test";
-  import type { Account, Chain, Deploy } from "moonproof";
+  import type { Account, Chain, Contract, Deploy, Receipt, Token } from "moonproof";
 
   export { describe, mergeExpects, mergeTests } from "ferrijs/test";
-  export type { Account, Chain, Contract, ContractShape, Contracts, DeployOptions, Simulator, Witnesses } from "moonproof";
+  export type {
+    Account,
+    Chain,
+    Contract,
+    ContractEvent,
+    ContractShape,
+    Contracts,
+    DeployOptions,
+    Effects,
+    Receipt,
+    Simulator,
+    Token,
+    Witnesses,
+  } from "moonproof";
+  export { NIGHT } from "moonproof";
 
   export interface MoonproofFixtures {
     /**
@@ -384,6 +464,15 @@ declare module "moonproof/test" {
   export const expect: Expect<{
     /** The call was rejected; with `reason`, its message contains it. */
     toRevert(received: Promise<unknown>, reason?: string): Promise<MatcherReturn>;
+    /** The call (a receipt, from `contract.tx.<circuit>()`) moved `holder`'s balance of `token` by `delta`. */
+    toChangeBalance(
+      received: Receipt | Promise<Receipt>,
+      holder: Account | Contract<any, any>,
+      delta: number | bigint,
+      token?: Token | Uint8Array,
+    ): Promise<MatcherReturn>;
+    /** The call (a receipt) emitted an event of that standard-library kind or tag. */
+    toEmit(received: Receipt | Promise<Receipt>, kindOrTag: string | number): Promise<MatcherReturn>;
   }>;
 
   export default test;

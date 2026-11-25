@@ -68,11 +68,60 @@ export const test = baseTest.extend({
   },
 });
 
+// A receipt, awaited: matchers take one or the promise of one.
+async function receiptOf(received) {
+  const receipt = await received;
+  if (!receipt || !Array.isArray(receipt.balanceChanges) || !Array.isArray(receipt.events)) {
+    throw new TypeError(
+      "expected a receipt: call the circuit through `contract.tx.<circuit>(...)`, on the simulator",
+    );
+  }
+  return receipt;
+}
+
+function format(value) {
+  return typeof value === "bigint" ? `${value}n` : JSON.stringify(value);
+}
+
 function describeRevert(reason) {
   return reason === undefined ? "to revert" : `to revert with "${reason}"`;
 }
 
 export const expect = baseExpect.extend({
+  /**
+   * `await expect(contract.tx.someCircuit()).toChangeBalance(who, delta, token?)`:
+   * the call moved `who`'s balance of `token` (NIGHT by default) by `delta`.
+   */
+  async toChangeBalance(received, who, delta, token = globalThis.NIGHT) {
+    const receipt = await receiptOf(received);
+    const holder = await globalThis.__moonproofHolderOf(who);
+    const expected = BigInt(delta);
+    const actual = receipt.balanceChanges
+      .filter((c) => c.token === token && (c.holder.user ?? c.holder.contract) === holder.address)
+      .reduce((sum, c) => sum + c.delta, 0n);
+    return {
+      pass: actual === expected,
+      message: () =>
+        `expected the call ${this.isNot ? "not " : ""}to change the ${holder.kind}'s balance by ${format(expected)}, ` +
+        `it changed by ${format(actual)}`,
+    };
+  },
+
+  /**
+   * `await expect(contract.tx.someCircuit()).toEmit(kindOrTag)`: the call
+   * emitted an event with that standard-library kind (`"UnshieldedMint"`)
+   * or numeric tag.
+   */
+  async toEmit(received, kindOrTag) {
+    const receipt = await receiptOf(received);
+    const pass = receipt.events.some((e) => e.kind === kindOrTag || e.tag === kindOrTag);
+    const seen = receipt.events.map((e) => e.kind ?? e.tag).join(", ") || "none";
+    return {
+      pass,
+      message: () => `expected the call ${this.isNot ? "not " : ""}to emit ${format(kindOrTag)}; it emitted ${seen}`,
+    };
+  },
+
   /**
    * `await expect(contract.someCircuit()).toRevert(reason?)`: the call was
    * rejected, and its message contains `reason` when one is given.
@@ -97,5 +146,6 @@ export const expect = baseExpect.extend({
   },
 });
 
+export const NIGHT = globalThis.NIGHT;
 export { describe, mergeTests, mergeExpects };
 export default test;

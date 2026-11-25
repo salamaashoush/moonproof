@@ -18,9 +18,9 @@ use ferrijs::Extension;
 use moonproof_runtime::witnesses::Witnesses;
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 use moonproof_runtime_ir::RuntimeValue;
-use moonproof_testkit::{Account, Artifact, Chain, ContractId, Snapshot};
+use moonproof_testkit::{Account, Artifact, CallOutcome, Chain, ContractId, Snapshot};
 
-use super::json_bridge::{js_to_runtime, ledger_to_js, runtime_to_js, typed_to_js};
+use super::json_bridge::{js_to_runtime, ledger_to_js, runtime_to_js};
 use super::throw;
 use crate::witnesses::{collect_js_witnesses, JsWitnesses};
 use moonproof_runtime::NoWitnesses;
@@ -170,6 +170,7 @@ fn account_object<'js>(ctx: &Ctx<'js>, account: &Account) -> rquickjs::Result<Ob
     obj.set("name", account.name())?;
     obj.set("address", account.address())?;
     obj.set("coinPublicKey", hex_of(&account.coin_public_key().0))?;
+    obj.set("userAddress", hex_of(&account.user_address()))?;
     Ok(obj)
 }
 
@@ -229,6 +230,7 @@ fn chain_object<'js>(ctx: &Ctx<'js>, environment: Arc<Environment>, chain: &Arc<
     install_call(ctx, &obj, environment, Arc::clone(chain))?;
     install_reads(ctx, &obj, chain)?;
     install_time(ctx, &obj, chain)?;
+    install_balances(ctx, &obj, chain)?;
     obj.set("kind", "simulator")?;
     Ok(obj)
 }
@@ -274,11 +276,13 @@ fn install_call<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, env: Arc<Environment>, c
                 let work = ferrijs::host::scoped(&ctx, async move {
                     let caller = env.account(&caller)?;
                     let id = contract_id(id);
-                    let result = chain.call(id, &circuit, args, &caller).await?.result;
+                    let outcome = chain.call(id, &circuit, args, &caller).await?;
                     let artifact = chain.artifact(id).await?;
-                    Ok((result, artifact.circuit(&circuit)?.result_type.clone()))
+                    Ok((outcome, artifact.circuit(&circuit)?.result_type.clone()))
                 });
-                super::promise(&ctx, work, |ctx, (value, ty): (RuntimeValue, TypeDescriptor)| typed_to_js(ctx, &value, &ty))
+                super::promise(&ctx, work, |ctx, (outcome, ty): (CallOutcome, TypeDescriptor)| {
+                    super::receipt::receipt_to_js(ctx, &outcome, &ty)
+                })
             },
         )?,
     )
@@ -331,6 +335,69 @@ fn install_reads<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> 
             let work = async move { Ok(ch.address(contract_id(id)).await?) };
             super::promise(&ctx, work, |ctx, address: String| {
                 Ok(rquickjs::String::from_str(ctx.clone(), &address)?.into_value())
+            })
+        })?,
+    )
+}
+
+/// `fund(kind, address, token, amount)`, `balance(kind, address, token)`,
+/// `holder(id)` and `mintedToken(id, domainSep)`.
+fn install_balances<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> rquickjs::Result<()> {
+    use super::receipt::{bigint, holder_from, holder_to_js, token_from, token_to_js};
+    let ch = Arc::clone(chain);
+    obj.set(
+        "fund",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, kind: String, address: String, token: Value<'js>, amount: Value<'js>| -> rquickjs::Result<Promise<'js>> {
+                let holder = holder_from(&kind, &address).map_err(|e| throw(&ctx, e))?;
+                let token = token_from(&ctx, &token).map_err(|e| throw(&ctx, e))?;
+                let amount = match js_to_runtime(&ctx, amount).map_err(|e| throw(&ctx, e))? {
+                    RuntimeValue::Int(n) => u128::try_from(n).map_err(|_| throw(&ctx, anyhow!("an amount is not negative")))?,
+                    other => return Err(throw(&ctx, anyhow!("an amount is a number or bigint, not {other}"))),
+                };
+                let ch = Arc::clone(&ch);
+                let work = async move { Ok(ch.fund(holder, token, amount).await?) };
+                super::promise(&ctx, work, |ctx, ()| Ok(Value::new_undefined(ctx.clone())))
+            },
+        )?,
+    )?;
+    let ch = Arc::clone(chain);
+    obj.set(
+        "balance",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, kind: String, address: String, token: Value<'js>| -> rquickjs::Result<Promise<'js>> {
+                let holder = holder_from(&kind, &address).map_err(|e| throw(&ctx, e))?;
+                let token = token_from(&ctx, &token).map_err(|e| throw(&ctx, e))?;
+                let ch = Arc::clone(&ch);
+                let work = async move { Ok(ch.balance(holder, token).await) };
+                super::promise(&ctx, work, |ctx, balance: u128| bigint(ctx, balance))
+            },
+        )?,
+    )?;
+    let ch = Arc::clone(chain);
+    obj.set(
+        "holder",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: u32| -> rquickjs::Result<Promise<'js>> {
+            let ch = Arc::clone(&ch);
+            let work = async move { Ok(ch.holder(contract_id(id)).await?) };
+            super::promise(&ctx, work, |ctx, holder| Ok(holder_to_js(ctx, holder)?.into_value()))
+        })?,
+    )?;
+    let ch = Arc::clone(chain);
+    obj.set(
+        "mintedToken",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: u32, domain_sep: Value<'js>| -> rquickjs::Result<Promise<'js>> {
+            let domain_sep = match js_to_runtime(&ctx, domain_sep).map_err(|e| throw(&ctx, e))? {
+                RuntimeValue::Bytes(b) => <[u8; 32]>::try_from(b.as_slice())
+                    .map_err(|_| throw(&ctx, anyhow!("a domain separator is 32 bytes, not {}", b.len())))?,
+                other => return Err(throw(&ctx, anyhow!("a domain separator is a 32-byte Uint8Array, not {other}"))),
+            };
+            let ch = Arc::clone(&ch);
+            let work = async move { Ok(ch.minted_token(contract_id(id), domain_sep).await?) };
+            super::promise(&ctx, work, |ctx, token| {
+                Ok(rquickjs::String::from_str(ctx.clone(), &token_to_js(token))?.into_value())
             })
         })?,
     )

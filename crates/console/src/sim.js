@@ -32,8 +32,19 @@
     return spread;
   }
 
+  // NIGHT, the native unshielded token: its type is all zeros.
+  const NIGHT = "0".repeat(64);
+
+  // Where a balance is held: an account's user address, or a contract's.
+  async function holderOf(who) {
+    if (who instanceof Contract) return { kind: "contract", address: await who.address() };
+    if (who && typeof who.userAddress === "string") return { kind: "user", address: who.userAddress };
+    throw new TypeError("a balance belongs to an account or a deployed contract");
+  }
+
   // A deployed contract, calling its circuits as one account through its
-  // chain's backend.
+  // chain's backend. Each circuit is a method answering its value;
+  // `tx.<circuit>` answers the call's receipt instead.
   class Contract {
     #backend;
     #id;
@@ -49,7 +60,9 @@
       for (const field of info.fields) {
         this.ledger[field] = () => backend.read(id, field);
       }
+      this.tx = {};
       for (const circuit of info.circuits) {
+        this.tx[circuit] = (...args) => this.transact(circuit, ...args);
         if (!(circuit in this)) {
           this[circuit] = (...args) => this.call(circuit, ...args);
         }
@@ -68,8 +81,14 @@
       return new Contract(this.#backend, this.#id, this.#info, account);
     }
 
-    call(circuit, ...args) {
+    // The call's receipt: `{ result, effects, events, balanceChanges }`
+    // on the simulator, `{ result, txHash, blockHeight }` on a network.
+    transact(circuit, ...args) {
       return this.#backend.call(this.#id, circuit, args, this.#account);
+    }
+
+    async call(circuit, ...args) {
+      return (await this.transact(circuit, ...args)).result;
     }
 
     state() {
@@ -82,6 +101,13 @@
 
     address() {
       return this.#backend.address(this.#id);
+    }
+
+    mintedToken(domainSep) {
+      if (!this.#backend.mintedToken) {
+        return Promise.reject(new Error("mintedToken() is only available on the simulator"));
+      }
+      return this.#backend.mintedToken(this.#id, domainSep);
     }
   }
 
@@ -108,6 +134,23 @@
       return testing.account(name);
     }
 
+    // Add `amount` of `token` (NIGHT by default) to an account's or a
+    // contract's balance.
+    async fund(who, amount, token = NIGHT) {
+      const holder = await holderOf(who);
+      await this.#chain.fund(holder.kind, holder.address, token, amount);
+    }
+
+    async balance(who, token = NIGHT) {
+      const holder = await holderOf(who);
+      return this.#chain.balance(holder.kind, holder.address, token);
+    }
+
+    // The unshielded token `contract` mints under `domainSep`.
+    mintedToken(contract, domainSep) {
+      return contract.mintedToken(domainSep);
+    }
+
     async deploy(contract, options = {}) {
       const deployer = options.as ?? testing.account("alice");
       const info = testing.contract(contract);
@@ -125,6 +168,7 @@
         ledger: (id) => chain.ledger(id),
         privateState: (id) => chain.privateState(id),
         address: (id) => chain.address(id),
+        mintedToken: (id, domainSep) => chain.mintedToken(id, domainSep),
       };
       return new Contract(backend, id, info, deployer);
     }
@@ -191,7 +235,8 @@
       const backend = {
         call: async (handle, circuit, args, account) => {
           this.#check(account);
-          return (await handle[circuit](...args)).result;
+          const { result, txHash, blockHeight } = await handle[circuit](...args);
+          return { result, txHash, blockHeight };
         },
         read: (handle, field) => handle.ledger[field](),
         ledger: async (handle, about) => {
@@ -207,6 +252,14 @@
 
     #unsupported(what) {
       return Promise.reject(new Error(`${what} is only available on the simulator; this chain is ${this.#name}`));
+    }
+
+    fund() {
+      return this.#unsupported("chain.fund()");
+    }
+
+    balance() {
+      return this.#unsupported("chain.balance()");
     }
 
     now() {
@@ -227,6 +280,8 @@
   }
 
   globalThis.simulator = () => new Simulator(testing.simulator());
+  globalThis.NIGHT = NIGHT;
+  globalThis.__moonproofHolderOf = holderOf;
 
   globalThis.connect = async (name) => {
     if (name !== undefined) globalThis.network.use(name);

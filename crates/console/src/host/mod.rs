@@ -31,6 +31,7 @@ pub(crate) mod json_bridge;
 mod maintenance;
 mod network;
 pub(super) mod prove;
+mod receipt;
 mod rng;
 mod scoped;
 pub(crate) mod testing;
@@ -118,6 +119,7 @@ impl ObjectModule for MoonproofModule {
         "assertEq",
         "simulator",
         "connect",
+        "NIGHT",
     ];
 
     fn build<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Object<'js>> {
