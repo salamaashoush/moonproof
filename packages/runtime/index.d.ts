@@ -411,6 +411,16 @@ export interface ContractMetadata {
 }
 
 /**
+ * Point on Curve25519 in twisted-Edwards form. `x` and `y` are
+ * little-endian 32-byte values in the Curve25519 base field; the
+ * identity is `(0, 1)`, so there is no flag.
+ */
+export interface Curve25519Point {
+  x: Uint8Array
+  y: Uint8Array
+}
+
+/**
  * Decode a tagged-serialized [`AlignedValue`] back into a
  * [`RuntimeValue`] under the typed descriptor. Inverse of
  * [`encode_literal`].
@@ -627,6 +637,26 @@ export declare function projectAtomsAsJson(descriptorJson: string, buf: AtomBuff
 
 export interface ProverKey {
   bytes: Uint8Array
+}
+
+/**
+ * Point on secp256k1. `x` and `y` are little-endian 32-byte values in
+ * the secp256k1 base field; `identity` flags the point at infinity.
+ */
+export interface Secp256k1Point {
+  x: Uint8Array
+  y: Uint8Array
+  identity: boolean
+}
+
+/**
+ * Point on secp256r1 (P-256), laid out as [`Secp256k1Point`] over the
+ * secp256r1 base field.
+ */
+export interface Secp256r1Point {
+  x: Uint8Array
+  y: Uint8Array
+  identity: boolean
 }
 
 export interface TransactionHash {
