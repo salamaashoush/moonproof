@@ -896,6 +896,39 @@ pub struct TestArgs {
     /// caller only changed test code.
     #[arg(long = "no-build")]
     pub no_build: bool,
+    /// Worker count for the built-in runner (TypeScript and JavaScript
+    /// projects): a number or a percentage of logical cores.
+    #[arg(long, short = 'j', value_parser = ferrijs_test::config::parse_workers)]
+    pub workers: Option<u32>,
+    /// Reporters for the built-in runner: `list`, `line`, `dot`, `json`,
+    /// `junit`, `github`, `tap`, `progress`; `name=file` writes a
+    /// reporter's document to `file`. Repeatable.
+    #[arg(long)]
+    pub reporter: Vec<String>,
+    /// Retry a failing test this many times (built-in runner).
+    #[arg(long)]
+    pub retries: Option<u32>,
+    /// Run one shard of the suite, `X/N` (built-in runner).
+    #[arg(long)]
+    pub shard: Option<String>,
+    /// List the tests instead of running them (built-in runner).
+    #[arg(long)]
+    pub list: bool,
+    /// Run only the named `[[test.projects]]` (built-in runner).
+    /// Repeatable.
+    #[arg(long)]
+    pub project: Vec<String>,
+    /// Rewrite snapshot baselines: `all`, `changed`, `missing` or `none`
+    /// (built-in runner).
+    #[arg(long = "update-snapshots", value_name = "MODE", num_args = 0..=1, default_missing_value = "changed")]
+    pub update_snapshots: Option<String>,
+    /// Fail when a test is focused with `.only` (built-in runner); for CI.
+    #[arg(long = "forbid-only")]
+    pub forbid_only: bool,
+    /// The chain tests run on (built-in runner): `simulator`, the
+    /// default, sets `use.chainKind`.
+    #[arg(long)]
+    pub chain: Option<String>,
 }
 
 // ---------- codegen ----------

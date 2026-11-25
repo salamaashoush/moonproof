@@ -4,8 +4,10 @@
 //!
 //! 1. `[scripts.test]` from `moonproof.toml` (Anchor pattern; runs as
 //!    a shell command, fully escape-hatched).
-//! 2. The language-default runner picked from `[project] language`
-//!    (`cargo test`, `bun test`, `pytest`, …).
+//! 2. The language-default runner picked from `[project] language`:
+//!    moonproof's own runner for TypeScript and JavaScript (Playwright's
+//!    test API with contract fixtures, on the embedded engine), and
+//!    `cargo test`, `pytest`, … for the rest.
 //!
 //! `--integration` always spins the bollard sandbox and exports
 //! `MOONPROOF_{NODE,INDEXER,PROOF_SERVER}_URL` so every host
@@ -58,17 +60,24 @@ pub fn run(args: TestArgs) -> Result<()> {
 }
 
 /// Per-language test runner. Order: scripts.test override (Anchor
-/// pattern) → language-default (cargo / bun / pytest / …). The
-/// `Mode` returned says how to invoke + how `--integration` /
-/// `--coverage` adapt for that runner.
+/// pattern) → language default: moonproof's own runner for TypeScript
+/// and JavaScript, an external command for every other language.
 #[derive(Debug, Clone)]
 enum Runner {
+    /// moonproof's own runner: Playwright's test API on the embedded
+    /// engine, with contract fixtures.
+    Builtin,
+    External(External),
+}
+
+/// A test command moonproof runs as a child process; how `--integration`
+/// and `--coverage` adapt depends on which.
+#[derive(Debug, Clone)]
+enum External {
     /// `[scripts.test] = "..."`. Run via the host shell.
     Shell(String),
     /// `cargo test` family (Rust).
     Cargo,
-    /// `bun test` (TypeScript / JavaScript).
-    Bun,
     /// `pytest` (Python).
     Pytest,
     /// `go test ./...` (Go).
@@ -81,12 +90,11 @@ enum Runner {
     Dotnet,
 }
 
-impl Runner {
+impl External {
     fn label(&self) -> &'static str {
         match self {
             Self::Shell(_) => "scripts.test",
             Self::Cargo => "cargo test",
-            Self::Bun => "bun test",
             Self::Pytest => "pytest",
             Self::Go => "go test",
             Self::Gradle => "gradle test",
@@ -98,7 +106,7 @@ impl Runner {
 
 fn pick_runner(cfg: &ResolvedConfig) -> Result<Runner> {
     if let Some(script) = cfg.merged.scripts.get("test").cloned() {
-        return Ok(Runner::Shell(script));
+        return Ok(Runner::External(External::Shell(script)));
     }
     let lang = cfg
         .merged
@@ -108,13 +116,13 @@ fn pick_runner(cfg: &ResolvedConfig) -> Result<Runner> {
         .unwrap_or("rust")
         .to_lowercase();
     match lang.as_str() {
-        "rust" => Ok(Runner::Cargo),
-        "typescript" | "javascript" | "ts" | "js" => Ok(Runner::Bun),
-        "python" | "py" => Ok(Runner::Pytest),
-        "go" => Ok(Runner::Go),
-        "kotlin" | "kt" => Ok(Runner::Gradle),
-        "swift" => Ok(Runner::Swift),
-        "csharp" | "c#" | "dotnet" => Ok(Runner::Dotnet),
+        "rust" => Ok(Runner::External(External::Cargo)),
+        "typescript" | "javascript" | "ts" | "js" => Ok(Runner::Builtin),
+        "python" | "py" => Ok(Runner::External(External::Pytest)),
+        "go" => Ok(Runner::External(External::Go)),
+        "kotlin" | "kt" => Ok(Runner::External(External::Gradle)),
+        "swift" => Ok(Runner::External(External::Swift)),
+        "csharp" | "c#" | "dotnet" => Ok(Runner::External(External::Dotnet)),
         other => bail!(
             "no built-in test runner for language `{other}`; \
              declare `[scripts.test]` in moonproof.toml to provide one"
@@ -123,7 +131,10 @@ fn pick_runner(cfg: &ResolvedConfig) -> Result<Runner> {
 }
 
 fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Result<()> {
-    let runner = pick_runner(cfg)?;
+    let runner = match pick_runner(cfg)? {
+        Runner::Builtin => return run_builtin(args, cfg, project_root),
+        Runner::External(external) => external,
+    };
 
     if args.coverage {
         return run_coverage(args, &runner, project_root);
@@ -142,9 +153,9 @@ fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resul
     Ok(())
 }
 
-fn run_coverage(args: &TestArgs, runner: &Runner, project_root: &Path) -> Result<()> {
+fn run_coverage(args: &TestArgs, runner: &External, project_root: &Path) -> Result<()> {
     match runner {
-        Runner::Cargo => {
+        External::Cargo => {
             let probe = Command::new("cargo")
                 .args(["llvm-cov", "--version"])
                 .stdout(std::process::Stdio::null())
@@ -171,17 +182,7 @@ fn run_coverage(args: &TestArgs, runner: &Runner, project_root: &Path) -> Result
             println!("coverage report written to lcov.info");
             Ok(())
         }
-        Runner::Bun => {
-            // bun supports `bun test --coverage` natively (v1.1+).
-            let mut cmd = Command::new("bun");
-            cmd.current_dir(project_root).args(["test", "--coverage"]);
-            if let Some(filter) = &args.filter {
-                cmd.arg("--filter").arg(filter);
-            }
-            apply_fuzz_env(&mut cmd, args);
-            run_status(cmd, "bun test --coverage")
-        }
-        Runner::Pytest => {
+        External::Pytest => {
             // Requires `pytest-cov`; surface the install hint on
             // missing.
             let probe = Command::new("python")
@@ -203,7 +204,7 @@ fn run_coverage(args: &TestArgs, runner: &Runner, project_root: &Path) -> Result
             cmd.args(&args.passthrough);
             run_status(cmd, "pytest --cov")
         }
-        Runner::Go => {
+        External::Go => {
             // `go test -coverprofile=lcov.info` is profile-format,
             // not lcov; surface the limitation but proceed.
             let mut cmd = Command::new("go");
@@ -226,7 +227,7 @@ fn run_coverage(args: &TestArgs, runner: &Runner, project_root: &Path) -> Result
     }
 }
 
-fn run_integration(args: &TestArgs, runner: &Runner, project_root: &Path) -> Result<()> {
+fn run_integration(args: &TestArgs, runner: &External, project_root: &Path) -> Result<()> {
     println!("starting bollard sandbox for `--integration`");
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -269,13 +270,13 @@ fn run_integration(args: &TestArgs, runner: &Runner, project_root: &Path) -> Res
 }
 
 fn build_runner_cmd(
-    runner: &Runner,
+    runner: &External,
     args: &TestArgs,
     project_root: &Path,
     integration: bool,
 ) -> Command {
     match runner {
-        Runner::Shell(script) => {
+        External::Shell(script) => {
             // Run the user-supplied script through `sh -c` so any
             // shell features (pipes, env interpolation) work.
             let mut cmd = Command::new("sh");
@@ -285,7 +286,7 @@ fn build_runner_cmd(
             apply_fuzz_env(&mut cmd, args);
             cmd
         }
-        Runner::Cargo => {
+        External::Cargo => {
             let mut cmd = Command::new("cargo");
             cmd.current_dir(project_root).arg("test");
             if let Some(filter) = &args.filter {
@@ -305,17 +306,7 @@ fn build_runner_cmd(
             }
             cmd
         }
-        Runner::Bun => {
-            let mut cmd = Command::new("bun");
-            cmd.current_dir(project_root).arg("test");
-            if let Some(filter) = &args.filter {
-                cmd.arg("--filter").arg(filter);
-            }
-            apply_fuzz_env(&mut cmd, args);
-            cmd.args(&args.passthrough);
-            cmd
-        }
-        Runner::Pytest => {
+        External::Pytest => {
             let mut cmd = Command::new("pytest");
             cmd.current_dir(project_root);
             if let Some(filter) = &args.filter {
@@ -325,7 +316,7 @@ fn build_runner_cmd(
             cmd.args(&args.passthrough);
             cmd
         }
-        Runner::Go => {
+        External::Go => {
             let mut cmd = Command::new("go");
             cmd.current_dir(project_root).args(["test", "./..."]);
             if let Some(filter) = &args.filter {
@@ -335,7 +326,7 @@ fn build_runner_cmd(
             cmd.args(&args.passthrough);
             cmd
         }
-        Runner::Gradle => {
+        External::Gradle => {
             let mut cmd = Command::new("gradle");
             cmd.current_dir(project_root).arg("test");
             if let Some(filter) = &args.filter {
@@ -345,7 +336,7 @@ fn build_runner_cmd(
             cmd.args(&args.passthrough);
             cmd
         }
-        Runner::Swift => {
+        External::Swift => {
             let mut cmd = Command::new("swift");
             cmd.current_dir(project_root).arg("test");
             if let Some(filter) = &args.filter {
@@ -355,7 +346,7 @@ fn build_runner_cmd(
             cmd.args(&args.passthrough);
             cmd
         }
-        Runner::Dotnet => {
+        External::Dotnet => {
             let mut cmd = Command::new("dotnet");
             cmd.current_dir(project_root).arg("test");
             if let Some(filter) = &args.filter {
@@ -469,3 +460,71 @@ fn wait_for_event(
     rx.recv_timeout(deadline - now).ok()
 }
 
+/// The runner's configuration: `[test]` from `moonproof.toml`, anchored
+/// at the project root, with the command line's overrides on top.
+fn builtin_config(
+    args: &TestArgs,
+    cfg: &ResolvedConfig,
+    project_root: &Path,
+) -> Result<(ferrijs_test::config::TestConfig, ferrijs_test::config::CliOverrides)> {
+    use ferrijs_test::config::{CliOverrides, ShardArg, TestConfig, UpdateSnapshotsMode};
+
+    let mut config: TestConfig = toml::Value::Table(cfg.merged.test.clone())
+        .try_into()
+        .context("reading [test] in moonproof.toml")?;
+    config.config_dir = Some(project_root.to_path_buf());
+    if !config.output_dir.is_absolute() {
+        config.output_dir = project_root.join(&config.output_dir);
+    }
+    let mut overrides = CliOverrides {
+        workers: args.workers,
+        retries: args.retries,
+        reporter: args.reporter.clone(),
+        grep: args.filter.clone(),
+        shard: args.shard.as_deref().map(ShardArg::parse).transpose().map_err(anyhow::Error::msg)?,
+        list_only: args.list,
+        project_filter: args.project.clone(),
+        update_snapshots: args
+            .update_snapshots
+            .as_deref()
+            .map(UpdateSnapshotsMode::parse)
+            .transpose()
+            .map_err(anyhow::Error::msg)?,
+        forbid_only: args.forbid_only,
+        ..CliOverrides::default()
+    };
+    if let Some(chain) = &args.chain {
+        overrides
+            .use_options
+            .insert("chainKind".into(), serde_json::Value::String(chain.clone()));
+    }
+    let config = ferrijs_test::config::resolve_config_from(config, &overrides);
+    Ok((config, overrides))
+}
+
+/// Run the project's `*.test.ts` / `*.spec.ts` files on moonproof's own
+/// runner.
+fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Result<()> {
+    if args.coverage || args.integration {
+        bail!(
+            "`--coverage` and `--integration` drive an external test command; \
+             TypeScript tests choose their chain with `--chain` or `use.chainKind`"
+        );
+    }
+    let (config, overrides) = builtin_config(args, cfg, project_root)?;
+    let pass_with_no_tests = config.pass_with_no_tests;
+    let project = moonproof_console::test_runner::TestProject {
+        root: project_root.to_path_buf(),
+        config: cfg.merged.clone(),
+    };
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .context("starting the test runtime")?;
+    match runtime.block_on(moonproof_console::test_runner::run(project, config, overrides))? {
+        None if pass_with_no_tests => Ok(()),
+        None => bail!("no test files found (looked for *.test.ts, *.spec.ts, *.test.js and *.spec.js)"),
+        Some(0) => Ok(()),
+        Some(code) => bail!("tests failed (exit {code})"),
+    }
+}
