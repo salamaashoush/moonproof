@@ -145,8 +145,8 @@ do {
         encryptionPublicKey: EncPublicKey(bytes: Data(repeating: 0, count: 32))
     )
     check("FacadeWalletProvider rejects 4-byte coin pk", false, "expected throw")
-} catch is RuntimeError {
-    check("FacadeWalletProvider rejects 4-byte coin pk via RuntimeError", true)
+} catch is ContractRuntimeError {
+    check("FacadeWalletProvider rejects 4-byte coin pk via ContractRuntimeError", true)
 } catch {
     check("FacadeWalletProvider rejects 4-byte coin pk", false, "wrong type: \(error)")
 }

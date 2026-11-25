@@ -157,7 +157,7 @@ func ContractStateHandleFromBytes(_ []byte) (*ContractStateHandle, error) {
 func ContractStateHandleFromBytesWithSchemas(_ []byte, _ *LedgerSchemasHandle) (*ContractStateHandle, error) {
     return &ContractStateHandle{}, nil
 }
-// Every reader is `Result<T, RuntimeError>` in crates/ffi, so
+// Every reader is `Result<T, ContractRuntimeError>` across the FFI, so
 // uniffi-bindgen-go gives each a `(T, error)` return. The counter
 // reader hands back a decimal string, not a uint64 — the ledger
 // counter is u128 and the FFI has no 128-bit type.

@@ -203,8 +203,8 @@ func TestFacadeWalletRejectsShortKey(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
-	if !errors.Is(err, moonproof.ErrRuntimeErrorRuntime) {
-		t.Fatalf("expected RuntimeErrorRuntime, got %T: %v", err, err)
+	if !errors.Is(err, moonproof.ErrContractRuntimeErrorRuntime) {
+		t.Fatalf("expected ContractRuntimeErrorRuntime, got %T: %v", err, err)
 	}
 }
 

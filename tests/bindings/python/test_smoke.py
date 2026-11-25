@@ -143,8 +143,8 @@ class BuiltInProvidersTest(unittest.TestCase):
 
     def test_facade_wallet_rejects_short_key_bytes(self):
         # CoinPublicKey expects 32 bytes — passing 4 must surface as a
-        # typed RuntimeError, not panic across the FFI boundary.
-        with self.assertRaises(moonproof.RuntimeError.Runtime):
+        # typed ContractRuntimeError, not panic across the FFI boundary.
+        with self.assertRaises(moonproof.ContractRuntimeError.Runtime):
             moonproof.WalletProvider.stateless(
                 coin_public_key=moonproof.CoinPublicKey(bytes=b"\x00\x01\x02\x03"),
                 encryption_public_key=moonproof.EncPublicKey(bytes=bytes(32)),

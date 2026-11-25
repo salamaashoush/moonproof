@@ -27,7 +27,10 @@ use thiserror::Error;
 /// `ContractStateHandle`, walker / ledger readers, providers). Every
 /// variant flattens to `{ details: String }` for cross-binding
 /// portability.
+// `RuntimeError` is a built-in exception in Python and Ruby; under that
+// name the generated Ruby module shadows Ruby's own class.
 #[derive(Debug, Error, uniffi::Error)]
+#[uniffi(name = "ContractRuntimeError")]
 pub enum RuntimeError {
     /// Free-form runtime-side error.
     #[error("runtime: {details}")]

@@ -40,14 +40,6 @@ EOF
 cp "$BINDINGS/src/moonproof.cs" "$WORK_DIR/moonproof.cs"
 cp "$TEST_DIR/SmokeTest.cs" "$WORK_DIR/SmokeTest.cs"
 
-# Patch a known uniffi-bindgen-cs codegen bug: it emits
-# `new byte[][(length)]` instead of `new byte[length][]` for
-# `sequence<bytes>` reads. Upstream issue:
-#   https://github.com/NordSecurity/uniffi-bindgen-cs/issues/...
-# Patching the staged copy keeps the generator output untouched while
-# letting our smoke test compile.
-sed -i.orig 's|new byte\[\]\[(length)\]|new byte[length][]|g' "$WORK_DIR/moonproof.cs" && rm -f "$WORK_DIR/moonproof.cs.orig"
-
 echo "==> Building .NET smoke test"
 if ! mise -C "$REPO_ROOT" exec -- dotnet build \
   "$WORK_DIR/smoke.csproj" \

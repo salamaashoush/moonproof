@@ -144,14 +144,8 @@ private fun testFacadeWalletRejectsShortKey() {
             coinPublicKey = CoinPublicKey(ByteArray(4)),
             encryptionPublicKey = EncPublicKey(ByteArray(32)),
         )
-    } catch (e: uniffi.moonproof.RuntimeException.Runtime) {
-        // Kotlin renames the FFI `RuntimeError` to `RuntimeException2`
-        // because `RuntimeError` collides with kotlin.RuntimeException.
+    } catch (e: uniffi.moonproof.ContractRuntimeException.Runtime) {
         caught = true
-    } catch (e: Exception) {
-        // Some bindgen versions surface the typed error as the bare
-        // exception. Accept any exception bearing the expected message.
-        if (e.message?.contains("32 bytes") == true) caught = true
     }
     assertTrue("FacadeWalletProvider rejects 4-byte coin pk", caught)
 }

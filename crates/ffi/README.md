@@ -105,7 +105,7 @@ Errors are typed enums with per-variant `details: String` fields. The
   `SubmissionFailed` / `Other`.
 - `IndexerError` — `Http` / `Schema` / `NotFound` / `WebSocket`.
 - `SigningError` — `Refused` / `Hardware` / `Internal`.
-- `RuntimeError` — `Runtime` (single variant; the runtime crate's
+- `ContractRuntimeError` (Rust: `RuntimeError`) — `Runtime` (single variant; the runtime crate's
   flattened error surface).
 
 ### Secrets + signing — `keystore.rs`
