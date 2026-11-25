@@ -20,4 +20,5 @@ pub use account::Account;
 pub use artifact::Artifact;
 pub use chain::{CallOutcome, Chain, ContractId, Snapshot, Witnesses};
 pub use error::{Error, Result};
+pub use ledger::read as read_ledger_field;
 pub use moonproof_runtime_ir::RuntimeValue;

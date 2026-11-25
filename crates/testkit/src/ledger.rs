@@ -28,8 +28,14 @@ fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// `field`'s value in `state`, decoded by its declared storage type.
-pub(crate) fn read(state: &ContractState<InMemoryDB>, field: &LedgerField) -> Result<RuntimeValue, String> {
+/// `field`'s value in `state`, decoded by its declared storage type: the
+/// same decoding whether the state came from the in-process chain or a
+/// network's indexer.
+///
+/// # Errors
+///
+/// When the field's cell is missing or does not decode as its type.
+pub fn read(state: &ContractState<InMemoryDB>, field: &LedgerField) -> Result<RuntimeValue, String> {
     let cell = cell(state, field)?;
     match &field.storage {
         Storage::Counter => walker::walk_counter(&cells::counter_atoms(&cell).map_err(text)?).map_err(text),

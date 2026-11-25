@@ -70,6 +70,16 @@ impl Account {
         })
     }
 
+    /// The account `name` signing with `wallet`: on a network, a wallet
+    /// the host has already unlocked.
+    #[must_use]
+    pub fn from_wallet(name: &str, wallet: Wallet) -> Self {
+        Self {
+            name: Arc::from(name),
+            wallet: Arc::new(wallet),
+        }
+    }
+
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
