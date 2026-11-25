@@ -220,6 +220,14 @@ pub fn reconstruct(
     // field at the same numeric index never collides (user recipes reach
     // the state at `dup n:0`, kernel reads reach the context at `dup n:2`).
     if let Some(k) = crate::kernel::match_kernel(&vm_ops, ctx.descriptors) {
+        // An update's operands are the values its recipe pushes, in order:
+        // the JS inlines them as `ref`s rather than passing temporaries,
+        // and compactc's IR names them as the op's arguments.
+        let arguments = if arguments.is_empty() && k.op_class == "update" {
+            ref_operands(&vm_ops)
+        } else {
+            arguments
+        };
         return Ok(AdtOpInvocation {
             adt: "Kernel".to_owned(),
             operation: k.operation.to_owned(),
@@ -255,4 +263,39 @@ pub fn reconstruct(
         result_type,
         vm_ops,
     })
+}
+
+/// The value of every `{ vm: "ref" }` in `vm_ops`, in order.
+fn ref_operands(vm_ops: &[VmInstr]) -> Vec<Expression> {
+    fn walk(value: &RuntimeValue, out: &mut Vec<Expression>) {
+        match value {
+            RuntimeValue::Object(map) => {
+                if map.get("vm").and_then(RuntimeValue::as_str) == Some("ref")
+                    && let Some(inner) = map.get("value")
+                {
+                    let json: serde_json::Value = inner.clone().into();
+                    if let Ok(expr) = serde_json::from_value(json) {
+                        out.push(expr);
+                    }
+                    return;
+                }
+                for v in map.values() {
+                    walk(v, out);
+                }
+            },
+            RuntimeValue::Array(items) => {
+                for v in items {
+                    walk(v, out);
+                }
+            },
+            _ => {},
+        }
+    }
+    let mut out = Vec::new();
+    for instr in vm_ops {
+        for v in instr.0.values() {
+            walk(v, &mut out);
+        }
+    }
+    out
 }

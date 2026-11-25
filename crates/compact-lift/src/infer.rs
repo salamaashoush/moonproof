@@ -159,6 +159,10 @@ pub fn infer_body(
 ) -> Statement {
     let mut env: Env = args.iter().cloned().collect();
     seed_env_from_refs(&body, &mut env);
+    // The type each variable a ledger op pushes is written as, for the
+    // alias widening below.
+    let mut ref_types = Env::default();
+    seed_env_from_refs(&body, &mut ref_types);
     let mut inf = Inferrer {
         sigs,
         obs: Vec::new(),
@@ -191,7 +195,55 @@ pub fn infer_body(
     // binding itself carries the foreign field, that second cast is a
     // no-op — drop it.
     strip_redundant_casts(&mut typed, &retyped);
+    widen_ref_aliases(&mut typed, &ref_types);
     typed
+}
+
+/// Restore the `Uint` widening compactc erases into a temporary.
+///
+/// A ledger op that takes a `Uint<128>` gets a `Uint<64>` value through a
+/// temp bound to it (`const tmp = amount;`), and pushes the temp as a
+/// `Uint<128>` ref. compactc types that temp `Uint<128>` and its value a
+/// `safe-cast`; the emit keeps only the alias. Where an alias of a
+/// narrower `Uint` is pushed as a wider one, the binding takes the wider
+/// type and its value the cast.
+fn widen_ref_aliases(s: &mut Statement, ref_types: &Env) {
+    match s {
+        Statement::Seq { items } => items.iter_mut().for_each(|i| widen_ref_aliases(i, ref_types)),
+        Statement::If { then, r#else, .. } => {
+            widen_ref_aliases(then, ref_types);
+            if let Some(e) = r#else {
+                widen_ref_aliases(e, ref_types);
+            }
+        },
+        Statement::Const { binding, value } => {
+            if !matches!(value, Expression::Var { .. }) {
+                return;
+            }
+            let Some(target) = ref_types.get(&binding.name) else {
+                return;
+            };
+            if !uint_widens(&binding.binding_type, target) {
+                return;
+            }
+            let from = std::mem::replace(&mut binding.binding_type, target.clone());
+            let inner = std::mem::replace(value, Expression::Literal { value: RuntimeValue::Null });
+            *value = Expression::SafeCast {
+                value: Box::new(inner),
+                from,
+                to: target.clone(),
+            };
+        },
+        _ => {},
+    }
+}
+
+/// Whether `to` is a `Uint` with a larger bound than the `Uint` `from`.
+fn uint_widens(from: &TypeDescriptor, to: &TypeDescriptor) -> bool {
+    match (from, to) {
+        (TypeDescriptor::Uint { maxval: a, .. }, TypeDescriptor::Uint { maxval: b, .. }) => a.0 < b.0,
+        _ => false,
+    }
 }
 
 /// Remove `cast-to-field` wrappers around variables already bound at
@@ -358,6 +410,10 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
             e.into_iter().collect()
         })
         .collect();
+    // A local's type as its uses expect it, from the previous pass: lets a
+    // binding whose type only its later use reveals (a helper's result
+    // passed to a typed call) hand that type to the call that produces it.
+    let mut local_hints: HashMap<SigKey, Env> = HashMap::new();
     for _ in 0..16 {
         let mut changed = false;
         let mut callsites: HashMap<SigKey, Vec<Vec<TypeDescriptor>>> = HashMap::new();
@@ -381,6 +437,11 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
             // where params were already present.
             for (name, td) in &ref_seeds[ci] {
                 env.entry(name.clone()).or_insert_with(|| td.clone());
+            }
+            if let Some(hints) = local_hints.get(&c.key()) {
+                for (name, td) in hints {
+                    env.entry(name.clone()).or_insert_with(|| td.clone());
+                }
             }
 
             let result_expect = sigs.for_def(c).map_or(UNKNOWN, |s| s.result.clone());
@@ -483,6 +544,16 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
                         entry.args[i] = t.clone();
                         changed = true;
                     }
+                }
+            }
+        }
+
+        for ((key, var), types) in &var_uses {
+            if let Some(t) = types.iter().find(|t| !matches!(t, TypeDescriptor::Unknown)) {
+                let hints = local_hints.entry(key.clone()).or_default();
+                if !hints.contains_key(var) {
+                    hints.insert(var.clone(), t.clone());
+                    changed = true;
                 }
             }
         }
