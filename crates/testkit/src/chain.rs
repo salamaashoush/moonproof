@@ -14,7 +14,9 @@ use tokio::sync::Mutex;
 
 use crate::account::Account;
 use crate::artifact::Artifact;
+use crate::effects::{self, BalanceChange, CallEffects, Holder, Token};
 use crate::error::{Error, Result};
+use crate::events::Event;
 
 /// The witnesses a contract's circuits call into, supplied by the host
 /// (a JavaScript object of functions, a Rust implementation).
@@ -87,11 +89,17 @@ impl Snapshot {
     }
 }
 
-/// What a circuit call returned.
+/// What a circuit call returned and did.
 #[derive(Debug, Clone)]
 pub struct CallOutcome {
     /// The circuit's return value; `Null` for a circuit returning `[]`.
     pub result: RuntimeValue,
+    /// What it claimed and moved, as the ledger would check it.
+    pub effects: CallEffects,
+    /// What it emitted, in order.
+    pub events: Vec<Event>,
+    /// The balances it changed.
+    pub balance_changes: Vec<BalanceChange>,
 }
 
 struct Deployed {
@@ -102,11 +110,16 @@ struct Deployed {
 struct Saved {
     now: Timestamp,
     contracts: Vec<moonproof_simulator::Snapshot>,
+    accounts: Balances,
 }
+
+/// Users' unshielded balances, by user address.
+type Balances = BTreeMap<[u8; 32], BTreeMap<Token, u128>>;
 
 struct State {
     now: Timestamp,
     contracts: Vec<Deployed>,
+    accounts: Balances,
     snapshots: BTreeMap<u64, Saved>,
     next_snapshot: u64,
 }
@@ -139,6 +152,7 @@ impl Chain {
             state: Mutex::new(State {
                 now: Timestamp::from_secs(GENESIS_TIME_SECS),
                 contracts: Vec::new(),
+                accounts: BTreeMap::new(),
                 snapshots: BTreeMap::new(),
                 next_snapshot: 1,
             }),
@@ -196,20 +210,131 @@ impl Chain {
     /// then unchanged.
     pub async fn call(&self, id: ContractId, circuit: &str, args: RuntimeValue, caller: &Account) -> Result<CallOutcome> {
         let mut state = self.state.lock().await;
-        let now = state.now;
-        let deployed = state
-            .contracts
+        let State {
+            now, contracts, accounts, ..
+        } = &mut *state;
+        let deployed = contracts
             .get_mut(id.0)
             .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
         deployed.artifact.circuit(circuit)?;
-        deployed.sim.prank(caller.coin_public_key());
-        deployed.sim.warp(now);
-        let result = deployed.sim.call(circuit, args).await.map_err(|e| Error::Call {
+        let fail = |message: String| Error::Call {
             contract: deployed.artifact.name().to_owned(),
             circuit: circuit.to_owned(),
-            message: e.to_string(),
-        })?;
-        Ok(CallOutcome { result: result.result })
+            message,
+        };
+        let before = deployed.sim.snapshot();
+        deployed.sim.prank(caller.coin_public_key());
+        deployed.sim.warp(*now);
+        let result = deployed.sim.call(circuit, args).await.map_err(|e| fail(e.to_string()))?;
+        let effects = CallEffects::from_ledger(&result.effects);
+        let address = *deployed.sim.contract_address();
+        let contract = address.0.0;
+        let settled = effects::settle(
+            &effects,
+            contract,
+            caller.user_address(),
+            |domain_sep| Token::Unshielded(address.custom_unshielded_token_type(HashOutput(domain_sep)).0.0),
+            |holder, token| match holder {
+                Holder::Contract(c) if c == contract => deployed.sim.balance(token.to_ledger()),
+                Holder::Contract(_) => 0,
+                Holder::User(user) => user_balance(accounts, user, token),
+            },
+        );
+        let balance_changes = match settled {
+            Ok(changes) => changes,
+            Err(message) => {
+                deployed.sim.revert_to(before);
+                return Err(fail(message));
+            },
+        };
+        for change in &balance_changes {
+            match change.holder {
+                Holder::Contract(_) => {
+                    let token = change.token.to_ledger();
+                    let next = apply(deployed.sim.balance(token), change.delta);
+                    deployed.sim.set_balance(token, next);
+                },
+                Holder::User(user) => {
+                    let next = apply(user_balance(accounts, user, change.token), change.delta);
+                    set_user_balance(accounts, user, change.token, next);
+                },
+            }
+        }
+        Ok(CallOutcome {
+            result: result.result,
+            events: result.emitted_events.iter().map(Event::from_runtime).collect(),
+            effects,
+            balance_changes,
+        })
+    }
+
+    /// Add `amount` of `token` to `holder`'s balance: an account's, or a
+    /// deployed contract's.
+    ///
+    /// # Errors
+    ///
+    /// When `holder` is a contract not deployed on this chain.
+    pub async fn fund(&self, holder: Holder, token: Token, amount: u128) -> Result<()> {
+        let mut state = self.state.lock().await;
+        match holder {
+            Holder::User(user) => {
+                let next = user_balance(&state.accounts, user, token).saturating_add(amount);
+                set_user_balance(&mut state.accounts, user, token, next);
+            },
+            Holder::Contract(address) => {
+                let deployed = state
+                    .contracts
+                    .iter_mut()
+                    .find(|d| d.sim.contract_address().0.0 == address)
+                    .ok_or_else(|| Error::UnknownContractId(effects::hex(&address)))?;
+                let token = token.to_ledger();
+                let next = deployed.sim.balance(token).saturating_add(amount);
+                deployed.sim.set_balance(token, next);
+            },
+        }
+        Ok(())
+    }
+
+    /// `holder`'s balance of `token`.
+    pub async fn balance(&self, holder: Holder, token: Token) -> u128 {
+        let state = self.state.lock().await;
+        match holder {
+            Holder::User(user) => user_balance(&state.accounts, user, token),
+            Holder::Contract(address) => state
+                .contracts
+                .iter()
+                .find(|d| d.sim.contract_address().0.0 == address)
+                .map_or(0, |d| d.sim.balance(token.to_ledger())),
+        }
+    }
+
+    /// Contract `id` as a balance holder.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn holder(&self, id: ContractId) -> Result<Holder> {
+        let state = self.state.lock().await;
+        let deployed = state
+            .contracts
+            .get(id.0)
+            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        Ok(Holder::Contract(deployed.sim.contract_address().0.0))
+    }
+
+    /// The unshielded token contract `id` mints under `domain_sep`.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn minted_token(&self, id: ContractId, domain_sep: [u8; 32]) -> Result<Token> {
+        let state = self.state.lock().await;
+        let deployed = state
+            .contracts
+            .get(id.0)
+            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        let address = *deployed.sim.contract_address();
+        Ok(Token::Unshielded(address.custom_unshielded_token_type(HashOutput(domain_sep)).0.0))
     }
 
     /// Contract `id`'s ledger field `field`, decoded by its declared type.
@@ -315,6 +440,7 @@ impl Chain {
         let saved = Saved {
             now: state.now,
             contracts: state.contracts.iter().map(|d| d.sim.snapshot()).collect(),
+            accounts: state.accounts.clone(),
         };
         state.snapshots.insert(id, saved);
         Snapshot(id)
@@ -335,12 +461,37 @@ impl Chain {
             .ok_or(Error::UnknownSnapshot(snapshot.0))?;
         let now = saved.now;
         let contracts = saved.contracts.clone();
+        let accounts = saved.accounts.clone();
         state.contracts.truncate(contracts.len());
         for (deployed, snap) in state.contracts.iter_mut().zip(contracts) {
             deployed.sim.revert_to(snap);
         }
         state.now = now;
+        state.accounts = accounts;
         Ok(())
+    }
+}
+
+fn user_balance(accounts: &Balances, user: [u8; 32], token: Token) -> u128 {
+    accounts.get(&user).and_then(|tokens| tokens.get(&token)).copied().unwrap_or(0)
+}
+
+fn set_user_balance(accounts: &mut Balances, user: [u8; 32], token: Token, amount: u128) {
+    let tokens = accounts.entry(user).or_default();
+    if amount == 0 {
+        tokens.remove(&token);
+    } else {
+        tokens.insert(token, amount);
+    }
+}
+
+/// `balance` moved by `delta`, which settling has already kept from going
+/// negative.
+fn apply(balance: u128, delta: i128) -> u128 {
+    if delta >= 0 {
+        balance.saturating_add(delta.unsigned_abs())
+    } else {
+        balance.saturating_sub(delta.unsigned_abs())
     }
 }
 

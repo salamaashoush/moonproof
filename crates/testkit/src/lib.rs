@@ -13,12 +13,16 @@
 mod account;
 mod artifact;
 mod chain;
+mod effects;
 mod error;
+mod events;
 mod ledger;
 
 pub use account::Account;
 pub use artifact::Artifact;
 pub use chain::{CallOutcome, Chain, ContractId, Snapshot, Witnesses};
+pub use effects::{BalanceChange, CallEffects, ClaimedCall, Holder, Token};
+pub use events::Event;
 pub use error::{Error, Result};
 pub use ledger::read as read_ledger_field;
 pub use moonproof_runtime_ir::RuntimeValue;

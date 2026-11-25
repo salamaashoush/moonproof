@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use moonproof_runtime::ir::error::Result as IrResult;
 use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
-use moonproof_testkit::{Account, Artifact, Chain, Error, RuntimeValue};
+use moonproof_testkit::{Account, Artifact, Chain, Error, Holder, RuntimeValue, Token};
 
 fn fixture(name: &str) -> Artifact {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../test-fixtures/contracts").join(name);
@@ -194,4 +194,65 @@ async fn a_time_lock_opens_once_the_clock_passes_it() {
     chain.advance(3600).await;
     chain.call(id, "open", RuntimeValue::Null, &alice()).await.unwrap();
     assert_eq!(chain.read(id, "opened").await.unwrap(), RuntimeValue::Int(1));
+}
+
+fn user(account: &Account) -> RuntimeValue {
+    RuntimeValue::Object([("bytes".to_owned(), RuntimeValue::Bytes(account.user_address().to_vec()))].into_iter().collect())
+}
+
+#[tokio::test]
+async fn minted_tokens_land_in_the_contract_and_pay_out_to_a_user() {
+    let chain = Chain::simulator();
+    let alice = alice();
+    let id = chain
+        .deploy(&fixture("unshielded_payout"), RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice)
+        .await
+        .unwrap();
+    let domain_sep = [7u8; 32];
+    let token = chain.minted_token(id, domain_sep).await.unwrap();
+    let contract = chain.holder(id).await.unwrap();
+
+    let minted = chain
+        .call(id, "deposit", RuntimeValue::Array(vec![RuntimeValue::Bytes(domain_sep.to_vec()), RuntimeValue::Int(100)]), &alice)
+        .await
+        .unwrap();
+    assert_eq!(minted.effects.unshielded_mints, [(domain_sep, 100)]);
+    assert_eq!(chain.balance(contract, token).await, 100);
+    let Token::Unshielded(color) = token else { panic!("minted unshielded") };
+
+    let paid = chain
+        .call(
+            id,
+            "withdraw",
+            RuntimeValue::Array(vec![RuntimeValue::Bytes(color.to_vec()), RuntimeValue::Int(30), user(&alice)]),
+            &alice,
+        )
+        .await
+        .unwrap();
+    assert_eq!(paid.effects.claimed_unshielded_spends, [(token, Holder::User(alice.user_address()), 30)]);
+    assert_eq!(chain.balance(contract, token).await, 70);
+    assert_eq!(chain.balance(Holder::User(alice.user_address()), token).await, 30);
+
+    let overspent = chain
+        .call(
+            id,
+            "withdraw",
+            RuntimeValue::Array(vec![RuntimeValue::Bytes(color.to_vec()), RuntimeValue::Int(100), user(&alice)]),
+            &alice,
+        )
+        .await
+        .unwrap_err();
+    assert!(overspent.to_string().contains("would overspend"), "{overspent}");
+    assert_eq!(chain.balance(contract, token).await, 70, "a failed call moves nothing");
+}
+
+#[tokio::test]
+async fn funding_and_reverting_restore_balances() {
+    let chain = Chain::simulator();
+    let alice = Holder::User(alice().user_address());
+    let saved = chain.snapshot().await;
+    chain.fund(alice, Token::NIGHT, 5_000).await.unwrap();
+    assert_eq!(chain.balance(alice, Token::NIGHT).await, 5_000);
+    chain.revert(saved).await.unwrap();
+    assert_eq!(chain.balance(alice, Token::NIGHT).await, 0);
 }

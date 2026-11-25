@@ -80,6 +80,13 @@ impl Account {
         }
     }
 
+    /// The account's 32-byte unshielded user address: what a contract
+    /// pays with `right(address)` and what holds its balances.
+    #[must_use]
+    pub fn user_address(&self) -> [u8; 32] {
+        self.wallet.user_address.0.0
+    }
+
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
