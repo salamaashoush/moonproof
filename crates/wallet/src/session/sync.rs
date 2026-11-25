@@ -247,9 +247,13 @@ pub async fn drain_wallet_sync(
     let (facade, unshielded_start, shielded_start, dust_start) = match prior {
         Some(p) => {
             let unshielded_start = p.unshielded_progress().applied_index as i64;
+            // A shielded applied index is a transaction's zswap end
+            // index, already the next free one, and the indexer streams
+            // the transactions starting at or after the index it is
+            // given: one past it skips a transaction that starts there.
             let shielded_start = p.shielded.progress().applied_index as i64;
             let dust_start = p.dust.progress().applied_index as i64;
-            (p, unshielded_start + 1, shielded_start + 1, dust_start + 1)
+            (p, unshielded_start + 1, shielded_start, dust_start + 1)
         }
         None => {
             let facade = FacadeState::new(
@@ -460,8 +464,8 @@ async fn drain_shielded_from(
         == Some("1");
 
     // Reconnect-aware watermark — `end_index` of the highest tick we
-    // have already folded. On WebSocket drop we re-open the
-    // subscription with `cursor + 1` so no fold work is lost.
+    // have already folded. An end index is exclusive, so on WebSocket
+    // drop we re-open the subscription at `cursor` itself.
     let mut cursor: i64 = start_index.max(0).saturating_sub(1);
     // Highest relevant end-index the indexer has reported for this
     // wallet. `-1` until the first tick carries one; `cursor >=
@@ -473,7 +477,7 @@ async fn drain_shielded_from(
     let mut idle_verifies: u32 = 0;
 
     'outer: loop {
-        let resume_idx = (cursor + 1).max(start_index);
+        let resume_idx = cursor.max(start_index);
         // A fresh indexer session per (re)open: session IDs are
         // server-side state with eviction/TTL, so a reconnect must
         // never reuse one — the indexer answers stale IDs with
