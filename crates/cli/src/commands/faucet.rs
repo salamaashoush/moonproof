@@ -4,11 +4,10 @@ use anyhow::{Context, Result};
 use moonproof_keystore::seed::seed_from_mnemonic;
 use moonproof_node_client::SubmissionStage;
 use moonproof_wallet::{
-    build_facade_transfer_recipe, build_registration_recipe, CombinedTokenTransfer,
-    Wallet, RegistrationParams, TokenType, TransferOptions, TransferSigningKeys,
-    UnshieldedTokenTransfer, WalletError, GENESIS_MINT_WALLET_SEED_HEX,
+    build_facade_transfer_recipe, CombinedTokenTransfer,
+    Wallet, TokenType, TransferOptions, TransferSigningKeys,
+    UnshieldedTokenTransfer, GENESIS_MINT_WALLET_SEED_HEX,
 };
-use moonproof_wallet::dust::FeeCoverageEstimate;
 
 use crate::cli::FaucetArgs;
 use crate::config::resolver;
@@ -302,8 +301,6 @@ async fn register_dust_for_recipient(
     recipient_label: &str,
     expected_night: u128,
 ) -> Result<()> {
-    use moonproof_ledger::ledger::dust::DustPublicKey;
-
     let recipient_session = chain::WalletSession {
         network: sender.network.clone(),
         wallet: recipient_wallet.clone(),
@@ -311,63 +308,20 @@ async fn register_dust_for_recipient(
     };
     // Wait for the indexer to surface the just-funded NIGHT UTXO at
     // the recipient's address. InBlock != indexed.
-    let mut synced = chain::wait_for_native_balance(&recipient_session, expected_night).await?;
+    let synced = chain::wait_for_native_balance(&recipient_session, expected_night).await?;
 
-    let dust_sk = recipient_wallet.dust_secret_key();
-    let dust_pk = DustPublicKey::from(dust_sk);
-
-    // A first registration pays its fee from the dust the NIGHT has
-    // generated since it landed, which on a just-funded UTXO is not yet
-    // enough. The recipe builder says when it will be; wait for the
-    // chain to reach that time and build again, as midnight-wallet's
-    // estimateRegistration + waitForGeneratedDust do.
-    const MAX_GENERATION_WAIT: std::time::Duration = std::time::Duration::from_secs(600);
-    loop {
-        let candidates: Vec<_> = synced
-            .unshielded
-            .available()
-            .filter(|u| !u.meta.registered_for_dust_generation)
-            .cloned()
-            .collect();
-        if candidates.is_empty() {
+    match chain::register_unregistered_night(&recipient_session, synced, SubmissionStage::InBlock)
+        .await?
+    {
+        chain::DustRegistration::Registered { event, utxos } => eprintln!(
+            "   register-dust landed: tx_hash={} ({utxos} UTXO(s))",
+            event.tx_hash()
+        ),
+        chain::DustRegistration::NothingToRegister => {
             eprintln!(
                 "   register-dust skipped (no unregistered NIGHT UTXOs for {recipient_label})"
             );
             return Ok(());
-        }
-
-        let block_ts = synced.chain_tip_ts();
-        let params = RegistrationParams {
-            night_signing_key: &recipient_wallet.signing_key,
-            night_verifying_key: &recipient_wallet.verifying_key,
-            dust_secret_key: None,
-            ttl: chain::ttl_from(block_ts),
-            current_time: block_ts,
-        };
-        let mut rng = rand::rngs::OsRng;
-        match build_registration_recipe(&mut rng, synced.clone(), &candidates, dust_pk, &params) {
-            Ok((signed, _)) => {
-                let event = chain::submit_signed_recipe(
-                    &recipient_session,
-                    signed.recipe,
-                    SubmissionStage::InBlock,
-                )
-                .await?;
-                eprintln!(
-                    "   register-dust landed: tx_hash={} ({} UTXO(s))",
-                    event.tx_hash(),
-                    candidates.len()
-                );
-                break;
-            }
-            Err(WalletError::InsufficientDustForFee {
-                estimate: FeeCoverageEstimate::Reachable { seconds, at },
-                ..
-            }) if seconds <= MAX_GENERATION_WAIT.as_secs() => {
-                eprintln!("   waiting {seconds}s for generated DUST to cover the registration fee");
-                synced = wait_for_chain_time(&recipient_session, synced, at).await?;
-            }
-            Err(e) => return Err(anyhow::anyhow!("build_registration_recipe: {e}")),
         }
     }
 
@@ -398,15 +352,3 @@ mod tests {
     }
 }
 
-/// Sync `session` until the chain tip's time reaches `at`.
-async fn wait_for_chain_time(
-    session: &chain::WalletSession,
-    mut synced: moonproof_wallet::FacadeState,
-    at: moonproof_ledger::base_crypto::time::Timestamp,
-) -> Result<moonproof_wallet::FacadeState> {
-    while synced.chain_tip_ts() < at {
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        synced = moonproof_wallet::session::sync_wallet_resumable(session, Some(synced)).await?;
-    }
-    Ok(synced)
-}

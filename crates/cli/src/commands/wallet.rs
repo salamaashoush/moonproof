@@ -968,8 +968,6 @@ fn print_submission_event(event: &moonproof_node_client::SubmissionEvent) {
 
 async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Result<()> {
     use crate::wallet::{chain, unlock as ks_unlock};
-    use moonproof_ledger::ledger::dust::DustPublicKey;
-    use moonproof_wallet::{build_registration_recipe, RegistrationParams};
 
     let name = resolve_keystore_name(args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
@@ -990,43 +988,17 @@ async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Resul
     };
     let synced = chain::sync_wallet(&session).await?;
 
-    let candidates: Vec<_> = synced
-        .unshielded
-        .available()
-        .filter(|u| !u.meta.registered_for_dust_generation)
-        .cloned()
-        .collect();
-    if candidates.is_empty() {
-        println!("nothing to register: every available NIGHT UTXO is already generating DUST");
-        return Ok(());
-    }
-
-    let dust_sk = session.wallet.dust_secret_key();
-    let dust_pk = DustPublicKey::from(dust_sk);
-    let block_ts = synced.chain_tip_ts();
-    let ttl = chain::ttl_from(block_ts);
-    let params = RegistrationParams {
-        night_signing_key: &session.wallet.signing_key,
-        night_verifying_key: &session.wallet.verifying_key,
-        dust_secret_key: None,
-        ttl,
-        current_time: block_ts,
-    };
-
-    let mut rng = rand::rngs::OsRng;
-    let (signed, _) = build_registration_recipe(
-        &mut rng,
-        synced.clone(),
-        &candidates,
-        dust_pk,
-        &params,
-    )
-    .map_err(|e| anyhow::anyhow!("build_registration_recipe: {e}"))?;
-
     let stage = moonproof_wallet::session::default_submission_stage(&session.network);
-    let event = chain::submit_signed_recipe(&session, signed.recipe, stage).await?;
-
-    println!("registered {} UTXO(s)", candidates.len());
+    let event = match chain::register_unregistered_night(&session, synced, stage).await? {
+        chain::DustRegistration::Registered { event, utxos } => {
+            println!("registered {utxos} UTXO(s)");
+            event
+        }
+        chain::DustRegistration::NothingToRegister => {
+            println!("nothing to register: every available NIGHT UTXO is already generating DUST");
+            return Ok(());
+        }
+    };
     print_submission_event(&event);
 
     // Poll until the indexer indexes any non-zero DUST accrual for the

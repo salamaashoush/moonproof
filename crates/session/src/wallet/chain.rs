@@ -620,3 +620,75 @@ async fn record_submission(
     Ok(())
 }
 
+
+/// How far ahead a registration may wait for its NIGHT to generate the
+/// fee before [`register_unregistered_night`] gives up.
+const MAX_GENERATION_WAIT_SECS: u64 = 600;
+
+/// What [`register_unregistered_night`] did.
+pub enum DustRegistration {
+    /// The registration landed, covering `utxos` NIGHT UTXOs.
+    Registered { event: SubmissionEvent, utxos: usize },
+    /// Every available NIGHT UTXO already generates dust.
+    NothingToRegister,
+}
+
+/// Register `synced`'s unregistered NIGHT UTXOs for dust generation to
+/// the session's own dust address, and submit at `stage`.
+///
+/// A first registration pays its fee from the dust its NIGHT generated
+/// since landing, which a just-funded UTXO has not yet generated. When
+/// the recipe builder reports when it will have, this waits for the
+/// chain to reach that time and builds again, as midnight-wallet's
+/// `estimateRegistration` + `waitForGeneratedDust` do.
+pub async fn register_unregistered_night(
+    session: &WalletSession,
+    mut synced: FacadeState,
+    stage: SubmissionStage,
+) -> Result<DustRegistration> {
+    use moonproof_ledger::ledger::dust::DustPublicKey;
+    use moonproof_wallet::dust::FeeCoverageEstimate;
+    use moonproof_wallet::{build_registration_recipe, RegistrationParams, WalletError};
+
+    let dust_pk = DustPublicKey::from(session.wallet.dust_secret_key());
+    loop {
+        let candidates: Vec<_> = synced
+            .unshielded
+            .available()
+            .filter(|u| !u.meta.registered_for_dust_generation)
+            .cloned()
+            .collect();
+        if candidates.is_empty() {
+            return Ok(DustRegistration::NothingToRegister);
+        }
+        let block_ts = synced.chain_tip_ts();
+        let params = RegistrationParams {
+            night_signing_key: &session.wallet.signing_key,
+            night_verifying_key: &session.wallet.verifying_key,
+            dust_secret_key: None,
+            ttl: ttl_from(block_ts),
+            current_time: block_ts,
+        };
+        let mut rng = rand::rngs::OsRng;
+        match build_registration_recipe(&mut rng, synced.clone(), &candidates, dust_pk, &params) {
+            Ok((signed, _)) => {
+                let event = submit_signed_recipe(session, signed.recipe, stage).await?;
+                return Ok(DustRegistration::Registered {
+                    event,
+                    utxos: candidates.len(),
+                });
+            }
+            Err(WalletError::InsufficientDustForFee {
+                estimate: FeeCoverageEstimate::Reachable { seconds, at },
+                ..
+            }) if seconds <= MAX_GENERATION_WAIT_SECS => {
+                tracing::info!("waiting {seconds}s for generated DUST to cover the registration fee");
+                while synced.chain_tip_ts() < at {
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    synced = sync_wallet_resumable(session, Some(synced)).await?;
+                }
+            }
+            Err(e) => return Err(anyhow!("build_registration_recipe: {e}")),
+        }
+    }
+}
