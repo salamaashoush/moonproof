@@ -138,49 +138,30 @@ pub struct BalanceChange {
     pub delta: i128,
 }
 
-/// How a call's unshielded effects settle, per token:
+/// How a transaction's unshielded effects settle, per token, over every
+/// contract call in it (the root and each callee):
 ///
-/// - the contract gains its `unshielded_inputs` and loses its
+/// - each contract gains its `unshielded_inputs` and loses its
 ///   `unshielded_outputs`;
 /// - each `claimed_unshielded_spends` recipient gains what it names;
-/// - mints and the contract's outputs are what the call brings in; what
-///   the contract takes in and the recipients receive beyond that, the
-///   caller pays from their own balance, as a transaction's unshielded
-///   inputs would.
+/// - mints and the contracts' outputs are what the calls bring in; what
+///   the contracts take in and the users receive beyond that, the caller
+///   pays from their own balance, as a transaction's unshielded inputs
+///   would. A spend to a contract lands through that contract's own
+///   inputs.
 ///
 /// `Err` names the first balance that would go negative, which the
 /// ledger rejects as an overspend.
 pub(crate) fn settle(
-    effects: &CallEffects,
-    contract: [u8; 32],
+    calls: &[([u8; 32], &CallEffects)],
     caller: [u8; 32],
-    mint_token: impl Fn([u8; 32]) -> Token,
+    mint_token: impl Fn([u8; 32], [u8; 32]) -> Token,
     balance_of: impl Fn(Holder, Token) -> u128,
 ) -> Result<Vec<BalanceChange>, String> {
     let mut sources: BTreeMap<Token, i128> = BTreeMap::new();
     let mut deltas: BTreeMap<(Holder, Token), i128> = BTreeMap::new();
-    let me = Holder::Contract(contract);
-    for (domain_sep, amount) in &effects.unshielded_mints {
-        *sources.entry(mint_token(*domain_sep)).or_default() += i128::from(*amount);
-    }
-    for (token, amount) in &effects.unshielded_inputs {
-        let amount = signed(*amount)?;
-        *deltas.entry((me, *token)).or_default() += amount;
-        *sources.entry(*token).or_default() -= amount;
-    }
-    for (token, amount) in &effects.unshielded_outputs {
-        let amount = signed(*amount)?;
-        *deltas.entry((me, *token)).or_default() -= amount;
-        *sources.entry(*token).or_default() += amount;
-    }
-    for (token, holder, amount) in &effects.claimed_unshielded_spends {
-        let amount = signed(*amount)?;
-        // A spend to another contract lands only through that contract's
-        // own unshielded inputs, which its call records.
-        if let Holder::User(_) = holder {
-            *deltas.entry((*holder, *token)).or_default() += amount;
-            *sources.entry(*token).or_default() -= amount;
-        }
+    for (contract, effects) in calls {
+        settle_one(effects, *contract, &mint_token, &mut sources, &mut deltas)?;
     }
     for (token, left) in sources {
         if left < 0 {
@@ -204,6 +185,37 @@ pub(crate) fn settle(
         changes.push(BalanceChange { holder, token, delta });
     }
     Ok(changes)
+}
+
+fn settle_one(
+    effects: &CallEffects,
+    contract: [u8; 32],
+    mint_token: &impl Fn([u8; 32], [u8; 32]) -> Token,
+    sources: &mut BTreeMap<Token, i128>,
+    deltas: &mut BTreeMap<(Holder, Token), i128>,
+) -> Result<(), String> {
+    let me = Holder::Contract(contract);
+    for (domain_sep, amount) in &effects.unshielded_mints {
+        *sources.entry(mint_token(contract, *domain_sep)).or_default() += i128::from(*amount);
+    }
+    for (token, amount) in &effects.unshielded_inputs {
+        let amount = signed(*amount)?;
+        *deltas.entry((me, *token)).or_default() += amount;
+        *sources.entry(*token).or_default() -= amount;
+    }
+    for (token, amount) in &effects.unshielded_outputs {
+        let amount = signed(*amount)?;
+        *deltas.entry((me, *token)).or_default() -= amount;
+        *sources.entry(*token).or_default() += amount;
+    }
+    for (token, holder, amount) in &effects.claimed_unshielded_spends {
+        let amount = signed(*amount)?;
+        if let Holder::User(_) = holder {
+            *deltas.entry((*holder, *token)).or_default() += amount;
+            *sources.entry(*token).or_default() -= amount;
+        }
+    }
+    Ok(())
 }
 
 fn signed(amount: u128) -> Result<i128, String> {
@@ -244,7 +256,7 @@ mod tests {
     const MINTED: Token = Token::Unshielded([9; 32]);
 
     fn settle_with(effects: &CallEffects, balances: &[(Holder, Token, u128)]) -> Result<Vec<BalanceChange>, String> {
-        settle(effects, CONTRACT, CALLER, |_| MINTED, |holder, token| {
+        settle(&[(CONTRACT, effects)], CALLER, |_, _| MINTED, |holder, token| {
             balances
                 .iter()
                 .find(|(h, t, _)| *h == holder && *t == token)
@@ -317,5 +329,34 @@ mod tests {
         };
         let error = settle_with(&effects, &[]).unwrap_err();
         assert!(error.starts_with(&format!("user {}", hex(&CALLER))), "{error}");
+    }
+
+    #[test]
+    fn value_one_contract_pays_another_moves_between_them() {
+        const CALLEE: [u8; 32] = [4; 32];
+        let caller_effects = CallEffects {
+            unshielded_outputs: vec![(Token::NIGHT, 25)],
+            claimed_unshielded_spends: vec![(Token::NIGHT, Holder::Contract(CALLEE), 25)],
+            ..CallEffects::default()
+        };
+        let callee_effects = CallEffects {
+            unshielded_inputs: vec![(Token::NIGHT, 25)],
+            ..CallEffects::default()
+        };
+        let mut changes = settle(
+            &[(CONTRACT, &caller_effects), (CALLEE, &callee_effects)],
+            CALLER,
+            |_, _| MINTED,
+            |holder, _| u128::from(holder == Holder::Contract(CONTRACT)) * 100,
+        )
+        .unwrap();
+        changes.sort_by_key(|c| c.holder);
+        assert_eq!(
+            changes,
+            [
+                BalanceChange { holder: Holder::Contract(CONTRACT), token: Token::NIGHT, delta: -25 },
+                BalanceChange { holder: Holder::Contract(CALLEE), token: Token::NIGHT, delta: 25 },
+            ]
+        );
     }
 }

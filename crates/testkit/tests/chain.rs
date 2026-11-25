@@ -256,3 +256,74 @@ async fn funding_and_reverting_restore_balances() {
     chain.revert(saved).await.unwrap();
     assert_eq!(chain.balance(alice, Token::NIGHT).await, 0);
 }
+
+fn contract_ref(address: [u8; 32]) -> RuntimeValue {
+    RuntimeValue::Object([("bytes".to_owned(), RuntimeValue::Bytes(address.to_vec()))].into_iter().collect())
+}
+
+#[tokio::test]
+async fn a_contract_calls_another_and_both_states_move() {
+    let chain = Chain::simulator();
+    let adder = chain
+        .deploy(&fixture("adder"), RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let Holder::Contract(adder_address) = chain.holder(adder).await.unwrap() else { panic!("a contract") };
+    let caller = chain
+        .deploy(&fixture("adder_caller"), contract_ref(adder_address), Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+
+    let once = chain.call(caller, "add", RuntimeValue::Int(3), &alice()).await.unwrap();
+    assert_eq!(once.calls.len(), 1);
+    assert_eq!(once.calls[0].contract, adder_address);
+    assert_eq!(once.calls[0].circuit, "add");
+    assert_eq!(once.effects.claimed_contract_calls.len(), 1);
+    assert_eq!(chain.read(adder, "total").await.unwrap(), chain.read(caller, "last").await.unwrap());
+
+    let twice = chain.call(caller, "addTwice", RuntimeValue::Int(2), &alice()).await.unwrap();
+    assert_eq!(twice.calls.len(), 2);
+    let total = chain.read(adder, "total").await.unwrap();
+    assert_eq!(twice.result, total);
+    let direct = chain.call(adder, "add", RuntimeValue::Int(0), &alice()).await.unwrap();
+    assert_eq!(direct.result, total, "the callee's state persisted between calls");
+}
+
+#[tokio::test]
+async fn a_call_to_an_address_with_no_contract_fails_and_changes_nothing() {
+    let chain = Chain::simulator();
+    let caller = chain
+        .deploy(&fixture("adder_caller"), contract_ref([9; 32]), Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let before = chain.read(caller, "last").await.unwrap();
+    let error = chain.call(caller, "add", RuntimeValue::Int(1), &alice()).await.unwrap_err();
+    assert!(error.to_string().contains("no contract is deployed"), "{error}");
+    assert_eq!(chain.read(caller, "last").await.unwrap(), before);
+}
+
+#[tokio::test]
+async fn a_callee_sees_the_calling_contract_and_a_top_level_call_sees_no_caller() {
+    let chain = Chain::simulator();
+    let probe = chain
+        .deploy(&fixture("caller_probe"), RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let Holder::Contract(probe_address) = chain.holder(probe).await.unwrap() else { panic!("a contract") };
+    let proxy = chain
+        .deploy(&fixture("caller_proxy"), contract_ref(probe_address), Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let Holder::Contract(proxy_address) = chain.holder(proxy).await.unwrap() else { panic!("a contract") };
+
+    let direct = chain.call(probe, "capture", RuntimeValue::Null, &alice()).await.unwrap();
+    let RuntimeValue::Object(direct) = direct.result else { panic!("a Maybe") };
+    assert_eq!(direct.get("is_some"), Some(&RuntimeValue::Bool(false)));
+
+    let forwarded = chain.call(proxy, "forward", RuntimeValue::Null, &alice()).await.unwrap();
+    let RuntimeValue::Object(maybe) = forwarded.result else { panic!("a Maybe") };
+    assert_eq!(maybe.get("is_some"), Some(&RuntimeValue::Bool(true)));
+    let Some(RuntimeValue::Object(either)) = maybe.get("value") else { panic!("an Either") };
+    assert_eq!(either.get("is_left"), Some(&RuntimeValue::Bool(true)));
+    assert_eq!(either.get("left"), Some(&contract_ref(proxy_address)));
+}

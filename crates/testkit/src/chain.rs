@@ -1,11 +1,12 @@
 //! The in-process chain: deployed contracts, one clock, and snapshots.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
-use moonproof_runtime::IrExecutable;
+use moonproof_contracts::types::ContractAddress;
+use moonproof_runtime::{CalleeContract, IrExecutable};
 use moonproof_runtime::witnesses::WitnessResult;
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_simulator::CircuitSimulator;
@@ -98,8 +99,19 @@ pub struct CallOutcome {
     pub effects: CallEffects,
     /// What it emitted, in order.
     pub events: Vec<Event>,
-    /// The balances it changed.
+    /// Each call it made to another contract, in order.
+    pub calls: Vec<CalleeOutcome>,
+    /// The balances it changed, across every contract it reached.
     pub balance_changes: Vec<BalanceChange>,
+}
+
+/// A call one contract made to another.
+#[derive(Debug, Clone)]
+pub struct CalleeOutcome {
+    /// The callee's address.
+    pub contract: [u8; 32],
+    pub circuit: String,
+    pub effects: CallEffects,
 }
 
 struct Deployed {
@@ -179,7 +191,8 @@ impl Chain {
             message,
         };
         let executable = IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
-            .map_err(|e| fail(e.to_string()))?;
+            .map_err(|e| fail(e.to_string()))?
+            .with_verifier_keys(artifact.verifier_keys().clone());
         let mut state = self.state.lock().await;
         let id = ContractId(state.contracts.len());
         let sim = CircuitSimulator::deploy_as(
@@ -213,46 +226,93 @@ impl Chain {
         let State {
             now, contracts, accounts, ..
         } = &mut *state;
-        let deployed = contracts
-            .get_mut(id.0)
-            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
-        deployed.artifact.circuit(circuit)?;
+        let name = contracts
+            .get(id.0)
+            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?
+            .artifact
+            .name()
+            .to_owned();
+        contracts[id.0].artifact.circuit(circuit)?;
         let fail = |message: String| Error::Call {
-            contract: deployed.artifact.name().to_owned(),
+            contract: name.clone(),
             circuit: circuit.to_owned(),
             message,
         };
-        let before = deployed.sim.snapshot();
+        // Every other deployed contract, as a callee the call may reach.
+        let callees: HashMap<ContractAddress, (usize, CalleeContract)> = contracts
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != id.0)
+            .map(|(i, d)| {
+                let callee = CalleeContract {
+                    ir: Arc::clone(d.artifact.ir()),
+                    state: d.sim.contract_state().clone(),
+                    verifier_keys: d.artifact.verifier_keys().clone(),
+                };
+                (*d.sim.contract_address(), (i, callee))
+            })
+            .collect();
+        let before: Vec<moonproof_simulator::Snapshot> = contracts.iter().map(|d| d.sim.snapshot()).collect();
+        let restore = |contracts: &mut Vec<Deployed>| {
+            for (deployed, snapshot) in contracts.iter_mut().zip(&before) {
+                deployed.sim.revert_to(snapshot.clone());
+            }
+        };
+
+        let deployed = &mut contracts[id.0];
         deployed.sim.prank(caller.coin_public_key());
         deployed.sim.warp(*now);
-        let result = deployed.sim.call(circuit, args).await.map_err(|e| fail(e.to_string()))?;
-        let effects = CallEffects::from_ledger(&result.effects);
-        let address = *deployed.sim.contract_address();
-        let contract = address.0.0;
+        let tree = deployed
+            .sim
+            .call_tree(circuit, args, &|address| callees.get(address).map(|(_, c)| c.clone()))
+            .await
+            .map_err(|e| fail(e.to_string()))?;
+        let root_address = *deployed.sim.contract_address();
+        for call in &tree.callees {
+            if let Some((i, _)) = callees.get(&call.contract_address) {
+                contracts[*i].sim.set_contract_state(call.next_contract_state.clone());
+            }
+        }
+
+        let effects = CallEffects::from_ledger(&tree.root.effects);
+        let callee_effects: Vec<([u8; 32], CallEffects)> = tree
+            .callees
+            .iter()
+            .map(|call| (call.contract_address.0.0, CallEffects::from_ledger(&call.effects)))
+            .collect();
+        let mut all: Vec<([u8; 32], &CallEffects)> = vec![(root_address.0.0, &effects)];
+        all.extend(callee_effects.iter().map(|(address, e)| (*address, e)));
         let settled = effects::settle(
-            &effects,
-            contract,
+            &all,
             caller.user_address(),
-            |domain_sep| Token::Unshielded(address.custom_unshielded_token_type(HashOutput(domain_sep)).0.0),
+            |contract, domain_sep| {
+                Token::Unshielded(
+                    ContractAddress(HashOutput(contract))
+                        .custom_unshielded_token_type(HashOutput(domain_sep))
+                        .0
+                        .0,
+                )
+            },
             |holder, token| match holder {
-                Holder::Contract(c) if c == contract => deployed.sim.balance(token.to_ledger()),
-                Holder::Contract(_) => 0,
+                Holder::Contract(address) => contract_balance(contracts, address, token),
                 Holder::User(user) => user_balance(accounts, user, token),
             },
         );
         let balance_changes = match settled {
             Ok(changes) => changes,
             Err(message) => {
-                deployed.sim.revert_to(before);
+                restore(contracts);
                 return Err(fail(message));
             },
         };
         for change in &balance_changes {
             match change.holder {
-                Holder::Contract(_) => {
-                    let token = change.token.to_ledger();
-                    let next = apply(deployed.sim.balance(token), change.delta);
-                    deployed.sim.set_balance(token, next);
+                Holder::Contract(address) => {
+                    if let Some(deployed) = contracts.iter_mut().find(|d| d.sim.contract_address().0.0 == address) {
+                        let token = change.token.to_ledger();
+                        let next = apply(deployed.sim.balance(token), change.delta);
+                        deployed.sim.set_balance(token, next);
+                    }
                 },
                 Holder::User(user) => {
                     let next = apply(user_balance(accounts, user, change.token), change.delta);
@@ -261,9 +321,19 @@ impl Chain {
             }
         }
         Ok(CallOutcome {
-            result: result.result,
-            events: result.emitted_events.iter().map(Event::from_runtime).collect(),
+            result: tree.root.result,
+            events: tree.root.emitted_events.iter().map(Event::from_runtime).collect(),
             effects,
+            calls: tree
+                .callees
+                .iter()
+                .zip(callee_effects)
+                .map(|(call, (contract, effects))| CalleeOutcome {
+                    contract,
+                    circuit: call.circuit_id.clone(),
+                    effects,
+                })
+                .collect(),
             balance_changes,
         })
     }
@@ -470,6 +540,13 @@ impl Chain {
         state.accounts = accounts;
         Ok(())
     }
+}
+
+fn contract_balance(contracts: &[Deployed], address: [u8; 32], token: Token) -> u128 {
+    contracts
+        .iter()
+        .find(|d| d.sim.contract_address().0.0 == address)
+        .map_or(0, |d| d.sim.balance(token.to_ledger()))
 }
 
 fn user_balance(accounts: &Balances, user: [u8; 32], token: Token) -> u128 {

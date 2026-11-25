@@ -1,8 +1,10 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use moonproof_codegen_core::TypedContractIR;
-use moonproof_runtime_ir::ir::{CircuitBody, Constructor, LedgerField, Witness};
+use moonproof_runtime::types::VerifierKey;
+use moonproof_runtime_ir::ir::{CircuitBody, Constructor, LedgerField, RuntimeIr, Witness};
 
 use crate::error::{Error, Result};
 
@@ -13,6 +15,7 @@ pub struct Artifact {
     name: String,
     dir: PathBuf,
     typed: Arc<TypedContractIR>,
+    verifier_keys: Arc<HashMap<String, VerifierKey>>,
 }
 
 impl std::fmt::Debug for Artifact {
@@ -39,10 +42,21 @@ impl Artifact {
             name: name.to_owned(),
             message: e.to_string(),
         })?;
+        let verifier_keys = typed
+            .runtime_ir
+            .constructor
+            .register_operations
+            .iter()
+            .filter_map(|circuit| {
+                let path = dir.join("keys").join(format!("{circuit}.verifier"));
+                std::fs::read(path).ok().map(|bytes| (circuit.clone(), VerifierKey::new(bytes)))
+            })
+            .collect();
         Ok(Self {
             name: name.to_owned(),
             dir: dir.to_path_buf(),
             typed: Arc::new(typed),
+            verifier_keys: Arc::new(verifier_keys),
         })
     }
 
@@ -88,6 +102,19 @@ impl Artifact {
         } else {
             self.dir.join("runtime-ir.cbor")
         }
+    }
+
+    /// The contract's runtime IR.
+    #[must_use]
+    pub fn ir(&self) -> &Arc<RuntimeIr> {
+        &self.typed.runtime_ir
+    }
+
+    /// The verifier key of each circuit the contract registers, from its
+    /// `keys/` directory; a circuit without a key file is absent.
+    #[must_use]
+    pub fn verifier_keys(&self) -> &HashMap<String, VerifierKey> {
+        &self.verifier_keys
     }
 
     /// Every exported circuit.

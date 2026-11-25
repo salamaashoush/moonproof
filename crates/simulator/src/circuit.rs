@@ -251,6 +251,69 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         Ok(result)
     }
 
+    /// [`Self::call`] for a circuit that calls other contracts: each
+    /// callee the run reaches is bound from `resolve`, by address, and
+    /// the run repeated until every call is bound. The caller's new state
+    /// is threaded in as by `call`; each callee's is in the result's
+    /// `callees`, for the host holding those contracts to write back.
+    pub async fn call_tree(
+        &mut self,
+        circuit_name: &str,
+        args: Value,
+        resolve: &dyn Fn(&ContractAddress) -> Option<moonproof_runtime::CalleeContract>,
+    ) -> Result<moonproof_runtime::CallTreeResult> {
+        use rand::SeedableRng as _;
+        let ctx = CircuitCallContext {
+            contract_address: self.contract_address,
+            contract_state: self.contract_state.clone(),
+            private_state: self.private_state.clone(),
+            ledger_parameters: INITIAL_PARAMETERS,
+            coin_public_key: self.coin_public_key,
+            tblock: self.block_time,
+        };
+        // The commitment randomness of each claimed call: seeded by the
+        // clock, so a test replays the same transcript.
+        let mut rng = rand::rngs::StdRng::seed_from_u64(self.block_time.to_secs());
+        let mut session = moonproof_runtime::CrossContractSession::new();
+        let outcome = loop {
+            match self
+                .executable
+                .execute_call_tree(&mut rng, circuit_name, ctx.clone(), args.clone(), &mut session)
+                .await
+            {
+                Ok(moonproof_runtime::CallTreeOutcome::Executed(tree)) => break Ok(*tree),
+                Ok(moonproof_runtime::CallTreeOutcome::CalleeRequired(address)) => {
+                    let hex = moonproof_runtime::contract_address_to_hex(&address);
+                    if session.callee(&address).is_some() {
+                        break Err(SimulatorError::Apply(format!(
+                            "circuit {circuit_name}: the callee {hex} was bound and asked for again"
+                        )));
+                    }
+                    match resolve(&address) {
+                        Some(callee) => session.bind_callee(address, callee),
+                        None => {
+                            break Err(SimulatorError::Apply(format!(
+                                "circuit {circuit_name}: no contract is deployed at {hex}"
+                            )))
+                        }
+                    }
+                }
+                Err(e) => break Err(SimulatorError::Apply(format!("circuit {circuit_name}: {e:?}"))),
+            }
+        };
+        self.coverage.record(circuit_name, outcome.is_ok());
+        let tree = outcome?;
+        self.contract_state = tree.root.next_contract_state.clone();
+        self.private_state = tree.root.next_private_state.clone();
+        self.zswap_local_state = tree.root.next_zswap_local_state.clone();
+        Ok(tree)
+    }
+
+    /// Replace the contract's state, as a callee's call left it.
+    pub fn set_contract_state(&mut self, state: ContractState<InMemoryDB>) {
+        self.contract_state = state;
+    }
+
     /// Borrow the in-progress [`crate::cheats::Coverage`] tracker.
     /// Records every circuit invocation since construction (or the
     /// last [`crate::cheats::Coverage::clear`] call).
