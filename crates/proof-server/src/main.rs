@@ -22,7 +22,9 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(EnvFilter::from_default_env().add_directive("info".parse()?))
         .init();
 
-    let mut config = ServerConfig::default();
-    config.addr = std::net::SocketAddr::from(([0, 0, 0, 0], args.port));
+    let config = ServerConfig {
+        addr: std::net::SocketAddr::from(([0, 0, 0, 0], args.port)),
+        ..ServerConfig::default()
+    };
     run_server(config).await
 }

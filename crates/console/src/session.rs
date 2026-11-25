@@ -66,7 +66,7 @@ pub struct SubmitContext {
 /// produces a new u64 per branch; entropy mode reads `OsRng`).
 pub enum RngMode {
     Entropy,
-    Seeded(StdRng),
+    Seeded(Box<StdRng>),
 }
 
 #[derive(Default)]
@@ -139,7 +139,7 @@ impl ReplSession {
     /// Switch the session into seeded mode. Subsequent
     /// [`Self::next_rng`] calls derive deterministically from `seed`.
     pub fn seed_rng(&self, seed: u64) {
-        *self.inner.rng.lock().unwrap() = RngMode::Seeded(StdRng::seed_from_u64(seed));
+        *self.inner.rng.lock().unwrap() = RngMode::Seeded(Box::new(StdRng::seed_from_u64(seed)));
     }
 
     /// Restore entropy mode (default). Useful for scripts that want

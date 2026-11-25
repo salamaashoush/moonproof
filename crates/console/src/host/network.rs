@@ -39,8 +39,7 @@ pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
                     Err(e) => return Err(throw(&ctx, anyhow::anyhow!("loading config: {e}"))),
                 };
                 let arr = rquickjs::Array::new(ctx.clone())?;
-                let mut idx = 0;
-                for (name, net) in &cfg.merged.networks {
+                for (idx, (name, net)) in cfg.merged.networks.iter().enumerate() {
                     let entry = Object::new(ctx.clone())?;
                     entry.set("name", name.clone())?;
                     if let Some(s) = &net.indexer_http {
@@ -53,7 +52,6 @@ pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
                         entry.set("proofServerUrl", s.clone())?;
                     }
                     arr.set(idx, entry)?;
-                    idx += 1;
                 }
                 Ok(arr)
             },
