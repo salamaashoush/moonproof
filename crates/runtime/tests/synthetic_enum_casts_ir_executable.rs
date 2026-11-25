@@ -53,6 +53,7 @@ async fn ir_executable_color_to_index_via_cast_from_enum() {
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
+                time: None,
             },
             moonproof_runtime_ir::RuntimeValue::Null,
         )
@@ -91,6 +92,7 @@ async fn ir_executable_index_to_color_via_cast_to_enum() {
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
+                time: None,
             },
             moonproof_runtime_ir::RuntimeValue::Null,
         )

@@ -92,17 +92,25 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         executable: Arc<IrExecutable<W>>,
         ctor_args: Value,
     ) -> Result<Self> {
-        Self::deploy_as(executable, ctor_args, CoinPublicKey([0u8; 32]), Value::Null).await
+        Self::deploy_as(
+            executable,
+            ctor_args,
+            CoinPublicKey([0u8; 32]),
+            Value::Null,
+            Timestamp::from_secs(0),
+        )
+        .await
     }
 
     /// [`Self::deploy`], with the constructor run as `coin_public_key`
-    /// (what its `ownPublicKey()` returns) and starting from
-    /// `initial_private_state`.
+    /// (what its `ownPublicKey()` returns) at `block_time`, starting from
+    /// `initial_private_state`. The simulator's clock starts there too.
     pub async fn deploy_as(
         executable: Arc<IrExecutable<W>>,
         ctor_args: Value,
         coin_public_key: CoinPublicKey,
         initial_private_state: Value,
+        block_time: Timestamp,
     ) -> Result<Self> {
         let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
             .map_err(|e| SimulatorError::Genesis(format!("signing key: {e:?}")))?;
@@ -113,6 +121,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
                     initial_zswap_local_state: CompactZswapLocalState::empty(coin_public_key),
                     coin_public_key,
                     signing_key,
+                    time: Some(block_time),
                 },
                 ctor_args,
             )
@@ -125,7 +134,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             zswap_local_state: init.initial_zswap_local_state,
             contract_address: ContractAddress(HashOutput([0xa0u8; 32])),
             coin_public_key,
-            block_time: Timestamp::from_secs(0),
+            block_time,
             coverage: crate::cheats::Coverage::default(),
         })
     }

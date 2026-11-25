@@ -119,6 +119,7 @@ async fn initialize_executor() -> (IrExecutable<NoWit>, moonproof_runtime::execu
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
+                time: None,
             },
             moonproof_runtime_ir::RuntimeValue::Null,
         )
@@ -146,6 +147,7 @@ async fn ir_executable_schnorr_loads_and_initializes() {
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
+                time: None,
             },
             moonproof_runtime_ir::RuntimeValue::Null,
         )

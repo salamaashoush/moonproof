@@ -51,6 +51,7 @@ fn ctor_ctx() -> ConstructorContext {
         initial_zswap_local_state: CompactZswapLocalState::empty(zero_pk()),
         coin_public_key: zero_pk(),
         signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).unwrap(),
+        time: None,
     }
 }
 

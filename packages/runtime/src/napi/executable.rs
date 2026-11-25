@@ -44,6 +44,9 @@ pub struct NapiConstructorContext {
     pub initial_private_state: RuntimeValue,
     pub coin_public_key_bytes: Uint8Array,
     pub signing_key_bytes: Option<Uint8Array>,
+    /// The block time the constructor sees, in seconds; the wall clock
+    /// when absent.
+    pub current_time_secs: Option<i64>,
 }
 
 /// Fields needed to run a circuit off-chain.
@@ -214,6 +217,7 @@ impl IrExecutable {
             initial_zswap_local_state: CompactZswapLocalState::empty(coin_pk),
             coin_public_key: coin_pk,
             signing_key,
+            time: constructor_time(ctx.current_time_secs)?,
         };
         let inner = Arc::clone(&self.inner);
         let res = inner
@@ -336,3 +340,13 @@ fn ser_execute_circuit_result(res: ExecuteCircuitResult) -> Result<NapiExecuteCi
 // without changing `RuntimeValue` semantics.
 #[allow(dead_code)]
 fn _phantom_runtime_value(_v: RuntimeValue) {}
+
+/// A constructor's block time from seconds since the epoch.
+fn constructor_time(secs: Option<i64>) -> Result<Option<Timestamp>> {
+    secs.map(|secs| {
+        u64::try_from(secs)
+            .map(Timestamp::from_secs)
+            .map_err(|_| Error::from_reason(format!("currentTimeSecs must not be negative (got {secs})")))
+    })
+    .transpose()
+}

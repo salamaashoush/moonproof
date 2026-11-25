@@ -97,6 +97,7 @@ async fn ir_executable_mint_initialize_registers_mint_operation() {
         initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
         coin_public_key: dummy_coin_public_key(),
         signing_key: dummy_signing_key(),
+        time: None,
     };
     let init = exec
         .initialize(ctx, moonproof_runtime_ir::RuntimeValue::Null)
@@ -122,6 +123,7 @@ async fn ir_executable_mint_executes_without_unimplemented() {
         initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
         coin_public_key: dummy_coin_public_key(),
         signing_key: dummy_signing_key(),
+        time: None,
     };
     let init = exec
         .initialize(ctor_ctx, moonproof_runtime_ir::RuntimeValue::Null)
@@ -174,6 +176,7 @@ async fn ir_executable_mint_bridges_create_zswap_output_into_local_state() {
         initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
         coin_public_key: dummy_coin_public_key(),
         signing_key: dummy_signing_key(),
+        time: None,
     };
     let init = exec
         .initialize(ctor_ctx, moonproof_runtime_ir::RuntimeValue::Null)

@@ -75,6 +75,7 @@ async fn ir_executable_initialize_produces_well_formed_state() {
         initial_zswap_local_state: CompactZswapLocalState::empty(midnight_zswap_coin_public_key()),
         coin_public_key: midnight_zswap_coin_public_key(),
         signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse"),
+        time: None,
     };
     let init = exec
         .initialize(ctx, moonproof_runtime_ir::RuntimeValue::Null)
@@ -105,6 +106,7 @@ async fn ir_executable_increment_by_advances_state_and_rotates_private_state() {
         initial_zswap_local_state: CompactZswapLocalState::empty(midnight_zswap_coin_public_key()),
         coin_public_key: midnight_zswap_coin_public_key(),
         signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse"),
+        time: None,
     };
     let init = exec
         .initialize(ctor_ctx, moonproof_runtime_ir::RuntimeValue::Null)

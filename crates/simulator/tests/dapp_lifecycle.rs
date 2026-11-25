@@ -68,6 +68,7 @@ fn deploy_constructor_ctx() -> ConstructorContext {
         initial_zswap_local_state: CompactZswapLocalState::empty(CoinPublicKey([0u8; 32])),
         coin_public_key: CoinPublicKey([0u8; 32]),
         signing_key: deployer_signing_key(),
+        time: None,
     }
 }
 

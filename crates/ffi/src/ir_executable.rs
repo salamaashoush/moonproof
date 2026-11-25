@@ -183,6 +183,7 @@ impl IrExecutable {
             initial_zswap_local_state: CompactZswapLocalState::empty(coin_pk),
             coin_public_key: coin_pk,
             signing_key,
+            time: None,
         };
         let inner = Arc::clone(&self.inner);
         let res = inner.initialize(rt_ctx, args_value).await?;

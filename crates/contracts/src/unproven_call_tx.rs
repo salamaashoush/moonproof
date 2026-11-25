@@ -693,6 +693,7 @@ mod tests {
             coin_public_key: CoinPublicKey([0u8; 32]),
             signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x11u8; 32])
                 .unwrap(),
+                time: None,
         };
         let init = executable
             .initialize(ctor, moonproof_runtime_ir::RuntimeValue::Null)

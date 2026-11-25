@@ -88,6 +88,7 @@ async fn deploy(name: &str, args: Value) -> ContractState<InMemoryDB> {
                 coin_public_key: CoinPublicKey([0; 32]),
                 signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42; 32])
                     .unwrap(),
+                    time: None,
             },
             args,
         )
@@ -414,6 +415,7 @@ async fn ledger_8_refuses_a_cross_contract_call() {
             initial_zswap_local_state: CompactZswapLocalState::empty(CoinPublicKey([0; 32])),
             coin_public_key: CoinPublicKey([0; 32]),
             signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42; 32]).unwrap(),
+            time: None,
         },
         address_value(address(ADDER)),
     )

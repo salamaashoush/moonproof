@@ -70,6 +70,7 @@ async fn deploy(name: &str, args: Value) -> ContractState<InMemoryDB> {
                 coin_public_key: CoinPublicKey([0; 32]),
                 signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42; 32])
                     .unwrap(),
+                    time: None,
             },
             args,
         )

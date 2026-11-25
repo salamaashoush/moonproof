@@ -46,6 +46,7 @@ async fn loaded() -> (IrExecutable<NoWitnesses>, InitializeResult) {
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
+                time: None,
             },
             Value::Null,
         )

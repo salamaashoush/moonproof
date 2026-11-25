@@ -79,6 +79,7 @@ fn dummy_ctor_ctx() -> ConstructorContext {
             )),
         coin_public_key: CoinPublicKey([0u8; 32]),
         signing_key: dummy_signing_key(),
+        time: None,
     }
 }
 

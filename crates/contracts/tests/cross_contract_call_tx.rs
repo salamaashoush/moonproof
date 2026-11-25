@@ -98,6 +98,7 @@ async fn deploy(rng: &mut StdRng, name: &str, args: Value) -> Deployed {
                 coin_public_key: CoinPublicKey([0; 32]),
                 signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42; 32])
                     .unwrap(),
+                    time: None,
             },
             args,
         )
@@ -477,6 +478,7 @@ async fn ledger_8_refuses_a_cross_contract_call() {
                 coin_public_key: CoinPublicKey([0; 32]),
                 signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42; 32])
                     .unwrap(),
+                    time: None,
             },
             address_value(ContractAddress(
                 moonproof_ledger::base_crypto::hash::HashOutput([0xad; 32]),

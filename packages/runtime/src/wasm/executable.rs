@@ -124,11 +124,21 @@ impl IrExecutable {
             None => moonproof_ledger::signatures::sample_signing_key(&mut OsRng),
         };
         let initial_private_state = runtime_value::from_js(read_field(&ctx, "initialPrivateState")?)?;
+        let time = match read_field(&ctx, "currentTimeSecs")? {
+            v if v.is_undefined() || v.is_null() => None,
+            _ => {
+                let secs = read_i64(&ctx, "currentTimeSecs")?;
+                Some(Timestamp::from_secs(u64::try_from(secs).map_err(|_| {
+                    JsValue::from_str(&format!("currentTimeSecs must not be negative (got {secs})"))
+                })?))
+            }
+        };
         let rt_ctx = RtConstructorContext {
             initial_private_state,
             initial_zswap_local_state: CompactZswapLocalState::empty(coin_pk),
             coin_public_key: coin_pk,
             signing_key,
+            time,
         };
         let inner = Arc::clone(&self.inner);
         let args_rv = runtime_value::from_js(args)?;

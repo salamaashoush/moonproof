@@ -64,6 +64,7 @@ async fn ir_executable_synthetic_max_sizeof_peek_runs_list_head() {
         initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
         coin_public_key: dummy_coin_public_key(),
         signing_key: dummy_signing_key(),
+        time: None,
     };
     let init = exec
         .initialize(ctor_ctx, moonproof_runtime_ir::RuntimeValue::Null)

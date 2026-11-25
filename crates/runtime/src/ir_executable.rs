@@ -270,17 +270,20 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         // Use a dummy contract address — these run pre-deploy so there
         // is no real address yet.
         let dummy_address = ContractAddress(HashOutput([0u8; 32]));
-        // compact-runtime runs a constructor at wall-clock time: the
-        // emitted `createCircuitContext` call passes no `time`, which
-        // falls back to `Date.now()`.
-        let constructor_time = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| Timestamp::from_secs(d.as_secs()))
-            .map_err(|e| {
-                driver_to_runtime_err(IrDriverError::VmOp(format!(
-                    "system clock is before the UNIX epoch: {e}"
-                )))
-            })?;
+        // compact-runtime runs a constructor at wall-clock time unless the
+        // context names one: the emitted `createCircuitContext` call
+        // passes no `time`, which falls back to `Date.now()`.
+        let constructor_time = match ctx.time {
+            Some(time) => time,
+            None => std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| Timestamp::from_secs(d.as_secs()))
+                .map_err(|e| {
+                    driver_to_runtime_err(IrDriverError::VmOp(format!(
+                        "system clock is before the UNIX epoch: {e}"
+                    )))
+                })?,
+        };
         for invocation in &self.ir.constructor.init_ops {
             let invocation = match invocation {
                 moonproof_runtime_ir::ir::Expression::AdtOp(inv) => inv,
@@ -325,12 +328,13 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         // state we built above.
         let body = &self.ir.constructor.body;
         let mut zswap_state = CompactZswapLocalState::empty(ctx.coin_public_key);
+        let mut private_state = ctx.initial_private_state;
         if !matches!(body, moonproof_runtime_ir::ir::Statement::Noop) {
             let mut state = crate::ir::interp::InterpState {
                 ir: &self.ir,
                 contract_state: contract_state.clone(),
                 contract_address: dummy_address,
-                private_state: ctx.initial_private_state.clone(),
+                private_state: private_state.clone(),
                 locals: std::collections::HashMap::new(),
                 args: args_map,
                 public_transcript: Vec::new(),
@@ -347,11 +351,12 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             crate::ir::interp::run_statement(&mut state, body).map_err(driver_to_runtime_err)?;
             contract_state = state.contract_state;
             zswap_state = state.next_zswap_local_state;
+            private_state = state.private_state;
         }
 
         Ok(InitializeResult {
             initial_contract_state: contract_state,
-            initial_private_state: ctx.initial_private_state,
+            initial_private_state: private_state,
             initial_zswap_local_state: zswap_state,
         })
     }

@@ -123,4 +123,7 @@ pub struct ConstructorContext {
     /// authority. The constructor embeds this into the initial
     /// contract state.
     pub signing_key: SigningKey,
+    /// The block time the constructor sees; `None` is the wall clock, as
+    /// compact-runtime defaults to. A simulator passes its own clock.
+    pub time: Option<moonproof_ledger::base_crypto::time::Timestamp>,
 }

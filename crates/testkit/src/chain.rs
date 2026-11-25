@@ -168,11 +168,16 @@ impl Chain {
             .map_err(|e| fail(e.to_string()))?;
         let mut state = self.state.lock().await;
         let id = ContractId(state.contracts.len());
-        let sim = CircuitSimulator::deploy_as(Arc::new(executable), args, deployer.coin_public_key(), private_state)
-            .await
-            .map_err(|e| fail(e.to_string()))?
-            .with_address(address_for(artifact.name(), id))
-            .with_block_time(state.now);
+        let sim = CircuitSimulator::deploy_as(
+            Arc::new(executable),
+            args,
+            deployer.coin_public_key(),
+            private_state,
+            state.now,
+        )
+        .await
+        .map_err(|e| fail(e.to_string()))?
+        .with_address(address_for(artifact.name(), id));
         state.contracts.push(Deployed {
             artifact: artifact.clone(),
             sim,

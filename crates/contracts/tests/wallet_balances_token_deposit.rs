@@ -203,6 +203,7 @@ async fn a_deposit_call_leaves_both_tokens_unpaid_and_the_wallet_pays_them() {
                 initial_zswap_local_state: CompactZswapLocalState::empty(CoinPublicKey([0; 32])),
                 coin_public_key: CoinPublicKey([0; 32]),
                 signing_key: wallet.signing_key.clone(),
+                time: None,
             },
             Value::Null,
         )

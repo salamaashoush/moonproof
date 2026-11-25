@@ -88,6 +88,7 @@ async fn ir_simple_merkle_tree_initialize_succeeds() {
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
+                time: None,
             },
             moonproof_runtime_ir::RuntimeValue::Null,
         )
@@ -111,6 +112,7 @@ async fn ir_simple_merkle_tree_store_executes() {
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
+                time: None,
             },
             moonproof_runtime_ir::RuntimeValue::Null,
         )

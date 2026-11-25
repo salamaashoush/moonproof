@@ -185,6 +185,7 @@ where
         ),
         coin_public_key: _coin_public_key,
         signing_key: signing_key.clone(),
+        time: Some(options.current_time),
     };
     let mut init = executable
         .initialize(ctor_ctx, options.constructor_args)
