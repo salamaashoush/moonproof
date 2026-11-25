@@ -6,6 +6,8 @@ query BlockQuery($offset: BlockOffset) {
     timestamp
     author
     ledgerParameters
+    dustCommitmentMerkleTreeRoot
+    dustGenerationMerkleTreeRoot
     parent {
       hash
       height

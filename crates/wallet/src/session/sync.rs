@@ -153,7 +153,70 @@ pub async fn sync_wallet_resumable(
     prior: Option<FacadeState>,
 ) -> Result<FacadeState> {
     let (start, drained) = Box::pin(drain_wallet_sync(session, prior)).await?;
-    drained.fold_into(start, &session.wallet)
+    let synced = drained.fold_into(start, &session.wallet)?;
+    Box::pin(settle_at_rooted_block(session, synced)).await
+}
+
+/// How long [`settle_at_rooted_block`] keeps syncing toward a block
+/// whose dust roots the local trees hold, and how often it rereads the
+/// tip. The indexer's tip moves on as the drain runs, and dust events
+/// in that gap leave the trees one block behind; a further drain
+/// closes it within moments unless the wallet cannot keep up.
+const ROOTED_BLOCK_TIMEOUT: StdDuration = StdDuration::from_secs(120);
+const ROOTED_BLOCK_POLL: StdDuration = StdDuration::from_secs(1);
+
+/// Stamp `facade` with the newest block whose dust-tree roots its local
+/// trees hold, draining further while they hold the roots of none.
+///
+/// Every spend the facade builds is dated at its chain-tip time, and
+/// the node verifies a dust spend's proof against the roots it recorded
+/// at that time. Dated at a block whose roots the local trees do not
+/// hold, the proof is built over different trees and the node rejects
+/// it as an invalid dust spend proof. A tip without reported roots is
+/// taken as it is, as midnight-wallet does.
+async fn settle_at_rooted_block(
+    session: &WalletSession,
+    mut facade: FacadeState,
+) -> Result<FacadeState> {
+    use crate::dust::DustTreeRoots;
+
+    let deadline = std::time::Instant::now() + ROOTED_BLOCK_TIMEOUT;
+    loop {
+        let tip = fetch_chain_parameters(&session.network.indexer_http)
+            .await
+            .map_err(|e| anyhow!("fetch chain parameters: {e}"))?;
+        let local = DustTreeRoots::of(&facade.dust);
+        match &tip.dust_roots {
+            Some(reported) if *reported != local => {
+                if std::time::Instant::now() >= deadline {
+                    return Err(anyhow!(
+                        "the wallet's dust trees hold roots (commitment {}, generation {}) that no \
+                         block reports: block {} reports commitment {}, generation {} after {}s of \
+                         syncing",
+                        local.commitment,
+                        local.generation,
+                        tip.block_height,
+                        reported.commitment,
+                        reported.generation,
+                        ROOTED_BLOCK_TIMEOUT.as_secs()
+                    ));
+                }
+                tracing::debug!(
+                    block = tip.block_height,
+                    "sync: dust trees not at the tip's roots; draining again"
+                );
+                tokio::time::sleep(ROOTED_BLOCK_POLL).await;
+                let (start, drained) = Box::pin(drain_wallet_sync(session, Some(facade))).await?;
+                facade = drained.fold_into(start, &session.wallet)?;
+            }
+            _ => {
+                return Ok(facade
+                    .with_chain_tip_ts(Timestamp::from_secs(tip.chain_time_secs))
+                    .with_ledger_parameters(tip.ledger_parameters)
+                    .with_protocol_version(tip.protocol_version));
+            }
+        }
+    }
 }
 
 /// Drain every tick past `prior`'s applied indexes (from genesis when

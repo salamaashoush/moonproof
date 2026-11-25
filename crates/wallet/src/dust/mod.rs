@@ -40,6 +40,7 @@
 
 pub mod balances;
 pub mod ledger_adapter;
+pub mod roots;
 pub mod state;
 pub mod sync;
 pub mod transacting;
@@ -57,6 +58,7 @@ pub use ledger_adapter::{
     SignedDustTransaction,
 };
 pub use state::{CoinWithFee, DustState, PendingDustSpend, SyncProgressUpdate, UnprovenDustSpend};
+pub use roots::DustTreeRoots;
 pub use sync::{decode_dust_event, replay_hex_events};
 pub use transacting::{
     build_dust_generation_recipe, compute_fee_balancing_recipe, fee_coverage_estimate,

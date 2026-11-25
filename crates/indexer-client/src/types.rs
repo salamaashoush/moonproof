@@ -37,6 +37,13 @@ pub struct Block {
     pub timestamp: i64,
     pub author: Option<String>,
     pub ledger_parameters: String,
+    /// The dust commitment tree's root after this block, in the ledger's
+    /// untagged serialization, hex-encoded. Absent when the indexer does
+    /// not report it.
+    pub dust_commitment_merkle_tree_root: Option<String>,
+    /// The dust generation tree's root after this block, encoded like
+    /// [`Self::dust_commitment_merkle_tree_root`].
+    pub dust_generation_merkle_tree_root: Option<String>,
     pub parent: Option<BlockRef>,
 }
 

@@ -286,6 +286,8 @@ impl PublicDataProvider for HttpIndexerClient {
             timestamp: b.timestamp,
             author: b.author,
             ledger_parameters: b.ledger_parameters,
+            dust_commitment_merkle_tree_root: b.dust_commitment_merkle_tree_root,
+            dust_generation_merkle_tree_root: b.dust_generation_merkle_tree_root,
             parent: b.parent.map(|p| BlockRef {
                 hash: p.hash,
                 height: p.height,

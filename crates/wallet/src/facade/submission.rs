@@ -53,6 +53,11 @@ pub struct ChainParameters {
     pub chain_time_secs: u64,
     /// Protocol version of the tip block, as the indexer reports it.
     pub protocol_version: ProtocolVersion,
+    /// Height of the tip block.
+    pub block_height: i64,
+    /// The dust trees' roots after the tip block, when the indexer
+    /// reports them.
+    pub dust_roots: Option<crate::dust::DustTreeRoots>,
 }
 
 /// Output of [`finalize_recipe`] — a transaction in the wire format
@@ -276,10 +281,22 @@ pub async fn fetch_chain_parameters(indexer_url: &str) -> Result<ChainParameters
             block.protocol_version
         ))
     })?;
+    let dust_roots = match (
+        block.dust_commitment_merkle_tree_root,
+        block.dust_generation_merkle_tree_root,
+    ) {
+        (Some(commitment), Some(generation)) => Some(crate::dust::DustTreeRoots {
+            commitment: commitment.to_ascii_lowercase(),
+            generation: generation.to_ascii_lowercase(),
+        }),
+        _ => None,
+    };
     Ok(ChainParameters {
         ledger_parameters: params,
         chain_time_secs,
         protocol_version: ProtocolVersion(protocol_version),
+        block_height: block.height,
+        dust_roots,
     })
 }
 
