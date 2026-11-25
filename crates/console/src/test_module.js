@@ -86,6 +86,20 @@ class Contract {
   }
 }
 
+// A witness as a test writes it, `(privateState, ...args) => ({ observed,
+// next })`, from the executor's `(privateState, args)`.
+function spreadWitnesses(witnesses) {
+  if (witnesses === undefined || witnesses === null) return undefined;
+  const spread = {};
+  for (const [name, witness] of Object.entries(witnesses)) {
+    if (typeof witness !== "function") {
+      throw new TypeError(`witness "${name}" must be a function, got ${typeof witness}`);
+    }
+    spread[name] = (privateState, args) => witness(privateState, ...args);
+  }
+  return spread;
+}
+
 function chainFor(kind) {
   if (kind === "simulator") return testing.simulator();
   throw new Error(
@@ -133,7 +147,7 @@ export const test = baseTest.extend({
       const id = await chain.deploy(
         contract,
         options.args ?? null,
-        options.witnesses,
+        spreadWitnesses(options.witnesses),
         options.privateState ?? null,
         deployer.name,
       );

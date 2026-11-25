@@ -16,10 +16,11 @@ use ferrijs::rquickjs::function::Opt;
 use ferrijs::rquickjs::{self, Ctx, Function, Object, Promise, Value};
 use ferrijs::Extension;
 use moonproof_runtime::witnesses::Witnesses;
+use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_testkit::{Account, Artifact, Chain, ContractId, Snapshot};
 
-use super::json_bridge::{js_to_runtime, runtime_to_js};
+use super::json_bridge::{js_to_runtime, ledger_to_js, runtime_to_js, typed_to_js};
 use super::throw;
 use crate::witnesses::{collect_js_witnesses, JsWitnesses};
 use moonproof_runtime::NoWitnesses;
@@ -72,7 +73,7 @@ impl TestingExtension {
 }
 
 impl Extension for TestingExtension {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         "moonproof-testing"
     }
 
@@ -82,7 +83,7 @@ impl Extension for TestingExtension {
         testing.set(
             "simulator",
             Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
-                chain_object(&ctx, Arc::clone(&environment), Arc::new(Chain::simulator()))
+                chain_object(&ctx, Arc::clone(&environment), &Arc::new(Chain::simulator()))
             })?,
         )?;
         let environment = Arc::clone(&self.environment);
@@ -133,8 +134,9 @@ fn hex_of(bytes: &[u8]) -> String {
     })
 }
 
-/// The witnesses a `{ witnesses: { name: fn } }` option names, or none.
-fn witnesses_from<'js>(ctx: &Ctx<'js>, value: Opt<Value<'js>>) -> rquickjs::Result<Arc<dyn Witnesses>> {
+/// The witnesses a `{ witnesses: { name: fn } }` option names, or none;
+/// each is handed its arguments shaped by the types `artifact` declares.
+fn witnesses_from<'js>(ctx: &Ctx<'js>, value: Opt<Value<'js>>, artifact: &Artifact) -> rquickjs::Result<Arc<dyn Witnesses>> {
     let table = match value.0 {
         Some(v) if !v.is_undefined() && !v.is_null() => v
             .into_object()
@@ -142,7 +144,14 @@ fn witnesses_from<'js>(ctx: &Ctx<'js>, value: Opt<Value<'js>>) -> rquickjs::Resu
         _ => return Ok(Arc::new(NoWitnesses)),
     };
     Ok(match collect_js_witnesses(ctx, Some(table))? {
-        Some(map) => Arc::new(JsWitnesses::new(map)),
+        Some(map) => {
+            let arguments = artifact
+                .witnesses()
+                .iter()
+                .map(|w| (w.name.clone(), w.arguments.iter().map(|a| a.arg_type.clone()).collect()))
+                .collect();
+            Arc::new(JsWitnesses::new(map).with_argument_types(arguments))
+        }
         None => Arc::new(NoWitnesses),
     })
 }
@@ -155,12 +164,12 @@ fn value_or_null<'js>(ctx: &Ctx<'js>, value: Opt<Value<'js>>) -> rquickjs::Resul
 }
 
 /// A chain as a JS object of methods, each answering a promise.
-fn chain_object<'js>(ctx: &Ctx<'js>, environment: Arc<Environment>, chain: Arc<Chain>) -> rquickjs::Result<Object<'js>> {
+fn chain_object<'js>(ctx: &Ctx<'js>, environment: Arc<Environment>, chain: &Arc<Chain>) -> rquickjs::Result<Object<'js>> {
     let obj = Object::new(ctx.clone())?;
-    install_deploy(ctx, &obj, Arc::clone(&environment), Arc::clone(&chain))?;
-    install_call(ctx, &obj, environment, Arc::clone(&chain))?;
-    install_reads(ctx, &obj, &chain)?;
-    install_time(ctx, &obj, &chain)?;
+    install_deploy(ctx, &obj, Arc::clone(&environment), Arc::clone(chain))?;
+    install_call(ctx, &obj, environment, Arc::clone(chain))?;
+    install_reads(ctx, &obj, chain)?;
+    install_time(ctx, &obj, chain)?;
     obj.set("kind", "simulator")?;
     Ok(obj)
 }
@@ -180,11 +189,11 @@ fn install_deploy<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, env: Arc<Environment>,
                   deployer: String|
                   -> rquickjs::Result<Promise<'js>> {
                 let args = value_or_null(&ctx, args)?;
-                let witnesses = witnesses_from(&ctx, witnesses)?;
+                let artifact = env.artifact(&contract).map_err(|e| throw(&ctx, e))?;
+                let witnesses = witnesses_from(&ctx, witnesses, &artifact)?;
                 let private_state = value_or_null(&ctx, private_state)?;
                 let (env, chain) = (Arc::clone(&env), Arc::clone(&chain));
                 let work = ferrijs::host::scoped(&ctx, async move {
-                    let artifact = env.artifact(&contract)?;
                     let deployer = env.account(&deployer)?;
                     Ok(chain.deploy(&artifact, args, witnesses, private_state, &deployer).await?)
                 });
@@ -205,9 +214,12 @@ fn install_call<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, env: Arc<Environment>, c
                 let (env, chain) = (Arc::clone(&env), Arc::clone(&chain));
                 let work = ferrijs::host::scoped(&ctx, async move {
                     let caller = env.account(&caller)?;
-                    Ok(chain.call(contract_id(id), &circuit, args, &caller).await?.result)
+                    let id = contract_id(id);
+                    let result = chain.call(id, &circuit, args, &caller).await?.result;
+                    let artifact = chain.artifact(id).await?;
+                    Ok((result, artifact.circuit(&circuit)?.result_type.clone()))
                 });
-                super::promise(&ctx, work, |ctx, value: RuntimeValue| runtime_to_js(ctx, &value))
+                super::promise(&ctx, work, |ctx, (value, ty): (RuntimeValue, TypeDescriptor)| typed_to_js(ctx, &value, &ty))
             },
         )?,
     )
@@ -220,8 +232,12 @@ fn install_reads<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> 
         "read",
         Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: u32, field: String| -> rquickjs::Result<Promise<'js>> {
             let ch = Arc::clone(&ch);
-            let work = async move { Ok(ch.read(contract_id(id), &field).await?) };
-            super::promise(&ctx, work, |ctx, value: RuntimeValue| runtime_to_js(ctx, &value))
+            let work = async move {
+                let id = contract_id(id);
+                let value = ch.read(id, &field).await?;
+                Ok((value, ch.artifact(id).await?.ledger_field(&field)?.storage.clone()))
+            };
+            super::promise(&ctx, work, |ctx, (value, storage): (RuntimeValue, Storage)| ledger_to_js(ctx, &value, &storage))
         })?,
     )?;
     let ch = Arc::clone(chain);
@@ -229,8 +245,14 @@ fn install_reads<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> 
         "ledger",
         Function::new(ctx.clone(), move |ctx: Ctx<'js>, id: u32| -> rquickjs::Result<Promise<'js>> {
             let ch = Arc::clone(&ch);
-            let work = async move { Ok(ch.ledger(contract_id(id)).await?) };
-            super::promise(&ctx, work, |ctx, value: RuntimeValue| runtime_to_js(ctx, &value))
+            let work = async move {
+                let id = contract_id(id);
+                let value = ch.ledger(id).await?;
+                Ok((value, ch.artifact(id).await?))
+            };
+            super::promise(&ctx, work, |ctx, (value, artifact): (RuntimeValue, Artifact)| {
+                ledger_object(ctx, &value, &artifact)
+            })
         })?,
     )?;
     let ch = Arc::clone(chain);
@@ -253,6 +275,20 @@ fn install_reads<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> 
             })
         })?,
     )
+}
+
+/// Every ledger field, each shaped by its declared storage.
+fn ledger_object<'js>(ctx: &Ctx<'js>, value: &RuntimeValue, artifact: &Artifact) -> rquickjs::Result<Value<'js>> {
+    let RuntimeValue::Object(fields) = value else {
+        return runtime_to_js(ctx, value);
+    };
+    let obj = Object::new(ctx.clone())?;
+    for field in artifact.ledger_fields() {
+        if let Some(found) = fields.get(&field.name) {
+            obj.set(field.name.as_str(), ledger_to_js(ctx, found, &field.storage)?)?;
+        }
+    }
+    Ok(obj.into_value())
 }
 
 /// `snapshot()`, `revert(snapshot)`, `advance(seconds)` and `now()`.

@@ -24,7 +24,9 @@ use moonproof_runtime::ir::error::{IrDriverError, Result as IrResult};
 use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
 use moonproof_runtime_ir::RuntimeValue;
 
-use crate::host::json_bridge::{js_to_runtime, runtime_to_js};
+use moonproof_runtime_ir::ir::TypeDescriptor;
+
+use crate::host::json_bridge::{js_to_runtime, runtime_to_js, typed_to_js};
 
 /// Newtype that holds an `Arc<dyn Witnesses>` and delegates. Lets
 /// `IrExecutable<DynamicWitnesses>` cover both the no-witness path
@@ -55,12 +57,14 @@ impl Witnesses for DynamicWitnesses {
 /// next}`.
 pub struct JsWitnesses {
     callbacks: HashMap<String, SendCallback>,
+    arguments: HashMap<String, Vec<TypeDescriptor>>,
 }
 
 impl std::fmt::Debug for JsWitnesses {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("JsWitnesses")
             .field("witnesses", &self.callbacks.keys().collect::<Vec<_>>())
+            .field("typed", &self.arguments.keys().collect::<Vec<_>>())
             .finish()
     }
 }
@@ -68,7 +72,18 @@ impl std::fmt::Debug for JsWitnesses {
 impl JsWitnesses {
     /// Build a witnesses bundle from a `{name: Function}` map.
     pub fn new(callbacks: HashMap<String, SendCallback>) -> Self {
-        Self { callbacks }
+        Self {
+            callbacks,
+            arguments: HashMap::new(),
+        }
+    }
+
+    /// Hand each witness its arguments shaped by their declared types,
+    /// keyed by witness name; a witness absent here gets them untyped.
+    #[must_use]
+    pub fn with_argument_types(mut self, arguments: HashMap<String, Vec<TypeDescriptor>>) -> Self {
+        self.arguments = arguments;
+        self
     }
 }
 
@@ -85,7 +100,8 @@ impl Witnesses for JsWitnesses {
                  supply one via `{{witnesses: {{ {witness_name}: (ps, args) => ... }}}}`"
             ))
         })?;
-        ferrijs::host::with_current(|ctx| call_witness(ctx, cb, witness_name, args, private_state))
+        let types = self.arguments.get(witness_name).map(Vec::as_slice);
+        ferrijs::host::with_current(|ctx| call_witness(ctx, cb, witness_name, args, types, private_state))
             .unwrap_or_else(|| {
                 Err(IrDriverError::Witness(format!(
                     "JsWitnesses invoked outside a host call (witness `{witness_name}`); \
@@ -100,6 +116,7 @@ fn call_witness(
     cb: &SendCallback,
     witness_name: &str,
     args: &RuntimeValue,
+    types: Option<&[TypeDescriptor]>,
     private_state: &RuntimeValue,
 ) -> IrResult<WitnessResult> {
     let func = cb
@@ -107,8 +124,13 @@ fn call_witness(
         .map_err(|e| IrDriverError::Witness(format!("restore witness fn: {e}")))?;
     let ps_js = runtime_to_js(ctx, private_state)
         .map_err(|e| IrDriverError::Witness(format!("encode private_state: {e}")))?;
-    let args_js = runtime_to_js(ctx, args)
-        .map_err(|e| IrDriverError::Witness(format!("encode args: {e}")))?;
+    let args_js = match (args, types) {
+        (RuntimeValue::Array(items), Some(types)) if items.len() == types.len() => {
+            typed_args(ctx, items, types)
+        }
+        _ => runtime_to_js(ctx, args),
+    }
+    .map_err(|e| IrDriverError::Witness(format!("encode args: {e}")))?;
     let result_value: Value = func.call((ps_js, args_js)).catch(ctx).map_err(|e| {
         let body = match &e {
             rquickjs::CaughtError::Exception(exc) => exc
@@ -145,6 +167,18 @@ fn call_witness(
         observed,
         next_private_state,
     })
+}
+
+fn typed_args<'js>(
+    ctx: &Ctx<'js>,
+    items: &[RuntimeValue],
+    types: &[TypeDescriptor],
+) -> rquickjs::Result<Value<'js>> {
+    let out = rquickjs::Array::new(ctx.clone())?;
+    for (i, (item, ty)) in items.iter().zip(types).enumerate() {
+        out.set(i, typed_to_js(ctx, item, ty)?)?;
+    }
+    Ok(out.into_value())
 }
 
 /// Convenience: collect a `{name: Function}` JS object into the
