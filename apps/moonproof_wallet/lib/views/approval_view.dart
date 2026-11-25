@@ -236,6 +236,13 @@ class _MethodCard extends StatelessWidget {
           headline: 'Read-only request — share this information with the dApp.',
           details: const [],
         );
+      case 'hintUsage':
+        final names = (params['methodNames'] as List?) ?? const [];
+        return _Summary(
+          headline:
+              'Let the dApp use these read-only methods without asking each time.',
+          details: [for (final name in names) ('method', name.toString())],
+        );
       case 'makeTransfer':
         final outputs = (params['desiredOutputs'] as List?) ?? const [];
         return _Summary(
