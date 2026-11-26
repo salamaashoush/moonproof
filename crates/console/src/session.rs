@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use anyhow::{anyhow, Context as _, Result};
 use moonproof_ledger::coin_structure::contract::ContractAddress;
@@ -25,6 +25,7 @@ use rand::{RngCore, SeedableRng};
 
 use crate::witnesses::DynamicWitnesses;
 use moonproof_runtime_ir::ir::RuntimeIr;
+use moonproof_session::signer;
 use moonproof_session::wallet::{
     chain::{self, FacadeState, NetworkConfig, WalletSession},
     unlock::{self as ks_unlock, UnlockedKeystore},
@@ -50,15 +51,8 @@ struct Inner {
     rng: Mutex<RngMode>,
 }
 
-/// Bundle of submit-pipeline knobs derived from the live wallet +
-/// indexer-synced state. Returned by [`ReplSession::submit_context`]
-/// so deploy / call / maintenance host fns share one build path.
-#[derive(Clone)]
-pub struct SubmitContext {
-    pub current_time: moonproof_ledger::base_crypto::time::Timestamp,
-    pub network_id: String,
-    pub fee_balancing: moonproof_contracts::FeeBalancingConfig,
-}
+
+pub use moonproof_session::signer::SubmitContext;
 
 /// Session-level RNG strategy. Switched at runtime via
 /// [`ReplSession::seed_rng`] / [`ReplSession::reset_rng`]. Mutex
@@ -113,64 +107,17 @@ pub struct DeployedEntry {
     pub private_state: Arc<Mutex<moonproof_runtime_ir::RuntimeValue>>,
 }
 
-/// A transaction is built from its signer's coins as last synced, so two
-/// built at once spend the same coins and one is rejected. Every session
-/// in the process signing as one wallet on one network takes turns here,
-/// each holding its turn from the sync a transaction is built on until
-/// the chain has it.
-static TURNS: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Mutex::default);
-
-/// Keystores already unlocked in this process, by network and wallet:
-/// every session signing as one wallet (a test worker each) shares one
-/// unlock, so the password is asked once and the first unlock is waited
-/// for rather than repeated.
-type Unlocked = (Arc<UnlockedKeystore>, moonproof_wallet::Wallet);
-static UNLOCKED: LazyLock<tokio::sync::Mutex<HashMap<String, Unlocked>>> = LazyLock::new(Default::default);
-
-async fn unlock_once(net: &NetworkConfig, wallet_name: String) -> Result<Unlocked> {
-    let mut unlocked = UNLOCKED.lock().await;
-    let key = format!("{}/{wallet_name}", net.name);
-    if let Some(found) = unlocked.get(&key) {
-        return Ok(found.clone());
-    }
-    // The unlock may prompt on the terminal, and both it and the key
-    // derivation are CPU-bound, so neither runs on the event loop.
-    let derive_net = net.clone();
-    let fresh = tokio::task::spawn_blocking(move || -> Result<Unlocked> {
-        let keystore = ks_unlock::unlock_keystore(&wallet_name, false)
-            .with_context(|| format!("unlocking wallet `{wallet_name}`"))?;
-        let wallet = ks_unlock::with_seed_bytes(&keystore, |seed| chain::derive_wallet(seed, &derive_net))
-            .context("deriving wallet from seed")?;
-        Ok((Arc::new(keystore), wallet))
-    })
-    .await
-    .context("keystore unlock task")??;
-    unlocked.insert(key, fresh.clone());
-    Ok(fresh)
-}
-
-async fn turn(signer: String) -> tokio::sync::OwnedMutexGuard<()> {
-    let lock = Arc::clone(
-        TURNS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(signer)
-            .or_default(),
-    );
-    lock.lock_owned().await
-}
-
 impl ReplSession {
     /// This session's wallet's turn to build and submit a transaction.
     pub async fn signing_turn(&self) -> Result<tokio::sync::OwnedMutexGuard<()>> {
         let network = self.ensure_network()?;
-        Ok(turn(format!("{}/{}", network.name, self.wallet_name()?)).await)
+        Ok(signer::signing_turn(&network.name, &self.wallet_name()?).await)
     }
 
     /// The genesis wallet's turn, for a faucet transfer out of it.
     pub async fn genesis_turn(&self) -> Result<tokio::sync::OwnedMutexGuard<()>> {
         let network = self.ensure_network()?;
-        Ok(turn(format!("{}/genesis", network.name)).await)
+        Ok(signer::genesis_turn(&network.name).await)
     }
 
     #[must_use]
@@ -237,15 +184,7 @@ impl ReplSession {
     pub async fn submit_context(&self) -> Result<SubmitContext> {
         let session = self.ensure_wallet().await?;
         let synced = self.refresh_sync().await?;
-        let dust_sk = session.wallet.dust_secret_key();
-        let block_ts = synced.chain_tip_ts();
-        let ttl = chain::ttl_from(block_ts);
-        let fee_balancing = moonproof_contracts::FeeBalancingConfig::from_synced(&synced, dust_sk, ttl);
-        Ok(SubmitContext {
-            current_time: block_ts,
-            network_id: session.network.network_id.to_string(),
-            fee_balancing,
-        })
+        Ok(signer::submit_context(&session, &synced))
     }
 
     /// Resolve the network preset (lazy). Cached after the first
@@ -292,7 +231,7 @@ impl ReplSession {
         }
         let net = self.ensure_network()?;
         let wallet_name = self.wallet_name()?;
-        let (unlocked, wallet) = unlock_once(&net, wallet_name).await?;
+        let (unlocked, wallet) = signer::unlock_once(&net, &wallet_name).await?;
         let node = chain::connect_node(&net)
             .await
             .context("connecting to node")?;

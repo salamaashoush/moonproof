@@ -15,6 +15,7 @@
 
 pub mod contract_args;
 pub mod deployments;
+pub mod signer;
 pub mod wallet;
 
 pub use moonproof_config::paths::Scope;
