@@ -1,0 +1,794 @@
+//! The contract chain as Node and Bun see it, over `moonproof-testkit`'s
+//! [`ContractChain`]: the same `Chain`, `Contract` and `Artifact` the
+//! console has, values shown as every binding shows them.
+//!
+//! - `simulator()` answers a chain running contracts in process;
+//!   `connect(network?, wallet?)` one on a configured network, the same
+//!   one each time for the same network and wallet.
+//! - A `Contract` has a method per circuit answering its value, each
+//!   circuit's receipt under `tx`, and a reader per ledger field under
+//!   `ledger`.
+//!
+//! Witnesses are JS functions `(privateState, ...args) => ({ observed,
+//! next })`, called synchronously from the call executing on the tokio
+//! runtime through a threadsafe function.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
+use moonproof_runtime::ir::witnesses::{WitnessResult, Witnesses as RtWitnesses};
+use moonproof_runtime::{IrDriverError, IrResult};
+use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
+use moonproof_runtime_ir::present::{self, Presented};
+use moonproof_runtime_ir::RuntimeValue as IrValue;
+use moonproof_testkit::{
+    Account, Artifact, Batch, CallOutcome, ContractChain, ContractId, Holder, Project, Snapshot, Token,
+};
+use napi::bindgen_prelude::*;
+use napi::sys;
+use napi::threadsafe_function::{ThreadsafeCallContext, ThreadsafeFunction};
+use napi_derive::napi;
+
+use crate::presented::{presented_to_napi, Shown};
+use crate::runtime_value::RuntimeValue;
+
+/// The project the process runs in, found from the working directory once.
+fn project() -> Result<Arc<Project>> {
+    static PROJECT: OnceLock<std::result::Result<Arc<Project>, String>> = OnceLock::new();
+    PROJECT
+        .get_or_init(|| Project::from_working_directory().map(Arc::new).map_err(|e| e.to_string()))
+        .clone()
+        .map_err(Error::from_reason)
+}
+
+fn reason(error: impl std::fmt::Display) -> Error {
+    Error::from_reason(error.to_string())
+}
+
+/// A JS value handed back as is.
+pub struct RawValue(sys::napi_value);
+
+impl TypeName for RawValue {
+    fn type_name() -> &'static str {
+        "unknown"
+    }
+
+    fn value_type() -> ValueType {
+        ValueType::Unknown
+    }
+}
+
+impl ToNapiValue for RawValue {
+    unsafe fn to_napi_value(_env: sys::napi_env, val: Self) -> Result<sys::napi_value> {
+        Ok(val.0)
+    }
+}
+
+impl FromNapiValue for RawValue {
+    unsafe fn from_napi_value(_env: sys::napi_env, napi_val: sys::napi_value) -> Result<Self> {
+        Ok(Self(napi_val))
+    }
+}
+
+/// `simulator()`: a new in-process chain for the working directory's
+/// project.
+#[napi]
+pub fn simulator() -> Result<Chain> {
+    let project = project()?;
+    Ok(Chain::over(Arc::new(project.simulator()), project))
+}
+
+/// `connect(network?, wallet?)`: the configured network, signing with the
+/// wallet; each resolved from the argument, then `MOONPROOF_NETWORK` /
+/// `MOONPROOF_WALLET`, then the configuration.
+#[napi]
+pub async fn connect(network: Option<String>, wallet: Option<String>) -> Result<Chain> {
+    let project = project()?;
+    let chain = project.connect(network.as_deref(), wallet.as_deref(), None).await.map_err(reason)?;
+    Ok(Chain::over(chain, project))
+}
+
+/// `load(dir)`: the compiled contract in output directory `dir`.
+#[napi]
+pub fn load(dir: String) -> Result<ContractArtifact> {
+    let path = std::path::Path::new(&dir);
+    let name = path
+        .file_name()
+        .map_or_else(|| "contract".to_owned(), |n| n.to_string_lossy().into_owned());
+    let artifact = Artifact::from_dir(&name, path).map_err(reason)?;
+    Ok(ContractArtifact { artifact })
+}
+
+/// A compiled contract: deploy or join it on any chain.
+#[napi(js_name = "Artifact")]
+pub struct ContractArtifact {
+    artifact: Artifact,
+}
+
+#[napi]
+impl ContractArtifact {
+    #[napi(getter)]
+    pub fn name(&self) -> String {
+        self.artifact.name().to_owned()
+    }
+
+    #[napi(getter)]
+    pub fn circuits(&self) -> Vec<String> {
+        self.artifact.circuits().iter().filter(|c| c.exported).map(|c| c.name.clone()).collect()
+    }
+
+    #[napi(getter)]
+    pub fn ledger(&self) -> Vec<String> {
+        self.artifact.ledger_fields().iter().map(|f| f.name.clone()).collect()
+    }
+}
+
+/// A chain contracts deploy on: the simulator or a network.
+#[napi]
+pub struct Chain {
+    chain: Arc<dyn ContractChain>,
+    project: Arc<Project>,
+    /// The batch `batch()` has open, which this chain's calls join.
+    open: Arc<Mutex<Option<u64>>>,
+}
+
+impl Chain {
+    fn over(chain: Arc<dyn ContractChain>, project: Arc<Project>) -> Self {
+        Self {
+            chain,
+            project,
+            open: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    fn artifact_of(&self, env: &Env, contract: RawValue) -> Result<Artifact> {
+        let value = unsafe { Unknown::from_napi_value(env.raw(), contract.0)? };
+        if ContractArtifact::instance_of(env, &value)? {
+            let loaded = unsafe { ClassInstance::<ContractArtifact>::from_napi_value(env.raw(), contract.0)? };
+            return Ok(loaded.artifact.clone());
+        }
+        let name = unsafe { String::from_napi_value(env.raw(), contract.0) }
+            .map_err(|_| Error::from_reason("a contract is a project contract's name or a loaded Artifact"))?;
+        self.project.artifact(&name).map_err(reason)
+    }
+}
+
+/// A deploy's or a join's options: `as`, `args`, `witnesses`,
+/// `privateState`.
+fn options(env: &Env, options: Option<Object>, artifact: &Artifact) -> Result<Options> {
+    let Some(options) = options else {
+        return Ok(Options::default());
+    };
+    let account: Option<Object> = options.get("as")?;
+    let account = match account {
+        Some(account) => Some(account.get::<String>("name")?.ok_or_else(|| Error::from_reason("an account has a `name`"))?),
+        None => None,
+    };
+    let args = match options.get::<RawValue>("args")? {
+        Some(raw) => Some(script_value(env, raw.0)?),
+        None => None,
+    };
+    let private_state = options.get::<RuntimeValue>("privateState")?.map(|v| v.0);
+    let witnesses = match options.get::<Object>("witnesses")? {
+        Some(table) => Some(node_witnesses(env, &table, artifact)?),
+        None => None,
+    };
+    Ok(Options {
+        account,
+        args,
+        private_state,
+        witnesses,
+    })
+}
+
+#[derive(Default)]
+struct Options {
+    account: Option<String>,
+    args: Option<IrValue>,
+    private_state: Option<IrValue>,
+    witnesses: Option<Arc<dyn RtWitnesses>>,
+}
+
+impl Options {
+    fn witnesses(&self) -> Arc<dyn RtWitnesses> {
+        self.witnesses.clone().unwrap_or_else(|| Arc::new(moonproof_runtime::NoWitnesses))
+    }
+}
+
+#[napi]
+impl Chain {
+    /// `"simulator"`, or the network's name.
+    #[napi(getter)]
+    pub fn kind(&self) -> String {
+        self.chain.kind().to_owned()
+    }
+
+    /// An account by name; on a network, only the signing wallet or a
+    /// name the project maps to it.
+    #[napi(ts_return_type = "{ name: string; address: string; coinPublicKey: string; userAddress: string }")]
+    pub fn account(&self, name: String) -> Result<Shown> {
+        let account = self.project.account_on(&*self.chain, &name).map_err(reason)?;
+        Ok(Shown(account_shown(&account, &name)))
+    }
+
+    /// Deploy `contract` (a project contract's name or a loaded
+    /// `Artifact`).
+    #[napi(
+        ts_args_type = "contract: string | Artifact, options?: { as?: { name: string }; args?: unknown; witnesses?: Record<string, (privateState: any, ...args: any[]) => { observed: unknown; next: unknown }>; privateState?: unknown }",
+        ts_return_type = "Promise<Contract>"
+    )]
+    pub fn deploy(&self, env: &Env, contract: RawValue, options: Option<Object>) -> Result<RawValue> {
+        let artifact = self.artifact_of(env, contract)?;
+        let options = self::options(env, options, &artifact)?;
+        let account = match &options.account {
+            Some(name) => self.project.account_on(&*self.chain, name),
+            None => self.project.default_account(&*self.chain),
+        }
+        .map_err(reason)?;
+        let (chain, work_artifact, deployer) = (Arc::clone(&self.chain), artifact.clone(), account.clone());
+        let witnesses = options.witnesses();
+        let (args, private_state) = (options.args.unwrap_or(IrValue::Null), options.private_state.unwrap_or(IrValue::Null));
+        let work = async move {
+            let id = chain
+                .deploy(&work_artifact, args, witnesses, private_state, &deployer)
+                .await
+                .map_err(reason)?;
+            let address = address_of(&*chain, id).await?;
+            Ok((id, address))
+        };
+        let handle_base = (Arc::clone(&self.chain), Arc::clone(&self.project), Arc::clone(&self.open));
+        let promise = env.spawn_future_with_callback(work, move |env, (id, address): (ContractId, [u8; 32])| {
+            let (chain, project, open) = handle_base;
+            contract_instance(
+                env,
+                Handle {
+                    chain,
+                    project,
+                    open,
+                    id,
+                    artifact,
+                    account,
+                    address,
+                },
+            )
+        })?;
+        Ok(RawValue(promise.raw()))
+    }
+
+    /// Join the contract deployed at `address` as `contract`.
+    #[napi(
+        ts_args_type = "contract: string | Artifact, address: string, options?: { witnesses?: Record<string, (privateState: any, ...args: any[]) => { observed: unknown; next: unknown }>; privateState?: unknown }",
+        ts_return_type = "Promise<Contract>"
+    )]
+    pub fn join(&self, env: &Env, contract: RawValue, address: String, options: Option<Object>) -> Result<RawValue> {
+        let artifact = self.artifact_of(env, contract)?;
+        let address = moonproof_testkit::bytes32(&address).map_err(Error::from_reason)?;
+        let options = self::options(env, options, &artifact)?;
+        let account = self.project.default_account(&*self.chain).map_err(reason)?;
+        let (chain, work_artifact) = (Arc::clone(&self.chain), artifact.clone());
+        let witnesses = options.witnesses();
+        let private_state = options.private_state.unwrap_or(IrValue::Null);
+        let work = async move {
+            chain
+                .join(&work_artifact, address, witnesses, private_state)
+                .await
+                .map_err(reason)
+        };
+        let handle_base = (Arc::clone(&self.chain), Arc::clone(&self.project), Arc::clone(&self.open));
+        let promise = env.spawn_future_with_callback(work, move |env, id: ContractId| {
+            let (chain, project, open) = handle_base;
+            contract_instance(
+                env,
+                Handle {
+                    chain,
+                    project,
+                    open,
+                    id,
+                    artifact,
+                    account,
+                    address,
+                },
+            )
+        })?;
+        Ok(RawValue(promise.raw()))
+    }
+
+    /// An account's or a contract's balance of `token` (NIGHT by default).
+    #[napi(ts_args_type = "who: { userAddress: string } | Contract, token?: string", ts_return_type = "Promise<bigint>")]
+    pub fn balance(&self, env: &Env, who: RawValue, token: Option<String>) -> Result<RawValue> {
+        let holder = holder_of(env, who)?;
+        let token = token_of(token)?;
+        let chain = Arc::clone(&self.chain);
+        let promise = env.spawn_future(async move {
+            Ok(Shown(Presented::big(chain.balance(holder, token).await.map_err(reason)?)))
+        })?;
+        Ok(RawValue(promise.raw()))
+    }
+
+    /// Add `amount` of `token` (NIGHT by default) to a balance. Simulator
+    /// only.
+    #[napi(ts_args_type = "who: { userAddress: string } | Contract, amount: bigint | number, token?: string", ts_return_type = "Promise<void>")]
+    pub fn fund(&self, env: &Env, who: RawValue, amount: RuntimeValue, token: Option<String>) -> Result<RawValue> {
+        let holder = holder_of(env, who)?;
+        let token = token_of(token)?;
+        let IrValue::Int(amount) = amount.0 else {
+            return Err(Error::from_reason("an amount is a number or a bigint"));
+        };
+        let amount = u128::try_from(amount).map_err(|_| Error::from_reason("an amount is not negative"))?;
+        let chain = Arc::clone(&self.chain);
+        let promise = env.spawn_future(async move {
+            chain.fund(holder, token, amount).await.map_err(reason)?;
+            Ok(Shown(Presented::Undefined))
+        })?;
+        Ok(RawValue(promise.raw()))
+    }
+
+    /// Block time, in seconds since the Unix epoch.
+    #[napi(ts_return_type = "Promise<number>")]
+    pub fn now(&self, env: &Env) -> Result<RawValue> {
+        let chain = Arc::clone(&self.chain);
+        let promise = env.spawn_future(async move {
+            Ok(Shown(Presented::whole(u128::from(chain.now().await.map_err(reason)?))))
+        })?;
+        Ok(RawValue(promise.raw()))
+    }
+
+    /// Move the clock `seconds` forward. Simulator only.
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn advance(&self, env: &Env, seconds: u32) -> Result<RawValue> {
+        let chain = Arc::clone(&self.chain);
+        let promise = env.spawn_future(async move {
+            chain.advance(u64::from(seconds)).await.map_err(reason)?;
+            Ok(Shown(Presented::Undefined))
+        })?;
+        Ok(RawValue(promise.raw()))
+    }
+
+    /// Save the chain's state; `revert` returns to it. Simulator only.
+    #[napi(ts_return_type = "Promise<number>")]
+    pub fn snapshot(&self, env: &Env) -> Result<RawValue> {
+        let chain = Arc::clone(&self.chain);
+        let promise = env.spawn_future(async move {
+            let snapshot = chain.snapshot().await.map_err(reason)?;
+            Ok(Shown(Presented::whole(u128::from(snapshot.id()))))
+        })?;
+        Ok(RawValue(promise.raw()))
+    }
+
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn revert(&self, env: &Env, snapshot: u32) -> Result<RawValue> {
+        let chain = Arc::clone(&self.chain);
+        let promise = env.spawn_future(async move {
+            chain.revert(Snapshot::from_id(u64::from(snapshot))).await.map_err(reason)?;
+            Ok(Shown(Presented::Undefined))
+        })?;
+        Ok(RawValue(promise.raw()))
+    }
+
+    /// Run `body`: every circuit call it makes on this chain lands together
+    /// when it finishes (on a network, as one transaction), or none does
+    /// when it throws.
+    #[napi(
+        ts_args_type = "body: () => Promise<unknown>",
+        ts_return_type = "Promise<{ txHash: string; blockHeight: number } | undefined>"
+    )]
+    pub fn batch(&self, env: &Env, body: Function<(), Promise<Ignored>>) -> Result<RawValue> {
+        let body: Arc<ThreadsafeFunction<(), Promise<Ignored>, (), Status, false, true>> = Arc::new(
+            body.build_threadsafe_function()
+                .callee_handled::<false>()
+                .weak::<true>()
+                .build_callback(|_ctx: ThreadsafeCallContext<()>| Ok(()))?,
+        );
+        let (chain, open) = (Arc::clone(&self.chain), Arc::clone(&self.open));
+        let promise = env.spawn_future(async move {
+            let batch = chain.begin_batch().await.map_err(reason)?;
+            *open.lock().unwrap_or_else(PoisonError::into_inner) = Some(batch.id());
+            let ran = match body.call_async(()).await {
+                Ok(pending) => pending.await.map(drop),
+                Err(e) => Err(e),
+            };
+            *open.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            match ran {
+                Ok(()) => {
+                    let landed = chain.commit_batch(batch).await.map_err(reason)?;
+                    Ok(Shown(landed.as_ref().map_or(Presented::Undefined, moonproof_testkit::present::submitted)))
+                },
+                Err(error) => {
+                    chain.abort_batch(batch).await.map_err(reason)?;
+                    Err(Error::from_reason(format!("the batch threw, so none of its calls landed: {}", error.reason)))
+                },
+            }
+        })?;
+        Ok(RawValue(promise.raw()))
+    }
+}
+
+/// Any value a JS function resolves to, unread.
+pub struct Ignored;
+
+impl TypeName for Ignored {
+    fn type_name() -> &'static str {
+        "unknown"
+    }
+
+    fn value_type() -> ValueType {
+        ValueType::Unknown
+    }
+}
+
+impl ValidateNapiValue for Ignored {}
+
+impl FromNapiValue for Ignored {
+    unsafe fn from_napi_value(_env: sys::napi_env, _napi_val: sys::napi_value) -> Result<Self> {
+        Ok(Self)
+    }
+}
+
+async fn address_of(chain: &dyn ContractChain, id: ContractId) -> Result<[u8; 32]> {
+    match chain.holder(id).await.map_err(reason)? {
+        Holder::Contract(address) => Ok(address),
+        Holder::User(_) => Err(Error::from_reason("a deployed contract holds as a contract")),
+    }
+}
+
+/// What a `Contract` holds: its chain, which contract, and the account its
+/// circuits are called as.
+#[derive(Clone)]
+struct Handle {
+    chain: Arc<dyn ContractChain>,
+    project: Arc<Project>,
+    open: Arc<Mutex<Option<u64>>>,
+    id: ContractId,
+    artifact: Artifact,
+    account: Account,
+    address: [u8; 32],
+}
+
+/// A deployed contract, calling its circuits as one account.
+#[napi]
+pub struct Contract {
+    handle: Handle,
+}
+
+#[napi]
+impl Contract {
+    /// The contract's name in the project.
+    #[napi(getter)]
+    pub fn name(&self) -> String {
+        self.handle.artifact.name().to_owned()
+    }
+
+    /// The contract's address, hex-encoded.
+    #[napi(getter)]
+    pub fn address(&self) -> String {
+        hex::encode(self.handle.address)
+    }
+
+    /// The account its circuits are called as.
+    #[napi(getter, ts_return_type = "{ name: string; address: string; coinPublicKey: string; userAddress: string }")]
+    pub fn account(&self) -> Shown {
+        Shown(account_shown(&self.handle.account, self.handle.account.name()))
+    }
+
+    /// The same contract, called as `account`.
+    #[napi(js_name = "as", ts_args_type = "account: { name: string }", ts_return_type = "Contract")]
+    pub fn as_account(&self, env: &Env, account: Object) -> Result<RawValue> {
+        let name: String = account.get("name")?.ok_or_else(|| Error::from_reason("an account has a `name`"))?;
+        let account = self.handle.project.account_on(&*self.handle.chain, &name).map_err(reason)?;
+        contract_instance(
+            env,
+            Handle {
+                account,
+                ..self.handle.clone()
+            },
+        )
+    }
+
+    /// Every ledger field, keyed by name.
+    #[napi(ts_return_type = "Promise<Record<string, unknown>>")]
+    pub fn state(&self, env: &Env) -> Result<RawValue> {
+        let handle = self.handle.clone();
+        let promise = env.spawn_future(async move {
+            let value = handle.chain.ledger(handle.id).await.map_err(reason)?;
+            let IrValue::Object(fields) = value else {
+                return Ok(Shown(present::plain(&value)));
+            };
+            let shown = handle
+                .artifact
+                .ledger_fields()
+                .iter()
+                .filter_map(|field| {
+                    fields
+                        .get(&field.name)
+                        .map(|v| present::stored(v, &field.storage).map(|s| (field.name.clone(), s)))
+                })
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(reason)?;
+            Ok(Shown(Presented::Object(shown)))
+        })?;
+        Ok(RawValue(promise.raw()))
+    }
+
+    /// The private state its witnesses last left.
+    #[napi(ts_return_type = "Promise<unknown>")]
+    pub fn private_state(&self, env: &Env) -> Result<RawValue> {
+        let handle = self.handle.clone();
+        let promise = env.spawn_future(async move {
+            Ok(Shown(present::plain(&handle.chain.private_state(handle.id).await.map_err(reason)?)))
+        })?;
+        Ok(RawValue(promise.raw()))
+    }
+}
+
+/// Names a circuit cannot take as a method, because the class has them.
+const RESERVED: &[&str] = &["name", "address", "account", "as", "state", "privateState", "ledger", "tx", "constructor"];
+
+/// A `Contract` instance with a method per circuit, each circuit's receipt
+/// under `tx`, and a reader per ledger field under `ledger`.
+fn contract_instance(env: &Env, handle: Handle) -> Result<RawValue> {
+    let mut instance = Contract { handle: handle.clone() }.into_instance(env)?;
+    let mut ledger = Object::new(env)?;
+    for field in handle.artifact.ledger_fields() {
+        let (h, name, storage) = (handle.clone(), field.name.clone(), field.storage.clone());
+        let read = env.create_function_from_closure::<(), RawValue, _>(&field.name, move |ctx| {
+            read_field(ctx.env, &h, name.clone(), storage.clone())
+        })?;
+        ledger.set_named_property(&field.name, read)?;
+    }
+    instance.set_named_property("ledger", ledger)?;
+    let mut tx = Object::new(env)?;
+    for circuit in handle.artifact.circuits().iter().filter(|c| c.exported) {
+        let (h, name) = (handle.clone(), circuit.name.clone());
+        let receipt = env.create_function_from_closure::<(), RawValue, _>(&circuit.name, move |ctx| {
+            let args = ctx.arguments::<RawValue>()?;
+            transact(ctx.env, &h, name.clone(), &args, true)
+        })?;
+        tx.set_named_property(&circuit.name, receipt)?;
+        if !RESERVED.contains(&circuit.name.as_str()) {
+            let (h, name) = (handle.clone(), circuit.name.clone());
+            let method = env.create_function_from_closure::<(), RawValue, _>(&circuit.name, move |ctx| {
+                let args = ctx.arguments::<RawValue>()?;
+                transact(ctx.env, &h, name.clone(), &args, false)
+            })?;
+            instance.set_named_property(&circuit.name, method)?;
+        }
+    }
+    instance.set_named_property("tx", tx)?;
+    Ok(RawValue(instance.raw()))
+}
+
+fn read_field(env: &Env, handle: &Handle, field: String, storage: Storage) -> Result<RawValue> {
+    let handle = handle.clone();
+    let promise = env.spawn_future(async move {
+        let value = handle.chain.read(handle.id, &field).await.map_err(reason)?;
+        Ok(Shown(present::stored(&value, &storage).map_err(reason)?))
+    })?;
+    Ok(RawValue(promise.raw()))
+}
+
+/// A call whose circuit's `assert` did not hold.
+struct Revert {
+    contract: String,
+    circuit: String,
+    reason: String,
+}
+
+/// Call `circuit` with `args` as the handle's account, in the chain's open
+/// batch when there is one: its value, or with `receipt` the receipt. A
+/// failed `assert` rejects with an `Error` carrying `reason`, `contract`
+/// and `circuit`.
+fn transact(env: &Env, handle: &Handle, circuit: String, args: &[RawValue], receipt: bool) -> Result<RawValue> {
+    let result_type = handle.artifact.circuit(&circuit).map(|c| c.result_type.clone()).map_err(reason)?;
+    let values = args.iter().map(|arg| script_value(env, arg.0)).collect::<Result<Vec<_>>>()?;
+    let args = match values.len() {
+        0 => IrValue::Null,
+        1 => values.into_iter().next().unwrap_or(IrValue::Null),
+        _ => IrValue::Array(values),
+    };
+    let batch = *handle.open.lock().unwrap_or_else(PoisonError::into_inner);
+    let handle = handle.clone();
+    let work = async move {
+        let called = match batch {
+            Some(batch) => {
+                let batch = Batch::from_id(batch);
+                handle.chain.call_in(&batch, handle.id, &circuit, args, &handle.account).await
+            },
+            None => handle.chain.call(handle.id, &circuit, args, &handle.account).await,
+        };
+        match called {
+            Ok(outcome) => Ok(Ok(outcome)),
+            Err(moonproof_testkit::Error::Reverted { contract, circuit, reason }) => {
+                Ok(Err(Revert { contract, circuit, reason }))
+            },
+            Err(other) => Err(reason(other)),
+        }
+    };
+    let promise = env.spawn_future_with_callback(work, move |env, called: std::result::Result<CallOutcome, Revert>| {
+        let outcome = match called {
+            Ok(outcome) => outcome,
+            Err(revert) => return Err(revert_error(env, &revert)),
+        };
+        let shown = if receipt {
+            moonproof_testkit::present::receipt(&outcome, &result_type)
+        } else {
+            present::typed(&outcome.result, &result_type)
+        }
+        .map_err(reason)?;
+        Ok(RawValue(unsafe { presented_to_napi(env.raw(), &shown)? }))
+    })?;
+    Ok(RawValue(promise.raw()))
+}
+
+/// The `Error` a revert rejects with: its message, and `contract`,
+/// `circuit` and `reason` as properties so a test matches the assertion's
+/// own message.
+fn revert_error(env: &Env, revert: &Revert) -> Error {
+    let message = format!("{}.{} reverted: {}", revert.contract, revert.circuit, revert.reason);
+    let built = || -> Result<Error> {
+        let mut error = env.create_error(Error::from_reason(message.clone()))?;
+        error.set_named_property("contract", revert.contract.as_str())?;
+        error.set_named_property("circuit", revert.circuit.as_str())?;
+        error.set_named_property("reason", revert.reason.as_str())?;
+        Ok(Error::from(error.to_unknown()))
+    };
+    built().unwrap_or_else(|_| Error::from_reason(message))
+}
+
+/// A script's value for a circuit: a `Contract` passed where a contract
+/// type is taken becomes the `{ bytes }` reference that type is; arrays
+/// are walked for them.
+fn script_value(env: &Env, value: sys::napi_value) -> Result<IrValue> {
+    let unknown = unsafe { Unknown::from_napi_value(env.raw(), value)? };
+    if Contract::instance_of(env, &unknown)? {
+        let contract = unsafe { ClassInstance::<Contract>::from_napi_value(env.raw(), value)? };
+        let bytes = IrValue::Bytes(contract.handle.address.to_vec());
+        return Ok(IrValue::Object([("bytes".to_owned(), bytes)].into_iter().collect()));
+    }
+    if unknown.is_array()? {
+        let array = unsafe { Array::from_napi_value(env.raw(), value)? };
+        let mut items = Vec::with_capacity(array.len() as usize);
+        for i in 0..array.len() {
+            let item: RawValue = array.get(i)?.ok_or_else(|| Error::from_reason("a hole in an array argument"))?;
+            items.push(script_value(env, item.0)?);
+        }
+        return Ok(IrValue::Array(items));
+    }
+    Ok(unsafe { RuntimeValue::from_napi_value(env.raw(), value)? }.0)
+}
+
+/// Where a balance is held: a `Contract`, or an account by its
+/// `userAddress`.
+fn holder_of(env: &Env, who: RawValue) -> Result<Holder> {
+    let unknown = unsafe { Unknown::from_napi_value(env.raw(), who.0)? };
+    if Contract::instance_of(env, &unknown)? {
+        let contract = unsafe { ClassInstance::<Contract>::from_napi_value(env.raw(), who.0)? };
+        return Ok(Holder::Contract(contract.handle.address));
+    }
+    let account = unsafe { Object::from_napi_value(env.raw(), who.0) }
+        .map_err(|_| Error::from_reason("a balance belongs to an account or a deployed contract"))?;
+    let address: String = account
+        .get("userAddress")?
+        .ok_or_else(|| Error::from_reason("a balance belongs to an account or a deployed contract"))?;
+    Ok(Holder::User(moonproof_testkit::bytes32(&address).map_err(Error::from_reason)?))
+}
+
+fn token_of(token: Option<String>) -> Result<Token> {
+    token.map_or(Ok(Token::NIGHT), |t| t.parse().map_err(Error::from_reason))
+}
+
+fn account_shown(account: &Account, name: &str) -> Presented {
+    Presented::object([
+        ("name", Presented::String(name.to_owned())),
+        ("address", Presented::String(account.address().to_owned())),
+        ("coinPublicKey", Presented::String(hex::encode(account.coin_public_key().0))),
+        ("userAddress", Presented::String(hex::encode(account.user_address()))),
+    ])
+}
+
+/// What a witness answers: the value the circuit sees, and the private
+/// state that follows.
+#[napi(object)]
+pub struct WitnessAnswer {
+    pub observed: RuntimeValue,
+    pub next: Option<RuntimeValue>,
+}
+
+/// One witness call: the private state and the arguments, shaped by their
+/// declared types.
+pub struct WitnessCall {
+    private_state: Presented,
+    args: Vec<Presented>,
+}
+
+/// A witness call's arguments, spread: `(privateState, ...args)`.
+pub struct Spread(WitnessCall);
+
+impl JsValuesTupleIntoVec for Spread {
+    #[expect(
+        clippy::not_unsafe_ptr_arg_deref,
+        reason = "napi-rs's trait hands a safe method the raw env; it is the JS thread's live env, as in napi-rs's own impls"
+    )]
+    fn into_vec(self, env: sys::napi_env) -> Result<Vec<sys::napi_value>> {
+        let mut out = Vec::with_capacity(self.0.args.len() + 1);
+        out.push(unsafe { presented_to_napi(env, &self.0.private_state)? });
+        for arg in &self.0.args {
+            out.push(unsafe { presented_to_napi(env, arg)? });
+        }
+        Ok(out)
+    }
+}
+
+type WitnessFn = ThreadsafeFunction<WitnessCall, WitnessAnswer, Spread, Status, false, true>;
+
+/// JS witnesses, by name.
+struct NodeWitnesses {
+    callbacks: HashMap<String, Arc<WitnessFn>>,
+    arguments: HashMap<String, Vec<TypeDescriptor>>,
+}
+
+impl std::fmt::Debug for NodeWitnesses {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NodeWitnesses")
+            .field("witnesses", &self.callbacks.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
+fn node_witnesses(env: &Env, table: &Object, artifact: &Artifact) -> Result<Arc<dyn RtWitnesses>> {
+    let _ = env;
+    let mut callbacks = HashMap::new();
+    for name in Object::keys(table)? {
+        let function: Function<Spread, WitnessAnswer> = table.get_named_property(&name)?;
+        let tsfn = function
+            .build_threadsafe_function::<WitnessCall>()
+            .callee_handled::<false>()
+            .weak::<true>()
+            .build_callback(|ctx: ThreadsafeCallContext<WitnessCall>| Ok(Spread(ctx.value)))?;
+        callbacks.insert(name, Arc::new(tsfn));
+    }
+    let arguments = artifact
+        .witnesses()
+        .iter()
+        .map(|w| (w.name.clone(), w.arguments.iter().map(|a| a.arg_type.clone()).collect()))
+        .collect();
+    Ok(Arc::new(NodeWitnesses { callbacks, arguments }))
+}
+
+impl RtWitnesses for NodeWitnesses {
+    fn invoke(&self, witness_name: &str, args: &IrValue, private_state: &IrValue) -> IrResult<WitnessResult> {
+        let callback = self.callbacks.get(witness_name).ok_or_else(|| {
+            IrDriverError::Witness(format!(
+                "no witness `{witness_name}`; pass one in `witnesses: {{ {witness_name}: (privateState, ...args) => ... }}`"
+            ))
+        })?;
+        let items = match args {
+            IrValue::Array(items) => items.as_slice(),
+            IrValue::Null => &[],
+            other => std::slice::from_ref(other),
+        };
+        let shown = match self.arguments.get(witness_name) {
+            Some(types) if types.len() == items.len() => items
+                .iter()
+                .zip(types)
+                .map(|(item, ty)| present::typed(item, ty))
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(|e| IrDriverError::Witness(e.to_string()))?,
+            _ => items.iter().map(present::plain).collect(),
+        };
+        let call = WitnessCall {
+            private_state: present::plain(private_state),
+            args: shown,
+        };
+        let callback = Arc::clone(callback);
+        // The circuit runs on a tokio worker; the witness runs on the JS
+        // thread, which is free while it awaits the call's promise.
+        let answer = tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(async move { callback.call_async(call).await })
+        })
+        .map_err(|e| IrDriverError::Witness(format!("witness `{witness_name}` threw: {}", e.reason)))?;
+        Ok(WitnessResult {
+            observed: answer.observed.0,
+            next_private_state: answer.next.map_or_else(|| private_state.clone(), |n| n.0),
+        })
+    }
+}

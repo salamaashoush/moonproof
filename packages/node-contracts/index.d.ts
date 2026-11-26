@@ -29,6 +29,52 @@ export type RuntimeValue =
  */
 export declare const __napiBindingTarget: 'native' | 'wasm32-wasi' | 'wasm32-wasip1'
 
+/** A compiled contract: deploy or join it on any chain. */
+export declare class Artifact {
+  get name(): string
+  get circuits(): Array<string>
+  get ledger(): Array<string>
+}
+export type ContractArtifact = Artifact
+
+/** A chain contracts deploy on: the simulator or a network. */
+export declare class Chain {
+  /** `"simulator"`, or the network's name. */
+  get kind(): string
+  /**
+   * An account by name; on a network, only the signing wallet or a
+   * name the project maps to it.
+   */
+  account(name: string): { name: string; address: string; coinPublicKey: string; userAddress: string }
+  /**
+   * Deploy `contract` (a project contract's name or a loaded
+   * `Artifact`).
+   */
+  deploy(contract: string | Artifact, options?: { as?: { name: string }; args?: unknown; witnesses?: Record<string, (privateState: any, ...args: any[]) => { observed: unknown; next: unknown }>; privateState?: unknown }): Promise<Contract>
+  /** Join the contract deployed at `address` as `contract`. */
+  join(contract: string | Artifact, address: string, options?: { witnesses?: Record<string, (privateState: any, ...args: any[]) => { observed: unknown; next: unknown }>; privateState?: unknown }): Promise<Contract>
+  /** An account's or a contract's balance of `token` (NIGHT by default). */
+  balance(who: { userAddress: string } | Contract, token?: string): Promise<bigint>
+  /**
+   * Add `amount` of `token` (NIGHT by default) to a balance. Simulator
+   * only.
+   */
+  fund(who: { userAddress: string } | Contract, amount: bigint | number, token?: string): Promise<void>
+  /** Block time, in seconds since the Unix epoch. */
+  now(): Promise<number>
+  /** Move the clock `seconds` forward. Simulator only. */
+  advance(seconds: number): Promise<void>
+  /** Save the chain's state; `revert` returns to it. Simulator only. */
+  snapshot(): Promise<number>
+  revert(snapshot: number): Promise<void>
+  /**
+   * Run `body`: every circuit call it makes on this chain lands together
+   * when it finishes (on a network, as one transaction), or none does
+   * when it throws.
+   */
+  batch(body: () => Promise<unknown>): Promise<{ txHash: string; blockHeight: number } | undefined>
+}
+
 export declare class CircuitMaintenanceTx {
   /**
    * Insert a new verifier key for this circuit. Pass
@@ -63,6 +109,22 @@ export declare class CompiledContract {
    * proof-bearing).
    */
   provableCircuitIds(): Array<string>
+}
+
+/** A deployed contract, calling its circuits as one account. */
+export declare class Contract {
+  /** The contract's name in the project. */
+  get name(): string
+  /** The contract's address, hex-encoded. */
+  get address(): string
+  /** The account its circuits are called as. */
+  get account(): { name: string; address: string; coinPublicKey: string; userAddress: string }
+  /** The same contract, called as `account`. */
+  as(account: { name: string }): Contract
+  /** Every ledger field, keyed by name. */
+  state(): Promise<Record<string, unknown>>
+  /** The private state its witnesses last left. */
+  privateState(): Promise<unknown>
 }
 
 /**
@@ -492,6 +554,13 @@ export interface CircuitId {
 }
 
 /**
+ * `connect(network?, wallet?)`: the configured network, signing with the
+ * wallet; each resolved from the argument, then `MOONPROOF_NETWORK` /
+ * `MOONPROOF_WALLET`, then the configuration.
+ */
+export declare function connect(network?: string | undefined | null, wallet?: string | undefined | null): Promise<Chain>
+
+/**
  * Lower-case hex (no `0x` prefix, 64 chars) of a tagged-serialized
  * `ContractAddress`.
  */
@@ -645,6 +714,9 @@ export interface ImportSigningKeyArgs {
   options: ImportOptions
 }
 
+/** `load(dir)`: the compiled contract in output directory `dir`. */
+export declare function load(dir: string): ContractArtifact
+
 export interface LogEvent {
   /** Level name: "Trace" / "Debug" / "Info" / "Warn" / "Error". */
   level: string
@@ -790,6 +862,12 @@ export interface SigningKeyExport {
 }
 
 /**
+ * `simulator()`: a new in-process chain for the working directory's
+ * project.
+ */
+export declare function simulator(): Chain
+
+/**
  * Install a new verifier key for `circuit_id` at the deployed
  * contract. Pass `fee_balancing = null` to skip dust fee balancing.
  */
@@ -895,6 +973,15 @@ export interface VerifierKey {
  * integration tests that pin against a known build.
  */
 export declare function version(): string
+
+/**
+ * What a witness answers: the value the circuit sees, and the private
+ * state that follows.
+ */
+export interface WitnessAnswer {
+  observed: RuntimeValue
+  next?: RuntimeValue
+}
 
 /**
  * Witness invocation result returned by the JS callback. Mirrors

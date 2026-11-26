@@ -28,10 +28,12 @@
 //!   `VerifierKey` / `ZkConfig` / `TxStatus` / `SegmentStatus`).
 
 pub mod callbacks;
+pub mod chain;
 pub mod chain_state;
 pub mod contract;
 pub mod contract_modules;
 pub mod maintenance;
+pub mod presented;
 pub mod providers;
 pub mod runtime_value;
 pub mod types;

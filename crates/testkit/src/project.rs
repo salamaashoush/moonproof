@@ -181,6 +181,37 @@ impl Project {
         }
     }
 
+    /// The chain on network `network` signing with wallet `wallet`, each
+    /// resolved in order from the argument, the `MOONPROOF_NETWORK` /
+    /// `MOONPROOF_WALLET` variables a test run sets, and the
+    /// configuration (`[dev] default_network`, `[wallet] default_wallet`).
+    ///
+    /// # Errors
+    ///
+    /// When no network or wallet resolves, or as [`Self::network`].
+    #[cfg(feature = "network")]
+    pub async fn connect(
+        &self,
+        network: Option<&str>,
+        wallet: Option<&str>,
+        rng: Option<crate::RngSource>,
+    ) -> Result<Arc<crate::NetworkChain>> {
+        let from_env = |var: &str| std::env::var(var).ok().filter(|v| !v.is_empty());
+        let network = network.map(str::to_owned).or_else(|| from_env("MOONPROOF_NETWORK"));
+        let network = moonproof_session::signer::Signer::resolve_network(network.as_deref())
+            .map_err(|e| Error::Config(format!("{e:#}")))?;
+        let wallet = wallet
+            .map(str::to_owned)
+            .or_else(|| from_env("MOONPROOF_WALLET"))
+            .or_else(|| self.config.wallet.as_ref().and_then(|w| w.default_wallet.clone()))
+            .ok_or_else(|| {
+                Error::Config(
+                    "no wallet to sign with: pass one, set MOONPROOF_WALLET, or set [wallet] default_wallet".to_owned(),
+                )
+            })?;
+        self.network(network, &wallet, rng).await
+    }
+
     /// The chain on `network` signing with `wallet`: connected on first
     /// use, the same chain after, recording deploys when the project
     /// does, its randomness from `rng` when given.
