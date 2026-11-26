@@ -6,7 +6,7 @@
 //! `connect()` answers, so they are that chain's `deploy`, `join` and
 //! `batch`.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{anyhow, bail, Context as _, Result};
 use ferrijs::rquickjs::{self, function::Opt, Array, Class, Ctx, Function, Object, Promise, Value};
@@ -99,84 +99,16 @@ fn with_args<'js>(
 }
 
 fn install_contracts_namespace<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
-    let list = {
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>| -> rquickjs::Result<rquickjs::Array<'js>> {
-                let cfg = match moonproof_config::resolver::resolve() {
-                    Ok(c) => c,
-                    Err(e) => return Err(throw(&ctx, anyhow!("loading layered config: {e}"))),
-                };
-                let arr = rquickjs::Array::new(ctx.clone())?;
-                for (idx, (name, sec)) in cfg.merged.contracts.iter().enumerate() {
-                    let entry = Object::new(ctx.clone())?;
-                    entry.set("name", name.clone())?;
-                    if let Some(src) = &sec.source {
-                        entry.set("source", src.clone())?;
-                    }
-                    if let Some(dir) = &sec.output_dir {
-                        entry.set("outputDir", dir.clone())?;
-                    }
-                    arr.set(idx, entry)?;
-                }
-                Ok(arr)
-            },
-        )?
-    };
-
-    let deployed = {
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, name: String| -> rquickjs::Result<rquickjs::Value<'js>> {
-                let cfg = match moonproof_config::resolver::resolve() {
-                    Ok(c) => c,
-                    Err(e) => return Err(throw(&ctx, anyhow!("loading layered config: {e}"))),
-                };
-                let net = match moonproof_session::wallet::chain::resolve_network(None) {
-                    Ok(n) => n,
-                    Err(e) => return Err(throw(&ctx, e)),
-                };
-                let project_root = cfg
-                    .project_path
-                    .as_ref()
-                    .and_then(|p| p.parent().map(Path::to_path_buf))
-                    .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-                let cache_path = project_root
-                    .join(".moonproof/deployments")
-                    .join(format!("{}.toml", net.name));
-                if !cache_path.exists() {
-                    return Ok(rquickjs::Value::new_null(ctx.clone()));
-                }
-                let raw = match std::fs::read_to_string(&cache_path) {
-                    Ok(s) => s,
-                    Err(e) => return Err(throw(&ctx, anyhow!("reading {}: {e}", cache_path.display()))),
-                };
-                let parsed: serde_json::Value = match toml::from_str::<serde_json::Value>(&raw) {
-                    Ok(v) => v,
-                    Err(e) => return Err(throw(&ctx, anyhow!("parsing {}: {e}", cache_path.display()))),
-                };
-                let entry = parsed
-                    .get("contracts")
-                    .and_then(|c| c.get(&name))
-                    .cloned();
-                match entry {
-                    Some(serde_json::Value::Object(map)) => {
-                        let obj = Object::new(ctx.clone())?;
-                        obj.set("name", name)?;
-                        obj.set("network", net.name.clone())?;
-                        if let Some(addr) = map.get("address").and_then(|v| v.as_str()) {
-                            obj.set("address", addr.to_owned())?;
-                        }
-                        if let Some(tx) = map.get("tx_hash").and_then(|v| v.as_str()) {
-                            obj.set("txHash", tx.to_owned())?;
-                        }
-                        Ok(obj.into_value())
-                    }
-                    _ => Ok(rquickjs::Value::new_null(ctx.clone())),
-                }
-            },
-        )?
-    };
+    let list = Function::new(ctx.clone(), |ctx: Ctx<'js>| -> rquickjs::Result<Value<'js>> {
+        super::shown(&ctx, &moonproof_session::session::project_contracts().map_err(|e| throw(&ctx, e))?)
+    })?;
+    let deployed = Function::new(ctx.clone(), |ctx: Ctx<'js>, name: String| -> rquickjs::Result<Value<'js>> {
+        let record = super::session(&ctx)?.deployed(&name).map_err(|e| throw(&ctx, e))?;
+        match record {
+            Some(record) => super::shown(&ctx, &record),
+            None => Ok(Value::new_null(ctx.clone())),
+        }
+    })?;
 
     let inspect = build_inspect(ctx)?;
     let verify = Function::new(ctx.clone(), verify)?;

@@ -672,3 +672,131 @@ impl Session {
         }
     }
 }
+
+/// A contract the project declares.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectContract {
+    pub name: String,
+    pub source: Option<String>,
+    pub output_dir: Option<String>,
+}
+
+/// Every contract `[contracts.<name>]` declares.
+///
+/// # Errors
+///
+/// When the configuration does not load.
+pub fn project_contracts() -> Result<Vec<ProjectContract>> {
+    let cfg = moonproof_config::resolver::resolve().context("loading config")?;
+    Ok(cfg
+        .merged
+        .contracts
+        .iter()
+        .map(|(name, section)| ProjectContract {
+            name: name.clone(),
+            source: section.source.clone(),
+            output_dir: section.output_dir.clone(),
+        })
+        .collect())
+}
+
+/// Where the project last deployed a contract on a network.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeployedRecord {
+    pub name: String,
+    pub network: String,
+    pub address: String,
+    pub tx_hash: String,
+}
+
+impl Session {
+    /// Where the project last deployed contract `name` on the session's
+    /// network, from its deployment cache; `None` when it has not.
+    ///
+    /// # Errors
+    ///
+    /// When the configuration or the cache does not load.
+    pub fn deployed(&self, name: &str) -> Result<Option<DeployedRecord>> {
+        let network = self.network()?;
+        let cfg = moonproof_config::resolver::resolve().context("loading config")?;
+        let root = cfg
+            .project_path
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .map_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()), std::path::Path::to_path_buf);
+        let cache = crate::deployments::read_cache(&crate::deployments::deployment_cache_path(&root, &network.name))?;
+        Ok(cache.contracts.get(name).map(|entry| DeployedRecord {
+            name: name.to_owned(),
+            network: network.name.clone(),
+            address: entry.address.clone(),
+            tx_hash: entry.tx_hash.clone(),
+        }))
+    }
+}
+
+/// An address taken apart.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnshieldedView {
+    pub kind: &'static str,
+    pub hex: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShieldedView {
+    pub kind: &'static str,
+    pub coin_public_key_hex: String,
+    pub encryption_public_key_hex: String,
+}
+
+/// The unshielded address `address` (bech32m) as its 32 bytes.
+///
+/// # Errors
+///
+/// When `address` is not an unshielded address.
+pub fn parse_unshielded(address: &str) -> Result<UnshieldedView> {
+    let parsed = moonproof_wallet::address::UnshieldedAddress::parse(address).map_err(|e| anyhow!("{e}"))?;
+    Ok(UnshieldedView {
+        kind: "unshielded",
+        hex: hex::encode(parsed.0),
+    })
+}
+
+/// The shielded address `address` (bech32m) as its keys.
+///
+/// # Errors
+///
+/// When `address` is not a shielded address.
+pub fn parse_shielded(address: &str) -> Result<ShieldedView> {
+    let parsed = moonproof_wallet::address::ShieldedAddress::parse(address).map_err(|e| anyhow!("{e}"))?;
+    Ok(ShieldedView {
+        kind: "shielded",
+        coin_public_key_hex: hex::encode(parsed.coin_public_key.0),
+        encryption_public_key_hex: hex::encode(parsed.encryption_public_key.0),
+    })
+}
+
+impl Session {
+    /// The unshielded address with bytes `hex`, bech32m-encoded for network
+    /// id `network` (the session's when omitted).
+    ///
+    /// # Errors
+    ///
+    /// When `hex` is not 32 bytes of hex, or no network resolves.
+    pub fn format_unshielded(&self, hex: &str, network: Option<&str>) -> Result<String> {
+        use moonproof_wallet::abstractions::NetworkId;
+        let id = match network {
+            Some(label) => NetworkId::from_label(label),
+            None => NetworkId::from_label(&self.network()?.network_id.to_string()),
+        };
+        let parsed = moonproof_wallet::address::UnshieldedAddress::from_hex(hex).map_err(|e| anyhow!("{e}"))?;
+        parsed
+            .encode(&id)
+            .map_err(|e| anyhow!("{e}"))?
+            .to_string()
+            .map_err(|e| anyhow!("{e}"))
+    }
+}

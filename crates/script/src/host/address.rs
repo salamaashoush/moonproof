@@ -1,77 +1,26 @@
-//! `address.*` — bech32 round-trip helpers for unshielded + shielded
-//! addresses. Routes through the `moonproof_wallet::address` types so
-//! the format stays in lock-step with the wallet crate.
-//!
-//! Networks default to the active session's network id (resolved
-//! lazily); explicit override via the optional `network` argument
-//! using the canonical labels (`mainnet` / `testnet` / `devnet` /
-//! `undeployed` / `preview` / `preprod`).
+//! `address.*`: taking unshielded and shielded addresses apart, and
+//! encoding one for a network.
 
-use anyhow::{anyhow, Result};
-use ferrijs::rquickjs::{self, function::Opt, Ctx, Function, Object};
-use moonproof_wallet::abstractions::NetworkId;
-use moonproof_wallet::address::{ShieldedAddress, UnshieldedAddress};
+use ferrijs::rquickjs::{self, function::Opt, Ctx, Function, Value};
+use moonproof_session::session as core;
 
-use crate::session::Session;
-
-use super::{install_namespace, throw};
+use super::{install_namespace, shown, throw};
 
 pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
-    let parse_unshielded = Function::new(
+    let parse_unshielded = Function::new(ctx.clone(), |ctx: Ctx<'js>, address: String| -> rquickjs::Result<Value<'js>> {
+        shown(&ctx, &core::parse_unshielded(&address).map_err(|e| throw(&ctx, e))?)
+    })?;
+    let parse_shielded = Function::new(ctx.clone(), |ctx: Ctx<'js>, address: String| -> rquickjs::Result<Value<'js>> {
+        shown(&ctx, &core::parse_shielded(&address).map_err(|e| throw(&ctx, e))?)
+    })?;
+    let format_unshielded = Function::new(
         ctx.clone(),
-        |ctx: Ctx<'js>, addr: String| -> rquickjs::Result<Object<'js>> {
-            let parsed = match UnshieldedAddress::parse(&addr) {
-                Ok(p) => p,
-                Err(e) => return Err(throw(&ctx, anyhow!("parse unshielded: {e}"))),
-            };
-            let obj = Object::new(ctx.clone())?;
-            obj.set("kind", "unshielded")?;
-            obj.set("hex", hex::encode(parsed.0))?;
-            Ok(obj)
+        |ctx: Ctx<'js>, hex: String, network: Opt<String>| -> rquickjs::Result<String> {
+            super::session(&ctx)?
+                .format_unshielded(&hex, network.0.as_deref())
+                .map_err(|e| throw(&ctx, e))
         },
     )?;
-
-    let format_unshielded = {
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, hex_str: String, network: Opt<String>| -> rquickjs::Result<String> {
-                let session = super::session(&ctx)?;
-                let net = match resolve_network(&session, network.0.as_deref()) {
-                    Ok(n) => n,
-                    Err(e) => return Err(throw(&ctx, e)),
-                };
-                let parsed = match UnshieldedAddress::from_hex(&hex_str) {
-                    Ok(p) => p,
-                    Err(e) => return Err(throw(&ctx, anyhow!("from_hex: {e}"))),
-                };
-                let encoded = parsed
-                    .encode(&net)
-                    .map_err(|e| throw(&ctx, anyhow!("encode: {e}")))?;
-                encoded
-                    .to_string()
-                    .map_err(|e| throw(&ctx, anyhow!("encode bech32: {e}")))
-            },
-        )?
-    };
-
-    let parse_shielded = Function::new(
-        ctx.clone(),
-        |ctx: Ctx<'js>, addr: String| -> rquickjs::Result<Object<'js>> {
-            let parsed = match ShieldedAddress::parse(&addr) {
-                Ok(p) => p,
-                Err(e) => return Err(throw(&ctx, anyhow!("parse shielded: {e}"))),
-            };
-            let obj = Object::new(ctx.clone())?;
-            obj.set("kind", "shielded")?;
-            obj.set("coinPublicKeyHex", hex::encode(parsed.coin_public_key.0))?;
-            obj.set(
-                "encryptionPublicKeyHex",
-                hex::encode(parsed.encryption_public_key.0),
-            )?;
-            Ok(obj)
-        },
-    )?;
-
     install_namespace(
         ctx,
         "address",
@@ -81,12 +30,4 @@ pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
             ("parseShielded", parse_shielded),
         ],
     )
-}
-
-fn resolve_network(session: &Session, override_label: Option<&str>) -> Result<NetworkId> {
-    if let Some(label) = override_label {
-        return Ok(NetworkId::from_label(label));
-    }
-    let net = session.network()?;
-    Ok(NetworkId::from_label(&net.network_id.to_string()))
 }
