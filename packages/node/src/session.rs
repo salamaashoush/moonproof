@@ -88,7 +88,7 @@ pub async fn coins() -> Result<Shown> {
 )]
 pub async fn transfer(address: String, amount: RuntimeValue, token: Option<String>) -> Result<Shown> {
     let amount = self::amount(&amount)?;
-    shown(&session().transfer(&address, amount, token.as_deref()).await.map_err(reason)?)
+    shown(&Box::pin(session().transfer(&address, amount, token.as_deref())).await.map_err(reason)?)
 }
 
 /// NIGHT from the local chain's genesis wallet: 50 000 when no amount is
@@ -96,7 +96,7 @@ pub async fn transfer(address: String, amount: RuntimeValue, token: Option<Strin
 #[napi(namespace = "wallet", ts_args_type = "amount?: bigint | number | string", ts_return_type = "Promise<Submission>")]
 pub async fn faucet(amount: Option<RuntimeValue>) -> Result<Shown> {
     let amount = amount.as_ref().map(self::amount).transpose()?;
-    shown(&session().faucet(amount).await.map_err(reason)?)
+    shown(&Box::pin(session().faucet(amount)).await.map_err(reason)?)
 }
 
 /// Register the wallet's NIGHT to generate DUST.
@@ -122,10 +122,30 @@ pub async fn sign(message: String, encoding: Option<String>) -> Result<Shown> {
     ts_args_type = "message: string, signatureHex: string, verifyingKeyHex: string, encoding?: MessageEncoding, scheme?: string"
 )]
 pub fn verify(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     message: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     signature_hex: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     verifying_key_hex: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     encoding: Option<String>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     scheme: Option<String>,
 ) -> Result<bool> {
     let payload = core::message_bytes(&message, encoding.as_deref()).map_err(reason)?;
@@ -172,7 +192,13 @@ pub fn id() -> Result<crate::wallet::abstractions::NetworkId> {
     js_name = "use",
     ts_return_type = "NetworkInfo"
 )]
-pub fn use_network(name: String) -> Result<Shown> {
+pub fn use_network(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    name: String,
+) -> Result<Shown> {
     shown(&NetworkView::from(&session().use_network(&name).map_err(reason)?))
 }
 
@@ -209,7 +235,13 @@ pub async fn wait(hash: String, options: Option<WaitOptions>) -> Result<Shown> {
 /// Derive every transaction's randomness from `seed`, so a script's
 /// transactions are reproducible.
 #[napi(namespace = "rng")]
-pub fn seed(seed: BigInt) -> Result<()> {
+pub fn seed(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    seed: BigInt,
+) -> Result<()> {
     let (negative, value, lossless) = seed.get_u64();
     if negative || !lossless {
         return Err(Error::from_reason("a seed is a non-negative 64-bit integer"));
@@ -249,7 +281,13 @@ pub fn list_contracts() -> Result<Shown> {
     namespace = "contracts",
     ts_return_type = "{ name: string; network: string; address: string; txHash: string } | null"
 )]
-pub fn deployed(name: String) -> Result<Shown> {
+pub fn deployed(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    name: String,
+) -> Result<Shown> {
     Ok(match session().deployed(&name).map_err(reason)? {
         Some(record) => shown(&record)?,
         None => Shown(Presented::Null),
@@ -259,7 +297,13 @@ pub fn deployed(name: String) -> Result<Shown> {
 /// What project contract `name` declares: its compiler, keys, circuits,
 /// ledger fields and witnesses.
 #[napi(namespace = "contracts", ts_return_type = "Record<string, unknown>")]
-pub fn inspect(name: String) -> Result<Shown> {
+pub fn inspect(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    name: String,
+) -> Result<Shown> {
     let artifact = crate::chain::project()?.artifact(&name).map_err(reason)?;
     shown(&artifact.summary())
 }

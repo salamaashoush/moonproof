@@ -32,7 +32,19 @@ pub struct MidnightBech32m {
 impl MidnightBech32m {
     /// Construct from raw `(type_tag, network, data)`.
     #[napi(factory)]
-    pub fn new(type_tag: String, network: NetworkId, data: Buffer) -> Result<Self> {
+    pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        type_tag: String,
+        network: NetworkId,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        data: Buffer,
+    ) -> Result<Self> {
         let inner = RustMidnightBech32m::new(&type_tag, network.into(), data.to_vec())
             .map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self { inner })
@@ -40,7 +52,13 @@ impl MidnightBech32m {
 
     /// Parse from a Bech32m-encoded string.
     #[napi(factory)]
-    pub fn parse(encoded: String) -> Result<Self> {
+    pub fn parse(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Self> {
         let inner =
             RustMidnightBech32m::parse(&encoded).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self { inner })
@@ -82,7 +100,13 @@ pub struct ShieldedCoinPublicKey {
 #[napi]
 impl ShieldedCoinPublicKey {
     #[napi(factory)]
-    pub fn from_bytes(bytes: Buffer) -> Result<Self> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        bytes: Buffer,
+    ) -> Result<Self> {
         Ok(Self {
             inner: RustShieldedCoinPublicKey::from_bytes(&bytes[..])
                 .map_err(|e| Error::from_reason(e.to_string()))?,
@@ -90,7 +114,13 @@ impl ShieldedCoinPublicKey {
     }
 
     #[napi(factory)]
-    pub fn from_hex(s: String) -> Result<Self> {
+    pub fn from_hex(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        s: String,
+    ) -> Result<Self> {
         Ok(Self {
             inner: RustShieldedCoinPublicKey::from_hex(&s)
                 .map_err(|e| Error::from_reason(e.to_string()))?,
@@ -99,7 +129,13 @@ impl ShieldedCoinPublicKey {
 
     /// Parse from a Bech32m `mn_shield-cpk_…` string.
     #[napi(factory)]
-    pub fn parse_bech32m(encoded: String) -> Result<Self> {
+    pub fn parse_bech32m(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Self> {
         let bech =
             RustMidnightBech32m::parse(&encoded).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self {
@@ -139,7 +175,13 @@ pub struct ShieldedEncryptionPublicKey {
 #[napi]
 impl ShieldedEncryptionPublicKey {
     #[napi(factory)]
-    pub fn from_bytes(bytes: Buffer) -> Result<Self> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        bytes: Buffer,
+    ) -> Result<Self> {
         Ok(Self {
             inner: RustShieldedEncryptionPublicKey::from_bytes(&bytes[..])
                 .map_err(|e| Error::from_reason(e.to_string()))?,
@@ -147,7 +189,13 @@ impl ShieldedEncryptionPublicKey {
     }
 
     #[napi(factory)]
-    pub fn from_hex(s: String) -> Result<Self> {
+    pub fn from_hex(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        s: String,
+    ) -> Result<Self> {
         Ok(Self {
             inner: RustShieldedEncryptionPublicKey::from_hex(&s)
                 .map_err(|e| Error::from_reason(e.to_string()))?,
@@ -156,7 +204,13 @@ impl ShieldedEncryptionPublicKey {
 
     /// Parse from a Bech32m `mn_shield-epk_…` string.
     #[napi(factory)]
-    pub fn parse_bech32m(encoded: String) -> Result<Self> {
+    pub fn parse_bech32m(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Self> {
         let bech =
             RustMidnightBech32m::parse(&encoded).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self {
@@ -196,7 +250,13 @@ pub struct ShieldedEncryptionSecretKey {
 #[napi]
 impl ShieldedEncryptionSecretKey {
     #[napi(factory)]
-    pub fn from_bytes(bytes: Buffer) -> Result<Self> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        bytes: Buffer,
+    ) -> Result<Self> {
         Ok(Self {
             inner: RustShieldedEncryptionSecretKey::from_bytes(&bytes[..])
                 .map_err(|e| Error::from_reason(e.to_string()))?,
@@ -205,7 +265,13 @@ impl ShieldedEncryptionSecretKey {
 
     /// Parse from a Bech32m `mn_shield-esk_…` string.
     #[napi(factory)]
-    pub fn parse_bech32m(encoded: String) -> Result<Self> {
+    pub fn parse_bech32m(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Self> {
         Ok(Self {
             inner: RustShieldedEncryptionSecretKey::parse(&encoded)
                 .map_err(|e| Error::from_reason(e.to_string()))?,
@@ -258,7 +324,13 @@ impl ShieldedAddress {
 
     /// Parse from a Bech32m `mn_shield-addr_…` string.
     #[napi(factory)]
-    pub fn parse(encoded: String) -> Result<Self> {
+    pub fn parse(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Self> {
         Ok(Self {
             inner: RustShieldedAddress::parse(&encoded)
                 .map_err(|e| Error::from_reason(e.to_string()))?,
@@ -300,7 +372,13 @@ pub struct UnshieldedAddress {
 impl UnshieldedAddress {
     /// Construct from raw 32-byte owner-bytes payload.
     #[napi(factory)]
-    pub fn from_bytes(bytes: Buffer) -> Result<Self> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        bytes: Buffer,
+    ) -> Result<Self> {
         Ok(Self {
             inner: RustUnshieldedAddress::from_bytes(&bytes[..])
                 .map_err(|e| Error::from_reason(e.to_string()))?,
@@ -309,7 +387,13 @@ impl UnshieldedAddress {
 
     /// Construct from a hex-encoded payload.
     #[napi(factory)]
-    pub fn from_hex(s: String) -> Result<Self> {
+    pub fn from_hex(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        s: String,
+    ) -> Result<Self> {
         Ok(Self {
             inner: RustUnshieldedAddress::from_hex(&s)
                 .map_err(|e| Error::from_reason(e.to_string()))?,
@@ -318,7 +402,13 @@ impl UnshieldedAddress {
 
     /// Parse from a Bech32m `mn_addr_…` string.
     #[napi(factory)]
-    pub fn parse(encoded: String) -> Result<Self> {
+    pub fn parse(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Self> {
         Ok(Self {
             inner: RustUnshieldedAddress::parse(&encoded)
                 .map_err(|e| Error::from_reason(e.to_string()))?,
@@ -361,7 +451,13 @@ impl DustAddress {
     /// Construct from a SCALE-compact-encoded byte stream (the
     /// canonical on-wire form within the Bech32m data segment).
     #[napi(factory)]
-    pub fn from_serialized(bytes: Buffer) -> Result<Self> {
+    pub fn from_serialized(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        bytes: Buffer,
+    ) -> Result<Self> {
         Ok(Self {
             inner: RustDustAddress::deserialize(&bytes[..])
                 .map_err(|e| Error::from_reason(e.to_string()))?,
@@ -370,7 +466,13 @@ impl DustAddress {
 
     /// Parse from a Bech32m `mn_dust_…` string.
     #[napi(factory)]
-    pub fn parse(encoded: String) -> Result<Self> {
+    pub fn parse(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Self> {
         Ok(Self {
             inner: RustDustAddress::parse(&encoded)
                 .map_err(|e| Error::from_reason(e.to_string()))?,

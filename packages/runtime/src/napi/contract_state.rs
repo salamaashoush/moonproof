@@ -5,7 +5,7 @@
 //! Generated TypeScript reaches for the `read_*_field` methods to
 //! produce typed `Ledger` accessors. Decoding happens entirely on
 //! the native side via [`moonproof_runtime::ledger`] +
-//! [`moonproof_runtime::walker`] — no JS-side AtomCursor, no
+//! [`moonproof_runtime::walker`] — no JS-side `AtomCursor`, no
 //! descriptor format duplication.
 //!
 //! Schemas are bound to the handle by
@@ -103,7 +103,13 @@ impl ContractStateHandle {
     /// Schema-less — call `fromHexWithSchemas` to bind ledger schemas
     /// needed by `readCellField` / `readMapField` / etc.
     #[napi(factory)]
-    pub fn from_hex(hex_str: String) -> Result<Self> {
+    pub fn from_hex(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        hex_str: String,
+    ) -> Result<Self> {
         let bytes = hex::decode(&hex_str)
             .map_err(|e| Error::from_reason(format!("ContractStateHandle::from_hex: {e}")))?;
         Self::from_bytes(Uint8Array::from(bytes))
@@ -112,7 +118,13 @@ impl ContractStateHandle {
     /// Construct from tagged-serialized bytes (the indexer's
     /// `contractAction.state` field after hex-decode). Schema-less.
     #[napi(factory)]
-    pub fn from_bytes(bytes: Uint8Array) -> Result<Self> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        bytes: Uint8Array,
+    ) -> Result<Self> {
         let state: ContractState<InMemoryDB> = tagged_deserialize(&mut bytes.as_ref())
             .map_err(|e| Error::from_reason(format!("ContractStateHandle::from_bytes: {e}")))?;
         Ok(Self {
@@ -127,6 +139,10 @@ impl ContractStateHandle {
     /// `readListField` dispatch.
     #[napi(factory)]
     pub fn from_bytes_with_schemas(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         bytes: Uint8Array,
         schemas: &LedgerSchemas,
     ) -> Result<Self> {
@@ -145,6 +161,10 @@ impl ContractStateHandle {
     /// Hex-encoded variant of `fromBytesWithSchemas`.
     #[napi(factory)]
     pub fn from_hex_with_schemas(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         hex_str: String,
         schemas: &LedgerSchemas,
     ) -> Result<Self> {
@@ -299,6 +319,10 @@ impl ContractStateHandle {
     pub fn project_field_as_runtime_value(
         &self,
         index: u32,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         descriptor_json: String,
     ) -> Result<RuntimeValue> {
         let descriptor: TypeDescriptor =
@@ -316,6 +340,7 @@ impl ContractStateHandle {
 // Schema lookup helpers
 // =====================================================================
 
+#[derive(Clone, Copy)]
 enum SchemaKind {
     Set,
     List,
@@ -390,11 +415,11 @@ impl ContractStateHandle {
 // Helpers
 // =====================================================================
 
-fn rt_err(e: moonproof_runtime::ContractRuntimeError) -> Error {
+fn rt_err(e: impl std::fmt::Display) -> Error {
     Error::from_reason(e.to_string())
 }
 
-fn walker_err(e: moonproof_runtime::IrDriverError) -> Error {
+fn walker_err(e: impl std::fmt::Display) -> Error {
     Error::from_reason(e.to_string())
 }
 
@@ -403,22 +428,7 @@ fn runtime_int_to_bigint(
     what: &'static str,
 ) -> Result<BigInt> {
     match v {
-        moonproof_runtime_ir::RuntimeValue::Int(i) => {
-            // i is i128; BigInt napi takes (sign_bit, words). Encode
-            // as a u128 magnitude with sign per i sign.
-            let signed_negative = *i < 0;
-            let magnitude = if signed_negative {
-                i.unsigned_abs()
-            } else {
-                *i as u128
-            };
-            let lo = magnitude as u64;
-            let hi = (magnitude >> 64) as u64;
-            Ok(BigInt {
-                sign_bit: signed_negative,
-                words: vec![lo, hi],
-            })
-        }
+        moonproof_runtime_ir::RuntimeValue::Int(i) => Ok(BigInt::from(*i)),
         other => Err(Error::from_reason(format!(
             "expected {what} to project as Int, got {other:?}"
         ))),

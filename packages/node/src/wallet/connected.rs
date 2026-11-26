@@ -381,7 +381,19 @@ impl ConnectedWallet {
     }
 
     #[napi]
-    pub fn sign_data(&self, data: String, options: SignDataOptions) -> Result<DappSignature> {
+    pub fn sign_data(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        data: String,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        options: SignDataOptions,
+    ) -> Result<DappSignature> {
         let options = connector::SignDataOptions {
             encoding: options.encoding.parse().map_err(reason)?,
             key_type: options.key_type.parse().map_err(reason)?,

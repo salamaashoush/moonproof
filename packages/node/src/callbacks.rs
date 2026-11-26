@@ -87,7 +87,13 @@ pub struct UnprovenTx {
 impl UnprovenTx {
     /// Reconstruct from tagged-serialised bytes.
     #[napi(factory)]
-    pub fn from_bytes(bytes: Buffer) -> Result<Self> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        bytes: Buffer,
+    ) -> Result<Self> {
         let inner = RtUnprovenTx::from_tagged_bytes(bytes.as_ref())
             .map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self {
@@ -115,7 +121,13 @@ pub struct ProvenTx {
 #[napi]
 impl ProvenTx {
     #[napi(factory)]
-    pub fn from_bytes(bytes: Buffer) -> Result<Self> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        bytes: Buffer,
+    ) -> Result<Self> {
         let inner = RtProvenTx::from_tagged_bytes(bytes.as_ref())
             .map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self {
@@ -142,7 +154,13 @@ pub struct FinalizedTx {
 #[napi]
 impl FinalizedTx {
     #[napi(factory)]
-    pub fn from_bytes(bytes: Buffer) -> Result<Self> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        bytes: Buffer,
+    ) -> Result<Self> {
         let inner = RtFinalizedTx::from_tagged_bytes(bytes.as_ref())
             .map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self {
@@ -205,7 +223,7 @@ impl FromNapiValue for UnprovenTxIn {
     ) -> napi::Result<Self> {
         let mut value = std::ptr::null_mut();
         napi::check_status!(
-            unsafe { napi::sys::napi_unwrap(env, napi_val, &mut value) },
+            unsafe { napi::sys::napi_unwrap(env, napi_val, &raw mut value) },
             "Unwrap UnprovenTx class instance failed"
         )?;
         let class_ref: &UnprovenTx = unsafe { &*(value as *const UnprovenTx) };
@@ -235,7 +253,7 @@ impl FromNapiValue for ProvenTxIn {
     ) -> napi::Result<Self> {
         let mut value = std::ptr::null_mut();
         napi::check_status!(
-            unsafe { napi::sys::napi_unwrap(env, napi_val, &mut value) },
+            unsafe { napi::sys::napi_unwrap(env, napi_val, &raw mut value) },
             "Unwrap ProvenTx class instance failed"
         )?;
         let class_ref: &ProvenTx = unsafe { &*(value as *const ProvenTx) };
@@ -265,7 +283,7 @@ impl FromNapiValue for FinalizedTxIn {
     ) -> napi::Result<Self> {
         let mut value = std::ptr::null_mut();
         napi::check_status!(
-            unsafe { napi::sys::napi_unwrap(env, napi_val, &mut value) },
+            unsafe { napi::sys::napi_unwrap(env, napi_val, &raw mut value) },
             "Unwrap FinalizedTx class instance failed"
         )?;
         let class_ref: &FinalizedTx = unsafe { &*(value as *const FinalizedTx) };
@@ -313,6 +331,10 @@ impl ProofProvider {
         ts_args_type = "delegate: (unproven: UnprovenTx, timeoutMs?: number | undefined | null) => Promise<ProvenTx>"
     )]
     pub fn from_delegate(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         delegate: Function<'_, ProveTxJsArgs, Promise<ProvenTxIn>>,
     ) -> Result<Self> {
         let tsfn = delegate
@@ -335,7 +357,7 @@ impl ProofProvider {
     }
 
     /// In-process ZK proving via a fresh `ProverEngine::from_env()`.
-    /// Built-in ZSwap / Dust circuit key resolution is automatic.
+    /// Built-in `ZSwap` / Dust circuit key resolution is automatic.
     /// Suitable for deploys + maintenance txs.
     #[napi(factory)]
     pub fn in_process() -> Result<Self> {
@@ -379,7 +401,12 @@ impl rt::proof::ProofProvider for ProofAdapter {
         tx: RtUnprovenTx,
         config: &rt::proof::ProveTxConfig,
     ) -> RtResult<RtProvenTx> {
-        let payload: ProveTxData = (Arc::new(tx), config.timeout_ms.map(|v| v as i64));
+        let timeout_ms = config
+            .timeout_ms
+            .map(i64::try_from)
+            .transpose()
+            .map_err(|e| rt_provider_err("ProofProvider.prove_tx", e))?;
+        let payload: ProveTxData = (Arc::new(tx), timeout_ms);
         let promise = self
             .cb
             .call_async(payload)
@@ -427,8 +454,20 @@ impl WalletProvider {
         ts_args_type = "coinPublicKey: Buffer, encryptionPublicKey: Buffer, delegate: (proven: ProvenTx, ttlMs?: number | undefined | null) => Promise<FinalizedTx>"
     )]
     pub fn from_delegate(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         coin_public_key: Buffer,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         encryption_public_key: Buffer,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         delegate: Function<'_, BalanceTxJsArgs, Promise<FinalizedTxIn>>,
     ) -> Result<Self> {
         let coin_pk = <[u8; 32]>::try_from(&coin_public_key[..])
@@ -460,7 +499,18 @@ impl WalletProvider {
     /// caller's Zswap coin / encryption public keys. Suitable for
     /// tests + flows that drive contracts without dust-fee balancing.
     #[napi(factory)]
-    pub fn stateless(coin_public_key: Buffer, encryption_public_key: Buffer) -> Result<Self> {
+    pub fn stateless(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        coin_public_key: Buffer,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        encryption_public_key: Buffer,
+    ) -> Result<Self> {
         let coin_pk = <[u8; 32]>::try_from(&coin_public_key[..])
             .map_err(|_| Error::from_reason("coin_public_key: expected 32 bytes"))?;
         let enc_pk = <[u8; 32]>::try_from(&encryption_public_key[..])
@@ -566,7 +616,13 @@ impl MidnightProvider {
     /// Wrap a host-implemented async `(finalizedTx) =>
     /// Promise<txIdString>` callback.
     #[napi(factory, ts_args_type = "delegate: (tx: FinalizedTx) => Promise<string>")]
-    pub fn from_delegate(delegate: Function<'_, SubmitTxJsArgs, Promise<String>>) -> Result<Self> {
+    pub fn from_delegate(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        delegate: Function<'_, SubmitTxJsArgs, Promise<String>>,
+    ) -> Result<Self> {
         let tsfn = delegate
             .build_threadsafe_function::<SubmitTxData>()
             .callee_handled::<false>()
@@ -798,7 +854,13 @@ impl LoggerProvider {
     /// callback. Logger calls fire-and-forget; the host's promise is
     /// not awaited.
     #[napi(factory)]
-    pub fn from_delegate(delegate: Function<'_, LogEvent, Promise<()>>) -> Result<Self> {
+    pub fn from_delegate(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        delegate: Function<'_, LogEvent, Promise<()>>,
+    ) -> Result<Self> {
         let tsfn = delegate
             .build_threadsafe_function()
             .callee_handled::<false>()
@@ -1112,6 +1174,22 @@ pub struct ImportSigningKeyArgs {
     pub options: ImportOptions,
 }
 
+fn delegate_tsfn<Args, Ret>(
+    f: &Function<'_, Args, Ret>,
+) -> Result<Arc<ThreadsafeFunction<Args, Ret, Args, Status, false, true, 0>>>
+where
+    Args: 'static + JsValuesTupleIntoVec,
+    Ret: 'static + FromNapiValue,
+{
+    Ok(Arc::new(
+        f.build_threadsafe_function()
+            .callee_handled::<false>()
+            .weak::<true>()
+            .max_queue_size::<0>()
+            .build()?,
+    ))
+}
+
 type TsfnSetAddress = ThreadsafeFunction<Buffer, Promise<()>, Buffer, Status, false, true, 0>;
 type TsfnSetState = ThreadsafeFunction<
     SetPrivateStateArgs,
@@ -1197,148 +1275,27 @@ impl PrivateStateProvider {
     /// Each callback's signature matches the matching method on the
     /// runtime trait (see `crates/runtime/src/providers/private_state.rs`).
     #[napi(factory)]
-    pub fn from_delegate(delegate: PrivateStateProviderDelegate<'_>) -> Result<Self> {
-        let mk_addr = |f: Function<'_, Buffer, Promise<()>>| -> Result<Arc<TsfnSetAddress>> {
-            Ok(Arc::new(
-                f.build_threadsafe_function()
-                    .callee_handled::<false>()
-                    .weak::<true>()
-                    .max_queue_size::<0>()
-                    .build()?,
-            ))
-        };
-        let set_contract_address_cb = Arc::new(
-            delegate
-                .set_contract_address
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let set_cb = Arc::new(
-            delegate
-                .set
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let get_cb = Arc::new(
-            delegate
-                .get
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let remove_cb = Arc::new(
-            delegate
-                .remove
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let clear_cb = Arc::new(
-            delegate
-                .clear
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let set_signing_key_cb = Arc::new(
-            delegate
-                .set_signing_key
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let get_signing_key_cb = Arc::new(
-            delegate
-                .get_signing_key
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let remove_signing_key_cb = Arc::new(
-            delegate
-                .remove_signing_key
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let clear_signing_keys_cb = Arc::new(
-            delegate
-                .clear_signing_keys
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let export_states_cb = Arc::new(
-            delegate
-                .export_private_states
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let import_states_cb = Arc::new(
-            delegate
-                .import_private_states
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let export_signing_keys_cb = Arc::new(
-            delegate
-                .export_signing_keys
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let import_signing_keys_cb = Arc::new(
-            delegate
-                .import_signing_keys
-                .build_threadsafe_function()
-                .callee_handled::<false>()
-                .weak::<true>()
-                .max_queue_size::<0>()
-                .build()?,
-        );
-        let _ = mk_addr; // silence unused helper hint
+    pub fn from_delegate(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        delegate: PrivateStateProviderDelegate<'_>,
+    ) -> Result<Self> {
         let adapter = PrivateStateAdapter {
-            set_contract_address: set_contract_address_cb,
-            set: set_cb,
-            get: get_cb,
-            remove: remove_cb,
-            clear: clear_cb,
-            set_signing_key: set_signing_key_cb,
-            get_signing_key: get_signing_key_cb,
-            remove_signing_key: remove_signing_key_cb,
-            clear_signing_keys: clear_signing_keys_cb,
-            export_states: export_states_cb,
-            import_states: import_states_cb,
-            export_signing_keys: export_signing_keys_cb,
-            import_signing_keys: import_signing_keys_cb,
+            set_contract_address: delegate_tsfn(&delegate.set_contract_address)?,
+            set: delegate_tsfn(&delegate.set)?,
+            get: delegate_tsfn(&delegate.get)?,
+            remove: delegate_tsfn(&delegate.remove)?,
+            clear: delegate_tsfn(&delegate.clear)?,
+            set_signing_key: delegate_tsfn(&delegate.set_signing_key)?,
+            get_signing_key: delegate_tsfn(&delegate.get_signing_key)?,
+            remove_signing_key: delegate_tsfn(&delegate.remove_signing_key)?,
+            clear_signing_keys: delegate_tsfn(&delegate.clear_signing_keys)?,
+            export_states: delegate_tsfn(&delegate.export_private_states)?,
+            import_states: delegate_tsfn(&delegate.import_private_states)?,
+            export_signing_keys: delegate_tsfn(&delegate.export_signing_keys)?,
+            import_signing_keys: delegate_tsfn(&delegate.import_signing_keys)?,
         };
         Ok(Self {
             inner: Arc::new(adapter),
@@ -1703,7 +1660,7 @@ struct FinalizedTxDataJson {
     block_author: Option<String>,
     indexer_id: i64,
     protocol_version: u64,
-    /// "FailEntirely" / "FailFallible" / "SucceedEntirely".
+    /// `"FailEntirely"` / `"FailFallible"` / `"SucceedEntirely"`.
     status: String,
     /// Map from segment id (decimal string of u16) to "Success" / "Fail".
     segment_status_map: Option<std::collections::BTreeMap<String, String>>,
@@ -1758,13 +1715,13 @@ fn finalized_from_json(s: &str) -> RtResult<RtFinalizedTxData> {
         created: dto
             .unshielded
             .created
-            .into_iter()
+            .iter()
             .map(decode_utxo_json)
             .collect::<RtResult<Vec<_>>>()?,
         spent: dto
             .unshielded
             .spent
-            .into_iter()
+            .iter()
             .map(decode_utxo_json)
             .collect::<RtResult<Vec<_>>>()?,
     };
@@ -1791,7 +1748,7 @@ fn finalized_from_json(s: &str) -> RtResult<RtFinalizedTxData> {
     })
 }
 
-fn decode_utxo_json(u: UnshieldedUtxoJson) -> RtResult<moonproof_contracts::types::UnshieldedUtxo> {
+fn decode_utxo_json(u: &UnshieldedUtxoJson) -> RtResult<moonproof_contracts::types::UnshieldedUtxo> {
     let owner_bytes = hex::decode(&u.owner_hex)
         .map_err(|e| rt_provider_err("PublicDataProvider.unshielded.owner_hex", e))?;
     let owner: ContractAddress = rt_de(&owner_bytes, "ContractAddress")?;
@@ -1917,7 +1874,13 @@ impl PublicDataProvider {
     /// not exposed — hosts that need streams use the indexer
     /// subscription classes.
     #[napi(factory)]
-    pub fn from_delegate(delegate: PublicDataProviderDelegate<'_>) -> Result<Self> {
+    pub fn from_delegate(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        delegate: PublicDataProviderDelegate<'_>,
+    ) -> Result<Self> {
         let query_contract_state_cb = Arc::new(
             delegate
                 .query_contract_state
@@ -2008,7 +1971,13 @@ impl PublicDataProvider {
     /// Midnight-indexer-backed provider. `base_url` is `http://host:port`
     /// (auto-suffixed with `/api/v4/graphql`) or a full GraphQL URL.
     #[napi(factory)]
-    pub fn indexer(base_url: String) -> Result<Self> {
+    pub fn indexer(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        base_url: String,
+    ) -> Result<Self> {
         let provider = rt::indexer_public_data::IndexerPublicDataProvider::new(&base_url)
             .map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self {
@@ -2019,7 +1988,14 @@ impl PublicDataProvider {
     /// Indexer-backed provider with overridden `watch_for_*` poll
     /// interval. Default is one second; tests typically tighten this.
     #[napi(factory)]
-    pub fn indexer_with_poll_interval_ms(base_url: String, interval_ms: i64) -> Result<Self> {
+    pub fn indexer_with_poll_interval_ms(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        base_url: String,
+        interval_ms: i64,
+    ) -> Result<Self> {
         let interval = u64::try_from(interval_ms.max(0)).unwrap_or(0);
         let provider = rt::indexer_public_data::IndexerPublicDataProvider::new(&base_url)
             .map_err(|e| Error::from_reason(e.to_string()))?

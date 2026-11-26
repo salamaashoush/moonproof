@@ -68,7 +68,14 @@ pub fn walk_counter(buf: AtomBuffer) -> Result<RuntimeValue> {
 
 /// Walk a `Cell<T>` snapshot — typed by the inline descriptor.
 #[napi]
-pub fn walk_cell(descriptor_json: String, buf: AtomBuffer) -> Result<RuntimeValue> {
+pub fn walk_cell(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    descriptor_json: String,
+    buf: AtomBuffer,
+) -> Result<RuntimeValue> {
     let d = parse_descriptor(&descriptor_json, "cell")?;
     let v = rt_walker::walk_cell(&d, &buf.into_rust()).map_err(walker_err)?;
     Ok(RuntimeValue(v))
@@ -80,7 +87,15 @@ pub fn walk_cell(descriptor_json: String, buf: AtomBuffer) -> Result<RuntimeValu
 /// `Set<T>` = `Map<T, Null>` pattern.
 #[napi]
 pub fn walk_map(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     key_descriptor_json: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     value_descriptor_json: String,
     entries: Vec<MapEntryAtoms>,
 ) -> Result<Vec<MapEntry>> {
@@ -106,6 +121,10 @@ pub fn walk_map(
 /// Walk a `Set<T>` snapshot.
 #[napi]
 pub fn walk_set(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     descriptor_json: String,
     entries: Vec<AtomBuffer>,
 ) -> Result<Vec<RuntimeValue>> {
@@ -121,6 +140,10 @@ pub fn walk_set(
 /// Walk a `List<T>` snapshot.
 #[napi]
 pub fn walk_list(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     descriptor_json: String,
     entries: Vec<AtomBuffer>,
 ) -> Result<Vec<RuntimeValue>> {
@@ -140,16 +163,28 @@ pub fn walk_list(
 /// Walk a `MerkleTree<depth, T>` snapshot into a typed
 /// `moonproof_runtime_ir::RuntimeValue::Object { root: bytes, height: int }`.
 #[napi]
-pub fn walk_merkle_tree(snap: MerkleTreeSnapshot) -> RuntimeValue {
-    let rs = napi_merkle_snap_to_rust(snap);
-    RuntimeValue(rt_walker::walk_merkle_tree(&rs))
+pub fn walk_merkle_tree(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    snap: MerkleTreeSnapshot,
+) -> Result<RuntimeValue> {
+    let rs = napi_merkle_snap_to_rust(&snap)?;
+    Ok(RuntimeValue(rt_walker::walk_merkle_tree(&rs)))
 }
 
 /// Walk a `HistoricMerkleTree<depth, T>` snapshot.
 #[napi]
-pub fn walk_historic_merkle_tree(snap: HistoricMerkleTreeSnapshot) -> RuntimeValue {
-    let rs = napi_historic_snap_to_rust(snap);
-    RuntimeValue(rt_walker::walk_historic_merkle_tree(&rs))
+pub fn walk_historic_merkle_tree(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    snap: HistoricMerkleTreeSnapshot,
+) -> Result<RuntimeValue> {
+    let rs = napi_historic_snap_to_rust(&snap)?;
+    Ok(RuntimeValue(rt_walker::walk_historic_merkle_tree(&rs)))
 }
 
 // =====================================================================
@@ -161,7 +196,18 @@ pub fn walk_historic_merkle_tree(snap: HistoricMerkleTreeSnapshot) -> RuntimeVal
 /// Result is the tagged-serialize bytes — JS callers hand those
 /// straight back to any `*_bytes`-shaped API.
 #[napi]
-pub fn encode_literal(descriptor_json: String, value: RuntimeValue) -> Result<Uint8Array> {
+pub fn encode_literal(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    descriptor_json: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    value: RuntimeValue,
+) -> Result<Uint8Array> {
     let d = parse_descriptor(&descriptor_json, "literal")?;
     let av = rt_walker::encode_literal(&d, &value.0).map_err(walker_err)?;
     ser_aligned(&av)
@@ -170,7 +216,13 @@ pub fn encode_literal(descriptor_json: String, value: RuntimeValue) -> Result<Ui
 /// Encode the IR's "default value" for the descriptor — useful for
 /// producing zero-state baselines.
 #[napi]
-pub fn encode_default(descriptor_json: String) -> Result<Uint8Array> {
+pub fn encode_default(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    descriptor_json: String,
+) -> Result<Uint8Array> {
     let d = parse_descriptor(&descriptor_json, "default")?;
     let av = rt_walker::encode_default(&d).map_err(walker_err)?;
     ser_aligned(&av)
@@ -180,7 +232,18 @@ pub fn encode_default(descriptor_json: String) -> Result<Uint8Array> {
 /// `maxval_decimal` is the decimal-string repr of the IR's `IntLit`
 /// upper bound (e.g. `"65535"` for a `Uint<0..65535>`).
 #[napi]
-pub fn encode_uint(maxval_decimal: String, value: RuntimeValue) -> Result<Uint8Array> {
+pub fn encode_uint(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    maxval_decimal: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    value: RuntimeValue,
+) -> Result<Uint8Array> {
     let n: ethnum::I256 = maxval_decimal
         .parse()
         .map_err(|e| Error::from_reason(format!("encode_uint maxval_decimal: {e}")))?;
@@ -191,21 +254,40 @@ pub fn encode_uint(maxval_decimal: String, value: RuntimeValue) -> Result<Uint8A
 
 /// Encode a `Field` (32-byte BLS scalar).
 #[napi]
-pub fn encode_field(value: RuntimeValue) -> Result<Uint8Array> {
+pub fn encode_field(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    value: RuntimeValue,
+) -> Result<Uint8Array> {
     let av = rt_walker::encode_field(&value.0).map_err(walker_err)?;
     ser_aligned(&av)
 }
 
 /// Encode a fixed-length `Bytes<N>` value.
 #[napi]
-pub fn encode_bytes(length: u32, value: RuntimeValue) -> Result<Uint8Array> {
+pub fn encode_bytes(
+    length: u32,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    value: RuntimeValue,
+) -> Result<Uint8Array> {
     let av = rt_walker::encode_bytes(length, &value.0).map_err(walker_err)?;
     ser_aligned(&av)
 }
 
 /// Encode a boolean.
 #[napi]
-pub fn encode_bool(value: RuntimeValue) -> Result<Uint8Array> {
+pub fn encode_bool(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    value: RuntimeValue,
+) -> Result<Uint8Array> {
     let av = rt_walker::encode_bool(&value.0).map_err(walker_err)?;
     ser_aligned(&av)
 }
@@ -215,7 +297,15 @@ pub fn encode_bool(value: RuntimeValue) -> Result<Uint8Array> {
 /// [`encode_literal`].
 #[napi]
 pub fn decode_aligned_value_full(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     descriptor_json: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     aligned_value_bytes: Uint8Array,
 ) -> Result<RuntimeValue> {
     let d = parse_descriptor(&descriptor_json, "decode_aligned_value_full")?;
@@ -229,7 +319,14 @@ pub fn decode_aligned_value_full(
 /// produced by storage-shape readers). Returns the tagged-serialize
 /// bytes.
 #[napi]
-pub fn atom_buffer_to_aligned(descriptor_json: String, buf: AtomBuffer) -> Result<Uint8Array> {
+pub fn atom_buffer_to_aligned(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    descriptor_json: String,
+    buf: AtomBuffer,
+) -> Result<Uint8Array> {
     let d = parse_descriptor(&descriptor_json, "atom_buffer_to_aligned")?;
     let av = rt_walker::atom_buffer_to_aligned(&d, &buf.into_rust()).map_err(walker_err)?;
     ser_aligned(&av)
@@ -238,9 +335,15 @@ pub fn atom_buffer_to_aligned(descriptor_json: String, buf: AtomBuffer) -> Resul
 /// Project a [`moonproof_runtime_ir::RuntimeValue::Int`] (or numeric string) into a `u128`
 /// — used by encoders that need a width-typed integer.
 #[napi]
-pub fn json_as_u128(value: RuntimeValue) -> Result<BigInt> {
+pub fn json_as_u128(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    value: RuntimeValue,
+) -> Result<BigInt> {
     let v = rt_walker::json_as_u128(&value.0).map_err(walker_err)?;
-    Ok(u128_to_bigint(v))
+    Ok(BigInt::from(v))
 }
 
 // =====================================================================
@@ -264,7 +367,7 @@ fn parse_descriptor(json: &str, what: &'static str) -> Result<TypeDescriptor> {
         .map_err(|e| Error::from_reason(format!("parse {what} descriptor JSON: {e}")))
 }
 
-fn walker_err(e: moonproof_runtime::IrDriverError) -> Error {
+fn walker_err(e: impl std::fmt::Display) -> Error {
     Error::from_reason(e.to_string())
 }
 
@@ -275,31 +378,24 @@ fn ser_aligned(av: &AlignedValue) -> Result<Uint8Array> {
     Ok(Uint8Array::from(out))
 }
 
-fn napi_merkle_snap_to_rust(snap: MerkleTreeSnapshot) -> rt_ledger::MerkleTreeSnapshot {
-    rt_ledger::MerkleTreeSnapshot {
+fn napi_merkle_snap_to_rust(snap: &MerkleTreeSnapshot) -> Result<rt_ledger::MerkleTreeSnapshot> {
+    let height = u8::try_from(snap.height)
+        .map_err(|_| Error::from_reason(format!("merkle tree height {} past u8::MAX", snap.height)))?;
+    Ok(rt_ledger::MerkleTreeSnapshot {
         root: snap.root.to_vec(),
-        height: snap.height as u8,
-    }
+        height,
+    })
 }
 
 fn napi_historic_snap_to_rust(
-    snap: HistoricMerkleTreeSnapshot,
-) -> rt_ledger::HistoricMerkleTreeSnapshot {
-    rt_ledger::HistoricMerkleTreeSnapshot {
-        live: napi_merkle_snap_to_rust(snap.live),
+    snap: &HistoricMerkleTreeSnapshot,
+) -> Result<rt_ledger::HistoricMerkleTreeSnapshot> {
+    Ok(rt_ledger::HistoricMerkleTreeSnapshot {
+        live: napi_merkle_snap_to_rust(&snap.live)?,
         history: snap
             .history
-            .into_iter()
+            .iter()
             .map(napi_merkle_snap_to_rust)
-            .collect(),
-    }
-}
-
-fn u128_to_bigint(v: u128) -> BigInt {
-    let lo = v as u64;
-    let hi = (v >> 64) as u64;
-    BigInt {
-        sign_bit: false,
-        words: vec![lo, hi],
-    }
+            .collect::<Result<_>>()?,
+    })
 }

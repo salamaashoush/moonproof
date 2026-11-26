@@ -55,7 +55,14 @@ impl ContractModule {
     /// Build from the contract's `runtime-ir.cbor` bytes and its ZK
     /// artifacts.
     #[napi(constructor)]
-    pub fn new(runtime_ir_cbor_bytes: Uint8Array, zk_config: &ZkConfigProvider) -> Result<Self> {
+    pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        runtime_ir_cbor_bytes: Uint8Array,
+        zk_config: &ZkConfigProvider,
+    ) -> Result<Self> {
         let ir = moonproof_runtime_ir::from_cbor_slice(runtime_ir_cbor_bytes.as_ref())
             .map_err(|e| Error::from_reason(format!("runtime IR: {e:?}")))?;
         Ok(Self {
@@ -89,7 +96,7 @@ impl FromNapiValue for ContractModuleIn {
     ) -> napi::Result<Self> {
         let mut value = std::ptr::null_mut();
         napi::check_status!(
-            unsafe { napi::sys::napi_unwrap(env, napi_val, &mut value) },
+            unsafe { napi::sys::napi_unwrap(env, napi_val, &raw mut value) },
             "Unwrap ContractModule class instance failed"
         )?;
         let module: &ContractModule = unsafe { &*(value as *const ContractModule) };
@@ -114,7 +121,15 @@ impl ContractModuleRegistry {
     /// Bind `module` to the contract at `contractAddress` (32 raw
     /// bytes).
     #[napi]
-    pub fn insert(&self, contract_address: Buffer, module: &ContractModule) -> Result<()> {
+    pub fn insert(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        contract_address: Buffer,
+        module: &ContractModule,
+    ) -> Result<()> {
         let address = address_of(contract_address.as_ref())?;
         self.inner
             .lock()
@@ -158,6 +173,10 @@ impl ContractModuleProvider {
         ts_args_type = "resolve: (contractAddress: Buffer) => Promise<ContractModule | null | undefined>"
     )]
     pub fn from_delegate(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         resolve: Function<'_, Buffer, Promise<Option<ContractModuleIn>>>,
     ) -> Result<Self> {
         let tsfn = resolve

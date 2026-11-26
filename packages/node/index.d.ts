@@ -695,7 +695,7 @@ export declare class IndexerClient {
   spoByPoolId(poolIdHex: string): Promise<Spo | null>
   /** Paged SPOs. */
   spoList(limit?: number | undefined | null, offset?: number | undefined | null, search?: string | undefined | null): Promise<Array<Spo>>
-  /** SpoComposite by pool id. */
+  /** `SpoComposite` by pool id. */
   spoCompositeByPoolId(poolIdHex: string): Promise<SpoComposite | null>
   /** Identifiers of all currently-active stake pool operators. */
   stakePoolOperators(limit?: number | undefined | null): Promise<Array<string>>
@@ -746,7 +746,7 @@ export declare class MaintenanceFeeBalancingConfig {
   /**
    * Build a config from a tagged-serialized `DustLocalState`
    * snapshot, the dust seed (32 bytes), the network label
-   * ("MainNet" / "TestNet" / etc), timestamps, and the tagged-
+   * (`"MainNet"` / `"TestNet"` / etc), timestamps, and the tagged-
    * serialized `LedgerParameters` of the block `current_time_secs`
    * comes from. `ttl_secs` defaults to one hour past
    * `current_time_secs` if omitted.
@@ -803,7 +803,7 @@ export declare class MidnightProvider {
  * Supports Compact ZKIR v2 format (the format output by the Compact compiler).
  * SRS parameters are downloaded on demand and cached locally.
  *
- * Includes built-in key resolution for ZSwap and Dust circuits,
+ * Includes built-in key resolution for `ZSwap` and Dust circuits,
  * matching the official Midnight proof server behavior.
  */
 export declare class MoonproofProver {
@@ -834,7 +834,7 @@ export declare class MoonproofProver {
    *
    * @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<ProvingKeyMaterial>, Option<Fr>)`,
    *   the proof server's `/prove` body. Without `ProvingKeyMaterial`,
-   *   the keys of a built-in ZSwap or Dust circuit are resolved.
+   *   the keys of a built-in `ZSwap` or Dust circuit are resolved.
    * @returns Promise<Buffer> - Binary tagged `ProofVersioned`.
    */
   prove(requestBytes: Buffer): Promise<Buffer>
@@ -844,7 +844,7 @@ export declare class MoonproofProver {
    * @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<WrappedIr>)`,
    *   the proof server's `/check` body. Without the IR, a built-in
    *   circuit's is resolved.
-   * @returns Promise<Buffer> - Binary tagged `Vec<Option<u64>>` (pi_skips).
+   * @returns Promise<Buffer> - Binary tagged `Vec<Option<u64>>` (`pi_skips`).
    */
   check(requestBytes: Buffer): Promise<Buffer>
   /**
@@ -887,7 +887,7 @@ export declare class ProofProvider {
   static fromDelegate(delegate: (unproven: UnprovenTx, timeoutMs?: number | undefined | null) => Promise<ProvenTx>): ProofProvider
   /**
    * In-process ZK proving via a fresh `ProverEngine::from_env()`.
-   * Built-in ZSwap / Dust circuit key resolution is automatic.
+   * Built-in `ZSwap` / Dust circuit key resolution is automatic.
    * Suitable for deploys + maintenance txs.
    */
   static inProcess(): ProofProvider
@@ -1086,7 +1086,7 @@ export declare class UnshieldedState {
   /** Restore a pending UTXO back to `available`. No-op if not pending. */
   rollbackSpend(utxo: UtxoWithMeta): void
   rollbackSpendById(id: UtxoId): void
-  /** Apply a confirmed chain update (Success / PartialSuccess only). */
+  /** Apply a confirmed chain update (Success / `PartialSuccess` only). */
   applyUpdate(update: UnshieldedUpdate): void
   /** Apply a chain-reported `Failure` — restores spent UTXOs. */
   applyFailedUpdate(update: UnshieldedUpdate): void
@@ -1119,7 +1119,7 @@ export declare class Wallet {
   ownerBytes(): Buffer
   /**
    * Tagged-serialized `SigningKey`. Pair with `verifyingKeyBytes`
-   * when threading TransferSigningKeys.
+   * when threading `TransferSigningKeys`.
    */
   signingKeyBytes(): Buffer
   /** Tagged-serialized `VerifyingKey`. */
@@ -1140,7 +1140,7 @@ export declare class Wallet {
    */
   viewingKeyBech32M(): string
   /**
-   * Sign arbitrary data with the wallet's NightExternal signing
+   * Sign arbitrary data with the wallet's `NightExternal` signing
    * key. Mirrors `@midnight-ntwrk/dapp-connector-api`'s `signData`
    * — the wallet decodes `data` using `encoding`
    * (`"hex" | "base64" | "text"`), signs the resulting bytes via
@@ -1547,7 +1547,7 @@ export interface FinalizedTxData {
   blockHash?: string
   blockHeight?: number
   txHash: string
-  /** Status name: "FailEntirely" / "FailFallible" / "SucceedEntirely". */
+  /** Status name: `"FailEntirely"` / `"FailFallible"` / `"SucceedEntirely"`. */
   status: string
 }
 
@@ -1563,7 +1563,7 @@ export interface FinalizedTxData {
  * Returns the wire-format bytes:
  * `Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB>`.
  *
- * Built-in ZSwap / Dust circuit key resolution is automatic. The
+ * Built-in `ZSwap` / Dust circuit key resolution is automatic. The
  * resulting `EngineProvingProvider` does NOT carry contract-circuit
  * keys — for transactions containing contract calls, use the
  * uniffi binding's `InProcessProofProvider.with_zk_config(...)` flow
@@ -1693,7 +1693,7 @@ export interface MakeIntentOptions {
   payFees: boolean
 }
 
-/** Construct a TokenType. Trims whitespace; refuses an empty label. */
+/** Construct a `TokenType`. Trims whitespace; refuses an empty label. */
 export declare function makeTokenType(label: string): TokenType
 
 /**
@@ -1798,7 +1798,7 @@ export declare function networkIsFundClass(network: NetworkConfig): boolean
 export declare function networkIsMainnet(network: NetworkConfig): boolean
 
 /**
- * Look up a single preset by name. Accepts canonical NetworkId
+ * Look up a single preset by name. Accepts canonical `NetworkId`
  * strings plus the alias `"localdev"` → `"undeployed"`. Returns
  * `null` for unknown names — caller falls back to a custom
  * `NetworkConfig`.
@@ -2013,7 +2013,7 @@ export interface RegistrationParams {
 export declare function revertFailedSegments(state: FacadeState, transactionBytes: Buffer, failedSegments: Array<number>): void
 
 /**
- * Release the coins, UTxOs and Dust a transaction booked, after the
+ * Release the coins, `UTxOs` and Dust a transaction booked, after the
  * chain rejected it or it was abandoned before submission. Takes the
  * tagged bytes of an unproven, proven or finalized transaction.
  */
@@ -2136,7 +2136,7 @@ export interface SubmissionEventResult {
 /**
  * Submit `bytes` (the output of finalize-and-seal) through a node
  * client URL and wait for the chosen lifecycle stage. Stage names:
- * "Submitted", "InBlock", "Finalized".
+ * `"Submitted"`, `"InBlock"`, `"Finalized"`.
  */
 export declare function submitFinalized(nodeUrl: string, bytes: Buffer, stage: string): Promise<SubmissionEventResult>
 
@@ -2182,7 +2182,7 @@ export interface SwapOptions {
 }
 
 export interface SwapSigningKeys {
-  /** 32-byte dust seed (same as `derive` on DustSecretKey). */
+  /** 32-byte dust seed (same as `derive` on `DustSecretKey`). */
   dustSeed: Buffer
 }
 

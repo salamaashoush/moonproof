@@ -27,7 +27,7 @@ use crate::napi::walker::{AtomBuffer, MapEntryAtoms};
 // =====================================================================
 
 /// Opaque handle around an on-chain `StateValue` enum (Cell / Map /
-/// Array / BoundedMerkleTree / Null). Callers obtain instances via
+/// Array / `BoundedMerkleTree` / Null). Callers obtain instances via
 /// [`field_at`] from a [`ContractStateHandle`].
 #[napi]
 pub struct StateValueHandle {
@@ -52,7 +52,7 @@ impl StateValueHandle {
         }
     }
 
-    /// Decode this StateValue as a `Counter` cell — fails if the
+    /// Decode this `StateValue` as a `Counter` cell — fails if the
     /// underlying shape isn't `StateValue::Cell`.
     #[napi]
     pub fn as_counter_atoms(&self) -> Result<AtomBuffer> {
@@ -60,14 +60,14 @@ impl StateValueHandle {
         Ok(AtomBuffer::from_rust(buf))
     }
 
-    /// Decode this StateValue as a `Cell<T>` cell.
+    /// Decode this `StateValue` as a `Cell<T>` cell.
     #[napi]
     pub fn as_cell_atoms(&self) -> Result<AtomBuffer> {
         let buf = rt_ledger::cell_atoms(self.inner.as_ref()).map_err(rt_err)?;
         Ok(AtomBuffer::from_rust(buf))
     }
 
-    /// Decode this StateValue as a `Map<K, V>` cell — one entry per
+    /// Decode this `StateValue` as a `Map<K, V>` cell — one entry per
     /// stored key.
     #[napi]
     pub fn as_map_entries(&self) -> Result<Vec<MapEntryAtoms>> {
@@ -81,7 +81,7 @@ impl StateValueHandle {
             .collect())
     }
 
-    /// Decode this StateValue as a `Set<T>` cell — one entry per
+    /// Decode this `StateValue` as a `Set<T>` cell — one entry per
     /// element.
     #[napi]
     pub fn as_set_entries(&self) -> Result<Vec<AtomBuffer>> {
@@ -89,14 +89,14 @@ impl StateValueHandle {
         Ok(entries.into_iter().map(AtomBuffer::from_rust).collect())
     }
 
-    /// Decode this StateValue as a `List<T>` cell.
+    /// Decode this `StateValue` as a `List<T>` cell.
     #[napi]
     pub fn as_list_entries(&self) -> Result<Vec<AtomBuffer>> {
         let entries = rt_ledger::list_entries(self.inner.as_ref()).map_err(rt_err)?;
         Ok(entries.into_iter().map(AtomBuffer::from_rust).collect())
     }
 
-    /// Decode this StateValue as a `MerkleTree<depth, T>` snapshot.
+    /// Decode this `StateValue` as a `MerkleTree<depth, T>` snapshot.
     #[napi]
     pub fn as_merkle_tree_snapshot(&self) -> Result<MerkleTreeSnapshot> {
         let snap = rt_ledger::merkle_tree_snapshot(self.inner.as_ref()).map_err(rt_err)?;
@@ -106,7 +106,7 @@ impl StateValueHandle {
         })
     }
 
-    /// Decode this StateValue as a `HistoricMerkleTree<depth, T>` snapshot.
+    /// Decode this `StateValue` as a `HistoricMerkleTree<depth, T>` snapshot.
     #[napi]
     pub fn as_historic_merkle_tree_snapshot(&self) -> Result<HistoricMerkleTreeSnapshot> {
         let snap = rt_ledger::historic_merkle_tree_snapshot(self.inner.as_ref()).map_err(rt_err)?;
@@ -147,6 +147,10 @@ pub fn field_at(state: &ContractStateHandle, index: u32) -> Result<StateValueHan
 /// popeq results — display shape and on-chain shape stay in lockstep.
 #[napi]
 pub fn project_atoms_as_json(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     descriptor_json: String,
     buf: AtomBuffer,
 ) -> Result<RuntimeValue> {
@@ -163,6 +167,6 @@ pub fn project_atoms_as_json(
 // Helpers
 // =====================================================================
 
-fn rt_err(e: moonproof_runtime::ContractRuntimeError) -> Error {
+fn rt_err(e: impl std::fmt::Display) -> Error {
     Error::from_reason(e.to_string())
 }

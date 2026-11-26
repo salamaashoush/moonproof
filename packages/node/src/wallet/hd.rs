@@ -1,5 +1,5 @@
 //! BIP32/BIP44 hierarchical deterministic wallet derivation —
-//! HDWallet, Role, RoleSecretKey.
+//! `HDWallet`, Role, `RoleSecretKey`.
 //!
 //! Mirrors `moonproof_wallet::hd`.
 
@@ -67,7 +67,14 @@ impl HDWallet {
     /// validated against the English wordlist; an optional
     /// passphrase is applied per BIP39.
     #[napi(factory)]
-    pub fn from_mnemonic(phrase: String, passphrase: Option<String>) -> Result<Self> {
+    pub fn from_mnemonic(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        phrase: String,
+        passphrase: Option<String>,
+    ) -> Result<Self> {
         let pass = passphrase.unwrap_or_default();
         let inner = RustHDWallet::from_mnemonic(&phrase, &pass)
             .map_err(|e| Error::from_reason(e.to_string()))?;
@@ -77,7 +84,13 @@ impl HDWallet {
     /// Build a wallet from a raw BIP32 master seed (16..=64 bytes,
     /// typically 64).
     #[napi(factory)]
-    pub fn from_seed(seed: Buffer) -> Result<Self> {
+    pub fn from_seed(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        seed: Buffer,
+    ) -> Result<Self> {
         let inner =
             RustHDWallet::from_seed(&seed[..]).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self { inner })
@@ -86,7 +99,13 @@ impl HDWallet {
     /// Build a wallet from a hex-encoded seed (with or without `0x`
     /// prefix).
     #[napi(factory)]
-    pub fn from_hex_seed(hex_seed: String) -> Result<Self> {
+    pub fn from_hex_seed(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        hex_seed: String,
+    ) -> Result<Self> {
         let trimmed = hex_seed.strip_prefix("0x").unwrap_or(&hex_seed);
         let bytes =
             hex::decode(trimmed).map_err(|e| Error::from_reason(format!("hex decode: {e}")))?;

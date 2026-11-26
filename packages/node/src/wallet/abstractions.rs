@@ -1,5 +1,5 @@
-//! Cross-cutting wallet primitives — NetworkId, ProtocolVersion,
-//! SyncProgress.
+//! Cross-cutting wallet primitives — `NetworkId`, `ProtocolVersion`,
+//! `SyncProgress`.
 //!
 //! Mirrors `moonproof_wallet::abstractions`.
 

@@ -200,6 +200,10 @@ fn outputs_to_rust(
 pub fn build_transfer_recipe(
     state: &FacadeState,
     outputs: Vec<CombinedTokenTransfer>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     keys: TransferSigningKeys,
     options: TransferOptions,
 ) -> Result<UnprovenTransactionRecipe> {
@@ -241,11 +245,18 @@ pub fn build_transfer_recipe(
     })
 }
 
-/// Release the coins, UTxOs and Dust a transaction booked, after the
+/// Release the coins, `UTxOs` and Dust a transaction booked, after the
 /// chain rejected it or it was abandoned before submission. Takes the
 /// tagged bytes of an unproven, proven or finalized transaction.
 #[napi]
-pub fn revert_transaction(state: &FacadeState, transaction_bytes: Buffer) -> Result<()> {
+pub fn revert_transaction(
+    state: &FacadeState,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    transaction_bytes: Buffer,
+) -> Result<()> {
     let mut g = state
         .inner
         .lock()
@@ -265,6 +276,10 @@ pub fn revert_transaction(state: &FacadeState, transaction_bytes: Buffer) -> Res
 #[napi]
 pub fn revert_failed_segments(
     state: &FacadeState,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     transaction_bytes: Buffer,
     failed_segments: Vec<u32>,
 ) -> Result<()> {
@@ -289,7 +304,15 @@ pub fn revert_failed_segments(
 
 #[napi]
 pub fn sign_transfer_recipe(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     recipe: UnprovenTransactionRecipe,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     night_signing_key_bytes: Buffer,
 ) -> Result<UnprovenTransactionRecipe> {
     let signing_key: SigningKey = de(&night_signing_key_bytes, "night_signing_key")?;
@@ -307,10 +330,22 @@ pub fn sign_transfer_recipe(
 pub fn balance_dust_fee(
     dust_state: &DustState,
     dust_secret_key: &DustSecretKey,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     base_tx_bytes: Buffer,
     current_time_secs: i64,
     ttl_secs: i64,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     network_id_label: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     ledger_parameters_bytes: Buffer,
 ) -> Result<Buffer> {
     let base_tx: UnprovenTransaction = de(&base_tx_bytes, "balance_dust_fee.base_tx")?;
@@ -367,7 +402,13 @@ pub struct FinalizedTransactionRecipe {
 /// Round-trip a [`FinalizedTransactionRecipe`] to bytes. Useful as a
 /// sanity check that the recipe parses cleanly into the wire shape.
 #[napi]
-pub fn serialize_finalized_transaction(recipe: FinalizedTransactionRecipe) -> Result<Buffer> {
+pub fn serialize_finalized_transaction(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    recipe: FinalizedTransactionRecipe,
+) -> Result<Buffer> {
     use moonproof_ledger::ledger::structure::ProofMarker;
     use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
     let tx: Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db> =
@@ -392,7 +433,7 @@ pub async fn fetch_chain_parameters(indexer_url: String) -> Result<ChainParamete
 
 /// Submit `bytes` (the output of finalize-and-seal) through a node
 /// client URL and wait for the chosen lifecycle stage. Stage names:
-/// "Submitted", "InBlock", "Finalized".
+/// `"Submitted"`, `"InBlock"`, `"Finalized"`.
 #[napi]
 pub async fn submit_finalized(
     node_url: String,
@@ -419,7 +460,7 @@ pub async fn submit_finalized(
         .send_and_wait_for(bytes.to_vec(), stage)
         .await
         .map_err(|e| Error::from_reason(e.to_string()))?;
-    Ok(SubmissionEventResult::from_inner(event))
+    SubmissionEventResult::from_inner(event)
 }
 
 #[napi(object)]
@@ -432,9 +473,12 @@ pub struct SubmissionEventResult {
 }
 
 impl SubmissionEventResult {
-    fn from_inner(e: moonproof_node_client::SubmissionEvent) -> Self {
+    fn from_inner(e: moonproof_node_client::SubmissionEvent) -> Result<Self> {
         use moonproof_node_client::SubmissionEvent as E;
-        match e {
+        let height = |h: u64| {
+            i64::try_from(h).map_err(|_| Error::from_reason(format!("block height {h} past i64::MAX")))
+        };
+        Ok(match e {
             E::Submitted { tx, tx_hash } => Self {
                 stage: "Submitted".to_string(),
                 tx_hash,
@@ -451,7 +495,7 @@ impl SubmissionEventResult {
                 stage: "InBlock".to_string(),
                 tx_hash,
                 block_hash: Some(block_hash),
-                block_height: Some(block_height as i64),
+                block_height: Some(height(block_height)?),
                 tx_bytes: Buffer::from(tx),
             },
             E::Finalized {
@@ -463,10 +507,10 @@ impl SubmissionEventResult {
                 stage: "Finalized".to_string(),
                 tx_hash,
                 block_hash: Some(block_hash),
-                block_height: Some(block_height as i64),
+                block_height: Some(height(block_height)?),
                 tx_bytes: Buffer::from(tx),
             },
-        }
+        })
     }
 }
 
@@ -484,7 +528,7 @@ pub struct SwapOptions {
 
 #[napi(object)]
 pub struct SwapSigningKeys {
-    /// 32-byte dust seed (same as `derive` on DustSecretKey).
+    /// 32-byte dust seed (same as `derive` on `DustSecretKey`).
     pub dust_seed: Buffer,
 }
 
@@ -493,6 +537,10 @@ pub fn build_init_swap_recipe(
     state: &FacadeState,
     shielded_leg_bytes: Option<Buffer>,
     unshielded_leg_bytes: Option<Buffer>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     keys: SwapSigningKeys,
     options: SwapOptions,
 ) -> Result<UnprovenTransactionRecipe> {
@@ -550,6 +598,10 @@ pub fn build_registration_recipe(
     state: &FacadeState,
     night_utxos: Vec<UtxoWithMeta>,
     dust_receiver: &crate::wallet::midnight_keys::DustPublicKey,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     params: RegistrationParams,
 ) -> Result<SignedRegistrationRecipe> {
     let utxos = night_utxos
@@ -593,6 +645,10 @@ pub fn build_registration_recipe(
 pub fn build_deregistration_recipe(
     state: &FacadeState,
     night_utxos: Vec<UtxoWithMeta>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     params: RegistrationParams,
 ) -> Result<SignedRegistrationRecipe> {
     let utxos = night_utxos
@@ -651,6 +707,10 @@ pub struct DustStateChangesBytes {
 pub fn fold_dust_events(
     state: &FacadeState,
     secret_key: &DustSecretKey,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     event_hex_blobs: Vec<String>,
     current_time_secs: i64,
 ) -> Result<Vec<DustStateChangesBytes>> {
@@ -694,7 +754,7 @@ pub fn fold_dust_events(
 
 /// The ticks a subscription yielded, as JS objects, read back into their
 /// Rust types without a JSON round trip.
-fn ticks<T: serde::de::DeserializeOwned>(env: &Env, ticks: Unknown<'_>, context: &'static str) -> Result<Vec<T>> {
+fn ticks<T: serde::de::DeserializeOwned>(env: Env, ticks: Unknown<'_>, context: &'static str) -> Result<Vec<T>> {
     env.from_js_value(ticks)
         .map_err(|e| Error::from_reason(format!("{context}: {e}")))
 }
@@ -708,7 +768,7 @@ pub fn fold_shielded_ticks(
     secret_keys: &ZswapSecretKeys,
     ticks: Unknown<'_>,
 ) -> Result<()> {
-    let ticks: Vec<RustShieldedTxRaw> = self::ticks(&env, ticks, "foldShieldedTicks")?;
+    let ticks: Vec<RustShieldedTxRaw> = self::ticks(env, ticks, "foldShieldedTicks")?;
     let mut g = state
         .inner
         .lock()
@@ -729,11 +789,15 @@ pub fn fold_shielded_ticks(
 pub fn fold_unshielded_ticks(
     env: Env,
     state: &FacadeState,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     owner_bytes: Buffer,
     ticks: Unknown<'_>,
 ) -> Result<()> {
     let owner = bytes32("fold_unshielded_ticks.owner_bytes", &owner_bytes)?;
-    let ticks: Vec<RustUnshieldedTxRaw> = self::ticks(&env, ticks, "foldUnshieldedTicks")?;
+    let ticks: Vec<RustUnshieldedTxRaw> = self::ticks(env, ticks, "foldUnshieldedTicks")?;
     let mut g = state
         .inner
         .lock()

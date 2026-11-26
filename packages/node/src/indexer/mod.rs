@@ -28,7 +28,13 @@ pub struct IndexerClient {
 #[napi]
 impl IndexerClient {
     #[napi(constructor)]
-    pub fn new(base_url: String) -> Result<Self> {
+    pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        base_url: String,
+    ) -> Result<Self> {
         Ok(Self {
             inner: HttpIndexerClient::new(&base_url)
                 .map_err(|e| Error::from_reason(e.to_string()))?,
@@ -359,7 +365,7 @@ impl IndexerClient {
         shown(&result)
     }
 
-    /// SpoComposite by pool id.
+    /// `SpoComposite` by pool id.
     #[napi(ts_return_type = "Promise<SpoComposite | null>")]
     pub async fn spo_composite_by_pool_id(&self, pool_id_hex: String) -> Result<Shown> {
         let result = self

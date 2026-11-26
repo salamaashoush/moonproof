@@ -3,8 +3,8 @@
 //! Mirrors `crates/sdk-ffi/src/runtime_ir_introspection.rs`. Every
 //! named entity in the IR (circuits, witnesses, natives, ledger
 //! fields, descriptors) is surfaced typed; the deeply-recursive tail
-//! (TypeDescriptor / Expression / Statement / VmInstr) rides as JSON
-//! strings — same architectural trade-off the UniFFI surface makes.
+//! (`TypeDescriptor` / Expression / Statement / `VmInstr`) rides as JSON
+//! strings — same architectural trade-off the `UniFFI` surface makes.
 
 use std::sync::Arc;
 
@@ -90,6 +90,10 @@ pub struct DescriptorEntry {
 // Conversion helpers
 // ============================================================================
 
+fn count(n: usize) -> Result<u32> {
+    u32::try_from(n).map_err(|_| Error::from_reason(format!("count {n} past u32::MAX")))
+}
+
 fn argument_to_ffi(arg: &RustArgument) -> Result<ArgumentSignature> {
     Ok(ArgumentSignature {
         name: arg.name.clone(),
@@ -164,7 +168,13 @@ pub struct RuntimeIrHandle {
 impl RuntimeIrHandle {
     /// Load a `runtime-ir.cbor` from a UTF-8 file path.
     #[napi(factory)]
-    pub fn from_path(path: String) -> Result<Self> {
+    pub fn from_path(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        path: String,
+    ) -> Result<Self> {
         let bytes = std::fs::read(&path)
             .map_err(|e| Error::from_reason(format!("read {path}: {e}")))?;
         Self::from_cbor(bytes.into())
@@ -172,7 +182,13 @@ impl RuntimeIrHandle {
 
     /// Parse an in-memory CBOR byte buffer.
     #[napi(factory)]
-    pub fn from_cbor(bytes: Uint8Array) -> Result<Self> {
+    pub fn from_cbor(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        bytes: Uint8Array,
+    ) -> Result<Self> {
         let inner = from_cbor_slice(&bytes).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self {
             inner: Arc::new(inner),
@@ -181,20 +197,20 @@ impl RuntimeIrHandle {
 
     /// Top-level metadata block.
     #[napi]
-    pub fn contract_metadata(&self) -> ContractMetadata {
-        ContractMetadata {
+    pub fn contract_metadata(&self) -> Result<ContractMetadata> {
+        Ok(ContractMetadata {
             schema_version: self.inner.schema_version,
             compiler_version: self.inner.compiler_version.clone(),
             language_version: self.inner.language_version.clone(),
             runtime_version: self.inner.runtime_version.clone(),
-            circuit_count: self.inner.circuits.len() as u32,
-            witness_count: self.inner.witnesses.len() as u32,
-            native_count: self.inner.natives.len() as u32,
-            ledger_field_count: self.inner.ledger.len() as u32,
-            descriptor_count: self.inner.descriptors.len() as u32,
-            external_contract_count: self.inner.external_contracts.len() as u32,
-            pure_circuit_count: self.inner.pure_circuits.len() as u32,
-        }
+            circuit_count: count(self.inner.circuits.len())?,
+            witness_count: count(self.inner.witnesses.len())?,
+            native_count: count(self.inner.natives.len())?,
+            ledger_field_count: count(self.inner.ledger.len())?,
+            descriptor_count: count(self.inner.descriptors.len())?,
+            external_contract_count: count(self.inner.external_contracts.len())?,
+            pure_circuit_count: count(self.inner.pure_circuits.len())?,
+        })
     }
 
     #[napi]
@@ -306,7 +322,14 @@ impl RuntimeIrHandle {
 
     /// Look up a named descriptor.
     #[napi]
-    pub fn descriptor_by_name(&self, name: String) -> Result<Option<String>> {
+    pub fn descriptor_by_name(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        name: String,
+    ) -> Result<Option<String>> {
         match self.inner.descriptors.get(&name) {
             None => Ok(None),
             Some(d) => Ok(Some(json(d, "descriptor_by_name")?)),
@@ -335,11 +358,17 @@ impl RuntimeIrHandle {
 // Free helpers — type-descriptor introspection without re-parsing the IR.
 // ============================================================================
 
-/// Inspect a JSON-encoded TypeDescriptor and return its variant tag
+/// Inspect a JSON-encoded `TypeDescriptor` and return its variant tag
 /// — useful for hosts that want to dispatch on the type kind without
 /// parsing the entire descriptor tree.
 #[napi]
-pub fn type_descriptor_kind(type_json: String) -> Result<String> {
+pub fn type_descriptor_kind(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    type_json: String,
+) -> Result<String> {
     let descriptor: RustTypeDescriptor = serde_json::from_str(&type_json)
         .map_err(|e| Error::from_reason(format!("type_descriptor_kind parse: {e}")))?;
     Ok(match descriptor {
@@ -377,11 +406,17 @@ pub fn type_descriptor_kind(type_json: String) -> Result<String> {
     .to_string())
 }
 
-/// If the JSON-encoded TypeDescriptor is a named variant
+/// If the JSON-encoded `TypeDescriptor` is a named variant
 /// (`Struct` / `Enum` / `Alias` / `Contract` / `Opaque`), return
 /// its name; `null` otherwise.
 #[napi]
-pub fn type_descriptor_name(type_json: String) -> Result<Option<String>> {
+pub fn type_descriptor_name(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    type_json: String,
+) -> Result<Option<String>> {
     let descriptor: RustTypeDescriptor = serde_json::from_str(&type_json)
         .map_err(|e| Error::from_reason(format!("type_descriptor_name parse: {e}")))?;
     Ok(match descriptor {

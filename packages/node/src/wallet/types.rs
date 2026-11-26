@@ -1,4 +1,4 @@
-//! Wallet value types — TokenType, SimpleCoin, TransactionCostModel,
+//! Wallet value types — `TokenType`, `SimpleCoin`, `TransactionCostModel`,
 //! parseAmount.
 //!
 //! Mirrors `moonproof_wallet::types`. `Amount` (256-bit signed) and
@@ -41,7 +41,7 @@ impl From<TokenType> for RustTokenType {
     }
 }
 
-/// Construct a TokenType. Trims whitespace; refuses an empty label.
+/// Construct a `TokenType`. Trims whitespace; refuses an empty label.
 #[napi]
 pub fn make_token_type(label: String) -> TokenType {
     RustTokenType::new(label).into()
@@ -54,7 +54,13 @@ pub fn make_token_type(label: String) -> TokenType {
 /// Parse a decimal-string amount. Accepts negative values. Errors on
 /// non-digit input.
 #[napi]
-pub fn parse_amount(s: String) -> Result<String> {
+pub fn parse_amount(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    s: String,
+) -> Result<String> {
     let amt =
         rust_parse_amount(&s).map_err(|e| Error::from_reason(format!("parse_amount: {e}")))?;
     Ok(amt.to_string())
@@ -63,7 +69,13 @@ pub fn parse_amount(s: String) -> Result<String> {
 /// Format a decimal-string amount as decimal (round-trip helper —
 /// strips leading zeros, normalises sign-zero).
 #[napi]
-pub fn normalize_amount(s: String) -> Result<String> {
+pub fn normalize_amount(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    s: String,
+) -> Result<String> {
     let amt: RustAmount = s
         .parse()
         .map_err(|e| Error::from_reason(format!("normalize_amount: {e}")))?;
@@ -72,7 +84,13 @@ pub fn normalize_amount(s: String) -> Result<String> {
 
 /// Build a positive amount from a `u128` decimal string.
 #[napi]
-pub fn amount_from_u128(value: String) -> Result<String> {
+pub fn amount_from_u128(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    value: String,
+) -> Result<String> {
     let v: u128 = value
         .parse()
         .map_err(|e| Error::from_reason(format!("amount_from_u128: {e}")))?;
@@ -81,7 +99,13 @@ pub fn amount_from_u128(value: String) -> Result<String> {
 
 /// Build a (possibly negative) amount from an `i128` decimal string.
 #[napi]
-pub fn amount_from_i128(value: String) -> Result<String> {
+pub fn amount_from_i128(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    value: String,
+) -> Result<String> {
     let v: i128 = value
         .parse()
         .map_err(|e| Error::from_reason(format!("amount_from_i128: {e}")))?;
@@ -91,7 +115,13 @@ pub fn amount_from_i128(value: String) -> Result<String> {
 /// Try to project an amount onto `u128`. Returns `null` if the amount
 /// is negative or larger than `u128::MAX`.
 #[napi]
-pub fn amount_try_to_u128(s: String) -> Result<Option<String>> {
+pub fn amount_try_to_u128(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    s: String,
+) -> Result<Option<String>> {
     let amt: RustAmount = s
         .parse()
         .map_err(|e| Error::from_reason(format!("amount_try_to_u128: {e}")))?;
@@ -100,7 +130,13 @@ pub fn amount_try_to_u128(s: String) -> Result<Option<String>> {
 
 /// Try to project an amount onto `i128`. Returns `null` on overflow.
 #[napi]
-pub fn amount_try_to_i128(s: String) -> Result<Option<String>> {
+pub fn amount_try_to_i128(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    s: String,
+) -> Result<Option<String>> {
     let amt: RustAmount = s
         .parse()
         .map_err(|e| Error::from_reason(format!("amount_try_to_i128: {e}")))?;
@@ -109,7 +145,13 @@ pub fn amount_try_to_i128(s: String) -> Result<Option<String>> {
 
 /// Sign predicate: positive (excludes zero).
 #[napi]
-pub fn amount_is_positive(s: String) -> Result<bool> {
+pub fn amount_is_positive(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    s: String,
+) -> Result<bool> {
     let amt: RustAmount = s
         .parse()
         .map_err(|e| Error::from_reason(format!("amount_is_positive: {e}")))?;
@@ -118,7 +160,13 @@ pub fn amount_is_positive(s: String) -> Result<bool> {
 
 /// Sign predicate: negative.
 #[napi]
-pub fn amount_is_negative(s: String) -> Result<bool> {
+pub fn amount_is_negative(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    s: String,
+) -> Result<bool> {
     let amt: RustAmount = s
         .parse()
         .map_err(|e| Error::from_reason(format!("amount_is_negative: {e}")))?;
@@ -127,7 +175,13 @@ pub fn amount_is_negative(s: String) -> Result<bool> {
 
 /// Sign predicate: zero.
 #[napi]
-pub fn amount_is_zero(s: String) -> Result<bool> {
+pub fn amount_is_zero(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    s: String,
+) -> Result<bool> {
     let amt: RustAmount = s
         .parse()
         .map_err(|e| Error::from_reason(format!("amount_is_zero: {e}")))?;
@@ -136,7 +190,13 @@ pub fn amount_is_zero(s: String) -> Result<bool> {
 
 /// Absolute value.
 #[napi]
-pub fn amount_abs(s: String) -> Result<String> {
+pub fn amount_abs(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    s: String,
+) -> Result<String> {
     let amt: RustAmount = s
         .parse()
         .map_err(|e| Error::from_reason(format!("amount_abs: {e}")))?;
@@ -145,7 +205,18 @@ pub fn amount_abs(s: String) -> Result<String> {
 
 /// Checked add — returns `null` on overflow.
 #[napi]
-pub fn amount_checked_add(a: String, b: String) -> Result<Option<String>> {
+pub fn amount_checked_add(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    a: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    b: String,
+) -> Result<Option<String>> {
     let a: RustAmount = a
         .parse()
         .map_err(|e| Error::from_reason(format!("amount_checked_add.a: {e}")))?;
@@ -157,7 +228,18 @@ pub fn amount_checked_add(a: String, b: String) -> Result<Option<String>> {
 
 /// Checked subtract — returns `null` on overflow.
 #[napi]
-pub fn amount_checked_sub(a: String, b: String) -> Result<Option<String>> {
+pub fn amount_checked_sub(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    a: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    b: String,
+) -> Result<Option<String>> {
     let a: RustAmount = a
         .parse()
         .map_err(|e| Error::from_reason(format!("amount_checked_sub.a: {e}")))?;
@@ -169,7 +251,18 @@ pub fn amount_checked_sub(a: String, b: String) -> Result<Option<String>> {
 
 /// Checked multiply — returns `null` on overflow.
 #[napi]
-pub fn amount_checked_mul(a: String, b: String) -> Result<Option<String>> {
+pub fn amount_checked_mul(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    a: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    b: String,
+) -> Result<Option<String>> {
     let a: RustAmount = a
         .parse()
         .map_err(|e| Error::from_reason(format!("amount_checked_mul.a: {e}")))?;
@@ -182,7 +275,13 @@ pub fn amount_checked_mul(a: String, b: String) -> Result<Option<String>> {
 /// Checked negate — returns `null` for `i256::MIN` (no two's-complement
 /// counterpart).
 #[napi]
-pub fn amount_checked_neg(s: String) -> Result<Option<String>> {
+pub fn amount_checked_neg(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    s: String,
+) -> Result<Option<String>> {
     let amt: RustAmount = s
         .parse()
         .map_err(|e| Error::from_reason(format!("amount_checked_neg: {e}")))?;

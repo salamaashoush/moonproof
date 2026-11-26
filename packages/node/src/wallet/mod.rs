@@ -1,5 +1,3 @@
-#![allow(clippy::needless_pass_by_value)]
-
 //! Wallet bindings over [`moonproof_wallet`]: HD derivation, the
 //! Bech32m address family, key material, the sub-wallet state machines,
 //! the facade, and transfer, swap and dust recipes.

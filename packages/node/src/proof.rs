@@ -13,7 +13,7 @@ use tracing_subscriber::EnvFilter;
 // Helpers
 // ============================================================================
 
-/// Run an async operation via spawn_blocking + block_on.
+/// Run an async operation via `spawn_blocking` + `block_on`.
 /// This satisfies Send bounds (the closure is Send even if the future isn't)
 /// and keeps CPU-heavy proof work off the async runtime threads.
 async fn run_blocking<F, T>(f: F) -> std::result::Result<T, napi::Error>
@@ -48,7 +48,7 @@ pub fn init_tracing(level: Option<String>) {
 /// Supports Compact ZKIR v2 format (the format output by the Compact compiler).
 /// SRS parameters are downloaded on demand and cached locally.
 ///
-/// Includes built-in key resolution for ZSwap and Dust circuits,
+/// Includes built-in key resolution for `ZSwap` and Dust circuits,
 /// matching the official Midnight proof server behavior.
 #[napi]
 pub struct MoonproofProver {
@@ -82,7 +82,14 @@ impl MoonproofProver {
     /// Returns the circuit size (k) for a Compact ZKIR JSON circuit
     /// (v2 or v3 — auto-detected).
     #[napi]
-    pub fn get_circuit_k(&self, zkir_json: String) -> Result<u8> {
+    pub fn get_circuit_k(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        zkir_json: String,
+    ) -> Result<u8> {
         let ir =
             ProverEngine::parse_zkir(&zkir_json).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(ProverEngine::circuit_k(&ir))
@@ -91,12 +98,20 @@ impl MoonproofProver {
     /// Get circuit info (k value and row count) from ZKIR JSON
     /// (v2 or v3 — auto-detected).
     #[napi(object)]
-    pub fn get_circuit_info(&self, zkir_json: String) -> Result<CircuitInfo> {
+    pub fn get_circuit_info(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        zkir_json: String,
+    ) -> Result<CircuitInfo> {
         let ir =
             ProverEngine::parse_zkir(&zkir_json).map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(CircuitInfo {
             k: ir.k(),
-            rows: ir.rows() as u32,
+            rows: u32::try_from(ir.rows())
+                .map_err(|_| Error::from_reason("circuit rows past u32::MAX"))?,
         })
     }
 
@@ -104,7 +119,7 @@ impl MoonproofProver {
     ///
     /// @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<ProvingKeyMaterial>, Option<Fr>)`,
     ///   the proof server's `/prove` body. Without `ProvingKeyMaterial`,
-    ///   the keys of a built-in ZSwap or Dust circuit are resolved.
+    ///   the keys of a built-in `ZSwap` or Dust circuit are resolved.
     /// @returns Promise<Buffer> - Binary tagged `ProofVersioned`.
     #[napi]
     pub async fn prove(&self, request_bytes: Buffer) -> Result<Buffer> {
@@ -120,7 +135,7 @@ impl MoonproofProver {
     /// @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<WrappedIr>)`,
     ///   the proof server's `/check` body. Without the IR, a built-in
     ///   circuit's is resolved.
-    /// @returns Promise<Buffer> - Binary tagged `Vec<Option<u64>>` (pi_skips).
+    /// @returns Promise<Buffer> - Binary tagged `Vec<Option<u64>>` (`pi_skips`).
     #[napi]
     pub async fn check(&self, request_bytes: Buffer) -> Result<Buffer> {
         let pi_skips = self

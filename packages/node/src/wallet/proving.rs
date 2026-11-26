@@ -6,7 +6,7 @@
 //! `build_init_swap_recipe` / `build_*registration_recipe` emit) and
 //! returns the wire-format bytes the Midnight node accepts.
 //!
-//! Unlike the UniFFI surface — which threads a `InProcessProofProvider`
+//! Unlike the `UniFFI` surface — which threads a `InProcessProofProvider`
 //! Object through the call — this NAPI-RS variant takes the prover
 //! configuration inline. The most common shape is "construct a fresh
 //! `EngineProvingProvider` from `ProverEngine::from_env()` and an
@@ -60,7 +60,7 @@ fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
 /// Returns the wire-format bytes:
 /// `Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB>`.
 ///
-/// Built-in ZSwap / Dust circuit key resolution is automatic. The
+/// Built-in `ZSwap` / Dust circuit key resolution is automatic. The
 /// resulting `EngineProvingProvider` does NOT carry contract-circuit
 /// keys — for transactions containing contract calls, use the
 /// uniffi binding's `InProcessProofProvider.with_zk_config(...)` flow
@@ -71,12 +71,12 @@ pub async fn finalize_unproven_transaction(tx_bytes: Buffer) -> Result<Buffer> {
     let unproven: UnprovenTransaction = de(&bytes, "finalize_unproven_transaction.input")?;
     let engine = ProverEngine::from_env()
         .map_err(|e| Error::from_reason(format!("ProverEngine::from_env: {e}")))?;
-    let prover = EngineProvingProvider::new(Arc::new(engine));
+    let provider = EngineProvingProvider::new(Arc::new(engine));
     // Off the async runtime: proving is CPU-bound, and on ledger 9 the
     // ledger's proving future is `!Send`, which a `#[napi]` export
     // cannot be.
     let proven = moonproof_prover::prove_offthread(move || async move {
-        unproven.prove(prover, &INITIAL_COST_MODEL).await
+        unproven.prove(provider, &INITIAL_COST_MODEL).await
     })
     .await
     .map_err(|e| Error::from_reason(format!("prove: {e}")))?

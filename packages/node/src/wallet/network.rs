@@ -85,13 +85,19 @@ pub fn list_network_presets() -> Vec<NetworkConfig> {
         .collect()
 }
 
-/// Look up a single preset by name. Accepts canonical NetworkId
+/// Look up a single preset by name. Accepts canonical `NetworkId`
 /// strings plus the alias `"localdev"` → `"undeployed"`. Returns
 /// `null` for unknown names — caller falls back to a custom
 /// `NetworkConfig`.
 #[napi]
 #[must_use]
-pub fn network_preset(name: String) -> Option<NetworkConfig> {
+pub fn network_preset(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    name: String,
+) -> Option<NetworkConfig> {
     wallet_session::preset_by_name(&name).map(Into::into)
 }
 
@@ -99,7 +105,13 @@ pub fn network_preset(name: String) -> Option<NetworkConfig> {
 /// Mainnet, preprod, and localdev have no faucet.
 #[napi]
 #[must_use]
-pub fn network_faucet_url(network_name: String) -> Option<String> {
+pub fn network_faucet_url(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    network_name: String,
+) -> Option<String> {
     wallet_session::faucet_url(&network_name)
 }
 

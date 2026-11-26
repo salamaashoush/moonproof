@@ -56,7 +56,7 @@ type TsfnInvoke = ThreadsafeFunction<
 /// (synchronous trait method); blocking on a JS Promise would deadlock
 /// the napi worker thread.
 pub(crate) fn build_witness_adapter(
-    invoke: Function<'_, WitnessInvokeArgs, WitnessInvocation>,
+    invoke: &Function<'_, WitnessInvokeArgs, WitnessInvocation>,
 ) -> Result<Arc<WitnessAdapter>> {
     let tsfn = invoke
         .build_threadsafe_function()

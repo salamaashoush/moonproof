@@ -76,6 +76,7 @@ fn reason(error: impl std::fmt::Display) -> Error {
 }
 
 /// A JS value handed back as is.
+#[derive(Clone, Copy)]
 pub struct RawValue(sys::napi_value);
 
 impl TypeName for RawValue {
@@ -125,7 +126,13 @@ pub async fn connect(network: Option<String>, wallet: Option<String>) -> Result<
 /// `load(path)`: the compiled contract at `path`: a `.compact` source
 /// (compiled on demand), its output directory, or its `runtime-ir.cbor`.
 #[napi]
-pub fn load(path: String) -> Result<ContractArtifact> {
+pub fn load(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    path: String,
+) -> Result<ContractArtifact> {
     let artifact = Artifact::load(std::path::Path::new(&path)).map_err(reason)?;
     Ok(ContractArtifact { artifact })
 }
@@ -169,7 +176,7 @@ impl ContractArtifact {
 /// A chain contracts deploy on: the simulator or a network.
 #[napi]
 pub struct Chain {
-    chain: Arc<dyn ContractChain>,
+    inner: Arc<dyn ContractChain>,
     project: Arc<Project>,
     /// The batch `batch()` has open, which this chain's calls join.
     open: Arc<Mutex<Option<u64>>>,
@@ -178,7 +185,7 @@ pub struct Chain {
 impl Chain {
     fn over(chain: Arc<dyn ContractChain>, project: Arc<Project>) -> Self {
         Self {
-            chain,
+            inner: chain,
             project,
             open: Arc::new(Mutex::new(None)),
         }
@@ -213,7 +220,7 @@ fn options(env: &Env, options: Option<Object>, artifact: &Artifact) -> Result<Op
     };
     let private_state = options.get::<RuntimeValue>("privateState")?.map(|v| v.0);
     let witnesses = match options.get::<Object>("witnesses")? {
-        Some(table) => Some(node_witnesses(env, &table, artifact)?),
+        Some(table) => Some(node_witnesses(&table, artifact)?),
         None => None,
     };
     Ok(Options {
@@ -243,14 +250,21 @@ impl Chain {
     /// `"simulator"`, or the network's name.
     #[napi(getter)]
     pub fn kind(&self) -> String {
-        self.chain.kind().to_owned()
+        self.inner.kind().to_owned()
     }
 
     /// An account by name; on a network, only the signing wallet or a
     /// name the project maps to it.
     #[napi(ts_return_type = "{ name: string; address: string; coinPublicKey: string; userAddress: string }")]
-    pub fn account(&self, name: String) -> Result<Shown> {
-        let account = self.project.account_on(&*self.chain, &name).map_err(reason)?;
+    pub fn account(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        name: String,
+    ) -> Result<Shown> {
+        let account = self.project.account_on(&*self.inner, &name).map_err(reason)?;
         Ok(Shown(account_shown(&account, &name)))
     }
 
@@ -264,11 +278,11 @@ impl Chain {
         let artifact = self.artifact_of(env, contract)?;
         let options = self::options(env, options, &artifact)?;
         let account = match &options.account {
-            Some(name) => self.project.account_on(&*self.chain, name),
-            None => self.project.default_account(&*self.chain),
+            Some(name) => self.project.account_on(&*self.inner, name),
+            None => self.project.default_account(&*self.inner),
         }
         .map_err(reason)?;
-        let (chain, work_artifact, deployer) = (Arc::clone(&self.chain), artifact.clone(), account.clone());
+        let (chain, work_artifact, deployer) = (Arc::clone(&self.inner), artifact.clone(), account.clone());
         let witnesses = options.witnesses();
         let (args, private_state) = (options.args.unwrap_or(IrValue::Null), options.private_state.unwrap_or(IrValue::Null));
         let work = async move {
@@ -279,7 +293,7 @@ impl Chain {
             let address = address_of(&*chain, id).await?;
             Ok((id, address))
         };
-        let handle_base = (Arc::clone(&self.chain), Arc::clone(&self.project), Arc::clone(&self.open));
+        let handle_base = (Arc::clone(&self.inner), Arc::clone(&self.project), Arc::clone(&self.open));
         let promise = env.spawn_future_with_callback(work, move |env, (id, address): (ContractId, [u8; 32])| {
             let (chain, project, open) = handle_base;
             contract_instance(
@@ -303,12 +317,22 @@ impl Chain {
         ts_args_type = "contract: string | Artifact, address: string, options?: { witnesses?: Record<string, (privateState: any, ...args: any[]) => { observed: unknown; next: unknown }>; privateState?: unknown }",
         ts_return_type = "Promise<Contract>"
     )]
-    pub fn join(&self, env: &Env, contract: RawValue, address: String, options: Option<Object>) -> Result<RawValue> {
+    pub fn join(
+        &self,
+        env: &Env,
+        contract: RawValue,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        address: String,
+        options: Option<Object>,
+    ) -> Result<RawValue> {
         let artifact = self.artifact_of(env, contract)?;
         let address = moonproof_testkit::bytes32(&address).map_err(Error::from_reason)?;
         let options = self::options(env, options, &artifact)?;
-        let account = self.project.default_account(&*self.chain).map_err(reason)?;
-        let (chain, work_artifact) = (Arc::clone(&self.chain), artifact.clone());
+        let account = self.project.default_account(&*self.inner).map_err(reason)?;
+        let (chain, work_artifact) = (Arc::clone(&self.inner), artifact.clone());
         let witnesses = options.witnesses();
         let private_state = options.private_state.unwrap_or(IrValue::Null);
         let work = async move {
@@ -317,7 +341,7 @@ impl Chain {
                 .await
                 .map_err(reason)
         };
-        let handle_base = (Arc::clone(&self.chain), Arc::clone(&self.project), Arc::clone(&self.open));
+        let handle_base = (Arc::clone(&self.inner), Arc::clone(&self.project), Arc::clone(&self.open));
         let promise = env.spawn_future_with_callback(work, move |env, id: ContractId| {
             let (chain, project, open) = handle_base;
             contract_instance(
@@ -341,7 +365,7 @@ impl Chain {
     pub fn balance(&self, env: &Env, who: RawValue, token: Option<RuntimeValue>) -> Result<RawValue> {
         let holder = holder_of(env, who)?;
         let token = token_of(token)?;
-        let chain = Arc::clone(&self.chain);
+        let chain = Arc::clone(&self.inner);
         let promise = env.spawn_future(async move {
             Ok(Shown(Presented::big(chain.balance(holder, token).await.map_err(reason)?)))
         })?;
@@ -351,14 +375,24 @@ impl Chain {
     /// Add `amount` of `token` (NIGHT by default) to a balance. Simulator
     /// only.
     #[napi(ts_args_type = "who: { userAddress: string } | Contract, amount: bigint | number, token?: string | Uint8Array", ts_return_type = "Promise<void>")]
-    pub fn fund(&self, env: &Env, who: RawValue, amount: RuntimeValue, token: Option<RuntimeValue>) -> Result<RawValue> {
+    pub fn fund(
+        &self,
+        env: &Env,
+        who: RawValue,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        amount: RuntimeValue,
+        token: Option<RuntimeValue>,
+    ) -> Result<RawValue> {
         let holder = holder_of(env, who)?;
         let token = token_of(token)?;
         let IrValue::Int(amount) = amount.0 else {
             return Err(Error::from_reason("an amount is a number or a bigint"));
         };
         let amount = u128::try_from(amount).map_err(|_| Error::from_reason("an amount is not negative"))?;
-        let chain = Arc::clone(&self.chain);
+        let chain = Arc::clone(&self.inner);
         let promise = env.spawn_future(async move {
             chain.fund(holder, token, amount).await.map_err(reason)?;
             Ok(Shown(Presented::Undefined))
@@ -369,7 +403,7 @@ impl Chain {
     /// Block time, in seconds since the Unix epoch.
     #[napi(ts_return_type = "Promise<number>")]
     pub fn now(&self, env: &Env) -> Result<RawValue> {
-        let chain = Arc::clone(&self.chain);
+        let chain = Arc::clone(&self.inner);
         let promise = env.spawn_future(async move {
             Ok(Shown(Presented::whole(u128::from(chain.now().await.map_err(reason)?))))
         })?;
@@ -379,7 +413,7 @@ impl Chain {
     /// Move the clock `seconds` forward. Simulator only.
     #[napi(ts_return_type = "Promise<void>")]
     pub fn advance(&self, env: &Env, seconds: u32) -> Result<RawValue> {
-        let chain = Arc::clone(&self.chain);
+        let chain = Arc::clone(&self.inner);
         let promise = env.spawn_future(async move {
             chain.advance(u64::from(seconds)).await.map_err(reason)?;
             Ok(Shown(Presented::Undefined))
@@ -390,7 +424,7 @@ impl Chain {
     /// Save the chain's state; `revert` returns to it. Simulator only.
     #[napi(ts_return_type = "Promise<number>")]
     pub fn snapshot(&self, env: &Env) -> Result<RawValue> {
-        let chain = Arc::clone(&self.chain);
+        let chain = Arc::clone(&self.inner);
         let promise = env.spawn_future(async move {
             let snapshot = chain.snapshot().await.map_err(reason)?;
             Ok(Shown(Presented::whole(u128::from(snapshot.id()))))
@@ -400,7 +434,7 @@ impl Chain {
 
     #[napi(ts_return_type = "Promise<void>")]
     pub fn revert(&self, env: &Env, snapshot: u32) -> Result<RawValue> {
-        let chain = Arc::clone(&self.chain);
+        let chain = Arc::clone(&self.inner);
         let promise = env.spawn_future(async move {
             chain.revert(Snapshot::from_id(u64::from(snapshot))).await.map_err(reason)?;
             Ok(Shown(Presented::Undefined))
@@ -415,14 +449,22 @@ impl Chain {
         ts_args_type = "body: () => Promise<unknown>",
         ts_return_type = "Promise<{ txHash: string; blockHeight: number } | undefined>"
     )]
-    pub fn batch(&self, env: &Env, body: Function<(), Promise<Ignored>>) -> Result<RawValue> {
+    pub fn batch(
+        &self,
+        env: &Env,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        body: Function<(), Promise<Ignored>>,
+    ) -> Result<RawValue> {
         let body: Arc<ThreadsafeFunction<(), Promise<Ignored>, (), Status, false, true>> = Arc::new(
             body.build_threadsafe_function()
                 .callee_handled::<false>()
                 .weak::<true>()
                 .build_callback(|_ctx: ThreadsafeCallContext<()>| Ok(()))?,
         );
-        let (chain, open) = (Arc::clone(&self.chain), Arc::clone(&self.open));
+        let (chain, open) = (Arc::clone(&self.inner), Arc::clone(&self.open));
         let promise = env.spawn_future(async move {
             let batch = chain.begin_batch().await.map_err(reason)?;
             *open.lock().unwrap_or_else(PoisonError::into_inner) = Some(batch.id());
@@ -585,7 +627,15 @@ impl Contract {
 
     /// The unshielded token this contract mints under `domainSep`.
     #[napi(ts_return_type = "Promise<string>")]
-    pub fn minted_token(&self, env: &Env, domain_sep: Uint8Array) -> Result<RawValue> {
+    pub fn minted_token(
+        &self,
+        env: &Env,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        domain_sep: Uint8Array,
+    ) -> Result<RawValue> {
         let domain_sep = <[u8; 32]>::try_from(domain_sep.as_ref())
             .map_err(|_| reason(format!("a domain separator is 32 bytes, not {}", domain_sep.len())))?;
         let handle = self.handle.clone();
@@ -681,7 +731,7 @@ fn contract_instance(env: &Env, handle: Handle) -> Result<RawValue> {
     instance.set_named_property("call", call)?;
     instance.set_named_property("circuitMaintenanceTx", circuit_maintenance(env, &handle)?)?;
     let mut contract_maintenance = Object::new(env)?;
-    let h = handle.clone();
+    let h = handle;
     let replace = env.create_function_from_closure::<(), RawValue, _>("replaceAuthority", move |ctx| {
         let key: Uint8Array = ctx.first_arg()?;
         let key = <[u8; 32]>::try_from(key.as_ref())
@@ -781,7 +831,7 @@ fn transact(env: &Env, handle: &Handle, circuit: String, args: &[RawValue], rece
     let promise = env.spawn_future_with_callback(work, move |env, called: std::result::Result<(CallOutcome, TypeDescriptor), Revert>| {
         let (outcome, result_type) = match called {
             Ok(called) => called,
-            Err(revert) => return Err(revert_error(env, &revert)),
+            Err(revert) => return Err(revert_error(*env, &revert)),
         };
         if receipt {
             let instance = Receipt { outcome, result_type }.into_instance(env)?;
@@ -796,7 +846,7 @@ fn transact(env: &Env, handle: &Handle, circuit: String, args: &[RawValue], rece
 /// The `Error` a revert rejects with: its message, and `contract`,
 /// `circuit` and `reason` as properties so a test matches the assertion's
 /// own message.
-fn revert_error(env: &Env, revert: &Revert) -> Error {
+fn revert_error(env: Env, revert: &Revert) -> Error {
     let message = format!("{}.{} reverted: {}", revert.contract, revert.circuit, revert.reason);
     let built = || -> Result<Error> {
         let mut error = env.create_error(Error::from_reason(message.clone()))?;
@@ -913,12 +963,11 @@ impl std::fmt::Debug for NodeWitnesses {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("NodeWitnesses")
             .field("witnesses", &self.callbacks.keys().collect::<Vec<_>>())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
-fn node_witnesses(env: &Env, table: &Object, artifact: &Artifact) -> Result<Arc<dyn RtWitnesses>> {
-    let _ = env;
+fn node_witnesses(table: &Object, artifact: &Artifact) -> Result<Arc<dyn RtWitnesses>> {
     let mut callbacks = HashMap::new();
     for name in Object::keys(table)? {
         let function: Function<Spread, WitnessAnswer> = table.get_named_property(&name)?;

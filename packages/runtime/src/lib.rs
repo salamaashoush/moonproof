@@ -1,7 +1,7 @@
 #![deny(clippy::all)]
 
 //! `@moonproof/runtime` bindings — wasm-friendly contract runtime
-//! surface (IR walker, IR-driven circuit executor, RuntimeValue
+//! surface (IR walker, IR-driven circuit executor, `RuntimeValue`
 //! marshaling, contract state).
 //!
 //! Compiles to either an N-API binary (default, `backend-napi`) or

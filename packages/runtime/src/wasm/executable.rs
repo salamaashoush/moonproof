@@ -121,7 +121,7 @@ impl IrExecutable {
         let coin_pk = de_coin_pk(&coin_pk_bytes)?;
         let signing_key = match read_optional_uint8(&ctx, "signingKeyBytes")? {
             Some(b) => de_signing_key(&b)?,
-            None => moonproof_ledger::signatures::sample_signing_key(&mut OsRng),
+            None => moonproof_ledger::signatures::sample_signing_key(OsRng),
         };
         let initial_private_state = runtime_value::from_js(read_field(&ctx, "initialPrivateState")?)?;
         let time = match read_field(&ctx, "currentTimeSecs")? {
@@ -146,7 +146,7 @@ impl IrExecutable {
             .initialize(rt_ctx, args_rv)
             .await
             .map_err(|e| JsValue::from_str(&format!("IrExecutable.initialize: {e}")))?;
-        ser_initialize_result(res)
+        ser_initialize_result(&res)
     }
 
     /// Run a provable circuit off-chain. Returns a `Promise` that
@@ -178,7 +178,7 @@ impl IrExecutable {
             private_state,
             ledger_parameters,
             coin_public_key: coin_pk,
-            tblock: Timestamp::from_secs(current_time_secs.max(0) as u64),
+            tblock: Timestamp::from_secs(u64::try_from(current_time_secs).unwrap_or(0)),
         };
         let inner = Arc::clone(&self.inner);
         let args_rv = runtime_value::from_js(args)?;
@@ -186,7 +186,7 @@ impl IrExecutable {
             .execute_circuit(&circuit_name, rt_ctx, args_rv)
             .await
             .map_err(|e| JsValue::from_str(&format!("IrExecutable.executeCircuit: {e}")))?;
-        ser_execute_circuit_result(res)
+        ser_execute_circuit_result(&res)
     }
 }
 
@@ -223,7 +223,7 @@ fn read_i64(obj: &JsValue, key: &str) -> Result<i64, JsValue> {
         return Ok(0);
     }
     if let Some(n) = v.as_f64() {
-        return Ok(n as i64);
+        return super::number_to_i64(n, &format!("ctx.{key}"));
     }
     if let Ok(b) = v.clone().dyn_into::<JsBigInt>() {
         let s = b.to_string(10).map_err(JsValue::from)?;
@@ -288,7 +288,7 @@ fn ser_aligned(av: &moonproof_ledger::base_crypto::fab::AlignedValue) -> Result<
     Ok(Uint8Array::from(out.as_slice()))
 }
 
-fn ser_initialize_result(res: InitializeResult) -> Result<JsValue, JsValue> {
+fn ser_initialize_result(res: &InitializeResult) -> Result<JsValue, JsValue> {
     let obj = Object::new();
     Reflect::set(
         &obj,
@@ -303,7 +303,7 @@ fn ser_initialize_result(res: InitializeResult) -> Result<JsValue, JsValue> {
     Ok(obj.into())
 }
 
-fn ser_execute_circuit_result(res: ExecuteCircuitResult) -> Result<JsValue, JsValue> {
+fn ser_execute_circuit_result(res: &ExecuteCircuitResult) -> Result<JsValue, JsValue> {
     let obj = Object::new();
     Reflect::set(
         &obj,

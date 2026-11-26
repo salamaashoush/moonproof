@@ -74,17 +74,29 @@ pub struct MaintenanceFeeBalancingConfig {
 impl MaintenanceFeeBalancingConfig {
     /// Build a config from a tagged-serialized `DustLocalState`
     /// snapshot, the dust seed (32 bytes), the network label
-    /// ("MainNet" / "TestNet" / etc), timestamps, and the tagged-
+    /// (`"MainNet"` / `"TestNet"` / etc), timestamps, and the tagged-
     /// serialized `LedgerParameters` of the block `current_time_secs`
     /// comes from. `ttl_secs` defaults to one hour past
     /// `current_time_secs` if omitted.
     #[napi(factory)]
     pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         dust_local_state_bytes: Buffer,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         dust_seed: Buffer,
         network_id_label: String,
         current_time_secs: i64,
         ttl_secs: Option<i64>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         ledger_parameters_bytes: Buffer,
     ) -> Result<Self> {
         let local = de_local(&dust_local_state_bytes)?;
@@ -113,6 +125,10 @@ impl MaintenanceFeeBalancingConfig {
         secret_key: &crate::wallet::midnight_keys::DustSecretKey,
         current_time_secs: i64,
         ttl_secs: Option<i64>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         ledger_parameters_bytes: Buffer,
     ) -> Result<Self> {
         let ledger_parameters = moonproof_ledger::serialize::tagged_deserialize(
@@ -146,7 +162,7 @@ pub struct FinalizedTxData {
     pub block_hash: Option<String>,
     pub block_height: Option<i64>,
     pub tx_hash: String,
-    /// Status name: "FailEntirely" / "FailFallible" / "SucceedEntirely".
+    /// Status name: `"FailEntirely"` / `"FailFallible"` / `"SucceedEntirely"`.
     pub status: String,
 }
 
@@ -290,7 +306,13 @@ pub fn ttl_one_hour_secs(current_time_secs: i64) -> i64 {
 /// Lower-case hex (no `0x` prefix, 64 chars) of a tagged-serialized
 /// `ContractAddress`.
 #[napi]
-pub fn contract_address_to_hex(address_bytes: Buffer) -> Result<String> {
+pub fn contract_address_to_hex(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
+    address_bytes: Buffer,
+) -> Result<String> {
     let addr = de_address(&address_bytes)?;
     Ok(moonproof_runtime::contract_address_to_hex(&addr))
 }

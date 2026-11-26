@@ -48,7 +48,14 @@ impl Wallet {
     /// Derive a wallet from a hex-encoded 32-byte seed (with or
     /// without `0x` prefix).
     #[napi(factory)]
-    pub fn from_hex_seed(hex_seed: String, network: NetworkId) -> Result<Self> {
+    pub fn from_hex_seed(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        hex_seed: String,
+        network: NetworkId,
+    ) -> Result<Self> {
         let inner = RustWallet::from_hex_seed(&hex_seed, network.into())
             .map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(Self { inner })
@@ -62,7 +69,7 @@ impl Wallet {
     }
 
     /// Tagged-serialized `SigningKey`. Pair with `verifyingKeyBytes`
-    /// when threading TransferSigningKeys.
+    /// when threading `TransferSigningKeys`.
     #[napi]
     pub fn signing_key_bytes(&self) -> Result<Buffer> {
         ser(&self.inner.signing_key, "Wallet.signing_key")
@@ -105,14 +112,26 @@ impl Wallet {
             .map_err(|e| Error::from_reason(e.to_string()))
     }
 
-    /// Sign arbitrary data with the wallet's NightExternal signing
+    /// Sign arbitrary data with the wallet's `NightExternal` signing
     /// key. Mirrors `@midnight-ntwrk/dapp-connector-api`'s `signData`
     /// — the wallet decodes `data` using `encoding`
     /// (`"hex" | "base64" | "text"`), signs the resulting bytes via
     /// Schnorr, returns hex-encoded `data`, `signature`, and
     /// `verifyingKey`.
     #[napi]
-    pub fn sign_data(&self, data: String, encoding: Option<String>) -> Result<SignedDataOutput> {
+    pub fn sign_data(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        data: String,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        encoding: Option<String>,
+    ) -> Result<SignedDataOutput> {
         let enc = moonproof_wallet::DataEncoding::from_label(encoding.as_deref().unwrap_or("text"));
         let bytes = enc
             .decode(&data)

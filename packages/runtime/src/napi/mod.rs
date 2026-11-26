@@ -1,5 +1,5 @@
 //! NAPI bridge — exposes the wasm-friendly runtime surface
-//! (introspection, IR-driven executor, RuntimeValue marshaling,
+//! (introspection, IR-driven executor, `RuntimeValue` marshaling,
 //! contract state, sync ledger readers, witness callbacks) to Node.
 
 use napi_derive::napi;

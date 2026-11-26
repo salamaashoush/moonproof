@@ -59,7 +59,13 @@ pub struct Witnesses {
 #[napi]
 impl Witnesses {
     #[napi(constructor)]
-    pub fn new(invoke: Function<'_, WitnessInvokeArgs, WitnessInvocation>) -> Result<Self> {
+    pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        invoke: Function<'_, WitnessInvokeArgs, WitnessInvocation>,
+    ) -> Result<Self> {
         let tsfn = invoke
             .build_threadsafe_function()
             .callee_handled::<false>()

@@ -41,11 +41,14 @@ pub struct MerkleSnapshotData {
 }
 
 impl MerkleSnapshotData {
-    fn into_rust(self) -> rt_ledger::MerkleTreeSnapshot {
-        rt_ledger::MerkleTreeSnapshot {
+    fn into_rust(self) -> Result<rt_ledger::MerkleTreeSnapshot, JsValue> {
+        let height = u8::try_from(self.height).map_err(|_| {
+            JsValue::from_str(&format!("merkle tree height {} past u8::MAX", self.height))
+        })?;
+        Ok(rt_ledger::MerkleTreeSnapshot {
             root: self.root,
-            height: self.height as u8,
-        }
+            height,
+        })
     }
 }
 
@@ -56,11 +59,15 @@ pub struct HistoricMerkleSnapshotData {
 }
 
 impl HistoricMerkleSnapshotData {
-    fn into_rust(self) -> rt_ledger::HistoricMerkleTreeSnapshot {
-        rt_ledger::HistoricMerkleTreeSnapshot {
-            live: self.live.into_rust(),
-            history: self.history.into_iter().map(|m| m.into_rust()).collect(),
-        }
+    fn into_rust(self) -> Result<rt_ledger::HistoricMerkleTreeSnapshot, JsValue> {
+        Ok(rt_ledger::HistoricMerkleTreeSnapshot {
+            live: self.live.into_rust()?,
+            history: self
+                .history
+                .into_iter()
+                .map(MerkleSnapshotData::into_rust)
+                .collect::<Result<_, _>>()?,
+        })
     }
 }
 
@@ -111,14 +118,14 @@ pub fn walk_list(descriptor_json: &str, entries: JsValue) -> Result<JsValue, JsV
 #[wasm_bindgen(js_name = "walkMerkleTree")]
 pub fn walk_merkle_tree(snap: JsValue) -> Result<JsValue, JsValue> {
     let data: MerkleSnapshotData = serde_wasm_bindgen::from_value(snap)?;
-    let v = rt_walker::walk_merkle_tree(&data.into_rust());
+    let v = rt_walker::walk_merkle_tree(&data.into_rust()?);
     runtime_value::to_js(&v)
 }
 
 #[wasm_bindgen(js_name = "walkHistoricMerkleTree")]
 pub fn walk_historic_merkle_tree(snap: JsValue) -> Result<JsValue, JsValue> {
     let data: HistoricMerkleSnapshotData = serde_wasm_bindgen::from_value(snap)?;
-    let v = rt_walker::walk_historic_merkle_tree(&data.into_rust());
+    let v = rt_walker::walk_historic_merkle_tree(&data.into_rust()?);
     runtime_value::to_js(&v)
 }
 
@@ -175,7 +182,7 @@ pub fn decode_aligned_value_full(
     aligned_value_bytes: &[u8],
 ) -> Result<JsValue, JsValue> {
     let d = parse_descriptor(descriptor_json, "decode_aligned_value_full")?;
-    let av: AlignedValue = tagged_deserialize(&mut aligned_value_bytes.as_ref())
+    let av: AlignedValue = tagged_deserialize(&mut &aligned_value_bytes[..])
         .map_err(|e| JsValue::from_str(&format!("AlignedValue deserialize: {e}")))?;
     let v = rt_walker::decode_aligned_value_full(&d, &av).map_err(walker_err)?;
     runtime_value::to_js(&v)
@@ -204,7 +211,7 @@ fn parse_descriptor(json: &str, what: &'static str) -> Result<TypeDescriptor, Js
         .map_err(|e| JsValue::from_str(&format!("parse {what} descriptor JSON: {e}")))
 }
 
-fn walker_err(e: moonproof_runtime::IrDriverError) -> JsValue {
+fn walker_err(e: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&e.to_string())
 }
 

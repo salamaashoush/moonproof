@@ -21,14 +21,14 @@ pub fn decode_contract_state_hex(state_hex: &str) -> Result<Uint8Array, JsValue>
 
 #[wasm_bindgen(js_name = "encodeContractStateHex")]
 pub fn encode_contract_state_hex(state_bytes: &[u8]) -> Result<String, JsValue> {
-    let _state: ContractState<InMemoryDB> = tagged_deserialize(&mut state_bytes.as_ref())
+    let _state: ContractState<InMemoryDB> = tagged_deserialize(&mut &state_bytes[..])
         .map_err(|e| JsValue::from_str(&format!("encode_contract_state_hex parse: {e}")))?;
     Ok(hex::encode(state_bytes))
 }
 
 #[wasm_bindgen(js_name = "addressToHex")]
 pub fn address_to_hex(address_bytes: &[u8]) -> Result<String, JsValue> {
-    let _addr: ContractAddress = tagged_deserialize(&mut address_bytes.as_ref())
+    let _addr: ContractAddress = tagged_deserialize(&mut &address_bytes[..])
         .map_err(|e| JsValue::from_str(&format!("address_to_hex parse: {e}")))?;
     Ok(hex::encode(address_bytes))
 }

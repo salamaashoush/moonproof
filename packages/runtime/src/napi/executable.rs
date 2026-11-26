@@ -102,7 +102,14 @@ impl IrExecutable {
     /// Build from a parsed `runtime-ir.cbor` byte slice plus a JS
     /// witnesses dispatcher.
     #[napi(factory)]
-    pub fn from_cbor_slice(cbor: Uint8Array, witnesses: &Witnesses) -> Result<Self> {
+    pub fn from_cbor_slice(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        cbor: Uint8Array,
+        witnesses: &Witnesses,
+    ) -> Result<Self> {
         let adapter = witnesses.as_runtime_adapter();
         let exec = RtIrExecutable::from_cbor_slice(cbor.as_ref(), adapter)
             .map_err(|e| Error::from_reason(format!("IrExecutable::from_cbor_slice: {e}")))?;
@@ -114,7 +121,14 @@ impl IrExecutable {
     /// Build from a path on disk (Node-only convenience). Browser
     /// callers should use [`from_cbor_slice`] with a fetched buffer.
     #[napi(factory)]
-    pub fn from_path(path: String, witnesses: &Witnesses) -> Result<Self> {
+    pub fn from_path(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        path: String,
+        witnesses: &Witnesses,
+    ) -> Result<Self> {
         let adapter = witnesses.as_runtime_adapter();
         let exec = RtIrExecutable::from_path(&path, adapter)
             .map_err(|e| Error::from_reason(format!("IrExecutable::from_path: {e}")))?;
@@ -254,7 +268,7 @@ impl IrExecutable {
             private_state: ctx.private_state.0,
             ledger_parameters,
             coin_public_key: coin_pk,
-            tblock: Timestamp::from_secs(ctx.current_time_secs.max(0) as u64),
+            tblock: Timestamp::from_secs(u64::try_from(ctx.current_time_secs).unwrap_or(0)),
         };
         let inner = Arc::clone(&self.inner);
         let res = inner

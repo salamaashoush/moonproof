@@ -180,7 +180,7 @@ fn serde_value<T: Serialize>(v: &T) -> Result<JsValue, JsValue> {
     v.serialize(&s).map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
-fn rt_err(e: moonproof_runtime::ContractRuntimeError) -> JsValue {
+fn rt_err(e: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&e.to_string())
 }
 

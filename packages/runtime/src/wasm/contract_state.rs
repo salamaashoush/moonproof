@@ -229,6 +229,7 @@ impl ContractStateHandle {
 // Schema lookup helpers
 // =====================================================================
 
+#[derive(Clone, Copy)]
 enum SchemaKind {
     Set,
     List,
@@ -319,11 +320,11 @@ impl ContractStateHandle {
 // Helpers
 // =====================================================================
 
-fn rt_err(e: moonproof_runtime::ContractRuntimeError) -> JsValue {
+fn rt_err(e: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&e.to_string())
 }
 
-fn walker_err(e: moonproof_runtime::IrDriverError) -> JsValue {
+fn walker_err(e: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&e.to_string())
 }
 

@@ -22,7 +22,14 @@ impl ContractRuntimeState {
     /// Construct from a contract address (32 raw bytes OR
     /// tagged-serialized) and an initial [`ContractStateHandle`].
     #[napi(constructor)]
-    pub fn new(address_bytes: Uint8Array, initial_state: &ContractStateHandle) -> Result<Self> {
+    pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
+        address_bytes: Uint8Array,
+        initial_state: &ContractStateHandle,
+    ) -> Result<Self> {
         let address = de_address(&address_bytes)?;
         let state = (*initial_state.inner).clone();
         Ok(Self {

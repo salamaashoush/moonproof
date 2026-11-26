@@ -43,13 +43,19 @@ impl ContractRuntimeState {
     }
 
     #[wasm_bindgen(js_name = "lastObservedTxId")]
-    pub fn last_observed_tx_id(&self) -> Option<f64> {
-        self.inner.last_observed_tx_id().map(|v| v as f64)
+    pub fn last_observed_tx_id(&self) -> Result<Option<f64>, JsValue> {
+        self.inner
+            .last_observed_tx_id()
+            .map(|v| super::i64_to_number(v, "lastObservedTxId"))
+            .transpose()
     }
 
     #[wasm_bindgen(js_name = "lastObservedBlockHeight")]
-    pub fn last_observed_block_height(&self) -> Option<f64> {
-        self.inner.last_observed_block_height().map(|v| v as f64)
+    pub fn last_observed_block_height(&self) -> Result<Option<f64>, JsValue> {
+        self.inner
+            .last_observed_block_height()
+            .map(|v| super::i64_to_number(v, "lastObservedBlockHeight"))
+            .transpose()
     }
 
     #[wasm_bindgen(js_name = "applyObserved")]
@@ -58,9 +64,12 @@ impl ContractRuntimeState {
         new_state: &ContractStateHandle,
         tx_id: f64,
         block_height: f64,
-    ) {
+    ) -> Result<(), JsValue> {
+        let tx_id = super::number_to_i64(tx_id, "txId")?;
+        let block_height = super::number_to_i64(block_height, "blockHeight")?;
         let cs = (*new_state.inner).clone();
-        self.inner.apply_observed(cs, tx_id as i64, block_height as i64);
+        self.inner.apply_observed(cs, tx_id, block_height);
+        Ok(())
     }
 }
 

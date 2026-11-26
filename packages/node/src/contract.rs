@@ -252,10 +252,18 @@ impl CompiledContract {
     /// [`find_deployed_contract`] as needed.
     #[napi(constructor)]
     pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         runtime_ir_cbor_bytes: Uint8Array,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "napi passes exported arguments by value"
+        )]
         witnesses_callback: Function<'_, WitnessInvokeArgs, WitnessInvocation>,
     ) -> Result<Self> {
-        let adapter = build_witness_adapter(witnesses_callback)?;
+        let adapter = build_witness_adapter(&witnesses_callback)?;
         let exec = IrExecutable::from_cbor_slice(runtime_ir_cbor_bytes.as_ref(), adapter)
             .map_err(|e| Error::from_reason(format!("IrExecutable::from_cbor_slice: {e}")))?;
         Ok(Self {
@@ -430,7 +438,7 @@ pub struct ContractCalls {
 
 #[napi]
 impl ContractCalls {
-    fn build_call_options(&self, opts: CallOptions) -> host::CallOptions {
+    fn build_call_options(opts: CallOptions) -> host::CallOptions {
         host::CallOptions {
             current_time: timestamp_secs(opts.current_time_secs),
             network_id: opts.network_id_label,
@@ -451,12 +459,11 @@ impl ContractCalls {
         args: RuntimeValue,
         options: CallOptions,
     ) -> Result<FinalizedCallTxData> {
-        let call_opts = self.build_call_options(options);
+        let call_opts = Self::build_call_options(options);
         let inner = self.inner.clone();
         let mut rng = OsRng;
         let id = host::types::CircuitId::new(circuit_id);
-        let finalized = inner
-            .call(&mut rng, id, args.0, call_opts)
+        let finalized = Box::pin(inner.call(&mut rng, id, args.0, call_opts))
             .await
             .map_err(|e| Error::from_reason(e.to_string()))?;
         project_finalized(finalized)
@@ -473,12 +480,11 @@ impl ContractCalls {
         args: RuntimeValue,
         options: CallOptions,
     ) -> Result<UnsubmittedCallTxData> {
-        let call_opts = self.build_call_options(options);
+        let call_opts = Self::build_call_options(options);
         let inner = self.inner.clone();
         let mut rng = OsRng;
         let id = host::types::CircuitId::new(circuit_id);
-        let unsubmitted = inner
-            .build_unproven(&mut rng, id, args.0, call_opts)
+        let unsubmitted = Box::pin(inner.build_unproven(&mut rng, id, args.0, call_opts))
             .await
             .map_err(|e| Error::from_reason(e.to_string()))?;
         project_unsubmitted(&unsubmitted)
@@ -582,8 +588,7 @@ impl CircuitMaintenanceTx {
         let new_vk = host::types::VerifierKey(new_vk_bytes.to_vec());
         let mut rng = OsRng;
         let inner = self.inner.clone();
-        let finalized = inner
-            .insert_verifier_key(&mut rng, new_vk, opts)
+        let finalized = Box::pin(inner.insert_verifier_key(&mut rng, new_vk, opts))
             .await
             .map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(finalized.into())
@@ -692,7 +697,7 @@ pub async fn deploy_contract(
     };
     let providers_arc = providers.inner.clone();
     let mut rng = OsRng;
-    let deployed = host::deploy_contract(&mut rng, executable, providers_arc, host_opts)
+    let deployed = Box::pin(host::deploy_contract(&mut rng, executable, providers_arc, host_opts))
         .await
         .map_err(|e| Error::from_reason(e.to_string()))?;
     Ok(DeployedContract {

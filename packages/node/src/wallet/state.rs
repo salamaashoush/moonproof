@@ -1,5 +1,5 @@
-//! Wallet sub-state machines — ShieldedState, UnshieldedState,
-//! DustState, FacadeState.
+//! Wallet sub-state machines — `ShieldedState`, `UnshieldedState`,
+//! `DustState`, `FacadeState`.
 //!
 //! Each state machine is wrapped in a `Mutex<RustState>` and exposes
 //! its core read/mutate methods plus the chain-event applicators that
@@ -31,6 +31,10 @@ use crate::wallet::types::TokenType;
 fn bytes32(name: &str, v: &[u8]) -> Result<[u8; 32]> {
     <[u8; 32]>::try_from(v)
         .map_err(|_| Error::from_reason(format!("{name}: expected 32 bytes, got {}", v.len())))
+}
+
+fn count(n: usize) -> Result<u32> {
+    u32::try_from(n).map_err(|_| Error::from_reason(format!("count {n} past u32::MAX")))
 }
 
 // ============================================================================
@@ -268,18 +272,18 @@ impl ShieldedState {
     }
 
     #[napi]
-    pub fn pending_spend_count(&self) -> u32 {
-        self.read(|s| s.pending_spend_count() as u32)
+    pub fn pending_spend_count(&self) -> Result<u32> {
+        count(self.read(RustShieldedState::pending_spend_count))
     }
 
     #[napi]
-    pub fn pending_output_count(&self) -> u32 {
-        self.read(|s| s.pending_output_count() as u32)
+    pub fn pending_output_count(&self) -> Result<u32> {
+        count(self.read(RustShieldedState::pending_output_count))
     }
 
     #[napi]
-    pub fn coin_count(&self) -> u32 {
-        self.read(|s| s.coin_count() as u32)
+    pub fn coin_count(&self) -> Result<u32> {
+        count(self.read(RustShieldedState::coin_count))
     }
 
     #[napi]
@@ -314,22 +318,17 @@ impl ShieldedState {
         highest_relevant_index: Option<String>,
         is_connected: Option<bool>,
     ) -> Result<()> {
-        fn parse_idx(name: &str, v: &Option<String>) -> Result<Option<u64>> {
-            match v {
-                None => Ok(None),
-                Some(s) => Ok(Some(
-                    s.parse()
-                        .map_err(|e| Error::from_reason(format!("{name}: {e}")))?,
-                )),
-            }
+        fn parse_idx(name: &str, v: Option<String>) -> Result<Option<u64>> {
+            v.map(|s| s.parse().map_err(|e| Error::from_reason(format!("{name}: {e}"))))
+                .transpose()
         }
-        let a = parse_idx("applied_index", &applied_index)?;
+        let a = parse_idx("applied_index", applied_index)?;
         let h_w = parse_idx(
             "highest_relevant_wallet_index",
-            &highest_relevant_wallet_index,
+            highest_relevant_wallet_index,
         )?;
-        let h = parse_idx("highest_index", &highest_index)?;
-        let h_r = parse_idx("highest_relevant_index", &highest_relevant_index)?;
+        let h = parse_idx("highest_index", highest_index)?;
+        let h_r = parse_idx("highest_relevant_index", highest_relevant_index)?;
         self.mutate(|s| s.with_progress_update(a, h_w, h, h_r, is_connected));
         Ok(())
     }
@@ -422,13 +421,13 @@ impl UnshieldedState {
     }
 
     #[napi]
-    pub fn available_len(&self) -> u32 {
-        self.read(|s| s.available_len() as u32)
+    pub fn available_len(&self) -> Result<u32> {
+        count(self.read(RustUnshieldedState::available_len))
     }
 
     #[napi]
-    pub fn pending_len(&self) -> u32 {
-        self.read(|s| s.pending_len() as u32)
+    pub fn pending_len(&self) -> Result<u32> {
+        count(self.read(RustUnshieldedState::pending_len))
     }
 
     #[napi]
@@ -480,7 +479,7 @@ impl UnshieldedState {
         self.replace(|s| Ok(s.rollback_spend_by_id(id)))
     }
 
-    /// Apply a confirmed chain update (Success / PartialSuccess only).
+    /// Apply a confirmed chain update (Success / `PartialSuccess` only).
     #[napi]
     pub fn apply_update(&self, update: UnshieldedUpdate) -> Result<()> {
         let upd: RustUnshieldedUpdate = update.try_into()?;
@@ -551,8 +550,8 @@ impl DustState {
     }
 
     #[napi]
-    pub fn pending_len(&self) -> u32 {
-        self.read(|s| s.pending_len() as u32)
+    pub fn pending_len(&self) -> Result<u32> {
+        count(self.read(RustDustState::pending_len))
     }
 
     #[napi]
@@ -730,7 +729,7 @@ impl FacadeState {
 
     #[napi]
     pub fn is_synced(&self) -> bool {
-        self.read(|s| s.is_synced())
+        self.read(RustFacadeState::is_synced)
     }
 
     #[napi]
@@ -767,6 +766,10 @@ pub fn facade_progress_is_strictly_complete(progress: FacadeSyncProgress) -> Res
 #[napi]
 pub fn facade_progress_is_complete_within(
     progress: FacadeSyncProgress,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "napi passes exported arguments by value"
+    )]
     max_gap: String,
 ) -> Result<bool> {
     let p = build_rust_progress(progress)?;
