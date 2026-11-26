@@ -148,6 +148,61 @@ pub fn write_journal(path: &Path, name: &str, entry: JournalEntry) -> Result<()>
     write_cache(path, &cache)
 }
 
+/// One finished deployment, as the cache records it.
+#[derive(Debug, Clone, Copy)]
+pub struct Deployed<'a> {
+    pub network: &'a str,
+    pub name: &'a str,
+    /// The contract's compiled output; its `keys` are hashed.
+    pub contract_dir: &'a Path,
+    pub runtime_ir: &'a Path,
+    pub address: &'a str,
+    pub tx_hash: &'a str,
+    /// What finished it, as the journal's last step.
+    pub step: &'a str,
+}
+
+/// Record `deployed` under `project_root`: its cache entry, and a
+/// completed journal entry, so `moonproof contract list`, `verify` and
+/// `deploy --resume` see it.
+///
+/// # Errors
+///
+/// When the IR or the keys do not hash, or the cache does not write.
+pub fn record_deployed(project_root: &Path, deployed: Deployed<'_>) -> Result<()> {
+    let cache_path = deployment_cache_path(project_root, deployed.network);
+    let runtime_ir_hash = moonproof_utils::sha256_file_hex(deployed.runtime_ir)
+        .with_context(|| format!("hashing {}", deployed.runtime_ir.display()))?;
+    let manifest_hash = moonproof_utils::sha256_dir(&deployed.contract_dir.join("keys"))
+        .with_context(|| format!("hashing {}/keys", deployed.contract_dir.display()))?;
+    let plan_hash =
+        compute_plan_hash(deployed.network, &runtime_ir_hash, &manifest_hash, &serde_json::Value::Null);
+    update_cache(
+        &cache_path,
+        deployed.name,
+        DeploymentEntry {
+            address: deployed.address.to_owned(),
+            tx_hash: deployed.tx_hash.to_owned(),
+            runtime_ir_hash,
+            manifest_hash,
+        },
+    )?;
+    let now = chrono::Utc::now().to_rfc3339();
+    write_journal(
+        &cache_path,
+        deployed.name,
+        JournalEntry {
+            state: JournalState::Completed,
+            plan_hash,
+            started_at: now.clone(),
+            finished_at: Some(now),
+            retry_count: 0,
+            last_step: Some(deployed.step.to_owned()),
+            last_error: None,
+        },
+    )
+}
+
 /// Compute a stable hash of the deploy's typed inputs. Two attempts
 /// with the same inputs share the same hash — `--resume` uses this
 /// for reconciliation against a recorded journal entry.
@@ -190,6 +245,36 @@ mod tests {
         let got = cache.contracts.get("bboard").unwrap();
         assert_eq!(got.address, entry.address);
         assert_eq!(got.tx_hash, entry.tx_hash);
+    }
+
+    #[test]
+    fn a_recorded_deployment_is_cached_and_journaled_complete() {
+        let project = tempfile::tempdir().unwrap();
+        let contract = tempfile::tempdir().unwrap();
+        std::fs::create_dir(contract.path().join("keys")).unwrap();
+        std::fs::write(contract.path().join("keys/increment.verifier"), b"vk").unwrap();
+        let ir = contract.path().join("runtime-ir.cbor");
+        std::fs::write(&ir, b"ir").unwrap();
+        record_deployed(
+            project.path(),
+            Deployed {
+                network: "localdev",
+                name: "counter",
+                contract_dir: contract.path(),
+                runtime_ir: &ir,
+                address: "ab12",
+                tx_hash: "cd34",
+                step: "submit-deploy",
+            },
+        )
+        .unwrap();
+        let cache = read_cache(&deployment_cache_path(project.path(), "localdev")).unwrap();
+        let entry = &cache.contracts["counter"];
+        assert_eq!((entry.address.as_str(), entry.tx_hash.as_str()), ("ab12", "cd34"));
+        assert_eq!(entry.runtime_ir_hash, moonproof_utils::sha256_file_hex(&ir).unwrap());
+        let journal = &cache.journal["counter"];
+        assert_eq!(journal.state, JournalState::Completed);
+        assert_eq!(journal.last_step.as_deref(), Some("submit-deploy"));
     }
 
     #[test]

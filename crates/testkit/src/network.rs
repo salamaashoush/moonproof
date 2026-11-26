@@ -63,6 +63,8 @@ pub struct NetworkChain {
     contracts: Mutex<Vec<Deployed>>,
     batches: Mutex<HashMap<u64, Batching>>,
     next_batch: AtomicU64,
+    /// The project whose deployment cache records each deploy.
+    records_in: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for NetworkChain {
@@ -84,7 +86,17 @@ impl NetworkChain {
             contracts: Mutex::new(Vec::new()),
             batches: Mutex::new(HashMap::new()),
             next_batch: AtomicU64::new(1),
+            records_in: None,
         }
+    }
+
+    /// The chain, recording each deploy in `project_root`'s deployment
+    /// cache, where `moonproof contract list`, `verify` and
+    /// `deploy --resume` find it.
+    #[must_use]
+    pub fn recording_deployments(mut self, project_root: PathBuf) -> Self {
+        self.records_in = Some(project_root);
+        self
     }
 
     fn unsupported(&self, operation: &'static str) -> Error {
@@ -252,6 +264,20 @@ impl ContractChain for NetworkChain {
         let deployed = deploy_contract(&mut rng, Arc::new(executable), Arc::clone(&providers), options).await;
         self.signer.forget_sync().await;
         let contract = deployed.map_err(|e| fail(e.to_string()))?;
+        if let Some(root) = &self.records_in {
+            let address = moonproof_runtime::contract_address_to_hex(contract.contract_address());
+            let record = moonproof_session::deployments::Deployed {
+                network: &self.signer.network().name,
+                name: artifact.name(),
+                contract_dir: artifact.dir(),
+                runtime_ir: &artifact.ir_path(),
+                address: &address,
+                tx_hash: contract.finalized_deploy_tx().tx_hash.as_str(),
+                step: "submit-deploy",
+            };
+            moonproof_session::deployments::record_deployed(root, record)
+                .map_err(|e| fail(format!("deployed at {address}, but recording it failed: {e:#}")))?;
+        }
         let mut contracts = self.contracts.lock().await;
         contracts.push(Deployed {
             artifact: artifact.clone(),
