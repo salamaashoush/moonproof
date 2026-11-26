@@ -5,6 +5,9 @@ use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::onchain_runtime::state::{ContractMaintenanceAuthority, ContractState, EntryPointBuf};
+use moonproof_ledger::signatures::{self, SigningKey};
+use moonproof_ledger::Db;
 use moonproof_contracts::types::ContractAddress;
 use moonproof_runtime::{CalleeContract, IrExecutable};
 use moonproof_runtime::witnesses::WitnessResult;
@@ -144,11 +147,14 @@ struct Deployed {
     sim: CircuitSimulator<HostWitnesses>,
     /// The deployment this handle is on: its own index for a deploy.
     on: usize,
+    /// The key this chain signs the contract's maintenance with, on the
+    /// deployment's handle; replacing the authority replaces it.
+    authority: Option<SigningKey>,
 }
 
 struct Saved {
     now: Timestamp,
-    contracts: Vec<moonproof_simulator::Snapshot>,
+    contracts: Vec<(moonproof_simulator::Snapshot, Option<SigningKey>)>,
     accounts: Balances,
 }
 
@@ -231,7 +237,8 @@ impl Chain {
             .with_verifier_keys(artifact.verifier_keys().clone());
         let mut state = self.state.lock().await;
         let id = ContractId(state.contracts.len());
-        let sim = CircuitSimulator::deploy_as(
+        let address = address_for(artifact.name(), id);
+        let mut sim = CircuitSimulator::deploy_as(
             Arc::new(executable),
             args,
             deployer.coin_public_key(),
@@ -240,11 +247,22 @@ impl Chain {
         )
         .await
         .map_err(|e| fail(e.to_string()))?
-        .with_address(address_for(artifact.name(), id));
+        .with_address(address);
+        // A network deploy makes the deployer's key the contract's
+        // maintenance committee, as the constructor's state does not.
+        let authority = authority_for(&address).map_err(fail)?;
+        let mut initial = sim.contract_state().clone();
+        initial.maintenance_authority = ContractMaintenanceAuthority {
+            committee: vec![signatures::maintenance_verifying_key(&authority)],
+            threshold: 1,
+            counter: 0,
+        };
+        sim.set_contract_state(initial);
         state.contracts.push(Deployed {
             artifact: artifact.clone(),
             sim,
             on: id.0,
+            authority: Some(authority),
         });
         if let Some(coverage) = &self.coverage {
             coverage.deployed(artifact);
@@ -298,6 +316,7 @@ impl Chain {
             artifact: artifact.clone(),
             sim,
             on,
+            authority: None,
         });
         Ok(id)
     }
@@ -351,6 +370,12 @@ impl Chain {
             circuit: circuit.to_owned(),
             message,
         };
+        let entry: EntryPointBuf = circuit.as_bytes().into();
+        if contracts[on].sim.contract_state().operations.get(&entry).is_none() {
+            return Err(fail(format!(
+                "operation `{circuit}` has no verifier key on chain, so the ledger rejects the call"
+            )));
+        }
         let callees = callees_of(contracts, on);
         let before: Vec<moonproof_simulator::Snapshot> = contracts.iter().map(|d| d.sim.snapshot()).collect();
         let restore = |contracts: &mut Vec<Deployed>| {
@@ -436,6 +461,122 @@ impl Chain {
             submitted: None,
         };
         Ok((outcome, names))
+    }
+
+    /// Remove the verifier key of contract `id`'s circuit `circuit`, as
+    /// its maintenance authority: calls to it are rejected until a key is
+    /// inserted again.
+    ///
+    /// # Errors
+    ///
+    /// When the circuit has no key to remove, or this chain does not hold
+    /// the contract's authority key.
+    pub async fn remove_verifier_key(&self, id: ContractId, circuit: &str) -> Result<()> {
+        self.maintain(id, Some(circuit), |state, _| {
+            let entry: EntryPointBuf = circuit.as_bytes().into();
+            let op = match state.operations.get(&entry) {
+                Some(op) if moonproof_ledger::has_installed_verifier_key(&op) => (*op).clone(),
+                _ => return Err(format!("the verifier key for `{circuit}` was not present")),
+            };
+            let next = moonproof_ledger::with_installed_verifier_key(&op, None);
+            state.operations = if next == moonproof_ledger::contract_operation(None) {
+                state.operations.remove(&entry)
+            } else {
+                state.operations.insert(entry, next)
+            };
+            Ok(())
+        })
+        .await
+    }
+
+    /// Insert `key` (a tagged-serialized verifier key, as compactc writes
+    /// it) as contract `id`'s circuit `circuit`'s verifier key.
+    ///
+    /// # Errors
+    ///
+    /// When the circuit already has a key, `key` does not decode, or this
+    /// chain does not hold the contract's authority key.
+    pub async fn insert_verifier_key(&self, id: ContractId, circuit: &str, key: &[u8]) -> Result<()> {
+        self.maintain(id, Some(circuit), |state, _| {
+            let parsed: moonproof_ledger::transient_crypto::proofs::VerifierKey =
+                moonproof_ledger::serialize::tagged_deserialize(&mut &key[..])
+                    .map_err(|e| format!("the verifier key does not decode: {e}"))?;
+            let entry: EntryPointBuf = circuit.as_bytes().into();
+            let op = state
+                .operations
+                .get(&entry)
+                .map_or_else(|| moonproof_ledger::contract_operation(None), |op| (*op).clone());
+            if moonproof_ledger::has_installed_verifier_key(&op) {
+                return Err(format!("the verifier key for `{circuit}` was already present"));
+            }
+            let next = moonproof_ledger::with_installed_verifier_key(&op, Some(parsed));
+            state.operations = state.operations.insert(entry, next);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Make the holder of `signing_key` contract `id`'s sole maintenance
+    /// authority; this chain signs with it from now on.
+    ///
+    /// # Errors
+    ///
+    /// When `signing_key` is not a signing key, or this chain does not
+    /// hold the contract's current authority key.
+    pub async fn replace_authority(&self, id: ContractId, signing_key: [u8; 32]) -> Result<()> {
+        self.maintain(id, None, |state, authority| {
+            let next = signatures::schnorr_signing_key(&signing_key).map_err(|e| format!("not a signing key: {e}"))?;
+            state.maintenance_authority = ContractMaintenanceAuthority {
+                committee: vec![signatures::maintenance_verifying_key(&next)],
+                threshold: 1,
+                counter: state.maintenance_authority.counter,
+            };
+            *authority = next;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Apply one maintenance update to contract `id`'s deployment, as the
+    /// ledger does: signed by an authority in its committee, the counter
+    /// moved on, and the contract unchanged when `update` refuses.
+    async fn maintain(
+        &self,
+        id: ContractId,
+        circuit: Option<&str>,
+        update: impl FnOnce(&mut ContractState<Db>, &mut SigningKey) -> std::result::Result<(), String>,
+    ) -> Result<()> {
+        let mut state = self.state.lock().await;
+        let handle = state.contracts.get(id.0).ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        if let Some(circuit) = circuit {
+            handle.artifact.circuit(circuit)?;
+        }
+        let on = handle.on;
+        let deployment = &mut state.contracts[on];
+        let fail = |message: String| Error::Maintenance {
+            contract: deployment.artifact.name().to_owned(),
+            message,
+        };
+        let mut next = deployment.sim.contract_state().clone();
+        let mut authority = deployment
+            .authority
+            .clone()
+            .ok_or_else(|| fail("this chain holds no maintenance key for it".to_owned()))?;
+        let committee = &next.maintenance_authority.committee;
+        if signatures::committee_position(committee, &authority).is_none() {
+            return Err(fail("this chain's key is not in its maintenance committee".to_owned()));
+        }
+        if next.maintenance_authority.threshold > 1 {
+            return Err(fail(format!(
+                "its committee needs {} signatures, and this chain signs with one key",
+                next.maintenance_authority.threshold
+            )));
+        }
+        next.maintenance_authority.counter = next.maintenance_authority.counter.saturating_add(1);
+        update(&mut next, &mut authority).map_err(fail)?;
+        deployment.sim.set_contract_state(next);
+        deployment.authority = Some(authority);
+        Ok(())
     }
 
     /// Contract `id`'s public state, serialized as the ledger holds it: a
@@ -642,7 +783,7 @@ impl Chain {
         state.next_snapshot += 1;
         let saved = Saved {
             now: state.now,
-            contracts: state.contracts.iter().map(|d| d.sim.snapshot()).collect(),
+            contracts: state.contracts.iter().map(|d| (d.sim.snapshot(), d.authority.clone())).collect(),
             accounts: state.accounts.clone(),
         };
         state.snapshots.insert(id, saved);
@@ -666,8 +807,9 @@ impl Chain {
         let contracts = saved.contracts.clone();
         let accounts = saved.accounts.clone();
         state.contracts.truncate(contracts.len());
-        for (deployed, snap) in state.contracts.iter_mut().zip(contracts) {
+        for (deployed, (snap, authority)) in state.contracts.iter_mut().zip(contracts) {
             deployed.sim.revert_to(snap);
+            deployed.authority = authority;
         }
         state.now = now;
         state.accounts = accounts;
@@ -815,6 +957,13 @@ fn apply(balance: u128, delta: i128) -> u128 {
     } else {
         balance.saturating_sub(delta.unsigned_abs())
     }
+}
+
+/// The key this chain signs `address`'s maintenance with: fixed per
+/// address, so a test runs the same every time.
+fn authority_for(address: &ContractAddress) -> std::result::Result<SigningKey, String> {
+    let seed: [u8; 32] = Sha256::digest([b"moonproof testkit maintenance authority".as_slice(), &address.0.0].concat()).into();
+    signatures::schnorr_signing_key(&seed).map_err(|e| format!("deriving the maintenance key: {e}"))
 }
 
 /// A distinct, stable address per contract on a chain.

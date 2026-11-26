@@ -11,7 +11,9 @@ use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, InProcessProofProvider,
     InMemoryPrivateStateProvider, IndexerPublicDataProvider, NodeClientMidnightProvider,
 };
-use moonproof_contracts::tx_interfaces::CallOptions;
+use moonproof_contracts::tx_interfaces::{
+    CallOptions, CircuitMaintenanceTx, ContractMaintenanceTx, MaintenanceOptions,
+};
 use moonproof_contracts::types::{CircuitId, CoinPublicKey, ContractAddress, EncPublicKey};
 use moonproof_contracts::{
     deploy_contract, find_deployed_contract, query_full, Contract, ContractRuntimeError, DeployOptions,
@@ -340,6 +342,34 @@ impl ContractChain for NetworkChain {
         })
     }
 
+    async fn remove_verifier_key(&self, id: ContractId, circuit: &str) -> Result<Option<Submitted>> {
+        let (name, providers, address) = self.maintained(id, Some(circuit)).await?;
+        let tx = CircuitMaintenanceTx::new(providers, address, CircuitId::new(circuit.to_owned()));
+        self.maintenance(&name, |options, mut rng| async move { tx.remove_verifier_key(&mut rng, options).await })
+            .await
+    }
+
+    async fn insert_verifier_key(&self, id: ContractId, circuit: &str, key: &[u8]) -> Result<Option<Submitted>> {
+        let (name, providers, address) = self.maintained(id, Some(circuit)).await?;
+        let tx = CircuitMaintenanceTx::new(providers, address, CircuitId::new(circuit.to_owned()));
+        let key = moonproof_contracts::types::VerifierKey::new(key.to_vec());
+        self.maintenance(&name, |options, mut rng| async move {
+            tx.insert_verifier_key(&mut rng, key, options).await
+        })
+        .await
+    }
+
+    async fn replace_authority(&self, id: ContractId, signing_key: [u8; 32]) -> Result<Option<Submitted>> {
+        let (name, providers, address) = self.maintained(id, None).await?;
+        let key = moonproof_ledger::signatures::schnorr_signing_key(&signing_key).map_err(|e| Error::Maintenance {
+            contract: name.clone(),
+            message: format!("not a signing key: {e}"),
+        })?;
+        let tx = ContractMaintenanceTx::new(providers, address);
+        self.maintenance(&name, |options, mut rng| async move { tx.replace_authority(&mut rng, key, options).await })
+            .await
+    }
+
     async fn artifact(&self, id: ContractId) -> Result<Artifact> {
         let contracts = self.contracts.lock().await;
         contracts
@@ -472,6 +502,53 @@ impl ContractChain for NetworkChain {
 }
 
 impl NetworkChain {
+    /// What maintaining contract `id` needs: its name, providers and
+    /// address, with `circuit` checked against its artifact.
+    async fn maintained(
+        &self,
+        id: ContractId,
+        circuit: Option<&str>,
+    ) -> Result<(String, Arc<ErasedProviders>, ContractAddress)> {
+        let contracts = self.contracts.lock().await;
+        let deployed = contracts.get(id.index()).ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        if let Some(circuit) = circuit {
+            deployed.artifact.circuit(circuit)?;
+        }
+        Ok((
+            deployed.artifact.name().to_owned(),
+            Arc::clone(&deployed.providers),
+            *deployed.contract.contract_address(),
+        ))
+    }
+
+    /// Submit one maintenance transaction in the signer's turn.
+    async fn maintenance<F, Fut>(&self, contract: &str, submit: F) -> Result<Option<Submitted>>
+    where
+        F: FnOnce(MaintenanceOptions, rand::rngs::StdRng) -> Fut + Send,
+        Fut: std::future::Future<
+                Output = std::result::Result<moonproof_contracts::types::FinalizedTxData, ContractRuntimeError>,
+            > + Send,
+    {
+        let fail = |message: String| Error::Maintenance {
+            contract: contract.to_owned(),
+            message,
+        };
+        let _turn = self.signer.turn().await;
+        let context = self.signer.submit_context().await.map_err(|e| fail(format!("{e:#}")))?;
+        let options = MaintenanceOptions {
+            current_time: context.current_time,
+            network_id: context.network_id,
+            fee_balancing: Some(context.fee_balancing),
+        };
+        let submitted = submit(options, rand::rngs::StdRng::from_entropy()).await;
+        self.signer.forget_sync().await;
+        let finalized = submitted.map_err(|e| fail(e.to_string()))?;
+        Ok(Some(Submitted {
+            tx_hash: finalized.tx_hash.as_str().to_owned(),
+            block_height: finalized.block_height,
+        }))
+    }
+
     fn ledger_error(&self, error: &dyn std::fmt::Display) -> Error {
         Error::Network {
             network: self.signer.network().name.clone(),

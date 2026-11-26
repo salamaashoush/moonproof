@@ -231,6 +231,40 @@ pub fn versioned_verifier_key(
     }
 }
 
+/// Whether `op` holds a key in the slot [`contract_operation_version`]
+/// names: the one a maintenance `VerifierKeyRemove` empties.
+#[must_use]
+pub fn has_installed_verifier_key(op: &onchain_runtime::state::ContractOperation) -> bool {
+    #[cfg(not(feature = "ledger8"))]
+    {
+        op.v3.is_some()
+    }
+    #[cfg(feature = "ledger8")]
+    {
+        op.v2.is_some()
+    }
+}
+
+/// `op` with the slot [`contract_operation_version`] names set to `vk`,
+/// as a maintenance `VerifierKeyInsert` (`Some`) or `VerifierKeyRemove`
+/// (`None`) leaves it.
+#[must_use]
+pub fn with_installed_verifier_key(
+    op: &onchain_runtime::state::ContractOperation,
+    vk: Option<transient_crypto::proofs::VerifierKey>,
+) -> onchain_runtime::state::ContractOperation {
+    let mut next = op.clone();
+    #[cfg(not(feature = "ledger8"))]
+    {
+        next.v3 = vk;
+    }
+    #[cfg(feature = "ledger8")]
+    {
+        next.v2 = vk;
+    }
+    next
+}
+
 /// The version slot [`contract_operation`] and [`versioned_verifier_key`]
 /// put a key in, which a maintenance `VerifierKeyRemove` has to name.
 ///

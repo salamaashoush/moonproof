@@ -17,6 +17,8 @@ pub enum Error {
     UnknownField { contract: String, field: String, available: String },
     #[error("deploying `{contract}`: {message}")]
     Deploy { contract: String, message: String },
+    #[error("maintaining `{contract}`: {message}")]
+    Maintenance { contract: String, message: String },
     #[error("joining `{contract}` at {address}: {message}")]
     Join { contract: String, address: String, message: String },
     /// A circuit's `assert` did not hold; the chain is unchanged.

@@ -422,3 +422,50 @@ async fn a_join_names_what_does_not_match() {
         .unwrap_err();
     assert!(matches!(&err, Error::Join { message, .. } if message.contains("no contract")), "{err}");
 }
+
+#[tokio::test]
+async fn a_removed_verifier_key_rejects_calls_until_one_is_inserted() {
+    let chain = Chain::simulator();
+    let counter = fixture("counter");
+    let id = chain
+        .deploy(&counter, RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let key = counter.verifier_keys()["increment"].as_bytes().to_vec();
+    chain.remove_verifier_key(id, "increment").await.unwrap();
+    let err = chain.call(id, "increment", RuntimeValue::Null, &alice()).await.unwrap_err();
+    assert!(matches!(&err, Error::Call { message, .. } if message.contains("no verifier key")), "{err}");
+    let err = chain.remove_verifier_key(id, "increment").await.unwrap_err();
+    assert!(matches!(&err, Error::Maintenance { message, .. } if message.contains("not present")), "{err}");
+    chain.insert_verifier_key(id, "increment", &key).await.unwrap();
+    let err = chain.insert_verifier_key(id, "increment", &key).await.unwrap_err();
+    assert!(matches!(&err, Error::Maintenance { message, .. } if message.contains("already present")), "{err}");
+    chain.call(id, "increment", RuntimeValue::Null, &alice()).await.unwrap();
+    assert_eq!(chain.read(id, "round").await.unwrap(), RuntimeValue::Int(1));
+}
+
+#[tokio::test]
+async fn a_replaced_authority_signs_from_then_on_and_a_revert_restores_the_old() {
+    let chain = Chain::simulator();
+    let id = chain
+        .deploy(&fixture("counter"), RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let before = chain.snapshot().await;
+    chain.replace_authority(id, [3; 32]).await.unwrap();
+    chain.remove_verifier_key(id, "increment").await.unwrap();
+    chain.revert(before).await.unwrap();
+    chain.call(id, "increment", RuntimeValue::Null, &alice()).await.unwrap();
+    chain.remove_verifier_key(id, "increment").await.unwrap();
+}
+
+#[tokio::test]
+async fn maintenance_names_an_unknown_circuit() {
+    let chain = Chain::simulator();
+    let id = chain
+        .deploy(&fixture("counter"), RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let err = chain.remove_verifier_key(id, "decrement").await.unwrap_err();
+    assert!(matches!(&err, Error::UnknownCircuit { .. }), "{err}");
+}
