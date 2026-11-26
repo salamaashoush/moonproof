@@ -157,7 +157,7 @@ pub async fn create_unproven_deploy_tx_from_keys<W, R, Z: ZkConfigProvider + ?Si
     rng: &mut R,
     executable: &IrExecutable<W>,
     _zk_config: &Z,
-    _coin_public_key: CoinPublicKey,
+    coin_public_key: CoinPublicKey,
     _encryption_public_key: EncPublicKey,
     options: DeployOptions,
 ) -> Result<UnsubmittedDeployTxData>
@@ -181,9 +181,9 @@ where
     let ctor_ctx = ConstructorContext {
         initial_private_state: options.initial_private_state,
         initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
-            _coin_public_key,
+            coin_public_key,
         ),
-        coin_public_key: _coin_public_key,
+        coin_public_key,
         signing_key: signing_key.clone(),
         time: Some(options.current_time),
     };
@@ -333,16 +333,16 @@ mod tests {
         }
     }
 
-    async fn fixture_zk_cfg_arc() -> Arc<dyn ZkConfigProvider> {
+    fn fixture_zk_cfg_arc() -> Arc<dyn ZkConfigProvider> {
         Arc::new(FileSystemZkConfigProvider::new(counter_fixture_root()))
     }
 
-    /// ports: unproven-deploy-tx.test.ts::createUnprovenDeployTxFromVerifierKeys::should create unproven deploy tx from verifier keys without private state
+    /// ports: `unproven-deploy-tx.test.ts::createUnprovenDeployTxFromVerifierKeys::should create unproven deploy tx from verifier keys without private state`
     #[tokio::test]
     async fn builds_unsubmitted_deploy_tx_for_counter() {
-        let mut rng = StdRng::seed_from_u64(0xC0FFEE);
+        let mut rng = StdRng::seed_from_u64(0x00C0_FFEE);
         let c = counter_ir_executable().await;
-        let zk = fixture_zk_cfg_arc().await;
+        let zk = fixture_zk_cfg_arc();
         let data = create_unproven_deploy_tx_from_keys(
             &mut rng,
             &c,
@@ -362,16 +362,16 @@ mod tests {
             .expect("create_unproven_deploy_tx populates unproven_tx")
             .to_tagged_bytes()
             .expect("serialize unproven tx");
-        assert!(!bytes.is_empty());
+        assert_ne!(bytes, [] as [u8; 0]);
         assert!(bytes.len() > 32);
-        assert!(data.private.new_coins.is_empty());
+        assert_eq!(data.private.new_coins, [] as [moonproof_ledger::coin_structure::coin::Info; 0]);
     }
 
     #[tokio::test]
     async fn serialized_tx_roundtrips_through_tagged_deserialize() {
         let mut rng = StdRng::seed_from_u64(0xDEAD);
         let c = counter_ir_executable().await;
-        let zk = fixture_zk_cfg_arc().await;
+        let zk = fixture_zk_cfg_arc();
         let data = create_unproven_deploy_tx_from_keys(
             &mut rng,
             &c,
@@ -406,7 +406,7 @@ mod tests {
 
         let mut rng = StdRng::seed_from_u64(42);
         let c = counter_ir_executable().await;
-        let zk = fixture_zk_cfg_arc().await;
+        let zk = fixture_zk_cfg_arc();
         let data = create_unproven_deploy_tx_from_keys(
             &mut rng,
             &c,
@@ -441,9 +441,11 @@ mod tests {
 
     #[tokio::test]
     async fn signing_key_is_preserved_into_private_payload() {
+        use moonproof_ledger::serialize::Serializable;
+
         let mut rng = StdRng::seed_from_u64(1);
         let c = counter_ir_executable().await;
-        let zk = fixture_zk_cfg_arc().await;
+        let zk = fixture_zk_cfg_arc();
         let expected_sk = moonproof_ledger::signatures::schnorr_signing_key(&[0xAAu8; 32]).unwrap();
         let opts = DeployOptions {
             constructor_args: Value::Null,
@@ -469,7 +471,6 @@ mod tests {
 
         let mut expected_bytes = Vec::new();
         let mut got_bytes = Vec::new();
-        use moonproof_ledger::serialize::Serializable;
         expected_sk.serialize(&mut expected_bytes).unwrap();
         data.private.signing_key.serialize(&mut got_bytes).unwrap();
         assert_eq!(expected_bytes, got_bytes);
@@ -482,7 +483,7 @@ mod tests {
     async fn register_circuits_none_registers_every_operation() {
         let mut rng = StdRng::seed_from_u64(0x5A);
         let c = counter_ir_executable().await;
-        let zk = fixture_zk_cfg_arc().await;
+        let zk = fixture_zk_cfg_arc();
         let data = create_unproven_deploy_tx_from_keys(
             &mut rng,
             &c,
@@ -514,7 +515,7 @@ mod tests {
 
         let mut rng = StdRng::seed_from_u64(0x5B);
         let c = counter_ir_executable().await;
-        let zk = fixture_zk_cfg_arc().await;
+        let zk = fixture_zk_cfg_arc();
         let mut opts = fixture_options();
         opts.register_circuits = Some(Vec::new());
         let data = create_unproven_deploy_tx_from_keys(
@@ -555,7 +556,7 @@ mod tests {
     async fn register_circuits_unknown_circuit_errors() {
         let mut rng = StdRng::seed_from_u64(0x5C);
         let c = counter_ir_executable().await;
-        let zk = fixture_zk_cfg_arc().await;
+        let zk = fixture_zk_cfg_arc();
         let mut opts = fixture_options();
         opts.register_circuits = Some(vec![CircuitId::new("does_not_exist")]);
         let err = create_unproven_deploy_tx_from_keys(

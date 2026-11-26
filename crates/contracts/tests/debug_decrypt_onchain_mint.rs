@@ -67,7 +67,7 @@ async fn decrypt_onchain_mint_with_genesis_wallet_keys() {
     let mut total_outputs = 0usize;
     let mut decrypted_outputs = 0usize;
 
-    for offer_sp in stx.guaranteed_coins.iter() {
+    if let Some(offer_sp) = &stx.guaranteed_coins {
         let offer = &**offer_sp;
         for output_sp in offer.outputs.iter() {
             total_outputs += 1;
@@ -92,8 +92,8 @@ async fn decrypt_onchain_mint_with_genesis_wallet_keys() {
         }
     }
     for entry in stx.fallible_coins.iter() {
-        let pair = std::ops::Deref::deref(&entry);
-        let offer = std::ops::Deref::deref(&pair.1);
+        let pair = &*entry;
+        let offer = &*pair.1;
         for output_sp in offer.outputs.iter() {
             total_outputs += 1;
             let output = &*output_sp;

@@ -174,7 +174,7 @@ mod tests {
 
     /// Precomputed `sha256([0, 0, 0, 0])` as lower-case hex — the
     /// hash our fake 4-byte payload produces through
-    /// Build an empty FinalizedTx for the unit tests below — `submit_tx`
+    /// Build an empty `FinalizedTx` for the unit tests below — `submit_tx`
     /// only forwards bytes + computes their hash, so the contents are
     /// irrelevant; only the round-trip behaviour is exercised.
     fn empty_finalized_tx() -> crate::tx_phase::FinalizedTx {

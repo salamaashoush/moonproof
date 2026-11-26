@@ -28,8 +28,6 @@
 //! the current port slice because no moonproof contract fixture
 //! exercises the multi-party case.
 
-use std::collections::HashMap as StdHashMap;
-
 use moonproof_ledger::signatures::{Signature, SigningKey};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
@@ -38,7 +36,7 @@ use moonproof_ledger::ledger::structure::{
 };
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_ledger::storage::storage::{Array as StorageArray, HashMap as StorageHashMap};
+use moonproof_ledger::storage::storage::Array as StorageArray;
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use rand::{CryptoRng, Rng};
 
@@ -46,10 +44,6 @@ use crate::error::{ContractRuntimeError, Result};
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 use moonproof_runtime::state::contract_address_to_hex;
 use crate::utils::ledger_utils::ttl_one_hour;
-
-/// Default segment id for a maintenance intent. Matches the pattern
-/// already used by deploy / call builders at `segment = 1`.
-const MAINTENANCE_SEGMENT_ID: u16 = 1;
 
 /// Options for [`build_unproven_maintenance_tx`].
 pub struct MaintenanceTxOptions<'a> {
@@ -132,13 +126,6 @@ where
         Vec::new(),   // no deploys
         current_time,
     );
-    // `test_intents` returns a StorageHashMap<u16, Intent<_,_,_,_>>
-    // already keyed at segment 1 by default — but our other builders
-    // pass it through `Transaction::from_intents` directly, so mirror
-    // that pattern here.
-    let _ = StdHashMap::<u16, ()>::new(); // silence unused-use if any
-    let _ = MAINTENANCE_SEGMENT_ID; // documented default
-    let _ = StorageHashMap::<u16, (), InMemoryDB>::new(); // silence unused-import check
     let network_id_for_tx = network_id.clone();
     let tx: Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB> =
         Transaction::from_intents(network_id_for_tx, intents);
@@ -208,7 +195,7 @@ mod tests {
             },
         )
         .expect("build_unproven_maintenance_tx must succeed with a matching committee key");
-        assert!(!unproven.to_tagged_bytes().unwrap().is_empty());
+        assert_ne!(unproven.to_tagged_bytes().unwrap(), [] as [u8; 0]);
     }
 
     #[test]
@@ -278,6 +265,6 @@ mod tests {
             },
         )
         .expect("replace-authority update should serialize");
-        assert!(!unproven.to_tagged_bytes().unwrap().is_empty());
+        assert_ne!(unproven.to_tagged_bytes().unwrap(), [] as [u8; 0]);
     }
 }

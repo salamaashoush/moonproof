@@ -260,22 +260,25 @@ impl PrivateStateProvider for ScriptedPrivateState {
 /// from `ProofPreimageMarker` to `ProofMarker`.
 struct NoopProver;
 impl moonproof_ledger::transient_crypto::proofs::ProvingProvider for NoopProver {
-    async fn check(
+    fn check(
         &self,
         _: &moonproof_ledger::transient_crypto::proofs::ProofPreimage,
-    ) -> std::result::Result<Vec<Option<usize>>, anyhow::Error> {
-        Err(anyhow::anyhow!(
+    ) -> impl std::future::Future<Output = std::result::Result<Vec<Option<usize>>, anyhow::Error>>
+    {
+        std::future::ready(Err(anyhow::anyhow!(
             "NoopProver::check called — the test transaction unexpectedly contains a proof preimage"
-        ))
+        )))
     }
-    async fn prove(
+    fn prove(
         self,
         _: &moonproof_ledger::transient_crypto::proofs::ProofPreimage,
         _: Option<moonproof_ledger::transient_crypto::curve::Fr>,
-    ) -> std::result::Result<moonproof_ledger::transient_crypto::proofs::Proof, anyhow::Error> {
-        Err(anyhow::anyhow!(
+    ) -> impl std::future::Future<
+        Output = std::result::Result<moonproof_ledger::transient_crypto::proofs::Proof, anyhow::Error>,
+    > {
+        std::future::ready(Err(anyhow::anyhow!(
             "NoopProver::prove called — the test transaction unexpectedly contains a proof preimage"
-        ))
+        )))
     }
     #[cfg(not(feature = "ledger8"))]
     fn resolver(&self) -> &impl moonproof_ledger::transient_crypto::proofs::Resolver {

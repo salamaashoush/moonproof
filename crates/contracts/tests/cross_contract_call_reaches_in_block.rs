@@ -200,12 +200,12 @@ async fn cross_contract_call_reaches_in_block() {
         };
 
     let (fees, now) = fresh_fee_balancing(&indexer_http, &sender).await;
-    let deployed_adder = deploy_contract(
+    let deployed_adder = Box::pin(deploy_contract(
         &mut rng,
         adder.clone(),
         Arc::new(providers(adder_zk.clone())),
         deploy_options(Value::Null, fees, now),
-    )
+    ))
     .await
     .expect("deploy adder");
     assert_eq!(
@@ -231,12 +231,12 @@ async fn cross_contract_call_reaches_in_block() {
         Arc::new(providers(caller_zk.clone()).with_contract_modules(Arc::new(modules)));
 
     let (fees, now) = fresh_fee_balancing(&indexer_http, &sender).await;
-    let deployed_caller = deploy_contract(
+    let deployed_caller = Box::pin(deploy_contract(
         &mut rng,
         caller.clone(),
         caller_providers.clone(),
         deploy_options(address_value(adder_address), fees, now),
-    )
+    ))
     .await
     .expect("deploy adder_caller");
     assert_eq!(
@@ -249,22 +249,24 @@ async fn cross_contract_call_reaches_in_block() {
     );
 
     let (fees, now) = fresh_fee_balancing(&indexer_http, &sender).await;
-    let call = deployed_caller
-        .calls()
-        .call(
-            &mut rng,
-            &CircuitId::new("add"),
-            Value::Int(5),
-            CallOptions {
-                current_time: now,
-                network_id: "undeployed".to_owned(),
-                fee_balancing: Some(fees),
-                initial_private_state: Some(Value::Null),
-                ..CallOptions::default()
-            },
-        )
-        .await
-        .expect("adder_caller.add");
+    let call = Box::pin(
+        deployed_caller
+            .calls()
+            .call(
+                &mut rng,
+                &CircuitId::new("add"),
+                Value::Int(5),
+                CallOptions {
+                    current_time: now,
+                    network_id: "undeployed".to_owned(),
+                    fee_balancing: Some(fees),
+                    initial_private_state: Some(Value::Null),
+                    ..CallOptions::default()
+                },
+            ),
+    )
+    .await
+    .expect("adder_caller.add");
     assert_eq!(
         call.finalized.status,
         TxStatus::SucceedEntirely,

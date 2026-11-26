@@ -464,7 +464,7 @@ mod tests {
         let circuits: Vec<_> = (0..10).map(|i| w(&format!("c{i:02}"), 100)).collect();
         let b = budget(1000, 950, 100);
         let plan = plan_incremental_deploy(&circuits, &b).unwrap();
-        assert!(plan.deploy_batch.is_empty());
+        assert_eq!(plan.deploy_batch, [] as [CircuitId; 0]);
         assert_eq!(plan.total_circuits(), 10);
         // 9 fit per maintenance batch (900 cap / 100) → 2 batches.
         assert_eq!(plan.maintenance_batches.len(), 2);
@@ -502,8 +502,8 @@ mod tests {
     #[test]
     fn empty_contract_yields_lone_deploy() {
         let plan = plan_incremental_deploy(&[], &budget(1000, 500, 100)).unwrap();
-        assert!(plan.deploy_batch.is_empty());
-        assert!(plan.maintenance_batches.is_empty());
+        assert_eq!(plan.deploy_batch, [] as [CircuitId; 0]);
+        assert_eq!(plan.maintenance_batches, [] as [Vec<CircuitId>; 0]);
         assert_eq!(plan.total_transactions(), 1);
         assert!(plan.is_single_shot());
     }

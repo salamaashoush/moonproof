@@ -85,7 +85,7 @@ fn dummy_ctor_ctx() -> ConstructorContext {
 
 #[tokio::test]
 async fn counter_deploy_composes_into_well_formed_transaction() {
-    let mut rng = StdRng::seed_from_u64(0xC0FFEE);
+    let mut rng = StdRng::seed_from_u64(0x00C0_FFEE);
 
     let executable = counter_executable_with_fixture_vk().await;
     let init = executable

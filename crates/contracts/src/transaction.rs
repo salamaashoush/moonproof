@@ -442,7 +442,7 @@ where
     let ctx = Arc::new(TransactionContextImpl::new(providers, options));
 
     if let Err(err) = f(ctx.clone()).await {
-        return Err(wrap_with_scope_name(err, &scope_name, "executing"));
+        return Err(wrap_with_scope_name(&err, scope_name.as_deref(), "executing"));
     }
 
     match ctx.submit().await {
@@ -451,7 +451,7 @@ where
             // Preserve CallTxFailedError verbatim — callers
             // pattern-match on it for retry / refund logic.
             ContractRuntimeError::Contracts(ContractsError::CallTxFailed { .. }) => Err(err),
-            other => Err(wrap_with_scope_name(other, &scope_name, "submitting")),
+            other => Err(wrap_with_scope_name(&other, scope_name.as_deref(), "submitting")),
         },
     }
 }
@@ -460,11 +460,11 @@ where
 /// scope name, mirroring the TS `Unexpected error <action> scoped
 /// transaction '...': ...` format.
 fn wrap_with_scope_name(
-    err: ContractRuntimeError,
-    scope_name: &Option<String>,
+    err: &ContractRuntimeError,
+    scope_name: Option<&str>,
     action: &str,
 ) -> ContractRuntimeError {
-    let name = scope_name.as_deref().unwrap_or("<unnamed>");
+    let name = scope_name.unwrap_or("<unnamed>");
     let inner = err.to_string();
     ContractRuntimeError::Provider {
         provider: "scoped_transaction",
@@ -607,7 +607,7 @@ mod tests {
         ))
     }
 
-    /// ports: scoped-transaction.test.ts::should include scopeName in execution error message
+    /// ports: `scoped-transaction.test.ts::should include scopeName in execution error message`
     #[tokio::test]
     async fn fn_error_is_wrapped_with_scope_name() {
         let (providers, _) = scripted_providers(None, None, TxStatus::SucceedEntirely);
@@ -631,7 +631,7 @@ mod tests {
         assert!(msg.contains("circuit failed"), "{msg}");
     }
 
-    /// ports: scoped-transaction.test.ts::should show <unnamed> when no scopeName
+    /// ports: `scoped-transaction.test.ts::should show <unnamed> when no scopeName`
     #[tokio::test]
     async fn fn_error_falls_back_to_unnamed_when_scope_name_absent() {
         let (providers, _) = scripted_providers(None, None, TxStatus::SucceedEntirely);
@@ -1057,12 +1057,24 @@ mod tests {
             network_id: "local-test".into(),
             ..BuildCallOptions::default()
         };
-        let first = submit_call_tx(&mut rng, &executable, &providers, options(), Some(&ctx))
-            .await
-            .unwrap();
-        let second = submit_call_tx(&mut rng, &executable, &providers, options(), Some(&ctx))
-            .await
-            .unwrap();
+        let first = Box::pin(submit_call_tx(
+            &mut rng,
+            &executable,
+            &providers,
+            options(),
+            Some(&ctx),
+        ))
+        .await
+        .unwrap();
+        let second = Box::pin(submit_call_tx(
+            &mut rng,
+            &executable,
+            &providers,
+            options(),
+            Some(&ctx),
+        ))
+        .await
+        .unwrap();
 
         assert_ne!(
             first.unsubmitted.result.public.next_contract_state.data,
@@ -1130,22 +1142,22 @@ mod tests {
             network_id: "local-test".into(),
             ..BuildCallOptions::default()
         };
-        submit_call_tx(
+        Box::pin(submit_call_tx(
             &mut rng,
             &executable,
             &providers,
             options(dummy_address()),
             Some(&ctx),
-        )
+        ))
         .await
         .unwrap();
-        let err = submit_call_tx(
+        let err = Box::pin(submit_call_tx(
             &mut rng,
             &executable,
             &providers,
             options(dummy_address_with_nonce(0xB2)),
             Some(&ctx),
-        )
+        ))
         .await
         .unwrap_err();
         assert!(

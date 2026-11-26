@@ -114,13 +114,13 @@ mod tests {
     use std::sync::Mutex;
 
     /// (prover, verifier, zkir) byte triple for a circuit — factored
-    /// out so the HashMap type below stays within clippy's complexity
+    /// out so the `HashMap` type below stays within clippy's complexity
     /// threshold.
     type CircuitArtifacts = (Vec<u8>, Vec<u8>, Vec<u8>);
 
     #[derive(Debug, Default)]
     struct StaticProvider {
-        /// circuit_id -> (prover, verifier, zkir)
+        /// `circuit_id` -> (prover, verifier, zkir)
         entries: HashMap<String, CircuitArtifacts>,
         /// Number of calls per primitive — used to assert that the
         /// default aggregators fan out correctly.

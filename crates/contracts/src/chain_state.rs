@@ -343,7 +343,7 @@ mod tests {
         Arc::new(FakePrivateState { stored })
     }
 
-    /// ports: get-states.test.ts::getPublicStates::should successfully retrieve public states
+    /// ports: `get-states.test.ts::getPublicStates::should successfully retrieve public states`
     #[tokio::test]
     async fn get_public_states_returns_all_three_bundle_fields() {
         let bundle = ZSwapAndContractState {
@@ -369,7 +369,7 @@ mod tests {
         );
     }
 
-    /// ports: get-states.test.ts::getStates::should successfully retrieve all states
+    /// ports: `get-states.test.ts::getStates::should successfully retrieve all states`
     #[tokio::test]
     async fn get_states_fetches_both_public_and_private_state() {
         let bundle = ZSwapAndContractState {

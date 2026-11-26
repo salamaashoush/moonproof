@@ -66,6 +66,8 @@ fn counter_ir_path() -> PathBuf {
 #[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn sync_driver_observes_state_advance() {
+    use moonproof_contracts::providers::ZkConfigProvider;
+
     let Some(endpoints) = require_local_dev().await else {
         return;
     };
@@ -132,7 +134,6 @@ async fn sync_driver_observes_state_advance() {
             .build(),
     );
 
-    use moonproof_contracts::providers::ZkConfigProvider;
     let counter_vk = zk_config
         .get_verifier_key(&CircuitId::new("increment"))
         .await
@@ -148,7 +149,7 @@ async fn sync_driver_observes_state_advance() {
     let seed: u64 = rand::thread_rng().r#gen();
     let mut rng = StdRng::seed_from_u64(seed);
     eprintln!("[4/8] deploying counter (rng seed {seed:#x})");
-    let deployed = deploy_contract(
+    let deployed = Box::pin(deploy_contract(
         &mut rng,
         counter.clone(),
         providers.clone(),
@@ -163,7 +164,7 @@ async fn sync_driver_observes_state_advance() {
             fee_balancing: Some(fee_balancing.clone()),
             register_circuits: None,
         },
-    )
+    ))
     .await
     .expect("deploy_contract");
     assert_eq!(
@@ -208,22 +209,24 @@ async fn sync_driver_observes_state_advance() {
     let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2, params2.ledger_parameters.clone());
 
     eprintln!("[7/8] submitting increment call");
-    let call_result = deployed
-        .calls()
-        .call(
-            &mut rng,
-            &CircuitId::new("increment"),
-            Value::Null,
-            CallOptions {
-                current_time: block_ts2,
-                network_id: "undeployed".to_owned(),
-                fee_balancing: Some(fee_balancing2),
-                initial_private_state: Some(Value::Null),
-                ..CallOptions::default()
-            },
-        )
-        .await
-        .expect("call_tx.call increment");
+    let call_result = Box::pin(
+        deployed
+            .calls()
+            .call(
+                &mut rng,
+                &CircuitId::new("increment"),
+                Value::Null,
+                CallOptions {
+                    current_time: block_ts2,
+                    network_id: "undeployed".to_owned(),
+                    fee_balancing: Some(fee_balancing2),
+                    initial_private_state: Some(Value::Null),
+                    ..CallOptions::default()
+                },
+            ),
+    )
+    .await
+    .expect("call_tx.call increment");
     assert_eq!(call_result.finalized.status, TxStatus::SucceedEntirely);
 
     let initial_state_bytes = serialize_state(&initial_observed);
@@ -233,8 +236,7 @@ async fn sync_driver_observes_state_advance() {
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, rx.changed()).await {
-            Err(_) => break,
-            Ok(Err(_)) => break,
+            Err(_) | Ok(Err(_)) => break,
             Ok(Ok(())) => {
                 let next = rx.borrow_and_update().clone();
                 let next_bytes = serialize_state(&next);
@@ -284,8 +286,7 @@ async fn drain_unshielded(indexer_url: &str, bech32_address: &str) -> Vec<Unshie
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("unshieldedTransactions error: {e}"),
             Ok(Some(Ok(tick))) => {
                 if tick.is_progress() {
@@ -318,8 +319,7 @@ async fn drain_dust(indexer_url: &str) -> Vec<String> {
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("dust event stream error: {e}"),
             Ok(Some(Ok(ev))) => {
                 if ev.id > max_id {

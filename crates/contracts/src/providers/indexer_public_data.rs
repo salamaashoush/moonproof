@@ -1306,7 +1306,7 @@ mod tests {
     fn parse_unshielded_balances_missing_field_yields_empty() {
         let action = json!({ "__typename": "ContractDeploy" });
         let balances = parse_unshielded_balances_from_action(&action).unwrap();
-        assert!(balances.is_empty());
+        assert_eq!(balances, [] as [UnshieldedBalance; 0]);
     }
 
     #[test]

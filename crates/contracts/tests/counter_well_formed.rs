@@ -107,11 +107,11 @@ async fn ir_driven_counter_deploy_composes_into_well_formed_transaction() {
     let exec = IrExecutable::from_path(fixture_ir_path("counter"), Arc::new(NoWitnesses))
         .expect("counter IR loads")
         .with_verifier_keys(keys);
-    deploy_passes(exec, Value::Null, 0xC0FFEE).await;
+    deploy_passes(exec, Value::Null, 0x00C0_FFEE).await;
 }
 
 /// Registry needs a `localCount` witness for the `incrementBy` circuit
-/// — but the constructor body doesn't invoke it, so a NoopWitnesses
+/// — but the constructor body doesn't invoke it, so a `NoopWitnesses`
 /// suffices for the deploy-side gate.
 #[derive(Debug, Default)]
 struct RegistryNoopWitnesses;
@@ -143,5 +143,5 @@ async fn ir_driven_registry_deploy_composes_into_well_formed_transaction() {
         IrExecutable::from_path(fixture_ir_path("registry"), Arc::new(RegistryNoopWitnesses))
             .expect("registry IR loads")
             .with_verifier_keys(keys);
-    deploy_passes(exec, Value::Null, 0xBADC0DE).await;
+    deploy_passes(exec, Value::Null, 0x0BAD_C0DE).await;
 }

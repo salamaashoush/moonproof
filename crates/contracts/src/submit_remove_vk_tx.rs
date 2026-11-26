@@ -116,7 +116,7 @@ mod tests {
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
-    /// ports: submit-remove-vk-tx.test.ts::should successfully submit remove verifier key transaction
+    /// ports: `submit-remove-vk-tx.test.ts::should successfully submit remove verifier key transaction`
     #[tokio::test]
     async fn happy_path_returns_finalized_tx_data() {
         let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x44u8; 32]).unwrap();
@@ -142,7 +142,7 @@ mod tests {
         assert_eq!(finalized.status, TxStatus::SucceedEntirely);
     }
 
-    /// ports: submit-remove-vk-tx.test.ts::should throw RemoveVerifierKeyTxFailedError when transaction fails
+    /// ports: `submit-remove-vk-tx.test.ts::should throw RemoveVerifierKeyTxFailedError when transaction fails`
     #[tokio::test]
     async fn submit_failure_returns_remove_verifier_key_tx_failed() {
         let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x44u8; 32]).unwrap();

@@ -3,7 +3,7 @@
 //! running local-dev harness.
 //!
 //! This is the e2e cousin of `crates/runtime/tests/schnorr_ir_executable.rs`.
-//! Where that test confirms the seven JubJub native arms produce the
+//! Where that test confirms the seven `JubJub` native arms produce the
 //! right values off-chain, this one confirms the same circuit body
 //! flows through compactc's ZK pipeline, the local proof-server, and
 //! lands in a real block — exercising `ecMulGenerator`, `ecMul`,
@@ -73,6 +73,9 @@ fn schnorr_gate_ir_path() -> PathBuf {
 #[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn schnorr_gate_deploy_and_call_reaches_in_block() {
+    use moonproof_contracts::providers::PublicDataProvider;
+    use moonproof_contracts::providers::ZkConfigProvider;
+
     let Some(endpoints) = require_local_dev().await else {
         return;
     };
@@ -107,7 +110,7 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
 
     eprintln!("[5/9] syncing dust events");
     let dust_blobs = drain_dust(&indexer_http).await;
-    assert!(!dust_blobs.is_empty());
+    assert_ne!(dust_blobs, [] as [String; 0]);
     let (facade, _) =
         fold_dust_events(facade, &dust_sk, &dust_blobs, block_ts).expect("fold dust events");
     eprintln!("[6/9] dust state synced");
@@ -149,7 +152,6 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
             .build(),
     );
 
-    use moonproof_contracts::providers::ZkConfigProvider;
     let gated_vk = zk_config
         .get_verifier_key(&CircuitId::new("gatedBump"))
         .await
@@ -177,9 +179,14 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
         fee_balancing: Some(fee_balancing.clone()),
         register_circuits: None,
     };
-    let deployed = deploy_contract(&mut rng, executable.clone(), providers.clone(), deploy_opts)
-        .await
-        .expect("deploy_contract");
+    let deployed = Box::pin(deploy_contract(
+        &mut rng,
+        executable.clone(),
+        providers.clone(),
+        deploy_opts,
+    ))
+    .await
+    .expect("deploy_contract");
 
     assert_eq!(
         deployed.finalized_deploy_tx().status,
@@ -218,22 +225,24 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
     let scalar = Value::Int(7);
 
     eprintln!("[8/9] submitting gatedBump call (scalar = 7)");
-    let call_result = deployed
-        .calls()
-        .call(
-            &mut rng,
-            &CircuitId::new("gatedBump"),
-            scalar,
-            CallOptions {
-                current_time: block_ts2,
-                network_id: "undeployed".to_owned(),
-                fee_balancing: Some(fee_balancing2),
-                initial_private_state: Some(Value::Null),
-                ..CallOptions::default()
-            },
-        )
-        .await
-        .expect("call_tx.call gatedBump");
+    let call_result = Box::pin(
+        deployed
+            .calls()
+            .call(
+                &mut rng,
+                &CircuitId::new("gatedBump"),
+                scalar,
+                CallOptions {
+                    current_time: block_ts2,
+                    network_id: "undeployed".to_owned(),
+                    fee_balancing: Some(fee_balancing2),
+                    initial_private_state: Some(Value::Null),
+                    ..CallOptions::default()
+                },
+            ),
+    )
+    .await
+    .expect("call_tx.call gatedBump");
 
     assert_eq!(
         call_result.finalized.status,
@@ -248,7 +257,6 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
         call_result.finalized.block_height,
     );
 
-    use moonproof_contracts::providers::PublicDataProvider;
     let post_call_state = public_data
         .query_contract_state(deployed.contract_address(), None)
         .await
@@ -286,8 +294,7 @@ async fn drain_unshielded(indexer_url: &str, bech32_address: &str) -> Vec<Unshie
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("unshieldedTransactions error: {e}"),
             Ok(Some(Ok(tick))) => {
                 if tick.is_progress() {
@@ -320,8 +327,7 @@ async fn drain_dust(indexer_url: &str) -> Vec<String> {
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("dust event stream error: {e}"),
             Ok(Some(Ok(ev))) => {
                 if ev.id > max_id {

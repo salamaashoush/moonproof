@@ -13,23 +13,16 @@ use crate::types::{CircuitId, FinalizedTxData, PrivateStateId, SegmentStatus};
 /// Format a [`FinalizedTxData::segment_status_map`] for inclusion in
 /// the error Display output.
 fn format_segment_status_map(
-    map: &Option<std::collections::BTreeMap<u16, SegmentStatus>>,
+    map: Option<&std::collections::BTreeMap<u16, SegmentStatus>>,
 ) -> String {
     match map {
         None => "None".to_owned(),
-        Some(m) if m.is_empty() => "{}".to_owned(),
         Some(m) => {
-            let mut out = String::from("{");
-            let mut first = true;
-            for (seg, status) in m {
-                if !first {
-                    out.push_str(", ");
-                }
-                first = false;
-                out.push_str(&format!("{seg}={status:?}"));
-            }
-            out.push('}');
-            out
+            let entries: Vec<String> = m
+                .iter()
+                .map(|(seg, status)| format!("{seg}={status:?}"))
+                .collect();
+            format!("{{{}}}", entries.join(", "))
         }
     }
 }
@@ -137,7 +130,7 @@ pub enum ContractsError {
         status = finalized_tx_data.status,
         tx_id = finalized_tx_data.tx_id,
         circuit_ids = circuit_ids,
-        segments = format_segment_status_map(&finalized_tx_data.segment_status_map),
+        segments = format_segment_status_map(finalized_tx_data.segment_status_map.as_ref()),
     )]
     TxFailed {
         finalized_tx_data: Box<FinalizedTxData>,
@@ -148,7 +141,7 @@ pub enum ContractsError {
         "DeployTxFailedError: deploy tx {tx_id} did not succeed (status={status:?}, segments={segments})",
         tx_id = finalized_tx_data.tx_id,
         status = finalized_tx_data.status,
-        segments = format_segment_status_map(&finalized_tx_data.segment_status_map),
+        segments = format_segment_status_map(finalized_tx_data.segment_status_map.as_ref()),
     )]
     DeployTxFailed {
         finalized_tx_data: Box<FinalizedTxData>,
@@ -158,7 +151,7 @@ pub enum ContractsError {
         "CallTxFailedError: call tx {tx_id} (circuits={circuit_ids:?}) did not succeed (status={status:?}, segments={segments})",
         tx_id = finalized_tx_data.tx_id,
         status = finalized_tx_data.status,
-        segments = format_segment_status_map(&finalized_tx_data.segment_status_map),
+        segments = format_segment_status_map(finalized_tx_data.segment_status_map.as_ref()),
     )]
     CallTxFailed {
         finalized_tx_data: Box<FinalizedTxData>,
@@ -169,7 +162,7 @@ pub enum ContractsError {
         "ReplaceMaintenanceAuthorityTxFailedError: tx {tx_id} did not succeed (status={status:?}, segments={segments})",
         tx_id = finalized_tx_data.tx_id,
         status = finalized_tx_data.status,
-        segments = format_segment_status_map(&finalized_tx_data.segment_status_map),
+        segments = format_segment_status_map(finalized_tx_data.segment_status_map.as_ref()),
     )]
     ReplaceMaintenanceAuthorityTxFailed {
         finalized_tx_data: Box<FinalizedTxData>,
@@ -179,7 +172,7 @@ pub enum ContractsError {
         "RemoveVerifierKeyTxFailedError: tx {tx_id} did not succeed (status={status:?}, segments={segments})",
         tx_id = finalized_tx_data.tx_id,
         status = finalized_tx_data.status,
-        segments = format_segment_status_map(&finalized_tx_data.segment_status_map),
+        segments = format_segment_status_map(finalized_tx_data.segment_status_map.as_ref()),
     )]
     RemoveVerifierKeyTxFailed {
         finalized_tx_data: Box<FinalizedTxData>,
@@ -189,7 +182,7 @@ pub enum ContractsError {
         "InsertVerifierKeyTxFailedError: tx {tx_id} did not succeed (status={status:?}, segments={segments})",
         tx_id = finalized_tx_data.tx_id,
         status = finalized_tx_data.status,
-        segments = format_segment_status_map(&finalized_tx_data.segment_status_map),
+        segments = format_segment_status_map(finalized_tx_data.segment_status_map.as_ref()),
     )]
     InsertVerifierKeyTxFailed {
         finalized_tx_data: Box<FinalizedTxData>,
@@ -230,20 +223,19 @@ pub struct ScopedTxIdentity {
 }
 
 fn describe_identity_mismatch(cached: &ScopedTxIdentity, requested: &ScopedTxIdentity) -> String {
-    let mut out = String::new();
-    out.push_str(&format!(
-        "Cannot use cached states from contract '{}'",
-        cached.contract_address
-    ));
-    if let Some(ref p) = cached.private_state_id {
-        out.push_str(&format!(" (privateStateId: '{p}')"));
-    }
-    out.push_str(&format!(" for contract '{}'", requested.contract_address));
-    if let Some(ref p) = requested.private_state_id {
-        out.push_str(&format!(" (privateStateId: '{p}')"));
-    }
-    out.push_str(". Scoped transactions must target the same contract and private state identity.");
-    out
+    let identity_suffix = |id: &ScopedTxIdentity| {
+        id.private_state_id
+            .as_ref()
+            .map_or_default(|p| format!(" (privateStateId: '{p}')"))
+    };
+    format!(
+        "Cannot use cached states from contract '{}'{} for contract '{}'{}. \
+         Scoped transactions must target the same contract and private state identity.",
+        cached.contract_address,
+        identity_suffix(cached),
+        requested.contract_address,
+        identity_suffix(requested),
+    )
 }
 
 impl ContractsError {

@@ -235,7 +235,13 @@ impl<W: Witnesses + 'static> ContractCalls<W> {
         R: Rng + CryptoRng,
     {
         let build_opts = self.build_call_options(circuit_id, args, options);
-        create_unproven_call_tx(rng, self.executable.as_ref(), &self.providers, build_opts).await
+        Box::pin(create_unproven_call_tx(
+            rng,
+            self.executable.as_ref(),
+            &self.providers,
+            build_opts,
+        ))
+        .await
     }
 
     /// Stage 2: hand the unproven tx to the proof provider. Returns
@@ -331,13 +337,13 @@ impl<W: Witnesses + 'static> ContractCalls<W> {
         R: Rng + CryptoRng,
     {
         let build_opts = self.build_call_options(circuit_id, args, options);
-        submit_call_tx(
+        Box::pin(submit_call_tx(
             rng,
             self.executable.as_ref(),
             &self.providers,
             build_opts,
             tx_ctx,
-        )
+        ))
         .await
     }
 
@@ -592,7 +598,7 @@ mod tests {
         ContractAddress(HashOutput([0x11u8; 32]))
     }
 
-    /// ports: tx-interfaces.test.ts::createCircuitMaintenanceTxInterfaces::should create maintenance interfaces for all circuits
+    /// ports: `tx-interfaces.test.ts::createCircuitMaintenanceTxInterfaces::should create maintenance interfaces for all circuits`
     #[test]
     fn circuit_maintenance_tx_interfaces_preserves_order() {
         let providers = dummy_providers();
@@ -617,13 +623,13 @@ mod tests {
         assert!(!interfaces.is_empty());
     }
 
-    /// ports: tx-interfaces.test.ts::createCircuitMaintenanceTxInterface::should create circuit maintenance interface
-    /// ports: tx-interfaces.test.ts::createCircuitMaintenanceTxInterface::should call removeVerifierKey function
-    /// ports: tx-interfaces.test.ts::createCircuitMaintenanceTxInterface::should call insertVerifierKey function
+    /// ports: `tx-interfaces.test.ts::createCircuitMaintenanceTxInterface::should create circuit maintenance interface`
+    /// ports: `tx-interfaces.test.ts::createCircuitMaintenanceTxInterface::should call removeVerifierKey function`
+    /// ports: `tx-interfaces.test.ts::createCircuitMaintenanceTxInterface::should call insertVerifierKey function`
     /// (the get-by-id accessor is the call site every TS interface
     /// method goes through; the insert/remove paths are unit-tested
-    /// against scripted providers in submit_insert_vk_tx /
-    /// submit_remove_vk_tx.)
+    /// against scripted providers in `submit_insert_vk_tx` /
+    /// `submit_remove_vk_tx`.)
     #[test]
     fn circuit_maintenance_tx_interfaces_get_by_circuit_id() {
         let providers = dummy_providers();
@@ -636,7 +642,7 @@ mod tests {
         assert!(interfaces.get(&CircuitId::new("missing")).is_none());
     }
 
-    /// ports: tx-interfaces.test.ts::createContractMaintenanceTxInterface::should create contract maintenance interface
+    /// ports: `tx-interfaces.test.ts::createContractMaintenanceTxInterface::should create contract maintenance interface`
     #[test]
     fn empty_maintenance_interfaces_are_empty() {
         let interfaces = CircuitMaintenanceTxInterfaces::new(vec![]);
@@ -650,14 +656,15 @@ mod tests {
 
     // A cheap way to stand up an `ErasedProviders` for layout-only
     // tests: route every trait method through panics.
-    fn dummy_providers() -> Arc<ErasedProviders> {
+    mod dummy {
+        use super::*;
         use crate::providers::{
             logger::LogLevel, logger::LoggerProvider, MidnightProvider, PrivateStateProvider,
             ProofProvider, PublicDataProvider, WalletProvider, ZkConfigProvider,
         };
 
         #[derive(Debug)]
-        struct Dummy;
+        pub(super) struct Dummy;
 
         macro_rules! dummy_call {
             () => {
@@ -889,8 +896,10 @@ mod tests {
         impl LoggerProvider for Dummy {
             fn log(&self, _level: LogLevel, _message: &str) {}
         }
+    }
 
-        let d = Arc::new(Dummy);
+    fn dummy_providers() -> Arc<ErasedProviders> {
+        let d = Arc::new(dummy::Dummy);
         Arc::new(
             ErasedProviders::builder()
                 .private_state(d.clone())

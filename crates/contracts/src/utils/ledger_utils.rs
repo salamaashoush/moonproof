@@ -651,10 +651,10 @@ mod tests {
         );
     }
 
-    /// ports: utils/ledger-utils.test.ts::unprovenTxFromContractUpdates returns an UnprovenTransaction
-    /// (build_contract_deploy is the entry point that produces the
-    /// ContractDeploy that gets wrapped into the UnprovenTransaction
-    /// via Transaction::from_intents.)
+    /// ports: `utils/ledger-utils.test.ts::unprovenTxFromContractUpdates returns an UnprovenTransaction`
+    /// (`build_contract_deploy` is the entry point that produces the
+    /// `ContractDeploy` that gets wrapped into the `UnprovenTransaction`
+    /// via `Transaction::from_intents`.)
     #[test]
     fn build_contract_deploy_returns_derived_address_matching_deploy() {
         let mut rng = StdRng::seed_from_u64(0xDEAD);
@@ -666,7 +666,7 @@ mod tests {
         // `initialContractState` in the deploy result.
         let mut bytes = Vec::new();
         moonproof_ledger::serialize::tagged_serialize(&returned_state, &mut bytes).unwrap();
-        assert!(!bytes.is_empty());
+        assert_ne!(bytes, [] as [u8; 0]);
     }
 
     #[test]
@@ -679,7 +679,7 @@ mod tests {
         let _ = format!("{op:?}");
     }
 
-    /// ports: utils/ledger-utils.test.ts::createUnprovenLedgerCallTx throws when circuitId has no registered operation
+    /// ports: `utils/ledger-utils.test.ts::createUnprovenLedgerCallTx throws when circuitId has no registered operation`
     #[test]
     fn required_operation_errors_on_missing_circuit() {
         let state = dummy_contract_state_with_circuit("increment");
@@ -688,10 +688,10 @@ mod tests {
         assert!(format!("{err}").contains("missing"));
     }
 
-    /// ports: utils/ledger-utils.test.ts::createUnprovenLedgerCallTx returns an UnprovenTransaction
-    /// ports: utils/ledger-utils.test.ts::toLedgerQueryContext returns a LedgerQueryContext
-    /// ports: utils/ledger-utils.test.ts::createUnprovenReplaceAuthorityTx returns an UnprovenTransaction
-    /// ports: utils/ledger-utils.test.ts::createUnprovenRemoveVerifierKeyTx returns an UnprovenTransaction
+    /// ports: `utils/ledger-utils.test.ts::createUnprovenLedgerCallTx returns an UnprovenTransaction`
+    /// ports: `utils/ledger-utils.test.ts::toLedgerQueryContext returns a LedgerQueryContext`
+    /// ports: `utils/ledger-utils.test.ts::createUnprovenReplaceAuthorityTx returns an UnprovenTransaction`
+    /// ports: `utils/ledger-utils.test.ts::createUnprovenRemoveVerifierKeyTx returns an UnprovenTransaction`
     /// (the Rust port is a thin builder over `ContractCallPrototype` —
     /// the maintenance variants share the same prototype-construction
     /// path; their specific assembly is exercised end-to-end by the
@@ -1065,22 +1065,26 @@ mod tests {
             .map(|entry| (*entry.1).clone())
     }
 
-    /// ports: ledger-utils.test.ts::extractUserAddressedOutputs::returns empty array when transcript is undefined
+    /// ports: `ledger-utils.test.ts::extractUserAddressedOutputs::returns empty array when transcript is undefined`
     #[test]
     fn user_outputs_of_no_transcript_are_empty() {
-        assert!(user_addressed_unshielded_outputs(None).unwrap().is_empty());
+        assert_eq!(
+            user_addressed_unshielded_outputs(None).unwrap(),
+            [] as [UtxoOutput; 0]
+        );
     }
 
-    /// ports: ledger-utils.test.ts::extractUserAddressedOutputs::returns empty array when claimedUnshieldedSpends is empty
+    /// ports: `ledger-utils.test.ts::extractUserAddressedOutputs::returns empty array when claimedUnshieldedSpends is empty`
     #[test]
     fn user_outputs_of_no_spends_are_empty() {
         let t = spends(&[]);
-        assert!(user_addressed_unshielded_outputs(Some(&t))
-            .unwrap()
-            .is_empty());
+        assert_eq!(
+            user_addressed_unshielded_outputs(Some(&t)).unwrap(),
+            [] as [UtxoOutput; 0]
+        );
     }
 
-    /// ports: ledger-utils.test.ts::extractUserAddressedOutputs::returns output for user-addressed unshielded token spend
+    /// ports: `ledger-utils.test.ts::extractUserAddressedOutputs::returns output for user-addressed unshielded token spend`
     #[test]
     fn a_user_addressed_unshielded_spend_is_an_output() {
         let t = spends(&[(
@@ -1098,7 +1102,7 @@ mod tests {
         );
     }
 
-    /// ports: ledger-utils.test.ts::extractUserAddressedOutputs::returns output for user-addressed shielded token spend
+    /// ports: `ledger-utils.test.ts::extractUserAddressedOutputs::returns output for user-addressed shielded token spend`
     ///
     /// midnight-js emits an output whose type is the shielded token's raw
     /// bytes; the ledger matches a user-addressed claim only against
@@ -1115,7 +1119,7 @@ mod tests {
         assert!(format!("{err}").contains("shielded token"), "{err}");
     }
 
-    /// ports: ledger-utils.test.ts::extractUserAddressedOutputs::filters out contract-addressed spends
+    /// ports: `ledger-utils.test.ts::extractUserAddressedOutputs::filters out contract-addressed spends`
     #[test]
     fn contract_addressed_spends_are_not_user_outputs() {
         let t = spends(&[(
@@ -1123,21 +1127,23 @@ mod tests {
             PublicAddress::Contract(address(3)),
             100,
         )]);
-        assert!(user_addressed_unshielded_outputs(Some(&t))
-            .unwrap()
-            .is_empty());
+        assert_eq!(
+            user_addressed_unshielded_outputs(Some(&t)).unwrap(),
+            [] as [UtxoOutput; 0]
+        );
     }
 
-    /// ports: ledger-utils.test.ts::extractUserAddressedOutputs::filters out dust token spends even for user addresses
+    /// ports: `ledger-utils.test.ts::extractUserAddressedOutputs::filters out dust token spends even for user addresses`
     #[test]
     fn dust_spends_are_not_user_outputs() {
         let t = spends(&[(TokenType::Dust, PublicAddress::User(user(1)), 100)]);
-        assert!(user_addressed_unshielded_outputs(Some(&t))
-            .unwrap()
-            .is_empty());
+        assert_eq!(
+            user_addressed_unshielded_outputs(Some(&t)).unwrap(),
+            [] as [UtxoOutput; 0]
+        );
     }
 
-    /// ports: ledger-utils.test.ts::extractUserAddressedOutputs::returns only user-addressed non-dust outputs from mixed spends
+    /// ports: `ledger-utils.test.ts::extractUserAddressedOutputs::returns only user-addressed non-dust outputs from mixed spends`
     #[test]
     fn mixed_spends_keep_only_user_addressed_unshielded_ones() {
         let t = spends(&[
@@ -1171,7 +1177,7 @@ mod tests {
         )])
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx unshielded offers::does not attach unshielded offers when transcripts are undefined
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx unshielded offers::does not attach unshielded offers when transcripts are undefined`
     #[test]
     fn no_transcripts_attach_no_unshielded_offers() {
         let state = empty_local_state();
@@ -1181,7 +1187,7 @@ mod tests {
         assert!(intent.fallible_unshielded_offer.is_none());
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx unshielded offers::attaches guaranteedUnshieldedOffer when guaranteed transcript has user-addressed spends
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx unshielded offers::attaches guaranteedUnshieldedOffer when guaranteed transcript has user-addressed spends`
     #[test]
     fn a_guaranteed_user_spend_attaches_a_guaranteed_offer() {
         let state = empty_local_state();
@@ -1203,7 +1209,7 @@ mod tests {
         assert!(intent.fallible_unshielded_offer.is_none());
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx unshielded offers::attaches fallibleUnshieldedOffer when fallible transcript has user-addressed spends
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx unshielded offers::attaches fallibleUnshieldedOffer when fallible transcript has user-addressed spends`
     #[test]
     fn a_fallible_user_spend_attaches_a_fallible_offer() {
         let state = empty_local_state();
@@ -1229,7 +1235,7 @@ mod tests {
         );
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx unshielded offers::does not attach unshielded offers when only contract-addressed spends exist
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx unshielded offers::does not attach unshielded offers when only contract-addressed spends exist`
     #[test]
     fn contract_addressed_spends_attach_no_offer() {
         let state = empty_local_state();
@@ -1249,7 +1255,7 @@ mod tests {
         assert!(intent.fallible_unshielded_offer.is_none());
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx unshielded offers::attaches offers to both guaranteed and fallible when both have user-addressed spends
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx unshielded offers::attaches offers to both guaranteed and fallible when both have user-addressed spends`
     #[test]
     fn both_segments_get_their_own_offer() {
         let state = empty_local_state();
@@ -1294,7 +1300,7 @@ mod tests {
         only_intent(&tx).1
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx aggregates unshielded outputs across all calls::attaches a guaranteed offer for a callee-only spend, which the root call does not carry
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx aggregates unshielded outputs across all calls::attaches a guaranteed offer for a callee-only spend, which the root call does not carry`
     #[test]
     fn a_callee_only_guaranteed_spend_reaches_the_offer() {
         let intent = two_call_tree(
@@ -1311,7 +1317,7 @@ mod tests {
         );
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx aggregates unshielded outputs across all calls::attaches a fallible offer for a callee-only spend, which the root call does not carry
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx aggregates unshielded outputs across all calls::attaches a fallible offer for a callee-only spend, which the root call does not carry`
     #[test]
     fn a_callee_only_fallible_spend_reaches_the_offer() {
         let intent = two_call_tree(
@@ -1325,7 +1331,7 @@ mod tests {
         );
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx aggregates unshielded outputs across all calls::aggregates spends from the callee and the root into one guaranteed offer
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx aggregates unshielded outputs across all calls::aggregates spends from the callee and the root into one guaranteed offer`
     #[test]
     fn callee_and_root_spends_share_one_offer_sorted() {
         let intent = two_call_tree(
@@ -1370,7 +1376,7 @@ mod tests {
         assert_eq!(standard(&merged).intents.size(), 2);
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx shielded segment routing::routes a user-bound shielded output from a fallible op into the fallible Zswap offer
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx shielded segment routing::routes a user-bound shielded output from a fallible op into the fallible Zswap offer`
     #[test]
     fn a_fallibly_claimed_user_output_goes_to_the_fallible_offer() {
         let wallet = CoinPublicKey([0x11; 32]);
@@ -1412,7 +1418,7 @@ mod tests {
         );
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx shielded segment routing::keeps a guaranteed-segment user-bound output in the guaranteed offer
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx shielded segment routing::keeps a guaranteed-segment user-bound output in the guaranteed offer`
     #[test]
     fn a_guaranteed_user_output_stays_guaranteed() {
         let wallet = moonproof_ledger::coin_structure::coin::PublicKey(HashOutput([0x11; 32]));
@@ -1435,7 +1441,7 @@ mod tests {
         assert!(fallible_offer(&tx).is_none());
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx shielded segment routing::routes a wallet-owned input into the fallible offer when its nullifier is in fallible claimedNullifiers (regression #876)
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx shielded segment routing::routes a wallet-owned input into the fallible offer when its nullifier is in fallible claimedNullifiers (regression #876)`
     #[test]
     fn a_fallibly_claimed_input_goes_to_the_fallible_offer() {
         let owner = address(1);
@@ -1463,7 +1469,7 @@ mod tests {
         );
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx shielded segment routing::pairs a same-coin input and contract-owned output into a fallible-segment transient
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx shielded segment routing::pairs a same-coin input and contract-owned output into a fallible-segment transient`
     #[test]
     fn a_respent_contract_coin_becomes_a_fallible_transient() {
         let owner = address(1);
@@ -1489,7 +1495,7 @@ mod tests {
         assert_eq!(transients[0].nullifier, nullifier);
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx across a call tree, each call with its own Zswap states::builds a callee's spend against the callee's own chain state, not the root's
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx across a call tree, each call with its own Zswap states::builds a callee's spend against the callee's own chain state, not the root's`
     #[test]
     fn a_callee_spends_against_its_own_chain_state() {
         let callee = address(2);
@@ -1512,7 +1518,7 @@ mod tests {
         assert_eq!(guaranteed_nullifiers(&tx), vec![nullifier]);
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx across a call tree, each call with its own Zswap states::resolves the chain state of the deepest callee in A -> B -> C
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx across a call tree, each call with its own Zswap states::resolves the chain state of the deepest callee in A -> B -> C`
     #[test]
     fn the_deepest_callee_spends_and_a_middle_callee_receives() {
         let (a, b, c) = (address(1), address(2), address(3));
@@ -1544,7 +1550,7 @@ mod tests {
         assert_eq!(guaranteed_commitments(&tx), vec![received_commitment]);
     }
 
-    /// ports: ledger-utils.test.ts::createUnprovenLedgerCallTx across a call tree, each call with its own Zswap states::keeps both calls of a callee reached from two parents
+    /// ports: `ledger-utils.test.ts::createUnprovenLedgerCallTx across a call tree, each call with its own Zswap states::keeps both calls of a callee reached from two parents`
     #[test]
     fn a_callee_reached_twice_keeps_both_calls_coins() {
         let (a, b, c) = (address(1), address(2), address(3));
@@ -1628,7 +1634,7 @@ mod tests {
         );
     }
 
-    /// ports: ledger-utils.test.ts::refuses offers and receive claims that disagree, before proving::accepts a coin one call sends and the callee claims as received
+    /// ports: `ledger-utils.test.ts::refuses offers and receive claims that disagree, before proving::accepts a coin one call sends and the callee claims as received`
     #[test]
     fn a_coin_sent_and_received_in_the_tree_is_one_output() {
         let (root, callee) = (address(1), address(2));
@@ -1664,7 +1670,7 @@ mod tests {
         )
     }
 
-    /// ports: ledger-utils.test.ts::refuses offers and receive claims that disagree, before proving::refuses a contract-addressed coin no call claims
+    /// ports: `ledger-utils.test.ts::refuses offers and receive claims that disagree, before proving::refuses a contract-addressed coin no call claims`
     #[test]
     fn an_unclaimed_contract_coin_is_refused() {
         let (root, callee) = (address(1), address(2));
@@ -1693,7 +1699,7 @@ mod tests {
         );
     }
 
-    /// ports: ledger-utils.test.ts::refuses offers and receive claims that disagree, before proving::refuses a receive claim no offer carries
+    /// ports: `ledger-utils.test.ts::refuses offers and receive claims that disagree, before proving::refuses a receive claim no offer carries`
     #[test]
     fn a_receive_claim_without_an_offer_is_refused() {
         let (root, callee) = (address(1), address(2));
@@ -1720,7 +1726,7 @@ mod tests {
         );
     }
 
-    /// ports: ledger-utils.test.ts::refuses offers and receive claims that disagree, before proving::refuses one coin claimed as received by two calls
+    /// ports: `ledger-utils.test.ts::refuses offers and receive claims that disagree, before proving::refuses one coin claimed as received by two calls`
     #[test]
     fn a_coin_claimed_twice_is_refused() {
         let (root, callee) = (address(1), address(2));
@@ -1754,7 +1760,7 @@ mod tests {
         );
     }
 
-    /// ports: ledger-utils.test.ts::refuses offers and receive claims that disagree, before proving::refuses a coin offered in the guaranteed segment but claimed in the fallible one
+    /// ports: `ledger-utils.test.ts::refuses offers and receive claims that disagree, before proving::refuses a coin offered in the guaranteed segment but claimed in the fallible one`
     #[test]
     fn a_coin_offered_and_claimed_in_different_segments_is_refused() {
         let (root, callee) = (address(1), address(2));

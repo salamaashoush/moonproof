@@ -63,6 +63,8 @@ use moonproof_wallet::{
 const UNSHIELDED_SYNC_TIMEOUT_SECS: u64 = 60;
 const DUST_EVENT_TIMEOUT_SECS: u64 = 60;
 const SHIELDED_SYNC_TIMEOUT_SECS: u64 = 300;
+const NIGHT_SHIELDED: moonproof_ledger::coin_structure::coin::ShieldedTokenType =
+    moonproof_ledger::coin_structure::coin::ShieldedTokenType(HashOutput([0u8; 32]));
 
 #[derive(Debug, Default)]
 struct MintWitnesses;
@@ -121,6 +123,9 @@ fn moonproof_encryption_public_key(state: &ShieldedState) -> EncPublicKey {
 #[ignore = "requires local midnight network + proof-server (see moonproof dev start)"]
 #[serial_test::serial(harness)]
 async fn mint_then_genesis_wallet_observes_shielded_coin() {
+    use moonproof_contracts::providers::ZkConfigProvider;
+    use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider as _};
+
     let Some(endpoints) = require_local_dev().await else {
         return;
     };
@@ -158,7 +163,6 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     assert!(!dust_blobs.is_empty(), "harness must have dust events");
     let (facade, _) = fold_dust_events(facade, &dust_sk, &dust_blobs, block_ts).expect("fold dust");
 
-    use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider as _};
     let indexer = HttpIndexerClient::new(&indexer_http).expect("indexer url parses");
     let session_id = indexer
         .connect(&viewing_key, None)
@@ -211,7 +215,6 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
             .build(),
     );
 
-    use moonproof_contracts::providers::ZkConfigProvider;
     let mint_vk = zk_config
         .get_verifier_key(&CircuitId::new("mint"))
         .await
@@ -239,9 +242,14 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
         fee_balancing: Some(fee_balancing.clone()),
         register_circuits: None,
     };
-    let deployed = deploy_contract(&mut rng, mint_exec.clone(), providers.clone(), deploy_opts)
-        .await
-        .expect("deploy_contract");
+    let deployed = Box::pin(deploy_contract(
+        &mut rng,
+        mint_exec.clone(),
+        providers.clone(),
+        deploy_opts,
+    ))
+    .await
+    .expect("deploy_contract");
     assert_eq!(
         deployed.finalized_deploy_tx().status,
         TxStatus::SucceedEntirely,
@@ -282,27 +290,29 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
         recipient.insert("bytes".to_string(), Value::Bytes(wallet_cpk.0.to_vec()));
         let mut obj = BTreeMap::new();
         obj.insert("domainSep".to_string(), Value::Bytes(domain_sep.0.to_vec()));
-        obj.insert("value".to_string(), Value::Int(mint_value as i128));
+        obj.insert("value".to_string(), Value::Int(i128::from(mint_value)));
         obj.insert("nonce".to_string(), Value::Bytes(nonce.0.to_vec()));
         obj.insert("recipient".to_string(), Value::Object(recipient));
         Value::Object(obj)
     };
-    let call_result = deployed
-        .calls()
-        .call(
-            &mut rng,
-            &CircuitId::new("mint"),
-            mint_args,
-            CallOptions {
-                current_time: block_ts2,
-                network_id: "undeployed".to_owned(),
-                fee_balancing: Some(fee_balancing2),
-                initial_private_state: Some(Value::Null),
-                ..CallOptions::default()
-            },
-        )
-        .await
-        .expect("call_tx.call mint");
+    let call_result = Box::pin(
+        deployed
+            .calls()
+            .call(
+                &mut rng,
+                &CircuitId::new("mint"),
+                mint_args,
+                CallOptions {
+                    current_time: block_ts2,
+                    network_id: "undeployed".to_owned(),
+                    fee_balancing: Some(fee_balancing2),
+                    initial_private_state: Some(Value::Null),
+                    ..CallOptions::default()
+                },
+            ),
+    )
+    .await
+    .expect("call_tx.call mint");
     assert_eq!(
         call_result.finalized.status,
         TxStatus::SucceedEntirely,
@@ -357,8 +367,6 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
             .expect("a confirmed shielded coin with the requested value must exist");
         assert_eq!(new_coin.value, u128::from(mint_value));
 
-        const NIGHT_SHIELDED: moonproof_ledger::coin_structure::coin::ShieldedTokenType =
-            moonproof_ledger::coin_structure::coin::ShieldedTokenType(HashOutput([0u8; 32]));
         assert_ne!(new_coin.type_, NIGHT_SHIELDED);
         let expected_color = mint_address.custom_shielded_token_type(domain_sep);
         assert_eq!(new_coin.type_, expected_color);
@@ -495,8 +503,7 @@ async fn drain_unshielded(indexer_url: &str, bech32_address: &str) -> Vec<Unshie
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("unshieldedTransactions error: {e}"),
             Ok(Some(Ok(tick))) => {
                 if tick.is_progress() {
@@ -529,8 +536,7 @@ async fn drain_dust(indexer_url: &str) -> Vec<String> {
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("dust event stream error: {e}"),
             Ok(Some(Ok(ev))) => {
                 if ev.id > max_id {
@@ -564,8 +570,7 @@ async fn drain_shielded_until_relevant(
             break;
         }
         match tokio::time::timeout(remaining, sub.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("shielded subscription error: {e:?}"),
             Ok(Some(Ok(tick))) => {
                 let is_progress = tick.is_progress();

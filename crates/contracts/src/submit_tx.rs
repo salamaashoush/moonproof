@@ -212,8 +212,9 @@ mod tests {
             tx: crate::tx_phase::ProvenTx,
             _ttl_ms: Option<i64>,
         ) -> Result<crate::tx_phase::FinalizedTx> {
-            self.balance_calls.fetch_add(1, Ordering::Relaxed);
             use rand::SeedableRng;
+
+            self.balance_calls.fetch_add(1, Ordering::Relaxed);
             let sealed = tx
                 .into_inner()
                 .seal(rand::rngs::StdRng::seed_from_u64(0xfeed_face));
@@ -450,8 +451,8 @@ mod tests {
         crate::tx_phase::UnprovenTx::new(tx)
     }
 
-    /// ports: submit-tx.test.ts::submitTxAsync::should submit transaction and return txId without waiting for finalization
-    /// ports: submit-tx.test.ts::submitTxAsync::should submit transaction with circuit ID and return txId
+    /// ports: `submit-tx.test.ts::submitTxAsync::should submit transaction and return txId without waiting for finalization`
+    /// ports: `submit-tx.test.ts::submitTxAsync::should submit transaction with circuit ID and return txId`
     #[tokio::test]
     async fn submit_tx_async_calls_each_stage_once_in_order() {
         let (providers, proof, wallet, midnight, _) = capturing_providers();
@@ -467,8 +468,8 @@ mod tests {
         assert_eq!(midnight.submit_calls.load(Ordering::Relaxed), 1);
     }
 
-    /// ports: submit-tx.test.ts::submitTx::should successfully submit transaction without circuit ID
-    /// ports: submit-tx.test.ts::submitTx::should successfully submit transaction with circuit ID
+    /// ports: `submit-tx.test.ts::submitTx::should successfully submit transaction without circuit ID`
+    /// ports: `submit-tx.test.ts::submitTx::should successfully submit transaction with circuit ID`
     #[tokio::test]
     async fn submit_tx_waits_for_finalization_and_returns_full_data() {
         let (providers, _, _, midnight, public_data) = capturing_providers();
@@ -480,7 +481,7 @@ mod tests {
         assert_eq!(public_data.watch_tx_calls.load(Ordering::Relaxed), 1);
     }
 
-    /// ports: submit-tx.test.ts::error handling::should propagate proveTx errors
+    /// ports: `submit-tx.test.ts::error handling::should propagate proveTx errors`
     #[tokio::test]
     async fn prove_failure_short_circuits_the_pipeline() {
         #[derive(Debug, Default)]
@@ -515,8 +516,8 @@ mod tests {
         assert_eq!(midnight.submit_calls.load(Ordering::Relaxed), 0);
     }
 
-    /// ports: submit-tx.test.ts::error handling::should propagate balanceTx errors
-    /// ports: submit-tx.test.ts::error handling::should propagate submitTx errors
+    /// ports: `submit-tx.test.ts::error handling::should propagate balanceTx errors`
+    /// ports: `submit-tx.test.ts::error handling::should propagate submitTx errors`
     #[tokio::test]
     async fn balance_failure_stops_before_submit() {
         #[derive(Debug, Default)]

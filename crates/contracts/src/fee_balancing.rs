@@ -108,6 +108,10 @@ impl FeeBalancingConfig {
 /// pipeline.
 pub fn apply_fee_balancing<R>(
     rng: &mut R,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "exported signature; callers hand over the transaction they are replacing with the balanced one"
+    )]
     tx: moonproof_wallet::UnprovenTransaction,
     config: &FeeBalancingConfig,
     network_id: &str,

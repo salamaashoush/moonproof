@@ -177,7 +177,7 @@ async fn deploy(
 ) -> Contract<NoWitnesses> {
     let mut last = None;
     for attempt in 1..=ATTEMPTS {
-        let (_, block_ts, fee) = fresh_fees(indexer_http).await;
+        let (_, block_ts, fee) = Box::pin(fresh_fees(indexer_http)).await;
         let options = DeployOptions {
             constructor_args: Value::Null,
             initial_private_state: Value::Null,
@@ -189,7 +189,7 @@ async fn deploy(
             fee_balancing: Some(fee),
             register_circuits: None,
         };
-        match deploy_contract(rng, executable.clone(), providers.clone(), options).await {
+        match Box::pin(deploy_contract(rng, executable.clone(), providers.clone(), options)).await {
             Ok(contract) => return contract,
             Err(e) => {
                 eprintln!("WARN: deploy attempt {attempt}/{ATTEMPTS} failed: {e}; retrying");
@@ -226,7 +226,7 @@ async fn two_calls_in_one_scoped_transaction_land_together() {
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[scoped] rng seed {seed:#x}");
     let mut rng = StdRng::seed_from_u64(seed);
-    let counter = deploy(&indexer_http, &mut rng, executable, providers.clone()).await;
+    let counter = Box::pin(deploy(&indexer_http, &mut rng, executable, providers.clone())).await;
     let address = *counter.contract_address();
     eprintln!(
         "[scoped] counter deployed at {}",
@@ -235,9 +235,9 @@ async fn two_calls_in_one_scoped_transaction_land_together() {
 
     let mut last = None;
     for attempt in 1..=ATTEMPTS {
-        let (_, block_ts, fee) = fresh_fees(&indexer_http).await;
+        let (_, block_ts, fee) = Box::pin(fresh_fees(&indexer_http)).await;
         let second_next_state = std::sync::Mutex::new(None);
-        let result = with_contract_scoped_transaction(
+        let result = Box::pin(with_contract_scoped_transaction(
             providers.clone(),
             |ctx| {
                 let rng = &mut rng;
@@ -278,7 +278,7 @@ async fn two_calls_in_one_scoped_transaction_land_together() {
                 scope_name: Some("two increments".to_owned()),
                 ..ScopedTransactionOptions::default()
             },
-        )
+        ))
         .await;
         match result {
             Ok(finalized) => {
@@ -332,7 +332,7 @@ async fn a_payout_to_a_user_lands_with_its_unshielded_output() {
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[payout] rng seed {seed:#x}");
     let mut rng = StdRng::seed_from_u64(seed);
-    let contract = deploy(&indexer_http, &mut rng, executable, providers.clone()).await;
+    let contract = Box::pin(deploy(&indexer_http, &mut rng, executable, providers.clone())).await;
     let address = *contract.contract_address();
 
     let domain_sep: [u8; 32] = rng.r#gen();
@@ -340,7 +340,7 @@ async fn a_payout_to_a_user_lands_with_its_unshielded_output() {
     let token = address.custom_unshielded_token_type(HashOutput(domain_sep));
     let mut last = None;
     for attempt in 1..=ATTEMPTS {
-        let (sender, block_ts, fee) = fresh_fees(&indexer_http).await;
+        let (sender, block_ts, fee) = Box::pin(fresh_fees(&indexer_http)).await;
         let recipient = sender.owner_bytes();
         let args = Value::Object(BTreeMap::from([
             ("domainSep".to_owned(), Value::Bytes(domain_sep.to_vec())),
@@ -353,15 +353,17 @@ async fn a_payout_to_a_user_lands_with_its_unshielded_output() {
                 )])),
             ),
         ]));
-        match contract
-            .calls()
-            .call(
-                &mut rng,
-                CircuitId::new("payout"),
-                args,
-                call_options(block_ts, fee),
-            )
-            .await
+        match Box::pin(
+            contract
+                .calls()
+                .call(
+                    &mut rng,
+                    CircuitId::new("payout"),
+                    args,
+                    call_options(block_ts, fee),
+                ),
+        )
+        .await
         {
             Ok(result) => {
                 assert_eq!(result.finalized.status, TxStatus::SucceedEntirely);

@@ -316,25 +316,25 @@ async fn a_call_tree_becomes_one_call_per_call_with_the_callee_claimed() {
         ..KnownCallees::default()
     };
 
-    let data = build(&mut rng, &caller, "add", Value::Int(7), Some(&callees))
+    let data = Box::pin(build(&mut rng, &caller, "add", Value::Int(7), Some(&callees)))
         .await
         .unwrap();
     assert_eq!(*callees.asked.lock().unwrap(), vec![adder.address]);
     assert_eq!(data.result.callees.len(), 1);
 
     let tx = data.tx.unproven_tx.into_inner();
-    let [root, callee] = calls(&tx).try_into().expect("two calls");
+    let [root, adder_call] = calls(&tx).try_into().expect("two calls");
     assert_eq!(root.address, caller.address);
-    assert_eq!(callee.address, adder.address);
-    assert_eq!(&*callee.entry_point, b"add");
-    assert_eq!(claims(&root), vec![claim_of(&callee)]);
-    assert_eq!(claims(&callee), Vec::new());
+    assert_eq!(adder_call.address, adder.address);
+    assert_eq!(&*adder_call.entry_point, b"add");
+    assert_eq!(claims(&root), vec![claim_of(&adder_call)]);
+    assert_eq!(claims(&adder_call), Vec::new());
     assert_eq!(
         key_location(&root),
         expected_location(caller.address, "adder_caller", "add")
     );
     assert_eq!(
-        key_location(&callee),
+        key_location(&adder_call),
         expected_location(adder.address, "adder", "add")
     );
 
@@ -360,7 +360,7 @@ async fn two_calls_to_one_callee_are_sequenced_in_call_order() {
         ..KnownCallees::default()
     };
 
-    let data = build(&mut rng, &caller, "addTwice", Value::Int(2), Some(&callees))
+    let data = Box::pin(build(&mut rng, &caller, "addTwice", Value::Int(2), Some(&callees)))
         .await
         .unwrap();
     let tx = data.tx.unproven_tx.into_inner();
@@ -396,7 +396,7 @@ async fn a_nested_tree_orders_every_caller_before_its_callee() {
     };
 
     let args = Value::Array(vec![address_value(relay.address), Value::Int(9)]);
-    let data = build(&mut rng, &caller, "addVia", args, Some(&callees))
+    let data = Box::pin(build(&mut rng, &caller, "addVia", args, Some(&callees)))
         .await
         .unwrap();
     assert_eq!(
@@ -433,7 +433,7 @@ async fn without_a_resolver_a_cross_contract_circuit_is_refused() {
     let mut rng = StdRng::seed_from_u64(0x4e);
     let adder = deploy(&mut rng, "adder", Value::Null).await;
     let caller = deploy(&mut rng, "adder_caller", address_value(adder.address)).await;
-    let err = build(&mut rng, &caller, "add", Value::Int(1), None)
+    let err = Box::pin(build(&mut rng, &caller, "add", Value::Int(1), None))
         .await
         .unwrap_err()
         .to_string();
@@ -448,13 +448,13 @@ async fn an_unresolvable_callee_fails_the_build() {
     let mut rng = StdRng::seed_from_u64(0x5f);
     let adder = deploy(&mut rng, "adder", Value::Null).await;
     let caller = deploy(&mut rng, "adder_caller", address_value(adder.address)).await;
-    let err = build(
+    let err = Box::pin(build(
         &mut rng,
         &caller,
         "add",
         Value::Int(1),
         Some(&KnownCallees::default()),
-    )
+    ))
     .await
     .unwrap_err();
     assert!(matches!(err, ContractRuntimeError::NotFound(_)), "{err}");

@@ -79,7 +79,7 @@ impl DiskTransactionHistoryStorage {
                     .map_err(|e| WalletError::Serialization(format!("create_dir_all: {e}")))?;
             }
         }
-        let db = open_or_share_database(&config.db_path).map_err(into_wallet_err)?;
+        let db = open_or_share_database(&config.db_path).map_err(|e| into_wallet_err(&e))?;
         // Ensure the table exists.
         let write = db
             .begin_write()
@@ -125,10 +125,10 @@ impl Inner {
                 return Ok(c.clone());
             }
         }
-        let pw = self.password.password().map_err(into_wallet_err)?;
+        let pw = self.password.password().map_err(|e| into_wallet_err(&e))?;
         let (cipher, salt) =
             crate::providers::disk_private_state::account_cipher(&self.db, &self.account_hash, &pw)
-                .map_err(into_wallet_err)?;
+                .map_err(|e| into_wallet_err(&e))?;
         let copy = CachedCipher {
             cipher: cipher.clone(),
             salt,
@@ -355,7 +355,7 @@ fn decrypt(cached: &CachedCipher, envelope: &str) -> Result<Vec<u8>, WalletError
     hex::decode(&plain_hex).map_err(|_| WalletError::Serialization("non-hex plaintext".to_owned()))
 }
 
-fn into_wallet_err(e: crate::error::ContractRuntimeError) -> WalletError {
+fn into_wallet_err(e: &crate::error::ContractRuntimeError) -> WalletError {
     WalletError::Serialization(format!("disk tx history: {e}"))
 }
 

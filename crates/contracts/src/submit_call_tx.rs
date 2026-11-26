@@ -262,7 +262,7 @@ mod tests {
         }
     }
 
-    /// ports: submit-call-tx.test.ts::should successfully submit call transaction
+    /// ports: `submit-call-tx.test.ts::should successfully submit call transaction`
     #[tokio::test]
     #[ignore = "proves a circuit-bearing call tx in process; needs SRS params"]
     async fn happy_path_returns_finalized_call_tx_data() {
@@ -280,13 +280,13 @@ mod tests {
         );
         let executable = counter_ir_executable().await;
         let mut rng = rand::rngs::StdRng::from_seed([0xCAu8; 32]);
-        let outcome = submit_call_tx(
+        let outcome = Box::pin(submit_call_tx(
             &mut rng,
             &executable,
             &providers,
             counter_call_options(),
             None,
-        )
+        ))
         .await
         .unwrap();
         let finalized = outcome
@@ -295,7 +295,7 @@ mod tests {
         assert_eq!(finalized.finalized.status, TxStatus::SucceedEntirely);
     }
 
-    /// ports: submit-call-tx.test.ts::should throw CallTxFailedError on FailEntirely
+    /// ports: `submit-call-tx.test.ts::should throw CallTxFailedError on FailEntirely`
     #[tokio::test]
     #[ignore = "proves a circuit-bearing call tx in process; needs SRS params"]
     async fn fail_entirely_returns_call_tx_failed_with_circuit_id() {
@@ -313,13 +313,13 @@ mod tests {
         );
         let executable = counter_ir_executable().await;
         let mut rng = rand::rngs::StdRng::from_seed([0xCBu8; 32]);
-        let err = submit_call_tx(
+        let err = Box::pin(submit_call_tx(
             &mut rng,
             &executable,
             &providers,
             counter_call_options(),
             None,
-        )
+        ))
         .await
         .unwrap_err();
         let msg = format!("{err}");
@@ -327,7 +327,7 @@ mod tests {
         assert!(msg.contains("increment"), "{msg}");
     }
 
-    /// ports: submit-call-tx.test.ts::FailFallible scenario
+    /// ports: `submit-call-tx.test.ts::FailFallible scenario`
     #[tokio::test]
     #[ignore = "proves a circuit-bearing call tx in process; needs SRS params"]
     async fn fail_fallible_returns_call_tx_failed_preserving_status() {
@@ -345,13 +345,13 @@ mod tests {
         );
         let executable = counter_ir_executable().await;
         let mut rng = rand::rngs::StdRng::from_seed([0xCCu8; 32]);
-        let err = submit_call_tx(
+        let err = Box::pin(submit_call_tx(
             &mut rng,
             &executable,
             &providers,
             counter_call_options(),
             None,
-        )
+        ))
         .await
         .unwrap_err();
         match err {
@@ -368,7 +368,7 @@ mod tests {
         }
     }
 
-    /// ports: submit-call-tx.test.ts::scoped call deferral
+    /// ports: `submit-call-tx.test.ts::scoped call deferral`
     #[tokio::test]
     async fn scoped_call_defers_into_transaction_context() {
         use crate::transaction::{ScopedTransactionOptions, TransactionContextImpl};
@@ -393,13 +393,13 @@ mod tests {
         ));
         let executable = counter_ir_executable().await;
         let mut rng = rand::rngs::StdRng::from_seed([0xCDu8; 32]);
-        let outcome = submit_call_tx(
+        let outcome = Box::pin(submit_call_tx(
             &mut rng,
             &executable,
             &providers_arc,
             counter_call_options(),
             Some(&ctx),
-        )
+        ))
         .await
         .unwrap();
         assert!(

@@ -122,7 +122,7 @@ mod tests {
         ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput([0x01u8; 32]))
     }
 
-    /// ports: get-unshielded-balances.test.ts::should return unshielded balances when data exists
+    /// ports: `get-unshielded-balances.test.ts::should return unshielded balances when data exists`
     #[tokio::test]
     async fn returns_balances_when_provider_has_them() {
         let provider = ScriptedProvider(Some(vec![UnshieldedBalance {
@@ -136,7 +136,7 @@ mod tests {
         assert_eq!(balances[0].balance, 123);
     }
 
-    /// ports: get-unshielded-balances.test.ts::should throw error when no unshielded balances found
+    /// ports: `get-unshielded-balances.test.ts::should throw error when no unshielded balances found`
     #[tokio::test]
     async fn errors_when_provider_returns_none() {
         let provider = ScriptedProvider(None);
@@ -156,7 +156,7 @@ mod tests {
         );
     }
 
-    /// ports: get-unshielded-balances.test.ts::should return empty array when balances exist but are empty
+    /// ports: `get-unshielded-balances.test.ts::should return empty array when balances exist but are empty`
     ///
     /// Empty-balance contracts are still considered "found" — the
     /// provider returns `Some(Vec::new())`, not `None`. This guards
@@ -168,7 +168,7 @@ mod tests {
         let balances = get_unshielded_balances(&provider, &dummy_address())
             .await
             .unwrap();
-        assert!(balances.is_empty());
+        assert_eq!(balances, [] as [UnshieldedBalance; 0]);
     }
 
     // The TS test "should validate contract address" exercises a

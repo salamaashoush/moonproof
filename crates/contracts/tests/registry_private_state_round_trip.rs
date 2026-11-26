@@ -78,8 +78,8 @@ impl Witnesses for LocalCountWitnesses {
         let current = private_state.as_u64().unwrap_or(0);
         let next = current.saturating_add(1);
         Ok(moonproof_runtime::witnesses::WitnessResult {
-            observed: Value::Int(current as i128),
-            next_private_state: Value::Int(next as i128),
+            observed: Value::Int(i128::from(current)),
+            next_private_state: Value::Int(i128::from(next)),
         })
     }
 }
@@ -202,7 +202,7 @@ async fn registry_two_calls_round_trip_private_state() {
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[3/9] deploying registry (rng seed {seed:#x})");
     let mut rng = StdRng::seed_from_u64(seed);
-    let deployed = deploy_registry_with_dust_retry(
+    let deployed = Box::pin(deploy_registry_with_dust_retry(
         &mut rng,
         registry.clone(),
         providers.clone(),
@@ -215,7 +215,7 @@ async fn registry_two_calls_round_trip_private_state() {
         &dust_sk,
         &zswap_keys,
         params.ledger_parameters.dust,
-    )
+    ))
     .await;
     let contract_address = *deployed.contract_address();
     assert_eq!(
@@ -249,23 +249,25 @@ async fn registry_two_calls_round_trip_private_state() {
         FeeBalancingConfig::new(facade2.dust.clone(), dust_sk.clone(), block_ts2, ttl2, ledger_parameters2);
 
     eprintln!("[5/9] submitting incrementBy(amount=3) — call 1");
-    let call1 = deployed
-        .calls()
-        .call(
-            &mut rng,
-            &CircuitId::new("incrementBy"),
-            rv!(3u16),
-            CallOptions {
-                current_time: block_ts2,
-                network_id: "undeployed".to_owned(),
-                fee_balancing: Some(fee_balancing2),
-                initial_private_state: Some(Value::Int(initial_state as i128)),
-                serialize_next_private_state: Some(registry_serializer()),
-                ..CallOptions::default()
-            },
-        )
-        .await
-        .expect("call_tx.call incrementBy(3)");
+    let call1 = Box::pin(
+        deployed
+            .calls()
+            .call(
+                &mut rng,
+                &CircuitId::new("incrementBy"),
+                rv!(3u16),
+                CallOptions {
+                    current_time: block_ts2,
+                    network_id: "undeployed".to_owned(),
+                    fee_balancing: Some(fee_balancing2),
+                    initial_private_state: Some(Value::Int(i128::from(initial_state))),
+                    serialize_next_private_state: Some(registry_serializer()),
+                    ..CallOptions::default()
+                },
+            ),
+    )
+    .await
+    .expect("call_tx.call incrementBy(3)");
     assert_eq!(call1.finalized.status, TxStatus::SucceedEntirely);
     assert_eq!(call1.result.private.next_private_state.as_u64(), Some(1u64));
     let post1 = private_state
@@ -293,23 +295,25 @@ async fn registry_two_calls_round_trip_private_state() {
     eprintln!(
         "[7/9] submitting incrementBy(amount=5) — call 2 (initial_private_state={observed_into_call2})"
     );
-    let call2 = deployed
-        .calls()
-        .call(
-            &mut rng,
-            &CircuitId::new("incrementBy"),
-            rv!(5u16),
-            CallOptions {
-                current_time: block_ts3,
-                network_id: "undeployed".to_owned(),
-                fee_balancing: Some(fee_balancing3),
-                initial_private_state: Some(Value::Int(observed_into_call2 as i128)),
-                serialize_next_private_state: Some(registry_serializer()),
-                ..CallOptions::default()
-            },
-        )
-        .await
-        .expect("call_tx.call incrementBy(5)");
+    let call2 = Box::pin(
+        deployed
+            .calls()
+            .call(
+                &mut rng,
+                &CircuitId::new("incrementBy"),
+                rv!(5u16),
+                CallOptions {
+                    current_time: block_ts3,
+                    network_id: "undeployed".to_owned(),
+                    fee_balancing: Some(fee_balancing3),
+                    initial_private_state: Some(Value::Int(i128::from(observed_into_call2))),
+                    serialize_next_private_state: Some(registry_serializer()),
+                    ..CallOptions::default()
+                },
+            ),
+    )
+    .await
+    .expect("call_tx.call incrementBy(5)");
     assert_eq!(call2.finalized.status, TxStatus::SucceedEntirely);
     assert_eq!(call2.result.private.next_private_state.as_u64(), Some(2u64));
     assert_eq!(call2.result.private.result.as_u64(), Some(1u64));
@@ -396,7 +400,7 @@ async fn deploy_registry_with_dust_retry(
     for attempt in 1..=MAX_DEPLOY_ATTEMPTS {
         let opts = DeployOptions {
             constructor_args: Value::Null,
-            initial_private_state: Value::Int(initial_state as i128),
+            initial_private_state: Value::Int(i128::from(initial_state)),
             signing_key: None,
             additional_coin_enc_public_key_mappings: None,
             current_time: block_ts,
@@ -405,17 +409,15 @@ async fn deploy_registry_with_dust_retry(
             fee_balancing: Some(fee.clone()),
             register_circuits: None,
         };
-        match deploy_contract(rng, executable.clone(), providers.clone(), opts).await {
+        match Box::pin(deploy_contract(rng, executable.clone(), providers.clone(), opts)).await {
             Ok(d) => return d,
             Err(ContractRuntimeError::Wallet(
                 moonproof_wallet::WalletError::InsufficientFunds { token },
             )) if token == "dust" => {
-                if attempt == MAX_DEPLOY_ATTEMPTS {
-                    panic!(
-                        "deploy_contract: InsufficientFunds(dust) persisted across \
-                         {MAX_DEPLOY_ATTEMPTS} attempts"
-                    );
-                }
+                assert!(attempt != MAX_DEPLOY_ATTEMPTS, 
+                    "deploy_contract: InsufficientFunds(dust) persisted across \
+                     {MAX_DEPLOY_ATTEMPTS} attempts"
+                );
                 eprintln!(
                     "WARN: deploy attempt {attempt}/{MAX_DEPLOY_ATTEMPTS} hit \
                      InsufficientFunds(dust); waiting {DEPLOY_RETRY_DELAY_SECS}s"
@@ -459,8 +461,7 @@ async fn drain_unshielded(indexer_url: &str, bech32_address: &str) -> Vec<Unshie
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("unshieldedTransactions error: {e}"),
             Ok(Some(Ok(tick))) => {
                 if tick.is_progress() {
@@ -493,8 +494,7 @@ async fn drain_dust(indexer_url: &str) -> Vec<String> {
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("dust event stream error: {e}"),
             Ok(Some(Ok(ev))) => {
                 if ev.id > max_id {

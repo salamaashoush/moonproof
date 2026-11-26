@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn unshielded_utxos_default_is_empty() {
         let u = UnshieldedUtxos::default();
-        assert!(u.created.is_empty());
-        assert!(u.spent.is_empty());
+        assert_eq!(u.created, [] as [UnshieldedUtxo; 0]);
+        assert_eq!(u.spent, [] as [UnshieldedUtxo; 0]);
     }
 }

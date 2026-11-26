@@ -138,7 +138,7 @@ mod tests {
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
-    /// ports: submit-replace-authority-tx.test.ts::should successfully submit replace authority transaction and update signing key
+    /// ports: `submit-replace-authority-tx.test.ts::should successfully submit replace authority transaction and update signing key`
     #[tokio::test]
     async fn happy_path_rotates_local_signing_key_to_new_authority() {
         let current = moonproof_ledger::signatures::schnorr_signing_key(&[0x55u8; 32]).unwrap();
@@ -178,7 +178,7 @@ mod tests {
         );
     }
 
-    /// ports: submit-replace-authority-tx.test.ts::should throw ReplaceMaintenanceAuthorityTxFailedError when transaction fails
+    /// ports: `submit-replace-authority-tx.test.ts::should throw ReplaceMaintenanceAuthorityTxFailedError when transaction fails`
     #[tokio::test]
     async fn submit_failure_returns_replace_maintenance_authority_tx_failed() {
         let current = moonproof_ledger::signatures::schnorr_signing_key(&[0x55u8; 32]).unwrap();

@@ -394,7 +394,7 @@ where
     let mut deploy_opts = deploy_opts;
     deploy_opts.register_circuits = Some(plan.deploy_batch.clone());
     let contract =
-        deploy_contract(rng, executable.clone(), providers.clone(), deploy_opts).await?;
+        Box::pin(deploy_contract(rng, executable.clone(), providers.clone(), deploy_opts)).await?;
     let address = *contract.contract_address();
 
     // Wait for the indexer to surface the freshly-deployed contract

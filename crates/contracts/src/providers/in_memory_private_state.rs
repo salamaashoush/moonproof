@@ -327,7 +327,6 @@ impl PrivateStateProvider for InMemoryPrivateStateProvider {
             match (scope.contains_key(&id), conflict_strategy) {
                 (true, ImportConflictStrategy::Skip) => {
                     skipped += 1;
-                    continue;
                 }
                 (true, ImportConflictStrategy::Overwrite) => {
                     scope.insert(id, bytes);
@@ -488,7 +487,6 @@ impl PrivateStateProvider for InMemoryPrivateStateProvider {
             match (signing_keys.contains_key(&addr), conflict_strategy) {
                 (true, ImportConflictStrategy::Skip) => {
                     skipped += 1;
-                    continue;
                 }
                 (true, ImportConflictStrategy::Overwrite) => {
                     signing_keys.insert(addr, sk);
@@ -567,7 +565,7 @@ fn now_unix_secs() -> u64 {
 /// Cross-checks that the header salt matches the wrapper salt — if
 /// they disagree the wrapper is mis-formed.
 fn decrypt_envelope(envelope_b64: &str, salt_hex: &str, password: &str) -> Result<String> {
-    let parts = parse_envelope(envelope_b64).map_err(map_storage_err)?;
+    let parts = parse_envelope(envelope_b64).map_err(|e| map_storage_err(&e))?;
     let wrapper_salt = parse_salt_hex(salt_hex)?;
     if parts.salt != wrapper_salt {
         // Salt-mismatch is treated as a generic decryption failure
@@ -575,8 +573,8 @@ fn decrypt_envelope(envelope_b64: &str, salt_hex: &str, password: &str) -> Resul
         return Err(decrypt_failed_error());
     }
     let cipher = Cipher::derive_for_version(password, &parts.salt, parts.version)
-        .map_err(map_storage_err)?;
-    cipher.decrypt(envelope_b64).map_err(map_storage_err)
+        .map_err(|e| map_storage_err(&e))?;
+    cipher.decrypt(envelope_b64).map_err(|e| map_storage_err(&e))
 }
 
 fn parse_salt_hex(salt_hex: &str) -> Result<[u8; SALT_LENGTH]> {
@@ -602,7 +600,7 @@ fn parse_contract_address(addr_hex: &str) -> Option<ContractAddress> {
     Some(ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(buf)))
 }
 
-fn map_storage_err(err: StorageEncryptionError) -> ContractRuntimeError {
+fn map_storage_err(err: &StorageEncryptionError) -> ContractRuntimeError {
     match err {
         StorageEncryptionError::TooShort(_)
         | StorageEncryptionError::UnsupportedVersion(_)
@@ -736,6 +734,8 @@ mod tests {
 
     #[tokio::test]
     async fn signing_key_crud_independent_of_scoping() {
+        use moonproof_ledger::serialize::Serializable;
+
         let p = InMemoryPrivateStateProvider::new();
         let a = addr(0xAA);
         let b = addr(0xBB);
@@ -754,7 +754,6 @@ mod tests {
         let mut bytes_b = Vec::new();
         let mut bytes_got_a = Vec::new();
         let mut bytes_got_b = Vec::new();
-        use moonproof_ledger::serialize::Serializable;
         Serializable::serialize(&sk_a, &mut bytes_a).unwrap();
         Serializable::serialize(&sk_b, &mut bytes_b).unwrap();
         Serializable::serialize(&got_a, &mut bytes_got_a).unwrap();
@@ -852,7 +851,7 @@ mod tests {
         }
     }
 
-    /// ports: storage-encryption.test.ts::should encrypt and decrypt round-trip
+    /// ports: `storage-encryption.test.ts::should encrypt and decrypt round-trip`
     #[tokio::test]
     async fn export_then_import_private_states_round_trips() {
         let p = InMemoryPrivateStateProvider::new();
@@ -887,7 +886,7 @@ mod tests {
         );
     }
 
-    /// ports: storage-encryption.test.ts::should fail to decrypt with wrong password
+    /// ports: `storage-encryption.test.ts::should fail to decrypt with wrong password`
     #[tokio::test]
     async fn import_with_wrong_password_returns_decrypt_error() {
         let p = InMemoryPrivateStateProvider::new();
@@ -915,7 +914,7 @@ mod tests {
         assert!(msg.contains("decryption failed"), "{msg}");
     }
 
-    /// ports: storage-encryption.test.ts::should fail to decrypt malformed/truncated data
+    /// ports: `storage-encryption.test.ts::should fail to decrypt malformed/truncated data`
     #[tokio::test]
     async fn import_with_truncated_envelope_returns_invalid_format() {
         let p = InMemoryPrivateStateProvider::new();

@@ -121,15 +121,15 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
-    /// Recording private-state provider — captures set + set_signing_key
+    /// Recording private-state provider — captures set + `set_signing_key`
     /// invocations for assertion. Different from the
-    /// `ScriptedPrivateState` in test_helpers.rs which only records
+    /// `ScriptedPrivateState` in `test_helpers.rs` which only records
     /// signing-key calls.
     #[derive(Debug, Default)]
     struct RecordingPrivateState {
-        set_contract_address_calls: AtomicUsize,
-        set_calls: Mutex<Vec<(PrivateStateId, Vec<u8>)>>,
-        set_signing_key_calls: Mutex<Vec<moonproof_ledger::coin_structure::contract::ContractAddress>>,
+        contract_address_count: AtomicUsize,
+        recorded_states: Mutex<Vec<(PrivateStateId, Vec<u8>)>>,
+        recorded_signing_keys: Mutex<Vec<moonproof_ledger::coin_structure::contract::ContractAddress>>,
     }
 
     #[async_trait::async_trait]
@@ -138,12 +138,12 @@ mod tests {
             &self,
             _address: &moonproof_ledger::coin_structure::contract::ContractAddress,
         ) -> Result<()> {
-            self.set_contract_address_calls
+            self.contract_address_count
                 .fetch_add(1, Ordering::Relaxed);
             Ok(())
         }
         async fn set(&self, private_state_id: &PrivateStateId, state: Vec<u8>) -> Result<()> {
-            self.set_calls
+            self.recorded_states
                 .lock()
                 .unwrap()
                 .push((private_state_id.clone(), state));
@@ -163,7 +163,7 @@ mod tests {
             address: &moonproof_ledger::coin_structure::contract::ContractAddress,
             _signing_key: SigningKey,
         ) -> Result<()> {
-            self.set_signing_key_calls.lock().unwrap().push(*address);
+            self.recorded_signing_keys.lock().unwrap().push(*address);
             Ok(())
         }
         async fn get_signing_key(
@@ -245,7 +245,7 @@ mod tests {
         }
     }
 
-    /// ports: submit-deploy-tx.test.ts::successful deployment with private state ID
+    /// ports: `submit-deploy-tx.test.ts::successful deployment with private state ID`
     #[tokio::test]
     async fn succeed_entirely_persists_private_state_and_signing_key() {
         let (providers, ps) = providers_with_status(TxStatus::SucceedEntirely);
@@ -259,17 +259,17 @@ mod tests {
             .unwrap();
 
         assert_eq!(data.public.finalized.status, TxStatus::SucceedEntirely);
-        assert!(ps.set_contract_address_calls.load(Ordering::Relaxed) >= 1);
-        let sets = ps.set_calls.lock().unwrap();
+        assert!(ps.contract_address_count.load(Ordering::Relaxed) >= 1);
+        let sets = ps.recorded_states.lock().unwrap();
         assert_eq!(sets.len(), 1);
         assert_eq!(sets[0].0.as_str(), "counter");
         assert_eq!(sets[0].1, b"seeded");
-        let sks = ps.set_signing_key_calls.lock().unwrap();
+        let sks = ps.recorded_signing_keys.lock().unwrap();
         assert_eq!(sks.len(), 1);
         assert_eq!(sks[0], data.public.contract_address);
     }
 
-    /// ports: submit-deploy-tx.test.ts::successful deployment without private state ID
+    /// ports: `submit-deploy-tx.test.ts::successful deployment without private state ID`
     #[tokio::test]
     async fn no_private_state_id_means_no_state_persist_but_signing_key_still_set() {
         let (providers, ps) = providers_with_status(TxStatus::SucceedEntirely);
@@ -282,11 +282,11 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(ps.set_calls.lock().unwrap().len(), 0);
-        assert_eq!(ps.set_signing_key_calls.lock().unwrap().len(), 1);
+        assert_eq!(ps.recorded_states.lock().unwrap().len(), 0);
+        assert_eq!(ps.recorded_signing_keys.lock().unwrap().len(), 1);
     }
 
-    /// ports: submit-deploy-tx.test.ts::failed deployment scenarios::FailEntirely
+    /// ports: `submit-deploy-tx.test.ts::failed deployment scenarios::FailEntirely`
     #[tokio::test]
     async fn fail_entirely_surfaces_deploy_tx_failed_and_does_not_persist() {
         let (providers, ps) = providers_with_status(TxStatus::FailEntirely);
@@ -302,11 +302,11 @@ mod tests {
             err,
             ContractRuntimeError::Contracts(ContractsError::DeployTxFailed { .. }),
         );
-        assert_eq!(ps.set_calls.lock().unwrap().len(), 0);
-        assert_eq!(ps.set_signing_key_calls.lock().unwrap().len(), 0);
+        assert_eq!(ps.recorded_states.lock().unwrap().len(), 0);
+        assert_eq!(ps.recorded_signing_keys.lock().unwrap().len(), 0);
     }
 
-    /// ports: submit-deploy-tx.test.ts::failed deployment scenarios::FailFallible
+    /// ports: `submit-deploy-tx.test.ts::failed deployment scenarios::FailFallible`
     #[tokio::test]
     async fn fail_fallible_also_blocks_persist() {
         let (providers, ps) = providers_with_status(TxStatus::FailFallible);
@@ -322,6 +322,6 @@ mod tests {
             err,
             ContractRuntimeError::Contracts(ContractsError::DeployTxFailed { .. }),
         );
-        assert_eq!(ps.set_signing_key_calls.lock().unwrap().len(), 0);
+        assert_eq!(ps.recorded_signing_keys.lock().unwrap().len(), 0);
     }
 }

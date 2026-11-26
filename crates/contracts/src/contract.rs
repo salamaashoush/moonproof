@@ -624,18 +624,18 @@ mod tests {
         }
     }
 
-    /// ports: deploy-contract.test.ts::should deploy contract without private state
+    /// ports: `deploy-contract.test.ts::should deploy contract without private state`
     #[tokio::test]
     async fn deploys_without_private_state_and_samples_signing_key_when_absent() {
         let (providers, ps) = scripted_providers(None, None, TxStatus::SucceedEntirely);
         let executable = Arc::new(counter_ir_executable().await);
         let mut rng = rand::rngs::StdRng::from_seed([0xD0u8; 32]);
-        let deployed = deploy_contract(
+        let deployed = Box::pin(deploy_contract(
             &mut rng,
             executable.clone(),
             Arc::new(providers),
             baseline_options(),
-        )
+        ))
         .await
         .unwrap();
 
@@ -654,7 +654,7 @@ mod tests {
         assert_eq!(ps.set_signing_key_calls.lock().unwrap().len(), 1);
     }
 
-    /// ports: deploy-contract.test.ts::should deploy contract with provided signing key
+    /// ports: `deploy-contract.test.ts::should deploy contract with provided signing key`
     #[tokio::test]
     async fn deploys_with_caller_supplied_signing_key() {
         let (providers, ps) = scripted_providers(None, None, TxStatus::SucceedEntirely);
@@ -663,9 +663,14 @@ mod tests {
         let mut opts = baseline_options();
         opts.signing_key = Some(provided.clone());
         let mut rng = rand::rngs::StdRng::from_seed([0xD1u8; 32]);
-        let deployed = deploy_contract(&mut rng, executable.clone(), Arc::new(providers), opts)
-            .await
-            .unwrap();
+        let deployed = Box::pin(deploy_contract(
+            &mut rng,
+            executable.clone(),
+            Arc::new(providers),
+            opts,
+        ))
+        .await
+        .unwrap();
         assert_eq!(
             deployed.signing_key().verifying_key(),
             provided.verifying_key(),
@@ -675,7 +680,7 @@ mod tests {
         assert_eq!(calls[0].1.verifying_key(), provided.verifying_key());
     }
 
-    /// ports: deploy-contract.test.ts::should deploy contract with private state
+    /// ports: `deploy-contract.test.ts::should deploy contract with private state`
     #[tokio::test]
     async fn deploys_with_private_state_persists_under_id() {
         let (providers, ps) = scripted_providers(None, None, TxStatus::SucceedEntirely);
@@ -683,13 +688,13 @@ mod tests {
         let mut opts = baseline_options();
         opts.persistent_state = Some((PrivateStateId::new("counter"), b"seeded".to_vec()));
         let mut rng = rand::rngs::StdRng::from_seed([0xD2u8; 32]);
-        deploy_contract(&mut rng, executable.clone(), Arc::new(providers), opts)
+        Box::pin(deploy_contract(&mut rng, executable.clone(), Arc::new(providers), opts))
             .await
             .unwrap();
         assert_eq!(ps.set_signing_key_calls.lock().unwrap().len(), 1);
     }
 
-    /// ports: deploy-contract.test.ts::should deploy contract with both custom signing key and private state
+    /// ports: `deploy-contract.test.ts::should deploy contract with both custom signing key and private state`
     #[tokio::test]
     async fn deploys_with_both_custom_signing_key_and_private_state() {
         let (providers, ps) = scripted_providers(None, None, TxStatus::SucceedEntirely);
@@ -699,7 +704,7 @@ mod tests {
         opts.signing_key = Some(provided.clone());
         opts.persistent_state = Some((PrivateStateId::new("counter"), b"seeded".to_vec()));
         let mut rng = rand::rngs::StdRng::from_seed([0xD3u8; 32]);
-        let deployed = deploy_contract(&mut rng, executable, Arc::new(providers), opts)
+        let deployed = Box::pin(deploy_contract(&mut rng, executable, Arc::new(providers), opts))
             .await
             .unwrap();
         assert_eq!(
@@ -735,7 +740,7 @@ mod tests {
         assert!(!verifier_keys_equal(&a, &c));
     }
 
-    /// ports: find-deployed-contract.test.ts::should find deployed contract without private state
+    /// ports: `find-deployed-contract.test.ts::should find deployed contract without private state`
     #[tokio::test]
     async fn verify_contract_state_accepts_matching_vk() {
         let vk = counter_vk().await;
@@ -747,7 +752,7 @@ mod tests {
             .expect("matching vk should be accepted");
     }
 
-    /// ports: find-deployed-contract.test.ts::should throw error when contract is not found
+    /// ports: `find-deployed-contract.test.ts::should throw error when contract is not found`
     #[tokio::test]
     async fn verify_contract_state_rejects_when_circuit_missing_from_state() {
         let vk = counter_vk().await;

@@ -20,14 +20,20 @@
 use std::collections::HashMap;
 
 use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::coin::Info as CoinInfo;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::ledger::construct::ContractCallPrototype;
 use moonproof_ledger::ledger::structure::LedgerParameters;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::serialize::tagged_deserialize;
 use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::zswap::ledger::State as ZswapChainState;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
-use moonproof_runtime::executable::CircuitCallContext;
+use moonproof_runtime::executable::{CircuitCallContext, ExecuteCircuitResult};
+use moonproof_runtime::ir::interp::EmittedEvent;
+use moonproof_runtime::zswap_local::CompactZswapLocalState;
 use moonproof_runtime_ir::RuntimeValue;
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 use crate::chain_state::{query_public_at, query_with_private_state_at};
@@ -181,30 +187,8 @@ where
     W: Witnesses + 'static,
     R: Rng + CryptoRng,
 {
-    // Validate the circuit exists on the executable.
-    let declared = executable.provable_circuit_ids();
-    if !declared.iter().any(|c| c == &options.circuit_id) {
-        return Err(ContractRuntimeError::Provider {
-            provider: "unproven_call_tx",
-            message: format!(
-                "Circuit '{}' is undefined — declared circuits: {}",
-                options.circuit_id.as_str(),
-                declared
-                    .iter()
-                    .map(moonproof_runtime::CircuitId::as_str)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        });
-    }
-
-    let ledger_parameters: LedgerParameters =
-        tagged_deserialize(&mut initial.ledger_parameters_bytes.as_slice()).map_err(|source| {
-            ContractRuntimeError::Deserialize {
-                context: "ledger parameters of the block the call is built against",
-                source,
-            }
-        })?;
+    ensure_circuit_declared(executable, &options.circuit_id)?;
+    let ledger_parameters = decode_ledger_parameters(&initial.ledger_parameters_bytes)?;
 
     // Clone the initial contract state before handing it to the
     // circuit — we need it later to populate the
@@ -221,27 +205,15 @@ where
         coin_public_key,
         tblock: options.current_time,
     };
-    let (exec, callee_calls, callee_chain_states) = match callees {
-        None => (
-            executable
-                .execute_circuit(options.circuit_id.as_str(), ctx, options.args)
-                .await?,
-            Vec::new(),
-            HashMap::new(),
-        ),
-        Some(resolver) => {
-            let (tree, chain_states) = crate::cross_contract::execute_call_tree(
-                rng,
-                executable,
-                options.circuit_id.as_str(),
-                ctx,
-                options.args,
-                resolver,
-            )
-            .await?;
-            (tree.root, tree.callees, chain_states)
-        }
-    };
+    let (exec, callee_calls, callee_chain_states) = Box::pin(run_call_tree(
+        rng,
+        executable,
+        options.circuit_id.as_str(),
+        ctx,
+        options.args,
+        callees,
+    ))
+    .await?;
 
     // (2) Build one ContractCallPrototype per call, callees first in
     // the order they returned and the root last, as midnight-js 5
@@ -251,21 +223,7 @@ where
     let output_for_result = exec.output.clone();
     let priv_outputs_for_result = exec.private_transcript_outputs.clone();
     let public_transcript_for_result = exec.public_transcript.clone();
-    let mut calls: Vec<ContractCallParts> = callee_calls
-        .iter()
-        .map(|call| ContractCallParts {
-            contract_address: call.contract_address,
-            circuit_id: CircuitId::new(call.circuit_id.clone()),
-            initial_contract_state: call.initial_contract_state.clone(),
-            caller: Some(call.caller),
-            input: call.input.clone(),
-            output: call.output.clone(),
-            public_transcript_ops: call.public_transcript.clone(),
-            private_transcript_outputs: call.private_transcript_outputs.clone(),
-            communication_commitment_rand: call.communication_commitment_rand,
-            popeq_read_results: call.popeq_read_results.clone(),
-        })
-        .collect();
+    let mut calls = callee_call_parts(&callee_calls);
     calls.push(ContractCallParts {
         contract_address: options.contract_address,
         circuit_id: options.circuit_id.clone(),
@@ -281,7 +239,7 @@ where
     // `Intent::add_call` places each call before the first call it
     // claims, so adding callees first leaves every caller ahead of its
     // callees, the order the ledger's sequencing check demands.
-    let mut prototypes = build_contract_call_prototypes(calls, &ledger_parameters)?;
+    let prototypes = build_contract_call_prototypes(calls, &ledger_parameters)?;
     let root_partitioned_transcript = prototypes.last().map_or((None, None), |root| {
         (
             root.guaranteed_public_transcript.clone(),
@@ -303,24 +261,7 @@ where
         &initial.zswap_chain_state_bytes,
         "unproven_call_tx::tagged_deserialize(ZswapChainState)",
     )?;
-    let mut callee_chain_state: HashMap<_, moonproof_ledger::zswap::ledger::State<InMemoryDB>> =
-        HashMap::new();
-    for call in &callee_calls {
-        if callee_chain_state.contains_key(&call.contract_address) {
-            continue;
-        }
-        let bytes = callee_chain_states
-            .get(&call.contract_address)
-            .map_or(&[][..], Vec::as_slice);
-        let state = chain_state_for_inputs(
-            &call.zswap_local_state,
-            bytes,
-            "unproven_call_tx::tagged_deserialize(callee ZswapChainState)",
-        )?;
-        if let Some(state) = state {
-            callee_chain_state.insert(call.contract_address, state);
-        }
-    }
+    let callee_chain_state = callee_chain_states_for_inputs(&callee_calls, &callee_chain_states)?;
 
     // (4) Assemble the transaction from every call in the tree. It is
     // intentionally **unbalanced** when the contract emitted an
@@ -328,26 +269,13 @@ where
     // `receiveShielded(coin)`): the wallet-side balancer picks coins,
     // builds a balancing offer, and merges it in (midnight-wallet's
     // `Transacting.ts::balanceTransaction`).
-    let root_prototype = prototypes
-        .pop()
-        .ok_or_else(|| ContractRuntimeError::Provider {
-            provider: "unproven_call_tx",
-            message: "the call tree produced no prototype for the root call".to_owned(),
-        })?;
-    let mut assembled: Vec<AssembledCall<'_>> = callee_calls
-        .iter()
-        .zip(prototypes)
-        .map(|(call, prototype)| AssembledCall {
-            prototype,
-            zswap_local_state: &call.zswap_local_state,
-            zswap_chain_state: callee_chain_state.get(&call.contract_address),
-        })
-        .collect();
-    assembled.push(AssembledCall {
-        prototype: root_prototype,
-        zswap_local_state: &exec.next_zswap_local_state,
-        zswap_chain_state: root_chain_state.as_ref(),
-    });
+    let assembled = assemble_calls(
+        prototypes,
+        &callee_calls,
+        &callee_chain_state,
+        &exec.next_zswap_local_state,
+        root_chain_state.as_ref(),
+    )?;
     let network_id = options.network_id.clone();
     let tx = create_unproven_ledger_call_tx(
         rng,
@@ -361,12 +289,7 @@ where
     // [`BuildCallOptions::fee_balancing`] for why this happens
     // before serialization (and before `prove_tx`). `None` skips
     // balancing; live-harness callers supply a config.
-    let tx = if let Some(ref config) = options.fee_balancing {
-        apply_fee_balancing(rng, tx, config, &network_id)?
-    } else {
-        tx
-    };
-
+    let tx = balance_if_configured(rng, tx, options.fee_balancing.as_ref(), &network_id)?;
     let unproven_tx = crate::tx_phase::UnprovenTx::new(tx);
 
     // (5) `new_coins`: the subset of the circuit's emitted outputs
@@ -374,13 +297,7 @@ where
     // The wallet uses this list to start watching for the produced
     // coins on the next sync — the indexer's
     // `shieldedTransactions` stream surfaces them once the tx lands.
-    let mut new_coins = zswap_state_to_new_coins(&coin_public_key, &exec.next_zswap_local_state);
-    for call in latest_call_per_callee(&callee_calls) {
-        new_coins.extend(zswap_state_to_new_coins(
-            &coin_public_key,
-            &call.zswap_local_state,
-        ));
-    }
+    let new_coins = new_coins_for(&coin_public_key, &exec.next_zswap_local_state, &callee_calls);
 
     Ok(UnsubmittedCallTxData {
         result: CallResult {
@@ -388,14 +305,7 @@ where
                 next_contract_state: exec.next_contract_state,
                 public_transcript: public_transcript_for_result,
                 partitioned_transcript: root_partitioned_transcript,
-                events: exec
-                    .emitted_events
-                    .into_iter()
-                    .map(|event| CallEvent {
-                        contract_address: event.contract_address,
-                        event,
-                    })
-                    .collect(),
+                events: call_events(exec.emitted_events),
             },
             private: CallResultPrivate {
                 input: input_for_result,
@@ -414,13 +324,182 @@ where
     })
 }
 
+fn ensure_circuit_declared<W: Witnesses + 'static>(
+    executable: &IrExecutable<W>,
+    circuit_id: &CircuitId,
+) -> Result<()> {
+    let declared = executable.provable_circuit_ids();
+    if declared.iter().any(|c| c == circuit_id) {
+        return Ok(());
+    }
+    Err(ContractRuntimeError::Provider {
+        provider: "unproven_call_tx",
+        message: format!(
+            "Circuit '{}' is undefined — declared circuits: {}",
+            circuit_id.as_str(),
+            declared
+                .iter()
+                .map(moonproof_runtime::CircuitId::as_str)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    })
+}
+
+fn decode_ledger_parameters(bytes: &[u8]) -> Result<LedgerParameters> {
+    tagged_deserialize(&mut &bytes[..]).map_err(|source| ContractRuntimeError::Deserialize {
+        context: "ledger parameters of the block the call is built against",
+        source,
+    })
+}
+
+type CallTreeRun = (
+    ExecuteCircuitResult,
+    Vec<CalleeCall>,
+    HashMap<ContractAddress, Vec<u8>>,
+);
+
+async fn run_call_tree<W, R>(
+    rng: &mut R,
+    executable: &IrExecutable<W>,
+    circuit: &str,
+    ctx: CircuitCallContext,
+    args: RuntimeValue,
+    callees: Option<&dyn CalleeResolver>,
+) -> Result<CallTreeRun>
+where
+    W: Witnesses + 'static,
+    R: Rng + CryptoRng,
+{
+    match callees {
+        None => Ok((
+            executable.execute_circuit(circuit, ctx, args).await?,
+            Vec::new(),
+            HashMap::new(),
+        )),
+        Some(resolver) => {
+            let (tree, chain_states) = Box::pin(crate::cross_contract::execute_call_tree(
+                rng, executable, circuit, ctx, args, resolver,
+            ))
+            .await?;
+            Ok((tree.root, tree.callees, chain_states))
+        }
+    }
+}
+
+fn callee_call_parts(callee_calls: &[CalleeCall]) -> Vec<ContractCallParts> {
+    callee_calls
+        .iter()
+        .map(|call| ContractCallParts {
+            contract_address: call.contract_address,
+            circuit_id: CircuitId::new(call.circuit_id.clone()),
+            initial_contract_state: call.initial_contract_state.clone(),
+            caller: Some(call.caller),
+            input: call.input.clone(),
+            output: call.output.clone(),
+            public_transcript_ops: call.public_transcript.clone(),
+            private_transcript_outputs: call.private_transcript_outputs.clone(),
+            communication_commitment_rand: call.communication_commitment_rand,
+            popeq_read_results: call.popeq_read_results.clone(),
+        })
+        .collect()
+}
+
+fn callee_chain_states_for_inputs(
+    callee_calls: &[CalleeCall],
+    chain_state_bytes: &HashMap<ContractAddress, Vec<u8>>,
+) -> Result<HashMap<ContractAddress, ZswapChainState<InMemoryDB>>> {
+    let mut states = HashMap::new();
+    for call in callee_calls {
+        if states.contains_key(&call.contract_address) {
+            continue;
+        }
+        let bytes = chain_state_bytes
+            .get(&call.contract_address)
+            .map_or(&[][..], Vec::as_slice);
+        let state = chain_state_for_inputs(
+            &call.zswap_local_state,
+            bytes,
+            "unproven_call_tx::tagged_deserialize(callee ZswapChainState)",
+        )?;
+        if let Some(state) = state {
+            states.insert(call.contract_address, state);
+        }
+    }
+    Ok(states)
+}
+
+fn assemble_calls<'a>(
+    mut prototypes: Vec<ContractCallPrototype<InMemoryDB>>,
+    callee_calls: &'a [CalleeCall],
+    callee_chain_state: &'a HashMap<ContractAddress, ZswapChainState<InMemoryDB>>,
+    root_zswap_local_state: &'a CompactZswapLocalState,
+    root_chain_state: Option<&'a ZswapChainState<InMemoryDB>>,
+) -> Result<Vec<AssembledCall<'a>>> {
+    let root_prototype = prototypes
+        .pop()
+        .ok_or_else(|| ContractRuntimeError::Provider {
+            provider: "unproven_call_tx",
+            message: "the call tree produced no prototype for the root call".to_owned(),
+        })?;
+    let mut assembled: Vec<AssembledCall<'a>> = callee_calls
+        .iter()
+        .zip(prototypes)
+        .map(|(call, prototype)| AssembledCall {
+            prototype,
+            zswap_local_state: &call.zswap_local_state,
+            zswap_chain_state: callee_chain_state.get(&call.contract_address),
+        })
+        .collect();
+    assembled.push(AssembledCall {
+        prototype: root_prototype,
+        zswap_local_state: root_zswap_local_state,
+        zswap_chain_state: root_chain_state,
+    });
+    Ok(assembled)
+}
+
+fn balance_if_configured<R: Rng + CryptoRng>(
+    rng: &mut R,
+    tx: moonproof_wallet::UnprovenTransaction,
+    fee_balancing: Option<&FeeBalancingConfig>,
+    network_id: &str,
+) -> Result<moonproof_wallet::UnprovenTransaction> {
+    match fee_balancing {
+        Some(config) => apply_fee_balancing(rng, tx, config, network_id),
+        None => Ok(tx),
+    }
+}
+
+fn call_events(events: Vec<EmittedEvent>) -> Vec<CallEvent> {
+    events
+        .into_iter()
+        .map(|event| CallEvent {
+            contract_address: event.contract_address,
+            event,
+        })
+        .collect()
+}
+
+fn new_coins_for(
+    coin_public_key: &CoinPublicKey,
+    root_zswap_local_state: &CompactZswapLocalState,
+    callee_calls: &[CalleeCall],
+) -> Vec<CoinInfo> {
+    let mut new_coins = zswap_state_to_new_coins(coin_public_key, root_zswap_local_state);
+    for call in latest_call_per_callee(callee_calls) {
+        new_coins.extend(zswap_state_to_new_coins(coin_public_key, &call.zswap_local_state));
+    }
+    new_coins
+}
+
 /// The zswap chain state a call's inputs prove against, deserialized
 /// only when the call spends a coin: pure outputs never consult it.
 fn chain_state_for_inputs(
-    zswap_local_state: &moonproof_runtime::zswap_local::CompactZswapLocalState,
+    zswap_local_state: &CompactZswapLocalState,
     bytes: &[u8],
     context: &'static str,
-) -> Result<Option<moonproof_ledger::zswap::ledger::State<InMemoryDB>>> {
+) -> Result<Option<ZswapChainState<InMemoryDB>>> {
     if zswap_local_state.inputs.is_empty() || bytes.is_empty() {
         return Ok(None);
     }
@@ -743,7 +822,7 @@ mod tests {
         );
     }
 
-    /// ports: unproven-call-tx.test.ts::createUnprovenCallTxFromInitialStates::should create unproven call tx from initial states without private state
+    /// ports: `unproven-call-tx.test.ts::createUnprovenCallTxFromInitialStates::should create unproven call tx from initial states without private state`
     #[tokio::test]
     async fn build_unproven_call_tx_for_counter_increment() {
         let (executable, state) = counter_executable_and_state().await;
@@ -773,8 +852,8 @@ mod tests {
         .expect("call tx build should succeed");
 
         let bytes = data.tx.unproven_tx.to_tagged_bytes().unwrap();
-        assert!(!bytes.is_empty());
-        assert!(data.tx.new_coins.is_empty());
+        assert_ne!(bytes, [] as [u8; 0]);
+        assert_eq!(data.tx.new_coins, [] as [moonproof_ledger::coin_structure::coin::Info; 0]);
         let mut next_bytes = Vec::new();
         moonproof_ledger::serialize::tagged_serialize(
             &data.result.public.next_contract_state,
@@ -784,7 +863,7 @@ mod tests {
         assert!(next_bytes.len() > 16);
     }
 
-    /// ports: unproven-call-tx.test.ts::createUnprovenCallTxFromInitialStates::should fail when circuit fails at runtime
+    /// ports: `unproven-call-tx.test.ts::createUnprovenCallTxFromInitialStates::should fail when circuit fails at runtime`
     #[tokio::test]
     async fn unknown_circuit_id_is_rejected_with_provider_error() {
         let (executable, state) = counter_executable_and_state().await;
@@ -815,7 +894,7 @@ mod tests {
         assert!(format!("{err}").contains("nonexistent"));
     }
 
-    /// ports: unproven-call-tx.test.ts::createUnprovenCallTx::should create unproven call tx without private state provider
+    /// ports: `unproven-call-tx.test.ts::createUnprovenCallTx::should create unproven call tx without private state provider`
     #[tokio::test]
     async fn serialized_call_tx_roundtrips_through_tagged_deserialize() {
         let (executable, state) = counter_executable_and_state().await;

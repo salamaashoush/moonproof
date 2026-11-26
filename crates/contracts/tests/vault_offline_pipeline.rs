@@ -138,14 +138,15 @@ fn build_withdraw_args(
     let mut qcoin = BTreeMap::new();
     qcoin.insert("nonce".to_string(), Value::Bytes(qcoin_nonce.to_vec()));
     qcoin.insert("color".to_string(), Value::Bytes(qcoin_color.to_vec()));
-    qcoin.insert("value".to_string(), Value::Int(qcoin_value as i128));
-    qcoin.insert("mt_index".to_string(), Value::Int(qcoin_mt_index as i128));
+    qcoin.insert("value".to_string(), Value::Int(i128::from(qcoin_value)));
+    qcoin.insert("mt_index".to_string(), Value::Int(i128::from(qcoin_mt_index)));
     let mut recipient = BTreeMap::new();
     recipient.insert("bytes".to_string(), Value::Bytes(recipient_pk.to_vec()));
     let mut obj = BTreeMap::new();
     obj.insert("qcoin".to_string(), Value::Object(qcoin));
     obj.insert("recipient".to_string(), Value::Object(recipient));
-    obj.insert("value".to_string(), Value::Int(value as i128));
+    let value = i128::try_from(value).expect("withdraw value fits in i128");
+    obj.insert("value".to_string(), Value::Int(value));
     Value::Object(obj)
 }
 
@@ -233,7 +234,7 @@ async fn deposit_call_runs_end_to_end_and_tx_round_trips() {
 /// `QualifiedShieldedCoinInfo` into the local state. With an empty
 /// `zswap_chain_state_bytes` the call-tx pipeline cannot anchor that
 /// input, and `zswap_state_to_offer` must error with a clear
-/// "ContractInputContext" diagnostic — the load-bearing signal that
+/// "`ContractInputContext`" diagnostic — the load-bearing signal that
 /// the pipeline DOES try to anchor inputs (and so a real chain
 /// state, supplied via `get_public_states`, would unblock it).
 #[tokio::test]
@@ -260,7 +261,7 @@ async fn withdraw_with_empty_chain_state_errors_with_contract_input_context_diag
     let args = build_withdraw_args(
         [0x33u8; 32],
         [0u8; 32],
-        qcoin_value as u64,
+        u64::try_from(qcoin_value).expect("qcoin value fits in u64"),
         0,
         wallet_coin_public_key().0,
         qcoin_value, // full withdrawal — no change
@@ -310,7 +311,7 @@ async fn withdraw_executes_and_fires_zswap_witnesses() {
         qcoin_value,
         0,
         wallet_coin_public_key().0,
-        qcoin_value as u128, // full withdrawal — no change
+        u128::from(qcoin_value), // full withdrawal — no change
     );
 
     let ctx = CircuitCallContext {

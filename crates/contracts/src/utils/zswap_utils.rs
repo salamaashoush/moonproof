@@ -102,6 +102,10 @@ pub type EncryptionPublicKeyResolver =
 /// because the Rust `CoinPublicKey` is a fixed-width `[u8; 32]`
 /// newtype — equality is byte-level by construction, no parsing
 /// required.
+#[expect(
+    clippy::implicit_hasher,
+    reason = "the map moves into a boxed resolver and callers pass `None`; a hasher type parameter would leave `None` uninferable"
+)]
 pub fn create_encryption_public_key_resolver(
     wallet_coin_public_key: CoinPublicKey,
     wallet_encryption_public_key: EncPublicKey,
@@ -241,7 +245,7 @@ pub fn create_zswap_output<R: Rng + CryptoRng>(
 /// into [`zswap_state_to_offer`] when the call needs to spend
 /// contract-owned inputs. Mirrors the TS
 /// `addressAndChainStateTuple` parameter.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct ContractInputContext<'a> {
     pub contract_address: ContractAddress,
     pub zswap_chain_state: &'a ZswapChainState<InMemoryDB>,
@@ -909,6 +913,10 @@ impl CoinInfoKey {
 /// public key matches the wallet's (otherwise the wallet can't decrypt
 /// produced outputs). Port of TS
 /// `encryptionPublicKeyResolverForZswapState`.
+#[expect(
+    clippy::implicit_hasher,
+    reason = "the map moves into a boxed resolver and callers pass `None`; a hasher type parameter would leave `None` uninferable"
+)]
 pub fn encryption_public_key_resolver_for_zswap_state(
     zswap_state: &CompactZswapLocalState,
     wallet_coin_public_key: CoinPublicKey,
@@ -958,17 +966,17 @@ mod tests {
 
     #[test]
     fn resolver_returns_wallet_key_for_self_lookup() {
-        let wallet_cpk = CoinPublicKey([0x11; 32]);
-        let wallet_epk = EncPublicKey([0x22; 32]);
-        let resolver = create_encryption_public_key_resolver(wallet_cpk, wallet_epk, None);
-        assert_eq!(resolver(wallet_cpk), Some(wallet_epk));
+        let wallet_coin_key = CoinPublicKey([0x11; 32]);
+        let wallet_enc_key = EncPublicKey([0x22; 32]);
+        let resolver = create_encryption_public_key_resolver(wallet_coin_key, wallet_enc_key, None);
+        assert_eq!(resolver(wallet_coin_key), Some(wallet_enc_key));
     }
 
     #[test]
     fn resolver_resolves_shielded_burn_address() {
-        let wallet_cpk = CoinPublicKey([0x11; 32]);
-        let wallet_epk = EncPublicKey([0x22; 32]);
-        let resolver = create_encryption_public_key_resolver(wallet_cpk, wallet_epk, None);
+        let wallet_coin_key = CoinPublicKey([0x11; 32]);
+        let wallet_enc_key = EncPublicKey([0x22; 32]);
+        let resolver = create_encryption_public_key_resolver(wallet_coin_key, wallet_enc_key, None);
         assert_eq!(
             resolver(SHIELDED_BURN_COIN_PUBLIC_KEY),
             Some(BURN_ENCRYPTION_PUBLIC_KEY),
@@ -977,32 +985,32 @@ mod tests {
 
     #[test]
     fn resolver_honours_additional_mappings() {
-        let wallet_cpk = CoinPublicKey([0x11; 32]);
-        let wallet_epk = EncPublicKey([0x22; 32]);
-        let other_cpk = CoinPublicKey([0x33; 32]);
-        let other_epk = EncPublicKey([0x44; 32]);
+        let wallet_coin_key = CoinPublicKey([0x11; 32]);
+        let wallet_enc_key = EncPublicKey([0x22; 32]);
+        let other_coin_key = CoinPublicKey([0x33; 32]);
+        let other_enc_key = EncPublicKey([0x44; 32]);
         let mut additional = HashMap::new();
-        additional.insert(other_cpk, other_epk);
+        additional.insert(other_coin_key, other_enc_key);
         let resolver =
-            create_encryption_public_key_resolver(wallet_cpk, wallet_epk, Some(additional));
-        assert_eq!(resolver(other_cpk), Some(other_epk));
+            create_encryption_public_key_resolver(wallet_coin_key, wallet_enc_key, Some(additional));
+        assert_eq!(resolver(other_coin_key), Some(other_enc_key));
     }
 
     #[test]
     fn resolver_returns_none_for_unknown_key() {
-        let wallet_cpk = CoinPublicKey([0x11; 32]);
-        let wallet_epk = EncPublicKey([0x22; 32]);
-        let resolver = create_encryption_public_key_resolver(wallet_cpk, wallet_epk, None);
+        let wallet_coin_key = CoinPublicKey([0x11; 32]);
+        let wallet_enc_key = EncPublicKey([0x22; 32]);
+        let resolver = create_encryption_public_key_resolver(wallet_coin_key, wallet_enc_key, None);
         assert_eq!(resolver(CoinPublicKey([0xff; 32])), None);
     }
 
-    /// ports: utils/zswap-utils.test.ts::createEncryptionPublicKeyResolver precedence::wallet key takes precedence over additional-mapping override for the wallet cpk
-    /// ports: enc-pub-key-resolver.test.ts::createEncryptionPublicKeyResolver and encryptionPublicKeyResolverForZswapState normalize mappings
-    /// ports: enc-pub-key-resolver.test.ts::deployContract forwards additionalCoinEncPublicKeyMappings to submitDeployTx
-    /// ports: enc-pub-key-resolver.test.ts::createCircuitCallTxInterface includes additional mappings from TransactionContext in call options
+    /// ports: `utils/zswap-utils.test.ts::createEncryptionPublicKeyResolver precedence::wallet key takes precedence over additional-mapping override for the wallet cpk`
+    /// ports: `enc-pub-key-resolver.test.ts::createEncryptionPublicKeyResolver and encryptionPublicKeyResolverForZswapState normalize mappings`
+    /// ports: `enc-pub-key-resolver.test.ts::deployContract forwards additionalCoinEncPublicKeyMappings to submitDeployTx`
+    /// ports: `enc-pub-key-resolver.test.ts::createCircuitCallTxInterface includes additional mappings from TransactionContext in call options`
     /// (the Rust port pipes `additional_coin_enc_public_key_mappings`
-    /// through deploy_contract → unproven_deploy_tx and call_tx →
-    /// unproven_call_tx via the same struct field — the TS forwarding
+    /// through `deploy_contract` → `unproven_deploy_tx` and `call_tx` →
+    /// `unproven_call_tx` via the same struct field — the TS forwarding
     /// tests are reduced to the typed-field plumbing this test
     /// covers, plus the precedence assertion below.)
     ///
@@ -1013,26 +1021,26 @@ mod tests {
     /// wallet epk binding.
     #[test]
     fn wallet_key_precedence_blocks_additional_mapping_hijack() {
-        let wallet_cpk = CoinPublicKey([0x11; 32]);
-        let wallet_epk = EncPublicKey([0x22; 32]);
+        let wallet_coin_key = CoinPublicKey([0x11; 32]);
+        let wallet_enc_key = EncPublicKey([0x22; 32]);
         let malicious_epk = EncPublicKey([0xEE; 32]);
         let mut malicious_mapping = HashMap::new();
         // A DApp-supplied mapping that attempts to hijack the wallet
         // cpk → its own epk binding.
-        malicious_mapping.insert(wallet_cpk, malicious_epk);
+        malicious_mapping.insert(wallet_coin_key, malicious_epk);
         let resolver =
-            create_encryption_public_key_resolver(wallet_cpk, wallet_epk, Some(malicious_mapping));
+            create_encryption_public_key_resolver(wallet_coin_key, wallet_enc_key, Some(malicious_mapping));
         // The resolver must still return the wallet's real epk —
         // not the malicious one.
-        assert_eq!(resolver(wallet_cpk), Some(wallet_epk));
-        assert_ne!(resolver(wallet_cpk), Some(malicious_epk));
+        assert_eq!(resolver(wallet_coin_key), Some(wallet_enc_key));
+        assert_ne!(resolver(wallet_coin_key), Some(malicious_epk));
     }
 
-    /// ports: utils/zswap-utils.test.ts::createEncryptionPublicKeyResolver precedence::burn encryption key takes precedence over additional-mapping override for the burn cpk
+    /// ports: `utils/zswap-utils.test.ts::createEncryptionPublicKeyResolver precedence::burn encryption key takes precedence over additional-mapping override for the burn cpk`
     #[test]
     fn burn_key_precedence_blocks_additional_mapping_hijack() {
-        let wallet_cpk = CoinPublicKey([0x11; 32]);
-        let wallet_epk = EncPublicKey([0x22; 32]);
+        let wallet_coin_key = CoinPublicKey([0x11; 32]);
+        let wallet_enc_key = EncPublicKey([0x22; 32]);
         let malicious_epk = EncPublicKey([0xEE; 32]);
         let mut malicious_mapping = HashMap::new();
         // A DApp-supplied mapping that tries to redirect the burn
@@ -1040,7 +1048,7 @@ mod tests {
         // funds be spent if it took effect.
         malicious_mapping.insert(SHIELDED_BURN_COIN_PUBLIC_KEY, malicious_epk);
         let resolver =
-            create_encryption_public_key_resolver(wallet_cpk, wallet_epk, Some(malicious_mapping));
+            create_encryption_public_key_resolver(wallet_coin_key, wallet_enc_key, Some(malicious_mapping));
         assert_eq!(
             resolver(SHIELDED_BURN_COIN_PUBLIC_KEY),
             Some(BURN_ENCRYPTION_PUBLIC_KEY),
@@ -1084,7 +1092,7 @@ mod tests {
         }
     }
 
-    /// ports: utils/zswap-utils.test.ts::should return undefined offer for empty zswap state - changed in ledger 6
+    /// ports: `utils/zswap-utils.test.ts::should return undefined offer for empty zswap state - changed in ledger 6`
     #[test]
     fn empty_zswap_state_returns_no_offer() {
         let state = CompactZswapLocalState::empty(dummy_coin_public_key(0xAA));
@@ -1101,19 +1109,19 @@ mod tests {
         );
     }
 
-    /// ports: utils/zswap-utils.test.ts::createEncryptionPublicKeyResolver::should return undefined for unknown coin public key
+    /// ports: `utils/zswap-utils.test.ts::createEncryptionPublicKeyResolver::should return undefined for unknown coin public key`
     /// — exercised through the create-output path.
     ///
     /// `create_zswap_output` errors when the recipient is a user
     /// whose CPK the resolver can't map to an EPK.
     #[test]
     fn create_zswap_output_errors_for_unknown_user_recipient() {
-        let wallet_cpk = dummy_coin_public_key(0xAA);
-        let wallet_epk = EncPublicKey([0x11; 32]);
+        let wallet_coin_key = dummy_coin_public_key(0xAA);
+        let wallet_enc_key = EncPublicKey([0x11; 32]);
         let unknown_pk = moonproof_ledger::coin_structure::coin::PublicKey(
             moonproof_ledger::base_crypto::hash::HashOutput([0xBB; 32]),
         );
-        let resolver = create_encryption_public_key_resolver(wallet_cpk, wallet_epk, None);
+        let resolver = create_encryption_public_key_resolver(wallet_coin_key, wallet_enc_key, None);
 
         let output = CompactZswapOutput {
             coin_info: dummy_coin_info(50, 1),
@@ -1128,16 +1136,16 @@ mod tests {
         );
     }
 
-    /// ports: utils/zswap-utils.test.ts::should not require encryption key for contract-owned outputs
+    /// ports: `utils/zswap-utils.test.ts::should not require encryption key for contract-owned outputs`
     ///
     /// Contract-owned outputs skip the resolver — they store the
-    /// coin_info verbatim in the public transcript so the receiving
+    /// `coin_info` verbatim in the public transcript so the receiving
     /// contract can read it without decryption.
     #[test]
     fn contract_owned_output_does_not_consult_resolver() {
-        let wallet_cpk = dummy_coin_public_key(0xAA);
-        let wallet_epk = EncPublicKey([0x11; 32]);
-        let resolver = create_encryption_public_key_resolver(wallet_cpk, wallet_epk, None);
+        let wallet_coin_key = dummy_coin_public_key(0xAA);
+        let wallet_enc_key = EncPublicKey([0x11; 32]);
+        let resolver = create_encryption_public_key_resolver(wallet_coin_key, wallet_enc_key, None);
         let output = CompactZswapOutput {
             coin_info: dummy_coin_info(100, 2),
             recipient: Recipient::Contract(dummy_contract_address(0xCC)),
@@ -1187,17 +1195,17 @@ mod tests {
         );
     }
 
-    /// ports: utils/zswap-utils.test.ts::should return only coins meant for provided wallet in zswapStateToNewCoins
+    /// ports: `utils/zswap-utils.test.ts::should return only coins meant for provided wallet in zswapStateToNewCoins`
     #[test]
     fn zswap_state_to_new_coins_filters_to_recipient() {
         let wallet_pk = moonproof_ledger::coin_structure::coin::PublicKey(
             moonproof_ledger::base_crypto::hash::HashOutput([0xAA; 32]),
         );
-        let wallet_cpk = CoinPublicKey([0xAA; 32]);
+        let wallet_coin_key = CoinPublicKey([0xAA; 32]);
         let other_pk = moonproof_ledger::coin_structure::coin::PublicKey(
             moonproof_ledger::base_crypto::hash::HashOutput([0xBB; 32]),
         );
-        let mut state = CompactZswapLocalState::empty(wallet_cpk);
+        let mut state = CompactZswapLocalState::empty(wallet_coin_key);
         state.outputs.push(CompactZswapOutput {
             coin_info: dummy_coin_info(10, 1),
             recipient: Recipient::User(wallet_pk),
@@ -1210,12 +1218,12 @@ mod tests {
             coin_info: dummy_coin_info(30, 3),
             recipient: Recipient::Contract(dummy_contract_address(0xCC)),
         });
-        let new_coins = zswap_state_to_new_coins(&wallet_cpk, &state);
+        let new_coins = zswap_state_to_new_coins(&wallet_coin_key, &state);
         assert_eq!(new_coins.len(), 1);
         assert_eq!(new_coins[0].value, 10);
     }
 
-    /// End-to-end: derive ZswapSecretKeys from the genesis seed
+    /// End-to-end: derive `ZswapSecretKeys` from the genesis seed
     /// (the same path the live integration test uses), encrypt a
     /// coin to the wallet's `enc_public_key()` after a 32-byte
     /// `EncPublicKey` round-trip (the same path
@@ -1242,7 +1250,7 @@ mod tests {
         let seed = ZswapSeed::from(seed_bytes);
         let zswap_keys = ZswapSecretKeys::from(seed);
 
-        // The path our live test uses to build wallet_epk.
+        // The path our live test uses to build wallet_enc_key.
         let mut bytes = Vec::with_capacity(32);
         zswap_keys
             .enc_public_key()
@@ -1250,11 +1258,11 @@ mod tests {
             .expect("serialize wallet enc_public_key");
         assert_eq!(bytes.len(), 32);
         let arr: [u8; 32] = bytes.try_into().unwrap();
-        let wallet_epk = EncPublicKey(arr);
+        let wallet_enc_key = EncPublicKey(arr);
 
         // Round-trip through to_ledger_enc_public_key — same as
         // `create_zswap_output`.
-        let target_epk = to_ledger_enc_public_key(&wallet_epk).expect("round-trip wallet epk");
+        let target_epk = to_ledger_enc_public_key(&wallet_enc_key).expect("round-trip wallet epk");
         // Sanity: round-tripped EPK equals the original.
         assert_eq!(zswap_keys.enc_public_key(), target_epk);
 
@@ -1378,23 +1386,23 @@ mod tests {
         }
     }
 
-    /// ports: utils/zswap-utils.test.ts::should create correct number of outputs when no inputs
+    /// ports: `utils/zswap-utils.test.ts::should create correct number of outputs when no inputs`
     ///
     /// One output, no inputs, no chain-state context → offer carries
     /// exactly one output and zero inputs / transients.
     #[test]
     fn zswap_state_to_offer_creates_outputs_only_when_no_inputs() {
-        let wallet_cpk = dummy_coin_public_key(0xAA);
+        let wallet_coin_key = dummy_coin_public_key(0xAA);
         let wallet_pk = moonproof_ledger::coin_structure::coin::PublicKey(
             moonproof_ledger::base_crypto::hash::HashOutput([0xAA; 32]),
         );
-        let mut state = CompactZswapLocalState::empty(wallet_cpk);
+        let mut state = CompactZswapLocalState::empty(wallet_coin_key);
         state.outputs.push(CompactZswapOutput {
             coin_info: dummy_coin_info(100, 1),
             recipient: Recipient::User(wallet_pk),
         });
         let resolver =
-            create_encryption_public_key_resolver(wallet_cpk, BURN_ENCRYPTION_PUBLIC_KEY, None);
+            create_encryption_public_key_resolver(wallet_coin_key, BURN_ENCRYPTION_PUBLIC_KEY, None);
         let mut rng = StdRng::seed_from_u64(0x10);
         let offer = zswap_state_to_offer(&mut rng, &state, &resolver, None)
             .unwrap()
@@ -1404,7 +1412,7 @@ mod tests {
         assert_eq!(offer.transient.len(), 0, "no transients without inputs");
     }
 
-    /// ports: utils/zswap-utils.test.ts::should handle zero value outputs correctly
+    /// ports: `utils/zswap-utils.test.ts::should handle zero value outputs correctly`
     ///
     /// A zero-value output is still a valid output — the offer
     /// carries it without erroring, and the contract-recipient
@@ -1413,14 +1421,14 @@ mod tests {
     /// mapping for that contract address).
     #[test]
     fn zswap_state_to_offer_handles_zero_value_contract_output() {
-        let wallet_cpk = dummy_coin_public_key(0xAA);
-        let mut state = CompactZswapLocalState::empty(wallet_cpk);
+        let wallet_coin_key = dummy_coin_public_key(0xAA);
+        let mut state = CompactZswapLocalState::empty(wallet_coin_key);
         state.outputs.push(CompactZswapOutput {
             coin_info: dummy_coin_info(0, 7),
             recipient: Recipient::Contract(dummy_contract_address(0xCC)),
         });
         let resolver =
-            create_encryption_public_key_resolver(wallet_cpk, BURN_ENCRYPTION_PUBLIC_KEY, None);
+            create_encryption_public_key_resolver(wallet_coin_key, BURN_ENCRYPTION_PUBLIC_KEY, None);
         let mut rng = StdRng::seed_from_u64(0x11);
         let offer = zswap_state_to_offer(&mut rng, &state, &resolver, None)
             .unwrap()
@@ -1430,7 +1438,7 @@ mod tests {
         assert_eq!(offer.transient.len(), 0);
     }
 
-    /// ports: utils/zswap-utils.test.ts::should create transient for single matching input-output pair
+    /// ports: `utils/zswap-utils.test.ts::should create transient for single matching input-output pair`
     ///
     /// When `inputs` and `outputs` share a coin (same nonce / type /
     /// value), the offer collapses both into a single Transient
@@ -1439,9 +1447,9 @@ mod tests {
     /// via the co-located output.
     #[test]
     fn zswap_state_to_offer_creates_transient_for_matching_pair() {
-        let wallet_cpk = dummy_coin_public_key(0xAA);
+        let wallet_coin_key = dummy_coin_public_key(0xAA);
         let coin = dummy_coin_info(100, 5);
-        let mut state = CompactZswapLocalState::empty(wallet_cpk);
+        let mut state = CompactZswapLocalState::empty(wallet_coin_key);
         // Same coin appears as both an input (qualified with
         // mt_index) and an output to a contract recipient.
         state
@@ -1457,7 +1465,7 @@ mod tests {
             recipient: Recipient::Contract(dummy_contract_address(0xCC)),
         });
         let resolver =
-            create_encryption_public_key_resolver(wallet_cpk, BURN_ENCRYPTION_PUBLIC_KEY, None);
+            create_encryption_public_key_resolver(wallet_coin_key, BURN_ENCRYPTION_PUBLIC_KEY, None);
         let mut rng = StdRng::seed_from_u64(0x12);
         // No ContractInputContext required — the matching output
         // lets `zswap_state_to_offer` route through the transient
@@ -1482,7 +1490,7 @@ mod tests {
         );
     }
 
-    /// ports: utils/zswap-utils.test.ts::should create transient with zero delta for zero value matching pair
+    /// ports: `utils/zswap-utils.test.ts::should create transient with zero delta for zero value matching pair`
     ///
     /// Zero-value matching input/output pairs still produce a
     /// transient — the value is zero on both sides, so the delta is
@@ -1490,9 +1498,9 @@ mod tests {
     /// so the kernel can audit the spend.
     #[test]
     fn zswap_state_to_offer_creates_transient_for_zero_value_matching_pair() {
-        let wallet_cpk = dummy_coin_public_key(0xAA);
+        let wallet_coin_key = dummy_coin_public_key(0xAA);
         let coin = dummy_coin_info(0, 9);
-        let mut state = CompactZswapLocalState::empty(wallet_cpk);
+        let mut state = CompactZswapLocalState::empty(wallet_coin_key);
         state
             .inputs
             .push(moonproof_ledger::coin_structure::coin::QualifiedInfo {
@@ -1506,7 +1514,7 @@ mod tests {
             recipient: Recipient::Contract(dummy_contract_address(0xCC)),
         });
         let resolver =
-            create_encryption_public_key_resolver(wallet_cpk, BURN_ENCRYPTION_PUBLIC_KEY, None);
+            create_encryption_public_key_resolver(wallet_coin_key, BURN_ENCRYPTION_PUBLIC_KEY, None);
         let mut rng = StdRng::seed_from_u64(0x13);
         let offer = zswap_state_to_offer(&mut rng, &state, &resolver, None)
             .unwrap()

@@ -132,9 +132,9 @@ where
         {
             CallTreeOutcome::Executed(tree) => return Ok((*tree, chain_states)),
             CallTreeOutcome::CalleeRequired(address) => {
-                let resolved = resolver.resolve_callee(&address).await?;
-                chain_states.insert(address, resolved.zswap_chain_state_bytes);
-                session.bind_callee(address, resolved.contract);
+                let found = resolver.resolve_callee(&address).await?;
+                chain_states.insert(address, found.zswap_chain_state_bytes);
+                session.bind_callee(address, found.contract);
             }
         }
     }

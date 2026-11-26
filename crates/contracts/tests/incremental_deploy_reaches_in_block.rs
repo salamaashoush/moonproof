@@ -1,13 +1,13 @@
 //! Live-harness integration test for [`deploy_contract_incremental`].
 //!
-//! Deploys the merged OwlID predicate registry — a 13-circuit contract
+//! Deploys the merged `OwlID` predicate registry — a 13-circuit contract
 //! whose full verifier-key set is split across a deploy + several
 //! maintenance transactions by a deliberately small `max_tx_bytes`. The
-//! contract is the counter-example to OwlID's one-predicate-per-contract
+//! contract is the counter-example to `OwlID`'s one-predicate-per-contract
 //! layout, which exists only to keep each deploy under the per-tx byte
 //! limit; the incremental deployer removes that constraint.
 //!
-//! Asserts the deploy reaches InBlock, the plan actually splits (≥1
+//! Asserts the deploy reaches `InBlock`, the plan actually splits (≥1
 //! maintenance pass), and every circuit is present on-chain afterwards.
 //!
 //! Gated `#[ignore]` + `#[serial(harness)]` + `require_local_dev`.
@@ -90,7 +90,7 @@ const CIRCUITS: &[&str] = &[
 /// (the contract owner), as the left variant carrying an account
 /// identifier.
 ///
-/// OpenZeppelin Ownable v0.3.0-alpha derives the owner's identity from
+/// `OpenZeppelin` Ownable v0.3.0-alpha derives the owner's identity from
 /// the `wit_OwnableSK` witness as `persistentHash(secretKey)` rather
 /// than from a coin public key, so the left branch is a bare
 /// `Bytes<32>` and not a `ZswapCoinPublicKey` struct. This suite never
@@ -275,9 +275,14 @@ async fn incremental_deploy_lands_all_circuits_across_passes() {
     eprintln!("[incremental] deploying 13-circuit registry, max_tx_bytes={TEST_MAX_TX_BYTES}, rng seed {seed:#x}");
     let mut rng = StdRng::seed_from_u64(seed);
 
-    let outcome = deploy_contract_incremental(&mut rng, executable, providers.clone(), opts)
-        .await
-        .expect("incremental deploy");
+    let outcome = Box::pin(deploy_contract_incremental(
+        &mut rng,
+        executable,
+        providers.clone(),
+        opts,
+    ))
+    .await
+    .expect("incremental deploy");
 
     let address = *outcome.contract.contract_address();
     eprintln!(
@@ -424,9 +429,14 @@ async fn foreign_curves_deploy_lands_split_by_the_cost_limits() {
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[foreign-curves] incremental deploy, rng seed {seed:#x}");
     let mut rng = StdRng::seed_from_u64(seed);
-    let outcome = deploy_contract_incremental(&mut rng, executable, providers.clone(), opts)
-        .await
-        .expect("incremental deploy");
+    let outcome = Box::pin(deploy_contract_incremental(
+        &mut rng,
+        executable,
+        providers.clone(),
+        opts,
+    ))
+    .await
+    .expect("incremental deploy");
 
     let address = *outcome.contract.contract_address();
     eprintln!(
@@ -473,8 +483,7 @@ async fn try_drain_unshielded(
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => return Err(format!("unshieldedTransactions error: {e}")),
             Ok(Some(Ok(tick))) => {
                 if tick.is_progress() {
@@ -507,9 +516,7 @@ async fn drain_dust(indexer_url: &str) -> Vec<String> {
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
-            Ok(Some(Err(_))) => break,
+            Err(_) | Ok(None | Some(Err(_))) => break,
             Ok(Some(Ok(ev))) => {
                 if ev.id > max_id {
                     out.push(ev.raw.clone());

@@ -6,7 +6,7 @@
 //! - `submit_replace_authority_tx`
 //!
 //! Each sub-test deploys the counter contract, submits a maintenance
-//! tx, and asserts InBlock + the on-chain post-state reflects the
+//! tx, and asserts `InBlock` + the on-chain post-state reflects the
 //! change.
 //!
 //! Gated `#[ignore]` + `#[serial(harness)]` + `require_local_dev`.
@@ -270,17 +270,21 @@ impl Harness {
                 fee_balancing: Some(self.fee_balancing.clone()),
                 register_circuits: None,
             };
-            match deploy_contract(rng, counter.clone(), self.providers.clone(), opts).await {
+            match Box::pin(deploy_contract(
+                rng,
+                counter.clone(),
+                self.providers.clone(),
+                opts,
+            ))
+            .await {
                 Ok(d) => return d,
                 Err(ContractRuntimeError::Wallet(
                     moonproof_wallet::WalletError::InsufficientFunds { token },
                 )) if token == "dust" => {
-                    if attempt == MAX_DEPLOY_ATTEMPTS {
-                        panic!(
-                            "deploy_contract: InsufficientFunds(dust) persisted across \
-                             {MAX_DEPLOY_ATTEMPTS} attempts"
-                        );
-                    }
+                    assert!(attempt != MAX_DEPLOY_ATTEMPTS, 
+                        "deploy_contract: InsufficientFunds(dust) persisted across \
+                         {MAX_DEPLOY_ATTEMPTS} attempts"
+                    );
                     eprintln!(
                         "WARN: deploy attempt {attempt}/{MAX_DEPLOY_ATTEMPTS} hit \
                          InsufficientFunds(dust); waiting {DEPLOY_RETRY_DELAY_SECS}s"
@@ -326,9 +330,11 @@ async fn insert_verifier_key_reaches_in_block() {
         "[insert_vk/1/4] deploying counter (rng seed {:#x})",
         harness.seed
     );
-    let deployed = harness
-        .deploy_counter_with_dust_retry(&mut rng, counter.clone())
-        .await;
+    let deployed = Box::pin(
+        harness
+            .deploy_counter_with_dust_retry(&mut rng, counter.clone()),
+    )
+    .await;
     let contract_address = *deployed.contract_address();
     assert_eq!(
         deployed.finalized_deploy_tx().status,
@@ -386,9 +392,11 @@ async fn remove_verifier_key_reaches_in_block() {
         .expect("counter verifier key");
     let counter = build_counter_executable(counter_vk);
 
-    let deployed = harness
-        .deploy_counter_with_dust_retry(&mut rng, counter.clone())
-        .await;
+    let deployed = Box::pin(
+        harness
+            .deploy_counter_with_dust_retry(&mut rng, counter.clone()),
+    )
+    .await;
     let contract_address = *deployed.contract_address();
     assert_eq!(
         deployed.finalized_deploy_tx().status,
@@ -442,9 +450,11 @@ async fn replace_authority_reaches_in_block() {
         .expect("counter verifier key");
     let counter = build_counter_executable(counter_vk);
 
-    let deployed = harness
-        .deploy_counter_with_dust_retry(&mut rng, counter.clone())
-        .await;
+    let deployed = Box::pin(
+        harness
+            .deploy_counter_with_dust_retry(&mut rng, counter.clone()),
+    )
+    .await;
     let contract_address = *deployed.contract_address();
     let original_authority =
         moonproof_ledger::signatures::maintenance_verifying_key(deployed.signing_key());
@@ -510,8 +520,7 @@ async fn try_drain_unshielded(
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => {
                 return Err(format!("unshieldedTransactions error: {e}"));
             }
@@ -546,8 +555,7 @@ async fn drain_dust(indexer_url: &str) -> Vec<String> {
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("dust event stream error: {e}"),
             Ok(Some(Ok(ev))) => {
                 if ev.id > max_id {

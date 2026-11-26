@@ -67,6 +67,9 @@ use std::time::Duration as StdDuration;
 use anyhow::Context;
 use futures::StreamExt;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
+use moonproof_ledger::ledger::dust::DustSecretKey;
+use moonproof_ledger::serialize::Serializable;
+use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use moonproof_runtime_ir::RuntimeValue as Value;
@@ -147,33 +150,10 @@ async fn main() -> anyhow::Result<()> {
     // -----------------------------------------------------------------
     // Step 1: Sync facade state — needed for dust-fee balancing.
     // -----------------------------------------------------------------
-    let params = fetch_chain_parameters(&indexer_http)
-        .await
-        .context("fetch chain parameters")?;
-    let block_ts = Timestamp::from_secs(params.chain_time_secs);
-
     let dust_sk = sender.dust_secret_key();
     let zswap_keys = sender.zswap_secret_keys();
-    let facade = FacadeState::new(
-        ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
-        UnshieldedState::empty(),
-        DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
-        NetworkId::Undeployed,
-    );
-    let unshielded_ticks = drain_unshielded(&indexer_http, &sender.bech32_address).await;
-    let facade = fold_unshielded_ticks(facade, sender.owner_bytes(), unshielded_ticks)
-        .context("fold unshielded ticks")?;
-    if facade.unshielded.available_len() == 0 {
-        anyhow::bail!("genesis wallet has no NIGHT UTXOs — is the harness seeded?");
-    }
-    let dust_blobs = drain_dust(&indexer_http).await;
-    let (facade, _) =
-        fold_dust_events(facade, &dust_sk, &dust_blobs, block_ts).context("fold dust events")?;
-    eprintln!(
-        "=> synced: {} NIGHT UTXOs, {} dust events",
-        facade.unshielded.available_len(),
-        dust_blobs.len()
-    );
+    let (block_ts, fee_balancing) =
+        initial_fee_balancing(&indexer_http, &sender, &dust_sk, &zswap_keys).await?;
 
     // -----------------------------------------------------------------
     // Step 2: Build the ContractProviders bundle.
@@ -183,52 +163,8 @@ async fn main() -> anyhow::Result<()> {
     // public key the wallet can decrypt later (otherwise the indexer
     // would never surface the coin via `shieldedTransactions`).
     // -----------------------------------------------------------------
-    use moonproof_ledger::serialize::Serializable;
-
-    let private_state = Arc::new(InMemoryPrivateStateProvider::new());
-    let public_data = Arc::new(
-        IndexerPublicDataProvider::new(&indexer_http).context("build IndexerPublicDataProvider")?,
-    );
-    let zk_config = Arc::new(FileSystemZkConfigProvider::new(mint_fixture_root()));
-    let prover_engine =
-        Arc::new(ProverEngine::from_env().context("init ProverEngine (MIDNIGHT_PP)")?);
-    let proof = Arc::new(
-        InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
-            .with_zk_config(zk_config.clone()),
-    );
-
-    let mut epk_bytes = Vec::with_capacity(32);
-    zswap_keys
-        .enc_public_key()
-        .serialize(&mut epk_bytes)
-        .context("serialize encryption public key")?;
-    let wallet_cpk = CoinPublicKey(zswap_keys.coin_public_key().0 .0);
-    let wallet_epk = EncPublicKey(
-        epk_bytes
-            .try_into()
-            .map_err(|_| anyhow::anyhow!("encryption public key did not serialize to 32 bytes"))?,
-    );
-    let wallet = Arc::new(FacadeWalletProvider::new(wallet_cpk, wallet_epk));
-
-    let node_client = Arc::new(
-        PolkadotNodeClient::connect(NodeClientConfig::new(
-            Url::parse(&node_ws).context("invalid node ws url")?,
-        ))
-        .await
-        .context("connect to node")?,
-    );
-    let midnight = Arc::new(NodeClientMidnightProvider::new(node_client));
-
-    let providers = Arc::new(
-        ErasedProviders::builder()
-            .private_state(private_state.clone())
-            .public_data(public_data.clone())
-            .zk_config(zk_config.clone())
-            .proof(proof.clone())
-            .wallet(wallet.clone())
-            .midnight(midnight.clone())
-            .build(),
-    );
+    let (providers, zk_config, wallet_coin_key) =
+        build_providers(&indexer_http, &node_ws, &zswap_keys).await?;
 
     // -----------------------------------------------------------------
     // Step 3: Build the IR-driven executable for the mint contract.
@@ -238,24 +174,14 @@ async fn main() -> anyhow::Result<()> {
     // `Transaction::well_formed` to accept the deploy), and binds the
     // mint contract's witness table.
     // -----------------------------------------------------------------
-    let mint_vk = zk_config
-        .get_verifier_key(&CircuitId::new("mint"))
-        .await
-        .context("load mint.verifier from fixture")?;
-    let mint = Arc::new(
-        IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses))
-            .context("load mint runtime-ir.cbor")?
-            .with_verifier_key("mint", mint_vk),
-    );
+    let mint = load_mint(zk_config.as_ref()).await?;
 
     // -----------------------------------------------------------------
     // Step 4: Deploy the mint contract.
     // -----------------------------------------------------------------
-    let ttl = block_ts + Duration::from_secs(3_600);
-    let fee_balancing = FeeBalancingConfig::new(facade.dust, dust_sk.clone(), block_ts, ttl, params.ledger_parameters.clone());
     let mut rng = StdRng::seed_from_u64(rand::thread_rng().r#gen());
     eprintln!("=> submitting deploy tx (this may take a few minutes — proving)");
-    let deployed = deploy_contract(
+    let deployed = Box::pin(deploy_contract(
         &mut rng,
         mint.clone(),
         providers.clone(),
@@ -270,7 +196,7 @@ async fn main() -> anyhow::Result<()> {
             fee_balancing: Some(fee_balancing),
             register_circuits: None,
         },
-    )
+    ))
     .await
     .context("deploy_contract")?;
 
@@ -299,25 +225,8 @@ async fn main() -> anyhow::Result<()> {
     //   - `nonce: Bytes<32>`               → hex string
     //   - `recipient: ZswapCoinPublicKey`  → struct `{bytes: hex}`
     // -----------------------------------------------------------------
-    let params2 = fetch_chain_parameters(&indexer_http)
-        .await
-        .context("fetch chain parameters post-deploy")?;
-    let block_ts2 = Timestamp::from_secs(params2.chain_time_secs);
-
-    let facade2 = FacadeState::new(
-        ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
-        UnshieldedState::empty(),
-        DustState::init_empty(params2.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
-        NetworkId::Undeployed,
-    );
-    let unshielded_ticks2 = drain_unshielded(&indexer_http, &sender.bech32_address).await;
-    let facade2 = fold_unshielded_ticks(facade2, sender.owner_bytes(), unshielded_ticks2)
-        .context("fold unshielded ticks post-deploy")?;
-    let dust_blobs2 = drain_dust(&indexer_http).await;
-    let (facade2, _) = fold_dust_events(facade2, &dust_sk, &dust_blobs2, block_ts2)
-        .context("fold dust events post-deploy")?;
-    let ttl2 = block_ts2 + Duration::from_secs(3_600);
-    let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2, params2.ledger_parameters.clone());
+    let (block_ts2, fee_balancing2) =
+        post_deploy_fee_balancing(&indexer_http, &sender, &dust_sk, &zswap_keys).await?;
 
     let mint_args = rv!({
         "domainSep": "01".repeat(32),
@@ -325,26 +234,28 @@ async fn main() -> anyhow::Result<()> {
         "nonce": format!("{:02x}", rand::thread_rng().r#gen::<u8>()).repeat(32),
         // Mint to the wallet's own coin public key — the resulting
         // ciphertext decrypts with the wallet's enc_secret_key.
-        "recipient": { "bytes": hex::encode(wallet_cpk.0) },
+        "recipient": { "bytes": hex::encode(wallet_coin_key.0) },
     });
 
     eprintln!("=> submitting mint call");
-    let call_result = deployed
-        .calls()
-        .call(
-            &mut rng,
-            &CircuitId::new("mint"),
-            mint_args,
-            CallOptions {
-                current_time: block_ts2,
-                network_id: "undeployed".to_owned(),
-                fee_balancing: Some(fee_balancing2),
-                initial_private_state: Some(Value::Null),
-                ..CallOptions::default()
-            },
-        )
-        .await
-        .context("call_tx.call mint")?;
+    let call_result = Box::pin(
+        deployed
+            .calls()
+            .call(
+                &mut rng,
+                &CircuitId::new("mint"),
+                mint_args,
+                CallOptions {
+                    current_time: block_ts2,
+                    network_id: "undeployed".to_owned(),
+                    fee_balancing: Some(fee_balancing2),
+                    initial_private_state: Some(Value::Null),
+                    ..CallOptions::default()
+                },
+            ),
+    )
+    .await
+    .context("call_tx.call mint")?;
 
     if !matches!(call_result.finalized.status, TxStatus::SucceedEntirely) {
         anyhow::bail!(
@@ -358,6 +269,150 @@ async fn main() -> anyhow::Result<()> {
         call_result.finalized.tx_id, call_result.finalized.block_height,
     );
     Ok(())
+}
+
+async fn initial_fee_balancing(
+    indexer_http: &str,
+    sender: &Wallet,
+    dust_sk: &DustSecretKey,
+    zswap_keys: &ZswapSecretKeys,
+) -> anyhow::Result<(Timestamp, FeeBalancingConfig)> {
+    let params = fetch_chain_parameters(indexer_http)
+        .await
+        .context("fetch chain parameters")?;
+    let block_ts = Timestamp::from_secs(params.chain_time_secs);
+
+    let facade = FacadeState::new(
+        ShieldedState::init_empty(zswap_keys, NetworkId::Undeployed),
+        UnshieldedState::empty(),
+        DustState::init_empty(params.ledger_parameters.dust, dust_sk, NetworkId::Undeployed),
+        NetworkId::Undeployed,
+    );
+    let unshielded_ticks = drain_unshielded(indexer_http, &sender.bech32_address).await;
+    let facade = fold_unshielded_ticks(facade, sender.owner_bytes(), unshielded_ticks)
+        .context("fold unshielded ticks")?;
+    if facade.unshielded.available_len() == 0 {
+        anyhow::bail!("genesis wallet has no NIGHT UTXOs — is the harness seeded?");
+    }
+    let dust_blobs = drain_dust(indexer_http).await;
+    let (facade, _) =
+        fold_dust_events(facade, dust_sk, &dust_blobs, block_ts).context("fold dust events")?;
+    eprintln!(
+        "=> synced: {} NIGHT UTXOs, {} dust events",
+        facade.unshielded.available_len(),
+        dust_blobs.len()
+    );
+
+    let ttl = block_ts + Duration::from_secs(3_600);
+    let fee_balancing = FeeBalancingConfig::new(
+        facade.dust,
+        dust_sk.clone(),
+        block_ts,
+        ttl,
+        params.ledger_parameters.clone(),
+    );
+    Ok((block_ts, fee_balancing))
+}
+
+async fn build_providers(
+    indexer_http: &str,
+    node_ws: &str,
+    zswap_keys: &ZswapSecretKeys,
+) -> anyhow::Result<(Arc<ErasedProviders>, Arc<FileSystemZkConfigProvider>, CoinPublicKey)> {
+    let private_state = Arc::new(InMemoryPrivateStateProvider::new());
+    let public_data = Arc::new(
+        IndexerPublicDataProvider::new(indexer_http).context("build IndexerPublicDataProvider")?,
+    );
+    let zk_config = Arc::new(FileSystemZkConfigProvider::new(mint_fixture_root()));
+    let prover_engine =
+        Arc::new(ProverEngine::from_env().context("init ProverEngine (MIDNIGHT_PP)")?);
+    let proof = Arc::new(
+        InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
+            .with_zk_config(zk_config.clone()),
+    );
+
+    let mut epk_bytes = Vec::with_capacity(32);
+    zswap_keys
+        .enc_public_key()
+        .serialize(&mut epk_bytes)
+        .context("serialize encryption public key")?;
+    let wallet_coin_key = CoinPublicKey(zswap_keys.coin_public_key().0 .0);
+    let wallet_enc_key = EncPublicKey(
+        epk_bytes
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("encryption public key did not serialize to 32 bytes"))?,
+    );
+    let wallet = Arc::new(FacadeWalletProvider::new(wallet_coin_key, wallet_enc_key));
+
+    let node_client = Arc::new(
+        PolkadotNodeClient::connect(NodeClientConfig::new(
+            Url::parse(node_ws).context("invalid node ws url")?,
+        ))
+        .await
+        .context("connect to node")?,
+    );
+    let midnight = Arc::new(NodeClientMidnightProvider::new(node_client));
+
+    let providers = Arc::new(
+        ErasedProviders::builder()
+            .private_state(private_state.clone())
+            .public_data(public_data.clone())
+            .zk_config(zk_config.clone())
+            .proof(proof.clone())
+            .wallet(wallet.clone())
+            .midnight(midnight.clone())
+            .build(),
+    );
+    Ok((providers, zk_config, wallet_coin_key))
+}
+
+async fn load_mint(
+    zk_config: &FileSystemZkConfigProvider,
+) -> anyhow::Result<Arc<IrExecutable<MintWitnesses>>> {
+    let mint_vk = zk_config
+        .get_verifier_key(&CircuitId::new("mint"))
+        .await
+        .context("load mint.verifier from fixture")?;
+    let mint = Arc::new(
+        IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses))
+            .context("load mint runtime-ir.cbor")?
+            .with_verifier_key("mint", mint_vk),
+    );
+    Ok(mint)
+}
+
+async fn post_deploy_fee_balancing(
+    indexer_http: &str,
+    sender: &Wallet,
+    dust_sk: &DustSecretKey,
+    zswap_keys: &ZswapSecretKeys,
+) -> anyhow::Result<(Timestamp, FeeBalancingConfig)> {
+    let params2 = fetch_chain_parameters(indexer_http)
+        .await
+        .context("fetch chain parameters post-deploy")?;
+    let block_ts2 = Timestamp::from_secs(params2.chain_time_secs);
+
+    let facade2 = FacadeState::new(
+        ShieldedState::init_empty(zswap_keys, NetworkId::Undeployed),
+        UnshieldedState::empty(),
+        DustState::init_empty(params2.ledger_parameters.dust, dust_sk, NetworkId::Undeployed),
+        NetworkId::Undeployed,
+    );
+    let unshielded_ticks2 = drain_unshielded(indexer_http, &sender.bech32_address).await;
+    let facade2 = fold_unshielded_ticks(facade2, sender.owner_bytes(), unshielded_ticks2)
+        .context("fold unshielded ticks post-deploy")?;
+    let dust_blobs2 = drain_dust(indexer_http).await;
+    let (facade2, _) = fold_dust_events(facade2, dust_sk, &dust_blobs2, block_ts2)
+        .context("fold dust events post-deploy")?;
+    let ttl2 = block_ts2 + Duration::from_secs(3_600);
+    let fee_balancing2 = FeeBalancingConfig::new(
+        facade2.dust,
+        dust_sk.clone(),
+        block_ts2,
+        ttl2,
+        params2.ledger_parameters.clone(),
+    );
+    Ok((block_ts2, fee_balancing2))
 }
 
 fn mint_fixture_root() -> PathBuf {
@@ -382,11 +437,11 @@ const UNSHIELDED_SYNC_TIMEOUT_SECS: u64 = 60;
 const DUST_EVENT_TIMEOUT_SECS: u64 = 60;
 
 async fn drain_unshielded(indexer_url: &str, bech32_address: &str) -> Vec<UnshieldedTxRaw> {
-    let mut stream =
-        match subscribe_unshielded_transactions(indexer_url, bech32_address, None).await {
-            Ok(s) => s,
-            Err(_) => return Vec::new(),
-        };
+    let Ok(mut stream) =
+        subscribe_unshielded_transactions(indexer_url, bech32_address, None).await
+    else {
+        return Vec::new();
+    };
     let mut collected = Vec::new();
     let mut last_applied: i64 = 0;
     let mut highest_seen: i64 = 0;
@@ -395,9 +450,7 @@ async fn drain_unshielded(indexer_url: &str, bech32_address: &str) -> Vec<Unshie
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
-            Ok(Some(Err(_))) => break,
+            Err(_) | Ok(None | Some(Err(_))) => break,
             Ok(Some(Ok(tick))) => {
                 if tick.is_progress() {
                     if let Some(h) = tick.highest_transaction_id {
@@ -420,9 +473,8 @@ async fn drain_unshielded(indexer_url: &str, bech32_address: &str) -> Vec<Unshie
 }
 
 async fn drain_dust(indexer_url: &str) -> Vec<String> {
-    let mut stream = match subscribe_dust_ledger_events(indexer_url, Some(0)).await {
-        Ok(s) => s,
-        Err(_) => return Vec::new(),
+    let Ok(mut stream) = subscribe_dust_ledger_events(indexer_url, Some(0)).await else {
+        return Vec::new();
     };
     let mut out = Vec::new();
     let deadline = tokio::time::Instant::now() + StdDuration::from_secs(DUST_EVENT_TIMEOUT_SECS);
@@ -430,9 +482,7 @@ async fn drain_dust(indexer_url: &str) -> Vec<String> {
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
-            Ok(Some(Err(_))) => break,
+            Err(_) | Ok(None | Some(Err(_))) => break,
             Ok(Some(Ok(ev))) => {
                 if ev.id > max_id {
                     out.push(ev.raw.clone());

@@ -269,7 +269,7 @@ async fn every_call_preimage_satisfies_its_circuit() {
             .await
             .unwrap_or_else(|e| panic!("{circuit} ZKIR: {e}"));
         let ir = moonproof_prover::parse_zkir_tagged(&zkir.0);
-        let data = call(&deployed, circuit, &case["args"]).await;
+        let data = Box::pin(call(&deployed, circuit, &case["args"])).await;
 
         if !moonproof_ledger::HAS_ZKIR_V3 {
             let refusal = ir.expect_err("ledger 8 has no ZKIR v3 to read the circuit with");
@@ -331,7 +331,7 @@ async fn a_preimage_with_a_changed_input_fails_its_circuit() {
             continue;
         }
         let ir = ir.unwrap_or_else(|e| panic!("{circuit} ZKIR parses: {e}"));
-        let data = call(&deployed, circuit, &vector_for(circuit)["args"])
+        let data = Box::pin(call(&deployed, circuit, &vector_for(circuit)["args"]))
             .await
             .unwrap_or_else(|e| panic!("{circuit} call: {e}"));
         let mut preimage = call_preimage(&data);
@@ -365,7 +365,7 @@ async fn every_curve_proves_against_its_deployed_verifier_key() {
     let deployed = deployed().await;
     if !moonproof_ledger::HAS_ZKIR_V3 {
         for circuit in PROVEN {
-            let refusal = call(&deployed, circuit, &vector_for(circuit)["args"])
+            let refusal = Box::pin(call(&deployed, circuit, &vector_for(circuit)["args"]))
                 .await
                 .err()
                 .unwrap_or_else(|| panic!("{circuit} ran point arithmetic on ledger 8"));
@@ -377,7 +377,7 @@ async fn every_curve_proves_against_its_deployed_verifier_key() {
         return;
     }
     #[cfg(not(feature = "ledger8"))]
-    proving::prove_and_verify(&deployed).await;
+    Box::pin(proving::prove_and_verify(&deployed)).await;
 }
 
 #[cfg(not(feature = "ledger8"))]
@@ -477,7 +477,7 @@ mod proving {
             let keys = regenerated(&engine, &[circuit]).await;
             let prover = InProcessProofProvider::new(EngineProvingProvider::new(engine.clone()))
                 .with_zk_config(Arc::new(keys));
-            let data = call(deployed, circuit, &vector_for(circuit)["args"])
+            let data = Box::pin(call(deployed, circuit, &vector_for(circuit)["args"]))
                 .await
                 .unwrap_or_else(|e| panic!("{circuit} call: {e}"));
             let unproven = data

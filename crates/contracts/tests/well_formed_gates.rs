@@ -10,7 +10,7 @@
 //!   assert `well_formed` returns `Ok(_)`.
 //!
 //! - **VK-less**: the fixture has no committed verifier keys (typical
-//!   for the OwlID admin registries, the composable suite, micro-dao,
+//!   for the `OwlID` admin registries, the composable suite, micro-dao,
 //!   simple-merkle-tree, and the synthetic test fixtures). We do NOT
 //!   attach any keys, build the deploy as usual, and assert the
 //!   `well_formed` error message contains "verifier".
@@ -86,7 +86,7 @@ async fn deploy_and_check_well_formed(
     executable: IrExecutable<NoopWitnesses>,
     ctor_args: Value,
 ) -> Result<(), String> {
-    let mut rng = StdRng::seed_from_u64(0xCAFEBABE);
+    let mut rng = StdRng::seed_from_u64(0xCAFE_BABE);
     let init = executable
         .initialize(ctor_ctx(), ctor_args)
         .await
@@ -135,7 +135,9 @@ async fn load_committed_keys(fixture_name: &str) -> HashMap<String, VerifierKey>
         let vk = zk_cfg
             .get_verifier_key(&CircuitId::new(stem.to_string()))
             .await
-            .unwrap_or_else(|e| panic!("VK '{stem}' must load from {keys_dir:?}: {e}"));
+            .unwrap_or_else(|e| {
+                panic!("VK '{stem}' must load from {}: {e}", keys_dir.display())
+            });
         out.insert(stem.to_string(), vk);
     }
     out

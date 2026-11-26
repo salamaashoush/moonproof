@@ -231,7 +231,7 @@ mod tests {
         scripted_providers(signing_key, state, status).0
     }
 
-    /// ports: submit-insert-vk-tx.test.ts::should successfully submit insert verifier key transaction
+    /// ports: `submit-insert-vk-tx.test.ts::should successfully submit insert verifier key transaction`
     #[tokio::test]
     async fn happy_path_returns_finalized_tx_data() {
         let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap();
@@ -334,7 +334,7 @@ mod tests {
         assert!(format!("{err}").contains("already defined"), "{err}");
     }
 
-    /// ports: submit-insert-vk-tx.test.ts::should throw InsertVerifierKeyTxFailedError when transaction fails
+    /// ports: `submit-insert-vk-tx.test.ts::should throw InsertVerifierKeyTxFailedError when transaction fails`
     #[tokio::test]
     async fn submit_failure_returns_insert_verifier_key_tx_failed() {
         let sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap();

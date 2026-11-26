@@ -416,33 +416,30 @@ pub(crate) fn account_cipher(
             Err(e) => return Err(disk_error("open meta", e)),
         }
     };
-    match stored {
-        Some(envelope) => {
-            if cipher.decrypt(&envelope).ok().as_deref() != Some(KEY_CHECK_PLAINTEXT) {
+    if let Some(envelope) = stored {
+        if cipher.decrypt(&envelope).ok().as_deref() != Some(KEY_CHECK_PLAINTEXT) {
+            return Err(wrong_password_error());
+        }
+    } else {
+        if let Some(envelope) = first_account_envelope(db, account_hash)? {
+            if !envelope_opens(password, &envelope) {
                 return Err(wrong_password_error());
             }
         }
-        None => {
-            if let Some(envelope) = first_account_envelope(db, account_hash)? {
-                if !envelope_opens(password, &envelope) {
-                    return Err(wrong_password_error());
-                }
-            }
-            let key_check = cipher.encrypt(&mut rand::thread_rng(), KEY_CHECK_PLAINTEXT);
-            let write = db
-                .begin_write()
-                .map_err(|e| disk_error("begin_write key check", e))?;
-            {
-                let mut meta = write
-                    .open_table(META_TABLE)
-                    .map_err(|e| disk_error("open meta", e))?;
-                meta.insert(check_key.as_slice(), key_check.as_bytes())
-                    .map_err(|e| disk_error("write key check", e))?;
-            }
-            write
-                .commit()
-                .map_err(|e| disk_error("commit key check", e))?;
+        let key_check = cipher.encrypt(&mut rand::thread_rng(), KEY_CHECK_PLAINTEXT);
+        let write = db
+            .begin_write()
+            .map_err(|e| disk_error("begin_write key check", e))?;
+        {
+            let mut meta = write
+                .open_table(META_TABLE)
+                .map_err(|e| disk_error("open meta", e))?;
+            meta.insert(check_key.as_slice(), key_check.as_bytes())
+                .map_err(|e| disk_error("write key check", e))?;
         }
+        write
+            .commit()
+            .map_err(|e| disk_error("commit key check", e))?;
     }
     Ok((cipher, salt))
 }
@@ -965,32 +962,7 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
                 )));
             }
             let cached = inner.cipher_for_read_write()?;
-            let read = inner
-                .db
-                .begin_read()
-                .map_err(|e| disk_error("import begin_read", e))?;
-            let read_table = read
-                .open_table(PRIVATE_STATES_TABLE)
-                .map_err(|e| disk_error("import open_table", e))?;
-            let prefix = ps_scope_prefix(&inner.account_hash, &address);
-            let mut existing_ids: std::collections::HashSet<String> =
-                std::collections::HashSet::new();
-            for entry in read_table
-                .iter()
-                .map_err(|e| disk_error("import iter", e))?
-            {
-                let (k, _) = entry.map_err(|e| disk_error("import entry", e))?;
-                let key_bytes = k.value();
-                if !key_bytes.starts_with(&prefix) {
-                    continue;
-                }
-                let id = std::str::from_utf8(&key_bytes[prefix.len()..])
-                    .map_err(|_| corruption_error())?
-                    .to_owned();
-                existing_ids.insert(id);
-            }
-            drop(read_table);
-            drop(read);
+            let existing_ids = existing_private_state_ids(&inner, &address)?;
             if conflict_strategy == ImportConflictStrategy::Error {
                 let conflicts = payload
                     .states
@@ -1170,53 +1142,9 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
                 )));
             }
             let cached = inner.cipher_for_read_write()?;
-            let read = inner
-                .db
-                .begin_read()
-                .map_err(|e| disk_error("import_signing_keys begin_read", e))?;
-            let read_table = read
-                .open_table(SIGNING_KEYS_TABLE)
-                .map_err(|e| disk_error("import_signing_keys open_table", e))?;
-            let prefix = inner.account_hash.to_vec();
-            let mut existing_addrs: std::collections::HashSet<[u8; 32]> =
-                std::collections::HashSet::new();
-            for entry in read_table
-                .iter()
-                .map_err(|e| disk_error("import_signing_keys iter", e))?
-            {
-                let (k, _) = entry.map_err(|e| disk_error("import_signing_keys entry", e))?;
-                let key_bytes = k.value();
-                if !key_bytes.starts_with(&prefix) {
-                    continue;
-                }
-                let addr_bytes = &key_bytes[prefix.len()..];
-                if addr_bytes.len() != 32 {
-                    continue;
-                }
-                let mut buf = [0u8; 32];
-                buf.copy_from_slice(addr_bytes);
-                existing_addrs.insert(buf);
-            }
-            drop(read_table);
-            drop(read);
+            let existing_addrs = existing_signing_key_addresses(&inner)?;
             if conflict_strategy == ImportConflictStrategy::Error {
-                let mut conflicts = 0usize;
-                for addr_hex in payload.keys.keys() {
-                    if let Some(addr_bytes) = parse_addr_hex(addr_hex) {
-                        if existing_addrs.contains(&addr_bytes) {
-                            conflicts += 1;
-                        }
-                    }
-                }
-                if conflicts > 0 {
-                    return Err(ContractRuntimeError::Provider {
-                        provider: PROVIDER_NAME,
-                        message: format!(
-                            "import would conflict with {conflicts} existing signing key(s); \
-                             use Skip or Overwrite to proceed"
-                        ),
-                    });
-                }
+                ensure_no_signing_key_conflicts(&payload.keys, &existing_addrs)?;
             }
             let mut imported = 0usize;
             let mut skipped = 0usize;
@@ -1281,6 +1209,87 @@ impl PrivateStateProvider for DiskPrivateStateProvider {
 // =====================================================================
 // Internal helpers
 // =====================================================================
+
+fn existing_private_state_ids(
+    inner: &Inner,
+    address: &ContractAddress,
+) -> Result<std::collections::HashSet<String>> {
+    let read = inner
+        .db
+        .begin_read()
+        .map_err(|e| disk_error("import begin_read", e))?;
+    let read_table = read
+        .open_table(PRIVATE_STATES_TABLE)
+        .map_err(|e| disk_error("import open_table", e))?;
+    let prefix = ps_scope_prefix(&inner.account_hash, address);
+    let mut existing_ids = std::collections::HashSet::new();
+    for entry in read_table
+        .iter()
+        .map_err(|e| disk_error("import iter", e))?
+    {
+        let (k, _) = entry.map_err(|e| disk_error("import entry", e))?;
+        let key_bytes = k.value();
+        if !key_bytes.starts_with(&prefix) {
+            continue;
+        }
+        let id = std::str::from_utf8(&key_bytes[prefix.len()..])
+            .map_err(|_| corruption_error())?
+            .to_owned();
+        existing_ids.insert(id);
+    }
+    Ok(existing_ids)
+}
+
+fn existing_signing_key_addresses(inner: &Inner) -> Result<std::collections::HashSet<[u8; 32]>> {
+    let read = inner
+        .db
+        .begin_read()
+        .map_err(|e| disk_error("import_signing_keys begin_read", e))?;
+    let read_table = read
+        .open_table(SIGNING_KEYS_TABLE)
+        .map_err(|e| disk_error("import_signing_keys open_table", e))?;
+    let prefix = inner.account_hash.to_vec();
+    let mut existing_addrs = std::collections::HashSet::new();
+    for entry in read_table
+        .iter()
+        .map_err(|e| disk_error("import_signing_keys iter", e))?
+    {
+        let (k, _) = entry.map_err(|e| disk_error("import_signing_keys entry", e))?;
+        let key_bytes = k.value();
+        if !key_bytes.starts_with(&prefix) {
+            continue;
+        }
+        let addr_bytes = &key_bytes[prefix.len()..];
+        if addr_bytes.len() != 32 {
+            continue;
+        }
+        let mut buf = [0u8; 32];
+        buf.copy_from_slice(addr_bytes);
+        existing_addrs.insert(buf);
+    }
+    Ok(existing_addrs)
+}
+
+fn ensure_no_signing_key_conflicts(
+    keys: &HashMap<String, String>,
+    existing_addrs: &std::collections::HashSet<[u8; 32]>,
+) -> Result<()> {
+    let conflicts = keys
+        .keys()
+        .filter_map(|addr_hex| parse_addr_hex(addr_hex))
+        .filter(|addr_bytes| existing_addrs.contains(addr_bytes))
+        .count();
+    if conflicts > 0 {
+        return Err(ContractRuntimeError::Provider {
+            provider: PROVIDER_NAME,
+            message: format!(
+                "import would conflict with {conflicts} existing signing key(s); \
+                 use Skip or Overwrite to proceed"
+            ),
+        });
+    }
+    Ok(())
+}
 
 /// Run a blocking body on tokio's blocking pool. Wraps the `JoinError` +
 /// inner result into a single `Result<T>` so call sites stay flat.
@@ -1418,7 +1427,7 @@ fn decrypt_envelope_with_cipher(
     cached: &CachedCipher,
     envelope: &str,
 ) -> Result<Vec<u8>> {
-    let parts = parse_envelope(envelope).map_err(map_storage_err)?;
+    let parts = parse_envelope(envelope).map_err(|e| map_storage_err(&e))?;
     let cipher = if parts.salt == cached.salt && parts.version == ENCRYPTION_VERSION_V2 {
         cached.cipher.clone()
     } else if parts.version == ENCRYPTION_VERSION_V1 || parts.version == ENCRYPTION_VERSION_V2 {
@@ -1427,13 +1436,14 @@ fn decrypt_envelope_with_cipher(
         // PBKDF2 hits here, but only for legacy / mid-rotation rows;
         // V2 rows under the cached salt skip this branch entirely.
         let pw = inner.password.password()?;
-        Cipher::derive_for_version(&pw, &parts.salt, parts.version).map_err(map_storage_err)?
+        Cipher::derive_for_version(&pw, &parts.salt, parts.version)
+            .map_err(|e| map_storage_err(&e))?
     } else {
-        return Err(map_storage_err(StorageEncryptionError::UnsupportedVersion(
+        return Err(map_storage_err(&StorageEncryptionError::UnsupportedVersion(
             parts.version,
         )));
     };
-    let plain_hex = cipher.decrypt(envelope).map_err(map_storage_err)?;
+    let plain_hex = cipher.decrypt(envelope).map_err(|e| map_storage_err(&e))?;
     hex::decode(&plain_hex).map_err(|_| corruption_error())
 }
 
@@ -1441,14 +1451,14 @@ fn decrypt_envelope_with_cipher(
 /// `SigningKeyExport`). These envelopes carry their own salt in the
 /// wrapper field (parsed with `salt_hex`).
 fn decrypt_export_envelope(envelope: &str, salt_hex: &str, password: &str) -> Result<String> {
-    let parts = parse_envelope(envelope).map_err(map_storage_err)?;
+    let parts = parse_envelope(envelope).map_err(|e| map_storage_err(&e))?;
     let wrapper_salt = parse_salt_hex(salt_hex)?;
     if parts.salt != wrapper_salt {
         return Err(decrypt_failed_error());
     }
     let cipher = Cipher::derive_for_version(password, &parts.salt, parts.version)
-        .map_err(map_storage_err)?;
-    cipher.decrypt(envelope).map_err(map_storage_err)
+        .map_err(|e| map_storage_err(&e))?;
+    cipher.decrypt(envelope).map_err(|e| map_storage_err(&e))
 }
 
 fn parse_salt_hex(salt_hex: &str) -> Result<Salt> {
@@ -1470,7 +1480,7 @@ fn now_unix_secs() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-fn map_storage_err(err: StorageEncryptionError) -> ContractRuntimeError {
+fn map_storage_err(err: &StorageEncryptionError) -> ContractRuntimeError {
     match err {
         StorageEncryptionError::TooShort(_)
         | StorageEncryptionError::UnsupportedVersion(_)

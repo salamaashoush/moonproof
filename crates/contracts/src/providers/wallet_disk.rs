@@ -129,7 +129,7 @@ mod validate_tests {
         let tmp = tempfile::tempdir().unwrap();
         let p = tmp.path().join("wallet.redb");
         let mut bytes = REDB_MAGIC.to_vec();
-        bytes.resize(REDB_MIN_BYTES as usize + 16, 0);
+        bytes.resize(usize::try_from(REDB_MIN_BYTES).unwrap() + 16, 0);
         std::fs::write(&p, &bytes).unwrap();
         assert!(!validate_or_clear(&p).unwrap());
         assert!(p.exists());

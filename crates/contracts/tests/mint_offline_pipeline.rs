@@ -109,7 +109,7 @@ fn build_mint_args(domain_sep: [u8; 32], value: u64, nonce: [u8; 32], recipient:
     recipient_obj.insert("bytes".to_string(), Value::Bytes(recipient.to_vec()));
     let mut obj = BTreeMap::new();
     obj.insert("domainSep".to_string(), Value::Bytes(domain_sep.to_vec()));
-    obj.insert("value".to_string(), Value::Int(value as i128));
+    obj.insert("value".to_string(), Value::Int(i128::from(value)));
     obj.insert("nonce".to_string(), Value::Bytes(nonce.to_vec()));
     obj.insert("recipient".to_string(), Value::Object(recipient_obj));
     Value::Object(obj)
@@ -228,12 +228,12 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
 
     // Build the same ZswapSecretKeys the live test uses (genesis
     // seed). The corresponding enc_public_key is what we want to
-    // pass into the call-tx pipeline as `wallet_epk`.
+    // pass into the call-tx pipeline as `wallet_enc_key`.
     let mut seed_bytes = [0u8; 32];
     seed_bytes[31] = 0x01;
     let zswap_keys = ZswapSecretKeys::from(ZswapSeed::from(seed_bytes));
 
-    let real_wallet_cpk = CoinPublicKey(zswap_keys.coin_public_key().0 .0);
+    let real_wallet_coin_key = CoinPublicKey(zswap_keys.coin_public_key().0 .0);
 
     let mut epk_bytes = Vec::new();
     zswap_keys
@@ -241,19 +241,19 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
         .serialize(&mut epk_bytes)
         .expect("serialize wallet enc_public_key");
     let epk_arr: [u8; 32] = epk_bytes.try_into().expect("epk is 32 bytes");
-    let real_wallet_epk = EncPublicKey(epk_arr);
+    let real_wallet_enc_key = EncPublicKey(epk_arr);
 
     let executable = mint_executable_with_fixture_vk().await;
     let init = executable
         .initialize(dummy_ctor_ctx(), Value::Null)
         .await
         .unwrap();
-    let mut rng = StdRng::seed_from_u64(0xCAFEF00D);
+    let mut rng = StdRng::seed_from_u64(0xCAFE_F00D);
     let (_, contract_address, initial_state) =
         build_contract_deploy(&mut rng, init.initial_contract_state.clone()).unwrap();
 
     let mut options = mint_call_options(contract_address);
-    options.args = build_mint_args([0xa1u8; 32], 1_000_000, [0x77u8; 32], real_wallet_cpk.0);
+    options.args = build_mint_args([0xa1u8; 32], 1_000_000, [0x77u8; 32], real_wallet_coin_key.0);
 
     let initial = InitialStates {
         contract_state: initial_state,
@@ -267,8 +267,8 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
         &executable,
         initial,
         options,
-        real_wallet_cpk,
-        real_wallet_epk,
+        real_wallet_coin_key,
+        real_wallet_enc_key,
         None,
     )
     .await
@@ -312,7 +312,7 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
 /// pipeline now reaches `zswap_state_to_offer` for every mint, and
 /// the resolver's "Unable to resolve encryption public key for
 /// recipient" diagnostic is the security-critical guard preventing
-/// a DApp from redirecting coins to an address whose encryption
+/// a `DApp` from redirecting coins to an address whose encryption
 /// key the wallet doesn't trust.
 #[tokio::test]
 async fn mint_to_unknown_recipient_errors_with_resolver_diagnostic() {
