@@ -471,15 +471,6 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
              TypeScript tests choose their chain with `--chain` or `[test] use.chainKind`"
         );
     }
-    for (used, flag) in [
-        (args.list, "--list"),
-        (!args.project.is_empty(), "--project"),
-        (args.forbid_only, "--forbid-only"),
-    ] {
-        if used {
-            bail!("{flag} is not offered for TypeScript tests, which run on bun test or vitest");
-        }
-    }
     let section = &cfg.merged.test;
     let number = |key: &str| section.get(key).and_then(toml::Value::as_integer).and_then(|n| u64::try_from(n).ok());
     let chain = args
@@ -513,7 +504,7 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
         retries: args.retries.or_else(|| number("retries").and_then(|n| u32::try_from(n).ok())),
         timeout_ms: number("timeout"),
         shard: args.shard.clone(),
-        update_snapshots: args.update_snapshots.is_some(),
+        update_snapshots: args.update_snapshots,
         chain,
         wallet: args.wallet.clone(),
         coverage_dir: coverage_dir.clone(),
