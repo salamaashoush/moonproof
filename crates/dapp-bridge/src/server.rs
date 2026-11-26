@@ -185,7 +185,6 @@ impl Bridge {
     }
 }
 
-#[allow(clippy::unused_async)]
 async fn handle_health() -> impl IntoResponse {
     (StatusCode::OK, Json(json!({"status":"ok"})))
 }

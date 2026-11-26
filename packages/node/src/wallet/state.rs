@@ -14,7 +14,6 @@ use moonproof_wallet::facade::{
     FacadeState as RustFacadeState, FacadeSyncProgress as RustFacadeSyncProgress,
 };
 use moonproof_wallet::shielded::ShieldedState as RustShieldedState;
-use moonproof_wallet::types::Amount as RustAmount;
 use moonproof_wallet::unshielded::{
     UnshieldedState as RustUnshieldedState, UnshieldedUpdate as RustUnshieldedUpdate,
     UnshieldedUtxo as RustUnshieldedUtxo, UpdateStatus as RustUpdateStatus, UtxoId as RustUtxoId,
@@ -800,7 +799,3 @@ fn build_rust_progress(p: FacadeSyncProgress) -> Result<RustFacadeSyncProgress> 
     })
 }
 
-// Suppress dead-code warnings on the Amount import — used by the
-// balance projections in the future-extending balances module.
-#[allow(dead_code)]
-fn _amount_anchor(_a: RustAmount) {}

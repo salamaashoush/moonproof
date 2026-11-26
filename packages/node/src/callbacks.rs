@@ -37,9 +37,6 @@ use moonproof_contracts::Result as RtResult;
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::ThreadsafeFunction;
 use napi_derive::napi;
-// Used by the typed-handle threadsafe-function transformer below.
-#[allow(unused_imports)]
-use napi::bindgen_prelude::{FnArgs, JavaScriptClassExt, Reference};
 use serde::{Deserialize, Serialize};
 
 // ============================================================================
@@ -2211,20 +2208,4 @@ impl rt::public_data::PublicDataProvider for PublicDataAdapter {
              host-controlled timer",
         ))
     }
-}
-
-// ============================================================================
-// _unused — silence false-positive dead-code warnings on enum variants
-// the compiler doesn't see used through trait dispatch.
-// ============================================================================
-
-#[allow(dead_code)]
-fn _silence_unused(
-    _: RtBlockHash,
-    _: RtTransactionHash,
-    _: RtTxStatus,
-    _: RtSegmentStatus,
-    _: RtFinalizedTxData,
-    _: RtPrivateStateId,
-) {
 }

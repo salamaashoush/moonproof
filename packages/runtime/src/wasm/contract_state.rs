@@ -21,7 +21,6 @@ use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
 use moonproof_runtime_ir::ir::TypeDescriptor;
 use moonproof_runtime_ir::RuntimeValue;
-use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 use crate::wasm::runtime_value;
@@ -355,7 +354,3 @@ fn merkle_snapshot_to_js(snap: &rt_ledger::MerkleTreeSnapshot) -> Result<JsValue
     Ok(obj.into())
 }
 
-// Avoid unused-import warnings — Serialize is used transitively via
-// runtime_value::to_js.
-#[allow(dead_code)]
-fn _phantom_serialize<S: Serialize>(_: &S) {}

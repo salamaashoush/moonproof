@@ -350,11 +350,6 @@ fn ser_execute_circuit_result(res: ExecuteCircuitResult) -> Result<NapiExecuteCi
     })
 }
 
-// Silence the "imported but unused if no async-runtime feature" warning
-// without changing `RuntimeValue` semantics.
-#[allow(dead_code)]
-fn _phantom_runtime_value(_v: RuntimeValue) {}
-
 /// A constructor's block time from seconds since the epoch.
 fn constructor_time(secs: Option<i64>) -> Result<Option<Timestamp>> {
     secs.map(|secs| {
