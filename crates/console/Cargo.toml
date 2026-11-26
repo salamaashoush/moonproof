@@ -36,6 +36,7 @@ url = { workspace = true }
 # library under a permission policy, and the host-module API the
 # console's own surface is registered through.
 ferrijs = { workspace = true }
+rquickjs = { workspace = true }
 ferrijs-bundle = { workspace = true }
 ferrijs-test = { workspace = true }
 ferrijs-testjs = { workspace = true }

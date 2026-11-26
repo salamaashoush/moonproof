@@ -104,9 +104,13 @@ async-trait = "0.1"
 
 # Embedded JavaScript runtime for `moonproof console`: QuickJS with the
 # Node and web standard library, a permission model, and the host-module
-# API the console registers its own surface through. Re-exports the
-# `rquickjs` it is built on, so no crate names `rquickjs` directly.
+# API the console registers its own surface through.
 ferrijs = "0.10.1"
+# The QuickJS binding ferrijs is built on, at ferrijs's version so both
+# name one crate. Named directly for its `#[class]` / `#[methods]`
+# macros, which find `rquickjs` by crate name: the scripting surface is
+# native classes over the Rust core.
+rquickjs = { version = "0.14", features = ["macro", "futures"] }
 ferrijs-bundle = "0.10.1"
 ferrijs-test = "0.10.1"
 ferrijs-testjs = "0.10.1"

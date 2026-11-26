@@ -6867,6 +6867,7 @@ dependencies = [
  "moonproof-utils",
  "moonproof-wallet",
  "rand 0.8.8",
+ "rquickjs",
  "rustyline",
  "serde",
  "serde_json",

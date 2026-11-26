@@ -16,10 +16,17 @@ import {
   mergeTests,
   mergeExpects,
 } from "ferrijs/test";
+import { simulator, connect, NIGHT, Contract } from "moonproof";
 
 function chainFor(kind) {
-  if (kind === "simulator") return globalThis.simulator();
-  return globalThis.connect(kind);
+  return kind === "simulator" ? simulator() : connect(kind);
+}
+
+// The address a receipt's balance changes name `who` by.
+async function holderAddress(who) {
+  if (who instanceof Contract) return who.address();
+  if (who && typeof who.userAddress === "string") return who.userAddress;
+  throw new TypeError("a balance belongs to an account or a deployed contract");
 }
 
 export const test = baseTest.extend({
@@ -140,7 +147,7 @@ export const expect = baseExpect.extend({
     const target = await received;
     let data;
     let where;
-    if (target instanceof globalThis.__moonproofContract) {
+    if (target instanceof Contract) {
       data = await target.publicState();
       where = "the contract's public state";
     } else if (target && target.publicData instanceof Uint8Array) {
@@ -161,9 +168,9 @@ export const expect = baseExpect.extend({
    * `await expect(contract.tx.someCircuit()).toChangeBalance(who, delta, token?)`:
    * the call moved `who`'s balance of `token` (NIGHT by default) by `delta`.
    */
-  async toChangeBalance(received, who, delta, token = globalThis.NIGHT) {
+  async toChangeBalance(received, who, delta, token = NIGHT) {
     const receipt = await receiptOf(received);
-    const holder = await globalThis.__moonproofHolderOf(who);
+    const holder = { kind: who instanceof Contract ? "contract" : "user", address: await holderAddress(who) };
     const expected = BigInt(delta);
     const actual = receipt.balanceChanges
       .filter((c) => c.token === token && (c.holder.user ?? c.holder.contract) === holder.address)
@@ -216,6 +223,6 @@ export const expect = baseExpect.extend({
   },
 });
 
-export const NIGHT = globalThis.NIGHT;
+export { NIGHT };
 export { describe, mergeTests, mergeExpects };
 export default test;

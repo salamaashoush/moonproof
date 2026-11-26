@@ -58,6 +58,7 @@ impl Witnesses for DynamicWitnesses {
 pub struct JsWitnesses {
     callbacks: HashMap<String, SendCallback>,
     arguments: HashMap<String, Vec<TypeDescriptor>>,
+    spread: bool,
 }
 
 impl std::fmt::Debug for JsWitnesses {
@@ -65,6 +66,7 @@ impl std::fmt::Debug for JsWitnesses {
         f.debug_struct("JsWitnesses")
             .field("witnesses", &self.callbacks.keys().collect::<Vec<_>>())
             .field("typed", &self.arguments.keys().collect::<Vec<_>>())
+            .field("spread", &self.spread)
             .finish()
     }
 }
@@ -75,7 +77,16 @@ impl JsWitnesses {
         Self {
             callbacks,
             arguments: HashMap::new(),
+            spread: false,
         }
+    }
+
+    /// Call each witness as `(privateState, ...args)`, its arguments
+    /// spread, rather than with them as one array.
+    #[must_use]
+    pub fn with_spread_arguments(mut self) -> Self {
+        self.spread = true;
+        self
     }
 
     /// Hand each witness its arguments shaped by their declared types,
@@ -101,7 +112,8 @@ impl Witnesses for JsWitnesses {
             ))
         })?;
         let types = self.arguments.get(witness_name).map(Vec::as_slice);
-        ferrijs::host::with_current(|ctx| call_witness(ctx, cb, witness_name, args, types, private_state))
+        let spread = self.spread;
+        ferrijs::host::with_current(|ctx| call_witness(ctx, cb, witness_name, args, types, spread, private_state))
             .unwrap_or_else(|| {
                 Err(IrDriverError::Witness(format!(
                     "JsWitnesses invoked outside a host call (witness `{witness_name}`); \
@@ -117,6 +129,7 @@ fn call_witness(
     witness_name: &str,
     args: &RuntimeValue,
     types: Option<&[TypeDescriptor]>,
+    spread: bool,
     private_state: &RuntimeValue,
 ) -> IrResult<WitnessResult> {
     let func = cb
@@ -131,7 +144,18 @@ fn call_witness(
         _ => runtime_to_js(ctx, args),
     }
     .map_err(|e| IrDriverError::Witness(format!("encode args: {e}")))?;
-    let result_value: Value = func.call((ps_js, args_js)).catch(ctx).map_err(|e| {
+    let called = if spread {
+        let items: Vec<Value> = match args_js.as_array() {
+            Some(array) => array.iter().collect::<rquickjs::Result<_>>().map_err(|e| {
+                IrDriverError::Witness(format!("spread args: {e}"))
+            })?,
+            None => Vec::new(),
+        };
+        func.call((ps_js, rquickjs::function::Rest(items)))
+    } else {
+        func.call((ps_js, args_js))
+    };
+    let result_value: Value = called.catch(ctx).map_err(|e| {
         let body = match &e {
             rquickjs::CaughtError::Exception(exc) => exc
                 .message()

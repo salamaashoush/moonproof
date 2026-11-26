@@ -120,6 +120,8 @@ impl ObjectModule for MoonproofModule {
         "simulator",
         "connect",
         "NIGHT",
+        "Chain",
+        "Contract",
     ];
 
     fn build<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Object<'js>> {
