@@ -758,24 +758,29 @@ export declare class MoonproofProver {
   /**
    * Generates a zk-SNARK proof using the Midnight binary protocol.
    *
-   * @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<ProvingKeyMaterial>, Option<Fr>)`.
-   *   This is the same format sent by the Midnight JS SDK.
-   *   If ProvingKeyMaterial is None, built-in key resolution is used
-   *   for ZSwap and Dust circuits.
+   * @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<ProvingKeyMaterial>, Option<Fr>)`,
+   *   the proof server's `/prove` body. Without `ProvingKeyMaterial`,
+   *   the keys of a built-in ZSwap or Dust circuit are resolved.
    * @returns Promise<Buffer> - Binary tagged `ProofVersioned`.
-   *
-   * CPU dispatch (rayon pool, num_cpus-bounded semaphore) lives in
-   * [`ProverEngine::prove_preimage`]; this binding awaits directly.
    */
   prove(requestBytes: Buffer): Promise<Buffer>
   /**
    * Check a proof preimage without generating a proof.
    *
-   * @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<WrappedIr>)` where
-   *   the second element is the tagged IrSource.
+   * @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<WrappedIr>)`,
+   *   the proof server's `/check` body. Without the IR, a built-in
+   *   circuit's is resolved.
    * @returns Promise<Buffer> - Binary tagged `Vec<Option<u64>>` (pi_skips).
    */
   check(requestBytes: Buffer): Promise<Buffer>
+  /**
+   * Prove every proof in an unproven transaction.
+   *
+   * @param requestBytes - The proof server's `/prove-tx` body: a tagged
+   *   unproven transaction and its contracts' proving keys.
+   * @returns Promise<Buffer> - The tagged proven transaction.
+   */
+  proveTx(requestBytes: Buffer): Promise<Buffer>
 }
 
 /** Per-`PrivateStateId` state + per-contract-address signing-key store. */

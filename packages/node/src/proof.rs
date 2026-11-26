@@ -4,10 +4,7 @@
 
 use std::sync::Arc;
 
-use moonproof_prover::{
-    parse_zkir_tagged, tagged_deserialize, tagged_serialize, Fr, Proof, ProofPreimageVersioned,
-    ProofVersioned, ProverEngine, ProvingKeyMaterial, WrappedIr,
-};
+use moonproof_prover::{tagged_serialize, ProverEngine};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use tracing_subscriber::EnvFilter;
@@ -105,68 +102,51 @@ impl MoonproofProver {
 
     /// Generates a zk-SNARK proof using the Midnight binary protocol.
     ///
-    /// @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<ProvingKeyMaterial>, Option<Fr>)`.
-    ///   This is the same format sent by the Midnight JS SDK.
-    ///   If ProvingKeyMaterial is None, built-in key resolution is used
-    ///   for ZSwap and Dust circuits.
+    /// @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<ProvingKeyMaterial>, Option<Fr>)`,
+    ///   the proof server's `/prove` body. Without `ProvingKeyMaterial`,
+    ///   the keys of a built-in ZSwap or Dust circuit are resolved.
     /// @returns Promise<Buffer> - Binary tagged `ProofVersioned`.
-    ///
-    /// CPU dispatch (rayon pool, num_cpus-bounded semaphore) lives in
-    /// [`ProverEngine::prove_preimage`]; this binding awaits directly.
     #[napi]
     pub async fn prove(&self, request_bytes: Buffer) -> Result<Buffer> {
-        let (ppi_versioned, key_material, binding_input): (
-            ProofPreimageVersioned,
-            Option<ProvingKeyMaterial>,
-            Option<Fr>,
-        ) = tagged_deserialize(&request_bytes[..])
-            .map_err(|e| Error::from_reason(format!("Failed to deserialize request: {e}")))?;
-
-        let preimage = ppi_versioned.inner().clone();
-        let proof_result = self
-            .engine
-            .prove_preimage(&preimage, key_material, binding_input)
+        self.engine
+            .prove_serialized_preimage(&request_bytes)
             .await
-            .map_err(|e| Error::from_reason(e.to_string()))?;
-
-        let proof_versioned = ProofVersioned::V2(Proof(proof_result.proof));
-        let mut response = Vec::new();
-        tagged_serialize(&proof_versioned, &mut response)
-            .map_err(|e| Error::from_reason(format!("Failed to serialize proof: {e}")))?;
-
-        Ok(response.into())
+            .map(Buffer::from)
+            .map_err(|e| Error::from_reason(e.to_string()))
     }
 
     /// Check a proof preimage without generating a proof.
     ///
-    /// @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<WrappedIr>)` where
-    ///   the second element is the tagged IrSource.
+    /// @param requestBytes - Binary tagged `(ProofPreimageVersioned, Option<WrappedIr>)`,
+    ///   the proof server's `/check` body. Without the IR, a built-in
+    ///   circuit's is resolved.
     /// @returns Promise<Buffer> - Binary tagged `Vec<Option<u64>>` (pi_skips).
     #[napi]
     pub async fn check(&self, request_bytes: Buffer) -> Result<Buffer> {
-        let (ppi_versioned, wrapped_ir): (ProofPreimageVersioned, Option<WrappedIr>) =
-            tagged_deserialize(&request_bytes[..])
-                .map_err(|e| Error::from_reason(format!("Failed to deserialize: {e}")))?;
-
-        let preimage = ppi_versioned.inner();
-
-        let ir_data = wrapped_ir
-            .map(|w| w.0)
-            .ok_or_else(|| Error::from_reason("IR source is required for check".to_string()))?;
-
-        let ir = parse_zkir_tagged(&ir_data[..])
-            .map_err(|e| Error::from_reason(format!("Failed to parse IR: {e}")))?;
-
-        let pi_skips = ir
-            .check(preimage)
-            .map_err(|e| Error::from_reason(format!("Check failed: {e}")))?;
-
+        let pi_skips = self
+            .engine
+            .check_payload(&request_bytes)
+            .await
+            .map_err(|e| Error::from_reason(e.to_string()))?;
         let result: Vec<Option<u64>> = pi_skips.into_iter().map(|i| i.map(|i| i as u64)).collect();
         let mut response = Vec::new();
         tagged_serialize(&result, &mut response)
             .map_err(|e| Error::from_reason(format!("Failed to serialize: {e}")))?;
-
         Ok(response.into())
+    }
+
+    /// Prove every proof in an unproven transaction.
+    ///
+    /// @param requestBytes - The proof server's `/prove-tx` body: a tagged
+    ///   unproven transaction and its contracts' proving keys.
+    /// @returns Promise<Buffer> - The tagged proven transaction.
+    #[napi]
+    pub async fn prove_tx(&self, request_bytes: Buffer) -> Result<Buffer> {
+        self.engine
+            .prove_tx_bytes(&request_bytes)
+            .await
+            .map(Buffer::from)
+            .map_err(|e| Error::from_reason(e.to_string()))
     }
 }
 

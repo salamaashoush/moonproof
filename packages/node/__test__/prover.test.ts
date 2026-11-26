@@ -72,5 +72,10 @@ describe('MoonproofProver', () => {
       const buf = Buffer.from([0x00, 0x01, 0x02]);
       await expect(prover.check(buf)).rejects.toThrow();
     });
+
+    it('rejects invalid binary in proveTx', async () => {
+      const buf = Buffer.from([0x00, 0x01, 0x02]);
+      await expect(prover.proveTx(buf)).rejects.toThrow('prove-tx payload');
+    });
   });
 });
