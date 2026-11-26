@@ -1,82 +1,22 @@
-//! `network.*` host functions: the Midnight network preset the
-//! session talks to (indexer, node, proof server), and switching it.
-//!
-//! Closure input `Ctx<'js>` and return `Object<'js>` thread the
-//! surrounding fn's named lifetime so rquickjs's `IntoJsFunc<'js, _>`
-//! resolves.
+//! `network.*`: the network the session talks to, every configured one,
+//! and switching.
 
-use ferrijs::rquickjs::{self, Ctx, Function, Object};
+use ferrijs::rquickjs::{self, Ctx, Function, Value};
+use moonproof_session::session::{self as core, NetworkView};
 
-use super::{install_namespace, throw};
+use super::{install_namespace, shown, throw};
 
 pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
-    let current = {
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>| -> rquickjs::Result<Object<'js>> {
-                let session = super::session(&ctx)?;
-                let net = session.ensure_network().map_err(|e| throw(&ctx, e))?;
-                let obj = Object::new(ctx.clone())?;
-                obj.set("name", net.name.clone())?;
-                obj.set("chainKind", net.chain_kind.clone())?;
-                obj.set("indexerHttp", net.indexer_http.clone())?;
-                obj.set("nodeWs", net.node_ws.clone())?;
-                obj.set(
-                    "proofServerUrl",
-                    net.proof_server_url.clone().unwrap_or_default(),
-                )?;
-                Ok(obj)
-            },
-        )?
-    };
-
-    let list = {
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>| -> rquickjs::Result<rquickjs::Array<'js>> {
-                let cfg = match moonproof_config::resolver::resolve() {
-                    Ok(c) => c,
-                    Err(e) => return Err(throw(&ctx, anyhow::anyhow!("loading config: {e}"))),
-                };
-                let arr = rquickjs::Array::new(ctx.clone())?;
-                for (idx, (name, net)) in cfg.merged.networks.iter().enumerate() {
-                    let entry = Object::new(ctx.clone())?;
-                    entry.set("name", name.clone())?;
-                    if let Some(s) = &net.indexer_http {
-                        entry.set("indexerHttp", s.clone())?;
-                    }
-                    if let Some(s) = &net.node_ws {
-                        entry.set("nodeWs", s.clone())?;
-                    }
-                    if let Some(s) = &net.proof_server_url {
-                        entry.set("proofServerUrl", s.clone())?;
-                    }
-                    arr.set(idx, entry)?;
-                }
-                Ok(arr)
-            },
-        )?
-    };
-
-    let use_net = {
-        Function::new(
-            ctx.clone(),
-            move |ctx: Ctx<'js>, name: String| -> rquickjs::Result<Object<'js>> {
-                let session = super::session(&ctx)?;
-                let net = session.use_network(&name).map_err(|e| throw(&ctx, e))?;
-                let obj = Object::new(ctx.clone())?;
-                obj.set("name", net.name.clone())?;
-                obj.set("chainKind", net.chain_kind.clone())?;
-                obj.set("indexerHttp", net.indexer_http.clone())?;
-                obj.set("nodeWs", net.node_ws.clone())?;
-                Ok(obj)
-            },
-        )?
-    };
-
-    install_namespace(
-        ctx,
-        "network",
-        &[("current", current), ("list", list), ("use", use_net)],
-    )
+    let current = Function::new(ctx.clone(), |ctx: Ctx<'js>| -> rquickjs::Result<Value<'js>> {
+        let network = super::session(&ctx)?.network().map_err(|e| throw(&ctx, e))?;
+        shown(&ctx, &NetworkView::from(&network))
+    })?;
+    let list = Function::new(ctx.clone(), |ctx: Ctx<'js>| -> rquickjs::Result<Value<'js>> {
+        shown(&ctx, &core::networks().map_err(|e| throw(&ctx, e))?)
+    })?;
+    let use_network = Function::new(ctx.clone(), |ctx: Ctx<'js>, name: String| -> rquickjs::Result<Value<'js>> {
+        let network = super::session(&ctx)?.use_network(&name).map_err(|e| throw(&ctx, e))?;
+        shown(&ctx, &NetworkView::from(&network))
+    })?;
+    install_namespace(ctx, "network", &[("current", current), ("list", list), ("use", use_network)])
 }

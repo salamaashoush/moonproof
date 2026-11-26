@@ -70,7 +70,7 @@ pub fn realm(options: &ScriptOptions, project: ProjectSource) -> ferrijs::Builde
         .identity(ferrijs::Identity::new("moonproof", env!("CARGO_PKG_VERSION")))
         .fs_global(true)
         .extension(testing)
-        .extension(host::MoonproofExtension::new(session::Session::new(options)))
+        .extension(host::MoonproofExtension::new(session::new(options)))
 }
 
 /// Run the script at `path`, as `moonproof run` does: TypeScript and ES

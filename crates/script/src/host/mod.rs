@@ -189,9 +189,11 @@ where
     })
 }
 
-/// `u128` as a JS `bigint`, as every amount is shown.
-pub(crate) fn u128_to_bigint<'js>(ctx: &Ctx<'js>, n: u128) -> rquickjs::Result<Value<'js>> {
-    json_bridge::presented_to_js(ctx, &moonproof_runtime_ir::present::Presented::big(n))
+/// A core result as JS, shown as every binding shows it.
+pub(crate) fn shown<'js, T: serde::Serialize>(ctx: &Ctx<'js>, value: &T) -> rquickjs::Result<Value<'js>> {
+    let presented = moonproof_runtime_ir::present::to_presented(value)
+        .map_err(|e| throw(ctx, anyhow::anyhow!("{e}")))?;
+    json_bridge::presented_to_js(ctx, &presented)
 }
 
 /// A `Serialize` value handed to script through ferrijs-serde.

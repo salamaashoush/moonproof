@@ -87,6 +87,6 @@ fn resolve_network(session: &Session, override_label: Option<&str>) -> Result<Ne
     if let Some(label) = override_label {
         return Ok(NetworkId::from_label(label));
     }
-    let net = session.ensure_network()?;
+    let net = session.network()?;
     Ok(NetworkId::from_label(&net.network_id.to_string()))
 }

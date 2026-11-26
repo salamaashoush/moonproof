@@ -399,7 +399,7 @@ async fn verify_deployment(
         moonproof_config::paths::managed_dir(&project_root, &name)
     };
 
-    let net = session.ensure_network()?;
+    let net = session.network()?;
     let address_hex = match address_override {
         Some(s) => s,
         None => {
