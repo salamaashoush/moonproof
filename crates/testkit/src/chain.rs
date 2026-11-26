@@ -29,7 +29,7 @@ pub type Witnesses = Arc<dyn moonproof_runtime::witnesses::Witnesses>;
 const GENESIS_TIME_SECS: u64 = 1_767_225_600;
 
 #[derive(Clone)]
-struct HostWitnesses(Witnesses);
+pub(crate) struct HostWitnesses(pub(crate) Witnesses);
 
 impl std::fmt::Debug for HostWitnesses {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -109,6 +109,15 @@ pub struct CallOutcome {
     /// read back and its effects. A value appearing in these bytes is
     /// disclosed by the call.
     pub public_data: Vec<u8>,
+    /// The transaction that carried the call, on a network.
+    pub submitted: Option<Submitted>,
+}
+
+/// A transaction a network accepted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Submitted {
+    pub tx_hash: String,
+    pub block_height: u64,
 }
 
 /// The contracts a call tree ran, by name: its root and each callee.
@@ -360,6 +369,7 @@ impl Chain {
                 .collect(),
             balance_changes,
             public_data,
+            submitted: None,
         };
         Ok((outcome, names))
     }

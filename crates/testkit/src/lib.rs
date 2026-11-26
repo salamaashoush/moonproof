@@ -13,16 +13,22 @@
 mod account;
 mod artifact;
 mod chain;
+mod contract_chain;
 mod coverage;
 mod effects;
 mod error;
 mod events;
 mod ledger;
+#[cfg(feature = "network")]
+mod network;
 
 pub use account::Account;
 pub use artifact::Artifact;
 pub use coverage::{CircuitCoverage, Coverage, Outcome};
-pub use chain::{CallOutcome, CalleeOutcome, Chain, ContractId, Snapshot, Witnesses};
+pub use chain::{CallOutcome, CalleeOutcome, Chain, ContractId, Snapshot, Submitted, Witnesses};
+pub use contract_chain::ContractChain;
+#[cfg(feature = "network")]
+pub use network::NetworkChain;
 pub use effects::{BalanceChange, CallEffects, ClaimedCall, Holder, Token};
 pub use events::Event;
 pub use error::{Error, Result};

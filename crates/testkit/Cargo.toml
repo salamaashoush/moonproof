@@ -8,7 +8,12 @@ description = "The contract environment tests and scripts drive in any language:
 [lints]
 workspace = true
 
+[features]
+# A configured network as a chain: proves, submits and signs with a wallet.
+network = ["dep:moonproof-session", "dep:moonproof-prover"]
+
 [dependencies]
+async-trait.workspace = true
 moonproof-codegen-core = { workspace = true }
 moonproof-config = { workspace = true }
 moonproof-contracts = { workspace = true }
@@ -18,6 +23,9 @@ moonproof-runtime = { workspace = true }
 moonproof-runtime-ir = { workspace = true }
 moonproof-simulator = { workspace = true }
 moonproof-wallet = { workspace = true }
+moonproof-session = { workspace = true, optional = true }
+moonproof-prover = { workspace = true, optional = true }
+rand.workspace = true
 serde.workspace = true
 sha2.workspace = true
 thiserror.workspace = true

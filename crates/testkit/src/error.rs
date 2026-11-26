@@ -30,6 +30,12 @@ pub enum Error {
     UnknownContractId(String),
     #[error("no snapshot {0} on this chain")]
     UnknownSnapshot(u64),
+    /// The chain cannot do this: a network has no clock to move, no
+    /// snapshots and no funding faucet of its own.
+    #[error("{operation} is only available on the simulator; this chain is {chain}")]
+    Unsupported { operation: &'static str, chain: String },
+    #[error("network {network}: {message}")]
+    Network { network: String, message: String },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

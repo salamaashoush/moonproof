@@ -7365,15 +7365,19 @@ dependencies = [
 name = "moonproof-testkit"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "moonproof-codegen-core",
  "moonproof-config",
  "moonproof-contracts",
  "moonproof-keystore",
  "moonproof-ledger",
+ "moonproof-prover",
  "moonproof-runtime",
  "moonproof-runtime-ir",
+ "moonproof-session",
  "moonproof-simulator",
  "moonproof-wallet",
+ "rand 0.8.8",
  "serde",
  "sha2 0.11.1",
  "thiserror 2.0.21",

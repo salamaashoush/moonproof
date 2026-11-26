@@ -259,7 +259,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         &mut self,
         circuit_name: &str,
         args: Value,
-        resolve: &dyn Fn(&ContractAddress) -> Option<moonproof_runtime::CalleeContract>,
+        resolve: &(dyn Fn(&ContractAddress) -> Option<moonproof_runtime::CalleeContract> + Sync),
     ) -> Result<moonproof_runtime::CallTreeResult> {
         use rand::SeedableRng as _;
         let ctx = CircuitCallContext {
