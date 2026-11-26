@@ -13,11 +13,11 @@ use crate::cli::{ContractArgs, ContractCommand};
 
 pub fn run(args: ContractArgs) -> Result<()> {
     match args.command {
-        ContractCommand::New(a) => scaffold::run(a),
+        ContractCommand::New(a) => scaffold::run(&a),
         ContractCommand::Call(a) => call::run(a),
         ContractCommand::Read(a) => read::run(a),
-        ContractCommand::List(a) => list::run(a),
+        ContractCommand::List(a) => list::run(&a),
         ContractCommand::Submit(a) => submit::run(a),
-        ContractCommand::Inspect(a) => inspect::run(a),
+        ContractCommand::Inspect(a) => inspect::run(&a),
     }
 }

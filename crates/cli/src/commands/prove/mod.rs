@@ -35,10 +35,10 @@ pub fn run(args: ProveArgs) -> Result<()> {
         ProveCommand::Preimage(a) => block_on(prove_preimage(a)),
         ProveCommand::Tx(a) => block_on(prove_tx(a)),
         ProveCommand::Check(a) => block_on(check(a)),
-        ProveCommand::K(a) => extract_k(a),
+        ProveCommand::K(a) => extract_k(&a),
         ProveCommand::FetchParams(a) => block_on(fetch_params(a)),
         ProveCommand::Warm(a) => warm::run(a),
-        ProveCommand::CircuitInfo(a) => circuit_info(a),
+        ProveCommand::CircuitInfo(a) => circuit_info(&a),
         ProveCommand::Version => {
             println!("{}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -180,23 +180,20 @@ async fn check(args: ProveCheckArgs) -> Result<()> {
         .into_iter()
         .map(|i| i.map(|v| v as u64))
         .collect();
-    match args.output.as_deref() {
-        Some(out) => {
-            let mut buf = Vec::new();
-            tagged_serialize(&pi_skips, &mut buf)
-                .map_err(|e| anyhow!("serialize check result: {e}"))?;
-            write_binary_output(out, &buf)
-        }
-        None => {
-            println!("{}", serde_json::json!({ "ok": true, "piSkips": pi_skips }));
-            Ok(())
-        }
+    if let Some(out) = args.output.as_deref() {
+        let mut buf = Vec::new();
+        tagged_serialize(&pi_skips, &mut buf)
+            .map_err(|e| anyhow!("serialize check result: {e}"))?;
+        write_binary_output(out, &buf)
+    } else {
+        println!("{}", serde_json::json!({ "ok": true, "piSkips": pi_skips }));
+        Ok(())
     }
 }
 
 // ---------------- k --------------------------------------------------------
 
-fn extract_k(args: ProveKArgs) -> Result<()> {
+fn extract_k(args: &ProveKArgs) -> Result<()> {
     // Mirrors the HTTP `POST /k` handler: input is a tagged ZKIR
     // payload, output is the circuit `k`. Despite the CLI's `--in`
     // hint, the wire format here is the IR, not a preimage.
@@ -221,7 +218,7 @@ async fn fetch_params(args: ProveFetchParamsArgs) -> Result<()> {
 
 // ---------------- circuit-info --------------------------------------------
 
-fn circuit_info(args: ProveCircuitInfoArgs) -> Result<()> {
+fn circuit_info(args: &ProveCircuitInfoArgs) -> Result<()> {
     let json = std::fs::read_to_string(&args.ir)
         .with_context(|| format!("read --ir {}", args.ir))?;
     let ir = ProverEngine::parse_zkir(&json)

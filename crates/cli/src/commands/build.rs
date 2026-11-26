@@ -17,7 +17,7 @@ use crate::cli::BuildArgs;
 use crate::commands::compactc;
 use crate::config::resolver::resolve;
 
-pub fn run(args: BuildArgs) -> Result<()> {
+pub fn run(args: &BuildArgs) -> Result<()> {
     let cfg = resolve()?;
     let project_root = cfg
         .project_path
@@ -39,18 +39,20 @@ pub fn run(args: BuildArgs) -> Result<()> {
     )?;
     println!("  compiled {compiled}, up-to-date {up_to_date}");
 
-    if !args.no_codegen {
+    if args.no_codegen {
+        println!("step 2/3: codegen (skipped, --no-codegen)");
+    } else {
         let lang = project_lang(&cfg);
         println!("step 2/3: codegen ({})", lang_label(lang));
         run_codegen(&cfg, &project_root, args.contract.as_deref(), lang)?;
         if matches!(lang, moonproof_codegen::Lang::Ts) {
             write_test_types(&cfg, &project_root)?;
         }
-    } else {
-        println!("step 2/3: codegen (skipped, --no-codegen)");
     }
 
-    if !args.no_cargo {
+    if args.no_cargo {
+        println!("step 3/3: native build (skipped, --no-cargo)");
+    } else {
         let lang = project_lang(&cfg);
         if matches!(lang, moonproof_codegen::Lang::Rust) {
             println!("step 3/3: cargo build");
@@ -62,8 +64,6 @@ pub fn run(args: BuildArgs) -> Result<()> {
                 lang_label(lang)
             );
         }
-    } else {
-        println!("step 3/3: native build (skipped, --no-cargo)");
     }
     Ok(())
 }
@@ -182,7 +182,6 @@ fn project_lang(cfg: &crate::config::resolver::ResolvedConfig) -> moonproof_code
         .and_then(|p| p.language.as_deref())
         .unwrap_or("rust");
     match raw {
-        "rust" => moonproof_codegen::Lang::Rust,
         "typescript" | "ts" | "javascript" | "js" => moonproof_codegen::Lang::Ts,
         "python" => moonproof_codegen::Lang::Python,
         "kotlin" => moonproof_codegen::Lang::Kotlin,

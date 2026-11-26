@@ -71,8 +71,7 @@ fn render_file(src: &Path, rel: &Path, dst_root: &Path, vars: &Vars) -> Result<(
 fn strip_tmpl_suffix(path: &Path) -> PathBuf {
     let s = path.to_string_lossy();
     s.strip_suffix(".tmpl")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| path.to_path_buf())
+        .map_or_else(|| path.to_path_buf(), PathBuf::from)
 }
 
 fn substitute(input: &str, vars: &Vars) -> String {

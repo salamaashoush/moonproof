@@ -34,7 +34,7 @@ import CompactStandardLibrary;
 // Export circuits with `export circuit doThing(): []  { … }`.
 ";
 
-pub fn run(args: ContractNewArgs) -> Result<()> {
+pub fn run(args: &ContractNewArgs) -> Result<()> {
     validate_contract_name(&args.name)?;
 
     let project_root = locate_project_root()?;

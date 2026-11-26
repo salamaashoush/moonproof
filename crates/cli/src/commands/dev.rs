@@ -156,8 +156,7 @@ fn matches_name(summary: &bollard::models::ContainerSummary, container_name: &st
     summary
         .names
         .as_ref()
-        .map(|names| names.iter().any(|n| n == &format!("/{container_name}")))
-        .unwrap_or(false)
+        .is_some_and(|names| names.iter().any(|n| n == &format!("/{container_name}")))
 }
 
 async fn reset() -> Result<()> {

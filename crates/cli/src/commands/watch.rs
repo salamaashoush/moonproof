@@ -17,7 +17,7 @@ use notify::{EventKind, RecursiveMode, Watcher};
 use crate::cli::WatchArgs;
 use crate::config::resolver::resolve;
 
-pub fn run(args: WatchArgs) -> Result<()> {
+pub fn run(args: &WatchArgs) -> Result<()> {
     let cfg = resolve()?;
     let project_root = cfg
         .project_path
@@ -25,7 +25,7 @@ pub fn run(args: WatchArgs) -> Result<()> {
         .and_then(|p| p.parent().map(Path::to_path_buf))
         .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
 
-    let cmd_str = command_to_run(&args);
+    let cmd_str = command_to_run(args);
     println!("moonproof watch: command = `{cmd_str}`");
     let _ = invoke(&cmd_str, &project_root);
 
@@ -38,7 +38,7 @@ pub fn run(args: WatchArgs) -> Result<()> {
             Err(e) => eprintln!("watch error: {e}"),
         })?;
 
-    let watched: Vec<PathBuf> = vec![
+    let watch_paths: Vec<PathBuf> = vec![
         project_root.join("src"),
         project_root.join("tests"),
         project_root.join("contracts"),
@@ -50,18 +50,18 @@ pub fn run(args: WatchArgs) -> Result<()> {
     .filter(|p| p.exists())
     .collect();
 
-    if watched.is_empty() {
+    if watch_paths.is_empty() {
         bail!(
             "nothing to watch under {} — no src/, tests/, contracts/, or zk/",
             project_root.display()
         );
     }
-    for p in &watched {
+    for p in &watch_paths {
         watcher
             .watch(p, RecursiveMode::Recursive)
             .with_context(|| format!("watching {}", p.display()))?;
     }
-    println!("watching {} path(s); ctrl-c to exit", watched.len());
+    println!("watching {} path(s); ctrl-c to exit", watch_paths.len());
 
     let debounce = args.debounce;
     while let Ok(ev) = rx.recv() {

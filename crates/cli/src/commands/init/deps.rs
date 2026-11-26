@@ -93,8 +93,7 @@ pub fn compute(
         }
         DepMode::CratesIo => {
             let v = crates_io_version
-                .map(str::to_string)
-                .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+                .map_or_else(|| env!("CARGO_PKG_VERSION").to_string(), str::to_string);
             if v.trim().is_empty() {
                 bail!("--deps-version must not be empty when using crates-io");
             }
@@ -166,7 +165,7 @@ impl DepRenderer {
                     "{{ git = \"{}\", {} = \"{}\"{} }}",
                     url, p.field, p.value, extra_str
                 ),
-                None => format!("{{ git = \"{}\"{} }}", url, extra_str),
+                None => format!("{{ git = \"{url}\"{extra_str} }}"),
             }),
             Self::Path { workspace } => {
                 let dir = workspace.join("crates").join(c.directory);
@@ -251,11 +250,7 @@ fn https_to_ssh(url: &str) -> Result<String> {
     // `.git` suffix and return it. Lets the default `--source`
     // (which is now ssh) survive a round-trip through this fn.
     if trimmed.starts_with("ssh://") || trimmed.starts_with("git@") {
-        return Ok(if trimmed.ends_with(".git") {
-            trimmed.to_string()
-        } else {
-            format!("{trimmed}.git")
-        });
+        return Ok(format!("{trimmed}.git"));
     }
     let after_scheme = trimmed
         .strip_prefix("https://")

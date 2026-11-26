@@ -226,11 +226,11 @@ fn resolve_asset(source: Source, version: &str) -> Result<(String, String, Strin
 }
 
 fn is_zip(name: &str) -> bool {
-    name.ends_with(".zip")
+    Path::new(name).extension().is_some_and(|ext| ext == "zip")
 }
 
 fn is_tar_gz(name: &str) -> bool {
-    name.ends_with(".tar.gz") || name.ends_with(".tgz")
+    name.ends_with(".tar.gz") || Path::new(name).extension().is_some_and(|ext| ext == "tgz")
 }
 
 /// Find `compactc` directly under `version_dir` or one level deep
@@ -451,6 +451,6 @@ mod tests {
 
     #[test]
     fn target_triple_resolved_at_compile_time() {
-        assert!(!TARGET_TRIPLE.is_empty());
+        assert_ne!(TARGET_TRIPLE, "");
     }
 }

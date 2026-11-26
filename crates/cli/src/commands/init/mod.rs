@@ -27,7 +27,7 @@ mod source;
 
 pub use source::TemplateSource;
 
-pub fn run(args: InitArgs) -> Result<()> {
+pub fn run(args: &InitArgs) -> Result<()> {
     let cwd = std::env::current_dir().context("read current dir")?;
     run_at(&cwd, args)
 }
@@ -35,7 +35,7 @@ pub fn run(args: InitArgs) -> Result<()> {
 /// Like [`run`] but emits the project under `parent` instead of the
 /// current working directory. Lets the test suite scaffold into a
 /// sandboxed tempdir without race-prone `chdir`.
-pub fn run_at(parent: &Path, args: InitArgs) -> Result<()> {
+pub fn run_at(parent: &Path, args: &InitArgs) -> Result<()> {
     let dir = parent.join(&args.name);
     if dir.exists() {
         anyhow::bail!(
@@ -55,7 +55,7 @@ pub fn run_at(parent: &Path, args: InitArgs) -> Result<()> {
         Language::Ruby => "ruby",
     };
 
-    let source = TemplateSource::resolve(&args)?;
+    let source = TemplateSource::resolve(args)?;
     let templates_root = source.root()?;
     let template_dir = templates_root.join(lang_slug).join(&args.template);
     if !template_dir.is_dir() {
@@ -142,8 +142,7 @@ pub fn run_at(parent: &Path, args: InitArgs) -> Result<()> {
 fn project_name_from_dir(dir: &Path, raw_name: &str) -> String {
     dir.file_name()
         .and_then(|s| s.to_str())
-        .map(|s| s.to_owned())
-        .unwrap_or_else(|| raw_name.to_owned())
+        .map_or_else(|| raw_name.to_owned(), std::borrow::ToOwned::to_owned)
 }
 
 fn list_variants(root: &Path, lang: &str) -> Result<String> {
@@ -154,7 +153,7 @@ fn list_variants(root: &Path, lang: &str) -> Result<String> {
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .with_context(|| format!("read {}", dir.display()))?
         .filter_map(Result::ok)
-        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();

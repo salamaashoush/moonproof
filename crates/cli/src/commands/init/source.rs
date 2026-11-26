@@ -85,9 +85,9 @@ impl TemplateSource {
 
     pub fn root(&self) -> Result<PathBuf> {
         Ok(match self {
-            Self::Local { root } => root.clone(),
-            Self::Bundled { root } => root.clone(),
-            Self::Github { root, .. } => root.clone(),
+            Self::Local { root } | Self::Bundled { root } | Self::Github { root, .. } => {
+                root.clone()
+            }
         })
     }
 

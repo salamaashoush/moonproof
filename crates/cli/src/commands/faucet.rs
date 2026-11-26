@@ -44,8 +44,7 @@ async fn run_async(args: FaucetArgs, no_keychain: bool) -> Result<()> {
         != moonproof_wallet::abstractions::NetworkId::Undeployed
     {
         let hint = moonproof_wallet::session::faucet_url(&network.name)
-            .map(|url| format!(" Use the public HTTP faucet: {url}"))
-            .unwrap_or_default();
+            .map_or_default(|url| format!(" Use the public HTTP faucet: {url}"));
         anyhow::bail!(
             "`moonproof faucet` is local-dev only — the genesis mint wallet \
              is not available on `{}`.{hint}",
@@ -78,7 +77,7 @@ async fn run_async(args: FaucetArgs, no_keychain: bool) -> Result<()> {
     };
 
     for r in &recipients {
-        fund_recipient(&sender_session, r, amount).await?;
+        Box::pin(fund_recipient(&sender_session, r, amount)).await?;
     }
 
     if recipients.iter().any(|r| !r.can_register_dust) {

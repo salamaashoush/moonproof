@@ -144,7 +144,7 @@ fn print_table(resolved: &resolver::ResolvedConfig) {
     // layer. Hand-rolled rather than reflective to keep output stable
     // and avoid pulling in a reflection dep.
     let keys = enumerate_keys(&resolved.merged);
-    let max_key_len = keys.iter().map(|k| k.len()).max().unwrap_or(0);
+    let max_key_len = keys.iter().map(std::string::String::len).max().unwrap_or(0);
     for key in keys {
         match resolved.lookup(&key) {
             Some((value, source)) => {
@@ -155,7 +155,7 @@ fn print_table(resolved: &resolver::ResolvedConfig) {
                 );
             }
             None => {
-                println!("{key:<width$}  (unset)", width = max_key_len);
+                println!("{key:<max_key_len$}  (unset)");
             }
         }
     }

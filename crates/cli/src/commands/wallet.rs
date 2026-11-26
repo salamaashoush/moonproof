@@ -5,6 +5,7 @@ use moonproof_keystore::format::{self as ks_format, KeystoreBody, KeystoreFile};
 use moonproof_keystore::keychain::{self, KeychainBridge};
 use moonproof_keystore::{kdf, migrate, seed};
 use moonproof_wallet::abstractions::NetworkId;
+use moonproof_wallet::{format_dust, format_night};
 use rand::rngs::OsRng;
 
 use crate::cli::{
@@ -14,9 +15,9 @@ use crate::cli::{
     WalletBalanceArgs, WalletCoinsArgs, WalletCommand, WalletDeleteArgs, WalletDeregisterDustArgs,
     WalletExportPubkeysArgs, WalletExportSeedArgs, WalletHistoryArgs, WalletImportArgs,
     WalletListArgs, WalletLockArgs, WalletNameArgs, WalletNewArgs, WalletPendingArgs,
-    WalletRegisterDustArgs, WalletRenameArgs, WalletRotatePasswordArgs, WalletShowArgs,
-    WalletSignArgs, WalletSyncArgs, WalletTransferArgs, WalletUnlockArgs, WalletUseArgs,
-    WalletVerifyArgs,
+    WalletRegisterDustArgs, WalletRenameArgs, WalletRole, WalletRotatePasswordArgs,
+    WalletShowArgs, WalletSignArgs, WalletSyncArgs, WalletTransferArgs, WalletUnlockArgs,
+    WalletUseArgs, WalletVerifyArgs,
 };
 use crate::config::{edit as config_edit, paths as config_paths, resolver};
 use crate::wallet::{paths, prompt};
@@ -64,8 +65,10 @@ async fn serve(args: crate::cli::WalletServeArgs, no_keychain: bool) -> Result<(
         .project_path
         .as_ref()
         .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
-        .map(Ok)
-        .unwrap_or_else(|| std::env::current_dir().context("resolving current directory"))?;
+        .map_or_else(
+            || std::env::current_dir().context("resolving current directory"),
+            Ok,
+        )?;
 
     let name = resolve_keystore_name(args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
@@ -192,8 +195,7 @@ fn use_wallet(args: &WalletUseArgs) -> Result<()> {
     if !project_present && !user_present {
         let project_hint = project_path
             .as_ref()
-            .map(|p| format!(" or {}", p.display()))
-            .unwrap_or_default();
+            .map_or_default(|p| format!(" or {}", p.display()));
         anyhow::bail!(
             "no wallet named {} on disk (looked for {}{}); \
              run `moonproof wallet new {}` first or pick a different name",
@@ -324,7 +326,9 @@ fn list(args: &WalletListArgs) -> Result<()> {
                 // app keeps address-book / proving-backend / ui-prefs
                 // here too). They aren't keystores — skip quietly; `-v`
                 // surfaces the parse error for genuinely corrupt files.
-                Err(e) => tracing::debug!(path = %path.display(), "skipping non-keystore file: {e}"),
+                Err(e) => {
+                    tracing::debug!(path = %path.display(), "skipping non-keystore file: {e}");
+                }
             }
         }
     }
@@ -483,7 +487,7 @@ fn import_mnemonic(args: &WalletImportArgs) -> Result<()> {
     };
     let seed_secret =
         seed::seed_from_mnemonic(phrase.trim()).map_err(|e| anyhow::anyhow!("{e}"))?;
-    seal_imported_seed(&args.name, args.scope, args.cache_in_keychain, seed_secret)
+    seal_imported_seed(&args.name, args.scope, args.cache_in_keychain, &seed_secret)
 }
 
 fn import_seed_hex(args: &WalletImportArgs) -> Result<()> {
@@ -504,14 +508,14 @@ fn import_seed_hex(args: &WalletImportArgs) -> Result<()> {
     let mut buf = [0u8; moonproof_keystore::seed::SEED_LEN];
     buf.copy_from_slice(&bytes);
     let seed_secret = moonproof_keystore::Secret::new(moonproof_keystore::seed::SeedBuf(buf));
-    seal_imported_seed(&args.name, args.scope, args.cache_in_keychain, seed_secret)
+    seal_imported_seed(&args.name, args.scope, args.cache_in_keychain, &seed_secret)
 }
 
 fn seal_imported_seed(
     name: &str,
     scope: Scope,
     cache_in_keychain: bool,
-    seed_secret: moonproof_keystore::seed::Seed,
+    seed_secret: &moonproof_keystore::seed::Seed,
 ) -> Result<()> {
     let path = paths::keystore_path(scope, name)?;
     if path.exists() {
@@ -530,7 +534,7 @@ fn seal_imported_seed(
         &password,
         name,
         created_at,
-        &seed_secret,
+        seed_secret,
         Some(addresses.clone()),
     )
     .map_err(|e| anyhow::anyhow!("sealing wallet: {e}"))?;
@@ -666,7 +670,6 @@ fn address(args: &WalletAddressArgs) -> Result<()> {
             "wallet {name} pre-dates embedded addresses; rotate via `moonproof wallet migrate`"
         )
     })?;
-    use crate::cli::WalletRole;
     match args.role {
         WalletRole::Night => print_or_missing("night", addr.night_bech32.as_deref()),
         WalletRole::Dust => print_or_missing("dust", addr.dust_bech32.as_deref()),
@@ -719,9 +722,19 @@ fn print_balance(
     synced: &crate::wallet::chain::FacadeState,
     json: bool,
 ) {
-    use moonproof_wallet::TokenType;
+    if json {
+        print_balance_json(unlocked, session, synced);
+    } else {
+        print_balance_text(unlocked, session, synced);
+    }
+}
 
-    let native = TokenType::new("native");
+fn print_balance_json(
+    unlocked: &crate::wallet::unlock::UnlockedKeystore,
+    session: &crate::wallet::chain::WalletSession,
+    synced: &crate::wallet::chain::FacadeState,
+) {
+    let native = moonproof_wallet::TokenType::new("native");
     let unshielded_summary = synced.unshielded.balance_for(&native);
     let dust_balance = moonproof_wallet::dust_wallet_balance(&synced.dust, synced.chain_tip_ts());
     let shielded_balance = moonproof_wallet::shielded::wallet_balance(
@@ -730,54 +743,66 @@ fn print_balance(
     );
     let progress = synced.progress();
 
-    if json {
-        let unlock = if unlocked.from_keychain {
-            "OS keychain"
+    let unlock = if unlocked.from_keychain {
+        "OS keychain"
+    } else {
+        "password prompt"
+    };
+    let mut shielded = serde_json::Map::new();
+    for (token, summary) in &shielded_balance {
+        let key = if token.0 .0 == [0u8; 32] {
+            "NIGHT".to_owned()
         } else {
-            "password prompt"
+            hex::encode(token.0 .0)
         };
-        let mut shielded = serde_json::Map::new();
-        for (token, summary) in &shielded_balance {
-            let key = if token.0 .0 == [0u8; 32] {
-                "NIGHT".to_owned()
-            } else {
-                hex::encode(token.0 .0)
-            };
-            shielded.insert(
-                key,
-                serde_json::json!({
-                    "available": summary.available.to_string(),
-                    "pending": summary.pending.to_string(),
-                }),
-            );
-        }
-        let mut obj = serde_json::json!({
-            "wallet": unlocked.file.name,
-            "scope": format!("{:?}", unlocked.scope),
-            "path": unlocked.path.display().to_string(),
-            "unlock": unlock,
-            "network": session.network.name,
-            "chain_kind": session.network.chain_kind,
-            "prover": "local",
-            "address": session.wallet.bech32_address,
-            "synced": {
-                "applied": progress.min_applied_index(),
-                "highest": progress.max_highest_index(),
-                "connected": progress.is_connected(),
-            },
-            "night": {
-                "available": unshielded_summary.available.to_string(),
-                "pending": unshielded_summary.pending.to_string(),
-            },
-            "dust": { "available": dust_balance.to_string() },
-            "shielded": shielded,
-        });
-        if let Some(url) = &session.network.proof_server_url {
-            obj["proof_server_url"] = serde_json::Value::String(url.clone());
-        }
-        println!("{}", serde_json::to_string_pretty(&obj).unwrap_or_default());
-        return;
+        shielded.insert(
+            key,
+            serde_json::json!({
+                "available": summary.available.to_string(),
+                "pending": summary.pending.to_string(),
+            }),
+        );
     }
+    let mut obj = serde_json::json!({
+        "wallet": unlocked.file.name,
+        "scope": format!("{:?}", unlocked.scope),
+        "path": unlocked.path.display().to_string(),
+        "unlock": unlock,
+        "network": session.network.name,
+        "chain_kind": session.network.chain_kind,
+        "prover": "local",
+        "address": session.wallet.bech32_address,
+        "synced": {
+            "applied": progress.min_applied_index(),
+            "highest": progress.max_highest_index(),
+            "connected": progress.is_connected(),
+        },
+        "night": {
+            "available": unshielded_summary.available.to_string(),
+            "pending": unshielded_summary.pending.to_string(),
+        },
+        "dust": { "available": dust_balance.to_string() },
+        "shielded": shielded,
+    });
+    if let Some(url) = &session.network.proof_server_url {
+        obj["proof_server_url"] = serde_json::Value::String(url.clone());
+    }
+    println!("{}", serde_json::to_string_pretty(&obj).unwrap_or_default());
+}
+
+fn print_balance_text(
+    unlocked: &crate::wallet::unlock::UnlockedKeystore,
+    session: &crate::wallet::chain::WalletSession,
+    synced: &crate::wallet::chain::FacadeState,
+) {
+    let native = moonproof_wallet::TokenType::new("native");
+    let unshielded_summary = synced.unshielded.balance_for(&native);
+    let dust_balance = moonproof_wallet::dust_wallet_balance(&synced.dust, synced.chain_tip_ts());
+    let shielded_balance = moonproof_wallet::shielded::wallet_balance(
+        &synced.shielded,
+        &session.wallet.zswap_secret_keys(),
+    );
+    let progress = synced.progress();
 
     println!(
         "wallet:     {} ({:?}, {})",
@@ -809,7 +834,6 @@ fn print_balance(
         progress.max_highest_index(),
         progress.is_connected()
     );
-    use moonproof_wallet::{format_dust, format_night};
     println!();
     println!(
         "NIGHT:      available={} pending={}",
@@ -1219,6 +1243,17 @@ fn decode_sign_payload(message: &str, encoding: SignEncoding) -> Result<Vec<u8>>
     }
 }
 
+#[derive(serde::Serialize)]
+struct CoinRow<'a> {
+    index: usize,
+    nullifier: String,
+    nonce: String,
+    color: String,
+    value: u128,
+    mt_index: u64,
+    status: &'a str,
+}
+
 async fn coins(args: WalletCoinsArgs, no_keychain: bool) -> Result<()> {
     use crate::wallet::{chain, unlock as ks_unlock};
 
@@ -1239,18 +1274,7 @@ async fn coins(args: WalletCoinsArgs, no_keychain: bool) -> Result<()> {
     let token_filter = parse_token_filter(&args.token)?;
     let secret_keys = session.wallet.zswap_secret_keys();
 
-    #[derive(serde::Serialize)]
-    struct Row<'a> {
-        index: usize,
-        nullifier: String,
-        nonce: String,
-        color: String,
-        value: u128,
-        mt_index: u64,
-        status: &'a str,
-    }
-
-    let mut rows: Vec<Row<'_>> = Vec::new();
+    let mut rows: Vec<CoinRow<'_>> = Vec::new();
     for (i, (nullifier, qcoin)) in synced.shielded.local().coins.iter().enumerate() {
         let pending_spent = synced.shielded.is_pending_spend(&nullifier);
         if pending_spent && !args.include_spent {
@@ -1262,7 +1286,7 @@ async fn coins(args: WalletCoinsArgs, no_keychain: bool) -> Result<()> {
                 continue;
             }
         }
-        rows.push(Row {
+        rows.push(CoinRow {
             index: i,
             nullifier: hex::encode(nullifier.0 .0),
             nonce: hex::encode(qcoin.nonce.0 .0),
@@ -1618,8 +1642,10 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
         .project_path
         .as_ref()
         .and_then(|p| p.parent().map(Path::to_path_buf))
-        .map(Ok)
-        .unwrap_or_else(|| std::env::current_dir().context("resolving current directory"))?;
+        .map_or_else(
+            || std::env::current_dir().context("resolving current directory"),
+            Ok,
+        )?;
 
     let name = resolve_keystore_name(args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
@@ -1661,29 +1687,7 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
     // checkpoint instead of replaying from genesis; `--watch` then
     // carries the freshly-synced facade across ticks, so each tick
     // folds only new events.
-    let mut carried: Option<chain::FacadeState> = match prior {
-        Some(snap) => {
-            let zswap = session.wallet.zswap_secret_keys();
-            let dust_sk = session.wallet.dust_secret_key();
-            match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http).await {
-                Ok(params) => match snap.restore(&zswap, &dust_sk, params.ledger_parameters.dust) {
-                    Ok(facade) => Some(facade),
-                    Err(e) => {
-                        eprintln!("note: prior snapshot unusable ({e}); syncing from genesis");
-                        None
-                    }
-                },
-                Err(e) => {
-                    eprintln!(
-                        "note: chain parameters unavailable for snapshot restore ({e}); \
-                         syncing from genesis"
-                    );
-                    None
-                }
-            }
-        }
-        None => None,
-    };
+    let mut carried = restore_prior_facade(&session, prior).await;
 
     let mut first_iteration = true;
     loop {
@@ -1705,13 +1709,74 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
 
     let report_prior = had_prior_snapshot || !first_iteration;
     first_iteration = false;
+    print_sync_report(
+        args.json,
+        &session,
+        &unlocked.file.name,
+        &db_path,
+        written,
+        report_prior,
+        &synced,
+    );
+        if !args.watch {
+            break;
+        }
+        if !args.json {
+            println!(
+                "--- next sync in {}s (Ctrl-C to stop) ---",
+                args.interval.as_secs()
+            );
+        }
+        tokio::time::sleep(args.interval).await;
+    }
+    Ok(())
+}
+
+async fn restore_prior_facade(
+    session: &crate::wallet::chain::WalletSession,
+    prior: Option<moonproof_wallet::WalletSnapshot>,
+) -> Option<crate::wallet::chain::FacadeState> {
+    match prior {
+        Some(snap) => {
+            let zswap = session.wallet.zswap_secret_keys();
+            let dust_sk = session.wallet.dust_secret_key();
+            match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http).await {
+                Ok(params) => match snap.restore(&zswap, &dust_sk, params.ledger_parameters.dust) {
+                    Ok(facade) => Some(facade),
+                    Err(e) => {
+                        eprintln!("note: prior snapshot unusable ({e}); syncing from genesis");
+                        None
+                    }
+                },
+                Err(e) => {
+                    eprintln!(
+                        "note: chain parameters unavailable for snapshot restore ({e}); \
+                         syncing from genesis"
+                    );
+                    None
+                }
+            }
+        }
+        None => None,
+    }
+}
+
+fn print_sync_report(
+    json: bool,
+    session: &crate::wallet::chain::WalletSession,
+    wallet_name: &str,
+    db_path: &std::path::Path,
+    written: usize,
+    report_prior: bool,
+    synced: &crate::wallet::chain::FacadeState,
+) {
     let progress = synced.progress();
-    if args.json {
+    if json {
         println!(
             "{}",
             serde_json::json!({
                 "network": session.network.name,
-                "wallet": unlocked.file.name,
+                "wallet": wallet_name,
                 "snapshot_path": db_path.display().to_string(),
                 "snapshot_size_bytes": written,
                 "had_prior_snapshot": report_prior,
@@ -1735,7 +1800,7 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
             })
         );
     } else {
-        println!("wallet:        {}", unlocked.file.name);
+        println!("wallet:        {wallet_name}");
         println!("network:       {}", session.network.name);
         println!(
             "snapshot:      {} ({} bytes, prior={})",
@@ -1771,18 +1836,6 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
             }
         );
     }
-        if !args.watch {
-            break;
-        }
-        if !args.json {
-            println!(
-                "--- next sync in {}s (Ctrl-C to stop) ---",
-                args.interval.as_secs()
-            );
-        }
-        tokio::time::sleep(args.interval).await;
-    }
-    Ok(())
 }
 
 // ===================================================================
@@ -1803,8 +1856,10 @@ async fn pending_cmd(args: WalletPendingArgs, no_keychain: bool) -> Result<()> {
         .project_path
         .as_ref()
         .and_then(|p| p.parent().map(Path::to_path_buf))
-        .map(Ok)
-        .unwrap_or_else(|| std::env::current_dir().context("resolving current directory"))?;
+        .map_or_else(
+            || std::env::current_dir().context("resolving current directory"),
+            Ok,
+        )?;
 
     let name = resolve_keystore_name(args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
@@ -1866,10 +1921,7 @@ async fn pending_cmd(args: WalletPendingArgs, no_keychain: bool) -> Result<()> {
             None => "PENDING".to_owned(),
             Some(s) => format!("{s:?}"),
         };
-        let ttl = e
-            .ttl_secs
-            .map(|t| t.to_string())
-            .unwrap_or_else(|| "-".to_owned());
+        let ttl = e.ttl_secs.map_or_else(|| "-".to_owned(), |t| t.to_string());
         println!(
             "{:<66} {:<16} {:<22} {}",
             e.hash, status, e.creation_time_ms, ttl
@@ -1892,8 +1944,10 @@ async fn history_cmd(args: WalletHistoryArgs, no_keychain: bool) -> Result<()> {
         .project_path
         .as_ref()
         .and_then(|p| p.parent().map(Path::to_path_buf))
-        .map(Ok)
-        .unwrap_or_else(|| std::env::current_dir().context("resolving current directory"))?;
+        .map_or_else(
+            || std::env::current_dir().context("resolving current directory"),
+            Ok,
+        )?;
 
     let name = resolve_keystore_name(args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
@@ -1944,12 +1998,8 @@ async fn history_cmd(args: WalletHistoryArgs, no_keychain: bool) -> Result<()> {
     for e in entries {
         let ts = e
             .timestamp_ms
-            .map(|t| t.to_string())
-            .unwrap_or_else(|| "-".to_owned());
-        let fees = e
-            .fees
-            .map(|f| f.to_string())
-            .unwrap_or_else(|| "-".to_owned());
+            .map_or_else(|| "-".to_owned(), |t| t.to_string());
+        let fees = e.fees.map_or_else(|| "-".to_owned(), |f| f.to_string());
         println!("{:<66} {:?} {:<22} {}", e.hash, e.status, ts, fees);
     }
     Ok(())

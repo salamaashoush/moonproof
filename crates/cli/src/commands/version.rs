@@ -52,11 +52,11 @@ mod tests {
     fn vergen_constants_are_non_empty() {
         // Guards against a future build.rs change that drops one of
         // the expected envs without `version` failing gracefully.
-        assert!(!PKG_VERSION.is_empty());
-        assert!(!GIT_SHA.is_empty());
-        assert!(!BUILD_TIMESTAMP.is_empty());
-        assert!(!RUSTC_SEMVER.is_empty());
-        assert!(!CARGO_TARGET.is_empty());
+        assert_ne!(PKG_VERSION, "");
+        assert_ne!(GIT_SHA, "");
+        assert_ne!(BUILD_TIMESTAMP, "");
+        assert_ne!(RUSTC_SEMVER, "");
+        assert_ne!(CARGO_TARGET, "");
     }
 
     #[test]

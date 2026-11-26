@@ -28,7 +28,7 @@ struct CheckResult {
 const PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
 const GIT_SHA: &str = env!("VERGEN_GIT_SHA");
 
-pub fn run(args: DoctorArgs) -> Result<()> {
+pub fn run(args: &DoctorArgs) -> Result<()> {
     let mut results = Vec::new();
     let area = args.deep.unwrap_or(DoctorArea::All);
 
@@ -117,9 +117,8 @@ impl<F: std::future::Future<Output = Vec<CheckResult>>> DocBlock for F {
 }
 
 async fn check_harness() -> Vec<CheckResult> {
-    let docker = match orchestrator::connect() {
-        Ok(d) => d,
-        Err(_) => return Vec::new(),
+    let Ok(docker) = orchestrator::connect() else {
+        return Vec::new();
     };
     let spec = spec::default_spec();
     let summaries = match orchestrator::list_harness_containers(&docker, &spec).await {
@@ -136,14 +135,11 @@ async fn check_harness() -> Vec<CheckResult> {
     let mut out = Vec::new();
     for svc in &spec.services {
         let summary = summaries.iter().find(|c| {
-            c.names
-                .as_ref()
-                .map(|names| {
-                    names
-                        .iter()
-                        .any(|n| n == &format!("/{}", svc.container_name))
-                })
-                .unwrap_or(false)
+            c.names.as_ref().is_some_and(|names| {
+                names
+                    .iter()
+                    .any(|n| n == &format!("/{}", svc.container_name))
+            })
         });
         let (status, detail) = match summary.and_then(|c| c.state.as_ref()) {
             Some(state) if state.to_string() == "running" => {
@@ -196,9 +192,7 @@ fn check_compactc_active() -> CheckResult {
             }
         };
     }
-    let version = std::fs::read_to_string(&active_path)
-        .map(|s| s.trim().to_owned())
-        .unwrap_or_default();
+    let version = std::fs::read_to_string(&active_path).map_or_default(|s| s.trim().to_owned());
     let install_dir = match toolchain_paths::version_dir(&version) {
         Ok(p) => p,
         Err(e) => return fail("toolchain", "active-version", e.to_string()),
@@ -223,12 +217,9 @@ fn check_compactc_active() -> CheckResult {
 }
 
 fn check_keystores() -> CheckResult {
-    let project = wallet_paths::list_keystore_names(crate::cli::Scope::Project)
-        .map(|v| v.len())
-        .unwrap_or(0);
-    let user = wallet_paths::list_keystore_names(crate::cli::Scope::User)
-        .map(|v| v.len())
-        .unwrap_or(0);
+    let project =
+        wallet_paths::list_keystore_names(crate::cli::Scope::Project).map_or(0, |v| v.len());
+    let user = wallet_paths::list_keystore_names(crate::cli::Scope::User).map_or(0, |v| v.len());
     CheckResult {
         area: "wallet".to_owned(),
         name: "count".to_owned(),

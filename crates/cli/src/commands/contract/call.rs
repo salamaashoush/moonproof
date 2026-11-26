@@ -8,7 +8,8 @@ use anyhow::{anyhow, bail, Context, Result};
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
-use moonproof_contracts::providers::ZkConfigProvider;
+use moonproof_contracts::contract::Contract;
+use moonproof_contracts::providers::{ErasedProviders, ZkConfigProvider};
 use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_contracts::types::CircuitId;
 use moonproof_contracts::{
@@ -16,6 +17,7 @@ use moonproof_contracts::{
 };
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
+use rand::RngCore;
 
 use crate::cli::ContractCallArgs;
 use crate::commands::deploy;
@@ -52,44 +54,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     // `--show-signature` is a fast no-network exit: read IR, print,
     // done.  Avoids wallet unlock + node round trips.
     if args.show_signature {
-        let typed = load_typed_contract_ir(&args.name, &contract_dir)
-            .with_context(|| format!("loading typed IR for `{}`", args.name))?;
-        let circuit = typed
-            .runtime_ir
-            .circuits
-            .iter()
-            .find(|c| c.name == args.circuit && c.exported && c.proof)
-            .ok_or_else(|| {
-                anyhow!(
-                    "circuit `{}` not exported / not provable on `{}`",
-                    args.circuit,
-                    args.name
-                )
-            })?;
-        if args.json {
-            let arg_objs: Vec<_> = circuit
-                .arguments
-                .iter()
-                .map(|a| {
-                    serde_json::json!({
-                        "name": a.name,
-                        "type": crate::contract_args::render_type(&a.arg_type),
-                    })
-                })
-                .collect();
-            println!(
-                "{}",
-                serde_json::json!({
-                    "contract": args.name,
-                    "circuit": args.circuit,
-                    "signature": render_signature(&args.circuit, &circuit.arguments),
-                    "arguments": arg_objs,
-                })
-            );
-        } else {
-            println!("{}", render_signature(&args.circuit, &circuit.arguments));
-        }
-        return Ok(());
+        return print_signature(&args, &contract_dir);
     }
 
     let network = chain::resolve_network(args.network.as_deref())?;
@@ -99,29 +64,170 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     )?;
 
     // Resolve contract address — either from --address or from cache.
-    let address = match &args.address {
-        Some(hex) => parse_address(hex)?,
-        None => {
-            let cache_path = deploy::deployment_cache_path(&project_root, &network.name);
-            let cache = deploy::read_cache(&cache_path)?;
-            let entry = cache.contracts.get(&args.name).ok_or_else(|| {
-                anyhow!(
-                    "no deployment for `{}` in {} — pass --address or run `moonproof deploy {}`",
-                    args.name,
-                    cache_path.display(),
-                    args.name
-                )
-            })?;
-            parse_address(&entry.address)?
-        }
-    };
+    let address = resolve_call_address(&args, &project_root, &network.name)?;
 
     // Keystore unlock + sync.
     let ks_name = deploy::resolve_keystore_name(&cfg, args.keystore.as_deref())?;
-    let unlocked = ks_unlock::unlock_keystore(&ks_name, false)?;
-    let wallet =
-        ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
-    let node = chain::connect_node(&network).await?;
+    let (session, synced) = open_synced_session(&ks_name, &network).await?;
+
+    // Load typed IR + verifier keys.
+    let typed = load_typed_contract_ir(&args.name, &contract_dir)
+        .with_context(|| format!("loading typed IR for `{}`", args.name))?;
+    let circuit_def = find_call_circuit(&args, &typed)?;
+    let providers = deploy::build_providers(
+        &session,
+        &contract_dir,
+        &project_root,
+        cfg.merged.private_state.as_ref(),
+    )?;
+
+    // Pick witness backend per CLI flags.  Order: cdylib > script >
+    // constant table > none.  The runtime needs a Witnesses impl
+    // even for stateless contracts; NoWitnesses errors loudly if a
+    // circuit unexpectedly invokes one.
+    let witnesses = build_witness_backend(&args, &typed)?;
+
+    // Build executable with attached verifier keys.
+    let exec =
+        load_call_executable(&args.name, &contract_dir, &typed, &providers, &witnesses).await?;
+
+    // Find deployed contract on chain.
+    let found = find_call_contract(exec, providers, address).await?;
+
+    // Encode args matching circuit signature.
+    let args_value = encode_call_args(&args, circuit_def, &project_root, &session, &synced)?;
+
+    let dust_sk = session.wallet.dust_secret_key();
+    let block_ts = synced.chain_tip_ts();
+    let ttl = chain::ttl_from(block_ts);
+    let fee_balancing = FeeBalancingConfig::from_synced(&synced, dust_sk, ttl);
+    let initial_private_state = initial_private_state(&args)?;
+
+    let pre_submit = build_shielded_balancer_hook(
+        session.wallet.zswap_secret_keys(),
+        synced.shielded.clone(),
+        session.network.network_id.to_string(),
+    );
+
+    // Staged pipeline: when any `--emit-*` or `--no-submit` flag is
+    // set we drive the dispatcher's staged methods directly so we can
+    // intercept each stage. Without flags we keep the single-shot
+    // `Contract::call` path so behaviour is unchanged for normal
+    // callers.
+    let target_stage = pick_stage(&args);
+    if !target_stage.is_full_submit() || any_emit_set(&args) {
+        let staged_options = CallOptions {
+            current_time: block_ts,
+            network_id: session.network.network_id.to_string(),
+            fee_balancing: Some(fee_balancing),
+            initial_private_state,
+            ..CallOptions::default()
+        };
+        return run_staged(
+            &args,
+            &found,
+            target_stage,
+            args_value,
+            staged_options,
+            pre_submit,
+            address,
+        )
+        .await;
+    }
+
+    let options = CallOptions {
+        current_time: block_ts,
+        network_id: session.network.network_id.to_string(),
+        fee_balancing: Some(fee_balancing),
+        initial_private_state,
+        pre_submit: Some(pre_submit),
+        ..CallOptions::default()
+    };
+
+    let mut rng2 = rand::thread_rng();
+    let outcome = Box::pin(found.call(&mut rng2, args.circuit.as_str(), args_value, options))
+        .await
+        .with_context(|| format!("call `{}.{}`", args.name, args.circuit))?;
+
+    print_call_result(
+        &args,
+        &outcome.finalized.tx_hash.0,
+        outcome.finalized.block_height,
+        address,
+    );
+    let _ = args.wait; // wait stage not yet plumbed into runtime call surface
+    Ok(())
+}
+
+fn print_signature(args: &ContractCallArgs, contract_dir: &Path) -> Result<()> {
+    let typed = load_typed_contract_ir(&args.name, contract_dir)
+        .with_context(|| format!("loading typed IR for `{}`", args.name))?;
+    let circuit = typed
+        .runtime_ir
+        .circuits
+        .iter()
+        .find(|c| c.name == args.circuit && c.exported && c.proof)
+        .ok_or_else(|| {
+            anyhow!(
+                "circuit `{}` not exported / not provable on `{}`",
+                args.circuit,
+                args.name
+            )
+        })?;
+    if args.json {
+        let arg_objs: Vec<_> = circuit
+            .arguments
+            .iter()
+            .map(|a| {
+                serde_json::json!({
+                    "name": a.name,
+                    "type": crate::contract_args::render_type(&a.arg_type),
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "contract": args.name,
+                "circuit": args.circuit,
+                "signature": render_signature(&args.circuit, &circuit.arguments),
+                "arguments": arg_objs,
+            })
+        );
+    } else {
+        println!("{}", render_signature(&args.circuit, &circuit.arguments));
+    }
+    Ok(())
+}
+
+fn resolve_call_address(
+    args: &ContractCallArgs,
+    project_root: &Path,
+    network_name: &str,
+) -> Result<ContractAddress> {
+    if let Some(hex) = &args.address {
+        return parse_address(hex);
+    }
+    let cache_path = deploy::deployment_cache_path(project_root, network_name);
+    let cache = deploy::read_cache(&cache_path)?;
+    let entry = cache.contracts.get(&args.name).ok_or_else(|| {
+        anyhow!(
+            "no deployment for `{}` in {} — pass --address or run `moonproof deploy {}`",
+            args.name,
+            cache_path.display(),
+            args.name
+        )
+    })?;
+    parse_address(&entry.address)
+}
+
+async fn open_synced_session(
+    ks_name: &str,
+    network: &chain::NetworkConfig,
+) -> Result<(chain::WalletSession, chain::FacadeState)> {
+    let unlocked = ks_unlock::unlock_keystore(ks_name, false)?;
+    let wallet = ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, network))?;
+    let node = chain::connect_node(network).await?;
     let session = chain::WalletSession {
         network: network.clone(),
         wallet,
@@ -129,11 +235,44 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     };
     let synced = chain::sync_wallet(&session).await?;
     deploy::check_wallet_funded(&synced, &session)?;
+    Ok((session, synced))
+}
 
-    // Load typed IR + verifier keys.
-    let typed = load_typed_contract_ir(&args.name, &contract_dir)
-        .with_context(|| format!("loading typed IR for `{}`", args.name))?;
-    let circuit_def = typed
+fn encode_call_args(
+    args: &ContractCallArgs,
+    circuit_def: &moonproof_runtime_ir::ir::CircuitBody,
+    project_root: &Path,
+    session: &chain::WalletSession,
+    synced: &chain::FacadeState,
+) -> Result<moonproof_runtime_ir::RuntimeValue> {
+    let network_name = &session.network.name;
+    let sentinels =
+        build_call_sentinels(project_root, network_name, session, synced.chain_tip_ts())?;
+    let mut encode_options = EncodeOptions::default();
+    for (k, v) in &args.fields {
+        encode_options.field_overrides.insert(k.clone(), v.clone());
+    }
+    apply_coin_overrides(args, session, synced, &mut encode_options)?;
+    encode_arguments(
+        &circuit_def.arguments,
+        &args.args,
+        &sentinels,
+        &encode_options,
+    )
+    .with_context(|| {
+        format!(
+            "encoding arguments for `{}` ({})",
+            args.circuit,
+            render_signature(&args.circuit, &circuit_def.arguments),
+        )
+    })
+}
+
+fn find_call_circuit<'a>(
+    args: &ContractCallArgs,
+    typed: &'a moonproof_codegen_core::TypedContractIR,
+) -> Result<&'a moonproof_runtime_ir::ir::CircuitBody> {
+    typed
         .runtime_ir
         .circuits
         .iter()
@@ -152,28 +291,22 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
                     .collect::<Vec<_>>()
                     .join(", "),
             )
-        })?;
-    let providers = deploy::build_providers(
-        &session,
-        &contract_dir,
-        &project_root,
-        cfg.merged.private_state.as_ref(),
-    )
-    .await?;
+        })
+}
 
-    // Pick witness backend per CLI flags.  Order: cdylib > script >
-    // constant table > none.  The runtime needs a Witnesses impl
-    // even for stateless contracts; NoWitnesses errors loudly if a
-    // circuit unexpectedly invokes one.
-    let witnesses = build_witness_backend(&args, &typed)?;
-
-    // Build executable with attached verifier keys.
+async fn load_call_executable(
+    name: &str,
+    contract_dir: &Path,
+    typed: &moonproof_codegen_core::TypedContractIR,
+    providers: &ErasedProviders,
+    witnesses: &Arc<CliWitnesses>,
+) -> Result<Arc<IrExecutable<CliWitnesses>>> {
     let mut exec = IrExecutable::from_path(
         contract_dir.join("compiler/runtime-ir.cbor"),
         witnesses.clone(),
     )
     .or_else(|_| IrExecutable::from_path(contract_dir.join("runtime-ir.cbor"), witnesses.clone()))
-    .with_context(|| format!("loading IR executable for `{}`", args.name))?;
+    .with_context(|| format!("loading IR executable for `{name}`"))?;
     for circuit in &typed.runtime_ir.constructor.register_operations {
         let id = CircuitId::new(circuit.clone());
         let vk = providers
@@ -183,14 +316,19 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
             .with_context(|| format!("loading verifier key for `{circuit}`"))?;
         exec = exec.with_verifier_key(circuit.clone(), vk);
     }
-    let exec = Arc::new(exec);
+    Ok(Arc::new(exec))
+}
 
-    // Find deployed contract on chain.
+async fn find_call_contract(
+    exec: Arc<IrExecutable<CliWitnesses>>,
+    providers: Arc<ErasedProviders>,
+    address: ContractAddress,
+) -> Result<Contract<CliWitnesses>> {
     let mut rng = rand::thread_rng();
-    let found = find_deployed_contract(
+    find_deployed_contract(
         &mut rng,
-        exec.clone(),
-        providers.clone(),
+        exec,
+        providers,
         FindDeployedContractOptions {
             contract_address: address,
             signing_key: None,
@@ -199,161 +337,100 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         },
     )
     .await
-    .with_context(|| format!("find_deployed_contract({})", hex::encode(address.0 .0)))?;
+    .with_context(|| format!("find_deployed_contract({})", hex::encode(address.0 .0)))
+}
 
-    // Encode args matching circuit signature.
-    let sentinels = build_call_sentinels(&project_root, &network.name, &session, synced.chain_tip_ts())?;
-    let mut encode_options = EncodeOptions::default();
-    for (k, v) in &args.fields {
-        encode_options.field_overrides.insert(k.clone(), v.clone());
+/// Initial private state: prefer --private-state, otherwise `null`.
+/// The runtime's call-tx path requires SOMETHING here when no
+/// `private_state_id` is configured (which is our case — we don't
+/// persist PS across calls from the CLI).  `Null` is the universal
+/// "no prior state" value; the witness backend gets it as-is and
+/// can return its own `next_private_state` from the script /
+/// constant table.
+fn initial_private_state(
+    args: &ContractCallArgs,
+) -> Result<Option<moonproof_runtime_ir::RuntimeValue>> {
+    Ok(match args.private_state.as_deref() {
+        Some(raw) => Some(
+            serde_json::from_str::<serde_json::Value>(raw)
+                .with_context(|| format!("parsing --private-state JSON `{raw}`"))?
+                .into(),
+        ),
+        None => Some(moonproof_runtime_ir::RuntimeValue::Null),
+    })
+}
+
+async fn run_staged(
+    args: &ContractCallArgs,
+    found: &Contract<CliWitnesses>,
+    target_stage: Stage,
+    args_value: moonproof_runtime_ir::RuntimeValue,
+    staged_options: CallOptions,
+    pre_submit: moonproof_contracts::PreSubmitTxHook,
+    address: ContractAddress,
+) -> Result<()> {
+    let mut staged_rng = rand::thread_rng();
+    let unproven = Box::pin(found.calls().build_unproven(
+        &mut staged_rng,
+        args.circuit.as_str(),
+        args_value,
+        staged_options,
+    ))
+    .await
+    .with_context(|| format!("build unproven `{}.{}`", args.name, args.circuit))?;
+    if let Some(path) = args.emit_unproven_tx.as_ref() {
+        write_tagged(path, unproven.tx.unproven_tx.to_tagged_bytes()?)?;
+        eprintln!("emitted unproven tx -> {}", path.display());
     }
-    apply_coin_overrides(&args, &session, &synced, &mut encode_options)?;
-    let args_value = encode_arguments(
-        &circuit_def.arguments,
-        &args.args,
-        &sentinels,
-        &encode_options,
-    )
-    .with_context(|| {
-        format!(
-            "encoding arguments for `{}` ({})",
-            args.circuit,
-            render_signature(&args.circuit, &circuit_def.arguments),
-        )
-    })?;
-
-    let dust_sk = session.wallet.dust_secret_key();
-    let block_ts = synced.chain_tip_ts();
-    let ttl = chain::ttl_from(block_ts);
-    let fee_balancing = FeeBalancingConfig::from_synced(&synced, dust_sk, ttl);
-    // Initial private state: prefer --private-state, otherwise `null`.
-    // The runtime's call-tx path requires SOMETHING here when no
-    // `private_state_id` is configured (which is our case — we don't
-    // persist PS across calls from the CLI).  `Null` is the universal
-    // "no prior state" value; the witness backend gets it as-is and
-    // can return its own `next_private_state` from the script /
-    // constant table.
-    let initial_private_state: Option<moonproof_runtime_ir::RuntimeValue> =
-        match args.private_state.as_deref() {
-            Some(raw) => Some(
-                serde_json::from_str::<serde_json::Value>(raw)
-                    .with_context(|| format!("parsing --private-state JSON `{raw}`"))?
-                    .into(),
-            ),
-            None => Some(moonproof_runtime_ir::RuntimeValue::Null),
-        };
-
-    let pre_submit = build_shielded_balancer_hook(
-        session.wallet.zswap_secret_keys(),
-        synced.shielded.clone(),
-        session.network.network_id.to_string(),
-    );
-
-    // Staged pipeline: when any `--emit-*` or `--no-submit` flag is
-    // set we drive the dispatcher's staged methods directly so we can
-    // intercept each stage. Without flags we keep the single-shot
-    // `Contract::call` path so behaviour is unchanged for normal
-    // callers.
-    let target_stage = pick_stage(&args);
-    if !target_stage.is_full_submit() || any_emit_set(&args) {
-        let staged_options = CallOptions {
-            current_time: block_ts,
-            network_id: session.network.network_id.to_string(),
-            fee_balancing: Some(fee_balancing.clone()),
-            initial_private_state: initial_private_state.clone(),
-            ..CallOptions::default()
-        };
-        let mut staged_rng = rand::thread_rng();
-        let unproven = found
-            .calls()
-            .build_unproven(&mut staged_rng, args.circuit.as_str(), args_value.clone(), staged_options)
-            .await
-            .with_context(|| format!("build unproven `{}.{}`", args.name, args.circuit))?;
-        if let Some(path) = args.emit_unproven_tx.as_ref() {
-            write_tagged(path, unproven.tx.unproven_tx.to_tagged_bytes()?)?;
-            eprintln!("emitted unproven tx -> {}", path.display());
-        }
-        if matches!(target_stage, Stage::Build) {
-            return Ok(());
-        }
-
-        // Run the same shielded-balancing pre-submit hook the
-        // single-shot path uses, then prove.
-        let tx_for_prove = pre_submit(unproven.tx.unproven_tx.clone())?;
-        let proven = found
-            .calls()
-            .prove(tx_for_prove)
-            .await
-            .with_context(|| format!("prove `{}.{}`", args.name, args.circuit))?;
-        if let Some(path) = args.emit_proven_tx.as_ref() {
-            write_tagged(path, proven.to_tagged_bytes()?)?;
-            eprintln!("emitted proven tx -> {}", path.display());
-        }
-        if matches!(target_stage, Stage::Prove) {
-            return Ok(());
-        }
-
-        let balanced = found
-            .calls()
-            .balance(proven, None)
-            .await
-            .with_context(|| format!("balance `{}.{}`", args.name, args.circuit))?;
-        if let Some(path) = args.emit_tx.as_ref() {
-            write_tagged(path, balanced.to_tagged_bytes()?)?;
-            eprintln!("emitted balanced tx -> {}", path.display());
-        }
-        if matches!(target_stage, Stage::Balance) {
-            return Ok(());
-        }
-
-        let finalized = found
-            .calls()
-            .submit_and_wait(balanced)
-            .await
-            .with_context(|| format!("submit `{}.{}`", args.name, args.circuit))?;
-        let tx_hash = finalized.tx_hash.0.clone();
-        let block_height = finalized.block_height;
-        if args.json {
-            println!(
-                "{}",
-                serde_json::json!({
-                    "name": args.name,
-                    "circuit": args.circuit,
-                    "tx_hash": tx_hash,
-                    "block_height": block_height,
-                    "address": hex::encode(address.0 .0),
-                })
-            );
-        } else {
-            println!(
-                "{}.{}: tx 0x{} (block {})",
-                args.name,
-                args.circuit,
-                tx_hash.trim_start_matches("0x"),
-                block_height
-            );
-        }
-        let _ = args.wait;
+    if matches!(target_stage, Stage::Build) {
         return Ok(());
     }
 
-    let options = CallOptions {
-        current_time: block_ts,
-        network_id: session.network.network_id.to_string(),
-        fee_balancing: Some(fee_balancing),
-        initial_private_state,
-        pre_submit: Some(pre_submit),
-        ..CallOptions::default()
-    };
-
-    let mut rng2 = rand::thread_rng();
-    let outcome = found
-        .call(&mut rng2, args.circuit.as_str(), args_value, options)
+    // Run the same shielded-balancing pre-submit hook the
+    // single-shot path uses, then prove.
+    let tx_for_prove = pre_submit(unproven.tx.unproven_tx.clone())?;
+    let proven = found
+        .calls()
+        .prove(tx_for_prove)
         .await
-        .with_context(|| format!("call `{}.{}`", args.name, args.circuit))?;
+        .with_context(|| format!("prove `{}.{}`", args.name, args.circuit))?;
+    if let Some(path) = args.emit_proven_tx.as_ref() {
+        write_tagged(path, proven.to_tagged_bytes()?)?;
+        eprintln!("emitted proven tx -> {}", path.display());
+    }
+    if matches!(target_stage, Stage::Prove) {
+        return Ok(());
+    }
 
-    let tx_hash = outcome.finalized.tx_hash.0.clone();
-    let block_height = outcome.finalized.block_height;
+    let balanced = found
+        .calls()
+        .balance(proven, None)
+        .await
+        .with_context(|| format!("balance `{}.{}`", args.name, args.circuit))?;
+    if let Some(path) = args.emit_tx.as_ref() {
+        write_tagged(path, balanced.to_tagged_bytes()?)?;
+        eprintln!("emitted balanced tx -> {}", path.display());
+    }
+    if matches!(target_stage, Stage::Balance) {
+        return Ok(());
+    }
+
+    let finalized = found
+        .calls()
+        .submit_and_wait(balanced)
+        .await
+        .with_context(|| format!("submit `{}.{}`", args.name, args.circuit))?;
+    print_call_result(args, &finalized.tx_hash.0, finalized.block_height, address);
+    let _ = args.wait;
+    Ok(())
+}
+
+fn print_call_result(
+    args: &ContractCallArgs,
+    tx_hash: &str,
+    block_height: u64,
+    address: ContractAddress,
+) {
     if args.json {
         println!(
             "{}",
@@ -374,8 +451,6 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
             block_height
         );
     }
-    let _ = args.wait; // wait stage not yet plumbed into runtime call surface
-    Ok(())
 }
 
 /// Pipeline stage the CLI should stop at. Derived from `--no-submit`
@@ -538,114 +613,20 @@ fn apply_coin_overrides(
     synced: &chain::FacadeState,
     options: &mut EncodeOptions,
 ) -> Result<()> {
-    let color_input = args.coin_color.clone().or_else(|| args.coin_token.clone());
-    let color_hex = match color_input.as_deref() {
-        Some("NIGHT") | Some("night") => Some("0".repeat(64)),
-        Some(other) => {
-            let stripped = other.trim_start_matches("0x");
-            let bytes = hex::decode(stripped)
-                .with_context(|| format!("--coin-color/--coin-token `{other}` is not valid hex"))?;
-            if bytes.len() != 32 {
-                bail!(
-                    "--coin-color must be 32 bytes (got {}); use `NIGHT` or a 64-char hex string",
-                    bytes.len()
-                );
-            }
-            Some(hex::encode(bytes))
-        }
-        None => None,
-    };
+    let color_hex = parse_coin_color(args)?;
 
     if let Some(idx) = args.coin {
-        let coin = synced
-            .shielded
-            .local()
-            .coins
-            .iter()
-            .nth(idx as usize)
-            .ok_or_else(|| {
-                anyhow!(
-                    "--coin {idx} out of range — wallet tracks {} live shielded coin(s); \
-                     run `moonproof wallet coins` to enumerate",
-                    synced.shielded.local().coins.size()
-                )
-            })?;
-        let (nullifier, qcoin) = coin;
-        if synced.shielded.is_pending_spend(&nullifier) && !args.include_spent {
-            bail!(
-                "--coin {idx} (color {} value {}) is already in a locally-pending spend; pass \
-                 --include-spent if this is intentional",
-                hex::encode(qcoin.type_.0 .0),
-                qcoin.value
-            );
-        }
-        if let Some(want) = &color_hex {
-            let got = hex::encode(qcoin.type_.0 .0);
-            if &got != want {
-                bail!("--coin {idx} has color {got}, but --coin-color filter is {want}");
-            }
-        }
-        let qualified = moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
-            (
-                "nonce".to_owned(),
-                moonproof_runtime_ir::RuntimeValue::String(hex::encode(qcoin.nonce.0 .0)),
-            ),
-            (
-                "color".to_owned(),
-                moonproof_runtime_ir::RuntimeValue::String(hex::encode(qcoin.type_.0 .0)),
-            ),
-            (
-                "value".to_owned(),
-                moonproof_runtime_ir::RuntimeValue::Int(qcoin.value as i128),
-            ),
-            (
-                "mt_index".to_owned(),
-                moonproof_runtime_ir::RuntimeValue::Int(qcoin.mt_index as i128),
-            ),
-        ]));
-        options
-            .struct_overrides
-            .insert("QualifiedShieldedCoinInfo".to_owned(), qualified);
-        // Also derive a fresh `ShieldedCoinInfo` from the same coin
-        // for deposit-style circuits whose arg is the contract-side
-        // freshly-emitted coin descriptor.  Same color/value as the
-        // wallet input the shielded balancer picks; fresh nonce so the
-        // contract's coin commitment is distinct from the wallet's.
-        // When the circuit's arg is QualifiedShieldedCoinInfo (e.g.
-        // withdraw) the encoder ignores this slot.
-        let mut fresh_nonce = [0u8; 32];
-        {
-            use rand::RngCore;
-            rand::thread_rng().fill_bytes(&mut fresh_nonce);
-        }
-        let fresh = moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
-            (
-                "nonce".to_owned(),
-                moonproof_runtime_ir::RuntimeValue::String(hex::encode(fresh_nonce)),
-            ),
-            (
-                "color".to_owned(),
-                moonproof_runtime_ir::RuntimeValue::String(hex::encode(qcoin.type_.0 .0)),
-            ),
-            (
-                "value".to_owned(),
-                moonproof_runtime_ir::RuntimeValue::Int(qcoin.value as i128),
-            ),
-        ]));
-        options
-            .struct_overrides
-            .insert("ShieldedCoinInfo".to_owned(), fresh);
+        apply_selected_coin(args, synced, idx, color_hex.as_deref(), options)?;
     } else if let (Some(value_str), Some(color)) = (args.coin_value.as_deref(), color_hex.clone()) {
         // Fresh-coin descriptor for `deposit(coin: ShieldedCoinInfo)`
         // and similar.  Generate a random nonce — the wallet that owns
         // the receiving coin needs it to be unique.
         let mut rng = rand::thread_rng();
-        use rand::RngCore;
         let mut nonce_bytes = [0u8; 32];
         rng.fill_bytes(&mut nonce_bytes);
-        let value_u128 = parse_coin_value(value_str)?;
-        let value_i128 = i128::try_from(value_u128)
-            .map_err(|_| anyhow!("--coin-value {value_u128} exceeds i128 range"))?;
+        let parsed_value = parse_coin_value(value_str)?;
+        let value = i128::try_from(parsed_value)
+            .map_err(|_| anyhow!("--coin-value {parsed_value} exceeds i128 range"))?;
         let fresh = moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
             (
                 "nonce".to_owned(),
@@ -657,7 +638,7 @@ fn apply_coin_overrides(
             ),
             (
                 "value".to_owned(),
-                moonproof_runtime_ir::RuntimeValue::Int(value_i128),
+                moonproof_runtime_ir::RuntimeValue::Int(value),
             ),
         ]));
         options
@@ -684,6 +665,115 @@ fn apply_coin_overrides(
             .insert("ZswapCoinPublicKey".to_owned(), recipient_value);
     }
 
+    Ok(())
+}
+
+fn parse_coin_color(args: &ContractCallArgs) -> Result<Option<String>> {
+    let color_input = args.coin_color.clone().or_else(|| args.coin_token.clone());
+    Ok(match color_input.as_deref() {
+        Some("NIGHT" | "night") => Some("0".repeat(64)),
+        Some(other) => {
+            let stripped = other.trim_start_matches("0x");
+            let bytes = hex::decode(stripped)
+                .with_context(|| format!("--coin-color/--coin-token `{other}` is not valid hex"))?;
+            if bytes.len() != 32 {
+                bail!(
+                    "--coin-color must be 32 bytes (got {}); use `NIGHT` or a 64-char hex string",
+                    bytes.len()
+                );
+            }
+            Some(hex::encode(bytes))
+        }
+        None => None,
+    })
+}
+
+fn apply_selected_coin(
+    args: &ContractCallArgs,
+    synced: &chain::FacadeState,
+    idx: u64,
+    color_hex: Option<&str>,
+    options: &mut EncodeOptions,
+) -> Result<()> {
+    let out_of_range = || {
+        anyhow!(
+            "--coin {idx} out of range — wallet tracks {} live shielded coin(s); \
+             run `moonproof wallet coins` to enumerate",
+            synced.shielded.local().coins.size()
+        )
+    };
+    let position = usize::try_from(idx).map_err(|_| out_of_range())?;
+    let coin = synced
+        .shielded
+        .local()
+        .coins
+        .iter()
+        .nth(position)
+        .ok_or_else(out_of_range)?;
+    let (nullifier, qcoin) = coin;
+    if synced.shielded.is_pending_spend(&nullifier) && !args.include_spent {
+        bail!(
+            "--coin {idx} (color {} value {}) is already in a locally-pending spend; pass \
+             --include-spent if this is intentional",
+            hex::encode(qcoin.type_.0 .0),
+            qcoin.value
+        );
+    }
+    if let Some(want) = color_hex {
+        let got = hex::encode(qcoin.type_.0 .0);
+        if got != want {
+            bail!("--coin {idx} has color {got}, but --coin-color filter is {want}");
+        }
+    }
+    let coin_value = i128::try_from(qcoin.value)
+        .map_err(|_| anyhow!("--coin {idx} value {} exceeds i128 range", qcoin.value))?;
+    let qualified = moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
+        (
+            "nonce".to_owned(),
+            moonproof_runtime_ir::RuntimeValue::String(hex::encode(qcoin.nonce.0 .0)),
+        ),
+        (
+            "color".to_owned(),
+            moonproof_runtime_ir::RuntimeValue::String(hex::encode(qcoin.type_.0 .0)),
+        ),
+        (
+            "value".to_owned(),
+            moonproof_runtime_ir::RuntimeValue::Int(coin_value),
+        ),
+        (
+            "mt_index".to_owned(),
+            moonproof_runtime_ir::RuntimeValue::Int(i128::from(qcoin.mt_index)),
+        ),
+    ]));
+    options
+        .struct_overrides
+        .insert("QualifiedShieldedCoinInfo".to_owned(), qualified);
+    // Also derive a fresh `ShieldedCoinInfo` from the same coin
+    // for deposit-style circuits whose arg is the contract-side
+    // freshly-emitted coin descriptor.  Same color/value as the
+    // wallet input the shielded balancer picks; fresh nonce so the
+    // contract's coin commitment is distinct from the wallet's.
+    // When the circuit's arg is QualifiedShieldedCoinInfo (e.g.
+    // withdraw) the encoder ignores this slot.
+    let mut fresh_nonce = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut fresh_nonce);
+    let fresh = moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
+        (
+            "nonce".to_owned(),
+            moonproof_runtime_ir::RuntimeValue::String(hex::encode(fresh_nonce)),
+        ),
+        (
+            "color".to_owned(),
+            moonproof_runtime_ir::RuntimeValue::String(hex::encode(qcoin.type_.0 .0)),
+        ),
+        (
+            "value".to_owned(),
+            moonproof_runtime_ir::RuntimeValue::Int(coin_value),
+        ),
+    ]));
+    options
+        .struct_overrides
+        .insert("ShieldedCoinInfo".to_owned(), fresh);
     Ok(())
 }
 

@@ -238,18 +238,18 @@ pub enum CodegenLang {
     Rust,
     /// TypeScript emitter targeting `@moonproof/runtime`.
     Ts,
-    /// Python emitter targeting the UniFFI bindgen output of
+    /// Python emitter targeting the `UniFFI` bindgen output of
     /// `moonproof-ffi`.
     Python,
     /// Kotlin emitter targeting `moonproof-ffi`.
     Kotlin,
     /// Swift emitter targeting `moonproof-ffi`.
     Swift,
-    /// Go emitter targeting `moonproof-ffi` via NordSecurity's
+    /// Go emitter targeting `moonproof-ffi` via `NordSecurity`'s
     /// `uniffi-bindgen-go`.
     Go,
     /// .NET / C# emitter targeting `moonproof-ffi` via
-    /// NordSecurity's `uniffi-bindgen-cs`.
+    /// `NordSecurity`'s `uniffi-bindgen-cs`.
     Csharp,
     /// Ruby emitter targeting `moonproof-ffi`.
     Ruby,
@@ -350,6 +350,10 @@ pub enum SubmitStage {
 }
 
 #[derive(Debug, Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is an independent clap `--flag`; folding them into an enum would change the CLI"
+)]
 pub struct ContractCallArgs {
     /// Contract name (key in `[contracts.*]`).
     pub name: String,
@@ -523,6 +527,10 @@ pub struct BuildArgs {
 // ---------- deploy ----------
 
 #[derive(Debug, Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is an independent clap `--flag`; folding them into an enum would change the CLI"
+)]
 pub struct DeployArgs {
     /// Names of the contracts to deploy.  When empty, every contract
     /// in `[contracts.*]` is considered.
@@ -536,7 +544,7 @@ pub struct DeployArgs {
     #[arg(long = "wallet")]
     pub keystore: Option<String>,
     /// Re-deploy even when the local cache + on-chain state agree.
-    /// Also overrides the reconciliation check: a diverged plan_hash
+    /// Also overrides the reconciliation check: a diverged `plan_hash`
     /// in the journal aborts the deploy unless `--force` is passed.
     #[arg(long)]
     pub force: bool,
@@ -551,7 +559,7 @@ pub struct DeployArgs {
     pub dry_run: bool,
     /// Emit the typed deploy plan as JSON (one object per contract).
     /// Stronger form of `--dry-run` aimed at CI gating: walks every
-    /// per-contract input, computes plan_hash + cache_state, exits
+    /// per-contract input, computes `plan_hash` + `cache_state`, exits
     /// without touching the network.
     #[arg(long, conflicts_with = "dry_run")]
     pub plan: bool,
@@ -729,7 +737,7 @@ pub struct TxSubmitArgs {
     /// indexed and print its decoded status.
     #[arg(long)]
     pub watch: bool,
-    /// Emit JSON (tx_hash, identifiers, extrinsic_hash, block, stage)
+    /// Emit JSON (`tx_hash`, identifiers, `extrinsic_hash`, block, stage)
     /// instead of human text.
     #[arg(long)]
     pub json: bool,
@@ -784,7 +792,7 @@ pub struct TxSendArgs {
     /// indexed and print its decoded status.
     #[arg(long)]
     pub watch: bool,
-    /// Emit JSON (tx_hash, identifiers, extrinsic_hash, block, stage)
+    /// Emit JSON (`tx_hash`, identifiers, `extrinsic_hash`, block, stage)
     /// instead of human text.
     #[arg(long)]
     pub json: bool,
@@ -875,6 +883,10 @@ pub struct WatchArgs {
 // ---------- test ----------
 
 #[derive(Debug, Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is an independent clap `--flag`; folding them into an enum would change the CLI"
+)]
 pub struct TestArgs {
     /// Run only the tests whose name matches: a regular expression over
     /// the test's title for TypeScript tests, the language test command's
@@ -1217,7 +1229,7 @@ pub struct ProveServeArgs {
     #[arg(long)]
     pub max_concurrent: Option<usize>,
     /// Override the request body size limit (bytes). Default 256 MiB
-    /// — fits every Midnight-published ProvingKeyMaterial blob.
+    /// — fits every Midnight-published `ProvingKeyMaterial` blob.
     #[arg(long, default_value_t = moonproof_server::DEFAULT_BODY_LIMIT_BYTES)]
     pub body_limit_bytes: usize,
 }
@@ -1245,6 +1257,10 @@ pub enum DevCommand {
 }
 
 #[derive(Debug, Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is an independent clap `--flag`; folding them into an enum would change the CLI"
+)]
 pub struct DevStartArgs {
     /// Return as soon as containers are up; default behaviour.
     #[arg(long, conflicts_with = "foreground")]
@@ -2331,7 +2347,10 @@ mod tests {
                 command: ProveCommand::Versions
             })
         ));
+    }
 
+    #[test]
+    fn prove_fetch_params_parses() {
         // fetch-params <k>
         let cli = Cli::try_parse_from(["moonproof", "prove", "fetch-params", "12"]).unwrap();
         let Command::Prove(ProveArgs {
@@ -2341,7 +2360,10 @@ mod tests {
             panic!()
         };
         assert_eq!(args.k, 12);
+    }
 
+    #[test]
+    fn prove_preimage_parses_all_flags() {
         // preimage with all flags
         let cli = Cli::try_parse_from([
             "moonproof",
@@ -2371,7 +2393,10 @@ mod tests {
         assert_eq!(args.binding_input.as_deref(), Some("0x1234"));
         assert_eq!(args.output, "proof.bin");
         assert_eq!(args.concurrency, Some(4));
+    }
 
+    #[test]
+    fn prove_serve_parses_defaults_and_overrides() {
         // serve defaults
         let cli = Cli::try_parse_from(["moonproof", "prove", "serve"]).unwrap();
         let Command::Prove(ProveArgs {
@@ -2384,6 +2409,29 @@ mod tests {
         assert_eq!(args.bind.ip().to_string(), "0.0.0.0");
         assert!(args.max_concurrent.is_none());
 
+        // serve override
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "prove",
+            "serve",
+            "--bind",
+            "127.0.0.1:6400",
+            "--max-concurrent",
+            "2",
+        ])
+        .unwrap();
+        let Command::Prove(ProveArgs {
+            command: ProveCommand::Serve(args),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(args.bind.port(), 6400);
+        assert_eq!(args.max_concurrent, Some(2));
+    }
+
+    #[test]
+    fn prove_preimage_input_modes_are_exclusive() {
         // wire mode mutual-exclusion: --wire alone parses
         let cli = Cli::try_parse_from([
             "moonproof",
@@ -2421,26 +2469,6 @@ mod tests {
             Cli::try_parse_from(["moonproof", "prove", "preimage", "--out", "x.bin"])
                 .is_err()
         );
-
-        // serve override
-        let cli = Cli::try_parse_from([
-            "moonproof",
-            "prove",
-            "serve",
-            "--bind",
-            "127.0.0.1:6400",
-            "--max-concurrent",
-            "2",
-        ])
-        .unwrap();
-        let Command::Prove(ProveArgs {
-            command: ProveCommand::Serve(args),
-        }) = cli.command
-        else {
-            panic!()
-        };
-        assert_eq!(args.bind.port(), 6400);
-        assert_eq!(args.max_concurrent, Some(2));
     }
 
     #[test]
@@ -2707,7 +2735,7 @@ mod tests {
         else {
             panic!()
         };
-        assert!(args.contracts.is_empty());
+        assert_eq!(args.contracts, [] as [std::string::String; 0]);
         assert!(!args.json);
     }
 
@@ -2785,7 +2813,7 @@ mod tests {
         let Command::Verify(args) = cli.command else {
             panic!()
         };
-        assert!(args.contracts.is_empty());
+        assert_eq!(args.contracts, [] as [std::string::String; 0]);
         assert!(args.address.is_none());
         assert!(!args.json);
     }
@@ -2818,9 +2846,9 @@ mod tests {
         let Command::Watch(args) = cli.command else {
             panic!()
         };
-        assert!(args.command.is_empty());
+        assert_eq!(args.command, [] as [std::string::String; 0]);
         assert_eq!(args.debounce, std::time::Duration::from_millis(300));
-        assert!(args.filter.is_empty());
+        assert_eq!(args.filter, [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -2871,7 +2899,7 @@ mod tests {
         assert_eq!(parse_duration("30s").unwrap(), Duration::from_secs(30));
         assert_eq!(parse_duration("5m").unwrap(), Duration::from_secs(300));
         assert_eq!(parse_duration("1h").unwrap(), Duration::from_secs(3600));
-        assert_eq!(parse_duration("2d").unwrap(), Duration::from_secs(172_800));
+        assert_eq!(parse_duration("2d").unwrap(), Duration::from_hours(48));
         assert_eq!(parse_duration("42").unwrap(), Duration::from_secs(42));
         assert!(parse_duration("").is_err());
         assert!(parse_duration("12y").is_err());

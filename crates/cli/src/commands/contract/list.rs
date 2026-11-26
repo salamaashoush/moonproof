@@ -9,7 +9,7 @@ use crate::commands::deploy;
 use crate::config::resolver::resolve;
 use crate::wallet::chain;
 
-pub fn run(args: ContractListArgs) -> Result<()> {
+pub fn run(args: &ContractListArgs) -> Result<()> {
     let cfg = resolve()?;
     let project_root = cfg
         .project_path

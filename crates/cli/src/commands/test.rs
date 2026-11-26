@@ -27,7 +27,7 @@ use crate::cli::{BuildArgs, TestArgs};
 use crate::commands::build;
 use crate::config::resolver::{resolve, ResolvedConfig};
 
-pub fn run(args: TestArgs) -> Result<()> {
+pub fn run(args: &TestArgs) -> Result<()> {
     let cfg = resolve()?;
     let project_root = cfg
         .project_path
@@ -42,7 +42,7 @@ pub fn run(args: TestArgs) -> Result<()> {
         // compactc + codegen passes — they're not in the cargo build
         // graph (compactc lives outside cargo entirely).
         eprintln!("moonproof test: preflight build");
-        build::run(BuildArgs {
+        build::run(&BuildArgs {
             contract: None,
             no_codegen: false,
             // Skip the trailing `cargo build` — `cargo test` below
@@ -54,9 +54,9 @@ pub fn run(args: TestArgs) -> Result<()> {
     }
 
     if args.watch {
-        return run_watch(&args, &cfg, &project_root);
+        return run_watch(args, &cfg, &project_root);
     }
-    run_once(&args, &cfg, &project_root)
+    run_once(args, &cfg, &project_root)
 }
 
 /// Per-language test runner. Order: scripts.test override (Anchor
@@ -161,7 +161,7 @@ fn run_coverage(args: &TestArgs, runner: &External, project_root: &Path) -> Resu
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .status();
-            if !probe.map(|s| s.success()).unwrap_or(false) {
+            if !probe.is_ok_and(|s| s.success()) {
                 bail!(
                     "--coverage requires `cargo-llvm-cov` on PATH; install with: \
                      cargo install cargo-llvm-cov"
@@ -188,7 +188,7 @@ fn run_coverage(args: &TestArgs, runner: &External, project_root: &Path) -> Resu
             let probe = Command::new("python")
                 .args(["-c", "import pytest_cov"])
                 .status();
-            if !probe.map(|s| s.success()).unwrap_or(false) {
+            if !probe.is_ok_and(|s| s.success()) {
                 bail!(
                     "--coverage requires `pytest-cov` installed; \
                      pip install pytest-cov"
@@ -254,8 +254,7 @@ fn run_integration(args: &TestArgs, runner: &External, project_root: &Path) -> R
     };
     let proof_url = sandbox
         .proof_server_url()
-        .map(str::to_owned)
-        .unwrap_or_else(|| "http://127.0.0.1:6300".to_owned());
+        .map_or_else(|| "http://127.0.0.1:6300".to_owned(), str::to_owned);
 
     let mut cmd = build_runner_cmd(runner, args, project_root, /*integration=*/ true);
     cmd.env("MOONPROOF_NODE_URL", node_url)
@@ -396,7 +395,7 @@ fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resu
             Err(e) => eprintln!("watch error: {e}"),
         })?;
 
-    let watched: Vec<PathBuf> = vec![
+    let watch_paths: Vec<PathBuf> = vec![
         project_root.join("src"),
         project_root.join("tests"),
         project_root.join("contracts"),
@@ -408,16 +407,16 @@ fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resu
     .filter(|p| p.exists())
     .collect();
 
-    if watched.is_empty() {
+    if watch_paths.is_empty() {
         bail!("nothing to watch — no src/, tests/, contracts/, or zk/ in {}",
               project_root.display());
     }
-    for p in &watched {
+    for p in &watch_paths {
         watcher
             .watch(p, RecursiveMode::Recursive)
             .with_context(|| format!("watching {}", p.display()))?;
     }
-    println!("watching {} path(s); ctrl-c to exit", watched.len());
+    println!("watching {} path(s); ctrl-c to exit", watch_paths.len());
 
     let debounce = Duration::from_millis(300);
     while let Ok(ev) = rx.recv() {

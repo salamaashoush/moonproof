@@ -45,11 +45,11 @@ pub fn run(args: TxArgs, no_keychain: bool) -> Result<()> {
     rt.block_on(async move {
         match args.command {
             TxCommand::Status(a) => status(a).await,
-            TxCommand::Balance(a) => balance(a, no_keychain).await,
+            TxCommand::Balance(a) => Box::pin(balance(a, no_keychain)).await,
             TxCommand::Prove(a) => prove(a).await,
             TxCommand::Submit(a) => submit(a).await,
-            TxCommand::Sign(a) => sign(a, no_keychain),
-            TxCommand::Send(a) => send(a, no_keychain).await,
+            TxCommand::Sign(a) => sign(&a, no_keychain),
+            TxCommand::Send(a) => Box::pin(send(a, no_keychain)).await,
         }
     })
 }
@@ -174,7 +174,7 @@ async fn submit(args: TxSubmitArgs) -> Result<()> {
 
 // ---------------------------------------------------------------- sign
 
-fn sign(args: TxSignArgs, no_keychain: bool) -> Result<()> {
+fn sign(args: &TxSignArgs, no_keychain: bool) -> Result<()> {
     use moonproof_wallet::signing::signing_key_from_seed;
     use moonproof_wallet::{sign_data, DataEncoding};
 
@@ -478,9 +478,7 @@ async fn wait_for_transaction(
             return Ok(tx);
         }
         if tokio::time::Instant::now() >= deadline {
-            let suffix = err
-                .map(|e| format!("; last indexer error: {e}"))
-                .unwrap_or_default();
+            let suffix = err.map_or_default(|e| format!("; last indexer error: {e}"));
             bail!(
                 "timed out after {}s waiting for {raw} to be indexed on `{network_name}`{suffix}",
                 timeout.as_secs()

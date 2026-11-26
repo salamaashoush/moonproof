@@ -75,8 +75,7 @@ async fn run_async(args: ContractSubmitArgs) -> Result<()> {
         &project_root,
         &project_root,
         cfg.merged.private_state.as_ref(),
-    )
-    .await?;
+    )?;
 
     let finalized_tx = match args.stage {
         SubmitStage::Finalized => FinalizedTx::from_tagged_bytes(&bytes)

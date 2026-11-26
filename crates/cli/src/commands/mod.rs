@@ -48,21 +48,21 @@ pub fn dispatch(cli: Cli) -> Result<()> {
             version::run(&args, verbose);
             Ok(())
         }
-        Command::Init(args) => init::run(args),
+        Command::Init(args) => init::run(&args),
         Command::Dev(args) => dev::run(args),
         Command::Config(args) => config::run(args),
         Command::Wallet(args) => wallet::run(args, no_keychain),
         Command::Network(args) => network::run(args),
         Command::Toolchain(args) => toolchain::run(args),
-        Command::Doctor(args) => doctor::run(args),
+        Command::Doctor(args) => doctor::run(&args),
 
         Command::Faucet(args) => faucet::run(args, no_keychain),
-        Command::Codegen(args) => codegen::run(args),
+        Command::Codegen(args) => codegen::run(&args),
         Command::Contract(args) => contract::run(args),
-        Command::Build(args) => build::run(args),
+        Command::Build(args) => build::run(&args),
         Command::Deploy(args) => deploy::run(args, no_keychain),
-        Command::Test(args) => test::run(args),
-        Command::Watch(args) => watch::run(args),
+        Command::Test(args) => test::run(&args),
+        Command::Watch(args) => watch::run(&args),
         Command::Verify(args) => verify::run(args),
         Command::Tx(args) => tx::run(args, no_keychain),
         Command::Console(args) => console::run(&args),

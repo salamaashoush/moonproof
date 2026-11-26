@@ -5972,6 +5972,7 @@ dependencies = [
  "futures",
  "hex",
  "include_dir",
+ "indexmap",
  "insta",
  "moonproof-codegen",
  "moonproof-codegen-core",

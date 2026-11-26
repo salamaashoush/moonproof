@@ -8,7 +8,9 @@ use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
 use moonproof_contracts::query_full;
+use moonproof_ledger::onchain_runtime::state::StateValue;
 use moonproof_runtime::ledger;
+use moonproof_runtime_ir::ir::Storage;
 use moonproof_contracts::providers::{
     ErasedProviders, FileSystemZkConfigProvider, InMemoryPrivateStateProvider,
     IndexerPublicDataProvider,
@@ -46,21 +48,7 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
     let network = chain::resolve_network(args.network.as_deref())?;
 
     // Resolve address.
-    let address = match &args.address {
-        Some(hex) => parse_address(hex)?,
-        None => {
-            let cache_path = deploy::deployment_cache_path(&project_root, &network.name);
-            let cache = deploy::read_cache(&cache_path)?;
-            let entry = cache.contracts.get(&args.name).ok_or_else(|| {
-                anyhow!(
-                    "no deployment for `{}` — pass --address or run `moonproof deploy {}`",
-                    args.name,
-                    args.name
-                )
-            })?;
-            parse_address(&entry.address)?
-        }
-    };
+    let address = resolve_read_address(&args, &project_root, &network.name)?;
 
     // Locate the field in the IR + identify its storage shape.
     let typed = load_typed_contract_ir(&args.name, &contract_dir)
@@ -88,104 +76,14 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
     let storage = storage_json;
     let storage_kind = storage.kind();
 
-    // Read-only providers — no signing key needed.
-    let private_state = Arc::new(InMemoryPrivateStateProvider::new());
-    let public_data = Arc::new(
-        IndexerPublicDataProvider::new(&network.indexer_http)
-            .map_err(|e| anyhow!("build IndexerPublicDataProvider: {e}"))?,
-    );
-    let zk_config = Arc::new(FileSystemZkConfigProvider::new(contract_dir.clone()));
-    // The ledger reader only needs public_data; fill the rest with
-    // dummies via Arc::clone of public_data on the wallet/midnight
-    // slots (they are unused on the read path).
-    let proof = unused_proof_provider();
-    let wallet = unused_wallet_provider();
-    let midnight = unused_midnight_provider();
-
-    let providers = ErasedProviders::builder()
-        .private_state(private_state)
-        .public_data(public_data)
-        .zk_config(zk_config)
-        .proof(proof)
-        .wallet(wallet)
-        .midnight(midnight)
-        .build();
+    let providers = read_only_providers(&network.indexer_http, &contract_dir)?;
 
     // Dynamic CLI path: one async fetch of the contract state, then
     // project the requested field synchronously via the runtime's
     // descriptor-driven walker.
     let state = query_full(&providers, &address).await?;
     let cell = ledger::field_at(&state, field_index)?;
-
-    use moonproof_runtime_ir::ir::Storage;
-    let value: serde_json::Value = match &storage {
-        Storage::Counter => {
-            let buf = ledger::counter_atoms(&cell)?;
-            ledger::project_atoms_as_json(&buf, &counter_descriptor())?
-        }
-        Storage::Cell { of } => {
-            let buf = ledger::cell_atoms(&cell)?;
-            ledger::project_atoms_as_json(&buf, of)?
-        }
-        Storage::Map { key, value } => {
-            let entries = ledger::map_entries(&cell)?;
-            let mut obj = serde_json::Map::with_capacity(entries.len());
-            for (k_buf, v_buf) in &entries {
-                let k_json = ledger::project_atoms_as_json(k_buf, key)?;
-                let v_json = if v_buf.atoms.is_empty() {
-                    serde_json::Value::Null
-                } else {
-                    ledger::project_atoms_as_json(v_buf, value)?
-                };
-                let key_str = match k_json {
-                    serde_json::Value::String(s) => s,
-                    other => other.to_string(),
-                };
-                obj.insert(key_str, v_json);
-            }
-            serde_json::Value::Object(obj)
-        }
-        Storage::Set { of } => {
-            let entries = ledger::set_entries(&cell)?;
-            let mut arr = Vec::with_capacity(entries.len());
-            for buf in &entries {
-                arr.push(ledger::project_atoms_as_json(buf, of)?);
-            }
-            serde_json::Value::Array(arr)
-        }
-        Storage::List { of } => {
-            let entries = ledger::list_entries(&cell)?;
-            let mut arr = Vec::with_capacity(entries.len());
-            for buf in &entries {
-                if buf.atoms.is_empty() {
-                    arr.push(serde_json::Value::Null);
-                } else {
-                    arr.push(ledger::project_atoms_as_json(buf, of)?);
-                }
-            }
-            serde_json::Value::Array(arr)
-        }
-        Storage::MerkleTree { .. } => {
-            let snap = ledger::merkle_tree_snapshot(&cell)?;
-            serde_json::json!({
-                "root": hex::encode(&snap.root),
-                "height": snap.height,
-            })
-        }
-        Storage::HistoricMerkleTree { .. } => {
-            let snap = ledger::historic_merkle_tree_snapshot(&cell)?;
-            serde_json::json!({
-                "live": {
-                    "root": hex::encode(&snap.live.root),
-                    "height": snap.live.height,
-                },
-                "history": snap.history.iter().map(|s| serde_json::json!({
-                    "root": hex::encode(&s.root),
-                    "height": s.height,
-                })).collect::<Vec<_>>(),
-            })
-        }
-    };
+    let value = project_field(&storage, &cell)?;
 
     if args.json {
         println!(
@@ -209,6 +107,125 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
         );
     }
     Ok(())
+}
+
+fn resolve_read_address(
+    args: &ContractReadArgs,
+    project_root: &Path,
+    network_name: &str,
+) -> Result<ContractAddress> {
+    if let Some(hex) = &args.address {
+        return parse_address(hex);
+    }
+    let cache_path = deploy::deployment_cache_path(project_root, network_name);
+    let cache = deploy::read_cache(&cache_path)?;
+    let entry = cache.contracts.get(&args.name).ok_or_else(|| {
+        anyhow!(
+            "no deployment for `{}` — pass --address or run `moonproof deploy {}`",
+            args.name,
+            args.name
+        )
+    })?;
+    parse_address(&entry.address)
+}
+
+fn read_only_providers(indexer_http: &str, contract_dir: &Path) -> Result<ErasedProviders> {
+    // Read-only providers — no signing key needed.
+    let private_state = Arc::new(InMemoryPrivateStateProvider::new());
+    let public_data = Arc::new(
+        IndexerPublicDataProvider::new(indexer_http)
+            .map_err(|e| anyhow!("build IndexerPublicDataProvider: {e}"))?,
+    );
+    let zk_config = Arc::new(FileSystemZkConfigProvider::new(contract_dir.to_path_buf()));
+    // The ledger reader only needs public_data; fill the rest with
+    // dummies via Arc::clone of public_data on the wallet/midnight
+    // slots (they are unused on the read path).
+    let proof = unused_proof_provider();
+    let wallet = unused_wallet_provider();
+    let midnight = unused_midnight_provider();
+
+    Ok(ErasedProviders::builder()
+        .private_state(private_state)
+        .public_data(public_data)
+        .zk_config(zk_config)
+        .proof(proof)
+        .wallet(wallet)
+        .midnight(midnight)
+        .build())
+}
+
+fn project_field(
+    storage: &Storage,
+    cell: &StateValue<moonproof_ledger::Db>,
+) -> Result<serde_json::Value> {
+    Ok(match storage {
+        Storage::Counter => {
+            let buf = ledger::counter_atoms(cell)?;
+            ledger::project_atoms_as_json(&buf, &counter_descriptor())?
+        }
+        Storage::Cell { of } => {
+            let buf = ledger::cell_atoms(cell)?;
+            ledger::project_atoms_as_json(&buf, of)?
+        }
+        Storage::Map { key, value } => {
+            let entries = ledger::map_entries(cell)?;
+            let mut obj = serde_json::Map::with_capacity(entries.len());
+            for (k_buf, v_buf) in &entries {
+                let k_json = ledger::project_atoms_as_json(k_buf, key)?;
+                let v_json = if v_buf.atoms.is_empty() {
+                    serde_json::Value::Null
+                } else {
+                    ledger::project_atoms_as_json(v_buf, value)?
+                };
+                let key_str = match k_json {
+                    serde_json::Value::String(s) => s,
+                    other => other.to_string(),
+                };
+                obj.insert(key_str, v_json);
+            }
+            serde_json::Value::Object(obj)
+        }
+        Storage::Set { of } => {
+            let entries = ledger::set_entries(cell)?;
+            let mut arr = Vec::with_capacity(entries.len());
+            for buf in &entries {
+                arr.push(ledger::project_atoms_as_json(buf, of)?);
+            }
+            serde_json::Value::Array(arr)
+        }
+        Storage::List { of } => {
+            let entries = ledger::list_entries(cell)?;
+            let mut arr = Vec::with_capacity(entries.len());
+            for buf in &entries {
+                if buf.atoms.is_empty() {
+                    arr.push(serde_json::Value::Null);
+                } else {
+                    arr.push(ledger::project_atoms_as_json(buf, of)?);
+                }
+            }
+            serde_json::Value::Array(arr)
+        }
+        Storage::MerkleTree { .. } => {
+            let snap = ledger::merkle_tree_snapshot(cell)?;
+            serde_json::json!({
+                "root": hex::encode(&snap.root),
+                "height": snap.height,
+            })
+        }
+        Storage::HistoricMerkleTree { .. } => {
+            let snap = ledger::historic_merkle_tree_snapshot(cell)?;
+            serde_json::json!({
+                "live": {
+                    "root": hex::encode(&snap.live.root),
+                    "height": snap.live.height,
+                },
+                "history": snap.history.iter().map(|s| serde_json::json!({
+                    "root": hex::encode(&s.root),
+                    "height": s.height,
+                })).collect::<Vec<_>>(),
+            })
+        }
+    })
 }
 
 fn counter_descriptor() -> moonproof_runtime_ir::ir::TypeDescriptor {

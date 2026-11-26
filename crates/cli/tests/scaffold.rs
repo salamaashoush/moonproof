@@ -37,7 +37,7 @@ fn args_for(name: &str, language: Language) -> InitArgs {
 #[test]
 fn rust_counter_scaffold_emits_expected_files() {
     let tmp = tempfile::tempdir().expect("tempdir");
-    init::run_at(tmp.path(), args_for("hello_rs", Language::Rust)).expect("scaffold");
+    init::run_at(tmp.path(), &args_for("hello_rs", Language::Rust)).expect("scaffold");
 
     let project = tmp.path().join("hello_rs");
     for rel in [
@@ -127,7 +127,7 @@ fn rust_counter_scaffold_emits_expected_files() {
 /// - the rust template itself (Cargo.toml + tests/* + src/contracts/)
 /// - the codegen-emitted `Contract` impl + `impl_calls!` invocation
 /// - the moonproof-test trait surface
-/// - the SimulatorBackend dispatch
+/// - the `SimulatorBackend` dispatch
 /// - the scaffold deps wiring (`{{dep_test}}` etc.)
 ///
 /// `#[ignore]` because it shells out to `cargo` + compactc (slow, can
@@ -274,7 +274,7 @@ fn rust_scaffold_with_ssh_deps_emits_ssh_url() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let mut args = args_for("hello_ssh", Language::Rust);
     args.deps = Some(DepMode::Ssh);
-    init::run_at(tmp.path(), args).expect("scaffold");
+    init::run_at(tmp.path(), &args).expect("scaffold");
 
     let cargo = std::fs::read_to_string(tmp.path().join("hello_ssh/Cargo.toml")).unwrap();
     assert!(
@@ -298,7 +298,7 @@ fn rust_scaffold_with_local_paths_emits_path_deps() {
     let mut args = args_for("hello_local", Language::Rust);
     args.deps = Some(DepMode::LocalPaths);
     args.workspace_root = Some(workspace.clone());
-    init::run_at(tmp.path(), args).expect("scaffold");
+    init::run_at(tmp.path(), &args).expect("scaffold");
 
     let cargo = std::fs::read_to_string(tmp.path().join("hello_local/Cargo.toml")).unwrap();
     assert!(cargo.contains("path = \""), "path = emitted: {cargo}");
@@ -322,7 +322,7 @@ fn rust_scaffold_with_crates_io_emits_bare_version() {
     let mut args = args_for("hello_crates", Language::Rust);
     args.deps = Some(DepMode::CratesIo);
     args.deps_version = Some("0.5.2".into());
-    init::run_at(tmp.path(), args).expect("scaffold");
+    init::run_at(tmp.path(), &args).expect("scaffold");
 
     let cargo = std::fs::read_to_string(tmp.path().join("hello_crates/Cargo.toml")).unwrap();
     assert!(
@@ -348,7 +348,7 @@ fn rust_scaffold_with_crates_io_emits_bare_version() {
 fn rust_scaffold_carries_no_patch_table() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let args = args_for("hello_patch", Language::Rust);
-    init::run_at(tmp.path(), args).expect("scaffold");
+    init::run_at(tmp.path(), &args).expect("scaffold");
 
     let cargo = std::fs::read_to_string(tmp.path().join("hello_patch/Cargo.toml")).unwrap();
     assert!(!cargo.contains("[patch"), "no patch table emitted: {cargo}");
@@ -360,7 +360,7 @@ fn rust_scaffold_with_tag_ref_pins_via_tag_field() {
     let mut args = args_for("hello_tag", Language::Rust);
     // Skip git fetch — local templates means `--ref` only flows into deps emission.
     args.git_ref = Some("v0.1.0".into());
-    init::run_at(tmp.path(), args).expect("scaffold");
+    init::run_at(tmp.path(), &args).expect("scaffold");
 
     let cargo = std::fs::read_to_string(tmp.path().join("hello_tag/Cargo.toml")).unwrap();
     assert!(
@@ -372,7 +372,7 @@ fn rust_scaffold_with_tag_ref_pins_via_tag_field() {
 #[test]
 fn typescript_counter_scaffold_emits_expected_files() {
     let tmp = tempfile::tempdir().expect("tempdir");
-    init::run_at(tmp.path(), args_for("hello_ts", Language::Typescript)).expect("scaffold");
+    init::run_at(tmp.path(), &args_for("hello_ts", Language::Typescript)).expect("scaffold");
 
     let project = tmp.path().join("hello_ts");
     for rel in [
@@ -403,7 +403,7 @@ fn refuses_to_overwrite_existing_dir() {
     let pre_existing = tmp.path().join("collision");
     std::fs::create_dir(&pre_existing).unwrap();
 
-    let err = init::run_at(tmp.path(), args_for("collision", Language::Rust))
+    let err = init::run_at(tmp.path(), &args_for("collision", Language::Rust))
         .expect_err("should refuse existing dir");
     assert!(
         err.to_string().contains("already exists"),
@@ -431,7 +431,7 @@ fn every_shipping_language_scaffolds_a_counter() {
     ];
     for (name, lang) in langs {
         let tmp = tempfile::tempdir().expect("tempdir");
-        init::run_at(tmp.path(), args_for(name, lang))
+        init::run_at(tmp.path(), &args_for(name, lang))
             .unwrap_or_else(|e| panic!("scaffold {lang:?} failed: {e:#}"));
         let project = tmp.path().join(name);
         assert!(
@@ -501,7 +501,7 @@ fn ffi_scaffolds_pin_the_published_binding() {
     ];
     for (lang, manifest, pin, override_file, override_marker) in cases {
         let tmp = tempfile::tempdir().expect("tempdir");
-        init::run_at(tmp.path(), args_for("hello_ffi", lang))
+        init::run_at(tmp.path(), &args_for("hello_ffi", lang))
             .unwrap_or_else(|e| panic!("scaffold {lang:?} failed: {e:#}"));
         let project = tmp.path().join("hello_ffi");
 
@@ -524,7 +524,7 @@ fn rejects_unknown_template_variant() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let mut args = args_for("hello_x", Language::Rust);
     args.template = "does-not-exist".into();
-    let err = init::run_at(tmp.path(), args).expect_err("missing template should error");
+    let err = init::run_at(tmp.path(), &args).expect_err("missing template should error");
     let msg = err.to_string();
     assert!(msg.contains("not found"), "error mentions missing template: {msg}");
     assert!(msg.contains("counter"), "error lists known variants: {msg}");
@@ -539,7 +539,7 @@ fn a_plain_init_scaffolds_what_the_binary_was_built_from() {
     let mut args = args_for("plain", Language::Rust);
     args.local_templates = None;
     args.deps = None;
-    init::run_at(tmp.path(), args).expect("scaffold");
+    init::run_at(tmp.path(), &args).expect("scaffold");
 
     let cargo = std::fs::read_to_string(tmp.path().join("plain/Cargo.toml")).unwrap();
     let checkout = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

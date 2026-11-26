@@ -16,7 +16,7 @@ use crate::commands::compactc;
 use crate::config::resolver::{resolve, ResolvedConfig};
 use crate::config::schema::ContractSection;
 
-pub fn run(args: CodegenArgs) -> Result<()> {
+pub fn run(args: &CodegenArgs) -> Result<()> {
     let cfg = resolve()?;
     let project_root = cfg
         .project_path
@@ -28,9 +28,9 @@ pub fn run(args: CodegenArgs) -> Result<()> {
         return Ok(());
     }
     if args.watch {
-        run_watch(&args, &cfg, &project_root)
+        run_watch(args, &cfg, &project_root)
     } else {
-        run_once(&args, &cfg, &project_root)
+        run_once(args, &cfg, &project_root)
     }
 }
 
@@ -176,7 +176,7 @@ fn emit_one(
     out_dir: &Path,
     name: &str,
     section: &ContractSection,
-    _cfg: &ResolvedConfig,
+    cfg: &ResolvedConfig,
 ) -> Result<String> {
     let contract_dir = contract_output_dir(project_root, name, section);
     if !contract_dir.exists() {
@@ -187,7 +187,7 @@ fn emit_one(
     }
     let mut typed = load_typed_contract_ir(name, &contract_dir)
         .with_context(|| format!("loading typed IR for `{name}`"))?;
-    typed.project_name = _cfg
+    typed.project_name = cfg
         .merged
         .project
         .as_ref()
