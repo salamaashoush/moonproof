@@ -296,6 +296,10 @@ impl RuntimeValue {
     /// `serde_json::Value::get`. Accepts a `&str` (object key) or
     /// `usize` (array index).
     #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "mirrors `serde_json::Value::get`: callers pass `\"key\"` or `0` by value through `ValueIndex`"
+    )]
     pub fn get<I: ValueIndex>(&self, idx: I) -> Option<&RuntimeValue> {
         idx.get_in(self)
     }
@@ -428,7 +432,12 @@ impl From<JsonValue> for RuntimeValue {
                     // Compact has no float type; this only fires for
                     // unexpected upstream payloads. Truncate to i128
                     // rather than silently losing precision.
-                    RuntimeValue::Int(f as i128)
+                    #[expect(
+                        clippy::cast_possible_truncation,
+                        reason = "truncating a non-integral JSON float to i128 is the intended projection; `as` saturates and maps NaN to 0"
+                    )]
+                    let truncated = f as i128;
+                    RuntimeValue::Int(truncated)
                 } else {
                     RuntimeValue::Null
                 }
@@ -853,7 +862,7 @@ mod tests {
         assert_eq!(RuntimeValue::Bool(true).type_label(), "bool");
         assert_eq!(RuntimeValue::Int(0).type_label(), "int");
         assert_eq!(RuntimeValue::Bytes(vec![]).type_label(), "bytes");
-        assert_eq!(RuntimeValue::String("".into()).type_label(), "string");
+        assert_eq!(RuntimeValue::String(String::new()).type_label(), "string");
         assert_eq!(RuntimeValue::Array(vec![]).type_label(), "array");
         assert_eq!(RuntimeValue::Object(BTreeMap::new()).type_label(), "object");
     }

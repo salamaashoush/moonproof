@@ -129,13 +129,10 @@ impl std::fmt::Display for IntLit {
 
 impl Serialize for IntLit {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let min = I256::from(i64::MIN);
-        let max = I256::from(i64::MAX);
-        if self.0 >= min && self.0 <= max {
+        match self.as_i128().and_then(|v| i64::try_from(v).ok()) {
             // Fits in i64 — emit as a JSON number.
-            s.serialize_i64(self.as_i128().unwrap() as i64)
-        } else {
-            s.serialize_str(&self.0.to_string())
+            Some(v) => s.serialize_i64(v),
+            None => s.serialize_str(&self.0.to_string()),
         }
     }
 }

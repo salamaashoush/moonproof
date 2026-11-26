@@ -22,7 +22,7 @@ fn counter_loads() {
     let ir = load("counter");
     assert_eq!(ir.schema_version, 1);
     assert!(ir.circuits.iter().any(|c| c.name == "increment"));
-    assert!(!ir.constructor.register_operations.is_empty());
+    assert_ne!(ir.constructor.register_operations, Vec::<String>::new());
 }
 
 #[test]
@@ -278,10 +278,12 @@ fn walk_statement(s: &ir::Statement, on_expr: &impl Fn(&ir::Expression)) {
                 walk_statement(e, on_expr);
             }
         }
-        ir::Statement::Const { value, .. } => walk_expression(value, on_expr),
-        ir::Statement::ConstDestructure { .. } => {}
-        ir::Statement::Expr { value } => walk_expression(value, on_expr),
-        ir::Statement::Unimplemented | ir::Statement::Noop => {}
+        ir::Statement::Const { value, .. } | ir::Statement::Expr { value } => {
+            walk_expression(value, on_expr);
+        }
+        ir::Statement::ConstDestructure { .. }
+        | ir::Statement::Unimplemented
+        | ir::Statement::Noop => {}
     }
 }
 
@@ -305,17 +307,17 @@ fn walk_expression(e: &ir::Expression, on_expr: &impl Fn(&ir::Expression)) {
         | ir::Expression::BytesToVector { value, .. }
         | ir::Expression::CastFromEnum { value, .. }
         | ir::Expression::CastToEnum { value, .. }
-        | ir::Expression::Assign { value, .. } => walk_expression(value, on_expr),
+        | ir::Expression::Assign { value, .. }
+        | ir::Expression::TupleSlice { value, .. }
+        | ir::Expression::VectorRef { value, .. }
+        | ir::Expression::VectorSlice { value, .. }
+        | ir::Expression::BytesRef { value, .. }
+        | ir::Expression::BytesSlice { value, .. } => walk_expression(value, on_expr),
         ir::Expression::Tuple { items } | ir::Expression::Vector { items } => {
             for item in items {
                 walk_expression(&item.value, on_expr);
             }
         }
-        ir::Expression::TupleSlice { value, .. }
-        | ir::Expression::VectorRef { value, .. }
-        | ir::Expression::VectorSlice { value, .. }
-        | ir::Expression::BytesRef { value, .. }
-        | ir::Expression::BytesSlice { value, .. } => walk_expression(value, on_expr),
         ir::Expression::Binop { left, right, .. }
         | ir::Expression::Eq { left, right, .. }
         | ir::Expression::Neq { left, right, .. }
