@@ -7,6 +7,7 @@
 import type { Account } from "./index";
 
 export * from "./index";
+export type * from "./indexer";
 
 /**
  * A token: an unshielded type as 64 hex digits (`NIGHT` is all zeros),

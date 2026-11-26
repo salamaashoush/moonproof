@@ -149,17 +149,17 @@ describe('wallet', () => {
     it('foldUnshieldedTicks applies a progress sentinel tick', () => {
       const { facade } = emptyFacade();
       const owner = w.Wallet.genesis(network).ownerBytes();
-      const tick = JSON.stringify({
+      const tick = {
         kind: 'UnshieldedTransactionsProgress',
         status: null,
-        transaction_id: null,
-        transaction_hash: null,
+        transactionId: null,
+        transactionHash: null,
         block: null,
-        block_time_secs: null,
-        created_utxos: [],
-        spent_utxos: [],
-        highest_transaction_id: 42,
-      });
+        blockTimeSecs: null,
+        createdUtxos: [],
+        spentUtxos: [],
+        highestTransactionId: 42,
+      };
       w.foldUnshieldedTicks(facade, owner, [tick]);
       const p = facade.progress().unshielded;
       expect(p.isConnected).toBe(true);
@@ -172,9 +172,11 @@ describe('wallet', () => {
       expect(facade.progress().shielded.isConnected).toBe(true);
     });
 
-    it('foldShieldedTicks rejects malformed tick JSON', () => {
+    it('foldShieldedTicks rejects a tick that is not one', () => {
       const { facade, zswap } = emptyFacade();
-      expect(() => w.foldShieldedTicks(facade, zswap, ['not json'])).toThrow();
+      expect(() => w.foldShieldedTicks(facade, zswap, [{ kind: 'RelevantTransaction' }])).toThrow(
+        'foldShieldedTicks',
+      );
     });
 
     it('foldDustEvents drains an empty batch and flips is_connected', () => {

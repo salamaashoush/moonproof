@@ -8,9 +8,8 @@ const i = require('../index.js') as typeof import('../index');
 // build:debug` has produced the .node + index.* files in the package
 // root.
 //
-// These are purely structural — no network calls, no live indexer.
-// Hosts that need full integration tests run them against a
-// docker-compose harness via scripts/start-local-dev.sh.
+// The structural tests need no network. With MOONPROOF_LIVE set and
+// `moonproof dev start` running, the last block reads the local indexer.
 // =============================================================================
 
 describe('indexer', () => {
@@ -79,4 +78,44 @@ describe('indexer', () => {
       });
     }
   });
+});
+
+const INDEXER = 'http://127.0.0.1:8088/api/v4/graphql';
+
+describe.if(Boolean(process.env.MOONPROOF_LIVE))('indexer on the local devnet', () => {
+  it('answers blocks and transactions as objects', async () => {
+    const client = new i.IndexerClient(INDEXER);
+    const tip = await client.blockTip();
+    expect(tip?.height).toBeGreaterThan(0);
+    const block = await client.blockByHeight(1);
+    expect(block?.parent?.height).toBe(0);
+    expect(typeof block?.ledgerParameters).toBe('string');
+  });
+
+  it('streams ticks that fold straight back into a facade', async () => {
+    const network = i.networkIdUndeployed();
+    const genesis = i.Wallet.genesis(network);
+    const stream = await i.openUnshieldedTxSubscription(INDEXER, genesis.bech32Address());
+    const ticks: import('../index').UnshieldedTxRaw[] = [];
+    // The indexer sends its progress first, then the wallet's history.
+    for await (const tick of stream) {
+      ticks.push(tick);
+      if (ticks.filter((t) => t.kind === 'UnshieldedTransaction').length === 3) break;
+    }
+    const first = ticks.find((t) => t.kind === 'UnshieldedTransaction');
+    expect(typeof first?.transactionId).toBe('number');
+    expect(first?.createdUtxos.length).toBeGreaterThan(0);
+
+    const zswap = i.ZswapSecretKeys.fromSeed(Buffer.alloc(32, 1));
+    const dustSk = i.DustSecretKey.derive(Buffer.alloc(32, 2));
+    const facade = i.FacadeState.new(
+      i.ShieldedState.initEmpty(zswap, network),
+      i.UnshieldedState.empty(),
+      i.DustState.initEmpty(i.DustParameters.new('1000', 1, 60), dustSk, network),
+      network,
+    );
+    i.foldUnshieldedTicks(facade, genesis.ownerBytes(), ticks);
+    expect(facade.progress().unshielded.isConnected).toBe(true);
+    expect(Number(facade.progress().unshielded.highestIndex)).toBeGreaterThan(0);
+  }, 60_000);
 });

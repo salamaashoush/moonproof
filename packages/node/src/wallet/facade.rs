@@ -633,10 +633,9 @@ pub fn build_deregistration_recipe(
 
 // ============================================================================
 // Sync helpers — one drain per sub-wallet. The shielded / unshielded
-// variants consume the JSON tick strings yielded by
-// the indexer's `ShieldedTxStream.next()` /
-// `UnshieldedTxStream.next()` verbatim; dust consumes the hex event
-// blobs from the `dustLedgerEvents` subscription.
+// variants take the tick objects the indexer's `ShieldedTxStream` /
+// `UnshieldedTxStream` yield; dust takes the hex event blobs from the
+// `dustLedgerEvents` subscription.
 // ============================================================================
 
 #[napi(object)]
@@ -693,29 +692,23 @@ pub fn fold_dust_events(
         .collect()
 }
 
-fn parse_ticks<T: serde::de::DeserializeOwned>(
-    tick_json_blobs: &[String],
-    context: &'static str,
-) -> Result<Vec<T>> {
-    tick_json_blobs
-        .iter()
-        .map(|s| {
-            serde_json::from_str::<T>(s).map_err(|e| Error::from_reason(format!("{context}: {e}")))
-        })
-        .collect()
+/// The ticks a subscription yielded, as JS objects, read back into their
+/// Rust types without a JSON round trip.
+fn ticks<T: serde::de::DeserializeOwned>(env: &Env, ticks: Unknown<'_>, context: &'static str) -> Result<Vec<T>> {
+    env.from_js_value(ticks)
+        .map_err(|e| Error::from_reason(format!("{context}: {e}")))
 }
 
-/// Fold a batch of shielded subscription ticks into the facade.
-/// Mutates `state` in place. Each entry in `tick_json_blobs` is one
-/// JSON tick string as yielded by `ShieldedTxStream.next()`.
-#[napi]
+/// Fold a batch of shielded subscription ticks, as a `ShieldedTxStream`
+/// yields them, into the facade. Mutates `state` in place.
+#[napi(ts_args_type = "state: FacadeState, secretKeys: ZswapSecretKeys, ticks: Array<ShieldedTxRaw>")]
 pub fn fold_shielded_ticks(
+    env: Env,
     state: &FacadeState,
     secret_keys: &ZswapSecretKeys,
-    tick_json_blobs: Vec<String>,
+    ticks: Unknown<'_>,
 ) -> Result<()> {
-    let ticks: Vec<RustShieldedTxRaw> =
-        parse_ticks(&tick_json_blobs, "fold_shielded_ticks.tick_json_blobs")?;
+    let ticks: Vec<RustShieldedTxRaw> = self::ticks(&env, ticks, "foldShieldedTicks")?;
     let mut g = state
         .inner
         .lock()
@@ -727,20 +720,20 @@ pub fn fold_shielded_ticks(
     Ok(())
 }
 
-/// Fold a batch of unshielded subscription ticks into the facade.
-/// Mutates `state` in place and advances the facade-owned unshielded
-/// sync progress. Each entry in `tick_json_blobs` is one JSON tick
-/// string as yielded by `UnshieldedTxStream.next()`; `owner_bytes`
-/// is the wallet's 32-byte owner used to filter relevant outputs.
-#[napi]
+/// Fold a batch of unshielded subscription ticks, as an
+/// `UnshieldedTxStream` yields them, into the facade. Mutates `state` in
+/// place and advances the facade-owned unshielded sync progress;
+/// `owner_bytes` is the wallet's 32-byte owner used to filter relevant
+/// outputs.
+#[napi(ts_args_type = "state: FacadeState, ownerBytes: Buffer, ticks: Array<UnshieldedTxRaw>")]
 pub fn fold_unshielded_ticks(
+    env: Env,
     state: &FacadeState,
     owner_bytes: Buffer,
-    tick_json_blobs: Vec<String>,
+    ticks: Unknown<'_>,
 ) -> Result<()> {
     let owner = bytes32("fold_unshielded_ticks.owner_bytes", &owner_bytes)?;
-    let ticks: Vec<RustUnshieldedTxRaw> =
-        parse_ticks(&tick_json_blobs, "fold_unshielded_ticks.tick_json_blobs")?;
+    let ticks: Vec<RustUnshieldedTxRaw> = self::ticks(&env, ticks, "foldUnshieldedTicks")?;
     let mut g = state
         .inner
         .lock()

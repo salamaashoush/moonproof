@@ -1,14 +1,11 @@
-//! Indexer subscription streams — 9 typed websocket-based GraphQL
-//! streams, polling-style.
+//! Indexer subscriptions: each opens a GraphQL websocket stream and
+//! answers an async iterable of its ticks, typed by `indexer.d.ts`:
 //!
-//! Mirrors `crates/sdk-ffi/src/indexer_subscriptions.rs`. Each
-//! stream is wrapped as a NAPI Object with an async `next()` that
-//! resolves to `Some(JSON_string)` for the next tick or `null` when
-//! the server sends `complete`.
+//! ```js
+//! for await (const tick of await openShieldedTxSubscription(url, key)) { ... }
+//! ```
 //!
-//! Ticks ride as JSON strings so hosts `JSON.parse` for full typed
-//! access. The underlying typed records are documented in
-//! `moonproof_indexer_client::types`.
+//! Iteration ends when the server completes the subscription.
 
 use moonproof_indexer_client::{
     subscribe_blocks, subscribe_contract_actions, subscribe_dust_generations,
@@ -26,88 +23,78 @@ use moonproof_indexer_client::{
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
+use std::sync::Arc;
+
+use moonproof_runtime_ir::present::Presented;
 use tokio::sync::Mutex as AsyncMutex;
 
 fn err(prefix: &'static str, e: impl std::fmt::Display) -> Error {
     Error::from_reason(format!("{prefix}: {e}"))
 }
 
-fn json<T: serde::Serialize>(value: &T, ctx: &'static str) -> Result<String> {
-    serde_json::to_string(value).map_err(|e| err(ctx, e))
-}
 
 // ============================================================================
-// Stream Objects with async next()
+// Streams
 // ============================================================================
 
+/// A stream class iterating ticks of one indexer type. The tick type is a
+/// presented value named after its TypeScript type (`$tick`), so the
+/// declarations read `AsyncGenerator<ShieldedTxRaw, ...>`.
 macro_rules! stream_object {
-    ($name:ident, $rust_stream:ty, $ctx:literal) => {
-        #[napi]
+    ($name:ident, $rust_stream:ty, $tick:ident, $ctx:literal) => {
+        pub struct $tick(Presented);
+
+        impl TypeName for $tick {
+            fn type_name() -> &'static str {
+                stringify!($tick)
+            }
+
+            fn value_type() -> ValueType {
+                ValueType::Object
+            }
+        }
+
+        impl ToNapiValue for $tick {
+            unsafe fn to_napi_value(env: napi::sys::napi_env, val: Self) -> Result<napi::sys::napi_value> {
+                unsafe { crate::presented::presented_to_napi(env, &val.0) }
+            }
+        }
+
+        #[napi(async_iterator)]
         pub struct $name {
-            inner: AsyncMutex<$rust_stream>,
+            inner: Arc<AsyncMutex<$rust_stream>>,
         }
 
         #[napi]
-        impl $name {
-            /// Block on the next tick. Resolves to `null` when the
-            /// server sends `complete` and the stream ends. The tick
-            /// is JSON-encoded; `JSON.parse` on the host for typed
-            /// access.
-            #[napi]
-            pub async fn next(&self) -> Result<Option<String>> {
-                use futures::StreamExt;
-                let mut guard = self.inner.lock().await;
-                match guard.next().await {
-                    Some(Ok(item)) => Ok(Some(json(&item, $ctx)?)),
-                    Some(Err(e)) => Err(err($ctx, e)),
-                    None => Ok(None),
+        impl AsyncGenerator for $name {
+            type Yield = $tick;
+            type Next = ();
+            type Return = ();
+
+            fn next(&mut self, _value: Option<()>) -> impl std::future::Future<Output = Result<Option<$tick>>> + Send + 'static {
+                let inner = Arc::clone(&self.inner);
+                async move {
+                    use futures::StreamExt;
+                    match inner.lock().await.next().await {
+                        Some(Ok(item)) => crate::presented::shown(&item).map(|shown| Some($tick(shown.0))),
+                        Some(Err(e)) => Err(err($ctx, e)),
+                        None => Ok(None),
+                    }
                 }
             }
         }
     };
 }
 
-stream_object!(
-    DustLedgerEventStream,
-    RustDustLedgerEventStream,
-    "DustLedgerEventStream.next"
-);
-stream_object!(
-    UnshieldedTxStream,
-    RustUnshieldedTxStream,
-    "UnshieldedTxStream.next"
-);
-stream_object!(
-    ShieldedTxStream,
-    RustShieldedTxStream,
-    "ShieldedTxStream.next"
-);
-stream_object!(BlockStream, RustBlockStream, "BlockStream.next");
-stream_object!(
-    ContractActionStream,
-    RustContractActionStream,
-    "ContractActionStream.next"
-);
-stream_object!(
-    ZswapLedgerEventStream,
-    RustZswapLedgerEventStream,
-    "ZswapLedgerEventStream.next"
-);
-stream_object!(
-    DustGenerationsStream,
-    RustDustGenerationsStream,
-    "DustGenerationsStream.next"
-);
-stream_object!(
-    DustNullifierStream,
-    RustDustNullifierStream,
-    "DustNullifierStream.next"
-);
-stream_object!(
-    ShieldedNullifierStream,
-    RustShieldedNullifierStream,
-    "ShieldedNullifierStream.next"
-);
+stream_object!(DustLedgerEventStream, RustDustLedgerEventStream, DustLedgerEventRaw, "DustLedgerEventStream.next");
+stream_object!(UnshieldedTxStream, RustUnshieldedTxStream, UnshieldedTxRaw, "UnshieldedTxStream.next");
+stream_object!(ShieldedTxStream, RustShieldedTxStream, ShieldedTxRaw, "ShieldedTxStream.next");
+stream_object!(BlockStream, RustBlockStream, BlockTickRaw, "BlockStream.next");
+stream_object!(ContractActionStream, RustContractActionStream, ContractActionTickRaw, "ContractActionStream.next");
+stream_object!(ZswapLedgerEventStream, RustZswapLedgerEventStream, ZswapLedgerEventRaw, "ZswapLedgerEventStream.next");
+stream_object!(DustGenerationsStream, RustDustGenerationsStream, DustGenerationsTickRaw, "DustGenerationsStream.next");
+stream_object!(DustNullifierStream, RustDustNullifierStream, DustNullifierMatchRaw, "DustNullifierStream.next");
+stream_object!(ShieldedNullifierStream, RustShieldedNullifierStream, ShieldedNullifierMatchRaw, "ShieldedNullifierStream.next");
 
 // ============================================================================
 // Subscription factory functions
@@ -124,7 +111,7 @@ pub async fn open_dust_ledger_event_subscription(
         .await
         .map_err(|e| err("open_dust_ledger_event_subscription", e))?;
     Ok(DustLedgerEventStream {
-        inner: AsyncMutex::new(stream),
+        inner: Arc::new(AsyncMutex::new(stream)),
     })
 }
 
@@ -139,7 +126,7 @@ pub async fn open_unshielded_tx_subscription(
         .await
         .map_err(|e| err("open_unshielded_tx_subscription", e))?;
     Ok(UnshieldedTxStream {
-        inner: AsyncMutex::new(stream),
+        inner: Arc::new(AsyncMutex::new(stream)),
     })
 }
 
@@ -154,7 +141,7 @@ pub async fn open_shielded_tx_subscription(
         .await
         .map_err(|e| err("open_shielded_tx_subscription", e))?;
     Ok(ShieldedTxStream {
-        inner: AsyncMutex::new(stream),
+        inner: Arc::new(AsyncMutex::new(stream)),
     })
 }
 
@@ -180,7 +167,7 @@ pub async fn open_block_subscription(
         .await
         .map_err(|e| err("open_block_subscription", e))?;
     Ok(BlockStream {
-        inner: AsyncMutex::new(stream),
+        inner: Arc::new(AsyncMutex::new(stream)),
     })
 }
 
@@ -208,7 +195,7 @@ pub async fn open_contract_action_subscription(
         .await
         .map_err(|e| err("open_contract_action_subscription", e))?;
     Ok(ContractActionStream {
-        inner: AsyncMutex::new(stream),
+        inner: Arc::new(AsyncMutex::new(stream)),
     })
 }
 
@@ -222,7 +209,7 @@ pub async fn open_zswap_ledger_event_subscription(
         .await
         .map_err(|e| err("open_zswap_ledger_event_subscription", e))?;
     Ok(ZswapLedgerEventStream {
-        inner: AsyncMutex::new(stream),
+        inner: Arc::new(AsyncMutex::new(stream)),
     })
 }
 
@@ -245,7 +232,7 @@ pub async fn open_dust_generations_subscription(
     .await
     .map_err(|e| err("open_dust_generations_subscription", e))?;
     Ok(DustGenerationsStream {
-        inner: AsyncMutex::new(stream),
+        inner: Arc::new(AsyncMutex::new(stream)),
     })
 }
 
@@ -266,7 +253,7 @@ pub async fn open_dust_nullifier_subscription(
     .await
     .map_err(|e| err("open_dust_nullifier_subscription", e))?;
     Ok(DustNullifierStream {
-        inner: AsyncMutex::new(stream),
+        inner: Arc::new(AsyncMutex::new(stream)),
     })
 }
 
@@ -287,6 +274,6 @@ pub async fn open_shielded_nullifier_subscription(
     .await
     .map_err(|e| err("open_shielded_nullifier_subscription", e))?;
     Ok(ShieldedNullifierStream {
-        inner: AsyncMutex::new(stream),
+        inner: Arc::new(AsyncMutex::new(stream)),
     })
 }

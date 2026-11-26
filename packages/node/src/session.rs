@@ -9,13 +9,13 @@
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use moonproof_runtime_ir::present::{to_presented, Presented};
+use moonproof_runtime_ir::present::Presented;
 use moonproof_runtime_ir::RuntimeValue as IrValue;
 use moonproof_session::session::{self as core, NetworkView, Session};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
-use crate::presented::Shown;
+use crate::presented::{shown, Shown};
 use crate::runtime_value::RuntimeValue;
 
 /// The process's session.
@@ -28,9 +28,6 @@ fn reason(error: impl std::fmt::Display) -> Error {
     Error::from_reason(format!("{error:#}"))
 }
 
-fn shown<T: serde::Serialize>(value: &T) -> Result<Shown> {
-    to_presented(value).map(Shown).map_err(reason)
-}
 
 fn amount(value: &RuntimeValue) -> Result<u128> {
     match &value.0 {
@@ -180,7 +177,7 @@ pub fn use_network(name: String) -> Result<Shown> {
 }
 
 /// The finalized transaction at `hash`.
-#[napi(namespace = "tx", ts_return_type = "Promise<IndexedTransaction>")]
+#[napi(namespace = "tx", ts_return_type = "Promise<Transaction>")]
 pub async fn get(hash: String) -> Result<Shown> {
     shown(&session().transaction(&hash).await.map_err(reason)?)
 }
@@ -193,7 +190,7 @@ pub struct WaitOptions {
 
 /// The transaction at `hash`, polled until it appears (every 500 ms, for
 /// up to 60 s, unless told otherwise).
-#[napi(namespace = "tx", ts_return_type = "Promise<IndexedTransaction>")]
+#[napi(namespace = "tx", ts_return_type = "Promise<Transaction>")]
 pub async fn wait(hash: String, options: Option<WaitOptions>) -> Result<Shown> {
     let (interval, timeout) = options.map_or((500, 60_000), |o| {
         (o.interval_ms.unwrap_or(500), o.timeout_ms.unwrap_or(60_000))

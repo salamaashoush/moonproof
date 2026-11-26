@@ -17,9 +17,10 @@ use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 use moonproof_runtime_ir::present::MAX_SAFE_INTEGER;
 use moonproof_testkit::Artifact;
 
-/// The addon's declaration files: its generated bindings, the typed
-/// module that re-exports them (`moonproof`), and `moonproof/test`.
-const MODULE_FILES: [&str; 3] = ["index.d.ts", "moonproof.d.ts", "test.d.ts"];
+/// The addon's declaration files: its generated bindings, the indexer
+/// types they name, the typed module that re-exports them (`moonproof`),
+/// and `moonproof/test`.
+const MODULE_FILES: [&str; 4] = ["index.d.ts", "indexer.d.ts", "moonproof.d.ts", "test.d.ts"];
 
 /// Where the module declarations go inside the types directory, which
 /// the project's tsconfig maps `moonproof` and `moonproof/test` to.
@@ -316,7 +317,13 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            ["moonproof/index.d.ts", "moonproof/moonproof.d.ts", "moonproof/test.d.ts", "contracts.d.ts"]
+            [
+                "moonproof/index.d.ts",
+                "moonproof/indexer.d.ts",
+                "moonproof/moonproof.d.ts",
+                "moonproof/test.d.ts",
+                "contracts.d.ts"
+            ]
         );
         let copied = std::fs::read_to_string(dir.path().join("moonproof/test.d.ts")).unwrap();
         assert_eq!(copied, "// test.d.ts\n");

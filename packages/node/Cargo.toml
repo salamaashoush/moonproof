@@ -10,7 +10,7 @@ license = "MIT"
 crate-type = ["cdylib"]
 
 [dependencies]
-napi = { version = "3.16.3", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async"] }
+napi = { version = "3.16.3", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async", "serde-json"] }
 napi-derive = { version = "3.7.2", default-features = false, features = ["type-def"] }
 
 moonproof-contracts = { workspace = true }

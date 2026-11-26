@@ -29,6 +29,7 @@
   ],
   "files": [
     "index.d.ts",
+    "indexer.d.ts",
     "test.d.ts",
     "moonproof.d.ts",
     "index.js",

@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 /// Matches the `BlockOffset` input union in the indexer schema. At most one
 /// variant should be populated per request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum BlockOffset {
     Hash(String),
     Height(i64),
@@ -23,6 +24,8 @@ pub enum BlockOffset {
 
 /// A minimal reference to a block (hash + height only).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct BlockRef {
     pub hash: String,
     pub height: i64,
@@ -30,6 +33,8 @@ pub struct BlockRef {
 
 /// Full block metadata as returned by the indexer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct Block {
     pub hash: String,
     pub height: i64,
@@ -51,6 +56,7 @@ pub struct Block {
 
 /// Which concrete variant of `ContractAction` this is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum ContractActionKind {
     Deploy,
     Call,
@@ -59,6 +65,8 @@ pub enum ContractActionKind {
 
 /// A contract balance entry (unshielded token).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct ContractBalance {
     pub token_type: String,
     pub amount: String,
@@ -66,6 +74,8 @@ pub struct ContractBalance {
 
 /// A contract action (deploy, call, or update) at a specific chain position.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct ContractAction {
     pub kind: ContractActionKind,
     pub address: String,
@@ -79,6 +89,7 @@ pub struct ContractAction {
 
 /// Offset locating a specific contract action — by block or by transaction.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum ContractActionOffset {
     Block(BlockOffset),
     Transaction(TransactionOffset),
@@ -87,12 +98,14 @@ pub enum ContractActionOffset {
 // --- Transactions ----------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum TransactionOffset {
     Hash(String),
     Identifier(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum TransactionKind {
     Regular,
     System,
@@ -102,6 +115,8 @@ pub enum TransactionKind {
 
 /// Fields exclusive to `RegularTransaction`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct RegularTransactionData {
     pub fee: String,
     pub zswap_merkle_tree_root: String,
@@ -113,6 +128,8 @@ pub struct RegularTransactionData {
 
 /// What applying a regular transaction did to the ledger.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct TransactionResult {
     pub status: TransactionResultStatus,
     /// Each segment the ledger reported, with whether it applied. The
@@ -121,6 +138,7 @@ pub struct TransactionResult {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum TransactionResultStatus {
     Success,
     PartialSuccess,
@@ -130,6 +148,8 @@ pub enum TransactionResultStatus {
 /// One segment of a [`TransactionResult`]. Segment 0 is the guaranteed
 /// segment; every other id is a fallible one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct TransactionSegment {
     pub id: u16,
     pub success: bool,
@@ -138,6 +158,8 @@ pub struct TransactionSegment {
 /// Fields exclusive to `BridgeClaimTransaction`. `amount` is a
 /// 16-byte big-endian u128.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct BridgeClaimTransactionData {
     pub recipient: String,
     pub amount: String,
@@ -148,6 +170,8 @@ pub struct BridgeClaimTransactionData {
 /// downstream wallet code (the dust sub-wallet) can deserialize it via
 /// `tagged_deserialize` and replay into a `DustLocalState`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct DustLedgerEventRaw {
     /// GraphQL `__typename` — one of `DustInitialUtxo`,
     /// `DustSpendProcessed`, `DustGenerationDtimeUpdate`. We propagate it
@@ -162,6 +186,8 @@ pub struct DustLedgerEventRaw {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct Transaction {
     pub kind: TransactionKind,
     pub id: i64,
@@ -194,6 +220,8 @@ pub struct Transaction {
 /// - `registered_for_dust_generation`: whether this UTXO is currently
 ///   registered as a dust-generating input
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct UnshieldedUtxoRaw {
     pub owner: String,
     pub token_type: String,
@@ -215,6 +243,8 @@ pub struct UnshieldedUtxoRaw {
 /// `highest_transaction_id = Some(max)` and leave the created/spent
 /// vectors empty.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct UnshieldedTxRaw {
     /// GraphQL `__typename` — `"UnshieldedTransaction"` or
     /// `"UnshieldedTransactionsProgress"`.
@@ -276,6 +306,8 @@ impl UnshieldedTxRaw {
 /// every tick; progress entries leave `transaction_id` / `block` etc.
 /// empty and populate the `highest_*_zswap_end_index` fields.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct ShieldedTxRaw {
     /// GraphQL `__typename` — `"RelevantTransaction"` or
     /// `"ShieldedTransactionsProgress"`.
@@ -338,6 +370,8 @@ impl ShieldedTxRaw {
 /// code can deserialize it via `tagged_deserialize` and replay into a
 /// `ZswapLocalState`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct ZswapLedgerEventRaw {
     /// Per-source-stream sequence id.
     pub id: i64,
@@ -354,6 +388,8 @@ pub struct ZswapLedgerEventRaw {
 /// Used for zswap state, dust commitment tree, and dust generation tree —
 /// all three expose the same shape.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct MerkleTreeCollapsedUpdate {
     pub start_index: i64,
     pub end_index: i64,
@@ -365,6 +401,8 @@ pub struct MerkleTreeCollapsedUpdate {
 
 /// Dust-generation snapshot for one Cardano reward address.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct DustGenerationStatus {
     pub cardano_reward_address: String,
     pub dust_address: Option<String>,
@@ -379,6 +417,8 @@ pub struct DustGenerationStatus {
 
 /// All active dust registrations for a Cardano reward address.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct DustGenerations {
     pub cardano_reward_address: String,
     pub registrations: Vec<DustRegistration>,
@@ -386,6 +426,8 @@ pub struct DustGenerations {
 
 /// A single dust registration with aggregated generation stats.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct DustRegistration {
     pub dust_address: String,
     pub valid: bool,
@@ -406,6 +448,8 @@ pub struct DustRegistration {
 /// [`PublicDataProvider::transaction`](crate::PublicDataProvider)
 /// lookup keyed by id or hash.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct BlockTickRaw {
     pub hash: String,
     pub height: i64,
@@ -424,6 +468,8 @@ pub struct BlockTickRaw {
 
 /// Minimal transaction descriptor returned inside [`BlockTickRaw::transactions`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct BlockTickTransactionRef {
     pub kind: TransactionKind,
     pub id: i64,
@@ -441,6 +487,8 @@ pub struct BlockTickTransactionRef {
 /// [`PublicDataProvider::transaction`](crate::PublicDataProvider) lookup
 /// keyed by the returned `transaction_hash`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct ContractActionTickRaw {
     pub kind: ContractActionKind,
     pub address: String,
@@ -468,6 +516,8 @@ pub struct ContractActionTickRaw {
 /// terminal progress tick). Dtime updates are emitted first, ahead of
 /// the snapshot, and carry no tree update.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct DustGenerationsTickRaw {
     pub kind: String,
     pub item: Option<DustGenerationsItemRaw>,
@@ -498,6 +548,8 @@ impl DustGenerationsTickRaw {
 /// The `DustGenerationDtimeUpdateItem` payload — the dtime a generation
 /// was stamped with when its backing NIGHT UTXO was spent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct DustGenerationDtimeUpdateRaw {
     pub generation_mt_index: i64,
     pub owner: String,
@@ -511,6 +563,8 @@ pub struct DustGenerationDtimeUpdateRaw {
 
 /// The `DustGenerationsItem` payload.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct DustGenerationsItemRaw {
     pub commitment_mt_index: i64,
     pub generation_mt_index: i64,
@@ -529,6 +583,8 @@ pub struct DustGenerationsItemRaw {
 
 /// The `DustGenerationsProgress` payload.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct DustGenerationsProgressRaw {
     pub highest_index: i64,
     pub collapsed_merkle_tree: Option<MerkleTreeCollapsedUpdate>,
@@ -544,6 +600,8 @@ pub struct DustGenerationsProgressRaw {
 /// Callers use this to know WHICH transactions they need to fetch and
 /// replay without the indexer learning the full nullifier.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct DustNullifierMatchRaw {
     pub nullifier_le_bytes: String,
     pub commitment_le_bytes: String,
@@ -559,6 +617,8 @@ pub struct DustNullifierMatchRaw {
 /// The schema exposes fewer fields than the dust variant (no
 /// `commitment`), matching the TS reference.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct ShieldedNullifierMatchRaw {
     pub nullifier: String,
     pub transaction_id: i64,
@@ -569,6 +629,8 @@ pub struct ShieldedNullifierMatchRaw {
 // --- Governance history ----------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct DParameterChange {
     pub block_height: i64,
     pub block_hash: String,
@@ -578,6 +640,8 @@ pub struct DParameterChange {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct TermsAndConditionsChange {
     pub block_height: i64,
     pub block_hash: String,
@@ -589,6 +653,8 @@ pub struct TermsAndConditionsChange {
 // --- SPO identity / metadata ----------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct SpoIdentity {
     pub pool_id_hex: String,
     pub mainchain_pubkey_hex: String,
@@ -598,6 +664,8 @@ pub struct SpoIdentity {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct PoolMetadata {
     pub pool_id_hex: String,
     pub hex_id: Option<String>,
@@ -608,6 +676,8 @@ pub struct PoolMetadata {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct Spo {
     pub pool_id_hex: String,
     pub validator_class: String,
@@ -620,6 +690,8 @@ pub struct Spo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct SpoComposite {
     pub identity: Option<SpoIdentity>,
     pub metadata: Option<PoolMetadata>,
@@ -629,6 +701,8 @@ pub struct SpoComposite {
 // --- Epoch / committee -----------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct EpochInfo {
     pub epoch_no: i64,
     pub duration_seconds: i64,
@@ -636,6 +710,8 @@ pub struct EpochInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct EpochPerf {
     pub epoch_no: i64,
     pub spo_sk_hex: String,
@@ -648,6 +724,8 @@ pub struct EpochPerf {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct CommitteeMember {
     pub epoch_no: i64,
     pub position: i64,
@@ -661,6 +739,8 @@ pub struct CommitteeMember {
 // --- Registration stats ----------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct RegisteredTotals {
     pub epoch_no: i64,
     pub total_registered: i64,
@@ -672,6 +752,8 @@ pub struct RegisteredTotals {
 /// `dparam` is a `Float` in schema and is therefore not `Eq`-comparable; omitted
 /// from the `Eq` derive. We still keep `PartialEq` for convenience.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct RegisteredStat {
     pub epoch_no: i64,
     pub federated_valid_count: i64,
@@ -682,6 +764,8 @@ pub struct RegisteredStat {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct PresenceEvent {
     pub epoch_no: i64,
     pub id_key: String,
@@ -690,6 +774,8 @@ pub struct PresenceEvent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct FirstValidEpoch {
     pub id_key: String,
     pub first_valid_epoch: i64,
@@ -701,6 +787,8 @@ pub struct FirstValidEpoch {
 ///
 /// `Float` fields are not `Eq`-comparable.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct StakeShare {
     pub pool_id_hex: String,
     pub name: Option<String>,
@@ -720,6 +808,8 @@ pub struct StakeShare {
 
 /// Options passed to the `connect` mutation to seed wallet-session scanning.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct ConnectOptions {
     /// Transaction index to start searching for relevant transactions (inclusive).
     pub start_index: Option<i64>,

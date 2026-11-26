@@ -11,6 +11,13 @@ use napi::{check_status, sys};
 /// A presented value handed to JS.
 pub struct Shown(pub Presented);
 
+/// `value` as every binding shows it.
+pub(crate) fn shown<T: serde::Serialize + ?Sized>(value: &T) -> Result<Shown> {
+    moonproof_runtime_ir::present::to_presented(value)
+        .map(Shown)
+        .map_err(|e| Error::from_reason(format!("{e:#}")))
+}
+
 impl TypeName for Shown {
     fn type_name() -> &'static str {
         "unknown"
