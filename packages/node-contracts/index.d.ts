@@ -39,6 +39,10 @@ export declare class Artifact {
   get name(): string
   get circuits(): Array<string>
   get ledger(): Array<string>
+  /** The witnesses its circuits call. */
+  get witnesses(): Array<string>
+  /** The directory its IR and keys were loaded from. */
+  get contractDir(): string
 }
 export type ContractArtifact = Artifact
 

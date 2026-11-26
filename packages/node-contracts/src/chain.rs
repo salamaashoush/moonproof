@@ -152,6 +152,18 @@ impl ContractArtifact {
     pub fn ledger(&self) -> Vec<String> {
         self.artifact.ledger_fields().iter().map(|f| f.name.clone()).collect()
     }
+
+    /// The witnesses its circuits call.
+    #[napi(getter)]
+    pub fn witnesses(&self) -> Vec<String> {
+        self.artifact.witnesses().iter().map(|w| w.name.clone()).collect()
+    }
+
+    /// The directory its IR and keys were loaded from.
+    #[napi(getter)]
+    pub fn contract_dir(&self) -> String {
+        self.artifact.dir().display().to_string()
+    }
 }
 
 /// A chain contracts deploy on: the simulator or a network.
@@ -621,6 +633,8 @@ const RESERVED: &[&str] = &[
     "publicState",
     "mintedToken",
     "exposes",
+    "circuitMaintenanceTx",
+    "contractMaintenanceTx",
     "ledger",
     "tx",
     "constructor",
@@ -665,7 +679,55 @@ fn contract_instance(env: &Env, handle: Handle) -> Result<RawValue> {
         transact(ctx.env, &h, circuit, rest, false)
     })?;
     instance.set_named_property("call", call)?;
+    instance.set_named_property("circuitMaintenanceTx", circuit_maintenance(env, &handle)?)?;
+    let mut contract_maintenance = Object::new(env)?;
+    let h = handle.clone();
+    let replace = env.create_function_from_closure::<(), RawValue, _>("replaceAuthority", move |ctx| {
+        let key: Uint8Array = ctx.first_arg()?;
+        let key = <[u8; 32]>::try_from(key.as_ref())
+            .map_err(|_| reason(format!("a signing key is 32 bytes, not {}", key.len())))?;
+        let h = h.clone();
+        let promise = ctx.env.spawn_future(async move { landed(h.chain.replace_authority(h.id, key).await) })?;
+        Ok(RawValue(promise.raw()))
+    })?;
+    contract_maintenance.set_named_property("replaceAuthority", replace)?;
+    instance.set_named_property("contractMaintenanceTx", contract_maintenance)?;
     Ok(RawValue(instance.raw()))
+}
+
+/// `{ [circuit]: { removeVerifierKey(), insertVerifierKey(key) } }` for
+/// each provable circuit, as its maintenance authority.
+fn circuit_maintenance<'env>(env: &'env Env, handle: &Handle) -> Result<Object<'env>> {
+    let mut all = Object::new(env)?;
+    for circuit in handle.artifact.circuits().iter().filter(|c| c.exported && c.proof) {
+        let mut ops = Object::new(env)?;
+        let (h, name) = (handle.clone(), circuit.name.clone());
+        let remove = env.create_function_from_closure::<(), RawValue, _>("removeVerifierKey", move |ctx| {
+            let (h, name) = (h.clone(), name.clone());
+            let promise = ctx.env.spawn_future(async move { landed(h.chain.remove_verifier_key(h.id, &name).await) })?;
+            Ok(RawValue(promise.raw()))
+        })?;
+        ops.set_named_property("removeVerifierKey", remove)?;
+        let (h, name) = (handle.clone(), circuit.name.clone());
+        let insert = env.create_function_from_closure::<(), RawValue, _>("insertVerifierKey", move |ctx| {
+            let key: Uint8Array = ctx.first_arg()?;
+            let key = key.to_vec();
+            let (h, name) = (h.clone(), name.clone());
+            let promise = ctx
+                .env
+                .spawn_future(async move { landed(h.chain.insert_verifier_key(h.id, &name, &key).await) })?;
+            Ok(RawValue(promise.raw()))
+        })?;
+        ops.set_named_property("insertVerifierKey", insert)?;
+        all.set_named_property(&circuit.name, ops)?;
+    }
+    Ok(all)
+}
+
+/// Where a maintenance transaction landed; `undefined` on the simulator.
+fn landed(result: moonproof_testkit::Result<Option<moonproof_testkit::Submitted>>) -> Result<Shown> {
+    let submitted = result.map_err(reason)?;
+    Ok(Shown(submitted.as_ref().map_or(Presented::Undefined, moonproof_testkit::present::submitted)))
 }
 
 fn read_field(env: &Env, handle: &Handle, field: String, storage: Storage) -> Result<RawValue> {
