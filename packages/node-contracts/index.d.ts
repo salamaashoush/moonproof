@@ -1111,5 +1111,11 @@ export declare namespace wallet {
   export function sync(): Promise<boolean>
   /** Send `amount` of `token` (NIGHT by default) to `address`. */
   export function transfer(address: string, amount: bigint | number | string, token?: string): Promise<Submission>
+  /**
+   * Unlock the session's wallet now (from the OS keychain,
+   * `MOONPROOF_WALLET_PASSWORD`, or a prompt on the terminal), so later
+   * calls need no prompt; `false` when no wallet is named or configured.
+   */
+  export function unlock(): Promise<boolean>
   export function verify(message: string, signatureHex: string, verifyingKeyHex: string, encoding?: string | undefined | null, scheme?: string | undefined | null): boolean
 }

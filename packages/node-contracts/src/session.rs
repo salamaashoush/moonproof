@@ -40,6 +40,14 @@ fn amount(value: &RuntimeValue) -> Result<u128> {
     }
 }
 
+/// Unlock the session's wallet now (from the OS keychain,
+/// `MOONPROOF_WALLET_PASSWORD`, or a prompt on the terminal), so later
+/// calls need no prompt; `false` when no wallet is named or configured.
+#[napi(namespace = "wallet")]
+pub async fn unlock() -> Result<bool> {
+    session().unlock().await.map_err(reason)
+}
+
 /// The wallet's unshielded address, bech32m-encoded.
 #[napi(namespace = "wallet")]
 pub async fn address() -> Result<String> {

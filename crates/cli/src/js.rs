@@ -63,6 +63,21 @@ impl Runtime {
         command.arg(file).args(args);
         Ok(command)
     }
+
+    /// A command opening the console: a REPL with the `moonproof` module's
+    /// exports as globals and its history kept in `history`. The wallet,
+    /// when one is configured, is unlocked before the prompt takes the
+    /// terminal, so a password prompt never competes with it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::script`].
+    pub fn console(&self, history: &Path) -> Result<Command> {
+        let loader = Loader::write(&module()?)?;
+        let mut command = self.script(&loader.console, &[])?;
+        command.env("MOONPROOF_CONSOLE_HISTORY", history);
+        Ok(command)
+    }
 }
 
 fn on_path(binary: &str) -> Option<PathBuf> {
@@ -103,6 +118,7 @@ pub fn module() -> Result<PathBuf> {
 struct Loader {
     bun: PathBuf,
     node: PathBuf,
+    console: PathBuf,
 }
 
 impl Loader {
@@ -142,7 +158,9 @@ impl Loader {
             &node,
             "import { register } from \"node:module\";\nregister(new URL(\"./node-hook.mjs\", import.meta.url));\n",
         )?;
-        Ok(Self { bun, node })
+        let console = dir.join("console.mjs");
+        std::fs::write(&console, CONSOLE)?;
+        Ok(Self { bun, node, console })
     }
 }
 
@@ -150,3 +168,26 @@ fn digest(text: &str) -> String {
     use sha2::Digest as _;
     hex::encode(&sha2::Sha256::digest(text.as_bytes())[..8])
 }
+
+/// The console's entry: unlock, then a REPL over the module's exports.
+const CONSOLE: &str = r#"import repl from "node:repl";
+import * as moonproof from "moonproof";
+
+try {
+  await moonproof.wallet.unlock();
+} catch (error) {
+  console.error(`wallet: ${error.message}`);
+}
+console.log("the moonproof module is bound: simulator(), connect(), load(), wallet, network, tx, rng, address, contracts");
+const server = repl.start({ prompt: "moonproof> ", useGlobal: true, ignoreUndefined: true });
+for (const [name, value] of Object.entries(moonproof)) {
+  if (name !== "default") globalThis[name] = value;
+}
+const history = process.env.MOONPROOF_CONSOLE_HISTORY;
+if (history && typeof server.setupHistory === "function") {
+  server.setupHistory(history, (error) => {
+    if (error) console.error(`history: ${error.message}`);
+  });
+}
+server.on("exit", () => process.exit(0));
+"#;

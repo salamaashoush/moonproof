@@ -65,7 +65,7 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Watch(args) => watch::run(args),
         Command::Verify(args) => verify::run(args),
         Command::Tx(args) => tx::run(args, no_keychain),
-        Command::Console(args) => console::run(args),
+        Command::Console(args) => console::run(&args),
         Command::Run(args) => console::run_file(&args),
         Command::Prove(args) => prove::run(args),
     }

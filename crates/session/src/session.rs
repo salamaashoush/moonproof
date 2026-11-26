@@ -122,6 +122,21 @@ impl Session {
             })
     }
 
+    /// Unlock the session's wallet now, without connecting, so a later
+    /// call needs no password prompt; `false` when no wallet is named or
+    /// configured.
+    ///
+    /// # Errors
+    ///
+    /// When the keystore is missing or the password is wrong.
+    pub async fn unlock(&self) -> Result<bool> {
+        let Ok(name) = self.wallet_name() else {
+            return Ok(false);
+        };
+        signer::unlock_keystore_once(&name).await?;
+        Ok(true)
+    }
+
     /// The wallet, unlocked (once per process) and connected.
     ///
     /// # Errors

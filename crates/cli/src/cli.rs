@@ -805,6 +805,10 @@ pub struct ConsoleArgs {
     /// `<config_dir>/moonproof/repl_history`.
     #[arg(long)]
     pub history_path: Option<PathBuf>,
+    /// The JavaScript runtime: `bun` or `node`. Defaults to
+    /// `MOONPROOF_JS_RUNTIME`, else Bun when installed, else Node.
+    #[arg(long)]
+    pub runtime: Option<String>,
 }
 
 #[derive(Debug, Args)]
