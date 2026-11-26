@@ -321,9 +321,9 @@ mod tests {
     fn empty_state_has_zero_balance_and_no_coins() {
         let s = empty_state();
         assert_eq!(wallet_balance(&s, Timestamp::from_secs(100)), 0);
-        assert!(available_coins(&s, None).is_empty());
-        assert!(pending_coins(&s, None).is_empty());
-        assert!(total_coins(&s, None).is_empty());
+        assert_eq!(available_coins(&s, None), [] as [DustFullInfo; 0]);
+        assert_eq!(pending_coins(&s, None), [] as [DustFullInfo; 0]);
+        assert_eq!(total_coins(&s, None), [] as [DustFullInfo; 0]);
     }
 
     #[test]
@@ -399,8 +399,11 @@ mod tests {
     fn split_night_utxos_handles_empty_input() {
         let utxos: Vec<UtxoWithDustEstimate<NightUtxoForDust>> = Vec::new();
         let (guaranteed, fallible) = split_night_utxos(&utxos);
-        assert!(guaranteed.is_empty());
-        assert!(fallible.is_empty());
+        assert_eq!(
+            guaranteed,
+            [] as [UtxoWithDustEstimate<NightUtxoForDust>; 0]
+        );
+        assert_eq!(fallible, [] as [UtxoWithDustEstimate<NightUtxoForDust>; 0]);
     }
 
     #[test]
@@ -417,7 +420,7 @@ mod tests {
         };
         let (guaranteed, fallible) = split_night_utxos(std::slice::from_ref(&one));
         assert_eq!(guaranteed.len(), 1);
-        assert!(fallible.is_empty());
+        assert_eq!(fallible, [] as [UtxoWithDustEstimate<NightUtxoForDust>; 0]);
         assert_eq!(guaranteed[0].utxo.value, 123);
     }
 

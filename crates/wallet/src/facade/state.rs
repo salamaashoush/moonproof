@@ -3,7 +3,7 @@
 //! Port of the state-tracking half of the TS `WalletFacade` /
 //! `FacadeState` pair in
 //! `@midnight-ntwrk/wallet-sdk-facade/src/index.ts`. Moonproof drops the
-//! RxJS observables and the transaction-history service (both deferred —
+//! `RxJS` observables and the transaction-history service (both deferred —
 //! see HANDOVER "Next up" §2/§4); what stays is a plain read-only
 //! snapshot the caller holds by value.
 //!

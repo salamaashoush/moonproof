@@ -39,8 +39,8 @@ use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, build_facade_transfer_recipe, fetch_chain_parameters, finalize_recipe,
     fold_dust_events, fold_unshielded_ticks, serialize_finalized, sign_recipe, submit_finalized,
-    CombinedTokenTransfer, DustState, FacadeState, Wallet, SubmissionOptions, TokenType,
-    TransferOptions, TransferSigningKeys, UnshieldedState, UnshieldedTokenTransfer,
+    CombinedTokenTransfer, DustState, FacadeState, SubmissionOptions, TokenType, TransferOptions,
+    TransferSigningKeys, UnshieldedState, UnshieldedTokenTransfer, Wallet,
 };
 
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
@@ -89,7 +89,7 @@ async fn dust_free_transfer_is_rejected_with_balance_check() {
         ),
         Err(moonproof_node_client::NodeClientError::TransactionInvalid { tx_data, source }) => {
             assert_eq!(tx_data, bytes, "error should carry back the submitted bytes");
-            let source_msg = source.as_ref().map(ToString::to_string).unwrap_or_default();
+            let source_msg = source.as_ref().map_or_default(ToString::to_string);
             eprintln!("  expected rejection (dust fee required): {source_msg}");
             assert!(
                 source_msg.contains("Invalid transaction with custom error: 138"),
@@ -171,8 +171,8 @@ async fn prepare_funded_facade(
     Wallet,
     Wallet,
 ) {
-    let sender = Wallet::genesis(NetworkId::Undeployed)
-        .expect("derive genesis wallet from hex seed");
+    let sender =
+        Wallet::genesis(NetworkId::Undeployed).expect("derive genesis wallet from hex seed");
     let recipient = Wallet::from_hex_seed(
         "0000000000000000000000000000000000000000000000000000000000000007",
         NetworkId::Undeployed,
@@ -262,12 +262,14 @@ async fn build_and_serialize(
 
     let signed = sign_recipe(recipe, &sender.signing_key, &mut rng).expect("sign_recipe");
 
-    let engine = build_engine_provider().await;
-    let finalized = finalize_recipe(&signed, engine).await.expect("finalize via real prover");
+    let engine = build_engine_provider();
+    let finalized = finalize_recipe(&signed, engine)
+        .await
+        .expect("finalize via real prover");
     serialize_finalized(&finalized).expect("serialize finalized tx")
 }
 
-async fn build_engine_provider() -> EngineProvingProvider {
+fn build_engine_provider() -> EngineProvingProvider {
     let engine = ProverEngine::from_env().expect("init ProverEngine from env");
     EngineProvingProvider::new(Arc::new(engine))
 }
@@ -289,8 +291,7 @@ async fn drain_unshielded(indexer_url: &str, bech32_address: &str) -> Vec<Unshie
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("unshieldedTransactions error: {e}"),
             Ok(Some(Ok(tick))) => {
                 if tick.is_progress() {
@@ -323,8 +324,7 @@ async fn drain_dust(indexer_url: &str) -> Vec<String> {
     while tokio::time::Instant::now() < deadline {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("dust event stream error: {e}"),
             Ok(Some(Ok(ev))) => {
                 if ev.id > max_id {

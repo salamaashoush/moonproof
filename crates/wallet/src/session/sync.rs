@@ -54,12 +54,12 @@ pub const INDEXER_SYNC_TIMEOUT: StdDuration = StdDuration::from_secs(60);
 ///   stakes don't allow a balance check to silently truncate.
 #[must_use]
 pub fn resolve_indexer_sync_timeout(network: &super::network::NetworkConfig) -> StdDuration {
+    use crate::abstractions::NetworkId;
     if let Ok(s) = std::env::var("MOONPROOF_INDEXER_SYNC_TIMEOUT_SECS") {
         if let Ok(secs) = s.parse::<u64>() {
             return StdDuration::from_secs(secs);
         }
     }
-    use crate::abstractions::NetworkId;
     match &network.network_id {
         NetworkId::Undeployed => StdDuration::from_secs(60),
         NetworkId::MainNet => StdDuration::from_secs(600),
@@ -244,55 +244,56 @@ pub async fn drain_wallet_sync(
     let dust_sk = session.wallet.dust_secret_key();
     let zswap_keys = session.wallet.zswap_secret_keys();
 
-    let (facade, unshielded_start, shielded_start, dust_start) = match prior {
-        Some(p) => {
-            let unshielded_start = p.unshielded_progress().applied_index as i64;
-            // A shielded applied index is a transaction's zswap end
-            // index, already the next free one, and the indexer streams
-            // the transactions starting at or after the index it is
-            // given: one past it skips a transaction that starts there.
-            let shielded_start = p.shielded.progress().applied_index as i64;
-            let dust_start = p.dust.progress().applied_index as i64;
-            (p, unshielded_start + 1, shielded_start, dust_start + 1)
-        }
-        None => {
-            let facade = FacadeState::new(
-                ShieldedState::init_empty(&zswap_keys, session.network.network_id.clone()),
-                UnshieldedState::empty(),
-                DustState::init_empty(
-                    params.ledger_parameters.dust,
-                    &dust_sk,
-                    session.network.network_id.clone(),
-                ),
+    let (facade, unshielded_start, shielded_start, dust_start) = if let Some(p) = prior {
+        let unshielded_start = indexer_cursor(p.unshielded_progress().applied_index)?;
+        // A shielded applied index is a transaction's zswap end
+        // index, already the next free one, and the indexer streams
+        // the transactions starting at or after the index it is
+        // given: one past it skips a transaction that starts there.
+        let shielded_start = indexer_cursor(p.shielded.progress().applied_index)?;
+        let dust_start = indexer_cursor(p.dust.progress().applied_index)?;
+        (p, unshielded_start + 1, shielded_start, dust_start + 1)
+    } else {
+        let facade = FacadeState::new(
+            ShieldedState::init_empty(&zswap_keys, session.network.network_id.clone()),
+            UnshieldedState::empty(),
+            DustState::init_empty(
+                params.ledger_parameters.dust,
+                &dust_sk,
                 session.network.network_id.clone(),
-            );
-            let dust_start = fresh_dust_start(&session.network.indexer_http).await;
-            (facade, 0, 0, dust_start)
-        }
+            ),
+            session.network.network_id.clone(),
+        );
+        let dust_start = fresh_dust_start(&session.network.indexer_http).await;
+        (facade, 0, 0, dust_start)
     };
 
     tracing::info!(unshielded_start, "sync: drain_unshielded");
-    let unshielded = drain_unshielded_from(
+    let unshielded = Box::pin(drain_unshielded_from(
         &session.network.indexer_http,
         &session.wallet.bech32_address,
         unshielded_start,
-    )
+    ))
     .await?;
     tracing::info!(ticks = unshielded.len(), "sync: unshielded_drained");
 
     tracing::info!(shielded_start, "sync: drain_shielded");
-    let shielded = drain_shielded_from(
+    let shielded = Box::pin(drain_shielded_from(
         &session.network.indexer_http,
         &session.wallet,
         shielded_start,
-    )
+    ))
     .await
     .with_context(|| "draining shielded transaction subscription")?;
     tracing::info!(ticks = shielded.len(), "sync: shielded_drained");
 
     tracing::info!(dust_start, "sync: drain_dust");
-    let (dust, dust_max_id) =
-        drain_dust_from(&session.network.indexer_http, dust_start, dust_start).await?;
+    let (dust, dust_max_id) = Box::pin(drain_dust_from(
+        &session.network.indexer_http,
+        dust_start,
+        dust_start,
+    ))
+    .await?;
     tracing::info!(blobs = dust.len(), dust_max_id, "sync: dust_drained");
 
     let drained = DrainedTicks {
@@ -306,6 +307,43 @@ pub async fn drain_wallet_sync(
         protocol_version: params.protocol_version,
     };
     Ok((facade, drained))
+}
+
+/// An applied index as the indexer's signed cursor.
+fn indexer_cursor(applied_index: u64) -> Result<i64> {
+    i64::try_from(applied_index).map_err(|_| {
+        anyhow!("applied index {applied_index} exceeds the indexer's i64 cursor range")
+    })
+}
+
+/// Reconnect budget shared by the drain loops: at most
+/// [`MAX_RECONNECTS`] consecutive attempts, reset on every received tick.
+struct Reconnects {
+    backoff: ExponentialBackoff,
+    attempts: u32,
+}
+
+impl Reconnects {
+    fn new() -> Self {
+        Self {
+            backoff: ExponentialBackoff::new().with_jitter(),
+            attempts: 0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.backoff.reset();
+        self.attempts = 0;
+    }
+
+    /// The delay before the next attempt, or `None` once the budget is spent.
+    fn next_wait(&mut self) -> Option<StdDuration> {
+        if self.attempts >= MAX_RECONNECTS {
+            return None;
+        }
+        self.attempts += 1;
+        Some(self.backoff.next_delay())
+    }
 }
 
 /// Ticks [`drain_wallet_sync`] collected, to be folded into whatever
@@ -444,6 +482,93 @@ async fn fresh_dust_start(indexer_http: &str) -> i64 {
     }
 }
 
+/// Shielded drain progress across subscription (re)opens.
+struct ShieldedDrain {
+    start_index: i64,
+    // Reconnect-aware watermark — `end_index` of the highest tick we
+    // have already folded. An end index is exclusive, so on WebSocket
+    // drop we re-open the subscription at `cursor` itself.
+    cursor: i64,
+    // Highest relevant end-index the indexer has reported for this
+    // wallet. `-1` until the first tick carries one; `cursor >=
+    // highest_relevant_seen` is the only condition that counts as a
+    // confirmed catch-up (index-to-index, same unit on both sides).
+    highest_relevant_seen: i64,
+    out: Vec<ShieldedTxRaw>,
+    debug: bool,
+}
+
+impl ShieldedDrain {
+    fn new(start_index: i64) -> Self {
+        Self {
+            start_index,
+            cursor: start_index.max(0).saturating_sub(1),
+            highest_relevant_seen: -1,
+            out: Vec::new(),
+            debug: std::env::var("MOONPROOF_SHIELDED_SYNC_DEBUG")
+                .ok()
+                .as_deref()
+                == Some("1"),
+        }
+    }
+
+    fn caught_up(&self) -> bool {
+        self.highest_relevant_seen >= 0 && self.cursor >= self.highest_relevant_seen
+    }
+
+    /// Records one received tick; `Ok(true)` ends the drain.
+    fn apply(&mut self, tick: ShieldedTxRaw) -> Result<bool> {
+        if self.debug {
+            eprintln!(
+                "  shielded-tick progress={} tx_hash={:?} end_index={:?} highest_zswap={:?} highest_relevant={:?} highest_checked={:?} events={}",
+                tick.is_progress(),
+                tick.transaction_hash,
+                tick.zswap_end_index,
+                tick.highest_zswap_end_index,
+                tick.highest_relevant_zswap_end_index,
+                tick.highest_checked_zswap_end_index,
+                tick.zswap_ledger_events.len(),
+            );
+        }
+        let is_progress = tick.is_progress();
+        // Resuming past the chain's own end-index means the
+        // chain lost zswap events the snapshot already
+        // applied — reset chain or wrong chain instance.
+        if is_progress && self.start_index > 1 {
+            if let Some(h) = tick.highest_zswap_end_index {
+                if h < self.start_index - 1 {
+                    return Err(crate::error::WalletError::StaleSnapshot {
+                        scope: "zswap end",
+                        snapshot_applied: self.start_index - 1,
+                        chain_highest: h,
+                    }
+                    .into());
+                }
+            }
+        }
+        if let Some(h) = tick.highest_relevant_zswap_end_index {
+            self.highest_relevant_seen = self.highest_relevant_seen.max(h);
+        }
+        // Skip ticks the facade has already applied —
+        // a reconnect can redeliver the last tick, and
+        // re-folding a merkle update is a hard error.
+        let already_applied = tick
+            .zswap_end_index
+            .is_some_and(|end_idx| end_idx <= self.cursor);
+        if let Some(end_idx) = tick.zswap_end_index {
+            self.cursor = self.cursor.max(end_idx);
+        }
+        if !already_applied {
+            self.out.push(tick);
+        }
+        if self.caught_up() {
+            return Ok(true);
+        }
+        // Progress tick reporting no relevant txs at all.
+        Ok(is_progress && self.highest_relevant_seen <= 0)
+    }
+}
+
 /// Open a `shieldedTransactions` subscription against the indexer and
 /// drain ticks until the highest-relevant index is exhausted or the
 /// sync timeout fires.
@@ -457,32 +582,17 @@ async fn drain_shielded_from(
         .map_err(|e| anyhow!("encoding shielded viewing key: {e}"))?;
     let indexer =
         HttpIndexerClient::new(indexer_http).map_err(|e| anyhow!("indexer URL parse: {e}"))?;
-    let mut out: Vec<ShieldedTxRaw> = Vec::new();
-    let debug = std::env::var("MOONPROOF_SHIELDED_SYNC_DEBUG")
-        .ok()
-        .as_deref()
-        == Some("1");
-
-    // Reconnect-aware watermark — `end_index` of the highest tick we
-    // have already folded. An end index is exclusive, so on WebSocket
-    // drop we re-open the subscription at `cursor` itself.
-    let mut cursor: i64 = start_index.max(0).saturating_sub(1);
-    // Highest relevant end-index the indexer has reported for this
-    // wallet. `-1` until the first tick carries one; `cursor >=
-    // highest_relevant_seen` is the only condition that counts as a
-    // confirmed catch-up (index-to-index, same unit on both sides).
-    let mut highest_relevant_seen: i64 = -1;
-    let mut backoff = ExponentialBackoff::new().with_jitter();
-    let mut reconnects: u32 = 0;
+    let mut drain = ShieldedDrain::new(start_index);
+    let mut reconnects = Reconnects::new();
     let mut idle_verifies: u32 = 0;
 
     'outer: loop {
-        let resume_idx = cursor.max(start_index);
+        let resume_idx = drain.cursor.max(start_index);
         // A fresh indexer session per (re)open: session IDs are
         // server-side state with eviction/TTL, so a reconnect must
         // never reuse one — the indexer answers stale IDs with
         // "unknown or expired session ID" indefinitely.
-        let mut sub = match open_with_timeout(
+        let open = open_with_timeout(
             async {
                 let session_id = indexer
                     .connect(&viewing_key, None)
@@ -493,39 +603,36 @@ async fn drain_shielded_from(
                     .map_err(|e| e.to_string())
             },
             "shielded subscription",
-        )
-        .await
-        {
-                Ok(s) => s,
-                Err(e) => {
-                    if reconnects >= MAX_RECONNECTS {
-                        return Err(anyhow!(
-                            "shielded subscription failed to (re)open after {MAX_RECONNECTS} \
-                             attempts: {e}"
-                        ));
-                    }
-                    reconnects += 1;
-                    let wait = backoff.next_delay();
-                    tracing::warn!(
-                        attempt = reconnects,
-                        delay_ms = wait.as_millis(),
-                        "shielded subscription open failed: {e}; retrying after backoff"
-                    );
-                    tokio::time::sleep(wait).await;
-                    continue;
-                }
-            };
+        );
+        let mut sub = match Box::pin(open).await {
+            Ok(s) => s,
+            Err(e) => {
+                let Some(wait) = reconnects.next_wait() else {
+                    return Err(anyhow!(
+                        "shielded subscription failed to (re)open after {MAX_RECONNECTS} \
+                         attempts: {e}"
+                    ));
+                };
+                tracing::warn!(
+                    attempt = reconnects.attempts,
+                    delay_ms = wait.as_millis(),
+                    "shielded subscription open failed: {e}; retrying after backoff"
+                );
+                tokio::time::sleep(wait).await;
+                continue;
+            }
+        };
 
         loop {
             match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, sub.next()).await {
                 Err(_) => {
-                    if highest_relevant_seen >= 0 && cursor >= highest_relevant_seen {
+                    if drain.caught_up() {
                         break 'outer;
                     }
                     if idle_verifies >= MAX_IDLE_VERIFIES {
                         tracing::warn!(
-                            cursor,
-                            highest_relevant_seen,
+                            cursor = drain.cursor,
+                            highest_relevant_seen = drain.highest_relevant_seen,
                             "shielded drain idle without watermark confirmation; \
                              accepting current state"
                         );
@@ -535,56 +642,8 @@ async fn drain_shielded_from(
                     continue 'outer;
                 }
                 Ok(Some(Ok(tick))) => {
-                    backoff.reset();
-                    reconnects = 0;
-                    if debug {
-                        eprintln!(
-                            "  shielded-tick progress={} tx_hash={:?} end_index={:?} highest_zswap={:?} highest_relevant={:?} highest_checked={:?} events={}",
-                            tick.is_progress(),
-                            tick.transaction_hash,
-                            tick.zswap_end_index,
-                            tick.highest_zswap_end_index,
-                            tick.highest_relevant_zswap_end_index,
-                            tick.highest_checked_zswap_end_index,
-                            tick.zswap_ledger_events.len(),
-                        );
-                    }
-                    let is_progress = tick.is_progress();
-                    // Resuming past the chain's own end-index means the
-                    // chain lost zswap events the snapshot already
-                    // applied — reset chain or wrong chain instance.
-                    if is_progress && start_index > 1 {
-                        if let Some(h) = tick.highest_zswap_end_index {
-                            if h < start_index - 1 {
-                                return Err(crate::error::WalletError::StaleSnapshot {
-                                    scope: "zswap end",
-                                    snapshot_applied: start_index - 1,
-                                    chain_highest: h,
-                                }
-                                .into());
-                            }
-                        }
-                    }
-                    if let Some(h) = tick.highest_relevant_zswap_end_index {
-                        highest_relevant_seen = highest_relevant_seen.max(h);
-                    }
-                    // Skip ticks the facade has already applied —
-                    // a reconnect can redeliver the last tick, and
-                    // re-folding a merkle update is a hard error.
-                    let already_applied = tick
-                        .zswap_end_index
-                        .is_some_and(|end_idx| end_idx <= cursor);
-                    if let Some(end_idx) = tick.zswap_end_index {
-                        cursor = cursor.max(end_idx);
-                    }
-                    if !already_applied {
-                        out.push(tick);
-                    }
-                    if highest_relevant_seen >= 0 && cursor >= highest_relevant_seen {
-                        break 'outer;
-                    }
-                    // Progress tick reporting no relevant txs at all.
-                    if is_progress && highest_relevant_seen <= 0 {
+                    reconnects.reset();
+                    if drain.apply(tick)? {
                         break 'outer;
                     }
                 }
@@ -597,16 +656,15 @@ async fn drain_shielded_from(
                         Some(Err(e)) => format!("{e:?}"),
                         Some(Ok(_)) => unreachable!("handled above"),
                     };
-                    if reconnects >= MAX_RECONNECTS {
+                    let cursor = drain.cursor;
+                    let Some(wait) = reconnects.next_wait() else {
                         return Err(anyhow!(
                             "shielded subscription dropped after {MAX_RECONNECTS} reconnect \
                              attempts at cursor={cursor}: {reason}"
                         ));
-                    }
-                    reconnects += 1;
-                    let wait = backoff.next_delay();
+                    };
                     tracing::warn!(
-                        attempt = reconnects,
+                        attempt = reconnects.attempts,
                         delay_ms = wait.as_millis(),
                         "shielded subscription dropped at cursor={cursor}: {reason}; \
                          reconnecting"
@@ -617,7 +675,83 @@ async fn drain_shielded_from(
             }
         }
     }
-    Ok(out)
+    Ok(drain.out)
+}
+
+/// Unshielded drain progress across subscription (re)opens.
+struct UnshieldedDrain {
+    start_id: i64,
+    // Resume-aware watermark: when caller passes `start_id = N + 1`
+    // (snapshot already applied everything through `N`), the indexer
+    // emits a progress tick with `highest_transaction_id = N` and no
+    // real ticks. Initialising to `start_id - 1` lets the
+    // `last_applied >= highest_seen` break fire on that first
+    // progress tick instead of looping until the global deadline.
+    last_applied: i64,
+    // `-1` until the indexer reports a watermark; idle only counts as
+    // caught up once a progress tick has confirmed it.
+    highest_seen: i64,
+    collected: Vec<UnshieldedTxRaw>,
+}
+
+impl UnshieldedDrain {
+    fn new(start_id: i64) -> Self {
+        Self {
+            start_id,
+            last_applied: (start_id - 1).max(0),
+            highest_seen: -1,
+            collected: Vec::new(),
+        }
+    }
+
+    fn caught_up(&self) -> bool {
+        self.highest_seen >= 0 && self.last_applied >= self.highest_seen
+    }
+
+    fn resume_start(&self) -> Option<i64> {
+        if self.last_applied > 0 {
+            Some(self.last_applied + 1)
+        } else if self.start_id > 0 {
+            Some(self.start_id)
+        } else {
+            None
+        }
+    }
+
+    /// Records one received tick; `Ok(true)` ends the drain.
+    fn apply(&mut self, tick: UnshieldedTxRaw) -> Result<bool> {
+        if tick.is_progress() {
+            let reported = tick.highest_transaction_id.unwrap_or(0);
+            // Resuming past the chain's own watermark means
+            // the chain lost events the snapshot already
+            // applied — reset chain or wrong chain instance.
+            if self.start_id > 1 && reported < self.start_id - 1 {
+                return Err(crate::error::WalletError::StaleSnapshot {
+                    scope: "unshielded transaction",
+                    snapshot_applied: self.start_id - 1,
+                    chain_highest: reported,
+                }
+                .into());
+            }
+            self.highest_seen = self.highest_seen.max(reported);
+            self.collected.push(tick);
+            return Ok(self.last_applied >= self.highest_seen);
+        }
+        // Skip redelivered ticks the facade already
+        // applied — a stale failure tick would otherwise
+        // resurrect spent UTXOs.
+        if tick
+            .transaction_id
+            .is_some_and(|id| id <= self.last_applied && self.start_id > 0)
+        {
+            return Ok(false);
+        }
+        if let Some(id) = tick.transaction_id {
+            self.last_applied = self.last_applied.max(id);
+        }
+        self.collected.push(tick);
+        Ok(self.caught_up())
+    }
 }
 
 /// Drain the indexer's `unshieldedTransactions(viewing-address)`
@@ -629,48 +763,26 @@ async fn drain_unshielded_from(
     bech32_address: &str,
     start_id: i64,
 ) -> Result<Vec<UnshieldedTxRaw>> {
-    let mut collected = Vec::new();
-    // Resume-aware watermark: when caller passes `start_id = N + 1`
-    // (snapshot already applied everything through `N`), the indexer
-    // emits a progress tick with `highest_transaction_id = N` and no
-    // real ticks. Initialising to `start_id - 1` lets the
-    // `last_applied >= highest_seen` break fire on that first
-    // progress tick instead of looping until the global deadline.
-    let mut last_applied: i64 = (start_id - 1).max(0);
-    // `-1` until the indexer reports a watermark; idle only counts as
-    // caught up once a progress tick has confirmed it.
-    let mut highest_seen: i64 = -1;
-
-    let mut backoff = ExponentialBackoff::new().with_jitter();
-    let mut reconnects: u32 = 0;
+    let mut drain = UnshieldedDrain::new(start_id);
+    let mut reconnects = Reconnects::new();
     let mut idle_verifies: u32 = 0;
 
     'outer: loop {
-        let resume_start = if last_applied > 0 {
-            Some(last_applied + 1)
-        } else if start_id > 0 {
-            Some(start_id)
-        } else {
-            None
-        };
-        let mut stream = match open_with_timeout(
-            subscribe_unshielded_transactions(indexer_url, bech32_address, resume_start),
+        let open = open_with_timeout(
+            subscribe_unshielded_transactions(indexer_url, bech32_address, drain.resume_start()),
             "unshielded subscription",
-        )
-        .await
-        {
+        );
+        let mut stream = match Box::pin(open).await {
             Ok(s) => s,
             Err(e) => {
-                if reconnects >= MAX_RECONNECTS {
+                let Some(wait) = reconnects.next_wait() else {
                     return Err(anyhow!(
                         "unshielded subscription failed to (re)open after \
                          {MAX_RECONNECTS} attempts: {e}"
                     ));
-                }
-                reconnects += 1;
-                let wait = backoff.next_delay();
+                };
                 tracing::warn!(
-                    attempt = reconnects,
+                    attempt = reconnects.attempts,
                     delay_ms = wait.as_millis(),
                     "unshielded subscription open failed: {e}; retrying after backoff"
                 );
@@ -682,13 +794,13 @@ async fn drain_unshielded_from(
         loop {
             match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, stream.next()).await {
                 Err(_) => {
-                    if highest_seen >= 0 && last_applied >= highest_seen {
+                    if drain.caught_up() {
                         break 'outer;
                     }
                     if idle_verifies >= MAX_IDLE_VERIFIES {
                         tracing::warn!(
-                            last_applied,
-                            highest_seen,
+                            last_applied = drain.last_applied,
+                            highest_seen = drain.highest_seen,
                             "unshielded drain idle without watermark confirmation; \
                              accepting current state"
                         );
@@ -698,42 +810,8 @@ async fn drain_unshielded_from(
                     continue 'outer;
                 }
                 Ok(Some(Ok(tick))) => {
-                    backoff.reset();
-                    reconnects = 0;
-                    if tick.is_progress() {
-                        let reported = tick.highest_transaction_id.unwrap_or(0);
-                        // Resuming past the chain's own watermark means
-                        // the chain lost events the snapshot already
-                        // applied — reset chain or wrong chain instance.
-                        if start_id > 1 && reported < start_id - 1 {
-                            return Err(crate::error::WalletError::StaleSnapshot {
-                                scope: "unshielded transaction",
-                                snapshot_applied: start_id - 1,
-                                chain_highest: reported,
-                            }
-                            .into());
-                        }
-                        highest_seen = highest_seen.max(reported);
-                        collected.push(tick);
-                        if last_applied >= highest_seen {
-                            break 'outer;
-                        }
-                        continue;
-                    }
-                    // Skip redelivered ticks the facade already
-                    // applied — a stale failure tick would otherwise
-                    // resurrect spent UTXOs.
-                    if tick
-                        .transaction_id
-                        .is_some_and(|id| id <= last_applied && start_id > 0)
-                    {
-                        continue;
-                    }
-                    if let Some(id) = tick.transaction_id {
-                        last_applied = last_applied.max(id);
-                    }
-                    collected.push(tick);
-                    if highest_seen >= 0 && last_applied >= highest_seen {
+                    reconnects.reset();
+                    if drain.apply(tick)? {
                         break 'outer;
                     }
                 }
@@ -744,16 +822,15 @@ async fn drain_unshielded_from(
                         Some(Err(e)) => format!("{e}"),
                         Some(Ok(_)) => unreachable!("handled above"),
                     };
-                    if reconnects >= MAX_RECONNECTS {
+                    let last_applied = drain.last_applied;
+                    let Some(wait) = reconnects.next_wait() else {
                         return Err(anyhow!(
                             "unshielded subscription dropped after {MAX_RECONNECTS} \
                              reconnect attempts at last_applied={last_applied}: {reason}"
                         ));
-                    }
-                    reconnects += 1;
-                    let wait = backoff.next_delay();
+                    };
                     tracing::warn!(
-                        attempt = reconnects,
+                        attempt = reconnects.attempts,
                         delay_ms = wait.as_millis(),
                         "unshielded subscription dropped at last_applied={last_applied}: \
                          {reason}; reconnecting"
@@ -764,7 +841,7 @@ async fn drain_unshielded_from(
             }
         }
     }
-    Ok(collected)
+    Ok(drain.collected)
 }
 
 /// Drain the indexer's global `dustLedgerEvents` subscription. Walks
@@ -785,9 +862,7 @@ async fn drain_dust_from(
 ) -> Result<(Vec<(i64, String)>, i64)> {
     let mut out = Vec::new();
     let mut max_id: i64 = skip_below.saturating_sub(1);
-
-    let mut backoff = ExponentialBackoff::new().with_jitter();
-    let mut reconnects: u32 = 0;
+    let mut reconnects = Reconnects::new();
 
     'outer: loop {
         let resume_start = if max_id >= 0 {
@@ -797,24 +872,21 @@ async fn drain_dust_from(
         } else {
             Some(0)
         };
-        let mut stream = match open_with_timeout(
+        let open = open_with_timeout(
             subscribe_dust_ledger_events(indexer_url, resume_start),
             "dust subscription",
-        )
-        .await
-        {
+        );
+        let mut stream = match Box::pin(open).await {
             Ok(s) => s,
             Err(e) => {
-                if reconnects >= MAX_RECONNECTS {
+                let Some(wait) = reconnects.next_wait() else {
                     return Err(anyhow!(
                         "dust subscription failed to (re)open after {MAX_RECONNECTS} \
                          attempts: {e}"
                     ));
-                }
-                reconnects += 1;
-                let wait = backoff.next_delay();
+                };
                 tracing::warn!(
-                    attempt = reconnects,
+                    attempt = reconnects.attempts,
                     delay_ms = wait.as_millis(),
                     "dust subscription open failed: {e}; retrying after backoff"
                 );
@@ -830,17 +902,15 @@ async fn drain_dust_from(
                 // available catch-up signal here.
                 Err(_) => break 'outer,
                 // Server-side close is a drop, not a catch-up signal.
-                Ok(None) | Ok(Some(Err(_))) => {
-                    if reconnects >= MAX_RECONNECTS {
+                Ok(None | Some(Err(_))) => {
+                    let Some(wait) = reconnects.next_wait() else {
                         return Err(anyhow!(
                             "dust subscription dropped after {MAX_RECONNECTS} \
                              reconnect attempts at max_id={max_id}"
                         ));
-                    }
-                    reconnects += 1;
-                    let wait = backoff.next_delay();
+                    };
                     tracing::warn!(
-                        attempt = reconnects,
+                        attempt = reconnects.attempts,
                         delay_ms = wait.as_millis(),
                         "dust subscription dropped at max_id={max_id}; reconnecting"
                     );
@@ -848,8 +918,7 @@ async fn drain_dust_from(
                     continue 'outer;
                 }
                 Ok(Some(Ok(ev))) => {
-                    backoff.reset();
-                    reconnects = 0;
+                    reconnects.reset();
                     if ev.id > max_id {
                         out.push((ev.id, ev.raw.clone()));
                         max_id = ev.id;

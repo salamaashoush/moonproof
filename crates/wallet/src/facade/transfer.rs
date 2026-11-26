@@ -562,8 +562,8 @@ where
     let mut out = std::collections::BTreeSet::new();
     if let Transaction::Standard(stx) = tx {
         for entry in stx.intents.iter() {
-            let pair = std::ops::Deref::deref(&entry);
-            let seg: u16 = *std::ops::Deref::deref(&pair.0);
+            let pair = &*entry;
+            let seg: u16 = *pair.0;
             out.insert(seg);
         }
     }
@@ -613,15 +613,14 @@ fn estimate_merged_fee(
         return standalone_fee_with_margin(base_tx, ledger_parameters);
     }
     let dry = state.clone();
-    let (spends, _after) = match dry.spend_coins(sk, picked, current_time) {
-        Ok(v) => v,
+    let Ok((spends, _after)) = dry.spend_coins(sk, picked, current_time) else {
         // If the dry-run spend fails, return a large number to kill the
         // convergence loop (the estimator saturates at 2× the standalone
         // fee — forces `compute_fee_balancing_recipe` to error cleanly).
-        Err(_) => return standalone_fee_with_margin(base_tx, ledger_parameters).saturating_mul(2),
+        return standalone_fee_with_margin(base_tx, ledger_parameters).saturating_mul(2);
     };
     let mut est_rng = StdRng::seed_from_u64(FEE_ESTIMATOR_RNG_SEED);
-    let bal_intent = match build_dust_balancing_intent(
+    let Ok(Some(bal_intent)) = build_dust_balancing_intent(
         &DustBalancingRecipe {
             inputs: picked.to_vec(),
             total_fee: 0,
@@ -630,9 +629,8 @@ fn estimate_merged_fee(
         current_time,
         ttl,
         &mut est_rng,
-    ) {
-        Ok(Some(i)) => i,
-        _ => return standalone_fee_with_margin(base_tx, ledger_parameters),
+    ) else {
+        return standalone_fee_with_margin(base_tx, ledger_parameters);
     };
     let used = used_intent_segments(base_tx);
     let bal_segment = find_available_segment_id(&used).unwrap_or(u16::MAX);
@@ -670,14 +668,13 @@ fn estimate_combined_fee_erased(
         return base_fee;
     }
     let dry = state.clone();
-    let (spends, _after) = match dry.spend_coins(sk, picked, current_time) {
-        Ok(v) => v,
+    let Ok((spends, _after)) = dry.spend_coins(sk, picked, current_time) else {
         // Dry-run spend failed — saturate so the convergence loop
         // errors cleanly rather than spinning.
-        Err(_) => return base_fee.saturating_mul(2),
+        return base_fee.saturating_mul(2);
     };
     let mut est_rng = StdRng::seed_from_u64(FEE_ESTIMATOR_RNG_SEED);
-    let bal_intent = match build_dust_balancing_intent(
+    let Ok(Some(bal_intent)) = build_dust_balancing_intent(
         &DustBalancingRecipe {
             inputs: picked.to_vec(),
             total_fee: 0,
@@ -686,9 +683,8 @@ fn estimate_combined_fee_erased(
         current_time,
         ttl,
         &mut est_rng,
-    ) {
-        Ok(Some(i)) => i,
-        _ => return base_fee,
+    ) else {
+        return base_fee;
     };
     let used = used_intent_segments_generic(base_erased);
     let bal_segment = find_available_segment_id(&used).unwrap_or(u16::MAX);
@@ -856,8 +852,8 @@ where
 pub fn has_dust_balancing_intent(tx: &UnprovenTransaction) -> bool {
     match tx {
         Transaction::Standard(stx) => stx.intents.iter().any(|entry| {
-            let pair = std::ops::Deref::deref(&entry);
-            let intent = std::ops::Deref::deref(&pair.1);
+            let pair = &*entry;
+            let intent = &*pair.1;
             intent.dust_actions.is_some()
         }),
         Transaction::ClaimRewards(_) => false,
@@ -1277,7 +1273,7 @@ mod tests {
     // --- Mixed shielded + unshielded transfer --------------------------
 
     /// A shielded + unshielded transfer from a facade holding one
-    /// shielded coin and one NIGHT UTxO.
+    /// shielded coin and one NIGHT `UTxO`.
     fn build_mixed_transfer() -> (UnprovenTransactionRecipe, FacadeState) {
         use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
         use moonproof_ledger::transient_crypto::hash::HashOutput;
@@ -1551,8 +1547,8 @@ mod tests {
         match &unsigned_recipe.transaction {
             Transaction::Standard(stx) => {
                 let entry = stx.intents.iter().next().unwrap();
-                let pair = std::ops::Deref::deref(&entry);
-                let intent = std::ops::Deref::deref(&pair.1);
+                let pair = &*entry;
+                let intent = &*pair.1;
                 let offer = intent.guaranteed_unshielded_offer.as_ref().unwrap();
                 assert_eq!(offer.signatures.len(), 0);
             }
@@ -1565,8 +1561,8 @@ mod tests {
         match &signed.transaction {
             Transaction::Standard(stx) => {
                 let entry = stx.intents.iter().next().unwrap();
-                let pair = std::ops::Deref::deref(&entry);
-                let intent = std::ops::Deref::deref(&pair.1);
+                let pair = &*entry;
+                let intent = &*pair.1;
                 let offer = intent.guaranteed_unshielded_offer.as_ref().unwrap();
                 assert_eq!(offer.signatures.len(), offer.inputs.len());
             }
@@ -1625,8 +1621,8 @@ mod tests {
         match &signed_twice.transaction {
             Transaction::Standard(stx) => {
                 let entry = stx.intents.iter().next().unwrap();
-                let pair = std::ops::Deref::deref(&entry);
-                let intent = std::ops::Deref::deref(&pair.1);
+                let pair = &*entry;
+                let intent = &*pair.1;
                 let offer = intent.guaranteed_unshielded_offer.as_ref().unwrap();
                 assert_eq!(offer.signatures.len(), offer.inputs.len());
             }

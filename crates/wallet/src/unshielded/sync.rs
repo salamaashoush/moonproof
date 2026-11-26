@@ -411,7 +411,7 @@ fn update_from_tx(tx: &UnshieldedTxRaw, owner_bytes: [u8; 32]) -> Result<Option<
 ///
 /// 1. Convert (createdUtxos, spentUtxos, status) into an
 ///    `UnshieldedUpdate` and dispatch to `CoreWallet.applyUpdate` (for
-///    SUCCESS / PARTIAL_SUCCESS) or `CoreWallet.applyFailedUpdate` (for
+///    SUCCESS / `PARTIAL_SUCCESS`) or `CoreWallet.applyFailedUpdate` (for
 ///    FAILURE) — where the `CoreWallet` variant of these calls just
 ///    delegates to the equivalent `UnshieldedState` operation.
 /// 2. Call `CoreWallet.updateProgress(state, { appliedId: transaction.id })`.

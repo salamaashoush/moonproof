@@ -106,12 +106,12 @@ pub fn build_dust_generation_intent<R: RngCore + CryptoRng>(
         &recipe.guaranteed_inputs,
         recipe.guaranteed_change_value,
         spender_verifying_key,
-    )?;
+    );
     let fallible_offer = build_self_transfer_offer(
         &recipe.fallible_inputs,
         recipe.fallible_change_value,
         spender_verifying_key,
-    )?;
+    );
 
     let registration: DustRegistration<Signature, Db> = DustRegistration {
         night_key: spender_verifying_key.clone(),
@@ -374,17 +374,17 @@ pub fn serialize_finalized_dust_transaction(tx: &FinalizedDustTransaction) -> Re
 /// Build the unshielded "self-transfer" offer used by a registration:
 /// take the input UTXOs, send them all back to the spender as a single
 /// output. The chain re-creates them as fresh UTXOs at the segment's
-/// intent_hash, which is what `apply_registration` inspects to walk the
+/// `intent_hash`, which is what `apply_registration` inspects to walk the
 /// (now-tracked) NIGHT for dust generation.
 ///
-/// Returns `Ok(None)` if `inputs` is empty — no offer needed.
+/// Returns `None` if `inputs` is empty — no offer needed.
 fn build_self_transfer_offer(
     inputs: &[crate::unshielded::UtxoWithMeta],
     total_value: u128,
     spender_verifying_key: &VerifyingKey,
-) -> Result<Option<UnshieldedOffer<Signature, Db>>> {
+) -> Option<UnshieldedOffer<Signature, Db>> {
     if inputs.is_empty() {
-        return Ok(None);
+        return None;
     }
     let utxo_spends: Vec<UtxoSpend> = inputs
         .iter()
@@ -401,11 +401,11 @@ fn build_self_transfer_offer(
         owner: UserAddress::from(spender_verifying_key.clone()),
         type_: NIGHT,
     };
-    Ok(Some(UnshieldedOffer {
+    Some(UnshieldedOffer {
         inputs: utxo_spends.into(),
         outputs: vec![output].into(),
         signatures: Vec::<Signature>::new().into(),
-    }))
+    })
 }
 
 /// Convenience: collect the segment ids in use across a transaction's

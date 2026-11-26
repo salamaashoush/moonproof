@@ -76,6 +76,10 @@ fn decode_collapsed_update(
 
 /// Replay a list of hex-encoded zswap events into a [`ShieldedState`].
 /// Mirrors [`crate::dust::sync::replay_hex_events`].
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "public state-transition API called by moonproof-ffi; it consumes the prior state like dust::replay_hex_events"
+)]
 pub fn replay_hex_zswap_events(
     state: ShieldedState,
     secret_keys: &ZswapSecretKeys,

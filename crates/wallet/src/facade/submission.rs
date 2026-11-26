@@ -242,10 +242,11 @@ pub(crate) fn format_node_error_chain(
     err: &moonproof_node_client::NodeClientError,
 ) -> String {
     use std::error::Error;
+    use std::fmt::Write as _;
     let mut s = format!("{prefix}: {err}");
     let mut current: Option<&dyn Error> = err.source();
     while let Some(c) = current {
-        s.push_str(&format!("; caused by: {c}"));
+        let _ = write!(s, "; caused by: {c}");
         current = c.source();
     }
     s

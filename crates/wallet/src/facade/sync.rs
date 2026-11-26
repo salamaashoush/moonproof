@@ -1,11 +1,11 @@
 //! Fan-in of the three sub-wallet subscription streams into facade
 //! state.
 //!
-//! Port of the RxJS `combineLatest([shielded.state, unshielded.state,
+//! Port of the `RxJS` `combineLatest([shielded.state, unshielded.state,
 //! dust.state, pending])` fan-in in
 //! `@midnight-ntwrk/wallet-sdk-facade/src/index.ts::WalletFacade.state`.
 //!
-//! Moonproof's indexer subscriptions aren't RxJS streams but async
+//! Moonproof's indexer subscriptions aren't `RxJS` streams but async
 //! iterators yielded by
 //! [`moonproof_indexer_client`]. The fan-in logic, however, is the
 //! same shape — each sub-wallet's state is advanced by its own replay

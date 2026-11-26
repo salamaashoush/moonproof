@@ -1,6 +1,6 @@
 //! Releasing what a transaction booked when the chain will not apply it.
 //!
-//! Building a transaction moves the coins, UTxOs and Dust it spends to
+//! Building a transaction moves the coins, `UTxOs` and Dust it spends to
 //! pending in each sub-wallet, so a second build cannot spend them
 //! again. Sync settles them once the chain includes the transaction;
 //! when it is rejected, dropped, or abandoned before submission they
@@ -19,7 +19,7 @@ use crate::pending_tx::{PendingTransactionResult, PendingTransactionStatus};
 use crate::unshielded::UtxoId;
 
 impl FacadeState {
-    /// Release every shielded coin, NIGHT UTxO and Dust spend `tx`
+    /// Release every shielded coin, NIGHT `UTxO` and Dust spend `tx`
     /// booked. Idempotent, and a no-op for anything another party
     /// booked, so it is safe to call on any transaction this wallet
     /// balanced. Only for a transaction the chain did not include:

@@ -131,12 +131,6 @@ impl TransferRecipe {
     }
 }
 
-/// Convert a caller-facing `u128` amount into the balancer's signed `Amount`.
-#[inline]
-fn checked_amount(x: u128) -> Result<Amount> {
-    Ok(Amount::from(x))
-}
-
 /// Compute the initial imbalances the balancer should start from for a
 /// given set of transfers. Pulled into its own function because the
 /// accounting is subtle enough to test in isolation.
@@ -147,7 +141,7 @@ fn initial_imbalances(
 ) -> Result<Imbalances> {
     let mut initial = Imbalances::new();
     for t in transfers {
-        let amount = checked_amount(t.amount)?;
+        let amount = Amount::from(t.amount);
 
         // Face value leaves our side: decrement imbalance[token] by amount.
         let cur = initial.get(&t.token_type);
@@ -423,7 +417,7 @@ mod tests {
         assert_eq!(r.recipient_outputs[0].owner, RECIPIENT);
 
         // Change: native leftover back to sender.
-        assert!(!r.change_outputs.is_empty());
+        assert_ne!(r.change_outputs, [] as [UnshieldedOutputSpec; 0]);
         for c in &r.change_outputs {
             assert_eq!(c.owner, SENDER);
         }
@@ -478,9 +472,9 @@ mod tests {
     fn empty_transfer_list_produces_empty_recipe() {
         let state = seed(vec![utxo(0x01, 0, 100_000, NATIVE)]);
         let r = build_transfer_recipe(&state, SENDER, &[], tok(NATIVE), cm()).unwrap();
-        assert!(r.inputs.is_empty());
-        assert!(r.recipient_outputs.is_empty());
-        assert!(r.change_outputs.is_empty());
+        assert_eq!(r.inputs, [] as [UtxoWithMeta; 0]);
+        assert_eq!(r.recipient_outputs, [] as [UnshieldedOutputSpec; 0]);
+        assert_eq!(r.change_outputs, [] as [UnshieldedOutputSpec; 0]);
     }
 
     // --- Invariants ----------------------------------------------------
@@ -597,7 +591,7 @@ mod tests {
         // 100 - 30 = 70 change.
         let total_change: u128 = r.change_outputs.iter().map(|c| c.value).sum();
         assert_eq!(total_change, 70);
-        assert!(r.recipient_outputs.is_empty());
+        assert_eq!(r.recipient_outputs, [] as [UnshieldedOutputSpec; 0]);
     }
 
     #[test]
@@ -635,8 +629,8 @@ mod tests {
             TransactionCostModel::ZERO,
         )
         .unwrap();
-        assert!(r.inputs.is_empty());
-        assert!(r.change_outputs.is_empty());
+        assert_eq!(r.inputs, [] as [UtxoWithMeta; 0]);
+        assert_eq!(r.change_outputs, [] as [UnshieldedOutputSpec; 0]);
         assert_eq!(r.recipient_outputs.len(), 1);
     }
 

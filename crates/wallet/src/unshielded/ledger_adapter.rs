@@ -88,25 +88,26 @@ pub type FinalizedTransaction = Transaction<Signature, ProofMarker, PureGenerato
 pub struct NoopProvingProvider;
 
 impl ProvingProvider for NoopProvingProvider {
-    async fn check(
+    fn check(
         &self,
         _preimage: &ProofPreimage,
-    ) -> std::result::Result<Vec<Option<usize>>, anyhow::Error> {
-        anyhow::bail!(
+    ) -> impl std::future::Future<Output = std::result::Result<Vec<Option<usize>>, anyhow::Error>>
+    {
+        std::future::ready(Err(anyhow::anyhow!(
             "NoopProvingProvider: cannot check proof preimage — \
              this provider is only valid for unshielded-only transactions"
-        )
+        )))
     }
 
-    async fn prove(
+    fn prove(
         self,
         _preimage: &ProofPreimage,
         _overwrite_binding_input: Option<moonproof_ledger::transient_crypto::curve::Fr>,
-    ) -> std::result::Result<Proof, anyhow::Error> {
-        anyhow::bail!(
+    ) -> impl std::future::Future<Output = std::result::Result<Proof, anyhow::Error>> {
+        std::future::ready(Err(anyhow::anyhow!(
             "NoopProvingProvider: cannot produce a real proof — \
              this provider is only valid for unshielded-only transactions"
-        )
+        )))
     }
 
     /// Ledger 9 asks a provider for the resolver behind it. This one

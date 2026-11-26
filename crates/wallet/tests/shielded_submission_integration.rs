@@ -43,8 +43,8 @@ use moonproof_wallet::shielded::{own_shielded_address, ShieldedState};
 use moonproof_wallet::{
     build_facade_transfer_recipe, fetch_chain_parameters, finalize_recipe, fold_dust_events,
     fold_shielded_ticks, serialize_finalized, submit_finalized, CombinedTokenTransfer, DustState,
-    FacadeState, Wallet, ShieldedTokenTransfer, SubmissionOptions, TransferOptions,
-    TransferSigningKeys, UnshieldedState,
+    FacadeState, ShieldedTokenTransfer, SubmissionOptions, TransferOptions, TransferSigningKeys,
+    UnshieldedState, Wallet,
 };
 
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
@@ -65,8 +65,8 @@ async fn shielded_transfer_reaches_in_block() {
     };
 
     // --- Wallet derivation --------------------------------------------
-    let wallet = Wallet::genesis(NetworkId::Undeployed)
-        .expect("derive genesis wallet from hex seed");
+    let wallet =
+        Wallet::genesis(NetworkId::Undeployed).expect("derive genesis wallet from hex seed");
     let zswap_keys = wallet.zswap_secret_keys();
     let viewing_key = wallet
         .viewing_key_bech32m()
@@ -199,8 +199,10 @@ async fn shielded_transfer_reaches_in_block() {
     // dust-balancing intent has no signatures either. `sign_recipe` is
     // still safe to call (it's idempotent for signature-less intents),
     // but we skip it here since there's nothing to sign.
-    let engine = build_engine_provider().await;
-    let finalized = finalize_recipe(&recipe, engine).await.expect("finalize shielded tx via real prover");
+    let engine = build_engine_provider();
+    let finalized = finalize_recipe(&recipe, engine)
+        .await
+        .expect("finalize shielded tx via real prover");
     let bytes = serialize_finalized(&finalized).expect("serialize finalized shielded tx");
     eprintln!(
         "  facade shielded+dust tx serialized to {} bytes — submitting",
@@ -257,8 +259,7 @@ async fn drain_shielded(http_url: &str, session_id: &str) -> Vec<ShieldedTxRaw> 
             break;
         }
         match tokio::time::timeout(remaining, sub.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("shielded subscription error: {e:?}"),
             Ok(Some(Ok(tick))) => {
                 let is_final_progress = tick.is_progress()
@@ -287,8 +288,7 @@ async fn drain_dust(indexer_url: &str) -> Vec<String> {
             break;
         }
         match tokio::time::timeout(remaining, stream.next()).await {
-            Err(_) => break,
-            Ok(None) => break,
+            Err(_) | Ok(None) => break,
             Ok(Some(Err(e))) => panic!("dust event stream error: {e:?}"),
             Ok(Some(Ok(ev))) => {
                 if ev.id > max_id_seen {
@@ -304,7 +304,7 @@ async fn drain_dust(indexer_url: &str) -> Vec<String> {
     out
 }
 
-async fn build_engine_provider() -> EngineProvingProvider {
+fn build_engine_provider() -> EngineProvingProvider {
     let engine = ProverEngine::from_env().expect("init ProverEngine from env");
     EngineProvingProvider::new(Arc::new(engine))
 }

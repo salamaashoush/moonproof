@@ -123,7 +123,7 @@ impl<'a> InProcessSigner<'a> {
     }
 }
 
-impl<'a> SignCallback for InProcessSigner<'a> {
+impl SignCallback for InProcessSigner<'_> {
     fn sign(&self, payload: &[u8]) -> Result<Vec<u8>> {
         let signature = self.key.sign(&mut OsRng, payload);
         let mut buf = Vec::new();

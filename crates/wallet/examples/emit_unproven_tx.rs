@@ -6,13 +6,13 @@
 //! facade — the exact `UnprovenTransaction` shape those verbs consume.
 //!
 //! Env:
-//!   SEED_HEX   64-byte BIP39 seed, hex (from `moonproof wallet export-seed`)
+//!   `SEED_HEX`   64-byte BIP39 seed, hex (from `moonproof wallet export-seed`)
 //!   AMOUNT     native units to self-send (default 1)
-//!   STAGE      `unsigned` (default) — pay_fees=false, unsigned. Feed to
+//!   STAGE      `unsigned` (default) — `pay_fees=false`, unsigned. Feed to
 //!              `tx send` (which balances + signs) or `tx balance`.
 //!              `signed-balanced` — dust-balanced + signed. Feed to
 //!              `tx prove`.
-//!   INDEXER_HTTP / NODE_WS — override the preview defaults.
+//!   `INDEXER_HTTP` / `NODE_WS` — override the preview defaults.
 //!
 //! Hex goes to stdout; progress to stderr.
 
@@ -28,7 +28,10 @@ use moonproof_wallet::{
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let seed_hex = std::env::var("SEED_HEX").map_err(|_| anyhow::anyhow!("set SEED_HEX"))?;
-    let amount: u128 = std::env::var("AMOUNT").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let amount: u128 = std::env::var("AMOUNT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
     let stage = std::env::var("STAGE").unwrap_or_else(|_| "unsigned".to_owned());
     let indexer_http = std::env::var("INDEXER_HTTP")
         .unwrap_or_else(|_| "https://indexer.preview.midnight.network/api/v4/graphql".to_owned());
@@ -77,7 +80,8 @@ async fn main() -> anyhow::Result<()> {
     };
 
     let mut rng = rand::rngs::OsRng;
-    let (recipe, _) = build_facade_transfer_recipe(&mut rng, synced.clone(), &outputs, &keys, &options)?;
+    let (recipe, _) =
+        build_facade_transfer_recipe(&mut rng, synced.clone(), &outputs, &keys, &options)?;
 
     let tx = match stage.as_str() {
         "unsigned" => recipe.transaction,
@@ -96,7 +100,9 @@ async fn main() -> anyhow::Result<()> {
                 },
             )?;
             let signed = sign_recipe(
-                UnprovenTransactionRecipe { transaction: balanced },
+                UnprovenTransactionRecipe {
+                    transaction: balanced,
+                },
                 &session.wallet.signing_key,
                 &mut rng,
             )?;

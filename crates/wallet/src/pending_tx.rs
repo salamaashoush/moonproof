@@ -10,7 +10,7 @@
 //! 1. Caller submits a tx → wallet calls [`PendingTransactionsStorage::add`]
 //!    with the tx hash + raw bytes + creation time + segment ids.
 //! 2. The chain reports back: `mark_result(...)` records SUCCESS /
-//!    PARTIAL_SUCCESS / FAILURE per segment.
+//!    `PARTIAL_SUCCESS` / FAILURE per segment.
 //! 3. Caller drops the entry once the result has propagated to the
 //!    user (e.g. tx-history entry written + GUI refreshed) via
 //!    [`PendingTransactionsStorage::remove`].
@@ -98,7 +98,7 @@ impl PendingTransactionEntry {
     }
 
     /// `true` if the entry has been finalised with a non-success
-    /// status (FAILURE or PARTIAL_SUCCESS).
+    /// status (FAILURE or `PARTIAL_SUCCESS`).
     #[must_use]
     pub fn is_failed(&self) -> bool {
         matches!(
@@ -140,13 +140,19 @@ pub trait PendingTransactionsStorage: Send + Sync + std::fmt::Debug {
     /// yet). Convenience for GUIs that render pending-only views.
     async fn get_pending(&self) -> Result<Vec<PendingTransactionEntry>> {
         let all = self.get_all().await?;
-        Ok(all.into_iter().filter(|e| e.is_pending()).collect())
+        Ok(all
+            .into_iter()
+            .filter(super::PendingTransactionEntry::is_pending)
+            .collect())
     }
 
-    /// Iterate only over entries finalised with FAILURE / PARTIAL_SUCCESS.
+    /// Iterate only over entries finalised with FAILURE / `PARTIAL_SUCCESS`.
     async fn get_failed(&self) -> Result<Vec<PendingTransactionEntry>> {
         let all = self.get_all().await?;
-        Ok(all.into_iter().filter(|e| e.is_failed()).collect())
+        Ok(all
+            .into_iter()
+            .filter(super::PendingTransactionEntry::is_failed)
+            .collect())
     }
 
     async fn remove(&self, hash: &str) -> Result<()>;

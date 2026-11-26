@@ -505,6 +505,7 @@ mod tests {
     use super::*;
     use crate::abstractions::NetworkId;
     use moonproof_ledger::coin_structure::coin::{Nonce, PublicKey as CoinPublicKey, ShieldedTokenType};
+    use moonproof_ledger::serialize::Serializable;
     use moonproof_ledger::transient_crypto::hash::HashOutput;
     use moonproof_ledger::zswap::keys::Seed as ZswapSeed;
     use rand::rngs::StdRng;
@@ -517,7 +518,6 @@ mod tests {
     fn recipient_for(keys: &ZswapSecretKeys) -> ShieldedAddress {
         let coin_pk = ShieldedCoinPublicKey(keys.coin_public_key().0 .0);
         let mut enc_buf = Vec::new();
-        use moonproof_ledger::serialize::Serializable;
         keys.enc_public_key().serialize(&mut enc_buf).unwrap();
         let enc_pk = ShieldedEncryptionPublicKey(<[u8; 32]>::try_from(enc_buf.as_slice()).unwrap());
         ShieldedAddress::new(coin_pk, enc_pk)
@@ -545,7 +545,7 @@ mod tests {
                     // balancer's selection order is reproducible in
                     // snapshot tests.
                     let mut b = [0u8; 32];
-                    b[0] = *value as u8;
+                    b[0] = value.to_le_bytes()[0];
                     b[1] = type_.0 .0[0];
                     b
                 })),
@@ -563,9 +563,9 @@ mod tests {
         let state = ShieldedState::init_empty(&keys, NetworkId::Undeployed);
         let mut rng = StdRng::seed_from_u64(1);
         let r = build_shielded_transfer_recipe(&mut rng, &state, &keys, &[]).unwrap();
-        assert!(r.inputs.is_empty());
-        assert!(r.recipient_outputs.is_empty());
-        assert!(r.change_outputs.is_empty());
+        assert_eq!(r.inputs, [] as [QualifiedInfo; 0]);
+        assert_eq!(r.recipient_outputs, [] as [ShieldedOutputSpec; 0]);
+        assert_eq!(r.change_outputs, [] as [ShieldedOutputSpec; 0]);
     }
 
     #[test]
@@ -658,7 +658,7 @@ mod tests {
         // 1_000 pulled first (smallest-first); 700+500 = 1_200 > 1_000 so
         // a second input pulls; total excess (3_000 - 1_200 = 1_800) goes
         // to change.
-        assert!(!r.inputs.is_empty());
+        assert_ne!(r.inputs, [] as [QualifiedInfo; 0]);
         let input_total: u128 = r.inputs.iter().map(|q| q.value).sum();
         let change_total: u128 = r.change_outputs.iter().map(|o| o.coin.value).sum();
         assert_eq!(input_total, 700 + 500 + change_total);
@@ -965,7 +965,7 @@ mod tests {
                 .unwrap();
         assert_eq!(r.inputs.len(), 1);
         assert_eq!(input_minus_change(&r, mk_tt(0x51)), 300);
-        assert!(r.recipient_outputs.is_empty());
+        assert_eq!(r.recipient_outputs, [] as [ShieldedOutputSpec; 0]);
         let own = ShieldedCoinPublicKey(keys.coin_public_key().0 .0);
         assert!(r.change_outputs.iter().all(|o| o.is_self(&own)));
     }
@@ -1001,8 +1001,8 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(12);
         let wanted = ShieldedTransfer::new(10, mk_tt(0x54), recipient_for(&keys));
         let r = build_shielded_init_swap_recipe(&mut rng, &state, &keys, &[], &[wanted]).unwrap();
-        assert!(r.inputs.is_empty());
-        assert!(r.change_outputs.is_empty());
+        assert_eq!(r.inputs, [] as [QualifiedInfo; 0]);
+        assert_eq!(r.change_outputs, [] as [ShieldedOutputSpec; 0]);
         assert_eq!(r.recipient_outputs.len(), 1);
     }
 

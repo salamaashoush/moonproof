@@ -87,7 +87,7 @@ async fn shielded_self_transfer_applies_to_offline_ledger() {
     // 2. Mint shielded rewards to ourselves. This uses the test
     //    utilities' `enforce_balancing: false` apply path. After this
     //    call, `state.zswap` contains one unspent coin we own.
-    let token: moonproof_ledger::coin_structure::coin::ShieldedTokenType = Default::default();
+    let token = moonproof_ledger::coin_structure::coin::ShieldedTokenType::default();
     state.rewards_shielded(&mut rng, token, REWARDS_AMOUNT);
     eprintln!(
         "  minted {} tokens of shielded type to TestState; zswap coins = {}",

@@ -269,8 +269,8 @@ mod tests {
     #[test]
     fn nothing_to_balance() {
         let recipe = balance_test(vec![], Imbalances::new(), TransactionCostModel::ZERO).unwrap();
-        assert!(recipe.inputs.is_empty());
-        assert!(recipe.outputs.is_empty());
+        assert_eq!(recipe.inputs, [] as [SimpleCoin; 0]);
+        assert_eq!(recipe.outputs, [] as [SimpleCoin; 0]);
     }
 
     #[test]
@@ -285,7 +285,7 @@ mod tests {
         .unwrap();
         assert_eq!(recipe.inputs.len(), 1);
         assert_eq!(recipe.inputs[0], exact);
-        assert!(recipe.outputs.is_empty());
+        assert_eq!(recipe.outputs, [] as [SimpleCoin; 0]);
     }
 
     #[test]
@@ -555,7 +555,7 @@ mod tests {
         .unwrap();
         // The coin is added as input (imbalance goes 0 → 7 = target), no output.
         assert_eq!(recipe.inputs.len(), 1);
-        assert!(recipe.outputs.is_empty());
+        assert_eq!(recipe.outputs, [] as [SimpleCoin; 0]);
     }
 
     /// TS: "Errors if there are no tokens to meet target imbalances" — target

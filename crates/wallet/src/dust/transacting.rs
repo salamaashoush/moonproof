@@ -70,8 +70,8 @@ pub struct DustRegistrationSpec {
 ///   the single highest-yielding UTXO so the registration's own fee is
 ///   covered even if some fallible inputs are dropped. We hold the full
 ///   [`UtxoWithMeta`] (not just the dust projection) so the ledger
-///   adapter can reconstruct each input's `UtxoSpend` (intent_hash,
-///   output_no, owner) without going back to the wallet state.
+///   adapter can reconstruct each input's `UtxoSpend` (`intent_hash`,
+///   `output_no`, owner) without going back to the wallet state.
 /// - `*_change_value`: total NIGHT to send back to the spender as a
 ///   single output per non-empty section (a transfer-to-self of the
 ///   total input value).
@@ -233,17 +233,17 @@ fn sum_unregistered_generated_dust(
 /// cover that fee. Mirrors midnight-wallet's `FeeCoverageEstimate`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FeeCoverageEstimate {
-    /// Some unregistered UTxO's generated dust covers the fee `seconds`
+    /// Some unregistered `UTxO`'s generated dust covers the fee `seconds`
     /// after the estimate was made, at `at`; `0` when it already does.
     Reachable { seconds: u64, at: Timestamp },
-    /// No unregistered UTxO generates dust, so waiting will not help.
+    /// No unregistered `UTxO` generates dust, so waiting will not help.
     NoGeneration,
-    /// Every generating UTxO's cap is below the fee.
+    /// Every generating `UTxO`'s cap is below the fee.
     ExceedsCap,
 }
 
-/// Estimate when one unregistered UTxO's generated dust reaches `fee`,
-/// counting a UTxO whose creation time is still ahead of `now` from
+/// Estimate when one unregistered `UTxO`'s generated dust reaches `fee`,
+/// counting a `UTxO` whose creation time is still ahead of `now` from
 /// then.
 #[must_use]
 pub fn fee_coverage_estimate(
@@ -557,7 +557,7 @@ mod tests {
 
     /// Build a synthetic [`UtxoWithMeta`] with the value, ctime, and
     /// registration flag the recipe-builder needs. Other fields
-    /// (intent_hash, output_no, owner) are placeholders — recipe shape
+    /// (`intent_hash`, `output_no`, owner) are placeholders — recipe shape
     /// tests don't exercise the ledger adapter.
     fn night_utxo(value: u128, ctime_secs: i64, registered: bool) -> UtxoWithMeta {
         use crate::types::TokenType;
@@ -568,7 +568,7 @@ mod tests {
         let mut intent_hash = [0u8; 32];
         intent_hash[0] = (value & 0xff) as u8;
         intent_hash[1] = ((value >> 8) & 0xff) as u8;
-        intent_hash[2] = (ctime_secs & 0xff) as u8;
+        intent_hash[2] = ctime_secs.to_le_bytes()[0];
         UtxoWithMeta::new(
             UnshieldedUtxo::new(
                 UtxoId::new(intent_hash, 0),
@@ -613,7 +613,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r.guaranteed_inputs.len(), 1);
-        assert!(r.fallible_inputs.is_empty());
+        assert_eq!(r.fallible_inputs, [] as [UtxoWithMeta; 0]);
         assert_eq!(r.guaranteed_inputs[0].utxo.value, 150_000);
         assert_eq!(r.guaranteed_change_value, 150_000);
         assert_eq!(r.fallible_change_value, 0);
@@ -681,7 +681,7 @@ mod tests {
             |_| Ok(0),
         )
         .unwrap();
-        assert!(r.inputs.is_empty());
+        assert_eq!(r.inputs, [] as [CoinWithFee; 0]);
         assert_eq!(r.total_fee, 0);
     }
 
@@ -762,7 +762,7 @@ mod tests {
         // with `generated_now == 0` must not be picked — it can't reduce
         // the deficit and would burn a convergence iteration.
         let available = vec![
-            (dummy_utxo(), 0),    // freshly-registered, no accrual yet
+            (dummy_utxo(), 0), // freshly-registered, no accrual yet
             (dummy_utxo(), 100),
             (dummy_utxo(), 200),
         ];

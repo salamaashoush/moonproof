@@ -95,11 +95,10 @@ impl ExponentialBackoff {
         if self.jitter {
             // Stdlib-only jitter source; cryptographic quality is
             // irrelevant here, spread is all that matters.
-            let nanos = self.current.as_nanos() as u64;
+            let nanos = u64::try_from(self.current.as_nanos()).unwrap_or(u64::MAX);
             let seed = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.subsec_nanos() as u64)
-                .unwrap_or(0);
+                .map_or(0, |d| u64::from(d.subsec_nanos()));
             let jitter = nanos / 4;
             let extra = if jitter == 0 { 0 } else { seed % jitter };
             self.current

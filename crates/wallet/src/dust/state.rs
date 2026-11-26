@@ -211,6 +211,7 @@ impl DustState {
 
     /// Mutate the [`SyncProgress`] in place by merging the supplied fields.
     /// `None` fields are kept as-is — matches TS `CoreWallet.updateProgress`.
+    #[must_use]
     pub fn update_progress(mut self, update: SyncProgressUpdate) -> Self {
         if let Some(v) = update.applied_index {
             self.progress.applied_index = v;
@@ -329,6 +330,7 @@ impl DustState {
     ///
     /// Mirrors TS `CoreWallet.applyFailed`. Used directly by
     /// [`DustState::revert_transaction`].
+    #[must_use]
     pub fn apply_failed<S, P, B>(mut self, tx: &Transaction<S, P, B, Db>) -> Self
     where
         S: SignatureKind<Db>,
@@ -367,6 +369,7 @@ impl DustState {
 
     /// Alias for [`apply_failed`]. Matches TS `CoreWallet.revertTransaction`.
     #[inline]
+    #[must_use]
     pub fn revert_transaction<S, P, B>(self, tx: &Transaction<S, P, B, Db>) -> Self
     where
         S: SignatureKind<Db>,

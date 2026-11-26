@@ -2,7 +2,7 @@
 //!
 //! Single source of truth for network endpoints across moonproof —
 //! CLI's `[networks.*]` defaults, the Flutter SDK's `list_network_presets`
-//! bridge fn, and any future host (UniFFI etc.) all read from here.
+//! bridge fn, and any future host (`UniFFI` etc.) all read from here.
 //!
 //! Endpoints follow docs.midnight.network's networks guide and
 //! `midnight-examples/toolchain.json` (November 2026):

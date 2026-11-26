@@ -49,7 +49,7 @@ pub struct ShieldedBalanceSummary {
 
 impl ShieldedBalanceSummary {
     /// Combined total (`available + pending`), saturating on u128
-    /// overflow. Realistic Midnight supplies never approach u128::MAX
+    /// overflow. Realistic Midnight supplies never approach `u128::MAX`
     /// so saturation is a defensive default.
     #[inline]
     #[must_use]

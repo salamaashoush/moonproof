@@ -12,7 +12,7 @@
 //!
 //! - An unshielded "self-transfer" offer spending each NIGHT UTXO and
 //!   re-emitting its value to the same owner (so the chain can re-stamp
-//!   each UTXO at the registration's intent_hash — the registered
+//!   each UTXO at the registration's `intent_hash` — the registered
 //!   identity).
 //! - A [`DustActions`] intent carrying one
 //!   [`DustRegistration`](moonproof_ledger::ledger::dust::DustRegistration) with
@@ -260,7 +260,11 @@ where
     // (`unshielded.rotateUtxos`). Booking is the last step: any earlier
     // failure leaves `state` untouched.
     let mut unshielded = state.unshielded.clone();
-    for utxo in recipe.guaranteed_inputs.iter().chain(recipe.fallible_inputs.iter()) {
+    for utxo in recipe
+        .guaranteed_inputs
+        .iter()
+        .chain(recipe.fallible_inputs.iter())
+    {
         unshielded = unshielded.spend(utxo)?;
     }
     let mut state = state.with_unshielded(unshielded);
@@ -356,7 +360,7 @@ mod tests {
     }
 
     /// Nothing generated yet means no fee payment, which the node would
-    /// reject as BalanceCheckOverspend; the build refuses and says when
+    /// reject as `BalanceCheckOverspend`; the build refuses and says when
     /// generation will cover the fee.
     #[test]
     fn a_first_registration_without_generated_dust_is_refused() {
@@ -403,8 +407,8 @@ mod tests {
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
         let dust_pk = DustPublicKey::from(dsk);
-        let err =
-            build_registration_recipe(&mut rng, f, &[], dust_pk, &params(&sk, &vk, None)).unwrap_err();
+        let err = build_registration_recipe(&mut rng, f, &[], dust_pk, &params(&sk, &vk, None))
+            .unwrap_err();
         assert!(matches!(err, WalletError::Dust(_)));
     }
 
@@ -421,7 +425,8 @@ mod tests {
         let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
         let dust_pk = DustPublicKey::from(dsk);
         let (signed, _) =
-            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None)).unwrap();
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None))
+                .unwrap();
 
         match &signed.recipe.transaction {
             Transaction::Standard(stx) => {
@@ -429,13 +434,13 @@ mod tests {
                 // Registration intent contains dust_actions with one
                 // registration and no spends.
                 let entry = stx.intents.iter().next().unwrap();
-                let pair = std::ops::Deref::deref(&entry);
-                let intent = std::ops::Deref::deref(&pair.1);
+                let pair = &*entry;
+                let intent = &*pair.1;
                 let actions = intent.dust_actions.as_ref().unwrap();
                 assert_eq!(actions.registrations.len(), 1);
                 assert_eq!(actions.spends.len(), 0);
                 let reg_entry = actions.registrations.iter().next().unwrap();
-                let reg = std::ops::Deref::deref(&reg_entry);
+                let reg = &*reg_entry;
                 assert!(reg.dust_address.is_some());
             }
             Transaction::ClaimRewards(_) => panic!("expected Standard"),
@@ -480,8 +485,8 @@ mod tests {
         };
         let utxos = vec![night_utxo(0x33, 500_000, owner)];
         let (f, _dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
-        let err = build_deregistration_recipe(&mut rng, f, &utxos, &params(&sk, &vk, None))
-            .unwrap_err();
+        let err =
+            build_deregistration_recipe(&mut rng, f, &utxos, &params(&sk, &vk, None)).unwrap_err();
         assert!(matches!(err, WalletError::Dust(_)), "got {err:?}");
     }
 
@@ -494,7 +499,8 @@ mod tests {
         let (f, _dsk) = empty_facade(NetworkId::Undeployed);
         let sk = signing_key_from_bytes(&[0x77u8; 32]).unwrap();
         let vk = sk.verifying_key();
-        let err = build_deregistration_recipe(&mut rng, f, &[], &params(&sk, &vk, None)).unwrap_err();
+        let err =
+            build_deregistration_recipe(&mut rng, f, &[], &params(&sk, &vk, None)).unwrap_err();
         assert!(matches!(err, WalletError::Dust(_)));
     }
 
@@ -515,12 +521,13 @@ mod tests {
         let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
         let dust_pk = DustPublicKey::from(dsk);
         let (signed, _) =
-            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None)).unwrap();
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None))
+                .unwrap();
         match &signed.recipe.transaction {
             Transaction::Standard(stx) => {
                 let entry = stx.intents.iter().next().unwrap();
-                let pair = std::ops::Deref::deref(&entry);
-                let intent = std::ops::Deref::deref(&pair.1);
+                let pair = &*entry;
+                let intent = &*pair.1;
                 let g_inputs = intent
                     .guaranteed_unshielded_offer
                     .as_ref()
@@ -549,12 +556,13 @@ mod tests {
         let (f, dsk) = facade_with_night_utxos(NetworkId::Undeployed, &utxos);
         let dust_pk = DustPublicKey::from(dsk);
         let (signed, _) =
-            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None)).unwrap();
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None))
+                .unwrap();
         match &signed.recipe.transaction {
             Transaction::Standard(stx) => {
                 let entry = stx.intents.iter().next().unwrap();
-                let pair = std::ops::Deref::deref(&entry);
-                let intent = std::ops::Deref::deref(&pair.1);
+                let pair = &*entry;
+                let intent = &*pair.1;
                 let offer = intent.guaranteed_unshielded_offer.as_ref().unwrap();
                 assert_eq!(
                     offer.inputs.len(),
@@ -569,7 +577,7 @@ mod tests {
                     .iter()
                     .next()
                     .unwrap();
-                let reg = std::ops::Deref::deref(&reg_entry);
+                let reg = &*reg_entry;
                 assert!(reg.signature.is_some(), "registration is signed");
             }
             Transaction::ClaimRewards(_) => panic!("expected Standard"),
@@ -599,7 +607,8 @@ mod tests {
         assert_eq!(f.unshielded.pending_len(), 0);
 
         let (_signed, after) =
-            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None)).unwrap();
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None))
+                .unwrap();
 
         assert_eq!(after.unshielded.available_len(), 0);
         assert_eq!(after.unshielded.pending_len(), 2);
@@ -623,7 +632,8 @@ mod tests {
         let dust_pk = DustPublicKey::from(dsk);
 
         let (_first, after) =
-            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None)).unwrap();
+            build_registration_recipe(&mut rng, f, &utxos, dust_pk, &params(&sk, &vk, None))
+                .unwrap();
         let err =
             build_registration_recipe(&mut rng, after, &utxos, dust_pk, &params(&sk, &vk, None))
                 .unwrap_err();

@@ -29,7 +29,7 @@
 //! and derived keys live in the `moonproof-keystore` crate (Argon2id +
 //! AES + OS keychain). On restore the caller pulls keys out of the
 //! keystore and feeds them in alongside the snapshot — this matches
-//! how Lace, MetaMask, and Phantom split persistent wallet state from
+//! how Lace, `MetaMask`, and Phantom split persistent wallet state from
 //! secret material.
 //!
 //! # Wire format

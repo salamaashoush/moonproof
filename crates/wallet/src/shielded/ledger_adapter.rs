@@ -106,18 +106,12 @@ pub fn build_shielded_offer<R: RngCore + CryptoRng>(
         .iter()
         .chain(recipe.change_outputs.iter())
     {
-        let target_cpk = CoinPublicKey(moonproof_ledger::transient_crypto::hash::HashOutput(
+        let coin_pk = CoinPublicKey(moonproof_ledger::transient_crypto::hash::HashOutput(
             spec.recipient_coin_pk.0,
         ));
-        let target_epk = deserialize_encryption_public_key(&spec.recipient_enc_pk.0)?;
-        let output = ZswapOutput::new(
-            rng,
-            &spec.coin,
-            Some(segment),
-            &target_cpk,
-            Some(target_epk),
-        )
-        .map_err(|e| WalletError::ShieldedOffer(format!("ZswapOutput::new: {e:?}")))?;
+        let enc_pk = deserialize_encryption_public_key(&spec.recipient_enc_pk.0)?;
+        let output = ZswapOutput::new(rng, &spec.coin, Some(segment), &coin_pk, Some(enc_pk))
+            .map_err(|e| WalletError::ShieldedOffer(format!("ZswapOutput::new: {e:?}")))?;
         outputs.push(output);
 
         // Watch-for any output that we own (change + self-addressed
@@ -235,6 +229,7 @@ mod tests {
         build_shielded_transfer_recipe, own_shielded_address, ShieldedTransfer,
     };
     use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType};
+    use moonproof_ledger::serialize::Serializable;
     use moonproof_ledger::transient_crypto::hash::HashOutput;
     use moonproof_ledger::zswap::keys::Seed as ZswapSeed;
     use rand::rngs::StdRng;
@@ -257,7 +252,7 @@ mod tests {
             let info = CoinInfo {
                 nonce: Nonce(HashOutput({
                     let mut b = [0u8; 32];
-                    b[0] = *value as u8;
+                    b[0] = value.to_le_bytes()[0];
                     b[1] = type_.0 .0[0];
                     b
                 })),
@@ -294,7 +289,6 @@ mod tests {
             let coin_pk =
                 crate::address::ShieldedCoinPublicKey(recipient_keys.coin_public_key().0 .0);
             let mut enc_buf = Vec::new();
-            use moonproof_ledger::serialize::Serializable;
             recipient_keys
                 .enc_public_key()
                 .serialize(&mut enc_buf)
@@ -352,7 +346,6 @@ mod tests {
             let coin_pk =
                 crate::address::ShieldedCoinPublicKey(recipient_keys.coin_public_key().0 .0);
             let mut enc_buf = Vec::new();
-            use moonproof_ledger::serialize::Serializable;
             recipient_keys
                 .enc_public_key()
                 .serialize(&mut enc_buf)
@@ -385,7 +378,6 @@ mod tests {
         let keys = keys_from_byte(0x07);
         let pk = keys.enc_public_key();
         let mut buf = Vec::new();
-        use moonproof_ledger::serialize::Serializable;
         pk.serialize(&mut buf).unwrap();
         let bytes: [u8; 32] = buf.as_slice().try_into().unwrap();
         let back = deserialize_encryption_public_key(&bytes).unwrap();
@@ -402,8 +394,7 @@ mod tests {
         // Serialization error. The purpose of the test is to ensure we
         // don't panic on weird input.
         match err {
-            Ok(_) => (),
-            Err(WalletError::Serialization(_)) => (),
+            Ok(_) | Err(WalletError::Serialization(_)) => (),
             Err(other) => panic!("unexpected error variant: {other:?}"),
         }
     }
@@ -420,7 +411,6 @@ mod tests {
         let recipient = {
             let coin_pk = crate::address::ShieldedCoinPublicKey(other_keys.coin_public_key().0 .0);
             let mut enc_buf = Vec::new();
-            use moonproof_ledger::serialize::Serializable;
             other_keys.enc_public_key().serialize(&mut enc_buf).unwrap();
             let enc_pk = crate::address::ShieldedEncryptionPublicKey(
                 <[u8; 32]>::try_from(enc_buf.as_slice()).unwrap(),

@@ -18,11 +18,11 @@
 //!   for tens of thousands of u128-max coins, well below 2^255).
 //! - Stack-allocated, `Copy`, no heap allocation per arithmetic op —
 //!   stays primitive-int-fast on the balancer hot path. Per-op cost is
-//!   roughly 2-3× `i128` (4-6 instructions vs 2-3 on x86_64), still
+//!   roughly 2-3× `i128` (4-6 instructions vs 2-3 on `x86_64`), still
 //!   sub-microsecond.
 //! - Lifts to/from `i128` and `u128` via `From` / `TryFrom`. Display
 //!   and `FromStr` are decimal so it round-trips through FFI as a
-//!   string at no precision loss (UniFFI does not support 128-bit
+//!   string at no precision loss (`UniFFI` does not support 128-bit
 //!   integers, let alone 256-bit, regardless of declaration mode).
 //!
 //! ### Why not `num_bigint::BigInt`?
@@ -31,7 +31,7 @@
 //! pays 10-100× the per-op cost of a stack integer. The balancer
 //! processes hundreds of arithmetic ops per transaction and is on
 //! every wallet user's hot path — primitive-int speed matters.
-//! `I256`'s headroom over realistic u128 sums is so large that BigInt
+//! `I256`'s headroom over realistic u128 sums is so large that `BigInt`
 //! gives no extra correctness in practice.
 //!
 //! ### Why not `i128` with `checked_*` everywhere?

@@ -203,13 +203,19 @@ impl CancellationToken {
     }
 
     pub fn cancel(&self) {
-        if !self.inner.cancelled.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        if !self
+            .inner
+            .cancelled
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
             self.inner.notify.notify_waiters();
         }
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.inner.cancelled.load(std::sync::atomic::Ordering::SeqCst)
+        self.inner
+            .cancelled
+            .load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Awaits cancellation. Returns immediately if already cancelled.
@@ -234,7 +240,7 @@ impl CancellationToken {
     {
         tokio::select! {
             res = fut => Some(res),
-            _ = self.cancelled() => None,
+            () = self.cancelled() => None,
         }
     }
 }
@@ -293,19 +299,12 @@ mod tests {
         let runtime = WalletRuntime::new(empty_facade());
         let before = runtime.current().await;
         let result: Result<()> = runtime
-            .apply(|_| {
-                Err(crate::error::WalletError::Serialization(
-                    "boom".to_owned(),
-                ))
-            })
+            .apply(|_| Err(crate::error::WalletError::Serialization("boom".to_owned())))
             .await;
         assert!(result.is_err());
         let after = runtime.current().await;
         // States compare equal because nothing changed; cheap structural eq.
-        assert_eq!(
-            before.network_id().as_str(),
-            after.network_id().as_str(),
-        );
+        assert_eq!(before.network_id().as_str(), after.network_id().as_str(),);
     }
 
     #[tokio::test(flavor = "current_thread")]

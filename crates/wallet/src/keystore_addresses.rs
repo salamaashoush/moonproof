@@ -6,7 +6,7 @@
 //! how to walk a seed through the BIP44 / Midnight role scheme into
 //! coin + encryption + bech32 keys, and (2) consolidating the
 //! producer + on-disk type lets every host (CLI, Flutter SDK, future
-//! UniFFI bindings) reuse a single derivation path.
+//! `UniFFI` bindings) reuse a single derivation path.
 
 use anyhow::{Context, Result};
 use moonproof_keystore::format::KeystoreAddresses;
