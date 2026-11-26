@@ -1391,12 +1391,6 @@ export interface DappTxStatus {
 }
 
 /**
- * Decode a Bech32m unshielded address string into its 32-byte
- * owner-bytes payload.
- */
-export declare function decodeUnshieldedAddress(encoded: string): Buffer
-
-/**
  * Deploy a contract.
  *
  * Returns a [`DeployedContract`] whose
@@ -1459,18 +1453,6 @@ export interface DustStateChangesBytes {
   spentUtxos: Array<Buffer>
   sourceBytes: Buffer
 }
-
-/**
- * Encode a shielded coin/encryption public-key pair as a Bech32m
- * shielded address.
- */
-export declare function encodeShieldedAddress(coinPublicKey: Buffer, encryptionPublicKey: Buffer, network: NetworkId): string
-
-/**
- * Encode a 32-byte unshielded owner-bytes payload as a Bech32m
- * address string.
- */
-export declare function encodeUnshieldedAddress(ownerBytes: Buffer, network: NetworkId): string
 
 /**
  * Options for `export_private_states` / `export_signing_keys`.
@@ -2417,16 +2399,6 @@ export interface ZSwapAndContractState {
   ledgerParametersBytes: Buffer
 }
 
-export declare namespace address {
-  /**
-   * The unshielded address with bytes `hex`, for network id `network` (the
-   * session's when omitted).
-   */
-  export function formatUnshielded(hex: string, network?: string | undefined | null): string
-  export function parseShielded(address: string): { kind: 'shielded'; coinPublicKeyHex: string; encryptionPublicKeyHex: string }
-  export function parseUnshielded(address: string): { kind: 'unshielded'; hex: string }
-}
-
 export declare namespace contracts {
   /**
    * Where the project last deployed contract `name` on the session's
@@ -2451,6 +2423,11 @@ export declare namespace contracts {
 export declare namespace network {
   /** The network the session talks to. */
   export function current(): NetworkInfo
+  /**
+   * The session network's id, as the address classes' `encode` takes it:
+   * `UnshieldedAddress.fromHex(hex).encode(network.id())`.
+   */
+  export function id(): NetworkId
   export function list(): Array<{ name: string; indexerHttp: string | null; nodeWs: string | null; proofServerUrl: string | null }>
   /** Switch the session to network `name`. */
   export function use(name: string): NetworkInfo

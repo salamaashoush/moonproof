@@ -1,6 +1,6 @@
-//! The session API for Node and Bun: `wallet`, `network`, `tx`, `rng`,
-//! `address`, `prove` and `contracts`, each a thin call into the core
-//! [`Session`], shown as every binding shows it.
+//! The session API for Node and Bun: `wallet`, `network`, `tx`, `rng`
+//! and `contracts`, each a thin call into the core [`Session`], shown as
+//! every binding shows it.
 //!
 //! One session per process. Its network and wallet resolve as the core
 //! resolves them: `MOONPROOF_NETWORK` / `MOONPROOF_WALLET` (which
@@ -160,6 +160,15 @@ pub fn list() -> Result<Shown> {
     shown(&core::networks().map_err(reason)?)
 }
 
+/// The session network's id, as the address classes' `encode` takes it:
+/// `UnshieldedAddress.fromHex(hex).encode(network.id())`.
+#[napi(namespace = "network")]
+pub fn id() -> Result<crate::wallet::abstractions::NetworkId> {
+    Ok(crate::wallet::abstractions::NetworkId {
+        label: session().network().map_err(reason)?.network_id.to_string(),
+    })
+}
+
 /// Switch the session to network `name`.
 #[napi(
     namespace = "network",
@@ -225,26 +234,6 @@ pub fn seeded() -> bool {
 #[napi(namespace = "rng")]
 pub fn bytes(count: u32) -> Uint8Array {
     Uint8Array::new(session().rng_bytes(count as usize))
-}
-
-#[napi(namespace = "address", ts_return_type = "{ kind: 'unshielded'; hex: string }")]
-pub fn parse_unshielded(address: String) -> Result<Shown> {
-    shown(&core::parse_unshielded(&address).map_err(reason)?)
-}
-
-#[napi(
-    namespace = "address",
-    ts_return_type = "{ kind: 'shielded'; coinPublicKeyHex: string; encryptionPublicKeyHex: string }"
-)]
-pub fn parse_shielded(address: String) -> Result<Shown> {
-    shown(&core::parse_shielded(&address).map_err(reason)?)
-}
-
-/// The unshielded address with bytes `hex`, for network id `network` (the
-/// session's when omitted).
-#[napi(namespace = "address")]
-pub fn format_unshielded(hex: String, network: Option<String>) -> Result<String> {
-    session().format_unshielded(&hex, network.as_deref()).map_err(reason)
 }
 
 /// Every contract the project declares.
