@@ -129,13 +129,8 @@ fn run_codegen(
 /// Declarations for test files: `moonproof/test` and each compiled
 /// contract's shape, where the project's tsconfig includes them.
 fn write_test_types(cfg: &crate::config::resolver::ResolvedConfig, project_root: &Path) -> Result<()> {
-    let project = moonproof_console::test_runner::TestProject {
-        root: project_root.to_path_buf(),
-        config: cfg.merged.clone(),
-        coverage: None,
-    };
     let dir = moonproof_config::paths::types_dir(project_root);
-    moonproof_console::test_types::write(&project, &dir)?;
+    moonproof_console::test_types::write(project_root, &cfg.merged, &dir)?;
     println!("  test types: -> {}", dir.display());
     Ok(())
 }

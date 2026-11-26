@@ -42,6 +42,8 @@ pub enum Error {
     /// snapshots and no funding faucet of its own.
     #[error("{operation} is only available on the simulator; this chain is {chain}")]
     Unsupported { operation: &'static str, chain: String },
+    #[error("configuration: {0}")]
+    Config(String),
     #[error("network {network}: {message}")]
     Network { network: String, message: String },
 }

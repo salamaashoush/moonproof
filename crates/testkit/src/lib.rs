@@ -22,8 +22,10 @@ mod ledger;
 #[cfg(feature = "network")]
 mod network;
 pub mod present;
+mod project;
 
 pub use account::Account;
+pub use project::Project;
 pub use artifact::Artifact;
 pub use coverage::{CircuitCoverage, Coverage, Outcome};
 pub use chain::{Batch, CallOutcome, CalleeOutcome, Chain, ContractId, Snapshot, Submitted, Witnesses};

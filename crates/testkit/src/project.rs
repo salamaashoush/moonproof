@@ -1,0 +1,221 @@
+//! A moonproof project as its chains see it: the contracts it builds,
+//! the accounts it declares, and, with the `network` feature, the
+//! network chains it connects to, one per network and wallet. Every host
+//! (the console, a test runner, a language binding) drives chains
+//! through one.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use crate::account::Account;
+use crate::artifact::Artifact;
+use crate::chain::Chain;
+use crate::contract_chain::ContractChain;
+use crate::coverage::Coverage;
+use crate::error::{Error, Result};
+
+/// A project, or the configuration outside one.
+pub struct Project {
+    /// The directory holding `moonproof.toml`, when there is one.
+    root: Option<PathBuf>,
+    config: moonproof_config::Config,
+    coverage: Option<Arc<Coverage>>,
+    records_deployments: bool,
+    artifacts: Mutex<HashMap<String, Artifact>>,
+    #[cfg(feature = "network")]
+    networks: tokio::sync::Mutex<HashMap<(String, String), Arc<crate::NetworkChain>>>,
+}
+
+impl std::fmt::Debug for Project {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Project").field("root", &self.root).finish_non_exhaustive()
+    }
+}
+
+impl Project {
+    /// The project at `root`, configured by `config`.
+    #[must_use]
+    pub fn new(root: PathBuf, config: moonproof_config::Config) -> Self {
+        Self::with(Some(root), config)
+    }
+
+    /// The project whose `moonproof.toml` the working directory is in,
+    /// or, outside one, the user's configuration alone: then accounts and
+    /// networks resolve, and project contracts do not.
+    ///
+    /// # Errors
+    ///
+    /// When a configuration file does not parse.
+    pub fn from_working_directory() -> Result<Self> {
+        let resolved = moonproof_config::resolver::resolve().map_err(|e| Error::Config(format!("{e:#}")))?;
+        let root = resolved.project_path.as_deref().and_then(Path::parent).map(Path::to_path_buf);
+        Ok(Self::with(root, resolved.merged))
+    }
+
+    fn with(root: Option<PathBuf>, config: moonproof_config::Config) -> Self {
+        Self {
+            root,
+            config,
+            coverage: None,
+            records_deployments: false,
+            artifacts: Mutex::new(HashMap::new()),
+            #[cfg(feature = "network")]
+            networks: tokio::sync::Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// The project, counting every simulator call into `coverage`.
+    #[must_use]
+    pub fn with_coverage(mut self, coverage: Arc<Coverage>) -> Self {
+        self.coverage = Some(coverage);
+        self
+    }
+
+    /// The project, recording each network deploy in its deployment
+    /// cache, as a script's or the console's are and a test's are not.
+    #[must_use]
+    pub fn recording_deployments(mut self) -> Self {
+        self.records_deployments = true;
+        self
+    }
+
+    /// The directory holding `moonproof.toml`, when there is one.
+    #[must_use]
+    pub fn root(&self) -> Option<&Path> {
+        self.root.as_deref()
+    }
+
+    #[must_use]
+    pub fn config(&self) -> &moonproof_config::Config {
+        &self.config
+    }
+
+    #[must_use]
+    pub fn coverage(&self) -> Option<&Arc<Coverage>> {
+        self.coverage.as_ref()
+    }
+
+    /// A new simulator, counting into the project's coverage.
+    #[must_use]
+    pub fn simulator(&self) -> Chain {
+        let chain = Chain::simulator();
+        match &self.coverage {
+            Some(coverage) => chain.with_coverage(Arc::clone(coverage)),
+            None => chain,
+        }
+    }
+
+    /// Project contract `name`, as built; loaded once.
+    ///
+    /// # Errors
+    ///
+    /// Outside a project, when the project declares no such contract, or
+    /// when it has not been built.
+    pub fn artifact(&self, name: &str) -> Result<Artifact> {
+        let mut cache = self.artifacts.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(found) = cache.get(name) {
+            return Ok(found.clone());
+        }
+        let root = self.root.as_deref().ok_or_else(|| {
+            Error::Config(format!("contract `{name}` is a project contract, and there is no moonproof.toml here or above"))
+        })?;
+        let artifact = Artifact::from_project(root, &self.config, name)?;
+        cache.insert(name.to_owned(), artifact.clone());
+        Ok(artifact)
+    }
+
+    /// The account `name` the project declares, or one derived from the
+    /// name alone.
+    ///
+    /// # Errors
+    ///
+    /// When its declared mnemonic is invalid or its variable unset.
+    pub fn account(&self, name: &str) -> Result<Account> {
+        Account::named(Some(&self.config), name)
+    }
+
+    /// The account `name` on `chain`: where one wallet signs, that wallet,
+    /// under its own name or one the project maps to it with
+    /// `[dev.accounts.<name>] wallet = "<wallet>"`; elsewhere, the
+    /// project's account.
+    ///
+    /// # Errors
+    ///
+    /// When `name` is not the signing wallet nor mapped to it.
+    pub fn account_on(&self, chain: &dyn ContractChain, name: &str) -> Result<Account> {
+        let Some(signer) = chain.signer() else {
+            return self.account(name);
+        };
+        let mapped = self
+            .config
+            .dev
+            .as_ref()
+            .and_then(|dev| dev.accounts.get(name))
+            .and_then(|section| section.wallet.as_deref());
+        if name == signer.name() || mapped == Some(signer.name()) {
+            return Ok(signer.clone());
+        }
+        Err(Error::Account {
+            name: name.to_owned(),
+            message: format!(
+                "on {}, calls are signed by wallet \"{}\", and this account is not mapped to it \
+                 (set [dev.accounts.{name}] wallet = \"{}\" in moonproof.toml)",
+                chain.kind(),
+                signer.name(),
+                signer.name()
+            ),
+        })
+    }
+
+    /// Who acts on `chain` when no one is named: the signing wallet, or on
+    /// the simulator `alice`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::account`].
+    pub fn default_account(&self, chain: &dyn ContractChain) -> Result<Account> {
+        match chain.signer() {
+            Some(signer) => Ok(signer.clone()),
+            None => self.account("alice"),
+        }
+    }
+
+    /// The chain on `network` signing with `wallet`: connected on first
+    /// use, the same chain after, recording deploys when the project
+    /// does, its randomness from `rng` when given.
+    ///
+    /// # Errors
+    ///
+    /// When the wallet does not unlock or the node does not answer.
+    #[cfg(feature = "network")]
+    pub async fn network(
+        &self,
+        network: moonproof_session::wallet::chain::NetworkConfig,
+        wallet: &str,
+        rng: Option<crate::RngSource>,
+    ) -> Result<Arc<crate::NetworkChain>> {
+        let mut networks = self.networks.lock().await;
+        let key = (network.name.clone(), wallet.to_owned());
+        if let Some(found) = networks.get(&key) {
+            return Ok(Arc::clone(found));
+        }
+        let name = network.name.clone();
+        let signer = moonproof_session::signer::Signer::connect(network, wallet)
+            .await
+            .map_err(|e| Error::Network {
+                network: name,
+                message: format!("{e:#}"),
+            })?;
+        let mut chain = crate::NetworkChain::new(Arc::new(signer));
+        if let (true, Some(root)) = (self.records_deployments, &self.root) {
+            chain = chain.recording_deployments(root.clone());
+        }
+        if let Some(rng) = rng {
+            chain = chain.with_rng(rng);
+        }
+        let chain = Arc::new(chain);
+        networks.insert(key, Arc::clone(&chain));
+        Ok(chain)
+    }
+}

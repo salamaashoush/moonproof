@@ -513,11 +513,10 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
     }
     let (config, overrides) = builtin_config(args, cfg, project_root)?;
     let pass_with_no_tests = config.pass_with_no_tests;
-    let project = moonproof_console::test_runner::TestProject {
-        root: project_root.to_path_buf(),
-        config: cfg.merged.clone(),
-        coverage: args.coverage.then(Default::default),
-    };
+    let mut project = moonproof_console::test_runner::Project::new(project_root.to_path_buf(), cfg.merged.clone());
+    if args.coverage {
+        project = project.with_coverage(std::sync::Arc::default());
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

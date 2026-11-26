@@ -10,7 +10,7 @@ use ferrijs_test::config::{CliOverrides, TestConfig};
 use ferrijs_test::runner::TestRunner;
 use ferrijs_testjs::JsFrontend;
 
-pub use crate::host::testing::TestProject;
+pub use moonproof_testkit::{Coverage, Project};
 
 /// The `moonproof/test` module's source, bundled into every test run.
 const TEST_MODULE: &str = include_str!("test_module.js");
@@ -27,13 +27,16 @@ pub const TEST_MODULE_SPECIFIER: &str = "moonproof/test";
 ///
 /// When the test files cannot be bundled or collected.
 pub async fn run(
-    project: TestProject,
+    project: Project,
     config: TestConfig,
     overrides: CliOverrides,
     wallet: Option<String>,
 ) -> anyhow::Result<Option<i32>> {
-    let root = project.root.clone();
-    let coverage = project.coverage.clone();
+    let root = project
+        .root()
+        .ok_or_else(|| anyhow::anyhow!("running a project's tests needs its moonproof.toml"))?
+        .to_path_buf();
+    let coverage = project.coverage().cloned();
     let project = Arc::new(project);
     let realm = move || {
         Runtime::builder()

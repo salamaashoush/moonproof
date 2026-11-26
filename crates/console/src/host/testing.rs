@@ -13,9 +13,7 @@
 //! Every native closure captures Rust handles only, never a JS value, so
 //! the collector sees each reference it must.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 use anyhow::anyhow;
 use ferrijs::rquickjs::function::{Opt, Rest};
@@ -26,7 +24,7 @@ use moonproof_runtime::NoWitnesses;
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_testkit::{
-    Account, Artifact, Batch, CallOutcome, Chain, ContractChain, ContractId, Holder, NetworkChain, RngSource,
+    Account, Artifact, Batch, CallOutcome, ContractChain, ContractId, Holder, Project, RngSource,
     Snapshot, Submitted, Token,
 };
 use rquickjs::class::Trace;
@@ -39,88 +37,27 @@ use moonproof_runtime_ir::present::Presented;
 use super::throw;
 use crate::witnesses::{collect_js_witnesses, JsWitnesses};
 
-/// The project a test realm runs in: where its contracts are found and
-/// which accounts it declares.
-pub struct TestProject {
-    pub root: PathBuf,
-    pub config: moonproof_config::Config,
-    /// Where every simulator of the run counts its circuit calls, when the
-    /// run reports coverage.
-    pub coverage: Option<Arc<moonproof_testkit::Coverage>>,
-}
-
 /// Where a realm's project comes from: handed in, or found from the
-/// working directory the first time a contract or account is asked for.
-enum ProjectSource {
-    Given(Arc<TestProject>),
-    WorkingDirectory(OnceLock<Result<Arc<TestProject>, String>>),
-}
-
-/// What one realm's chains share: the project, the artifacts loaded from
-/// it so far, and the network chains connected, one per network and
-/// wallet.
-struct Environment {
-    project: ProjectSource,
-    artifacts: Mutex<HashMap<String, Artifact>>,
-    networks: tokio::sync::Mutex<HashMap<(String, String), Arc<NetworkChain>>>,
-    /// Whether a network deploy is recorded in the project's deployment
-    /// cache: a script's or the console's is, a test's is not.
-    records_deployments: bool,
+/// working directory the first time a contract, an account or a network
+/// is asked for.
+enum Environment {
+    Given(Arc<Project>),
+    WorkingDirectory(OnceLock<Result<Arc<Project>, String>>),
 }
 
 impl Environment {
-    fn project(&self) -> anyhow::Result<Arc<TestProject>> {
-        match &self.project {
-            ProjectSource::Given(project) => Ok(Arc::clone(project)),
-            ProjectSource::WorkingDirectory(found) => found
-                .get_or_init(|| project_from_working_directory().map(Arc::new).map_err(|e| format!("{e:#}")))
+    fn project(&self) -> anyhow::Result<Arc<Project>> {
+        match self {
+            Self::Given(project) => Ok(Arc::clone(project)),
+            Self::WorkingDirectory(found) => found
+                .get_or_init(|| {
+                    Project::from_working_directory()
+                        .map(|project| Arc::new(project.recording_deployments()))
+                        .map_err(|e| e.to_string())
+                })
                 .clone()
                 .map_err(|e| anyhow!(e)),
         }
-    }
-
-    fn artifact(&self, name: &str) -> anyhow::Result<Artifact> {
-        let mut cache = self.artifacts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(found) = cache.get(name) {
-            return Ok(found.clone());
-        }
-        let project = self.project()?;
-        let artifact = Artifact::from_project(&project.root, &project.config, name)?;
-        cache.insert(name.to_owned(), artifact.clone());
-        Ok(artifact)
-    }
-
-    fn account(&self, name: &str) -> anyhow::Result<Account> {
-        let project = self.project().ok();
-        Ok(Account::named(project.as_ref().map(|p| &p.config), name)?)
-    }
-
-    /// The chain on `network` signing with `wallet`: connected on first
-    /// use, the same chain after.
-    async fn network_chain(
-        &self,
-        network: moonproof_session::wallet::chain::NetworkConfig,
-        wallet: String,
-        rng: Option<RngSource>,
-    ) -> anyhow::Result<Arc<NetworkChain>> {
-        let mut networks = self.networks.lock().await;
-        let key = (network.name.clone(), wallet.clone());
-        if let Some(found) = networks.get(&key) {
-            return Ok(Arc::clone(found));
-        }
-        let signer = moonproof_session::signer::Signer::connect(network, &wallet).await?;
-        let mut chain = NetworkChain::new(Arc::new(signer));
-        if self.records_deployments {
-            if let Ok(project) = self.project() {
-                chain = chain.recording_deployments(project.root.clone());
-            }
-        }
-        if let Some(rng) = rng {
-            chain = chain.with_rng(rng);
-        }
-        let chain = Arc::new(chain);
-        networks.insert(key, Arc::clone(&chain));
-        Ok(chain)
     }
 
     /// The artifact `contract` names: a project contract by name, or a
@@ -134,30 +71,17 @@ impl Environment {
             .map(rquickjs::String::to_string)
             .transpose()?
             .ok_or_else(|| throw(ctx, anyhow!("a contract is a project contract's name or a loaded Artifact")))?;
-        self.artifact(&name).map_err(|e| throw(ctx, e))
+        let project = self.project().map_err(|e| throw(ctx, e))?;
+        project.artifact(&name).map_err(|e| throw(ctx, e.into()))
     }
 
-    /// The wallet `[dev.accounts.<name>] wallet` maps account `name` to.
-    fn account_wallet(&self, name: &str) -> Option<String> {
-        let project = self.project().ok()?;
-        project.config.dev.as_ref()?.accounts.get(name)?.wallet.clone()
+    fn account_on(&self, chain: &dyn ContractChain, name: &str) -> anyhow::Result<Account> {
+        Ok(self.project()?.account_on(chain, name)?)
     }
-}
 
-/// The project whose `moonproof.toml` the working directory is in.
-fn project_from_working_directory() -> anyhow::Result<TestProject> {
-    let resolved = moonproof_config::resolver::resolve()?;
-    let root = resolved
-        .project_path
-        .as_deref()
-        .and_then(std::path::Path::parent)
-        .ok_or_else(|| anyhow!("deploying a project's contracts needs a moonproof.toml here or above"))?
-        .to_path_buf();
-    Ok(TestProject {
-        root,
-        config: resolved.merged,
-        coverage: None,
-    })
+    fn default_account(&self, chain: &dyn ContractChain) -> anyhow::Result<Account> {
+        Ok(self.project()?.default_account(chain)?)
+    }
 }
 
 /// The realm's environment, as host state.
@@ -176,29 +100,21 @@ pub struct TestingExtension {
 }
 
 impl TestingExtension {
-    /// The surface for a test run of `project`, whose network deploys are
-    /// not recorded as the project's.
+    /// The surface for a run of `project`.
     #[must_use]
-    pub fn new(project: Arc<TestProject>) -> Self {
-        Self::with(ProjectSource::Given(project), false)
+    pub fn new(project: Arc<Project>) -> Self {
+        Self {
+            environment: Arc::new(Environment::Given(project)),
+        }
     }
 
     /// The surface for the project the working directory is in, found when
-    /// a script first deploys or names an account; its network deploys are
-    /// recorded in the project's deployment cache.
+    /// a script first needs it; its network deploys are recorded in the
+    /// project's deployment cache.
     #[must_use]
     pub fn from_working_directory() -> Self {
-        Self::with(ProjectSource::WorkingDirectory(OnceLock::new()), true)
-    }
-
-    fn with(project: ProjectSource, records_deployments: bool) -> Self {
         Self {
-            environment: Arc::new(Environment {
-                project,
-                artifacts: Mutex::new(HashMap::new()),
-                networks: tokio::sync::Mutex::new(HashMap::new()),
-                records_deployments,
-            }),
+            environment: Arc::new(Environment::WorkingDirectory(OnceLock::new())),
         }
     }
 }
@@ -229,10 +145,7 @@ impl Extension for TestingExtension {
 /// `simulator()`: a new in-process chain for the realm's project.
 fn simulator(ctx: Ctx<'_>) -> rquickjs::Result<Class<'_, ChainJs>> {
     let env = environment(&ctx)?;
-    let mut chain = Chain::simulator();
-    if let Some(coverage) = env.project().ok().and_then(|p| p.coverage.clone()) {
-        chain = chain.with_coverage(coverage);
-    }
+    let chain = env.project().map_err(|e| throw(&ctx, e))?.simulator();
     Class::instance(ctx, ChainJs { chain: Arc::new(chain), env })
 }
 
@@ -255,9 +168,9 @@ fn connect(
     // The session's seed, when a script sets one, makes the chain's
     // transactions reproducible.
     let rng = super::session(&ctx).ok().map(|session| -> RngSource { Arc::new(move || session.next_rng()) });
-    let work_env = Arc::clone(&env);
-    let work = async move { work_env.network_chain(network, wallet, rng).await };
-    super::promise(&ctx, work, move |ctx, chain: Arc<NetworkChain>| {
+    let project = env.project().map_err(|e| throw(&ctx, e))?;
+    let work = async move { Ok(project.network(network, &wallet, rng).await?) };
+    super::promise(&ctx, work, move |ctx, chain: Arc<moonproof_testkit::NetworkChain>| {
         Ok(Class::instance(ctx.clone(), ChainJs { chain, env })?.into_value())
     })
 }
@@ -315,7 +228,7 @@ impl ChainJs {
         )]
         name: String,
     ) -> rquickjs::Result<Object<'js>> {
-        let account = named_account(&self.env, &*self.chain, &name).map_err(|e| throw(&ctx, e))?;
+        let account = self.env.account_on(&*self.chain, &name).map_err(|e| throw(&ctx, e))?;
         account_object(&ctx, &account, &name)
     }
 
@@ -339,7 +252,7 @@ impl ChainJs {
         let options = Options::from(&ctx, options.0, "deploy")?;
         let deployer = match options.get("as")? {
             Some(account) => account_of(&ctx, &env, &*chain, &account)?,
-            None => default_account(&env, &*chain).map_err(|e| throw(&ctx, e))?,
+            None => env.default_account(&*chain).map_err(|e| throw(&ctx, e))?,
         };
         let args = match options.get("args")? {
             Some(value) => script_value(&ctx, value)?,
@@ -393,7 +306,7 @@ impl ChainJs {
         let artifact = env.artifact_of(&ctx, &contract)?;
         let address = contract_address(&address).map_err(|e| throw(&ctx, e))?;
         let options = Options::from(&ctx, options.0, "join")?;
-        let account = default_account(&env, &*chain).map_err(|e| throw(&ctx, e))?;
+        let account = env.default_account(&*chain).map_err(|e| throw(&ctx, e))?;
         let (witnesses, private_state) = options.witnesses(&ctx, &artifact)?;
         let (work_chain, work_artifact) = (Arc::clone(&chain), artifact.clone());
         let work = ferrijs::host::scoped(&ctx, async move {
@@ -1005,15 +918,6 @@ impl<'js> Options<'js> {
     }
 }
 
-/// Who acts when a script names no one: where one wallet signs, that
-/// wallet; on the simulator, `alice`.
-fn default_account(env: &Environment, chain: &dyn ContractChain) -> anyhow::Result<Account> {
-    match chain.signer() {
-        Some(signer) => Ok(signer.clone()),
-        None => env.account("alice"),
-    }
-}
-
 /// A contract address from hex, with or without `0x`.
 fn contract_address(text: &str) -> anyhow::Result<[u8; 32]> {
     let trimmed = text.strip_prefix("0x").unwrap_or(text);
@@ -1132,25 +1036,6 @@ fn token_or_night<'js>(
     }
 }
 
-/// The account `name` is on `chain`: where one wallet signs, that wallet
-/// under any name the project maps to it; otherwise the project's account
-/// of that name.
-fn named_account(env: &Environment, chain: &dyn ContractChain, name: &str) -> anyhow::Result<Account> {
-    let Some(signer) = chain.signer() else {
-        return env.account(name);
-    };
-    if name == signer.name() || env.account_wallet(name).as_deref() == Some(signer.name()) {
-        return Ok(signer.clone());
-    }
-    Err(anyhow!(
-        "on {}, calls are signed by wallet \"{}\"; account \"{name}\" is not mapped to it \
-         (set [dev.accounts.{name}] wallet = \"{}\" in moonproof.toml)",
-        chain.kind(),
-        signer.name(),
-        signer.name()
-    ))
-}
-
 /// The account a script value names: an account object, by its `name`.
 fn account_of<'js>(
     ctx: &Ctx<'js>,
@@ -1167,7 +1052,7 @@ fn account_of<'js>(
                 anyhow!("an account is an object with a `name`, as `chain.account(name)` answers"),
             )
         })?;
-    named_account(env, chain, &name).map_err(|e| throw(ctx, e))
+    env.account_on(chain, &name).map_err(|e| throw(ctx, e))
 }
 
 /// `{ name, address, coinPublicKey, userAddress }` for `account`, under
