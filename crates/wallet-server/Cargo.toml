@@ -17,7 +17,7 @@ moonproof-indexer-client = { workspace = true }
 moonproof-contracts = { workspace = true }
 moonproof-ledger = { workspace = true }
 axum.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["full"] }
 tower-http.workspace = true
 chrono.workspace = true
 serde.workspace = true

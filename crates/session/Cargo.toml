@@ -32,7 +32,7 @@ chrono = { workspace = true }
 dirs = { workspace = true }
 rpassword = { workspace = true }
 tracing = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }

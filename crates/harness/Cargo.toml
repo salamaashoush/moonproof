@@ -10,7 +10,7 @@ description = "Programmatic local-dev harness for Midnight — spins up node + i
 [dependencies]
 anyhow = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
 tracing = { workspace = true }
 bollard = { workspace = true }
 sha2 = { workspace = true }
