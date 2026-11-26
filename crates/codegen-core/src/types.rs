@@ -322,60 +322,17 @@ impl<'a> Resolver<'a> {
                     kind: BindingKind::Array,
                 })
             }
-            TypeDescriptor::Tuple { types } => {
-                if types.is_empty() {
-                    return Ok(RustBinding {
-                        rendered: "()".to_owned(),
-                        kind: BindingKind::Unit,
-                    });
-                }
-                let mut parts = Vec::with_capacity(types.len());
-                for t in types {
-                    parts.push(self.resolve(descriptor_id, t)?.rendered);
-                }
-                let rendered = if types.len() == 1 {
-                    format!("({},)", parts[0])
-                } else {
-                    format!("({})", parts.join(", "))
-                };
-                Ok(RustBinding {
-                    rendered,
-                    kind: BindingKind::Tuple,
-                })
-            }
+            TypeDescriptor::Tuple { types } => self.resolve_tuple(descriptor_id, types),
             TypeDescriptor::Struct { name, elements } => {
                 self.resolve_struct(descriptor_id, name, elements)
             }
             TypeDescriptor::Enum { name, elements } => {
-                self.resolve_enum(descriptor_id, name, elements)
+                Ok(self.resolve_enum(descriptor_id, name, elements))
             }
-            TypeDescriptor::Cell { of } => self.resolve(descriptor_id, of),
-            TypeDescriptor::Alias { of, .. } => self.resolve(descriptor_id, of),
-            TypeDescriptor::Opaque { ts_type } => {
-                // Mirror compactc's TS codegen
-                // (compact/compiler/typescript-passes.ss:1271-1276,
-                // 2813-2819, 3328-3333) and the runtime's
-                // `descriptor::encode_opaque` arms — three passes,
-                // same hardcoded match, same `else` error.
-                //
-                // `JubjubPoint` is a stdlib opaque laid out as two Field
-                // atoms — public binding surfaces it as a
-                // `{ x: Vec<u8>, y: Vec<u8> }` struct (32-byte LE Fr each).
-                let rendered = match ts_type.as_str() {
-                    "string" => "String",
-                    "Uint8Array" => "Vec<u8>",
-                    "JubjubPoint" => "::moonproof_runtime::JubjubPoint",
-                    other => {
-                        return Err(CodegenError::UnsupportedOpaque {
-                            ts_type: other.to_owned(),
-                        });
-                    }
-                };
-                Ok(RustBinding {
-                    rendered: rendered.to_owned(),
-                    kind: BindingKind::Primitive,
-                })
+            TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
+                self.resolve(descriptor_id, of)
             }
+            TypeDescriptor::Opaque { ts_type } => resolve_opaque(ts_type),
             TypeDescriptor::Map { .. } => {
                 Err(CodegenError::UnsupportedDescriptor { variant: "Map" })
             }
@@ -400,6 +357,32 @@ impl<'a> Resolver<'a> {
         }
     }
 
+    fn resolve_tuple(
+        &mut self,
+        descriptor_id: &str,
+        types: &[TypeDescriptor],
+    ) -> Result<RustBinding> {
+        if types.is_empty() {
+            return Ok(RustBinding {
+                rendered: "()".to_owned(),
+                kind: BindingKind::Unit,
+            });
+        }
+        let mut parts = Vec::with_capacity(types.len());
+        for t in types {
+            parts.push(self.resolve(descriptor_id, t)?.rendered);
+        }
+        let rendered = if types.len() == 1 {
+            format!("({},)", parts[0])
+        } else {
+            format!("({})", parts.join(", "))
+        };
+        Ok(RustBinding {
+            rendered,
+            kind: BindingKind::Tuple,
+        })
+    }
+
     fn resolve_struct(
         &mut self,
         descriptor_id: &str,
@@ -413,7 +396,7 @@ impl<'a> Resolver<'a> {
                 binding: self.resolve(descriptor_id, &f.field_type)?,
             });
         }
-        let canonical_name = self.canonical_struct_name(name, &fields, descriptor_id)?;
+        let canonical_name = self.canonical_struct_name(name, &fields, descriptor_id);
         let decl = NominalDecl {
             ir_name: name.to_owned(),
             canonical_name: canonical_name.clone(),
@@ -434,8 +417,8 @@ impl<'a> Resolver<'a> {
         descriptor_id: &str,
         name: &str,
         elements: &[String],
-    ) -> Result<RustBinding> {
-        let canonical_name = self.canonical_enum_name(name, elements, descriptor_id)?;
+    ) -> RustBinding {
+        let canonical_name = self.canonical_enum_name(name, elements, descriptor_id);
         let decl = NominalDecl {
             ir_name: name.to_owned(),
             canonical_name: canonical_name.clone(),
@@ -445,10 +428,10 @@ impl<'a> Resolver<'a> {
         self.seen_nominals
             .entry(canonical_name.clone())
             .or_insert_with(|| decl.clone());
-        Ok(RustBinding {
+        RustBinding {
             rendered: canonical_name,
             kind: BindingKind::Enum(decl),
-        })
+        }
     }
 
     /// Pick the canonical Rust name for a struct.  When a previously
@@ -461,10 +444,10 @@ impl<'a> Resolver<'a> {
         ir_name: &str,
         fields: &[NominalField],
         descriptor_id: &str,
-    ) -> Result<String> {
-        Ok(self.canonical_name(ir_name, descriptor_id, |prev| {
+    ) -> String {
+        self.canonical_name(ir_name, descriptor_id, |prev| {
             prev.enum_variants.is_empty() && prev.fields == fields
-        }))
+        })
     }
 
     fn canonical_enum_name(
@@ -472,10 +455,10 @@ impl<'a> Resolver<'a> {
         ir_name: &str,
         variants: &[String],
         descriptor_id: &str,
-    ) -> Result<String> {
-        Ok(self.canonical_name(ir_name, descriptor_id, |prev| {
+    ) -> String {
+        self.canonical_name(ir_name, descriptor_id, |prev| {
             prev.fields.is_empty() && prev.enum_variants == variants
-        }))
+        })
     }
 
     /// Reuse the name of any earlier decl with this IR name and shape,
@@ -503,6 +486,32 @@ impl<'a> Resolver<'a> {
             safe
         }
     }
+}
+
+fn resolve_opaque(ts_type: &str) -> Result<RustBinding> {
+    // Mirror compactc's TS codegen
+    // (compact/compiler/typescript-passes.ss:1271-1276,
+    // 2813-2819, 3328-3333) and the runtime's
+    // `descriptor::encode_opaque` arms — three passes,
+    // same hardcoded match, same `else` error.
+    //
+    // `JubjubPoint` is a stdlib opaque laid out as two Field
+    // atoms — public binding surfaces it as a
+    // `{ x: Vec<u8>, y: Vec<u8> }` struct (32-byte LE Fr each).
+    let rendered = match ts_type {
+        "string" => "String",
+        "Uint8Array" => "Vec<u8>",
+        "JubjubPoint" => "::moonproof_runtime::JubjubPoint",
+        other => {
+            return Err(CodegenError::UnsupportedOpaque {
+                ts_type: other.to_owned(),
+            });
+        }
+    };
+    Ok(RustBinding {
+        rendered: rendered.to_owned(),
+        kind: BindingKind::Primitive,
+    })
 }
 
 /// Escape Rust keywords + characters that would break an identifier.
@@ -537,7 +546,7 @@ mod tests {
         assert_eq!(t.rust_uint(&IntLit::from_u128(65_535)).unwrap(), "u16");
         assert_eq!(t.rust_uint(&IntLit::from_u128(65_536)).unwrap(), "u32");
         assert_eq!(
-            t.rust_uint(&IntLit::from_u128(u64::MAX as u128)).unwrap(),
+            t.rust_uint(&IntLit::from_u128(u128::from(u64::MAX))).unwrap(),
             "u64"
         );
         assert_eq!(t.rust_uint(&IntLit::from_u128(u128::MAX)).unwrap(), "u128");

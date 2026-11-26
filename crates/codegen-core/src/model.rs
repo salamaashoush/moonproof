@@ -225,8 +225,8 @@ fn collect_nominals<'a>(
             }
             out.push(d);
         }
-        TypeDescriptor::Alias { of, .. } => collect_nominals(of, seen, out),
-        TypeDescriptor::Cell { of }
+        TypeDescriptor::Alias { of, .. }
+        | TypeDescriptor::Cell { of }
         | TypeDescriptor::Set { of }
         | TypeDescriptor::List { of }
         | TypeDescriptor::MerkleTree { of, .. }

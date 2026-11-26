@@ -218,7 +218,13 @@ impl LockChange {
 #[must_use]
 pub fn diff(old: &IrLock, new: &IrLock) -> Vec<LockChange> {
     let mut changes = Vec::new();
+    diff_circuits(old, new, &mut changes);
+    diff_ledger(old, new, &mut changes);
+    diff_witnesses(old, new, &mut changes);
+    changes
+}
 
+fn diff_circuits(old: &IrLock, new: &IrLock, changes: &mut Vec<LockChange>) {
     let old_circuits: BTreeMap<&str, &CircuitLock> =
         old.circuits.iter().map(|c| (c.name.as_str(), c)).collect();
     let new_circuits: BTreeMap<&str, &CircuitLock> =
@@ -246,45 +252,56 @@ pub fn diff(old: &IrLock, new: &IrLock) -> Vec<LockChange> {
                         after: new_c.result_type.clone(),
                     });
                 }
-                let old_args: BTreeMap<&str, &ArgLock> = old_c
-                    .arguments
-                    .iter()
-                    .map(|a| (a.name.as_str(), a))
-                    .collect();
-                let new_args: BTreeMap<&str, &ArgLock> = new_c
-                    .arguments
-                    .iter()
-                    .map(|a| (a.name.as_str(), a))
-                    .collect();
-                for arg_name in old_args.keys() {
-                    if !new_args.contains_key(arg_name) {
-                        changes.push(LockChange::Removed {
-                            kind: "circuit-arg",
-                            name: format!("{name}.{arg_name}"),
-                        });
-                    }
-                }
-                for (arg_name, new_a) in &new_args {
-                    match old_args.get(arg_name) {
-                        None => changes.push(LockChange::Added {
-                            kind: "circuit-arg",
-                            name: format!("{name}.{arg_name}"),
-                        }),
-                        Some(old_a) if old_a.binding != new_a.binding => {
-                            changes.push(LockChange::Modified {
-                                kind: "circuit-arg",
-                                name: format!("{name}.{arg_name}"),
-                                before: old_a.binding.clone(),
-                                after: new_a.binding.clone(),
-                            });
-                        }
-                        _ => {}
-                    }
-                }
+                diff_circuit_args(name, old_c, new_c, changes);
             }
         }
     }
+}
 
+fn diff_circuit_args(
+    name: &str,
+    old_c: &CircuitLock,
+    new_c: &CircuitLock,
+    changes: &mut Vec<LockChange>,
+) {
+    let old_args: BTreeMap<&str, &ArgLock> = old_c
+        .arguments
+        .iter()
+        .map(|a| (a.name.as_str(), a))
+        .collect();
+    let new_args: BTreeMap<&str, &ArgLock> = new_c
+        .arguments
+        .iter()
+        .map(|a| (a.name.as_str(), a))
+        .collect();
+    for arg_name in old_args.keys() {
+        if !new_args.contains_key(arg_name) {
+            changes.push(LockChange::Removed {
+                kind: "circuit-arg",
+                name: format!("{name}.{arg_name}"),
+            });
+        }
+    }
+    for (arg_name, new_a) in &new_args {
+        match old_args.get(arg_name) {
+            None => changes.push(LockChange::Added {
+                kind: "circuit-arg",
+                name: format!("{name}.{arg_name}"),
+            }),
+            Some(old_a) if old_a.binding != new_a.binding => {
+                changes.push(LockChange::Modified {
+                    kind: "circuit-arg",
+                    name: format!("{name}.{arg_name}"),
+                    before: old_a.binding.clone(),
+                    after: new_a.binding.clone(),
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+fn diff_ledger(old: &IrLock, new: &IrLock, changes: &mut Vec<LockChange>) {
     let old_ledger: BTreeMap<&str, &LedgerLock> =
         old.ledger.iter().map(|l| (l.name.as_str(), l)).collect();
     let new_ledger: BTreeMap<&str, &LedgerLock> =
@@ -314,7 +331,9 @@ pub fn diff(old: &IrLock, new: &IrLock) -> Vec<LockChange> {
             _ => {}
         }
     }
+}
 
+fn diff_witnesses(old: &IrLock, new: &IrLock, changes: &mut Vec<LockChange>) {
     let old_witness: BTreeMap<&str, &WitnessLock> =
         old.witnesses.iter().map(|w| (w.name.as_str(), w)).collect();
     let new_witness: BTreeMap<&str, &WitnessLock> =
@@ -344,8 +363,6 @@ pub fn diff(old: &IrLock, new: &IrLock) -> Vec<LockChange> {
             _ => {}
         }
     }
-
-    changes
 }
 
 fn render_arg_binding(
@@ -363,8 +380,7 @@ fn render_arg_binding(
     let mut resolver = crate::types::Resolver::new(&table);
     match resolver.resolve("arg", desc) {
         Ok(b) => match b.kind {
-            BindingKind::Struct(d) => d.canonical_name,
-            BindingKind::Enum(d) => d.canonical_name,
+            BindingKind::Struct(d) | BindingKind::Enum(d) => d.canonical_name,
             _ => b.rendered,
         },
         Err(e) => format!("<unresolved: {e}>"),
@@ -394,7 +410,7 @@ mod tests {
     #[test]
     fn no_changes_for_identical_locks() {
         let a = empty_lock("counter");
-        assert!(diff(&a, &a.clone()).is_empty());
+        assert_eq!(diff(&a, &a.clone()), Vec::<LockChange>::new());
     }
 
     #[test]
