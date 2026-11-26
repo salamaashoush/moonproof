@@ -161,7 +161,7 @@ async fn extracted_calculator_initialize_walks_without_unimplemented() {
 /// `authority = default<Bytes<32>>` and `value = default<Field>`,
 /// which lower to `vm: ref` records carrying an
 /// `Expression::Default { of_type }` payload. Exercises the
-/// resolve_expr Default arm end-to-end via execute_circuit.
+/// `resolve_expr` Default arm end-to-end via `execute_circuit`.
 #[tokio::test]
 async fn extracted_tiny_clear_circuit_uses_default_ref() {
     use moonproof_ledger::coin_structure::contract::ContractAddress;

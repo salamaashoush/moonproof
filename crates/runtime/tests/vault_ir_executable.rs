@@ -82,6 +82,7 @@ async fn ir_executable_vault_provable_circuits_match_ir() {
 
 #[tokio::test]
 async fn ir_executable_vault_initialize_registers_both_circuits() {
+    use moonproof_ledger::onchain_runtime::state::EntryPointBuf;
     let exec =
         IrExecutable::from_path(vault_ir_path(), Arc::new(VaultWitnesses)).expect("vault IR loads");
     let init = exec
@@ -97,7 +98,6 @@ async fn ir_executable_vault_initialize_registers_both_circuits() {
         )
         .await
         .expect("vault initialize succeeds");
-    use moonproof_ledger::onchain_runtime::state::EntryPointBuf;
     let dep: EntryPointBuf = b"deposit".as_ref().into();
     let wit: EntryPointBuf = b"withdraw".as_ref().into();
     assert!(init.initial_contract_state.operations.get(&dep).is_some());
@@ -142,7 +142,7 @@ async fn ir_executable_vault_deposit_executes_without_unimplemented() {
         .execute_circuit("deposit", call_ctx, coin)
         .await
         .expect("vault.deposit executes (kernel_self + kernel_claim_zswap_coin_receive)");
-    assert!(!result.public_transcript.is_empty());
+    assert_ne!(result.public_transcript, []);
     assert_eq!(result.popeq_read_results.len(), 1);
     assert_eq!(result.private_transcript_outputs.len(), 1);
 }
@@ -193,7 +193,7 @@ async fn ir_executable_vault_withdraw_executes_without_unimplemented() {
         .execute_circuit("withdraw", call_ctx, args)
         .await
         .expect("vault.withdraw executes (sendShielded full-value path)");
-    assert!(!result.public_transcript.is_empty());
+    assert_ne!(result.public_transcript, []);
     assert_eq!(result.popeq_read_results.len(), 1);
     assert!(result.private_transcript_outputs.len() >= 2);
 }

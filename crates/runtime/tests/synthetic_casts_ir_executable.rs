@@ -97,8 +97,8 @@ async fn ir_executable_synthetic_casts_provable_circuits() {
     }
 }
 
-/// `pack_vector(xs: Vector<8, Uint<8>>)` exercises Expression::Vector
-/// + Expression::VectorToBytes (the `as Bytes<8>` cast). Shape-differs
+/// `pack_vector(xs: Vector<8, Uint<8>>)` exercises `Expression::Vector`
+/// + `Expression::VectorToBytes` (the `as Bytes<8>` cast). Shape-differs
 /// gate: writes the `packed: Bytes<8>` ledger field.
 #[tokio::test]
 async fn ir_synthetic_casts_pack_vector_executes() {

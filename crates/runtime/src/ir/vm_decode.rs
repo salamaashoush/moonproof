@@ -141,28 +141,15 @@ pub fn decode_op(
         }
         "ins" => {
             let cached = instr_field_bool(instr, "cached")?;
-            let n_value = instr_field(instr, "n")?;
-            let n = decode_int_arg(n_value, scope)?;
-            let n_u8 = u8::try_from(n)
-                .map_err(|_| IrDriverError::TypeMismatch(format!("ins.n out of u8: {n}")))?;
-            Ok(Op::Ins { cached, n: n_u8 })
+            let n = instr_int(instr, "ins", "n", scope)?;
+            Ok(Op::Ins { cached, n })
         }
-        "addi" => {
-            let immediate = instr_field(instr, "immediate")?;
-            let v = decode_int_arg(immediate, scope)?;
-            let v_u32 = u32::try_from(v).map_err(|_| {
-                IrDriverError::TypeMismatch(format!("addi.immediate out of u32: {v}"))
-            })?;
-            Ok(Op::Addi { immediate: v_u32 })
-        }
-        "subi" => {
-            let immediate = instr_field(instr, "immediate")?;
-            let v = decode_int_arg(immediate, scope)?;
-            let v_u32 = u32::try_from(v).map_err(|_| {
-                IrDriverError::TypeMismatch(format!("subi.immediate out of u32: {v}"))
-            })?;
-            Ok(Op::Subi { immediate: v_u32 })
-        }
+        "addi" => Ok(Op::Addi {
+            immediate: instr_int(instr, "addi", "immediate", scope)?,
+        }),
+        "subi" => Ok(Op::Subi {
+            immediate: instr_int(instr, "subi", "immediate", scope)?,
+        }),
         "popeq" => {
             let cached = instr_field_bool(instr, "cached")?;
             // The result-descriptor field tells consumers what type
@@ -187,25 +174,16 @@ pub fn decode_op(
             let cached = instr_field_bool(instr, "cached")?;
             Ok(Op::Rem { cached })
         }
-        "dup" => {
-            let n = decode_int_arg(instr_field(instr, "n")?, scope)?;
-            let n_u8 = u8::try_from(n)
-                .map_err(|_| IrDriverError::TypeMismatch(format!("dup.n out of u8: {n}")))?;
-            Ok(Op::Dup { n: n_u8 })
-        }
-        "swap" => {
-            let n = decode_int_arg(instr_field(instr, "n")?, scope)?;
-            let n_u8 = u8::try_from(n)
-                .map_err(|_| IrDriverError::TypeMismatch(format!("swap.n out of u8: {n}")))?;
-            Ok(Op::Swap { n: n_u8 })
-        }
+        "dup" => Ok(Op::Dup {
+            n: instr_int(instr, "dup", "n", scope)?,
+        }),
+        "swap" => Ok(Op::Swap {
+            n: instr_int(instr, "swap", "n", scope)?,
+        }),
         "concat" => {
             let cached = instr_field_bool(instr, "cached")?;
-            let n_value = instr_field(instr, "n")?;
-            let n = decode_int_arg(n_value, scope)?;
-            let n_u32 = u32::try_from(n)
-                .map_err(|_| IrDriverError::TypeMismatch(format!("concat.n out of u32: {n}")))?;
-            Ok(Op::Concat { cached, n: n_u32 })
+            let n = instr_int(instr, "concat", "n", scope)?;
+            Ok(Op::Concat { cached, n })
         }
         "ckpt" => Ok(Op::Ckpt),
         // Untyped numeric add (`Op::Add` at `onchain-vm/src/ops.rs:150`):
@@ -218,21 +196,12 @@ pub fn decode_op(
         // is a `Cell(false)` value (`onchain-vm/src/ops.rs:136`). Used
         // by mint's `if member` short-circuit, and any contract
         // emitting an `if`-with-state inside a kernel call.
-        "branch" => {
-            let skip_v = instr_field(instr, "skip")?;
-            let skip = decode_int_arg(skip_v, scope)?;
-            let skip_u32 = u32::try_from(skip).map_err(|_| {
-                IrDriverError::TypeMismatch(format!("branch.skip out of u32: {skip}"))
-            })?;
-            Ok(Op::Branch { skip: skip_u32 })
-        }
-        "jmp" => {
-            let skip_v = instr_field(instr, "skip")?;
-            let skip = decode_int_arg(skip_v, scope)?;
-            let skip_u32 = u32::try_from(skip)
-                .map_err(|_| IrDriverError::TypeMismatch(format!("jmp.skip out of u32: {skip}")))?;
-            Ok(Op::Jmp { skip: skip_u32 })
-        }
+        "branch" => Ok(Op::Branch {
+            skip: instr_int(instr, "branch", "skip", scope)?,
+        }),
+        "jmp" => Ok(Op::Jmp {
+            skip: instr_int(instr, "jmp", "skip", scope)?,
+        }),
         "and" => Ok(Op::And),
         "or" => Ok(Op::Or),
         "new" => Ok(Op::New),
@@ -250,6 +219,22 @@ fn instr_field<'a>(instr: &'a VmInstr, key: &str) -> Result<&'a Value> {
         .0
         .get(key)
         .ok_or_else(|| IrDriverError::InvalidIr(format!("vm-op missing field '{key}'")))
+}
+
+/// Integer field `key` of vm-op `op`, narrowed to the width `Op` stores.
+fn instr_int<T: TryFrom<u128>>(
+    instr: &VmInstr,
+    op: &str,
+    key: &str,
+    scope: &EvalScope<'_>,
+) -> Result<T> {
+    let n = decode_int_arg(instr_field(instr, key)?, scope)?;
+    T::try_from(n).map_err(|_| {
+        IrDriverError::TypeMismatch(format!(
+            "{op}.{key} out of {}: {n}",
+            std::any::type_name::<T>()
+        ))
+    })
 }
 
 fn instr_field_bool(instr: &VmInstr, key: &str) -> Result<bool> {
@@ -375,7 +360,7 @@ fn decode_path_elt(value: &Value, scope: &EvalScope<'_>) -> Result<Key> {
                     .ok_or_else(|| IrDriverError::InvalidIr("align missing 'value'".into()))?;
                 let bytes = obj.get("bytes").and_then(Value::as_u64).unwrap_or(1);
                 let n = json_as_u128(v)?;
-                let av = align_value_with_bytes(n, bytes as u8)?;
+                let av = align_value_with_bytes(n, bytes)?;
                 Ok(Key::Value(checked_key(av)?))
             }
             "stack" => Ok(Key::Stack),
@@ -531,7 +516,7 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
                 .ok_or_else(|| IrDriverError::InvalidIr("align missing 'value'".into()))?;
             let bytes = obj.get("bytes").and_then(Value::as_u64).unwrap_or(1);
             let n = json_as_u128(v)?;
-            align_value_with_bytes(n, bytes as u8)
+            align_value_with_bytes(n, bytes)
         }
         "ref" => {
             let type_obj = obj.get("type").ok_or_else(|| {
@@ -679,12 +664,15 @@ pub(crate) fn checked_key(av: AlignedValue) -> Result<AlignedValueChecked> {
 }
 
 /// Build an `AlignedValue` from a u128 with a specific byte width.
-fn align_value_with_bytes(value: u128, bytes: u8) -> Result<AlignedValue> {
+fn align_value_with_bytes(value: u128, bytes: u64) -> Result<AlignedValue> {
+    let too_wide = |_| {
+        IrDriverError::TypeMismatch(format!("align value {value} does not fit in {bytes} bytes"))
+    };
     match bytes {
-        1 => Ok(AlignedValue::from(value as u8)),
-        2 => Ok(AlignedValue::from(value as u16)),
-        4 => Ok(AlignedValue::from(value as u32)),
-        8 => Ok(AlignedValue::from(value as u64)),
+        1 => Ok(AlignedValue::from(u8::try_from(value).map_err(too_wide)?)),
+        2 => Ok(AlignedValue::from(u16::try_from(value).map_err(too_wide)?)),
+        4 => Ok(AlignedValue::from(u32::try_from(value).map_err(too_wide)?)),
+        8 => Ok(AlignedValue::from(u64::try_from(value).map_err(too_wide)?)),
         16 => Ok(AlignedValue::from(value)),
         other => Err(IrDriverError::unimplemented(format!(
             "align width {other} bytes"

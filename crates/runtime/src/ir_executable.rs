@@ -79,7 +79,7 @@ impl<W: Witnesses + 'static> std::fmt::Debug for IrExecutable<W> {
             .field("compiler_version", &self.ir.compiler_version)
             .field("circuits", &self.ir.circuits.len())
             .field("witnesses", &self.ir.witnesses.len())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -221,6 +221,11 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     /// the IR's constructor argument signature: a single value for a
     /// 1-arg constructor, an Array for positional, or an Object keyed
     /// by argument name for named.
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "public async API that callers and generated bindings await; a plain fn returning a ready future would run the body eagerly at call time"
+    )]
     pub async fn initialize(
         &self,
         ctx: ConstructorContext,
@@ -284,45 +289,12 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                     )))
                 })?,
         };
-        for invocation in &self.ir.constructor.init_ops {
-            let invocation = match invocation {
-                moonproof_runtime_ir::ir::Expression::AdtOp(inv) => inv,
-                other => {
-                    return Err(driver_to_runtime_err(IrDriverError::InvalidIr(format!(
-                        "init-ops entry not an adt-op: {other:?}"
-                    ))));
-                }
-            };
-            let scope = EvalScope {
-                ir: &self.ir,
-                locals: &Default::default(),
-                args: &args_map,
-            };
-            let ops: std::result::Result<Vec<Op<ResultModeGather, InMemoryDB>>, IrDriverError> =
-                invocation
-                    .vm_ops
-                    .iter()
-                    .map(|i| decode_op(i, &scope))
-                    .collect();
-            let ops = ops.map_err(driver_to_runtime_err)?;
-            let qctx = crate::ir::interp::query_context(
-                &contract_state,
-                dummy_address,
-                constructor_time,
-                &[],
-                None,
-                &moonproof_ledger::onchain_runtime::context::Effects::default(),
-            );
-            let result = qctx
-                .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
-                .map_err(|e| {
-                    driver_to_runtime_err(IrDriverError::VmOp(format!(
-                        "init-op '{}.{}' failed: {e:?}",
-                        invocation.adt, invocation.operation
-                    )))
-                })?;
-            contract_state.data = result.context.state.clone();
-        }
+        self.run_init_ops(
+            &mut contract_state,
+            &args_map,
+            dummy_address,
+            constructor_time,
+        )?;
 
         // Run the user-written constructor body, walking the IR with
         // constructor args in scope; emits ADT-ops against the contract
@@ -363,6 +335,55 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         })
     }
 
+    fn run_init_ops(
+        &self,
+        contract_state: &mut ContractState<InMemoryDB>,
+        args_map: &std::collections::HashMap<String, Value>,
+        address: ContractAddress,
+        time: Timestamp,
+    ) -> RuntimeResult<()> {
+        for invocation in &self.ir.constructor.init_ops {
+            let invocation = match invocation {
+                moonproof_runtime_ir::ir::Expression::AdtOp(inv) => inv,
+                other => {
+                    return Err(driver_to_runtime_err(IrDriverError::InvalidIr(format!(
+                        "init-ops entry not an adt-op: {other:?}"
+                    ))));
+                }
+            };
+            let scope = EvalScope {
+                ir: &self.ir,
+                locals: &std::collections::HashMap::default(),
+                args: args_map,
+            };
+            let ops: std::result::Result<Vec<Op<ResultModeGather, InMemoryDB>>, IrDriverError> =
+                invocation
+                    .vm_ops
+                    .iter()
+                    .map(|i| decode_op(i, &scope))
+                    .collect();
+            let ops = ops.map_err(driver_to_runtime_err)?;
+            let qctx = crate::ir::interp::query_context(
+                contract_state,
+                address,
+                time,
+                &[],
+                None,
+                &moonproof_ledger::onchain_runtime::context::Effects::default(),
+            );
+            let result = qctx
+                .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
+                .map_err(|e| {
+                    driver_to_runtime_err(IrDriverError::VmOp(format!(
+                        "init-op '{}.{}' failed: {e:?}",
+                        invocation.adt, invocation.operation
+                    )))
+                })?;
+            contract_state.data = result.context.state.clone();
+        }
+        Ok(())
+    }
+
     /// Run a provable circuit. `args` is a JSON Value matching the
     /// circuit's argument signature: a single value for 1-arg, an
     /// Array for positional, or an Object keyed by argument name for
@@ -370,6 +391,11 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     ///
     /// A circuit that calls another contract fails here; run it with
     /// [`execute_call_tree`](Self::execute_call_tree).
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "public async API that callers and generated bindings await; a plain fn returning a ready future would run the body eagerly at call time"
+    )]
     pub async fn execute_circuit(
         &self,
         circuit_name: &str,
@@ -379,7 +405,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         self.run_circuit(
             circuit_name,
             ctx,
-            args,
+            &args,
             self.witnesses.clone() as Arc<dyn Witnesses>,
             None,
         )
@@ -395,6 +421,11 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     /// [`CrossContractSession::bind_callee`] and call this again with
     /// the same `ctx` and `args`. Witness results observed by an earlier
     /// run are replayed rather than asked for again.
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "public async API that callers and generated bindings await; a plain fn returning a ready future would run the body eagerly at call time"
+    )]
     pub async fn execute_call_tree<R: Rng + CryptoRng>(
         &self,
         rng: &mut R,
@@ -414,7 +445,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         let outcome = self.run_circuit(
             circuit_name,
             ctx,
-            args,
+            &args,
             witnesses.clone() as Arc<dyn Witnesses>,
             Some(&mut run),
         );
@@ -435,7 +466,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         &self,
         circuit_name: &str,
         ctx: CircuitCallContext,
-        args: Value,
+        args: &Value,
         witnesses: Arc<dyn Witnesses>,
         call_tree: Option<&mut CallTreeRun>,
     ) -> Result<ExecuteCircuitResult> {
@@ -446,7 +477,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             .find(|c| c.name == circuit_name)
             .ok_or_else(|| IrDriverError::UnknownCircuit(circuit_name.to_string()))?;
 
-        let args_map = bind_args(&circuit.arguments, &args, &circuit.name)?;
+        let args_map = bind_args(&circuit.arguments, args, &circuit.name)?;
 
         let mut state = InterpState {
             ir: &self.ir,

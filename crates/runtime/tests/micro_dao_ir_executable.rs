@@ -37,15 +37,16 @@ impl Witnesses for MicroDaoWitnesses {
         let observed = match name {
             "localSecretKey" => Value::Bytes(vec![0u8; 32]),
             "localState" => Value::String("initial".to_string()),
-            "localAdvanceState" => Value::Array(Vec::new()),
-            "localRecordVote" => Value::Array(Vec::new()),
+            "localAdvanceState"
+            | "localRecordVote"
+            | "createZswapOutput"
+            | "createZswapInput" => Value::Array(Vec::new()),
             "localVoteCast" => {
                 let mut obj = BTreeMap::new();
                 obj.insert("is_some".to_string(), Value::Bool(false));
                 obj.insert("value".to_string(), Value::Bool(false));
                 Value::Object(obj)
             }
-            "createZswapOutput" | "createZswapInput" => Value::Array(Vec::new()),
             "localPathOfPk" | "localPathOfCm" => {
                 let mut obj = BTreeMap::new();
                 obj.insert("is_some".to_string(), Value::Bool(false));
@@ -123,9 +124,11 @@ impl Witnesses for CashOutWitnesses {
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         let observed = match name {
             "localSecretKey" => Value::Bytes(self.secret_key.to_vec()),
-            "createZswapOutput" | "createZswapInput" => Value::Array(Vec::new()),
+            "createZswapOutput"
+            | "createZswapInput"
+            | "localAdvanceState"
+            | "localRecordVote" => Value::Array(Vec::new()),
             "localState" => Value::String("initial".to_string()),
-            "localAdvanceState" | "localRecordVote" => Value::Array(Vec::new()),
             other => {
                 return Err(IrDriverError::Witness(format!(
                     "unexpected witness '{other}' for cashOut chain"
@@ -154,7 +157,7 @@ fn shielded_coin_info(nonce: [u8; 32], color: [u8; 32], value: u64) -> Value {
     let mut obj = BTreeMap::new();
     obj.insert("nonce".to_string(), Value::Bytes(nonce.to_vec()));
     obj.insert("color".to_string(), Value::Bytes(color.to_vec()));
-    obj.insert("value".to_string(), Value::Int(value as i128));
+    obj.insert("value".to_string(), Value::Int(i128::from(value)));
     Value::Object(obj)
 }
 
@@ -376,7 +379,7 @@ async fn ir_micro_dao_initialize_succeeds() {
     let (_exec, init) = loaded().await;
     let mut bytes = Vec::new();
     moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut bytes).unwrap();
-    assert!(!bytes.is_empty());
+    assert_ne!(bytes, Vec::<u8>::new());
 }
 
 // ===== Walks-full-IR smoke tests ====================================
@@ -543,7 +546,7 @@ async fn ir_micro_dao_set_topic_then_advance_chain_succeeds() {
         post_set_topic, post_advance,
         "advance must transition state from commit to reveal"
     );
-    assert!(!after_advance.public_transcript.is_empty());
+    assert_ne!(after_advance.public_transcript, []);
 }
 
 /// **3-step state-machine traversal**: setTopic (setup→commit) →
@@ -599,7 +602,7 @@ async fn ir_micro_dao_full_state_transition_chain_succeeds() {
         .await
         .expect("advance step 3 succeeds (reveal → final, no reset)");
 
-    assert!(!after_advance_2.public_transcript.is_empty());
+    assert_ne!(after_advance_2.public_transcript, []);
     let mut bytes = Vec::new();
     moonproof_ledger::serialize::tagged_serialize(&after_advance_2.next_contract_state, &mut bytes).unwrap();
     assert!(bytes.len() > 100);
@@ -609,12 +612,14 @@ async fn ir_micro_dao_full_state_transition_chain_succeeds() {
 /// advance → cashOut. The chain transitions setup → commit → reveal →
 /// final, and cashOut runs at final-state with `beneficiary == ownPublicKey`.
 ///
-/// `pot` is the default-zero QualifiedShieldedCoinInfo at this point
+/// `pot` is the default-zero `QualifiedShieldedCoinInfo` at this point
 /// (no buyIn has been called). `sendShielded(pot, ...)` walks
 /// `update-with-coin-check` — we register the pot's commitment so the
 /// lookup resolves.
 #[tokio::test]
 async fn ir_micro_dao_cash_out_succeeds_end_to_end() {
+    use moonproof_ledger::coin_structure::coin::{Info, Nonce, ShieldedTokenType};
+    use moonproof_ledger::coin_structure::transfer::Recipient;
     let known_sk = [0xC0u8; 32];
     let organizer_pk = micro_dao_public_key(known_sk);
     let beneficiary_pk = [0xBEu8; 32];
@@ -623,8 +628,6 @@ async fn ir_micro_dao_cash_out_succeeds_end_to_end() {
     // Compute the commitment of the default-zero pot against
     // `Recipient::User(beneficiary_pk)` so cashOut's `sendShielded` can
     // find it.
-    use moonproof_ledger::coin_structure::coin::{Info, Nonce, ShieldedTokenType};
-    use moonproof_ledger::coin_structure::transfer::Recipient;
     let pot_coin_info = Info {
         nonce: Nonce(HashOutput([0u8; 32])),
         type_: ShieldedTokenType(HashOutput([0u8; 32])),
@@ -684,7 +687,7 @@ async fn ir_micro_dao_cash_out_succeeds_end_to_end() {
         result.public_transcript.len(),
         result.private_transcript_outputs.len()
     );
-    assert!(!result.public_transcript.is_empty());
+    assert_ne!(result.public_transcript, []);
 }
 
 /// Drive `buyIn(coin)` to success.
@@ -701,17 +704,17 @@ async fn ir_micro_dao_buy_in_succeeds_with_native_token_coin() {
     let contract_addr = dummy_contract_address();
     let nonce = [0xAAu8; 32];
     let color = [0u8; 32];
-    let value: u128 = 100_000;
+    let value: u64 = 100_000;
 
     // Register the coin's commitment so writeCoin can find it.
-    let commitment = micro_dao_coin_commitment(nonce, color, value, contract_addr);
+    let commitment = micro_dao_coin_commitment(nonce, color, u128::from(value), contract_addr);
 
     let exec = IrExecutable::from_path(ir_path(), Arc::new(MicroDaoWitnesses))
         .expect("loads")
         .with_coin_commitments(vec![(commitment, 0u64)]);
     let init = exec.initialize(ctor_ctx(), Value::Null).await.unwrap();
 
-    let coin = shielded_coin_info(nonce, color, value as u64);
+    let coin = shielded_coin_info(nonce, color, value);
 
     let outcome = exec
         .execute_circuit("buyIn", fresh_call_ctx(init.initial_contract_state), coin)
@@ -731,7 +734,7 @@ async fn ir_micro_dao_buy_in_succeeds_with_native_token_coin() {
                 r.public_transcript.len(),
                 r.private_transcript_outputs.len()
             );
-            assert!(!r.public_transcript.is_empty());
+            assert_ne!(r.public_transcript, []);
         }
         Err(e) => {
             let m = format!("{e}");

@@ -1,6 +1,6 @@
-//! End-to-end test: drive the OwlID revocation-registry contract
+//! End-to-end test: drive the `OwlID` revocation-registry contract
 //! through the IR-driven `ContractExecutable`. Same shape as
-//! issuer_registry — Cell/Map/Set/Counter ADT ops, `ownPublicKey`
+//! `issuer_registry` — Cell/Map/Set/Counter ADT ops, `ownPublicKey`
 //! native witness, no contract-defined witnesses.
 
 use std::sync::Arc;

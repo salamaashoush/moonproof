@@ -3,13 +3,13 @@
 //!
 //! Generates a real Schnorr signature with
 //! [`moonproof_ledger::transient_crypto::schnorr::sign`], encodes the result into
-//! the RuntimeValue shape the IR walker expects for the JubJub stdlib
+//! the `RuntimeValue` shape the IR walker expects for the `JubJub` stdlib
 //! types (`JubjubPoint` → `Object { x, y }`, signature struct →
 //! `Object { announcement, response }`), and invokes the exported
 //! `verifySchnorrN3` circuit. Asserts the executor returns `true` for a
 //! valid signature and `false` for a tampered one.
 //!
-//! This exercises the seven JubJub native arms wired into
+//! This exercises the seven `JubJub` native arms wired into
 //! `eval_native_circuit` plus `jubjubScalarFromNative` — the new entry
 //! added upstream in the Schnorr commits.
 
@@ -159,7 +159,7 @@ async fn ir_executable_schnorr_loads_and_initializes() {
 async fn ir_executable_schnorr_accepts_valid_signature() {
     let (exec, init) = initialize_executor().await;
 
-    let mut rng = StdRng::seed_from_u64(0xC0FFEE);
+    let mut rng = StdRng::seed_from_u64(0x00C0_FFEE);
     let sk: EmbeddedFr = rand::Rng::r#gen(&mut rng);
     let pk = moonproof_ledger::transient_crypto::schnorr::vk(sk);
     let msg = [Fr::from(1u64), Fr::from(2u64), Fr::from(3u64)];
@@ -197,7 +197,7 @@ async fn ir_executable_schnorr_accepts_valid_signature() {
 async fn ir_executable_schnorr_rejects_tampered_signature() {
     let (exec, init) = initialize_executor().await;
 
-    let mut rng = StdRng::seed_from_u64(0xBADD00D);
+    let mut rng = StdRng::seed_from_u64(0x0BAD_D00D);
     let sk: EmbeddedFr = rand::Rng::r#gen(&mut rng);
     let pk = moonproof_ledger::transient_crypto::schnorr::vk(sk);
     let msg = [Fr::from(7u64), Fr::from(11u64), Fr::from(13u64)];

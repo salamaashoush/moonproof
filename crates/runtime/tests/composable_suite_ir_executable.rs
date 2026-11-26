@@ -34,13 +34,13 @@ impl Witnesses for GenericWitnesses {
         let observed = match witness_name {
             "tmpCallRand" => moonproof_runtime_ir::RuntimeValue::Bytes(vec![0u8; 32]),
             // tmpDoCall declared `(coin): []` returns the empty tuple.
-            "tmpDoCall" => moonproof_runtime_ir::RuntimeValue::Array(Vec::new()),
             // createZswapOutput / createZswapInput — host hooks; void.
-            "createZswapOutput" | "createZswapInput" => moonproof_runtime_ir::RuntimeValue::Array(Vec::new()),
+            "tmpDoCall" | "createZswapOutput" | "createZswapInput" => {
+                moonproof_runtime_ir::RuntimeValue::Array(Vec::new())
+            }
             other if other.starts_with("local") || other.starts_with("get") => {
                 moonproof_runtime_ir::RuntimeValue::Int(0_i128)
             }
-            "secretKey" => moonproof_runtime_ir::RuntimeValue::Bytes(vec![0u8; 32]),
             _ => moonproof_runtime_ir::RuntimeValue::Bytes(vec![0u8; 32]),
         };
         Ok(moonproof_runtime::witnesses::WitnessResult {
@@ -186,7 +186,7 @@ async fn ir_composable_burn_advances_state() {
 /// pre-populated to match `persistentCommit("mdn:ex:ci", secretKey())`.
 /// With auth satisfied the IR walks past the assert into the
 /// `value = disclose(v)` write, mutating the on-chain state. This is
-/// the load-bearing **shape-differs** test for composable_inner: it
+/// the load-bearing **shape-differs** test for `composable_inner`: it
 /// proves the IR runs the full `set` body when authority matches, not
 /// just the prefix up to the assert.
 #[tokio::test]

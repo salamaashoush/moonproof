@@ -46,7 +46,7 @@ async fn ir_executable_synthetic_max_sizeof_provable_circuits() {
     let exec = IrExecutable::from_path(ir_path(), Arc::new(NoWitnesses))
         .expect("synthetic_max_sizeof IR loads");
     let ids = exec.provable_circuit_ids();
-    let names: Vec<&str> = ids.iter().map(|c| c.as_str()).collect();
+    let names: Vec<&str> = ids.iter().map(moonproof_runtime::CircuitId::as_str).collect();
     assert_eq!(names, vec!["peek"]);
 }
 

@@ -6,7 +6,7 @@
 //! natives (`persistentCommit` for `tokenType`, `persistentHash` for
 //! `coinCommitment`). The IR-driven path emits the full sequence
 //! compactc produces — including a `branch` skip for the "first mint
-//! under this domain_sep" path and an `add` op for the
+//! under this `domain_sep`" path and an `add` op for the
 //! existing-entry accumulation.
 
 
@@ -73,7 +73,7 @@ fn mint_args(domain_sep: [u8; 32], value: u64, nonce: [u8; 32], recipient: [u8; 
     recipient_obj.insert("bytes".to_string(), Value::Bytes(recipient.to_vec()));
     let mut obj = BTreeMap::new();
     obj.insert("domainSep".to_string(), Value::Bytes(domain_sep.to_vec()));
-    obj.insert("value".to_string(), Value::Int(value as i128));
+    obj.insert("value".to_string(), Value::Int(i128::from(value)));
     obj.insert("nonce".to_string(), Value::Bytes(nonce.to_vec()));
     obj.insert("recipient".to_string(), Value::Object(recipient_obj));
     Value::Object(obj)
@@ -225,5 +225,5 @@ async fn ir_executable_mint_bridges_create_zswap_output_into_local_state() {
     // The bridge increments current_index for each emitted output.
     assert_eq!(result.next_zswap_local_state.current_index, 1);
     // No inputs for a mint call.
-    assert!(result.next_zswap_local_state.inputs.is_empty());
+    assert_eq!(result.next_zswap_local_state.inputs, []);
 }

@@ -73,7 +73,7 @@ async fn ir_executable_color_to_index_via_cast_from_enum() {
         .execute_circuit("color_to_index", ctx, rv!("Green"))
         .await
         .expect("color_to_index runs");
-    assert!(!result.public_transcript.is_empty());
+    assert_ne!(result.public_transcript, []);
     // The on-chain `last_index` ledger field must hold 1 after the
     // call (Green is the second variant). We can't easily decode the
     // post-state here without a cell-reader helper; rely on the
@@ -112,5 +112,5 @@ async fn ir_executable_index_to_color_via_cast_to_enum() {
         .execute_circuit("index_to_color", ctx, rv!(2u8))
         .await
         .expect("index_to_color runs");
-    assert!(!result.public_transcript.is_empty());
+    assert_ne!(result.public_transcript, []);
 }

@@ -62,12 +62,11 @@ pub fn encode_literal(descriptor: &TypeDescriptor, value: &Value) -> Result<Alig
             "Secp256r1Point",
         ),
         TypeDescriptor::Curve25519Point => super::curve::encode_curve25519_point(value),
-        TypeDescriptor::Alias { of, .. } => encode_literal(of, value),
+        TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => encode_literal(of, value),
         TypeDescriptor::Counter => encode_uint(
             &moonproof_runtime_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
             value,
         ),
-        TypeDescriptor::Cell { of } => encode_literal(of, value),
         TypeDescriptor::Struct { elements, name } => encode_struct(name, elements, value),
         TypeDescriptor::Tuple { types } => encode_tuple(types, value),
         TypeDescriptor::Vector { elt_type, length } => encode_vector(elt_type, *length, value),
@@ -193,7 +192,7 @@ fn encode_vector(elt_type: &TypeDescriptor, length: u32, value: &Value) -> Resul
     let arr = value.as_array().ok_or_else(|| {
         IrDriverError::TypeMismatch(format!("expected array for vector, got {value}"))
     })?;
-    if arr.len() as u32 != length {
+    if u32::try_from(arr.len()) != Ok(length) {
         return Err(IrDriverError::TypeMismatch(format!(
             "vector length mismatch: expected {length}, got {}",
             arr.len()
@@ -328,19 +327,18 @@ pub fn encode_uint(
         .as_u128()
         .ok_or_else(|| IrDriverError::TypeMismatch(format!("Uint maxval {maxval} out of u128")))?;
     let v = json_as_u128(value)?;
+    let exceeds = || IrDriverError::TypeMismatch(format!("value {v} exceeds Uint maxval {max}"));
     if v > max {
-        return Err(IrDriverError::TypeMismatch(format!(
-            "value {v} exceeds Uint maxval {max}"
-        )));
+        return Err(exceeds());
     }
     if max <= u128::from(u8::MAX) {
-        Ok(AlignedValue::from(v as u8))
+        Ok(AlignedValue::from(u8::try_from(v).map_err(|_| exceeds())?))
     } else if max <= u128::from(u16::MAX) {
-        Ok(AlignedValue::from(v as u16))
+        Ok(AlignedValue::from(u16::try_from(v).map_err(|_| exceeds())?))
     } else if max <= u128::from(u32::MAX) {
-        Ok(AlignedValue::from(v as u32))
+        Ok(AlignedValue::from(u32::try_from(v).map_err(|_| exceeds())?))
     } else if max <= u128::from(u64::MAX) {
-        Ok(AlignedValue::from(v as u64))
+        Ok(AlignedValue::from(u64::try_from(v).map_err(|_| exceeds())?))
     } else {
         // Use the native 128-bit encoding via the From impl, which
         // produces a 16-byte alignment.
@@ -474,36 +472,7 @@ pub fn decode_aligned_value(
         }
         TypeDescriptor::Uint { maxval, .. } => {
             let atom = consume(atoms, cursor, descriptor)?;
-            let max = maxval.as_u128().ok_or_else(|| {
-                IrDriverError::TypeMismatch(format!("Uint maxval out of u128: {maxval}"))
-            })?;
-            let n: u128 =
-                if max <= u128::from(u8::MAX) {
-                    u128::from(u8::try_from(atom).map_err(|e| {
-                        IrDriverError::TypeMismatch(format!("uint→u8 decode: {e:?}"))
-                    })?)
-                } else if max <= u128::from(u16::MAX) {
-                    u128::from(u16::try_from(atom).map_err(|e| {
-                        IrDriverError::TypeMismatch(format!("uint→u16 decode: {e:?}"))
-                    })?)
-                } else if max <= u128::from(u32::MAX) {
-                    u128::from(u32::try_from(atom).map_err(|e| {
-                        IrDriverError::TypeMismatch(format!("uint→u32 decode: {e:?}"))
-                    })?)
-                } else if max <= u128::from(u64::MAX) {
-                    u128::from(u64::try_from(atom).map_err(|e| {
-                        IrDriverError::TypeMismatch(format!("uint→u64 decode: {e:?}"))
-                    })?)
-                } else {
-                    u128::try_from(atom).map_err(|e| {
-                        IrDriverError::TypeMismatch(format!("uint→u128 decode: {e:?}"))
-                    })?
-                };
-            if n <= u128::from(u64::MAX) {
-                Ok(Value::Int(i128::from(n as u64)))
-            } else {
-                Ok(Value::String(n.to_string()))
-            }
+            decode_uint(maxval, atom)
         }
         TypeDescriptor::Counter => {
             let atom = consume(atoms, cursor, descriptor)?;
@@ -549,50 +518,9 @@ pub fn decode_aligned_value(
         }
         TypeDescriptor::Enum { elements, name } => {
             let atom = consume(atoms, cursor, descriptor)?;
-            let idx = u8::try_from(atom)
-                .map_err(|e| IrDriverError::TypeMismatch(format!("enum→u8 decode: {e:?}")))?;
-            elements
-                .get(idx as usize)
-                .map(|s| Value::String(s.clone()))
-                .ok_or_else(|| {
-                    IrDriverError::TypeMismatch(format!(
-                        "enum {name}: index {idx} out of range (variants: {elements:?})"
-                    ))
-                })
+            decode_enum(name, elements, atom)
         }
-        TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
-            "string" => {
-                let atom = consume(atoms, cursor, descriptor)?;
-                let s = std::str::from_utf8(&atom.0).map_err(|e| {
-                    IrDriverError::TypeMismatch(format!("Opaque<string> not valid UTF-8: {e}"))
-                })?;
-                Ok(Value::String(s.to_owned()))
-            }
-            "Uint8Array" => {
-                // Raw byte buffer — byte-honest. No length declared,
-                // so atom bytes are returned verbatim (no padding).
-                let atom = consume(atoms, cursor, descriptor)?;
-                Ok(Value::Bytes(atom.0.clone()))
-            }
-            // `Opaque<'JubjubPoint'>` consumes two consecutive Field atoms and
-            // reassembles them into `Object { x: Bytes, y: Bytes }`. Mirrors
-            // upstream `CompactTypeJubjubPoint.fromValue`.
-            "JubjubPoint" => {
-                let x_atom = consume(atoms, cursor, descriptor)?;
-                let y_atom = consume(atoms, cursor, descriptor)?;
-                let mut x_buf = x_atom.0.clone();
-                x_buf.resize(32, 0);
-                let mut y_buf = y_atom.0.clone();
-                y_buf.resize(32, 0);
-                let mut obj = std::collections::BTreeMap::new();
-                obj.insert("x".to_owned(), Value::Bytes(x_buf));
-                obj.insert("y".to_owned(), Value::Bytes(y_buf));
-                Ok(Value::Object(obj))
-            }
-            other => Err(IrDriverError::unimplemented(format!(
-                "decode_aligned_value Opaque<{other}>"
-            ))),
-        },
+        TypeDescriptor::Opaque { ts_type } => decode_opaque(ts_type, descriptor, atoms, cursor),
         TypeDescriptor::Field | TypeDescriptor::JubjubScalar => {
             let atom = consume(atoms, cursor, descriptor)?;
             // 32-byte LE repr (BLS scalar Fr). ValueAtom strips
@@ -608,20 +536,141 @@ pub fn decode_aligned_value(
         | TypeDescriptor::Secp256r1Base
         | TypeDescriptor::Secp256r1Scalar
         | TypeDescriptor::Curve25519Base
-        | TypeDescriptor::Curve25519Scalar => {
-            let field_type = FieldType::of_descriptor(descriptor).ok_or_else(|| {
-                IrDriverError::TypeMismatch(format!("{descriptor:?} is not a foreign field"))
-            })?;
-            let low = consume(atoms, cursor, descriptor)?.clone();
-            let high = consume(atoms, cursor, descriptor)?.clone();
-            let v = super::curve::decode_foreign_field(
-                field_type,
-                &low,
-                &high,
-                &format!("{field_type:?}"),
-            )?;
-            Ok(Value::Bytes(v.to_le_bytes().to_vec()))
+        | TypeDescriptor::Curve25519Scalar => decode_foreign_field(descriptor, atoms, cursor),
+        TypeDescriptor::JubjubPoint
+        | TypeDescriptor::Curve25519Point
+        | TypeDescriptor::Secp256k1Point
+        | TypeDescriptor::Secp256r1Point => decode_point(descriptor, atoms, cursor),
+        TypeDescriptor::Contract { .. } => {
+            decode_aligned_value(&TypeDescriptor::contract_address(), atoms, cursor)
         }
+        TypeDescriptor::Map { .. }
+        | TypeDescriptor::Set { .. }
+        | TypeDescriptor::List { .. }
+        | TypeDescriptor::MerkleTree { .. }
+        | TypeDescriptor::HistoricMerkleTree { .. }
+        | TypeDescriptor::Unknown => Err(IrDriverError::unimplemented(format!(
+            "decode_aligned_value for descriptor {descriptor:?}"
+        ))),
+    }
+}
+
+fn decode_uint(
+    maxval: &moonproof_runtime_ir::ir::IntLit,
+    atom: &moonproof_ledger::base_crypto::fab::ValueAtom,
+) -> Result<Value> {
+    let max = maxval
+        .as_u128()
+        .ok_or_else(|| IrDriverError::TypeMismatch(format!("Uint maxval out of u128: {maxval}")))?;
+    let n: u128 = if max <= u128::from(u8::MAX) {
+        u128::from(
+            u8::try_from(atom)
+                .map_err(|e| IrDriverError::TypeMismatch(format!("uint→u8 decode: {e:?}")))?,
+        )
+    } else if max <= u128::from(u16::MAX) {
+        u128::from(
+            u16::try_from(atom)
+                .map_err(|e| IrDriverError::TypeMismatch(format!("uint→u16 decode: {e:?}")))?,
+        )
+    } else if max <= u128::from(u32::MAX) {
+        u128::from(
+            u32::try_from(atom)
+                .map_err(|e| IrDriverError::TypeMismatch(format!("uint→u32 decode: {e:?}")))?,
+        )
+    } else if max <= u128::from(u64::MAX) {
+        u128::from(
+            u64::try_from(atom)
+                .map_err(|e| IrDriverError::TypeMismatch(format!("uint→u64 decode: {e:?}")))?,
+        )
+    } else {
+        u128::try_from(atom)
+            .map_err(|e| IrDriverError::TypeMismatch(format!("uint→u128 decode: {e:?}")))?
+    };
+    match u64::try_from(n) {
+        Ok(n) => Ok(Value::Int(i128::from(n))),
+        Err(_) => Ok(Value::String(n.to_string())),
+    }
+}
+
+fn decode_enum(
+    name: &str,
+    elements: &[String],
+    atom: &moonproof_ledger::base_crypto::fab::ValueAtom,
+) -> Result<Value> {
+    let idx = u8::try_from(atom)
+        .map_err(|e| IrDriverError::TypeMismatch(format!("enum→u8 decode: {e:?}")))?;
+    elements
+        .get(usize::from(idx))
+        .map(|s| Value::String(s.clone()))
+        .ok_or_else(|| {
+            IrDriverError::TypeMismatch(format!(
+                "enum {name}: index {idx} out of range (variants: {elements:?})"
+            ))
+        })
+}
+
+fn decode_foreign_field(
+    descriptor: &TypeDescriptor,
+    atoms: &[moonproof_ledger::base_crypto::fab::ValueAtom],
+    cursor: &mut usize,
+) -> Result<Value> {
+    let field_type = FieldType::of_descriptor(descriptor).ok_or_else(|| {
+        IrDriverError::TypeMismatch(format!("{descriptor:?} is not a foreign field"))
+    })?;
+    let low = consume(atoms, cursor, descriptor)?.clone();
+    let high = consume(atoms, cursor, descriptor)?.clone();
+    let v =
+        super::curve::decode_foreign_field(field_type, &low, &high, &format!("{field_type:?}"))?;
+    Ok(Value::Bytes(v.to_le_bytes().to_vec()))
+}
+
+fn decode_opaque(
+    ts_type: &str,
+    descriptor: &TypeDescriptor,
+    atoms: &[moonproof_ledger::base_crypto::fab::ValueAtom],
+    cursor: &mut usize,
+) -> Result<Value> {
+    match ts_type {
+        "string" => {
+            let atom = consume(atoms, cursor, descriptor)?;
+            let s = std::str::from_utf8(&atom.0).map_err(|e| {
+                IrDriverError::TypeMismatch(format!("Opaque<string> not valid UTF-8: {e}"))
+            })?;
+            Ok(Value::String(s.to_owned()))
+        }
+        "Uint8Array" => {
+            // Raw byte buffer — byte-honest. No length declared,
+            // so atom bytes are returned verbatim (no padding).
+            let atom = consume(atoms, cursor, descriptor)?;
+            Ok(Value::Bytes(atom.0.clone()))
+        }
+        // `Opaque<'JubjubPoint'>` consumes two consecutive Field atoms and
+        // reassembles them into `Object { x: Bytes, y: Bytes }`. Mirrors
+        // upstream `CompactTypeJubjubPoint.fromValue`.
+        "JubjubPoint" => {
+            let x_atom = consume(atoms, cursor, descriptor)?;
+            let y_atom = consume(atoms, cursor, descriptor)?;
+            let mut x_buf = x_atom.0.clone();
+            x_buf.resize(32, 0);
+            let mut y_buf = y_atom.0.clone();
+            y_buf.resize(32, 0);
+            let mut obj = std::collections::BTreeMap::new();
+            obj.insert("x".to_owned(), Value::Bytes(x_buf));
+            obj.insert("y".to_owned(), Value::Bytes(y_buf));
+            Ok(Value::Object(obj))
+        }
+        other => Err(IrDriverError::unimplemented(format!(
+            "decode_aligned_value Opaque<{other}>"
+        ))),
+    }
+}
+
+fn decode_point(
+    descriptor: &TypeDescriptor,
+    atoms: &[moonproof_ledger::base_crypto::fab::ValueAtom],
+    cursor: &mut usize,
+) -> Result<Value> {
+    match descriptor {
         TypeDescriptor::JubjubPoint => {
             let x = decode_aligned_value(&TypeDescriptor::Field, atoms, cursor)?;
             let y = decode_aligned_value(&TypeDescriptor::Field, atoms, cursor)?;
@@ -656,16 +705,8 @@ pub fn decode_aligned_value(
             obj.insert("identity".to_owned(), Value::Bool(identity));
             Ok(Value::Object(obj))
         }
-        TypeDescriptor::Contract { .. } => {
-            decode_aligned_value(&TypeDescriptor::contract_address(), atoms, cursor)
-        }
-        TypeDescriptor::Map { .. }
-        | TypeDescriptor::Set { .. }
-        | TypeDescriptor::List { .. }
-        | TypeDescriptor::MerkleTree { .. }
-        | TypeDescriptor::HistoricMerkleTree { .. }
-        | TypeDescriptor::Unknown => Err(IrDriverError::unimplemented(format!(
-            "decode_aligned_value for descriptor {descriptor:?}"
+        _ => Err(IrDriverError::TypeMismatch(format!(
+            "{descriptor:?} is not a curve point"
         ))),
     }
 }

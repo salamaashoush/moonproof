@@ -96,7 +96,7 @@ async fn ir_simple_merkle_tree_initialize_succeeds() {
         .expect("simple-merkle-tree initialize succeeds");
     let mut bytes = Vec::new();
     moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut bytes).unwrap();
-    assert!(!bytes.is_empty());
+    assert_ne!(bytes, Vec::<u8>::new());
 }
 
 /// Drive `store(42)` through the IR. Shape-differs gate: the bytes

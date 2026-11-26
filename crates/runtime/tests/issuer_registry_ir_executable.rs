@@ -1,4 +1,4 @@
-//! End-to-end test: drive the OwlID issuer-registry contract through
+//! End-to-end test: drive the `OwlID` issuer-registry contract through
 //! the IR-driven `ContractExecutable`. Exercises construct extensions
 //! that the registry-shape contract doesn't reach — `Cell.write`
 //! constructor body, native callbacks (`ownPublicKey`,

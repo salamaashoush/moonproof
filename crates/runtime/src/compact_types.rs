@@ -54,6 +54,14 @@ impl<K: Ord, V> CompactMap<K, V> {
     }
 }
 
+impl<'a, K: Ord, V> IntoIterator for &'a CompactMap<K, V> {
+    type Item = (&'a K, &'a V);
+    type IntoIter = std::collections::btree_map::Iter<'a, K, V>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
 impl<K: Ord, V> IntoIterator for CompactMap<K, V> {
     type Item = (K, V);
     type IntoIter = std::collections::btree_map::IntoIter<K, V>;
@@ -92,6 +100,14 @@ impl<T: Ord> CompactSet<T> {
     }
 }
 
+impl<'a, T: Ord> IntoIterator for &'a CompactSet<T> {
+    type Item = &'a T;
+    type IntoIter = std::collections::btree_set::Iter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
 /// Typed wrapper over a `List<T>` snapshot.
 #[derive(Debug, Clone)]
 pub struct CompactList<T> {
@@ -121,6 +137,14 @@ impl<T> CompactList<T> {
     #[must_use]
     pub fn into_inner(self) -> Vec<T> {
         self.inner
+    }
+}
+
+impl<'a, T> IntoIterator for &'a CompactList<T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
     }
 }
 
