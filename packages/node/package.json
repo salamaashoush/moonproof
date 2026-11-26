@@ -68,6 +68,7 @@
     "artifacts": "napi artifacts -d ../../artifacts",
     "prepublishOnly": "napi prepublish -t npm",
     "test": "bun test",
+    "test:browser": "bun __test__/browser/run.mjs",
     "version": "napi version",
     "check": "tsc --noEmit",
     "build:wasm": "../../scripts/wasm-build.sh . --target web --out-dir wasm --out-name moonproof_node --weak-refs"
@@ -75,6 +76,7 @@
   "devDependencies": {
     "@napi-rs/cli": "^3.11.1",
     "@types/node": "^26.6.7",
+    "playwright": "^1.65.1",
     "typescript": "^7.0.2"
   },
   "optionalDependencies": {

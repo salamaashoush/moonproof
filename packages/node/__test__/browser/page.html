@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>@moonproof/node browser checks</title>
+  </head>
+  <body>
+    <pre id="out">Loading @moonproof/node…</pre>
+    <script type="module">
+      import * as mp from "/browser.js";
+
+      function assert(cond, msg) {
+        if (!cond) throw new Error(msg || "assertion failed");
+      }
+
+      function eq(actual, expected, label) {
+        if (actual !== expected) {
+          throw new Error(`${label || "mismatch"}: expected ${String(expected)}, got ${String(actual)}`);
+        }
+      }
+
+      async function rejectsWith(fn, pattern, label) {
+        let threwSync = false;
+        let err;
+        try {
+          const p = fn();
+          if (!p || typeof p.then !== "function") {
+            throw new Error(`${label}: expected a Promise`);
+          }
+          await p;
+        } catch (e) {
+          err = e;
+        }
+        if (!err) throw new Error(`${label}: expected rejection matching ${pattern}`);
+        const message = err instanceof Error ? err.message : String(err);
+        if (typeof pattern === "string" ? !message.includes(pattern) : !pattern.test(message)) {
+          throw new Error(`${label}: expected error matching ${pattern}, got: ${message}`);
+        }
+        return err;
+      }
+
+      const localCount = (count) => ({ observed: count, next: count + 1 });
+
+      const checks = [
+        [
+          "exports and class constructors",
+          async () => {
+            eq(mp.NIGHT, "0".repeat(64), "NIGHT");
+            assert(typeof mp.Artifact === "function", "Artifact");
+            assert(typeof mp.Chain === "function", "Chain");
+            assert(typeof mp.Contract === "function", "Contract");
+            assert(typeof mp.Receipt === "function", "Receipt");
+            assert(typeof mp.load === "function", "load");
+            assert(typeof mp.simulator === "function", "simulator");
+            for (const Cls of [mp.Chain, mp.Contract, mp.Receipt]) {
+              let caught = null;
+              try {
+                new Cls();
+              } catch (e) {
+                caught = e;
+              }
+              assert(caught instanceof TypeError, `${Cls.name} constructor throws TypeError`);
+            }
+          },
+        ],
+        [
+          "load(url) fetches counter and registry artifacts",
+          async () => {
+            const counter = await mp.load("/fixtures/counter");
+            eq(counter.name, "counter", "counter.name");
+            assert(counter.circuits.includes("increment"), "counter.circuits");
+            assert(counter.provable.includes("increment"), "counter.provable");
+            assert(counter.ledger.includes("round"), "counter.ledger");
+            eq(counter.witnesses.length, 0, "counter.witnesses");
+
+            const registry = await mp.load("/fixtures/registry");
+            eq(registry.name, "registry", "registry.name");
+            assert(registry.circuits.includes("incrementBy"), "registry.circuits");
+            assert(registry.provable.includes("incrementBy"), "registry.provable");
+            assert(registry.ledger.includes("round"), "registry.ledger");
+            assert(registry.witnesses.includes("localCount"), "registry.witnesses");
+
+            counter.free();
+            registry.free();
+          },
+        ],
+        [
+          "Artifact.fromBytes constructs from raw IR and verifier keys",
+          async () => {
+            const ir = new Uint8Array(await (await fetch("/fixtures/counter/runtime-ir.cbor")).arrayBuffer());
+            const vk = new Uint8Array(await (await fetch("/fixtures/counter/keys/increment.verifier")).arrayBuffer());
+            const artifact = mp.Artifact.fromBytes("custom-counter", ir, { increment: vk });
+            eq(artifact.name, "custom-counter", "name");
+            assert(artifact.circuits.includes("increment"), "circuits");
+            const chain = mp.simulator();
+            const c = await chain.deploy(artifact);
+            await c.increment();
+            eq(await c.ledger.round(), 1n, "round");
+            artifact.free();
+          },
+        ],
+        [
+          "simulator deploy, circuit call, ledger read and state inspection",
+          async () => {
+            const chain = mp.simulator();
+            assert(chain instanceof mp.Chain, "instanceof Chain");
+            eq(chain.kind, "simulator", "chain.kind");
+            const counter = await mp.load("/fixtures/counter");
+            const c = await chain.deploy(counter);
+            assert(c instanceof mp.Contract, "instanceof Contract");
+            eq(c.name, "counter", "c.name");
+            assert(/^[0-9a-f]{64}$/.test(c.address), `hex address: ${c.address}`);
+            assert(typeof c.account?.name === "string", "c.account.name");
+            eq(await c.ledger.round(), 0n, "initial round");
+            await c.increment();
+            eq(await c.ledger.round(), 1n, "incremented round");
+            const state = await c.state();
+            eq(state.round, 1n, "state.round");
+            const pub = await c.publicState();
+            assert(pub instanceof Uint8Array && pub.length > 0, "publicState bytes");
+            counter.free();
+          },
+        ],
+        [
+          "witness reads and rotates private state on registry",
+          async () => {
+            const chain = mp.simulator();
+            const registry = await mp.load("/fixtures/registry");
+            const r = await chain.deploy(registry, {
+              privateState: 10,
+              witnesses: { localCount },
+            });
+            eq(await r.incrementBy(5), 10n, "first return");
+            eq(await r.privateState(), 11, "rotated privateState");
+            eq(await r.ledger.round(), 5n, "registry round");
+            eq(await r.incrementBy(7), 11n, "second return");
+            eq(await r.privateState(), 12, "second privateState");
+            eq(await r.ledger.round(), 12n, "second round");
+            registry.free();
+          },
+        ],
+        [
+          "receipt answers result, effects, events, balanceChange, emitted and exposes",
+          async () => {
+            const chain = mp.simulator();
+            const counter = await mp.load("/fixtures/counter");
+            const c = await chain.deploy(counter);
+            const receipt = await c.tx.increment();
+            assert(receipt instanceof mp.Receipt, "instanceof Receipt");
+            eq(receipt.result, undefined, "receipt.result");
+            assert(receipt.effects && typeof receipt.effects === "object", "receipt.effects");
+            assert(Array.isArray(receipt.events), "receipt.events");
+            assert(Array.isArray(receipt.balanceChanges), "receipt.balanceChanges");
+            assert(Array.isArray(receipt.calls), "receipt.calls");
+            assert(receipt.publicData instanceof Uint8Array && receipt.publicData.length > 0, "publicData");
+            eq(receipt.txHash, undefined, "simulator txHash");
+            eq(receipt.blockHeight, undefined, "simulator blockHeight");
+            eq(receipt.balanceChange(c), 0n, "balanceChange(c)");
+            eq(receipt.emitted("UnshieldedMint"), false, "emitted");
+            eq(receipt.exposes("top-secret-never-written"), false, "exposes");
+            eq(await c.exposes("top-secret-never-written"), false, "contract.exposes");
+            counter.free();
+          },
+        ],
+        [
+          "accounts, as(), join(), fund() and balance()",
+          async () => {
+            const chain = mp.simulator();
+            const alice = chain.account("alice");
+            const bob = chain.account("bob");
+            eq(alice.name, "alice", "alice.name");
+            assert(/^[0-9a-f]{64}$/.test(alice.userAddress), "alice.userAddress");
+            assert(/^[0-9a-f]{64}$/.test(alice.coinPublicKey), "alice.coinPublicKey");
+            assert(alice.address !== bob.address, "distinct accounts");
+
+            await chain.fund(alice, 500n);
+            eq(await chain.balance(alice), 500n, "alice NIGHT balance");
+            eq(await chain.balance(bob), 0n, "bob NIGHT balance");
+
+            const counter = await mp.load("/fixtures/counter");
+            const c = await chain.deploy(counter, { as: alice });
+            eq(c.account.name, "alice", "deployed as alice");
+            const asBob = c.as(bob);
+            eq(asBob.account.name, "bob", "switched to bob");
+            await asBob.increment();
+
+            const joined = await chain.join(counter, c.address);
+            eq(joined.address, c.address, "joined address");
+            eq(await joined.ledger.round(), 1n, "joined sees state");
+            await joined.increment();
+            eq(await c.ledger.round(), 2n, "original sees joined call");
+            counter.free();
+          },
+        ],
+        [
+          "clock advance, snapshot and revert",
+          async () => {
+            const chain = mp.simulator();
+            const t0 = await chain.now();
+            await chain.advance(120);
+            const t1 = await chain.now();
+            eq(t1 - t0, 120, "advance(120)");
+
+            const counter = await mp.load("/fixtures/counter");
+            const c = await chain.deploy(counter);
+            await c.increment();
+            eq(await c.ledger.round(), 1n, "before snapshot");
+
+            const snap = await chain.snapshot();
+            await c.increment();
+            await c.increment();
+            eq(await c.ledger.round(), 3n, "after increments");
+
+            await chain.revert(snap);
+            eq(await c.ledger.round(), 1n, "after revert");
+            counter.free();
+          },
+        ],
+        [
+          "batch commits whole or rolls back on error",
+          async () => {
+            const chain = mp.simulator();
+            const counter = await mp.load("/fixtures/counter");
+            const c = await chain.deploy(counter);
+            await chain.batch(async () => {
+              await c.increment();
+              await c.increment();
+            });
+            eq(await c.ledger.round(), 2n, "committed batch");
+
+            await rejectsWith(
+              () =>
+                chain.batch(async () => {
+                  await c.increment();
+                  throw new Error("abort batch");
+                }),
+              "none of its calls landed",
+              "failed batch",
+            );
+            eq(await c.ledger.round(), 2n, "rolled-back batch");
+            counter.free();
+          },
+        ],
+        [
+          "circuit and contract maintenance transactions",
+          async () => {
+            const chain = mp.simulator();
+            const counter = await mp.load("/fixtures/counter");
+            const c = await chain.deploy(counter);
+
+            await c.circuitMaintenanceTx.increment.removeVerifierKey();
+            await rejectsWith(() => c.increment(), "no verifier key", "removed vk");
+
+            const vk = new Uint8Array(await (await fetch("/fixtures/counter/keys/increment.verifier")).arrayBuffer());
+            await c.circuitMaintenanceTx.increment.insertVerifierKey(vk);
+            await c.increment();
+            eq(await c.ledger.round(), 1n, "re-inserted vk");
+
+            const newAuthority = new Uint8Array(32);
+            newAuthority[0] = 7;
+            await c.contractMaintenanceTx.replaceAuthority(newAuthority);
+            counter.free();
+          },
+        ],
+        [
+          "unknown circuit and non-integer numbers reject rather than throw",
+          async () => {
+            const chain = mp.simulator();
+            const counter = await mp.load("/fixtures/counter");
+            const registry = await mp.load("/fixtures/registry");
+            const c = await chain.deploy(counter);
+            const r = await chain.deploy(registry, {
+              privateState: 10,
+              witnesses: { localCount },
+            });
+
+            await rejectsWith(() => c.call("decrement"), "no circuit `decrement`", "unknown circuit");
+            await rejectsWith(() => r.incrementBy(1.5), "whole number", "fractional arg");
+            await rejectsWith(() => r.incrementBy(Number.NaN), "whole number", "NaN arg");
+            await rejectsWith(() => r.incrementBy(2 ** 53), "whole number", "unsafe int arg");
+
+            counter.free();
+            registry.free();
+          },
+        ],
+      ];
+
+      window.moonproof = mp;
+      window.runChecks = async () => {
+        const results = [];
+        for (const [name, fn] of checks) {
+          const started = performance.now();
+          try {
+            await fn();
+            results.push({ name, ok: true, ms: Math.round(performance.now() - started) });
+          } catch (e) {
+            results.push({
+              name,
+              ok: false,
+              ms: Math.round(performance.now() - started),
+              error: e instanceof Error ? `${e.message}\n${e.stack ?? ""}` : String(e),
+            });
+          }
+        }
+        return results;
+      };
+
+      const out = document.getElementById("out");
+      out.textContent = "Ready.";
+      if (new URLSearchParams(location.search).has("autorun")) {
+        const results = await window.runChecks();
+        out.textContent = results
+          .map((r) => `${r.ok ? "PASS" : "FAIL"} ${r.name} (${r.ms}ms)${r.error ? `\n  ${r.error}` : ""}`)
+          .join("\n");
+      }
+      window.__moonproofReady = true;
+    </script>
+  </body>
+</html>
