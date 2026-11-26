@@ -25,3 +25,39 @@ export type RuntimeValue =
 export type Submission =
   | { stage: "submitted"; txHash: string }
   | { stage: "in-block" | "finalized"; txHash: string; blockHash: string; blockHeight: number };
+
+/** A named party: the keys a deploy or a call is made with. */
+export interface Account {
+  readonly name: string;
+  /** The 32-byte unshielded address, hex-encoded: what holds the account's balances. */
+  readonly userAddress: string;
+  /** The unshielded address, bech32m-encoded. */
+  readonly address: string;
+  /** What a circuit's `ownPublicKey()` returns, hex-encoded. */
+  readonly coinPublicKey: string;
+}
+
+/** A configured network. */
+export interface NetworkInfo {
+  name: string;
+  chainKind: string;
+  indexerHttp: string;
+  nodeWs: string;
+  proofServerUrl: string | null;
+}
+
+/** A transaction as the indexer records it. */
+export interface IndexedTransaction {
+  kind: "Regular" | "System" | "BridgeClaim";
+  id: number;
+  hash: string;
+  protocol_version: number;
+  raw: string;
+  block: { hash: string; height: number };
+  regular: unknown;
+  bridge_claim: unknown;
+  dust_ledger_events: Array<{ kind: string; id: number; raw: string; max_id: number }>;
+}
+
+/** How a message's text is read: as UTF-8, hex, base64, or the path of a file. */
+export type MessageEncoding = "text" | "hex" | "base64" | "file";

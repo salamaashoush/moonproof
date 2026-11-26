@@ -3,9 +3,10 @@
   "version": "0.1.0",
   "description": "Node and Bun bindings for moonproof: contracts and chains, wallet, prover and indexer.",
   "main": "index.js",
-  "types": "index.d.ts",
+  "types": "moonproof.d.ts",
   "exports": {
     ".": {
+      "types": "./moonproof.d.ts",
       "require": "./index.js",
       "default": "./index.js"
     },
@@ -28,6 +29,8 @@
   ],
   "files": [
     "index.d.ts",
+    "test.d.ts",
+    "moonproof.d.ts",
     "index.js",
     "test-core.mjs",
     "test-bun.mjs",

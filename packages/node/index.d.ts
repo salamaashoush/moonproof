@@ -26,6 +26,42 @@ export type Submission =
   | { stage: "submitted"; txHash: string }
   | { stage: "in-block" | "finalized"; txHash: string; blockHash: string; blockHeight: number };
 
+/** A named party: the keys a deploy or a call is made with. */
+export interface Account {
+  readonly name: string;
+  /** The 32-byte unshielded address, hex-encoded: what holds the account's balances. */
+  readonly userAddress: string;
+  /** The unshielded address, bech32m-encoded. */
+  readonly address: string;
+  /** What a circuit's `ownPublicKey()` returns, hex-encoded. */
+  readonly coinPublicKey: string;
+}
+
+/** A configured network. */
+export interface NetworkInfo {
+  name: string;
+  chainKind: string;
+  indexerHttp: string;
+  nodeWs: string;
+  proofServerUrl: string | null;
+}
+
+/** A transaction as the indexer records it. */
+export interface IndexedTransaction {
+  kind: "Regular" | "System" | "BridgeClaim";
+  id: number;
+  hash: string;
+  protocol_version: number;
+  raw: string;
+  block: { hash: string; height: number };
+  regular: unknown;
+  bridge_claim: unknown;
+  dust_ledger_events: Array<{ kind: string; id: number; raw: string; max_id: number }>;
+}
+
+/** How a message's text is read: as UTF-8, hex, base64, or the path of a file. */
+export type MessageEncoding = "text" | "hex" | "base64" | "file";
+
 /**
  * Which binding artifact the generated loader actually loaded: `'native'` for
  * a native addon, otherwise the `platformArchABI` of the WASI flavor. Every
@@ -2414,10 +2450,10 @@ export declare namespace contracts {
 
 export declare namespace network {
   /** The network the session talks to. */
-  export function current(): { name: string; chainKind: string; indexerHttp: string; nodeWs: string; proofServerUrl: string | null }
+  export function current(): NetworkInfo
   export function list(): Array<{ name: string; indexerHttp: string | null; nodeWs: string | null; proofServerUrl: string | null }>
   /** Switch the session to network `name`. */
-  export function use(name: string): { name: string; chainKind: string; indexerHttp: string; nodeWs: string; proofServerUrl: string | null }
+  export function use(name: string): NetworkInfo
 }
 
 export declare namespace rng {
@@ -2433,17 +2469,17 @@ export declare namespace rng {
 
 export declare namespace tx {
   /** The finalized transaction at `hash`. */
-  export function get(hash: string): Promise<unknown>
+  export function get(hash: string): Promise<IndexedTransaction>
   /**
    * The transaction at `hash`, polled until it appears (every 500 ms, for
    * up to 60 s, unless told otherwise).
    */
-  export function wait(hash: string, options?: WaitOptions | undefined | null): Promise<unknown>
+  export function wait(hash: string, options?: WaitOptions | undefined | null): Promise<IndexedTransaction>
 }
 
 export declare namespace wallet {
   /** The signing wallet as an account. */
-  export function account(): Promise<{ name: string; address: string; coinPublicKey: string }>
+  export function account(): Promise<Account>
   /** The wallet's unshielded address, bech32m-encoded. */
   export function address(): Promise<string>
   export function balance(): Promise<{ address: string; network: string; nightAvailable: bigint; nightPending: bigint; dustAvailable: bigint; shielded: Record<string, { available: bigint; pending: bigint }> }>
@@ -2460,7 +2496,7 @@ export declare namespace wallet {
    * Sign `message` (`text`, `hex`, `base64` or `file`) with the wallet's
    * signing key.
    */
-  export function sign(message: string, encoding?: string | undefined | null): Promise<{ dataHex: string; signatureHex: string; verifyingKeyHex: string; scheme: string }>
+  export function sign(message: string, encoding?: MessageEncoding): Promise<{ dataHex: string; signatureHex: string; verifyingKeyHex: string; scheme: string }>
   /** Sync the wallet with the indexer now. */
   export function sync(): Promise<boolean>
   /** Send `amount` of `token` (NIGHT by default) to `address`. */
@@ -2471,5 +2507,5 @@ export declare namespace wallet {
    * calls need no prompt; `false` when no wallet is named or configured.
    */
   export function unlock(): Promise<boolean>
-  export function verify(message: string, signatureHex: string, verifyingKeyHex: string, encoding?: string | undefined | null, scheme?: string | undefined | null): boolean
+  export function verify(message: string, signatureHex: string, verifyingKeyHex: string, encoding?: MessageEncoding, scheme?: string): boolean
 }

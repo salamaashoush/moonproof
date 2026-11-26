@@ -126,12 +126,16 @@ fn run_codegen(
     Ok(())
 }
 
-/// Declarations for test files: `moonproof/test` and each compiled
-/// contract's shape, where the project's tsconfig includes them.
+/// Declarations for scripts and tests: the `moonproof` modules of the
+/// addon the project runs against, and each compiled contract's shape.
 fn write_test_types(cfg: &crate::config::resolver::ResolvedConfig, project_root: &Path) -> Result<()> {
     let dir = moonproof_config::paths::types_dir(project_root);
-    crate::ts_types::write(project_root, &cfg.merged, &dir)?;
+    let module = crate::js::module().ok().and_then(|index| index.parent().map(Path::to_path_buf));
+    crate::ts_types::write(project_root, &cfg.merged, &dir, module.as_deref())?;
     println!("  test types: -> {}", dir.display());
+    if module.is_none() {
+        println!("  (no @moonproof/node found: add it to the project to type `moonproof` and `moonproof/test`)");
+    }
     Ok(())
 }
 

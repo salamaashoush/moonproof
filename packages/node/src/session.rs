@@ -55,7 +55,7 @@ pub async fn address() -> Result<String> {
 }
 
 /// The signing wallet as an account.
-#[napi(namespace = "wallet", ts_return_type = "Promise<{ name: string; address: string; coinPublicKey: string }>")]
+#[napi(namespace = "wallet", ts_return_type = "Promise<Account>")]
 pub async fn account() -> Result<Shown> {
     shown(&session().account().await.map_err(reason)?)
 }
@@ -112,6 +112,7 @@ pub async fn register_dust() -> Result<Shown> {
 /// signing key.
 #[napi(
     namespace = "wallet",
+    ts_args_type = "message: string, encoding?: MessageEncoding",
     ts_return_type = "Promise<{ dataHex: string; signatureHex: string; verifyingKeyHex: string; scheme: string }>"
 )]
 pub async fn sign(message: String, encoding: Option<String>) -> Result<Shown> {
@@ -119,7 +120,10 @@ pub async fn sign(message: String, encoding: Option<String>) -> Result<Shown> {
     shown(&session().sign(&payload).await.map_err(reason)?)
 }
 
-#[napi(namespace = "wallet")]
+#[napi(
+    namespace = "wallet",
+    ts_args_type = "message: string, signatureHex: string, verifyingKeyHex: string, encoding?: MessageEncoding, scheme?: string"
+)]
 pub fn verify(
     message: String,
     signature_hex: String,
@@ -142,7 +146,7 @@ pub async fn history() -> Result<Shown> {
 /// The network the session talks to.
 #[napi(
     namespace = "network",
-    ts_return_type = "{ name: string; chainKind: string; indexerHttp: string; nodeWs: string; proofServerUrl: string | null }"
+    ts_return_type = "NetworkInfo"
 )]
 pub fn current() -> Result<Shown> {
     shown(&NetworkView::from(&session().network().map_err(reason)?))
@@ -160,14 +164,14 @@ pub fn list() -> Result<Shown> {
 #[napi(
     namespace = "network",
     js_name = "use",
-    ts_return_type = "{ name: string; chainKind: string; indexerHttp: string; nodeWs: string; proofServerUrl: string | null }"
+    ts_return_type = "NetworkInfo"
 )]
 pub fn use_network(name: String) -> Result<Shown> {
     shown(&NetworkView::from(&session().use_network(&name).map_err(reason)?))
 }
 
 /// The finalized transaction at `hash`.
-#[napi(namespace = "tx", ts_return_type = "Promise<unknown>")]
+#[napi(namespace = "tx", ts_return_type = "Promise<IndexedTransaction>")]
 pub async fn get(hash: String) -> Result<Shown> {
     shown(&session().transaction(&hash).await.map_err(reason)?)
 }
@@ -180,7 +184,7 @@ pub struct WaitOptions {
 
 /// The transaction at `hash`, polled until it appears (every 500 ms, for
 /// up to 60 s, unless told otherwise).
-#[napi(namespace = "tx", ts_return_type = "Promise<unknown>")]
+#[napi(namespace = "tx", ts_return_type = "Promise<IndexedTransaction>")]
 pub async fn wait(hash: String, options: Option<WaitOptions>) -> Result<Shown> {
     let (interval, timeout) = options.map_or((500, 60_000), |o| {
         (o.interval_ms.unwrap_or(500), o.timeout_ms.unwrap_or(60_000))

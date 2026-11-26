@@ -13,7 +13,15 @@
     "isolatedModules": true,
     "types": [
       "node"
-    ]
+    ],
+    "paths": {
+      "moonproof": [
+        "./.moonproof/types/moonproof/moonproof.d.ts"
+      ],
+      "moonproof/test": [
+        "./.moonproof/types/moonproof/test.d.ts"
+      ]
+    }
   },
   "include": [
     "src/**/*.ts",

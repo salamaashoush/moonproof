@@ -3,14 +3,16 @@
 A Compact contract with TypeScript tests, built and tested by moonproof.
 
 ```bash
-moonproof build      # compile contracts/, generate src/contracts/ and test types
+bun install          # @moonproof/node, the addon tests and scripts run on
+moonproof build      # compile contracts/, generate src/contracts/ and types
 moonproof test       # run tests/ on the in-process chain
 ```
 
 ## Tests
 
-Tests are Playwright-style and run on moonproof's own runner, against an
-in-process chain: no node, no proofs, milliseconds per test.
+Tests run on `bun test` (`moonproof test --runtime node` runs them on
+vitest under Node), against an in-process chain: no node, no proofs,
+milliseconds per test.
 
 ```ts
 import { test, expect } from "moonproof/test";
@@ -32,10 +34,10 @@ test("increment advances the round", async ({ deploy, bob }) => {
 - A witness is `(privateState, ...args) => ({ observed, next })`.
 
 `moonproof build` writes declarations to `.moonproof/types`, so a wrong
-contract, circuit or argument is a type error (`npm run typecheck`).
-`moonproof test increment` runs the tests whose title matches;
+contract, circuit or argument is a type error (`bun run typecheck`).
+`moonproof test -- tests/counter.test.ts` runs one file;
 `moonproof test --help` lists the rest (`--workers`, `--reporter`,
-`--shard`, `--retries`, `--list`).
+`--shard`, `--retries`, `--chain`).
 
 ## Scripts
 

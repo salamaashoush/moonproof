@@ -248,6 +248,8 @@ pub struct ConfiguredNetwork {
 #[serde(rename_all = "camelCase")]
 pub struct AccountView {
     pub name: String,
+    /// The 32-byte unshielded address, hex-encoded.
+    pub user_address: String,
     pub address: String,
     pub coin_public_key: String,
 }
@@ -400,6 +402,7 @@ impl Session {
         let wallet = &signer.session().wallet;
         Ok(AccountView {
             name: signer.wallet_name().to_owned(),
+            user_address: hex::encode(wallet.user_address.0.0),
             address: wallet.bech32_address.clone(),
             coin_public_key: hex::encode(wallet.zswap_secret_keys().coin_public_key().0.0),
         })

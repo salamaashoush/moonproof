@@ -95,11 +95,14 @@ are proven, a test gets ten minutes, and `advance`, `snapshot` and
 turns are also held across processes, through a lock file per network and
 wallet, so any processes signing with it take turns.
 
-Types come from the binary: `moonproof build` writes `moonproof.d.ts`
-(the `moonproof` and `moonproof/test` modules) and `contracts.d.ts` (each
-compiled contract's circuits, ledger fields, witnesses and constructor
-arguments) under `.moonproof/types`, which the template's
-`tsconfig.json` includes.
+Types come from the addon: `@moonproof/node` ships `moonproof.d.ts`
+(its generated bindings with the chain API typed over the project's
+contracts) and `test.d.ts`. `moonproof build` copies both from the addon
+the project runs against into `.moonproof/types/moonproof/`, and writes
+`contracts.d.ts` beside it, which declares each compiled contract's
+circuits, ledger fields, witnesses and constructor arguments in
+`Contracts`. The template's `tsconfig.json` maps `moonproof` and
+`moonproof/test` to the copies.
 
 Values cross by their declared type, so each has one JS type: a `Uint`
 whose bound fits a JS number is a `number`, a wider `Uint` and a `Counter`
