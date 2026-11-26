@@ -1111,8 +1111,19 @@ export declare namespace contracts {
    * network; `null` when it has not.
    */
   export function deployed(name: string): { name: string; network: string; address: string; txHash: string } | null
+  /**
+   * What project contract `name` declares: its compiler, keys, circuits,
+   * ledger fields and witnesses.
+   */
+  export function inspect(name: string): Record<string, unknown>
   /** Every contract the project declares. */
   export function list(): Array<{ name: string; source: string | null; outputDir: string | null }>
+  /**
+   * Whether the deployment of `name` (at `address`, else where the project
+   * last deployed it on the session's network) runs the circuits the local
+   * build compiled.
+   */
+  export function verify(name: string, address?: string | undefined | null): Promise<{ address: string; matched: string[]; mismatched: string[]; ok: boolean }>
 }
 
 export declare namespace network {

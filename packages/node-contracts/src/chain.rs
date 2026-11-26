@@ -36,7 +36,7 @@ use crate::runtime_value::RuntimeValue;
 /// A test run (`MOONPROOF_TEST`) leaves the deployment cache alone and,
 /// with `MOONPROOF_COVERAGE_DIR`, counts circuit calls; anything else
 /// records its network deploys.
-fn project() -> Result<Arc<Project>> {
+pub(crate) fn project() -> Result<Arc<Project>> {
     static PROJECT: OnceLock<std::result::Result<Arc<Project>, String>> = OnceLock::new();
     PROJECT
         .get_or_init(|| {

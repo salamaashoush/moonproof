@@ -371,6 +371,21 @@ declare module "moonproof" {
     list(): Array<{ name: string; source: string | null; outputDir: string | null }>;
     /** The project's last deployment of `name` on the current network, or `null`. */
     deployed(name: string): { name: string; network: string; address: string; txHash: string } | null;
+    /** What project contract `name` declares. */
+    inspect(name: string): {
+      name: string;
+      compactcVersion: string;
+      languageVersion: string;
+      runtimeVersion: string;
+      schemaVersion: number;
+      contractDir: string;
+      manifest: { verifierKeys: number; proverKeys: number; zkir: number };
+      circuits: Array<{ name: string; arguments: string[]; result: string }>;
+      ledger: Array<{ name: string; exported: boolean; storage: unknown }>;
+      witnesses: Array<{ name: string; arguments: string[]; result: string }>;
+    };
+    /** Whether the deployment of `name` runs the circuits the local build compiled. */
+    verify(name: string, address?: string): Promise<{ address: string; matched: string[]; mismatched: string[]; ok: boolean }>;
   };
 
   /** A transaction as the indexer records it. */

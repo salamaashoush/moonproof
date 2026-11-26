@@ -265,3 +265,40 @@ pub fn deployed(name: String) -> Result<Shown> {
         None => Shown(Presented::Null),
     })
 }
+
+/// What project contract `name` declares: its compiler, keys, circuits,
+/// ledger fields and witnesses.
+#[napi(namespace = "contracts", ts_return_type = "Record<string, unknown>")]
+pub fn inspect(name: String) -> Result<Shown> {
+    let artifact = crate::chain::project()?.artifact(&name).map_err(reason)?;
+    shown(&artifact.summary())
+}
+
+/// Whether the deployment of `name` (at `address`, else where the project
+/// last deployed it on the session's network) runs the circuits the local
+/// build compiled.
+#[napi(
+    namespace = "contracts",
+    js_name = "verify",
+    ts_return_type = "Promise<{ address: string; matched: string[]; mismatched: string[]; ok: boolean }>"
+)]
+pub async fn verify_contract(name: String, address: Option<String>) -> Result<Shown> {
+    let session = session();
+    let address = match address {
+        Some(address) => address,
+        None => {
+            session
+                .deployed(&name)
+                .map_err(reason)?
+                .ok_or_else(|| reason(format!("`{name}` has no deployment on this network: pass its address")))?
+                .address
+        },
+    };
+    let address = moonproof_testkit::bytes32(&address).map_err(Error::from_reason)?;
+    let artifact = crate::chain::project()?.artifact(&name).map_err(reason)?;
+    let network = session.network().map_err(reason)?;
+    let verification = moonproof_testkit::verify::verify_deployment(&artifact, address, &network.indexer_http)
+        .await
+        .map_err(reason)?;
+    shown(&verification)
+}
