@@ -5,8 +5,11 @@
 //! with the same fields the CLI prints. Bound as a top-level global so
 //! REPL scripts can write `await tx(h)` directly.
 
+use std::time::{Duration, Instant};
+
 use anyhow::{anyhow, Result};
-use ferrijs::rquickjs::{self, Ctx, Function, Promise};
+use ferrijs::rquickjs::function::Opt;
+use ferrijs::rquickjs::{self, Ctx, Function, Object, Promise};
 use moonproof_indexer_client::{
     HttpIndexerClient, PublicDataProvider, Transaction, TransactionOffset,
 };
@@ -14,7 +17,40 @@ use moonproof_indexer_client::{
 use crate::session::ReplSession;
 
 pub fn install(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
-    ctx.globals().set("tx", Function::new(ctx.clone(), tx)?)
+    let tx = Function::new(ctx.clone(), tx)?.with_name("tx")?;
+    tx.set("wait", Function::new(ctx.clone(), wait)?.with_name("wait")?)?;
+    ctx.globals().set("tx", tx)
+}
+
+/// `tx.wait(hash, { intervalMs = 500, timeoutMs = 60000 })`: polls the
+/// indexer until it has the transaction at `hash`, resolving to it as
+/// `tx(hash)` does.
+fn wait<'js>(ctx: Ctx<'js>, hash: String, options: Opt<Object<'js>>) -> rquickjs::Result<Promise<'js>> {
+    let option = |key: &str, default: f64| -> rquickjs::Result<f64> {
+        match &options.0 {
+            Some(obj) => Ok(obj.get::<_, Option<f64>>(key)?.unwrap_or(default)),
+            None => Ok(default),
+        }
+    };
+    let interval = Duration::try_from_secs_f64(option("intervalMs", 500.0)? / 1000.0)
+        .map_err(|e| super::throw(&ctx, anyhow!("intervalMs: {e}")))?;
+    let timeout_ms = option("timeoutMs", 60_000.0)?;
+    let timeout = Duration::try_from_secs_f64(timeout_ms / 1000.0)
+        .map_err(|e| super::throw(&ctx, anyhow!("timeoutMs: {e}")))?;
+    let session = super::session(&ctx)?;
+    let work = async move {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Ok(found) = fetch_tx(&session, &hash).await {
+                return Ok(found);
+            }
+            if Instant::now() >= deadline {
+                return Err(anyhow!("tx.wait({hash}) timed out after {timeout_ms}ms"));
+            }
+            tokio::time::sleep(interval).await;
+        }
+    };
+    super::promise(&ctx, work, |ctx, tx| super::to_js(ctx, &tx))
 }
 
 fn tx<'js>(ctx: Ctx<'js>, hash: String) -> rquickjs::Result<Promise<'js>> {

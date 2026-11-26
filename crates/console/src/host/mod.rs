@@ -36,6 +36,7 @@ mod rng;
 mod scoped;
 pub(crate) mod testing;
 mod tx;
+pub(crate) mod util;
 mod wallet;
 
 const PREAMBLE: &str = include_str!("../preamble.js");
@@ -89,6 +90,7 @@ impl Extension for MoonproofExtension {
         rng::install(ctx)?;
         maintenance::install(ctx)?;
         scoped::install(ctx)?;
+        util::install(ctx)?;
         install_node_globals(ctx)?;
         ctx.eval::<(), _>(PREAMBLE)
     }

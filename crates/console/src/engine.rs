@@ -47,7 +47,7 @@ impl Engine {
     }
 
     /// Evaluate a single REPL input. Returns the JS value of the last
-    /// expression, formatted via the preamble's `__format` helper.
+    /// expression, formatted as the REPL shows values.
     /// `None` means the result was `undefined` — typical for
     /// statements like `let x = 1`.
     pub fn eval(&self, source: &str) -> Result<Option<String>> {
@@ -214,8 +214,7 @@ async fn eval_body(ctx: &Ctx<'_>, source: &str) -> Result<Option<String>, Script
     if value.is_undefined() {
         return Ok(None);
     }
-    let formatter: Function<'_> = ctx.globals().get("__format").map_err(caught)?;
-    let rendered: String = formatter.call((value,)).map_err(caught)?;
+    let rendered = crate::host::util::format_value(ctx, &value).map_err(caught)?;
     Ok(Some(rendered))
 }
 
@@ -302,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn formats_array_via_preamble() {
+    fn formats_array() {
         let engine = Engine::new(ConsoleArgs::default()).unwrap();
         let out = engine.eval("[1, 2, 3]").unwrap().unwrap();
         assert!(out.contains('1') && out.contains('3'));
