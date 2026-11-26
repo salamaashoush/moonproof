@@ -6454,6 +6454,8 @@ dependencies = [
  "async-trait",
  "futures",
  "hex",
+ "js-sys",
+ "moonproof-config",
  "moonproof-contracts",
  "moonproof-indexer-client",
  "moonproof-ledger",
@@ -6473,6 +6475,8 @@ dependencies = [
  "tokio",
  "tracing-subscriber",
  "url",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

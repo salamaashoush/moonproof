@@ -4,8 +4,13 @@
   "description": "Node and Bun bindings for moonproof: contracts and chains, wallet, prover and indexer.",
   "main": "index.js",
   "types": "moonproof.d.ts",
+  "browser": "browser.js",
   "exports": {
     ".": {
+      "browser": {
+        "types": "./browser.d.ts",
+        "default": "./browser.js"
+      },
       "types": "./moonproof.d.ts",
       "require": "./index.js",
       "default": "./index.js"
@@ -36,7 +41,12 @@
     "test-core.mjs",
     "test-bun.mjs",
     "test-node.mjs",
-    "dts-header.d.ts"
+    "dts-header.d.ts",
+    "browser.js",
+    "browser.d.ts",
+    "wasm/moonproof_node.js",
+    "wasm/moonproof_node.d.ts",
+    "wasm/moonproof_node_bg.wasm"
   ],
   "napi": {
     "binaryName": "moonproof-node",
@@ -59,7 +69,8 @@
     "prepublishOnly": "napi prepublish -t npm",
     "test": "bun test",
     "version": "napi version",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "build:wasm": "../../scripts/wasm-build.sh . --target web --out-dir wasm --out-name moonproof_node --weak-refs"
   },
   "devDependencies": {
     "@napi-rs/cli": "^3.11.1",

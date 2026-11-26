@@ -209,7 +209,7 @@ export type Deploy = {
     options?: DeployOptions<ShapeOf<K>, PS>,
   ): Promise<Contract<ShapeOf<K>, PS>>;
   <PS = unknown>(
-    contract: Artifact,
+    contract: CompiledContract,
     options?: DeployOptions<UntypedContract, PS>,
   ): Promise<Contract<UntypedContract, PS>>;
 };
@@ -229,7 +229,7 @@ export interface Chain {
     options?: JoinOptions<ShapeOf<K>, PS>,
   ): Promise<Contract<ShapeOf<K>, PS>>;
   join<PS = unknown>(
-    contract: Artifact,
+    contract: CompiledContract,
     address: string,
     options?: JoinOptions<UntypedContract, PS>,
   ): Promise<Contract<UntypedContract, PS>>;
@@ -280,17 +280,21 @@ export function simulator(): Simulator;
 export function connect(network?: string, wallet?: string): Promise<Chain>;
 
 /**
- * A compiled contract: deploy or join it on any chain, as a project
- * contract's name is.
+ * A compiled contract, on Node or in a browser: deploy or join it on any
+ * chain, as a project contract's name is.
  */
-export interface Artifact {
+export interface CompiledContract {
   readonly name: string;
-  /** The directory its IR and keys were loaded from. */
-  readonly contractDir: string;
   /** The exported circuits. */
   readonly circuits: string[];
   readonly ledger: string[];
   readonly witnesses: string[];
+}
+
+/** A compiled contract loaded from disk. */
+export interface Artifact extends CompiledContract {
+  /** The directory its IR and keys were loaded from. */
+  readonly contractDir: string;
 }
 
 /** The class `load` answers instances of; not constructible. */

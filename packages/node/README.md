@@ -40,11 +40,29 @@ console.log(await counter.ledger.round()); // 1n
 Inside a moonproof project, `moonproof run`, `moonproof console` and
 `moonproof test` bind this package as the `moonproof` module.
 
+## In a browser
+
+The same package resolves, under a bundler's `browser` condition, to a
+WebAssembly build of the chain API: load a contract from where
+`moonproof build` output is served, and deploy and call it on an
+in-page simulator.
+
+```ts
+import { load, simulator } from "@moonproof/node";
+
+const counter = await load("/contracts/counter");
+const chain = simulator();
+const c = await chain.deploy(counter);
+await c.increment();
+console.log(await c.ledger.round()); // 1n
+```
+
 ## Build
 
 ```sh
 bun run build        # native, release
 bun run build:debug  # native, debug
+bun run build:wasm   # browser (needs `rustup component add llvm-tools`)
 bun test
 ```
 

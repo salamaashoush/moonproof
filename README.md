@@ -21,7 +21,7 @@ Drop-in replacement for the official Midnight proof server and `@midnightntwrk/m
 | `crates/keystore` | Argon2id + AES-256-GCM keystore format with OS-keychain bridges (macOS Keychain Access / Linux Secret Service / Windows Credential Manager) |
 | `crates/test-fixtures` | Shared integration-test helpers (endpoint resolution + reachability gating) + vendored Compact contract fixtures (counter, mint, vault, registry) |
 | `crates/app` | Dioxus desktop GUI for the proof server (history, requests, settings) |
-| `packages/node` | `@moonproof/node` — the Node and Bun addon: chains and contracts, wallet, prover, indexer, test fixtures; native |
+| `packages/node` | `@moonproof/node` — the Node and Bun addon: chains and contracts, wallet, prover, indexer, test fixtures; native, and in browsers via wasm-bindgen |
 | `packages/runtime` | `@moonproof/runtime` — the contract runtime generated code imports; NAPI + wasm-bindgen |
 | `packages/sdk` | `@moonproof/sdk` — TypeScript SDK, drop-in for `@midnightntwrk/midnight-js-http-client-proof-provider` |
 

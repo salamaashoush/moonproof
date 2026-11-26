@@ -299,7 +299,7 @@ impl Chain {
             .project
             .account_on(&*self.inner, &name)
             .map_err(reason)?;
-        Ok(Shown(account_shown(&account, &name)))
+        Ok(Shown(crate::shared::account(&account, &name)))
     }
 
     /// Deploy `contract` (a project contract's name or a loaded
@@ -549,10 +549,7 @@ impl Chain {
             match ran {
                 Ok(()) => {
                     let landed = chain.commit_batch(batch).await.map_err(reason)?;
-                    Ok(Shown(landed.as_ref().map_or(
-                        Presented::Undefined,
-                        moonproof_testkit::present::submitted,
-                    )))
+                    Ok(Shown(crate::shared::landed(landed.as_ref())))
                 }
                 Err(error) => {
                     chain.abort_batch(batch).await.map_err(reason)?;
@@ -636,7 +633,7 @@ impl Contract {
         ts_return_type = "{ name: string; address: string; coinPublicKey: string; userAddress: string }"
     )]
     pub fn account(&self) -> Shown {
-        Shown(account_shown(
+        Shown(crate::shared::account(
             &self.handle.account,
             self.handle.account.name(),
         ))
@@ -672,21 +669,9 @@ impl Contract {
         let handle = self.handle.clone();
         let promise = env.spawn_future(async move {
             let value = handle.chain.ledger(handle.id).await.map_err(reason)?;
-            let IrValue::Object(fields) = value else {
-                return Ok(Shown(present::plain(&value)));
-            };
-            let shown = handle
-                .artifact
-                .ledger_fields()
-                .iter()
-                .filter_map(|field| {
-                    fields.get(&field.name).map(|v| {
-                        present::stored(v, &field.storage).map(|s| (field.name.clone(), s))
-                    })
-                })
-                .collect::<std::result::Result<Vec<_>, _>>()
-                .map_err(reason)?;
-            Ok(Shown(Presented::Object(shown)))
+            crate::shared::ledger(&handle.artifact, &value)
+                .map(Shown)
+                .map_err(Error::from_reason)
         })?;
         Ok(RawValue(promise.raw()))
     }
@@ -706,17 +691,7 @@ impl Contract {
         index: Option<RuntimeValue>,
     ) -> Result<RawValue> {
         let leaf = script_value(env, leaf.0)?;
-        let index = match index.map(|i| i.0) {
-            None | Some(IrValue::Null) => None,
-            Some(IrValue::Int(i)) => Some(
-                u64::try_from(i).map_err(|_| Error::from_reason("a leaf index is not negative"))?,
-            ),
-            Some(other) => {
-                return Err(reason(format!(
-                    "a leaf index is a whole number, not {other}"
-                )));
-            }
-        };
+        let index = crate::shared::leaf_index(index.map(|i| i.0)).map_err(Error::from_reason)?;
         let handle = self.handle.clone();
         let promise = env.spawn_future(async move {
             let path = handle
@@ -934,10 +909,7 @@ fn landed(
     result: moonproof_testkit::Result<Option<moonproof_testkit::Submitted>>,
 ) -> Result<Shown> {
     let submitted = result.map_err(reason)?;
-    Ok(Shown(submitted.as_ref().map_or(
-        Presented::Undefined,
-        moonproof_testkit::present::submitted,
-    )))
+    Ok(Shown(crate::shared::landed(submitted.as_ref())))
 }
 
 fn read_field(env: &Env, handle: &Handle, field: String, storage: Storage) -> Result<RawValue> {
@@ -947,13 +919,6 @@ fn read_field(env: &Env, handle: &Handle, field: String, storage: Storage) -> Re
         Ok(Shown(present::stored(&value, &storage).map_err(reason)?))
     })?;
     Ok(RawValue(promise.raw()))
-}
-
-/// A call whose circuit's `assert` did not hold.
-struct Revert {
-    contract: String,
-    circuit: String,
-    reason: String,
 }
 
 /// Call `circuit` with `args` as the handle's account, in the chain's open
@@ -1000,50 +965,42 @@ fn transact(
                     .await
             }
         };
-        match called {
-            Ok(outcome) => Ok(Ok((outcome, result_type))),
-            Err(moonproof_testkit::Error::Reverted {
-                contract,
-                circuit,
-                reason,
-            }) => Ok(Err(Revert {
-                contract,
-                circuit,
-                reason,
-            })),
-            Err(other) => Err(reason(other)),
-        }
+        crate::shared::called(called)
+            .map(|called| called.map(|outcome| (outcome, result_type)))
+            .map_err(reason)
     };
-    let promise = env.spawn_future_with_callback(
-        work,
-        move |env, called: std::result::Result<(CallOutcome, TypeDescriptor), Revert>| {
-            let (outcome, result_type) = match called {
-                Ok(called) => called,
-                Err(revert) => return Err(revert_error(*env, &revert)),
-            };
-            if receipt {
-                let instance = Receipt {
-                    outcome,
-                    result_type,
+    let promise =
+        env.spawn_future_with_callback(
+            work,
+            move |env,
+                  called: std::result::Result<
+                (CallOutcome, TypeDescriptor),
+                crate::shared::Revert,
+            >| {
+                let (outcome, result_type) = match called {
+                    Ok(called) => called,
+                    Err(revert) => return Err(revert_error(*env, &revert)),
+                };
+                if receipt {
+                    let instance = Receipt {
+                        outcome,
+                        result_type,
+                    }
+                    .into_instance(env)?;
+                    return Ok(RawValue(instance.raw()));
                 }
-                .into_instance(env)?;
-                return Ok(RawValue(instance.raw()));
-            }
-            let shown = present::typed(&outcome.result, &result_type).map_err(reason)?;
-            Ok(RawValue(unsafe { presented_to_napi(env.raw(), &shown)? }))
-        },
-    )?;
+                let shown = present::typed(&outcome.result, &result_type).map_err(reason)?;
+                Ok(RawValue(unsafe { presented_to_napi(env.raw(), &shown)? }))
+            },
+        )?;
     Ok(RawValue(promise.raw()))
 }
 
 /// The `Error` a revert rejects with: its message, and `contract`,
 /// `circuit` and `reason` as properties so a test matches the assertion's
 /// own message.
-fn revert_error(env: Env, revert: &Revert) -> Error {
-    let message = format!(
-        "{}.{} reverted: {}",
-        revert.contract, revert.circuit, revert.reason
-    );
+fn revert_error(env: Env, revert: &crate::shared::Revert) -> Error {
+    let message = revert.message();
     let built = || -> Result<Error> {
         let mut error = env.create_error(Error::from_reason(message.clone()))?;
         error.set_named_property("contract", revert.contract.as_str())?;
@@ -1099,34 +1056,9 @@ fn holder_of(env: &Env, who: RawValue) -> Result<Holder> {
     ))
 }
 
-/// A token from its string form, or from a 32-byte color as a circuit
-/// answers one (an unshielded token's type); NIGHT when absent.
+/// A token from its string form or a 32-byte color; NIGHT when absent.
 fn token_of(token: Option<RuntimeValue>) -> Result<Token> {
-    match token.map(|t| t.0) {
-        None | Some(IrValue::Null) => Ok(Token::NIGHT),
-        Some(IrValue::String(text)) => text.parse().map_err(Error::from_reason),
-        Some(IrValue::Bytes(bytes)) => <[u8; 32]>::try_from(bytes.as_slice())
-            .map(Token::Unshielded)
-            .map_err(|_| reason(format!("a token color is 32 bytes, not {}", bytes.len()))),
-        Some(other) => Err(reason(format!(
-            "a token is a string or a 32-byte color, not {other}"
-        ))),
-    }
-}
-
-fn account_shown(account: &Account, name: &str) -> Presented {
-    Presented::object([
-        ("name", Presented::String(name.to_owned())),
-        ("address", Presented::String(account.address().to_owned())),
-        (
-            "coinPublicKey",
-            Presented::String(hex::encode(account.coin_public_key().0)),
-        ),
-        (
-            "userAddress",
-            Presented::String(hex::encode(account.user_address())),
-        ),
-    ])
+    crate::shared::token(token.map(|t| t.0)).map_err(Error::from_reason)
 }
 
 /// What a witness answers: the value the circuit sees, and the private
@@ -1284,13 +1216,7 @@ impl Receipt {
         ts_return_type = "Array<{ contract: string; version: number; tag: number; kind: string | null; data: Uint8Array[] }>"
     )]
     pub fn events(&self) -> Shown {
-        Shown(Presented::Array(
-            self.outcome
-                .events
-                .iter()
-                .map(moonproof_testkit::present::event)
-                .collect(),
-        ))
+        Shown(crate::shared::events(&self.outcome))
     }
 
     #[napi(
@@ -1298,13 +1224,7 @@ impl Receipt {
         ts_return_type = "Array<{ holder: { user: string } | { contract: string }; token: string; delta: bigint }>"
     )]
     pub fn balance_changes(&self) -> Shown {
-        Shown(Presented::Array(
-            self.outcome
-                .balance_changes
-                .iter()
-                .map(moonproof_testkit::present::balance_change)
-                .collect(),
-        ))
+        Shown(crate::shared::balance_changes(&self.outcome))
     }
 
     /// Each call it made to another contract, in order.
@@ -1313,22 +1233,7 @@ impl Receipt {
         ts_return_type = "Array<{ contract: string; circuit: string; effects: Record<string, unknown> }>"
     )]
     pub fn calls(&self) -> Shown {
-        Shown(Presented::Array(
-            self.outcome
-                .calls
-                .iter()
-                .map(|call| {
-                    Presented::object([
-                        ("contract", Presented::String(hex::encode(call.contract))),
-                        ("circuit", Presented::String(call.circuit.clone())),
-                        (
-                            "effects",
-                            moonproof_testkit::present::effects(&call.effects),
-                        ),
-                    ])
-                })
-                .collect(),
-        ))
+        Shown(crate::shared::calls(&self.outcome))
     }
 
     /// Everything the call puts on chain, serialized.
@@ -1374,14 +1279,7 @@ impl Receipt {
     /// numeric tag `event`.
     #[napi(ts_args_type = "event: string | number")]
     pub fn emitted(&self, event: RuntimeValue) -> Result<bool> {
-        let event = match event.0 {
-            IrValue::String(kind) => moonproof_testkit::expect::EventMatch::Kind(kind),
-            IrValue::Int(tag) => moonproof_testkit::expect::EventMatch::Tag(
-                u32::try_from(tag)
-                    .map_err(|_| Error::from_reason("an event tag is a small whole number"))?,
-            ),
-            other => return Err(reason(format!("an event is a kind or a tag, not {other}"))),
-        };
+        let event = crate::shared::event(event.0).map_err(Error::from_reason)?;
         Ok(self.outcome.emitted(&event))
     }
 
@@ -1396,18 +1294,5 @@ impl Receipt {
 }
 
 fn secret_of(value: RuntimeValue) -> Result<moonproof_testkit::expect::Secret> {
-    use moonproof_testkit::expect::Secret;
-    Ok(match value.0 {
-        IrValue::Bytes(bytes) => Secret::Bytes(bytes),
-        IrValue::String(text) => Secret::Text(text),
-        IrValue::Int(n) => Secret::Integer(
-            u128::try_from(n)
-                .map_err(|_| Error::from_reason("a secret integer is not negative"))?,
-        ),
-        other => {
-            return Err(reason(format!(
-                "a secret is a Uint8Array, a string or an integer, not {other}"
-            )));
-        }
-    })
+    crate::shared::secret(value.0).map_err(Error::from_reason)
 }

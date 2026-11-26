@@ -13,27 +13,45 @@
 //! Generated contract code depends on `@moonproof/runtime` alone; this
 //! addon is the host side.
 
+#[cfg(feature = "backend-napi")]
 pub mod callbacks;
+#[cfg(feature = "backend-napi")]
 pub mod chain;
+#[cfg(feature = "backend-napi")]
 pub mod chain_state;
+#[cfg(feature = "backend-napi")]
 pub mod contract;
+#[cfg(feature = "backend-napi")]
 pub mod contract_modules;
+#[cfg(feature = "backend-napi")]
 pub mod indexer;
+#[cfg(feature = "backend-napi")]
 pub mod maintenance;
+#[cfg(feature = "backend-napi")]
 pub mod presented;
+#[cfg(feature = "backend-napi")]
 pub mod proof;
+#[cfg(feature = "backend-napi")]
 pub mod providers;
+#[cfg(feature = "backend-napi")]
 pub mod runtime_value;
+#[cfg(feature = "backend-napi")]
 pub mod session;
+#[cfg(feature = "backend-napi")]
 pub mod types;
+#[cfg(feature = "backend-napi")]
 pub mod wallet;
+#[cfg(feature = "backend-napi")]
 pub mod witnesses;
 
-use napi_derive::napi;
+#[cfg(feature = "backend-wasm")]
+pub mod browser;
+mod shared;
 
 /// Returns the package version. Useful for wiring assertions in
 /// integration tests that pin against a known build.
-#[napi]
+#[cfg(feature = "backend-napi")]
+#[napi_derive::napi]
 pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }

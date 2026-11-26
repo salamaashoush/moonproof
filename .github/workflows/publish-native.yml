@@ -7,8 +7,8 @@ name: Publish npm packages
 #   - @moonproof/sdk, over @moonproof/node.
 #
 # Each addon ships one `.node` per platform under `npm/<platform>/`,
-# pinned by the parent package's optionalDependencies;
-# @moonproof/runtime also ships its wasm-bindgen build for browsers.
+# pinned by the parent package's optionalDependencies, and its
+# wasm-bindgen build for browsers under `wasm/`.
 
 on:
   push:
@@ -95,10 +95,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # @moonproof/node has no browser build: napi-rs targets browsers
-        # through wasm32-wasip1-threads, and the ledger's reqwest needs
-        # socket2, which has no WASI preview 1 support.
-        package: [runtime]
+        # Both browser builds use wasm-bindgen; napi-rs's own wasm32-wasip1
+        # target cannot carry the ledger's HTTP client.
+        package: [node, runtime]
     steps:
       - uses: actions/checkout@v4
 
@@ -108,6 +107,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+          components: llvm-tools
 
       - name: Install wasm-pack
         run: bun install -g wasm-pack

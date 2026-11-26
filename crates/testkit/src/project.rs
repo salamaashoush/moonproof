@@ -60,6 +60,13 @@ impl Project {
         Ok(Self::with(root, resolved.merged))
     }
 
+    /// Configuration alone, with no project directory behind it, as in a
+    /// browser: accounts resolve, and project contracts do not.
+    #[must_use]
+    pub fn from_config(config: moonproof_config::Config) -> Self {
+        Self::with(None, config)
+    }
+
     fn with(root: Option<PathBuf>, config: moonproof_config::Config) -> Self {
         Self {
             root,

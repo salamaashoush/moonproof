@@ -9,19 +9,38 @@ license = "MIT"
 [lib]
 crate-type = ["cdylib"]
 
+# The addon for Node and Bun (`backend-napi`, the default), or the same
+# API for browsers (`backend-wasm`, built by wasm-pack for
+# wasm32-unknown-unknown).
+[features]
+default = ["backend-napi"]
+backend-napi = [
+    "dep:napi",
+    "dep:napi-derive",
+    "dep:moonproof-session",
+    "dep:tokio",
+    "dep:tracing-subscriber",
+    "moonproof-testkit/network",
+]
+backend-wasm = ["dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:js-sys"]
+
 [dependencies]
-napi = { version = "3.16.3", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async", "serde-json"] }
-napi-derive = { version = "3.7.2", default-features = false, features = ["type-def"] }
+napi = { version = "3.16.3", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async", "serde-json"], optional = true }
+napi-derive = { version = "3.7.2", default-features = false, features = ["type-def"], optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+wasm-bindgen-futures = { workspace = true, optional = true }
+js-sys = { version = "0.3", optional = true }
 
 moonproof-contracts = { workspace = true }
+moonproof-config = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-ledger = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-prover = { workspace = true }
 moonproof-runtime = { workspace = true }
 moonproof-runtime-ir = { workspace = true }
-moonproof-session = { workspace = true }
-moonproof-testkit = { workspace = true, features = ["network"] }
+moonproof-session = { workspace = true, optional = true }
+moonproof-testkit = { workspace = true }
 moonproof-wallet = { workspace = true }
 
 async-trait = "0.1"
@@ -33,11 +52,21 @@ serde_json = { workspace = true }
 url = "2"
 # Witness calls block a worker on a JS answer (block_in_place), which
 # needs the multi-threaded runtime.
-tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
-tracing-subscriber = { workspace = true }
+tokio = { version = "1", features = ["rt", "rt-multi-thread"], optional = true }
+tracing-subscriber = { workspace = true, optional = true }
 
 [build-dependencies]
 napi-build = "2"
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = [
+    '-Oz',
+    '--enable-bulk-memory',
+    '--enable-mutable-globals',
+    '--enable-nontrapping-float-to-int',
+    '--enable-sign-ext',
+    '--enable-reference-types',
+]
 
 [lints.rust]
 # Node-API values cross as raw `napi_value`s.
