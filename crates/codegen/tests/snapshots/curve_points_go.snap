@@ -8,7 +8,7 @@ package curve_points
 
 import (
     "encoding/base64"
-    runtimeffi "github.com/salamaashoush/moonproof/bindings/ffi/go/moonproof"
+    runtimeffi "github.com/salamaashoush/moonproof-go"
 )
 
 const ContractName = "curve_points"
