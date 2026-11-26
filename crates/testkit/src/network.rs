@@ -13,7 +13,10 @@ use moonproof_contracts::providers::{
 };
 use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_contracts::types::{CircuitId, CoinPublicKey, ContractAddress, EncPublicKey};
-use moonproof_contracts::{deploy_contract, query_full, Contract, ContractRuntimeError, DeployOptions};
+use moonproof_contracts::{
+    deploy_contract, find_deployed_contract, query_full, Contract, ContractRuntimeError, DeployOptions,
+    FindDeployedContractOptions,
+};
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::Db;
@@ -232,6 +235,46 @@ impl ContractChain for NetworkChain {
         let deployed = deploy_contract(&mut rng, Arc::new(executable), Arc::clone(&providers), options).await;
         self.signer.forget_sync().await;
         let contract = deployed.map_err(|e| fail(e.to_string()))?;
+        let mut contracts = self.contracts.lock().await;
+        contracts.push(Deployed {
+            artifact: artifact.clone(),
+            contract,
+            providers,
+            private_state,
+        });
+        Ok(ContractId::from_index(contracts.len() - 1))
+    }
+
+    async fn join(
+        &self,
+        artifact: &Artifact,
+        address: [u8; 32],
+        witnesses: Witnesses,
+        private_state: RuntimeValue,
+    ) -> Result<ContractId> {
+        let fail = |message: String| Error::Join {
+            contract: artifact.name().to_owned(),
+            address: crate::effects::hex(&address),
+            message,
+        };
+        let providers = self.providers_for(artifact).await?;
+        let executable = IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
+            .map_err(|e| fail(e.to_string()))?
+            .with_verifier_keys(artifact.verifier_keys().clone());
+        let mut rng = rand::rngs::StdRng::from_entropy();
+        let contract = find_deployed_contract(
+            &mut rng,
+            Arc::new(executable),
+            Arc::clone(&providers),
+            FindDeployedContractOptions {
+                contract_address: ContractAddress(HashOutput(address)),
+                signing_key: None,
+                private_state_id: None,
+                initial_private_state_bytes: None,
+            },
+        )
+        .await
+        .map_err(|e| fail(e.to_string()))?;
         let mut contracts = self.contracts.lock().await;
         contracts.push(Deployed {
             artifact: artifact.clone(),

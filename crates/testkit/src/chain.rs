@@ -135,9 +135,15 @@ pub struct CalleeOutcome {
     pub effects: CallEffects,
 }
 
+/// A handle on a contract: the deployment itself, or a join of it with
+/// witnesses and private state of its own. The deployment's simulator
+/// holds the contract's state; a join's is brought up to date before it
+/// runs and written back after.
 struct Deployed {
     artifact: Artifact,
     sim: CircuitSimulator<HostWitnesses>,
+    /// The deployment this handle is on: its own index for a deploy.
+    on: usize,
 }
 
 struct Saved {
@@ -238,10 +244,61 @@ impl Chain {
         state.contracts.push(Deployed {
             artifact: artifact.clone(),
             sim,
+            on: id.0,
         });
         if let Some(coverage) = &self.coverage {
             coverage.deployed(artifact);
         }
+        Ok(id)
+    }
+
+    /// Join the contract deployed at `address` as compiled into
+    /// `artifact`, with `witnesses` of its own serving its circuits from
+    /// `private_state`. Calls through either handle act on the one
+    /// contract.
+    ///
+    /// # Errors
+    ///
+    /// When no contract is deployed at `address`, or its circuits are not
+    /// the ones `artifact` declares (a missing circuit or another
+    /// verifier key).
+    pub async fn join(
+        &self,
+        artifact: &Artifact,
+        address: [u8; 32],
+        witnesses: Witnesses,
+        private_state: RuntimeValue,
+    ) -> Result<ContractId> {
+        let fail = |message: String| Error::Join {
+            contract: artifact.name().to_owned(),
+            address: effects::hex(&address),
+            message,
+        };
+        let mut state = self.state.lock().await;
+        let on = state
+            .contracts
+            .iter()
+            .enumerate()
+            .position(|(i, d)| d.on == i && d.sim.contract_address().0.0 == address)
+            .ok_or_else(|| fail("no contract is deployed there on this chain".to_owned()))?;
+        let deployed = &state.contracts[on];
+        matches_artifact(artifact, deployed.sim.contract_state()).map_err(fail)?;
+        let executable = IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
+            .map_err(|e| fail(e.to_string()))?
+            .with_verifier_keys(artifact.verifier_keys().clone());
+        let sim = CircuitSimulator::from_state(
+            Arc::new(executable),
+            deployed.sim.contract_state().clone(),
+            *deployed.sim.contract_address(),
+            private_state,
+            deployed.sim.coin_public_key(),
+        );
+        let id = ContractId(state.contracts.len());
+        state.contracts.push(Deployed {
+            artifact: artifact.clone(),
+            sim,
+            on,
+        });
         Ok(id)
     }
 
@@ -283,19 +340,18 @@ impl Chain {
         let State {
             now, contracts, accounts, ..
         } = &mut *state;
-        let name = contracts
+        let on = contracts
             .get(id.0)
             .ok_or_else(|| Error::UnknownContractId(id.to_string()))?
-            .artifact
-            .name()
-            .to_owned();
+            .on;
+        let name = contracts[id.0].artifact.name().to_owned();
         contracts[id.0].artifact.circuit(circuit)?;
         let fail = |message: String| Error::Call {
             contract: name.clone(),
             circuit: circuit.to_owned(),
             message,
         };
-        let callees = callees_of(contracts, id.0);
+        let callees = callees_of(contracts, on);
         let before: Vec<moonproof_simulator::Snapshot> = contracts.iter().map(|d| d.sim.snapshot()).collect();
         let restore = |contracts: &mut Vec<Deployed>| {
             for (deployed, snapshot) in contracts.iter_mut().zip(&before) {
@@ -303,6 +359,10 @@ impl Chain {
             }
         };
 
+        if on != id.0 {
+            let current = contracts[on].sim.contract_state().clone();
+            contracts[id.0].sim.set_contract_state(current);
+        }
         let deployed = &mut contracts[id.0];
         deployed.sim.prank(caller.coin_public_key());
         deployed.sim.warp(*now);
@@ -319,6 +379,10 @@ impl Chain {
                 other => fail(other.to_string()),
             })?;
         let root_address = *deployed.sim.contract_address();
+        if on != id.0 {
+            let next = contracts[id.0].sim.contract_state().clone();
+            contracts[on].sim.set_contract_state(next);
+        }
         for call in &tree.callees {
             if let Some((i, _)) = callees.get(&call.contract_address) {
                 contracts[*i].sim.set_contract_state(call.next_contract_state.clone());
@@ -382,10 +446,7 @@ impl Chain {
     /// When there is no contract `id`.
     pub async fn public_state(&self, id: ContractId) -> Result<Vec<u8>> {
         let state = self.state.lock().await;
-        let deployed = state
-            .contracts
-            .get(id.0)
-            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        let deployed = deployment(&state.contracts, id)?;
         let mut out = Vec::new();
         moonproof_ledger::serialize::tagged_serialize(&deployed.sim.contract_state().data, &mut out).map_err(
             |e| Error::Ledger {
@@ -444,10 +505,7 @@ impl Chain {
     /// When there is no contract `id`.
     pub async fn holder(&self, id: ContractId) -> Result<Holder> {
         let state = self.state.lock().await;
-        let deployed = state
-            .contracts
-            .get(id.0)
-            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        let deployed = deployment(&state.contracts, id)?;
         Ok(Holder::Contract(deployed.sim.contract_address().0.0))
     }
 
@@ -458,10 +516,7 @@ impl Chain {
     /// When there is no contract `id`.
     pub async fn minted_token(&self, id: ContractId, domain_sep: [u8; 32]) -> Result<Token> {
         let state = self.state.lock().await;
-        let deployed = state
-            .contracts
-            .get(id.0)
-            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        let deployed = deployment(&state.contracts, id)?;
         let address = *deployed.sim.contract_address();
         Ok(Token::Unshielded(address.custom_unshielded_token_type(HashOutput(domain_sep)).0.0))
     }
@@ -473,10 +528,7 @@ impl Chain {
     /// When the contract has no such field or its cell does not decode.
     pub async fn read(&self, id: ContractId, field: &str) -> Result<RuntimeValue> {
         let state = self.state.lock().await;
-        let deployed = state
-            .contracts
-            .get(id.0)
-            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        let deployed = deployment(&state.contracts, id)?;
         let descriptor = deployed.artifact.ledger_field(field)?;
         crate::ledger::read(deployed.sim.contract_state(), descriptor).map_err(|message| Error::Ledger {
             contract: deployed.artifact.name().to_owned(),
@@ -502,10 +554,7 @@ impl Chain {
         index: Option<u64>,
     ) -> Result<Option<RuntimeValue>> {
         let state = self.state.lock().await;
-        let deployed = state
-            .contracts
-            .get(id.0)
-            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        let deployed = deployment(&state.contracts, id)?;
         let descriptor = deployed.artifact.ledger_field(field)?;
         crate::ledger::merkle_path(deployed.sim.contract_state(), descriptor, leaf, index).map_err(|message| {
             Error::Ledger {
@@ -523,10 +572,7 @@ impl Chain {
     /// As [`Self::read`], for the first field that does not decode.
     pub async fn ledger(&self, id: ContractId) -> Result<RuntimeValue> {
         let state = self.state.lock().await;
-        let deployed = state
-            .contracts
-            .get(id.0)
-            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        let deployed = deployment(&state.contracts, id)?;
         let mut fields = BTreeMap::new();
         for descriptor in deployed.artifact.ledger_fields() {
             let value = crate::ledger::read(deployed.sim.contract_state(), descriptor).map_err(|message| Error::Ledger {
@@ -574,10 +620,7 @@ impl Chain {
     /// When there is no contract `id`.
     pub async fn address(&self, id: ContractId) -> Result<String> {
         let state = self.state.lock().await;
-        let deployed = state
-            .contracts
-            .get(id.0)
-            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        let deployed = deployment(&state.contracts, id)?;
         Ok(moonproof_runtime::contract_address_to_hex(deployed.sim.contract_address()))
     }
 
@@ -632,13 +675,46 @@ impl Chain {
     }
 }
 
+/// The deployment handle `id` is on, which holds the contract's state.
+fn deployment(contracts: &[Deployed], id: ContractId) -> Result<&Deployed> {
+    let handle = contracts.get(id.0).ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+    Ok(&contracts[handle.on])
+}
+
+/// Whether `state` holds the circuits `artifact` declares: each with the
+/// artifact's verifier key, where it has one, as joining on a network
+/// checks.
+fn matches_artifact(artifact: &Artifact, state: &moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::Db>) -> std::result::Result<(), String> {
+    let keys: Vec<_> = artifact
+        .verifier_keys()
+        .iter()
+        .map(|(circuit, key)| (moonproof_contracts::types::CircuitId::new(circuit.clone()), key.clone()))
+        .collect();
+    moonproof_contracts::verify_contract_state(&keys, state).map_err(|e| e.to_string())?;
+    let missing: Vec<&str> = artifact
+        .constructor()
+        .register_operations
+        .iter()
+        .filter(|circuit| {
+            let entry: moonproof_ledger::onchain_runtime::state::EntryPointBuf = circuit.as_bytes().into();
+            state.operations.get(&entry).is_none()
+        })
+        .map(String::as_str)
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("the deployed contract has no circuit {}", missing.join(", ")))
+    }
+}
+
 /// Every deployed contract but the one at `caller`, by address, as a
 /// callee a call may reach.
 fn callees_of(contracts: &[Deployed], caller: usize) -> HashMap<ContractAddress, (usize, CalleeContract)> {
     contracts
         .iter()
         .enumerate()
-        .filter(|(i, _)| *i != caller)
+        .filter(|(i, d)| *i != caller && d.on == *i)
         .map(|(i, d)| {
             let bound = CalleeContract {
                 ir: Arc::clone(d.artifact.ir()),

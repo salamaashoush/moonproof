@@ -362,3 +362,63 @@ async fn a_merkle_path_proves_membership() {
     let wrong = chain.call(id, "prove", member(3), &alice()).await.unwrap_err();
     assert!(matches!(wrong, Error::Reverted { ref reason, .. } if reason == "the path is for another leaf"), "{wrong}");
 }
+
+fn address_of(holder: Holder) -> [u8; 32] {
+    let Holder::Contract(address) = holder else {
+        panic!("a contract holds as a contract")
+    };
+    address
+}
+
+#[tokio::test]
+async fn a_joined_contract_is_the_one_contract() {
+    let chain = Chain::simulator();
+    let counter = fixture("counter");
+    let deployed = chain
+        .deploy(&counter, RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let address = address_of(chain.holder(deployed).await.unwrap());
+    let joined = chain.join(&counter, address, Arc::new(NoWitnesses), RuntimeValue::Null).await.unwrap();
+    chain.call(joined, "increment", RuntimeValue::Null, &alice()).await.unwrap();
+    assert_eq!(chain.read(deployed, "round").await.unwrap(), RuntimeValue::Int(1));
+    chain.call(deployed, "increment", RuntimeValue::Null, &alice()).await.unwrap();
+    assert_eq!(chain.read(joined, "round").await.unwrap(), RuntimeValue::Int(2));
+    assert_eq!(chain.address(joined).await.unwrap(), chain.address(deployed).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_join_brings_its_own_witnesses_and_private_state() {
+    let chain = Chain::simulator();
+    let registry = fixture("registry");
+    let deployed = chain
+        .deploy(&registry, RuntimeValue::Null, Arc::new(LocalCount), RuntimeValue::Int(10), &alice())
+        .await
+        .unwrap();
+    let address = address_of(chain.holder(deployed).await.unwrap());
+    let joined = chain.join(&registry, address, Arc::new(LocalCount), RuntimeValue::Int(100)).await.unwrap();
+    let outcome = chain.call(joined, "incrementBy", RuntimeValue::Int(5), &alice()).await.unwrap();
+    assert_eq!(outcome.result, RuntimeValue::Int(100));
+    assert_eq!(chain.private_state(joined).await.unwrap(), RuntimeValue::Int(101));
+    assert_eq!(chain.private_state(deployed).await.unwrap(), RuntimeValue::Int(10));
+}
+
+#[tokio::test]
+async fn a_join_names_what_does_not_match() {
+    let chain = Chain::simulator();
+    let deployed = chain
+        .deploy(&fixture("counter"), RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let address = address_of(chain.holder(deployed).await.unwrap());
+    let err = chain
+        .join(&fixture("adder"), address, Arc::new(NoWitnesses), RuntimeValue::Null)
+        .await
+        .unwrap_err();
+    assert!(matches!(&err, Error::Join { message, .. } if message.contains("add")), "{err}");
+    let err = chain
+        .join(&fixture("counter"), [7; 32], Arc::new(NoWitnesses), RuntimeValue::Null)
+        .await
+        .unwrap_err();
+    assert!(matches!(&err, Error::Join { message, .. } if message.contains("no contract")), "{err}");
+}

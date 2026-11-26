@@ -33,6 +33,17 @@ pub trait ContractChain: Send + Sync {
         deployer: &Account,
     ) -> Result<ContractId>;
 
+    /// Join the contract deployed at `address` as compiled into
+    /// `artifact`, its witnesses served by `witnesses` from
+    /// `private_state`.
+    async fn join(
+        &self,
+        artifact: &Artifact,
+        address: [u8; 32],
+        witnesses: Witnesses,
+        private_state: RuntimeValue,
+    ) -> Result<ContractId>;
+
     /// Call `circuit` of contract `id` with `args` as `caller`.
     async fn call(&self, id: ContractId, circuit: &str, args: RuntimeValue, caller: &Account) -> Result<CallOutcome>;
 
@@ -98,6 +109,16 @@ impl ContractChain for crate::Chain {
         deployer: &Account,
     ) -> Result<ContractId> {
         Self::deploy(self, artifact, args, witnesses, private_state, deployer).await
+    }
+
+    async fn join(
+        &self,
+        artifact: &Artifact,
+        address: [u8; 32],
+        witnesses: Witnesses,
+        private_state: RuntimeValue,
+    ) -> Result<ContractId> {
+        Self::join(self, artifact, address, witnesses, private_state).await
     }
 
     async fn call(&self, id: ContractId, circuit: &str, args: RuntimeValue, caller: &Account) -> Result<CallOutcome> {

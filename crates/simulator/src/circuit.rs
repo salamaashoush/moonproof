@@ -196,6 +196,12 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         &self.private_state
     }
 
+    /// The key its circuits are called as, until the next `prank`.
+    #[must_use]
+    pub fn coin_public_key(&self) -> CoinPublicKey {
+        self.coin_public_key
+    }
+
     #[must_use]
     pub fn zswap_local_state(&self) -> &CompactZswapLocalState {
         &self.zswap_local_state

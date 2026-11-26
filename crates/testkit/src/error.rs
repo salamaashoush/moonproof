@@ -17,6 +17,8 @@ pub enum Error {
     UnknownField { contract: String, field: String, available: String },
     #[error("deploying `{contract}`: {message}")]
     Deploy { contract: String, message: String },
+    #[error("joining `{contract}` at {address}: {message}")]
+    Join { contract: String, address: String, message: String },
     /// A circuit's `assert` did not hold; the chain is unchanged.
     #[error("{contract}.{circuit} reverted: {reason}")]
     Reverted { contract: String, circuit: String, reason: String },
