@@ -201,7 +201,7 @@ impl ScriptWitnesses {
                 "witness-script-reader({})",
                 path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
             ))
-            .spawn(move || reader_loop(stdout, tx))
+            .spawn(move || reader_loop(stdout, &tx))
             .map_err(|e| {
                 ScriptWitnessError::Spawn(
                     path.clone(),
@@ -336,7 +336,7 @@ impl Witnesses for ScriptWitnesses {
     }
 }
 
-fn reader_loop(stdout: ChildStdout, tx: mpsc::Sender<std::io::Result<String>>) {
+fn reader_loop(stdout: ChildStdout, tx: &mpsc::Sender<std::io::Result<String>>) {
     let mut reader = BufReader::new(stdout);
     loop {
         let mut line = String::new();
@@ -622,8 +622,9 @@ fn truncate_for_error(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
-    /// Test-local helper: build a RuntimeValue via JSON literal syntax.
+    /// Test-local helper: build a `RuntimeValue` via JSON literal syntax.
     macro_rules! rv {
         ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
     }
@@ -639,7 +640,6 @@ mod tests {
         let path = dir.path().join("script.sh");
         let body = format!("#!/bin/sh\n{script}");
         std::fs::write(&path, body).unwrap();
-        use std::os::unix::fs::PermissionsExt;
         let mut perms = std::fs::metadata(&path).unwrap().permissions();
         perms.set_mode(0o755);
         std::fs::set_permissions(&path, perms).unwrap();
@@ -682,11 +682,11 @@ done
     #[test]
     fn timeout_fires_on_hung_script() {
         let (_dir, path) = write_script(
-            r#"
+            r"
 while IFS= read -r line; do
   sleep 5
 done
-"#,
+",
         );
         let backend =
             ScriptWitnesses::spawn_with(path.clone(), Duration::from_millis(150)).unwrap();
@@ -706,11 +706,11 @@ done
     fn bounded_response_rejected() {
         // Script floods stdout with 2 MiB of data on a single line.
         let (_dir, path) = write_script(
-            r#"
+            r"
 read line
 yes 'A' | tr -d '\n' | head -c 2000000
 echo
-"#,
+",
         );
         let backend = ScriptWitnesses::spawn(path.clone()).unwrap();
         let err = backend
@@ -782,7 +782,6 @@ done
     #[test]
     fn world_writable_script_rejected() {
         let (_dir, path) = write_script("exec cat\n");
-        use std::os::unix::fs::PermissionsExt;
         let mut perms = std::fs::metadata(&path).unwrap().permissions();
         perms.set_mode(0o757);
         std::fs::set_permissions(&path, perms).unwrap();
