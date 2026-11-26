@@ -145,12 +145,27 @@ pub fn bigint_to_i128(value: &str) -> Option<i128> {
     value.parse().ok()
 }
 
+/// Exact value of a JS number literal as `T`, or `None` when it has a
+/// fractional part or does not fit in `T`.
+pub fn number_as<T: TryFrom<i128>>(value: f64) -> Option<T> {
+    const I128_BOUND: f64 = 170_141_183_460_469_231_731_687_303_715_884_105_728.0;
+    if value.fract() != 0.0 || !(-I128_BOUND..I128_BOUND).contains(&value) {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "value is integral and within i128's range, checked above"
+    )]
+    let int = value as i128;
+    T::try_from(int).ok()
+}
+
 // ---- Argument accessors (constructor / call positional args) ----
 
 /// Integer value of an `Argument` that is a numeric or bigint literal.
 pub fn arg_as_int(arg: &Argument<'_>) -> Option<i128> {
     match arg {
-        Argument::NumericLiteral(n) => Some(n.value as i128),
+        Argument::NumericLiteral(n) => number_as(n.value),
         Argument::BigIntLiteral(b) => bigint_to_i128(b.value.as_str()),
         _ => None,
     }

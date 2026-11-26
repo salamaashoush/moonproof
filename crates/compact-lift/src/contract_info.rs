@@ -174,8 +174,7 @@ fn quote_oversized_integers(bytes: &[u8]) -> Vec<u8> {
         // A pure integer that does not fit in `i64`/`u64` is quoted so
         // `IntLit` parses it exactly from the decimal string.
         let fits_native = std::str::from_utf8(token)
-            .ok()
-            .is_some_and(|t| t.parse::<i64>().is_ok() || t.parse::<u64>().is_ok());
+            .is_ok_and(|t| t.parse::<i64>().is_ok() || t.parse::<u64>().is_ok());
         if integer && !fits_native {
             out.push(b'"');
             out.extend_from_slice(token);

@@ -27,9 +27,11 @@ pub fn lift_expr(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> {
         JsExpr::BooleanLiteral(b) => Ok(Expression::Literal {
             value: RuntimeValue::Bool(b.value),
         }),
-        JsExpr::NumericLiteral(n) => Ok(Expression::Literal {
-            value: RuntimeValue::Int(n.value as i128),
-        }),
+        JsExpr::NumericLiteral(n) => ast::number_as(n.value)
+            .map(|i| Expression::Literal {
+                value: RuntimeValue::Int(i),
+            })
+            .ok_or_else(|| LiftError::shape("expr", "number is not an integer")),
         JsExpr::BigIntLiteral(b) => ast::bigint_to_i128(b.value.as_str())
             .map(|i| Expression::Literal {
                 value: RuntimeValue::Int(i),
@@ -351,7 +353,10 @@ fn lift_new(n: &oxc_ast::ast::NewExpression<'_>, _ctx: &LiftCtx<'_>) -> Result<E
     let mut bytes = Vec::with_capacity(arr.elements.len());
     for el in &arr.elements {
         match el {
-            ArrayExpressionElement::NumericLiteral(b) => bytes.push(b.value as u8),
+            ArrayExpressionElement::NumericLiteral(b) => bytes.push(
+                ast::number_as::<u8>(b.value)
+                    .ok_or_else(|| LiftError::shape("expr", "Uint8Array element is not a byte"))?,
+            ),
             other => {
                 return Err(LiftError::shape(
                     "expr",
@@ -622,7 +627,9 @@ fn lift_runtime_call(
     };
     let int_arg = |i: usize| -> Result<u32> {
         match call.arguments.get(i) {
-            Some(Argument::NumericLiteral(n)) => Ok(n.value as u32),
+            Some(Argument::NumericLiteral(n)) => {
+                ast::number_as(n.value).ok_or_else(|| LiftError::shape(fname, "length out of range"))
+            }
             Some(Argument::BigIntLiteral(b)) => ast::bigint_to_i128(b.value.as_str())
                 .and_then(|v| u32::try_from(v).ok())
                 .ok_or_else(|| LiftError::shape(fname, "length out of range")),

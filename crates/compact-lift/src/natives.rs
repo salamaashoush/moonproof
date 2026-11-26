@@ -133,7 +133,7 @@ pub fn spec(name: &str) -> Option<NativeSpec> {
             vec![Poly("value"), Fixed("rand", field)],
             field,
         ),
-        "persistentHash" => s("circuit", true, vec![Poly("value")], bytes32),
+        "persistentHash" | "keccak256" => s("circuit", true, vec![Poly("value")], bytes32),
         "persistentCommit" => s(
             "circuit",
             true,
@@ -142,9 +142,9 @@ pub fn spec(name: &str) -> Option<NativeSpec> {
         ),
         "degradeToTransient" => s("circuit", false, vec![Fixed("x", bytes32)], field),
         "upgradeFromTransient" => s("circuit", false, vec![Fixed("x", field)], bytes32),
-        "keccak256" => s("circuit", true, vec![Poly("value")], bytes32),
-        "jubjubPointX" => s("circuit", false, vec![Fixed("pt", jubjub_point)], field),
-        "jubjubPointY" => s("circuit", false, vec![Fixed("pt", jubjub_point)], field),
+        "jubjubPointX" | "jubjubPointY" => {
+            s("circuit", false, vec![Fixed("pt", jubjub_point)], field)
+        }
         "ecAdd" => s(
             "circuit",
             false,
@@ -275,6 +275,10 @@ fn foreign_curve_spec(name: &str) -> Option<NativeSpec> {
 /// argument against `poly_type` (the type-parameter descriptor the
 /// wrapper passed, or `Unknown` for non-polymorphic natives).
 #[must_use]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "public `natives` signature kept; taking a reference would change the crate's API"
+)]
 pub fn arguments(spec: &NativeSpec, poly_type: TypeDescriptor) -> Vec<Argument> {
     spec.args
         .iter()

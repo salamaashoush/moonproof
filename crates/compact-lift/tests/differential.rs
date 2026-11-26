@@ -8,6 +8,7 @@
 //! ops, whose temporaries the two backends name differently, are
 //! compared modulo alpha-renaming in the full-circuit suite — not here.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use oxc_allocator::Allocator;
@@ -400,11 +401,9 @@ fn all_circuit_bodies_match_fork_projection() {
     let ctx = moonproof_compact_lift::lift_ctx::LiftCtx::new(&module.descriptors, &ci.ledger)
         .with_folders(folders);
 
-    let skip: std::collections::HashSet<&str> = ci
-        .witnesses
-        .iter()
-        .map(|w| w.name.as_str())
-        .chain([
+    let skip = skip_set(
+        &ci,
+        &[
             "transientHash",
             "persistentHash",
             "degradeToTransient",
@@ -414,8 +413,8 @@ fn all_circuit_bodies_match_fork_projection() {
             "folder",
             // fold-using circuit: fold/map lowering pending.
             "merkleTreePathRoot",
-        ])
-        .collect();
+        ],
+    );
 
     let fork = fork_ir_json();
     let fork_circuits = fork["circuits"].as_array().unwrap();
@@ -440,9 +439,8 @@ fn all_circuit_bodies_match_fork_projection() {
         let Some(body) = m.value.body.as_ref() else {
             continue;
         };
-        let lifted_stmt = match moonproof_compact_lift::stmt::lift_body(body, &ctx) {
-            Ok(s) => s,
-            Err(_) => continue, // counted by the discovery test
+        let Ok(lifted_stmt) = moonproof_compact_lift::stmt::lift_body(body, &ctx) else {
+            continue; // counted by the discovery test
         };
         total += 1;
         let mut lifted = serde_json::to_value(&lifted_stmt).unwrap();
@@ -641,39 +639,26 @@ fn exported_circuit_bodies_typed_match_fork() {
     );
 }
 
-#[test]
-fn all_circuits_fixedpoint_typed_match_fork() {
-    use oxc_ast::ast::ClassElement;
-    let source = std::fs::read_to_string(fixture_dir().join("contract/index.js")).unwrap();
-    let allocator = Allocator::default();
-    let module = lift_module(&allocator, &source);
-    let ci = moonproof_compact_lift::contract_info::ContractInfo::load(
-        &fixture_dir().join("compiler/contract-info.json"),
-    )
-    .unwrap();
-    let class = moonproof_compact_lift::circuit::find_contract_class(&module.program).unwrap();
-    let folders = moonproof_compact_lift::circuit::folder_lengths(class);
-    let ctx = moonproof_compact_lift::lift_ctx::LiftCtx::new(&module.descriptors, &ci.ledger)
-        .with_folders(folders);
-
-    let skip: std::collections::HashSet<&str> = ci
-        .witnesses
+fn skip_set<'a>(
+    ci: &'a moonproof_compact_lift::contract_info::ContractInfo,
+    extra: &[&'a str],
+) -> std::collections::HashSet<&'a str> {
+    ci.witnesses
         .iter()
         .map(|w| w.name.as_str())
-        .chain([
-            "transientHash",
-            "persistentHash",
-            "degradeToTransient",
-            "ownPublicKey",
-            "equal",
-            "mapper",
-            "folder",
-        ])
-        .collect();
+        .chain(extra.iter().copied())
+        .collect()
+}
+
+fn lift_circuit_defs(
+    class: &oxc_ast::ast::Class<'_>,
+    ctx: &moonproof_compact_lift::lift_ctx::LiftCtx<'_>,
+    ci: &moonproof_compact_lift::contract_info::ContractInfo,
+    skip: &std::collections::HashSet<&str>,
+) -> Vec<moonproof_compact_lift::infer::CircuitDef> {
+    use oxc_ast::ast::ClassElement;
     let exported: std::collections::HashMap<&str, &_> =
         ci.circuits.iter().map(|c| (c.name.as_str(), c)).collect();
-
-    // Build circuit defs (classified) + lift bodies.
     let mut defs = Vec::new();
     for el in &class.body.body {
         let ClassElement::MethodDefinition(m) = el else {
@@ -692,7 +677,7 @@ fn all_circuits_fixedpoint_typed_match_fork() {
         let Some(body) = m.value.body.as_ref() else {
             continue;
         };
-        let Ok(stmt) = moonproof_compact_lift::stmt::lift_body(body, &ctx) else {
+        let Ok(stmt) = moonproof_compact_lift::stmt::lift_body(body, ctx) else {
             continue;
         };
         let params = moonproof_compact_lift::circuit::circuit_params(&m.value);
@@ -710,6 +695,38 @@ fn all_circuits_fixedpoint_typed_match_fork() {
             known,
         });
     }
+    defs
+}
+
+#[test]
+fn all_circuits_fixedpoint_typed_match_fork() {
+    let source = std::fs::read_to_string(fixture_dir().join("contract/index.js")).unwrap();
+    let allocator = Allocator::default();
+    let module = lift_module(&allocator, &source);
+    let ci = moonproof_compact_lift::contract_info::ContractInfo::load(
+        &fixture_dir().join("compiler/contract-info.json"),
+    )
+    .unwrap();
+    let class = moonproof_compact_lift::circuit::find_contract_class(&module.program).unwrap();
+    let folders = moonproof_compact_lift::circuit::folder_lengths(class);
+    let ctx = moonproof_compact_lift::lift_ctx::LiftCtx::new(&module.descriptors, &ci.ledger)
+        .with_folders(folders);
+
+    let skip = skip_set(
+        &ci,
+        &[
+            "transientHash",
+            "persistentHash",
+            "degradeToTransient",
+            "ownPublicKey",
+            "equal",
+            "mapper",
+            "folder",
+        ],
+    );
+
+    // Build circuit defs (classified) + lift bodies.
+    let defs = lift_circuit_defs(class, &ctx, &ci, &skip);
 
     let sigs = moonproof_compact_lift::infer::infer_signatures(
         &defs,
@@ -737,11 +754,10 @@ fn all_circuits_fixedpoint_typed_match_fork() {
                 })
                 .collect()
         };
-        let result = sigs
-            .0
-            .get(&d.name)
-            .map(|s| s.result.clone())
-            .unwrap_or(moonproof_runtime_ir::TypeDescriptor::Unknown);
+        let result = sigs.0.get(&d.name).map_or(
+            moonproof_runtime_ir::TypeDescriptor::Unknown,
+            |s| s.result.clone(),
+        );
         let typed =
             moonproof_compact_lift::infer::infer_body(d.body.clone(), &result, &args, &sigs);
         let mut l = serde_json::to_value(&typed).unwrap();
@@ -1141,9 +1157,9 @@ fn corpus_full_ir_matches_fork() {
         let name = dir.file_name().unwrap().to_string_lossy();
         let miss = contract_divergences(dir, fork_cbor);
         if !miss.is_empty() {
-            report.push_str(&format!("\n{name}: {} divergence(s)\n", miss.len()));
+            writeln!(report, "\n{name}: {} divergence(s)", miss.len()).unwrap();
             for m in &miss {
-                report.push_str(&format!("    {m}\n"));
+                writeln!(report, "    {m}").unwrap();
             }
         }
     }

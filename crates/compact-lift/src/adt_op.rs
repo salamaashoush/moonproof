@@ -59,18 +59,18 @@ fn op_name(instr: &VmInstr) -> Option<&str> {
 /// internal `addi` (its element counter) that must not be read as a
 /// `Counter.increment`, and a `Counter.increment` (`idx`/`addi`/`ins`)
 /// carries no `push` at all.
-fn infer_access(vm_ops: &[VmInstr], storage: &Storage) -> Result<Access> {
+fn infer_access(vm_ops: &[VmInstr], storage: &Storage) -> Access {
     let names: Vec<&str> = vm_ops.iter().filter_map(op_name).collect();
     let has = |n: &str| names.contains(&n);
 
     // A `member` test reads a Set / Map membership flag.
     if has("member") {
-        return Ok(Access::Member);
+        return Access::Member;
     }
     // Any `ins` writes the state back — a mutation. The kind follows the
     // storage. Without an `ins` (only `dup`/`idx`/`popeq`) it is a read.
     let mutates = has("ins");
-    Ok(match storage {
+    match storage {
         Storage::Counter => {
             if mutates {
                 Access::Increment
@@ -93,7 +93,7 @@ fn infer_access(vm_ops: &[VmInstr], storage: &Storage) -> Result<Access> {
                 Access::Read
             }
         }
-    })
+    }
 }
 
 /// The leaf ledger index this recipe targets — the `value` of its first
@@ -246,7 +246,7 @@ pub fn reconstruct(
     let field = ctx
         .field_at(index)
         .ok_or_else(|| LiftError::shape("adt-op", format!("no ledger field at index {index}")))?;
-    let access = infer_access(&vm_ops, &field.storage)?;
+    let access = infer_access(&vm_ops, &field.storage);
     let adt = LiftCtx::adt_of(&field.storage).to_owned();
     let result_type = result_type(access, &field.storage);
     let vm_ops = retype_contract_values(vm_ops, &field.storage)?;

@@ -14,7 +14,9 @@
 use std::collections::HashMap;
 
 use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::{Expression, FieldType, IntLit, Statement, TypeDescriptor, VmInstr};
+use moonproof_runtime_ir::ir::{
+    Expression, FieldType, IntLit, Statement, TupleItem, TypeDescriptor, VmInstr,
+};
 
 use crate::contract_info::ContractInfo;
 use crate::types;
@@ -249,9 +251,6 @@ fn uint_widens(from: &TypeDescriptor, to: &TypeDescriptor) -> bool {
 /// Remove `cast-to-field` wrappers around variables already bound at
 /// that field.
 fn strip_redundant_casts(s: &mut Statement, retyped: &HashMap<String, FieldType>) {
-    if retyped.is_empty() {
-        return;
-    }
     fn fix_expr(e: &mut Expression, retyped: &HashMap<String, FieldType>) {
         if let Expression::CastToField {
             field_type, value, ..
@@ -265,6 +264,9 @@ fn strip_redundant_casts(s: &mut Statement, retyped: &HashMap<String, FieldType>
         for child in child_exprs_mut(e) {
             fix_expr(child, retyped);
         }
+    }
+    if retyped.is_empty() {
+        return;
     }
     match s {
         Statement::Seq { items } => items
@@ -296,10 +298,6 @@ fn strip_redundant_casts(s: &mut Statement, retyped: &HashMap<String, FieldType>
 /// if any — belongs at the use site, which the call-argument coercion
 /// already handles.
 fn backfill_alias_casts(s: &mut Statement, foreign_uses: &Env) -> HashMap<String, FieldType> {
-    let mut out = HashMap::new();
-    walk(s, foreign_uses, &mut out);
-    return out;
-
     fn walk(s: &mut Statement, foreign_uses: &Env, out: &mut HashMap<String, FieldType>) {
         match s {
             Statement::Seq { items } => items.iter_mut().for_each(|i| walk(i, foreign_uses, out)),
@@ -340,6 +338,10 @@ fn backfill_alias_casts(s: &mut Statement, foreign_uses: &Env) -> HashMap<String
             _ => {}
         }
     }
+
+    let mut out = HashMap::new();
+    walk(s, foreign_uses, &mut out);
+    out
 }
 
 /// Fill the type of single-binding destructures (lifted from an
@@ -415,154 +417,194 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
     // passed to a typed call) hand that type to the call that produces it.
     let mut local_hints: HashMap<SigKey, Env> = HashMap::new();
     for _ in 0..16 {
-        let mut changed = false;
-        let mut callsites: HashMap<SigKey, Vec<Vec<TypeDescriptor>>> = HashMap::new();
-        let mut results: HashMap<SigKey, TypeDescriptor> = HashMap::new();
-        let mut result_obs: HashMap<SigKey, Vec<TypeDescriptor>> = HashMap::new();
-        // (circuit, param-var) -> expected types observed at use sites.
-        let mut var_uses: HashMap<(SigKey, String), Vec<TypeDescriptor>> = HashMap::new();
-
-        for (ci, c) in circuits.iter().enumerate() {
-            let arg_types = sigs.for_def(c).map_or_else(
-                || vec![UNKNOWN; c.params.len()],
-                |s| {
-                    let mut a = s.args.clone();
-                    a.resize(c.params.len(), UNKNOWN);
-                    a
-                },
-            );
-            let mut env: Env = c.params.iter().cloned().zip(arg_types).collect();
-            // Params take priority over ref seeds (`or_insert`), matching
-            // the original in-loop `seed_env_from_refs(&body, &mut env)`
-            // where params were already present.
-            for (name, td) in &ref_seeds[ci] {
-                env.entry(name.clone()).or_insert_with(|| td.clone());
-            }
-            if let Some(hints) = local_hints.get(&c.key()) {
-                for (name, td) in hints {
-                    env.entry(name.clone()).or_insert_with(|| td.clone());
-                }
-            }
-
-            let result_expect = sigs.for_def(c).map_or(UNKNOWN, |s| s.result.clone());
-            let mut inf = Inferrer {
-                sigs: &sigs,
-                obs: Vec::new(),
-                obs_result: Vec::new(),
-                var_obs: Vec::new(),
-                assign_types: Vec::new(),
-            };
-            let (_, rty) = inf.infer_stmt_collect(c.body.clone(), &result_expect, &mut env);
-            results.insert(c.key(), rty);
-            for (callee, atypes) in inf.obs {
-                callsites.entry(callee).or_default().push(atypes);
-            }
-            for (callee, rt) in inf.obs_result {
-                result_obs.entry(callee).or_default().push(rt);
-            }
-            for (var, t) in inf.var_obs {
-                var_uses.entry((c.key(), var)).or_default().push(t);
-            }
-        }
-
-        for c in circuits {
-            // Result type: helpers learn it from their body; exported
-            // circuits keep their contract-info result.
-            if c.known.is_none() {
-                let body_rty = results.get(&c.key()).cloned().unwrap_or(UNKNOWN);
-                let caller_rty = c
-                    .observed_keys()
-                    .filter_map(|k| result_obs.get(&k))
-                    .flatten()
-                    .find(|t| !matches!(t, TypeDescriptor::Unknown))
-                    .cloned()
-                    .unwrap_or(UNKNOWN);
-                let rty = pick_type(body_rty, caller_rty);
-                if !matches!(rty, TypeDescriptor::Unknown) {
-                    let entry = sigs.def_entry(c);
-                    if type_differs(&entry.result, &rty) {
-                        entry.result = rty;
-                        changed = true;
-                    }
-                }
-            }
-            // Argument types: merge observations across call sites.
-            let arglists: Vec<Vec<TypeDescriptor>> = c
-                .observed_keys()
-                .filter_map(|k| callsites.get(&k))
-                .flatten()
-                .cloned()
-                .collect();
-            if !arglists.is_empty() {
-                let merged = merge_positional(&arglists, c.params.len());
-                let entry = sigs.def_entry(c);
-                if entry.args.len() != merged.len() {
-                    entry.args = vec![UNKNOWN; c.params.len()];
-                }
-                for (i, t) in merged.into_iter().enumerate() {
-                    if !matches!(t, TypeDescriptor::Unknown)
-                        && c.known.is_none()
-                        && type_differs(&entry.args[i], &t)
-                    {
-                        entry.args[i] = t;
-                        changed = true;
-                    }
-                }
-            }
-        }
-
-        // Parameter types from use sites (param Var passed to a typed
-        // position) — a strictly lower-priority fallback that fills only
-        // params the call-site merge and ref anchors left `Unknown`. A
-        // use site is often a coercion target (e.g. a `Uint<64>` argument
-        // flowing into a `Uint<128>` struct field), so it must never
-        // override a type a caller or ledger op already pinned.
-        for (ci, c) in circuits.iter().enumerate() {
-            if c.known.is_some() {
-                continue;
-            }
-            for (i, pname) in c.params.iter().enumerate() {
-                let key = (c.key(), pname.clone());
-                // A parameter whose only typed use is a ledger write
-                // (a vm-op `ref`) learns its type from that anchor; the
-                // constructor, which has no callers, relies on this.
-                let used = var_uses
-                    .get(&key)
-                    .and_then(|v| v.iter().find(|t| !matches!(t, TypeDescriptor::Unknown)));
-                let anchored = || {
-                    ref_seeds[ci]
-                        .iter()
-                        .find(|(name, _)| name == pname)
-                        .map(|(_, t)| t)
-                };
-                if let Some(t) = used.or_else(anchored) {
-                    let entry = sigs.def_entry(c);
-                    if entry.args.len() < c.params.len() {
-                        entry.args.resize(c.params.len(), UNKNOWN);
-                    }
-                    if matches!(entry.args[i], TypeDescriptor::Unknown) {
-                        entry.args[i] = t.clone();
-                        changed = true;
-                    }
-                }
-            }
-        }
-
-        for ((key, var), types) in &var_uses {
-            if let Some(t) = types.iter().find(|t| !matches!(t, TypeDescriptor::Unknown)) {
-                let hints = local_hints.entry(key.clone()).or_default();
-                if !hints.contains_key(var) {
-                    hints.insert(var.clone(), t.clone());
-                    changed = true;
-                }
-            }
-        }
-
+        let obs = observe_pass(circuits, &sigs, &ref_seeds, &local_hints);
+        let mut changed = apply_call_observations(circuits, &mut sigs, &obs);
+        changed |= apply_use_sites(circuits, &mut sigs, &ref_seeds, &obs);
+        changed |= update_local_hints(&obs.var_uses, &mut local_hints);
         if !changed {
             break;
         }
     }
     sigs
+}
+
+#[derive(Default)]
+struct PassObservations {
+    callsites: HashMap<SigKey, Vec<Vec<TypeDescriptor>>>,
+    results: HashMap<SigKey, TypeDescriptor>,
+    result_obs: HashMap<SigKey, Vec<TypeDescriptor>>,
+    // (circuit, param-var) -> expected types observed at use sites.
+    var_uses: HashMap<(SigKey, String), Vec<TypeDescriptor>>,
+}
+
+fn observe_pass(
+    circuits: &[CircuitDef],
+    sigs: &Sigs,
+    ref_seeds: &[Vec<(String, TypeDescriptor)>],
+    local_hints: &HashMap<SigKey, Env>,
+) -> PassObservations {
+    let mut obs = PassObservations::default();
+    for (ci, c) in circuits.iter().enumerate() {
+        let arg_types = sigs.for_def(c).map_or_else(
+            || vec![UNKNOWN; c.params.len()],
+            |s| {
+                let mut a = s.args.clone();
+                a.resize(c.params.len(), UNKNOWN);
+                a
+            },
+        );
+        let mut env: Env = c.params.iter().cloned().zip(arg_types).collect();
+        // Params take priority over ref seeds (`or_insert`), matching
+        // the original in-loop `seed_env_from_refs(&body, &mut env)`
+        // where params were already present.
+        for (name, td) in &ref_seeds[ci] {
+            env.entry(name.clone()).or_insert_with(|| td.clone());
+        }
+        if let Some(hints) = local_hints.get(&c.key()) {
+            for (name, td) in hints {
+                env.entry(name.clone()).or_insert_with(|| td.clone());
+            }
+        }
+
+        let result_expect = sigs.for_def(c).map_or(UNKNOWN, |s| s.result.clone());
+        let mut inf = Inferrer {
+            sigs,
+            obs: Vec::new(),
+            obs_result: Vec::new(),
+            var_obs: Vec::new(),
+            assign_types: Vec::new(),
+        };
+        let (_, rty) = inf.infer_stmt_collect(c.body.clone(), &result_expect, &mut env);
+        obs.results.insert(c.key(), rty);
+        for (callee, atypes) in inf.obs {
+            obs.callsites.entry(callee).or_default().push(atypes);
+        }
+        for (callee, rt) in inf.obs_result {
+            obs.result_obs.entry(callee).or_default().push(rt);
+        }
+        for (var, t) in inf.var_obs {
+            obs.var_uses.entry((c.key(), var)).or_default().push(t);
+        }
+    }
+    obs
+}
+
+fn apply_call_observations(
+    circuits: &[CircuitDef],
+    sigs: &mut Sigs,
+    obs: &PassObservations,
+) -> bool {
+    let mut changed = false;
+    for c in circuits {
+        // Result type: helpers learn it from their body; exported
+        // circuits keep their contract-info result.
+        if c.known.is_none() {
+            let body_rty = obs.results.get(&c.key()).cloned().unwrap_or(UNKNOWN);
+            let caller_rty = c
+                .observed_keys()
+                .filter_map(|k| obs.result_obs.get(&k))
+                .flatten()
+                .find(|t| !matches!(t, TypeDescriptor::Unknown))
+                .cloned()
+                .unwrap_or(UNKNOWN);
+            let rty = pick_type(body_rty, caller_rty);
+            if !matches!(rty, TypeDescriptor::Unknown) {
+                let entry = sigs.def_entry(c);
+                if type_differs(&entry.result, &rty) {
+                    entry.result = rty;
+                    changed = true;
+                }
+            }
+        }
+        // Argument types: merge observations across call sites.
+        let arglists: Vec<Vec<TypeDescriptor>> = c
+            .observed_keys()
+            .filter_map(|k| obs.callsites.get(&k))
+            .flatten()
+            .cloned()
+            .collect();
+        if !arglists.is_empty() {
+            let merged = merge_positional(&arglists, c.params.len());
+            let entry = sigs.def_entry(c);
+            if entry.args.len() != merged.len() {
+                entry.args = vec![UNKNOWN; c.params.len()];
+            }
+            for (i, t) in merged.into_iter().enumerate() {
+                if !matches!(t, TypeDescriptor::Unknown)
+                    && c.known.is_none()
+                    && type_differs(&entry.args[i], &t)
+                {
+                    entry.args[i] = t;
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed
+}
+
+fn apply_use_sites(
+    circuits: &[CircuitDef],
+    sigs: &mut Sigs,
+    ref_seeds: &[Vec<(String, TypeDescriptor)>],
+    obs: &PassObservations,
+) -> bool {
+    let mut changed = false;
+    // Parameter types from use sites (param Var passed to a typed
+    // position) — a strictly lower-priority fallback that fills only
+    // params the call-site merge and ref anchors left `Unknown`. A
+    // use site is often a coercion target (e.g. a `Uint<64>` argument
+    // flowing into a `Uint<128>` struct field), so it must never
+    // override a type a caller or ledger op already pinned.
+    for (ci, c) in circuits.iter().enumerate() {
+        if c.known.is_some() {
+            continue;
+        }
+        for (i, pname) in c.params.iter().enumerate() {
+            let key = (c.key(), pname.clone());
+            // A parameter whose only typed use is a ledger write
+            // (a vm-op `ref`) learns its type from that anchor; the
+            // constructor, which has no callers, relies on this.
+            let used = obs
+                .var_uses
+                .get(&key)
+                .and_then(|v| v.iter().find(|t| !matches!(t, TypeDescriptor::Unknown)));
+            let anchored = || {
+                ref_seeds[ci]
+                    .iter()
+                    .find(|(name, _)| name == pname)
+                    .map(|(_, t)| t)
+            };
+            if let Some(t) = used.or_else(anchored) {
+                let entry = sigs.def_entry(c);
+                if entry.args.len() < c.params.len() {
+                    entry.args.resize(c.params.len(), UNKNOWN);
+                }
+                if matches!(entry.args[i], TypeDescriptor::Unknown) {
+                    entry.args[i] = t.clone();
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed
+}
+
+fn update_local_hints(
+    var_uses: &HashMap<(SigKey, String), Vec<TypeDescriptor>>,
+    local_hints: &mut HashMap<SigKey, Env>,
+) -> bool {
+    let mut changed = false;
+    for ((key, var), types) in var_uses {
+        if let Some(t) = types.iter().find(|t| !matches!(t, TypeDescriptor::Unknown)) {
+            let hints = local_hints.entry(key.clone()).or_default();
+            if !hints.contains_key(var) {
+                hints.insert(var.clone(), t.clone());
+                changed = true;
+            }
+        }
+    }
+    changed
 }
 
 fn merge_positional(lists: &[Vec<TypeDescriptor>], arity: usize) -> Vec<TypeDescriptor> {
@@ -603,8 +645,7 @@ fn seed_env_from_refs(body: &Statement, env: &mut Env) {
                     walk_stmt(e, env);
                 }
             }
-            Statement::Const { value, .. } => walk_expr(value, env),
-            Statement::Expr { value } => walk_expr(value, env),
+            Statement::Const { value, .. } | Statement::Expr { value } => walk_expr(value, env),
             _ => {}
         }
     }
@@ -629,9 +670,13 @@ fn seed_env_from_refs(body: &Statement, env: &mut Env) {
             {
                 env.entry(name.clone()).or_insert(td);
             }
-            map.values().for_each(|c| scan_ref(c, env));
+            for c in map.values() {
+                scan_ref(c, env);
+            }
         } else if let RuntimeValue::Array(items) = v {
-            items.iter().for_each(|c| scan_ref(c, env));
+            for c in items {
+                scan_ref(c, env);
+            }
         }
     }
     walk_stmt(body, env);
@@ -645,13 +690,14 @@ fn instr_as_value(instr: &VmInstr) -> RuntimeValue {
 pub fn child_exprs(e: &Expression) -> Vec<&Expression> {
     match e {
         Expression::If { cond, then, r#else } => vec![cond, then, r#else],
-        Expression::Not { value } | Expression::Assert { cond: value, .. } => vec![value],
         Expression::And { left, right }
         | Expression::Or { left, right }
         | Expression::Eq { left, right, .. }
         | Expression::Neq { left, right, .. }
         | Expression::Binop { left, right, .. } => vec![left, right],
-        Expression::EltRef { value, .. }
+        Expression::Not { value }
+        | Expression::Assert { cond: value, .. }
+        | Expression::EltRef { value, .. }
         | Expression::FieldToBytes { value, .. }
         | Expression::CastFromBytes { value, .. }
         | Expression::Cast { value, .. }
@@ -671,13 +717,14 @@ pub fn child_exprs(e: &Expression) -> Vec<&Expression> {
 fn child_exprs_mut(e: &mut Expression) -> Vec<&mut Expression> {
     match e {
         Expression::If { cond, then, r#else } => vec![cond, then, r#else],
-        Expression::Not { value } | Expression::Assert { cond: value, .. } => vec![value],
         Expression::And { left, right }
         | Expression::Or { left, right }
         | Expression::Eq { left, right, .. }
         | Expression::Neq { left, right, .. }
         | Expression::Binop { left, right, .. } => vec![left, right],
-        Expression::EltRef { value, .. }
+        Expression::Not { value }
+        | Expression::Assert { cond: value, .. }
+        | Expression::EltRef { value, .. }
         | Expression::FieldToBytes { value, .. }
         | Expression::CastFromBytes { value, .. }
         | Expression::Cast { value, .. }
@@ -805,571 +852,740 @@ impl Inferrer<'_> {
         env: &Env,
     ) -> (Expression, TypeDescriptor) {
         match expr {
-            Expression::Literal { value } => {
-                let ty = literal_type(&value, expected);
-                let lit = Expression::Literal { value };
-                if let Some(t) = expected
-                    && types::is_composite(t)
-                    && types::is_default(&lit, t)
-                {
-                    return (types::default_node(t), t.clone());
-                }
-                (lit, ty)
-            }
-            Expression::Var { name } => {
-                // Record the expected type so a parameter can learn its
-                // type from this use site.
-                if let Some(t) = expected
-                    && !matches!(t, TypeDescriptor::Unknown)
-                {
-                    self.var_obs.push((name.clone(), t.clone()));
-                }
-                let ty = pick_type(
-                    env.get(&name).cloned().unwrap_or(UNKNOWN),
-                    expected.cloned().unwrap_or(UNKNOWN),
-                );
-                (Expression::Var { name }, ty)
-            }
-            Expression::EltRef { value, field, .. } => {
-                let (value, obj_ty) = self.expr(*value, None, env);
-                let (index, field_ty) = struct_field(&obj_ty, &field);
-                (
-                    Expression::EltRef {
-                        value: Box::new(value),
-                        field,
-                        index,
-                    },
-                    field_ty,
-                )
-            }
+            Expression::Literal { value } => Self::expr_literal(value, expected),
+            Expression::Var { name } => self.expr_var(name, expected, env),
+            Expression::EltRef { value, field, .. } => self.elt_ref(value, field, env),
             Expression::New { of_type, arguments } => {
-                let struct_ty = if matches!(of_type, TypeDescriptor::Unknown) {
-                    expected.cloned().unwrap_or(of_type)
-                } else {
-                    of_type
-                };
-                let fields = types::struct_fields(&struct_ty).map(<[_]>::to_vec);
-                let typed: Vec<(Expression, TypeDescriptor)> = arguments
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, a)| {
-                        let ft = fields
-                            .as_ref()
-                            .and_then(|f| f.get(i))
-                            .map(|f| &f.field_type);
-                        let (a, t) = self.expr(a, ft, env);
-                        // compactc prints `default<T>` for a struct as the
-                        // same object literal as a construction of it, so
-                        // which one the source wrote is a guess. A struct
-                        // literal nested in another reads as `default<T>`
-                        // even over sub-defaults (`none<T>()` is
-                        // `Maybe { false, default<T> }` for a struct `T`);
-                        // the outermost one only over bare leaves, below.
-                        match ft {
-                            Some(ft)
-                                if matches!(a, Expression::New { .. })
-                                    && types::is_composite(ft)
-                                    && types::is_default_of_defaults(&a, ft) =>
-                            {
-                                (types::default_node(ft), ft.clone())
-                            }
-                            _ => (a, t),
-                        }
-                    })
-                    .collect();
-                // `default<T>` recognition runs on the uncoerced node — its
-                // leaf zeros must stay bare for the all-zero check.
-                let uncoerced = Expression::New {
-                    of_type: struct_ty.clone(),
-                    arguments: typed.iter().map(|(e, _)| e.clone()).collect(),
-                };
-                if types::is_composite(&struct_ty) && types::is_default(&uncoerced, &struct_ty) {
-                    return (types::default_node(&struct_ty), struct_ty);
-                }
-                // Otherwise widen each field value to its declared type,
-                // inserting a `safe-cast` where the value is narrower
-                // (e.g. a `Uint<64>` argument for a `Uint<128>` field).
-                let arguments = typed
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, (e, vt))| {
-                        match fields
-                            .as_ref()
-                            .and_then(|f| f.get(i))
-                            .map(|f| &f.field_type)
-                        {
-                            Some(ft) => coerce(e, &vt, ft),
-                            None => e,
-                        }
-                    })
-                    .collect();
-                (
-                    Expression::New {
-                        of_type: struct_ty.clone(),
-                        arguments,
-                    },
-                    struct_ty,
-                )
+                self.expr_new(of_type, arguments, expected, env)
             }
             Expression::Call {
                 function,
                 function_uniq,
                 arguments,
-            } => {
-                let sig = self.sigs.for_call(&function, function_uniq).cloned();
-                let mut arg_types = Vec::with_capacity(arguments.len());
-                let arguments = arguments
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, a)| {
-                        let at = sig.as_ref().and_then(|s| s.args.get(i));
-                        let (e, t) = self.expr(a, at, env);
-                        // An argument whose declared type is a foreign
-                        // field carries a cast the JS emit erased — the
-                        // callee's signature is the evidence it happened.
-                        let e = match at {
-                            Some(declared) => coerce(e, &t, declared),
-                            None => e,
-                        };
-                        arg_types.push(t);
-                        e
-                    })
-                    .collect();
-                self.obs.push(((function.clone(), function_uniq), arg_types));
-                if let Some(e) = expected {
-                    self.obs_result.push(((function.clone(), function_uniq), e.clone()));
-                }
-                let result = sig.map_or(UNKNOWN, |s| s.result);
-                (
-                    Expression::Call {
-                        function,
-                        function_uniq,
-                        arguments,
-                    },
-                    result,
-                )
-            }
-            Expression::Eq { left, right, .. } => {
-                let (left, right, of_type) = self.eq_operands(*left, *right, env);
-                (
-                    Expression::Eq {
-                        of_type: opt(of_type),
-                        left: Box::new(left),
-                        right: Box::new(right),
-                    },
-                    TypeDescriptor::Boolean,
-                )
-            }
-            Expression::Neq { left, right, .. } => {
-                let (left, right, of_type) = self.eq_operands(*left, *right, env);
-                (
-                    Expression::Neq {
-                        of_type: opt(of_type),
-                        left: Box::new(left),
-                        right: Box::new(right),
-                    },
-                    TypeDescriptor::Boolean,
-                )
-            }
-            Expression::Assert { cond, message } => {
-                let (cond, _) = self.expr(*cond, Some(&TypeDescriptor::Boolean), env);
-                (
-                    Expression::Assert {
-                        cond: Box::new(cond),
-                        message,
-                    },
-                    TypeDescriptor::Tuple { types: Vec::new() },
-                )
-            }
-            Expression::Not { value } => {
-                let (value, _) = self.expr(*value, Some(&TypeDescriptor::Boolean), env);
-                (
-                    Expression::Not {
-                        value: Box::new(value),
-                    },
-                    TypeDescriptor::Boolean,
-                )
-            }
+            } => self.expr_call(function, function_uniq, arguments, expected, env),
+            Expression::Eq { left, right, .. } => self.expr_eq(*left, *right, env, false),
+            Expression::Neq { left, right, .. } => self.expr_eq(*left, *right, env, true),
+            Expression::Assert { cond, message } => self.expr_assert(cond, message, env),
+            Expression::Not { value } => self.expr_not(value, env),
             Expression::And { left, right } => {
-                let (left, _) = self.expr(*left, Some(&TypeDescriptor::Boolean), env);
-                let (right, _) = self.expr(*right, Some(&TypeDescriptor::Boolean), env);
-                (
-                    Expression::And {
-                        left: Box::new(left),
-                        right: Box::new(right),
-                    },
-                    TypeDescriptor::Boolean,
-                )
+                let (left, right) = self.bool_operands(*left, *right, env);
+                (Expression::And { left, right }, TypeDescriptor::Boolean)
             }
             Expression::Or { left, right } => {
-                let (left, _) = self.expr(*left, Some(&TypeDescriptor::Boolean), env);
-                let (right, _) = self.expr(*right, Some(&TypeDescriptor::Boolean), env);
-                (
-                    Expression::Or {
-                        left: Box::new(left),
-                        right: Box::new(right),
-                    },
-                    TypeDescriptor::Boolean,
-                )
+                let (left, right) = self.bool_operands(*left, *right, env);
+                (Expression::Or { left, right }, TypeDescriptor::Boolean)
             }
-            Expression::If { cond, then, r#else } => {
-                let (cond, _) = self.expr(*cond, Some(&TypeDescriptor::Boolean), env);
-                let (then, tt) = self.expr(*then, expected, env);
-                let (r#else, et) = self.expr(*r#else, expected, env);
-                // Untyped by context, two `Uint` branches join at the
-                // wider one, the narrower widened to it (infer-types.ss).
-                if expected.is_none()
-                    && let (Some(a), Some(b)) = (uint_bound(&then, &tt), uint_bound(&r#else, &et))
-                {
-                    let joined = uint_type(a.max(b));
-                    return (
-                        Expression::If {
-                            cond: Box::new(cond),
-                            then: Box::new(coerce(then, &tt, &joined)),
-                            r#else: Box::new(coerce(r#else, &et, &joined)),
-                        },
-                        joined,
-                    );
-                }
-                (
-                    Expression::If {
-                        cond: Box::new(cond),
-                        then: Box::new(then),
-                        r#else: Box::new(r#else),
-                    },
-                    expected.cloned().unwrap_or(tt),
-                )
-            }
+            Expression::If { cond, then, r#else } => self.expr_if(cond, then, r#else, expected, env),
             Expression::Binop {
                 op, left, right, ..
             } => self.binop(op, *left, *right, env),
-            // `(e1, e2, …)` — items thread a local env so an `assign` in
-            // one is visible (typed) to a later item; the seq's type is
-            // its last item's.
-            Expression::Seq { items } => {
-                let mut local = env.clone();
-                let last = items.len().saturating_sub(1);
-                let mut out = Vec::with_capacity(items.len());
-                let mut result_ty = UNKNOWN;
-                for (i, item) in items.into_iter().enumerate() {
-                    let exp = if i == last { expected } else { None };
-                    let (e, t) = self.expr(item, exp, &local);
-                    if let Expression::Assign { name, value } = &e {
-                        let vt = self.probe(value, &local);
-                        local.insert(name.clone(), vt);
-                    }
-                    result_ty = t;
-                    out.push(e);
-                }
-                (Expression::Seq { items: out }, result_ty)
-            }
-            // `t = expr` — the temp learns the assigned value's type, both
-            // for later uses in the enclosing seq and to back-fill the
-            // `let t;` destructure that declared it.
-            Expression::Assign { name, value } => {
-                let want = env.get(&name).cloned();
-                let (value, vt) = self.expr(*value, want.as_ref(), env);
-                self.assign_types.push((name.clone(), vt.clone()));
-                (
-                    Expression::Assign {
-                        name,
-                        value: Box::new(value),
-                    },
-                    vt,
-                )
-            }
-            Expression::Tuple { items } => {
-                let items = items
-                    .into_iter()
-                    .map(|mut it| {
-                        it.value = self.expr(it.value, None, env).0;
-                        it
-                    })
-                    .collect();
-                (
-                    Expression::Tuple { items },
-                    expected.cloned().unwrap_or(UNKNOWN),
-                )
-            }
+            Expression::Seq { items } => self.expr_seq(items, expected, env),
+            Expression::Assign { name, value } => self.expr_assign(name, value, env),
+            Expression::Tuple { items } => self.expr_tuple(items, expected, env),
             Expression::FieldToBytes {
                 length,
                 field_type,
                 value,
-            } => {
-                let (value, vt) = self.expr(*value, None, env);
-                // The JS emit does not name the source field, so recover
-                // it from the operand's inferred type; fall back to the
-                // native field, which is what pre-0.33 emits meant.
-                // `field->bytes` operates on a field element by
-                // definition, so an operand that is not curve-typed
-                // (a `Uint`, or a type inference could not pin down)
-                // is drawn from the native field — the only other
-                // option.
-                let field_type = field_type.or_else(|| {
-                    Some(
-                        FieldType::of_descriptor(types::unwrap_alias(&vt))
-                            .unwrap_or(FieldType::Field),
-                    )
-                });
-                let target = field_type.map_or(TypeDescriptor::Field, FieldType::descriptor);
-                let value = coerce(value, &vt, &target);
-                (
-                    Expression::FieldToBytes {
-                        length,
-                        field_type,
-                        value: Box::new(value),
-                    },
-                    TypeDescriptor::Bytes { length },
-                )
-            }
+            } => self.field_to_bytes(length, field_type, value, env),
             Expression::CastFromBytes { to, length, value } => {
-                let (value, _) = self.expr(*value, None, env);
-                (
-                    Expression::CastFromBytes {
-                        to: to.clone(),
-                        length,
-                        value: Box::new(value),
-                    },
-                    to,
-                )
+                self.cast_from_bytes(to, length, value, env)
             }
             Expression::Fold {
                 length,
                 function,
                 initial,
                 arguments,
-            } => {
-                // Type the collection args; element type = the vector's
-                // element. Each map-arg becomes {value, type:collection,
-                // cast-to:element}.
-                let mut elt_types = Vec::new();
-                let new_args = arguments
-                    .into_iter()
-                    .map(|a| {
-                        let (value, coll_ty) = self.type_maparg_value(&a, env);
-                        let elt = vector_elt(&coll_ty);
-                        elt_types.push(elt.clone());
-                        maparg(&value, &coll_ty, Some(&elt))
-                    })
-                    .collect();
-                // Initial accumulator.
-                let (init_v, acc_ty) = self.expr(rv_to_expr(rv_get(&initial, "value")), None, env);
-                let new_initial =
-                    obj2([("value", expr_to_rv(&init_v)), ("type", td_to_rv(&acc_ty))]);
-                // The per-element function: params [acc, elt…], result acc.
-                if let Some(name) = fref_name(&function) {
-                    let mut params = vec![acc_ty.clone()];
-                    params.extend(elt_types);
-                    self.obs.push(((name.clone(), None), params));
-                    self.obs_result.push(((name, None), acc_ty.clone()));
-                }
-                (
-                    Expression::Fold {
-                        length,
-                        function,
-                        initial: new_initial,
-                        arguments: new_args,
-                    },
-                    acc_ty,
-                )
-            }
+            } => self.expr_fold(length, function, &initial, arguments, env),
             Expression::Map {
                 length,
                 function,
                 arguments,
-            } => {
-                let mut elt_types = Vec::new();
-                let new_args = arguments
-                    .into_iter()
-                    .map(|a| {
-                        let (value, coll_ty) = self.type_maparg_value(&a, env);
-                        let elt = vector_elt(&coll_ty);
-                        elt_types.push(elt.clone());
-                        maparg(&value, &coll_ty, Some(&elt))
-                    })
-                    .collect();
-                let fres = fref_name(&function)
-                    .and_then(|n| self.sigs.get(&n).map(|s| s.result.clone()))
-                    .unwrap_or(UNKNOWN);
-                if let Some(name) = fref_name(&function) {
-                    self.obs.push(((name, None), elt_types));
-                }
-                let result = TypeDescriptor::Vector {
-                    length: length.as_u32().unwrap_or(0),
-                    elt_type: Box::new(fres),
-                };
-                (
-                    Expression::Map {
-                        length,
-                        function,
-                        arguments: new_args,
-                    },
-                    result,
-                )
-            }
+            } => self.expr_map(length, function, arguments, env),
             Expression::AdtOp(inv) => {
                 let result = inv.result_type.clone();
                 (Expression::AdtOp(inv), result)
             }
-            Expression::TupleRef { value, index } => {
-                let (value, vt) = self.expr(*value, None, env);
-                let elt = match (types::unwrap_alias(&vt), index.as_u32()) {
-                    (TypeDescriptor::Vector { elt_type, .. }, _) => (**elt_type).clone(),
-                    (TypeDescriptor::Tuple { types }, Some(i)) => {
-                        types.get(i as usize).cloned().unwrap_or(UNKNOWN)
-                    }
-                    _ => UNKNOWN,
-                };
-                (
-                    Expression::TupleRef {
-                        value: Box::new(value),
-                        index,
-                    },
-                    elt,
-                )
-            }
-            // The lifter leaves a non-literal operand's length for the
-            // operand's type to supply.
-            Expression::BytesToVector { length, value } => {
-                let (value, vt) = self.expr(*value, None, env);
-                let length = match types::unwrap_alias(&vt) {
-                    TypeDescriptor::Bytes { length } => *length,
-                    _ => length,
-                };
-                (
-                    Expression::BytesToVector {
-                        length,
-                        value: Box::new(value),
-                    },
-                    TypeDescriptor::Vector {
-                        length,
-                        elt_type: Box::new(byte_type()),
-                    },
-                )
-            }
-            Expression::VectorToBytes { length, value } => {
-                let (value, vt) = self.expr(*value, None, env);
-                let length = match types::unwrap_alias(&vt) {
-                    TypeDescriptor::Vector { length, .. } => *length,
-                    _ => length,
-                };
-                (
-                    Expression::VectorToBytes {
-                        length,
-                        value: Box::new(value),
-                    },
-                    TypeDescriptor::Bytes { length },
-                )
-            }
-            Expression::Vector { items } => {
-                let items: Vec<_> = items
-                    .into_iter()
-                    .map(|mut it| {
-                        let (v, t) = self.expr(it.value, None, env);
-                        it.value = v;
-                        (it, t)
-                    })
-                    .collect();
-                let elt = items.first().map_or(UNKNOWN, |(_, t)| t.clone());
-                let length = u32::try_from(items.len()).unwrap_or(u32::MAX);
-                (
-                    Expression::Vector {
-                        items: items.into_iter().map(|(it, _)| it).collect(),
-                    },
-                    TypeDescriptor::Vector {
-                        length,
-                        elt_type: Box::new(elt),
-                    },
-                )
-            }
-            // `bytes-slice` and `vector-slice` print identically; the
-            // operand's type tells them apart. Both record the operand's
-            // type, not the slice's, as their `result-type`
-            // (infer-types.ss).
+            Expression::TupleRef { value, index } => self.tuple_ref(value, index, env),
+            Expression::BytesToVector { length, value } => self.bytes_to_vector(length, value, env),
+            Expression::VectorToBytes { length, value } => self.vector_to_bytes(length, value, env),
+            Expression::Vector { items } => self.expr_vector(items, env),
             Expression::BytesSlice {
                 value,
                 start,
                 length,
                 ..
-            } => {
-                let (value, vt) = self.expr(*value, None, env);
-                let (start, _) = self.expr(*start, None, env);
-                match types::unwrap_alias(&vt).clone() {
-                    TypeDescriptor::Vector { elt_type, .. } => (
-                        Expression::VectorSlice {
-                            value: Box::new(value),
-                            start: Box::new(start),
-                            length,
-                            result_type: vt,
-                        },
-                        TypeDescriptor::Vector {
-                            length: length.as_u32().unwrap_or(0),
-                            elt_type,
-                        },
-                    ),
-                    _ => (
-                        Expression::BytesSlice {
-                            value: Box::new(value),
-                            start: Box::new(start),
-                            length,
-                            result_type: vt,
-                        },
-                        TypeDescriptor::Bytes {
-                            length: length.as_u32().unwrap_or(0),
-                        },
-                    ),
-                }
-            }
-            // The source bound is the operand's `Uint` bound.
+            } => self.bytes_slice(value, start, length, env),
             Expression::DowncastUnsigned {
                 from_bits,
                 to_bits,
                 value,
-            } => {
-                let (value, vt) = self.expr(*value, None, env);
-                let from_bits = from_bits.or(match types::unwrap_alias(&vt) {
-                    TypeDescriptor::Uint { maxval, .. } => Some(*maxval),
-                    _ => None,
-                });
-                (
-                    Expression::DowncastUnsigned {
-                        from_bits,
-                        to_bits,
-                        value: Box::new(value),
-                    },
-                    TypeDescriptor::Uint {
-                        maxval: to_bits,
-                        alignment_bytes: None,
-                    },
-                )
-            }
-            // An explicit cast (compactc 0.36's `convertNumericToJubjubScalar`)
-            // names its target but not its operand's type.
+            } => self.downcast_unsigned(from_bits, to_bits, value, env),
             Expression::CastToField {
                 field_type,
                 from,
                 value,
-            } => {
-                let (value, operand_ty) = self.expr(*value, None, env);
-                let from = if matches!(from, TypeDescriptor::Unknown) {
-                    operand_ty
-                } else {
-                    from
-                };
-                (
-                    Expression::CastToField {
-                        field_type,
-                        from,
-                        value: Box::new(value),
-                    },
-                    field_type.descriptor(),
-                )
-            }
+            } => self.cast_to_field(field_type, from, value, env),
             other => {
                 let ty = expected.cloned().unwrap_or(UNKNOWN);
                 (other, ty)
             }
         }
+    }
+
+    fn expr_literal(
+        value: RuntimeValue,
+        expected: Option<&TypeDescriptor>,
+    ) -> (Expression, TypeDescriptor) {
+        let ty = literal_type(&value, expected);
+        let lit = Expression::Literal { value };
+        if let Some(t) = expected
+            && types::is_composite(t)
+            && types::is_default(&lit, t)
+        {
+            return (types::default_node(t), t.clone());
+        }
+        (lit, ty)
+    }
+
+    fn expr_var(
+        &mut self,
+        name: String,
+        expected: Option<&TypeDescriptor>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        // Record the expected type so a parameter can learn its
+        // type from this use site.
+        if let Some(t) = expected
+            && !matches!(t, TypeDescriptor::Unknown)
+        {
+            self.var_obs.push((name.clone(), t.clone()));
+        }
+        let ty = pick_type(
+            env.get(&name).cloned().unwrap_or(UNKNOWN),
+            expected.cloned().unwrap_or(UNKNOWN),
+        );
+        (Expression::Var { name }, ty)
+    }
+
+    fn elt_ref(
+        &mut self,
+        value: Box<Expression>,
+        field: String,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let (value, obj_ty) = self.expr(*value, None, env);
+        let (index, field_ty) = struct_field(&obj_ty, &field);
+        (
+            Expression::EltRef {
+                value: Box::new(value),
+                field,
+                index,
+            },
+            field_ty,
+        )
+    }
+
+    fn expr_new(
+        &mut self,
+        of_type: TypeDescriptor,
+        arguments: Vec<Expression>,
+        expected: Option<&TypeDescriptor>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let struct_ty = if matches!(of_type, TypeDescriptor::Unknown) {
+            expected.cloned().unwrap_or(of_type)
+        } else {
+            of_type
+        };
+        let fields = types::struct_fields(&struct_ty).map(<[_]>::to_vec);
+        let typed: Vec<(Expression, TypeDescriptor)> = arguments
+            .into_iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let ft = fields
+                    .as_ref()
+                    .and_then(|f| f.get(i))
+                    .map(|f| &f.field_type);
+                let (a, t) = self.expr(a, ft, env);
+                // compactc prints `default<T>` for a struct as the
+                // same object literal as a construction of it, so
+                // which one the source wrote is a guess. A struct
+                // literal nested in another reads as `default<T>`
+                // even over sub-defaults (`none<T>()` is
+                // `Maybe { false, default<T> }` for a struct `T`);
+                // the outermost one only over bare leaves, below.
+                match ft {
+                    Some(ft)
+                        if matches!(a, Expression::New { .. })
+                            && types::is_composite(ft)
+                            && types::is_default_of_defaults(&a, ft) =>
+                    {
+                        (types::default_node(ft), ft.clone())
+                    }
+                    _ => (a, t),
+                }
+            })
+            .collect();
+        // `default<T>` recognition runs on the uncoerced node — its
+        // leaf zeros must stay bare for the all-zero check.
+        let uncoerced = Expression::New {
+            of_type: struct_ty.clone(),
+            arguments: typed.iter().map(|(e, _)| e.clone()).collect(),
+        };
+        if types::is_composite(&struct_ty) && types::is_default(&uncoerced, &struct_ty) {
+            return (types::default_node(&struct_ty), struct_ty);
+        }
+        // Otherwise widen each field value to its declared type,
+        // inserting a `safe-cast` where the value is narrower
+        // (e.g. a `Uint<64>` argument for a `Uint<128>` field).
+        let arguments = typed
+            .into_iter()
+            .enumerate()
+            .map(|(i, (e, vt))| {
+                match fields
+                    .as_ref()
+                    .and_then(|f| f.get(i))
+                    .map(|f| &f.field_type)
+                {
+                    Some(ft) => coerce(e, &vt, ft),
+                    None => e,
+                }
+            })
+            .collect();
+        (
+            Expression::New {
+                of_type: struct_ty.clone(),
+                arguments,
+            },
+            struct_ty,
+        )
+    }
+
+    fn expr_call(
+        &mut self,
+        function: String,
+        function_uniq: Option<u64>,
+        arguments: Vec<Expression>,
+        expected: Option<&TypeDescriptor>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let sig = self.sigs.for_call(&function, function_uniq).cloned();
+        let mut arg_types = Vec::with_capacity(arguments.len());
+        let arguments = arguments
+            .into_iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let at = sig.as_ref().and_then(|s| s.args.get(i));
+                let (e, t) = self.expr(a, at, env);
+                // An argument whose declared type is a foreign
+                // field carries a cast the JS emit erased — the
+                // callee's signature is the evidence it happened.
+                let e = match at {
+                    Some(declared) => coerce(e, &t, declared),
+                    None => e,
+                };
+                arg_types.push(t);
+                e
+            })
+            .collect();
+        self.obs.push(((function.clone(), function_uniq), arg_types));
+        if let Some(e) = expected {
+            self.obs_result.push(((function.clone(), function_uniq), e.clone()));
+        }
+        let result = sig.map_or(UNKNOWN, |s| s.result);
+        (
+            Expression::Call {
+                function,
+                function_uniq,
+                arguments,
+            },
+            result,
+        )
+    }
+
+    fn expr_assert(
+        &mut self,
+        cond: Box<Expression>,
+        message: String,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let (cond, _) = self.expr(*cond, Some(&TypeDescriptor::Boolean), env);
+        (
+            Expression::Assert {
+                cond: Box::new(cond),
+                message,
+            },
+            TypeDescriptor::Tuple { types: Vec::new() },
+        )
+    }
+
+    fn expr_not(
+        &mut self,
+        value: Box<Expression>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let (value, _) = self.expr(*value, Some(&TypeDescriptor::Boolean), env);
+        (
+            Expression::Not {
+                value: Box::new(value),
+            },
+            TypeDescriptor::Boolean,
+        )
+    }
+
+    fn expr_if(
+        &mut self,
+        cond: Box<Expression>,
+        then: Box<Expression>,
+        r#else: Box<Expression>,
+        expected: Option<&TypeDescriptor>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let (cond, _) = self.expr(*cond, Some(&TypeDescriptor::Boolean), env);
+        let (then, tt) = self.expr(*then, expected, env);
+        let (r#else, et) = self.expr(*r#else, expected, env);
+        // Untyped by context, two `Uint` branches join at the
+        // wider one, the narrower widened to it (infer-types.ss).
+        if expected.is_none()
+            && let (Some(a), Some(b)) = (uint_bound(&then, &tt), uint_bound(&r#else, &et))
+        {
+            let joined = uint_type(a.max(b));
+            return (
+                Expression::If {
+                    cond: Box::new(cond),
+                    then: Box::new(coerce(then, &tt, &joined)),
+                    r#else: Box::new(coerce(r#else, &et, &joined)),
+                },
+                joined,
+            );
+        }
+        (
+            Expression::If {
+                cond: Box::new(cond),
+                then: Box::new(then),
+                r#else: Box::new(r#else),
+            },
+            expected.cloned().unwrap_or(tt),
+        )
+    }
+
+    // `(e1, e2, …)` — items thread a local env so an `assign` in
+    // one is visible (typed) to a later item; the seq's type is
+    // its last item's.
+    fn expr_seq(
+        &mut self,
+        items: Vec<Expression>,
+        expected: Option<&TypeDescriptor>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let mut local = env.clone();
+        let last = items.len().saturating_sub(1);
+        let mut out = Vec::with_capacity(items.len());
+        let mut result_ty = UNKNOWN;
+        for (i, item) in items.into_iter().enumerate() {
+            let exp = if i == last { expected } else { None };
+            let (e, t) = self.expr(item, exp, &local);
+            if let Expression::Assign { name, value } = &e {
+                let vt = self.probe(value, &local);
+                local.insert(name.clone(), vt);
+            }
+            result_ty = t;
+            out.push(e);
+        }
+        (Expression::Seq { items: out }, result_ty)
+    }
+
+    // `t = expr` — the temp learns the assigned value's type, both
+    // for later uses in the enclosing seq and to back-fill the
+    // `let t;` destructure that declared it.
+    fn expr_assign(
+        &mut self,
+        name: String,
+        value: Box<Expression>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let want = env.get(&name).cloned();
+        let (value, vt) = self.expr(*value, want.as_ref(), env);
+        self.assign_types.push((name.clone(), vt.clone()));
+        (
+            Expression::Assign {
+                name,
+                value: Box::new(value),
+            },
+            vt,
+        )
+    }
+
+    fn expr_tuple(
+        &mut self,
+        items: Vec<TupleItem>,
+        expected: Option<&TypeDescriptor>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let items = items
+            .into_iter()
+            .map(|mut it| {
+                it.value = self.expr(it.value, None, env).0;
+                it
+            })
+            .collect();
+        (
+            Expression::Tuple { items },
+            expected.cloned().unwrap_or(UNKNOWN),
+        )
+    }
+
+    fn field_to_bytes(
+        &mut self,
+        length: u32,
+        field_type: Option<FieldType>,
+        value: Box<Expression>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let (value, vt) = self.expr(*value, None, env);
+        // The JS emit does not name the source field, so recover
+        // it from the operand's inferred type; fall back to the
+        // native field, which is what pre-0.33 emits meant.
+        // `field->bytes` operates on a field element by
+        // definition, so an operand that is not curve-typed
+        // (a `Uint`, or a type inference could not pin down)
+        // is drawn from the native field — the only other
+        // option.
+        let field_type = field_type.or_else(|| {
+            Some(
+                FieldType::of_descriptor(types::unwrap_alias(&vt))
+                    .unwrap_or(FieldType::Field),
+            )
+        });
+        let target = field_type.map_or(TypeDescriptor::Field, FieldType::descriptor);
+        let value = coerce(value, &vt, &target);
+        (
+            Expression::FieldToBytes {
+                length,
+                field_type,
+                value: Box::new(value),
+            },
+            TypeDescriptor::Bytes { length },
+        )
+    }
+
+    fn cast_from_bytes(
+        &mut self,
+        to: TypeDescriptor,
+        length: u32,
+        value: Box<Expression>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let (value, _) = self.expr(*value, None, env);
+        (
+            Expression::CastFromBytes {
+                to: to.clone(),
+                length,
+                value: Box::new(value),
+            },
+            to,
+        )
+    }
+
+    fn expr_fold(
+        &mut self,
+        length: IntLit,
+        function: RuntimeValue,
+        initial: &RuntimeValue,
+        arguments: Vec<RuntimeValue>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        // Type the collection args; element type = the vector's
+        // element. Each map-arg becomes {value, type:collection,
+        // cast-to:element}.
+        let mut elt_types = Vec::new();
+        let new_args = arguments
+            .into_iter()
+            .map(|a| {
+                let (value, coll_ty) = self.type_maparg_value(&a, env);
+                let elt = vector_elt(&coll_ty);
+                elt_types.push(elt.clone());
+                maparg(&value, &coll_ty, Some(&elt))
+            })
+            .collect();
+        // Initial accumulator.
+        let (init_v, acc_ty) = self.expr(rv_to_expr(rv_get(initial, "value")), None, env);
+        let new_initial =
+            obj2([("value", expr_to_rv(&init_v)), ("type", td_to_rv(&acc_ty))]);
+        // The per-element function: params [acc, elt…], result acc.
+        if let Some(name) = fref_name(&function) {
+            let mut params = vec![acc_ty.clone()];
+            params.extend(elt_types);
+            self.obs.push(((name.clone(), None), params));
+            self.obs_result.push(((name, None), acc_ty.clone()));
+        }
+        (
+            Expression::Fold {
+                length,
+                function,
+                initial: new_initial,
+                arguments: new_args,
+            },
+            acc_ty,
+        )
+    }
+
+    fn expr_map(
+        &mut self,
+        length: IntLit,
+        function: RuntimeValue,
+        arguments: Vec<RuntimeValue>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let mut elt_types = Vec::new();
+        let new_args = arguments
+            .into_iter()
+            .map(|a| {
+                let (value, coll_ty) = self.type_maparg_value(&a, env);
+                let elt = vector_elt(&coll_ty);
+                elt_types.push(elt.clone());
+                maparg(&value, &coll_ty, Some(&elt))
+            })
+            .collect();
+        let fres = fref_name(&function)
+            .and_then(|n| self.sigs.get(&n).map(|s| s.result.clone()))
+            .unwrap_or(UNKNOWN);
+        if let Some(name) = fref_name(&function) {
+            self.obs.push(((name, None), elt_types));
+        }
+        let result = TypeDescriptor::Vector {
+            length: length.as_u32().unwrap_or(0),
+            elt_type: Box::new(fres),
+        };
+        (
+            Expression::Map {
+                length,
+                function,
+                arguments: new_args,
+            },
+            result,
+        )
+    }
+
+    fn tuple_ref(
+        &mut self,
+        value: Box<Expression>,
+        index: IntLit,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let (value, vt) = self.expr(*value, None, env);
+        let elt = match (types::unwrap_alias(&vt), index.as_u32()) {
+            (TypeDescriptor::Vector { elt_type, .. }, _) => (**elt_type).clone(),
+            (TypeDescriptor::Tuple { types }, Some(i)) => {
+                types.get(i as usize).cloned().unwrap_or(UNKNOWN)
+            }
+            _ => UNKNOWN,
+        };
+        (
+            Expression::TupleRef {
+                value: Box::new(value),
+                index,
+            },
+            elt,
+        )
+    }
+
+    // The lifter leaves a non-literal operand's length for the
+    // operand's type to supply.
+    fn bytes_to_vector(
+        &mut self,
+        length: u32,
+        value: Box<Expression>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let (value, vt) = self.expr(*value, None, env);
+        let length = match types::unwrap_alias(&vt) {
+            TypeDescriptor::Bytes { length } => *length,
+            _ => length,
+        };
+        (
+            Expression::BytesToVector {
+                length,
+                value: Box::new(value),
+            },
+            TypeDescriptor::Vector {
+                length,
+                elt_type: Box::new(byte_type()),
+            },
+        )
+    }
+
+    fn vector_to_bytes(
+        &mut self,
+        length: u32,
+        value: Box<Expression>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let (value, vt) = self.expr(*value, None, env);
+        let length = match types::unwrap_alias(&vt) {
+            TypeDescriptor::Vector { length, .. } => *length,
+            _ => length,
+        };
+        (
+            Expression::VectorToBytes {
+                length,
+                value: Box::new(value),
+            },
+            TypeDescriptor::Bytes { length },
+        )
+    }
+
+    fn expr_vector(
+        &mut self,
+        items: Vec<TupleItem>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let items: Vec<_> = items
+            .into_iter()
+            .map(|mut it| {
+                let (v, t) = self.expr(it.value, None, env);
+                it.value = v;
+                (it, t)
+            })
+            .collect();
+        let elt = items.first().map_or(UNKNOWN, |(_, t)| t.clone());
+        let length = u32::try_from(items.len()).unwrap_or(u32::MAX);
+        (
+            Expression::Vector {
+                items: items.into_iter().map(|(it, _)| it).collect(),
+            },
+            TypeDescriptor::Vector {
+                length,
+                elt_type: Box::new(elt),
+            },
+        )
+    }
+
+    // `bytes-slice` and `vector-slice` print identically; the
+    // operand's type tells them apart. Both record the operand's
+    // type, not the slice's, as their `result-type`
+    // (infer-types.ss).
+    fn bytes_slice(
+        &mut self,
+        value: Box<Expression>,
+        start: Box<Expression>,
+        length: IntLit,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let (value, vt) = self.expr(*value, None, env);
+        let (start, _) = self.expr(*start, None, env);
+        match types::unwrap_alias(&vt).clone() {
+            TypeDescriptor::Vector { elt_type, .. } => (
+                Expression::VectorSlice {
+                    value: Box::new(value),
+                    start: Box::new(start),
+                    length,
+                    result_type: vt,
+                },
+                TypeDescriptor::Vector {
+                    length: length.as_u32().unwrap_or(0),
+                    elt_type,
+                },
+            ),
+            _ => (
+                Expression::BytesSlice {
+                    value: Box::new(value),
+                    start: Box::new(start),
+                    length,
+                    result_type: vt,
+                },
+                TypeDescriptor::Bytes {
+                    length: length.as_u32().unwrap_or(0),
+                },
+            ),
+        }
+    }
+
+    // The source bound is the operand's `Uint` bound.
+    fn downcast_unsigned(
+        &mut self,
+        from_bits: Option<IntLit>,
+        to_bits: IntLit,
+        value: Box<Expression>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let (value, vt) = self.expr(*value, None, env);
+        let from_bits = from_bits.or(match types::unwrap_alias(&vt) {
+            TypeDescriptor::Uint { maxval, .. } => Some(*maxval),
+            _ => None,
+        });
+        (
+            Expression::DowncastUnsigned {
+                from_bits,
+                to_bits,
+                value: Box::new(value),
+            },
+            TypeDescriptor::Uint {
+                maxval: to_bits,
+                alignment_bytes: None,
+            },
+        )
+    }
+
+    // An explicit cast (compactc 0.36's `convertNumericToJubjubScalar`)
+    // names its target but not its operand's type.
+    fn cast_to_field(
+        &mut self,
+        field_type: FieldType,
+        from: TypeDescriptor,
+        value: Box<Expression>,
+        env: &Env,
+    ) -> (Expression, TypeDescriptor) {
+        let (value, operand_ty) = self.expr(*value, None, env);
+        let from = if matches!(from, TypeDescriptor::Unknown) {
+            operand_ty
+        } else {
+            from
+        };
+        (
+            Expression::CastToField {
+                field_type,
+                from,
+                value: Box::new(value),
+            },
+            field_type.descriptor(),
+        )
+    }
+
+    fn expr_eq(
+        &mut self,
+        left: Expression,
+        right: Expression,
+        env: &Env,
+        negated: bool,
+    ) -> (Expression, TypeDescriptor) {
+        let (left, right, of_type) = self.eq_operands(left, right, env);
+        let (of_type, left, right) = (opt(of_type), Box::new(left), Box::new(right));
+        let e = if negated {
+            Expression::Neq {
+                of_type,
+                left,
+                right,
+            }
+        } else {
+            Expression::Eq {
+                of_type,
+                left,
+                right,
+            }
+        };
+        (e, TypeDescriptor::Boolean)
+    }
+
+    fn bool_operands(
+        &mut self,
+        left: Expression,
+        right: Expression,
+        env: &Env,
+    ) -> (Box<Expression>, Box<Expression>) {
+        let (left, _) = self.expr(left, Some(&TypeDescriptor::Boolean), env);
+        let (right, _) = self.expr(right, Some(&TypeDescriptor::Boolean), env);
+        (Box::new(left), Box::new(right))
     }
 
     fn eq_operands(
@@ -1678,9 +1894,9 @@ fn literal_type(value: &RuntimeValue, expected: Option<&TypeDescriptor>) -> Type
     }
     match value {
         RuntimeValue::Bool(_) => TypeDescriptor::Boolean,
-        RuntimeValue::Bytes(b) => TypeDescriptor::Bytes {
-            length: b.len() as u32,
-        },
+        RuntimeValue::Bytes(b) => {
+            u32::try_from(b.len()).map_or(UNKNOWN, |length| TypeDescriptor::Bytes { length })
+        }
         RuntimeValue::Int(_) => TypeDescriptor::Field,
         _ => UNKNOWN,
     }

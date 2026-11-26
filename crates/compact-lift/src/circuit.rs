@@ -57,8 +57,9 @@ pub fn folder_lengths(class: &Class<'_>) -> std::collections::HashMap<String, u3
         for s in &body.statements {
             if let JsStmt::ForStatement(f) = s
                 && let Some(JsExpr::BinaryExpression(b)) = f.test.as_ref().map(ast::unparen)
-                    && let JsExpr::NumericLiteral(n) = ast::unparen(&b.right) {
-                        out.insert(name.to_owned(), n.value as u32);
+                    && let JsExpr::NumericLiteral(n) = ast::unparen(&b.right)
+                        && let Some(bound) = ast::number_as::<u32>(n.value) {
+                        out.insert(name.to_owned(), bound);
                     }
         }
     }

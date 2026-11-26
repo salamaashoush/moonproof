@@ -66,7 +66,10 @@ fn matches_default(expr: &Expression, desc: &TypeDescriptor, nested: bool) -> bo
         TypeDescriptor::Boolean => {
             matches!(expr, Expression::Literal { value: RuntimeValue::Bool(false) })
         }
-        TypeDescriptor::Field | TypeDescriptor::Uint { .. } | TypeDescriptor::Counter => {
+        TypeDescriptor::Field
+        | TypeDescriptor::Uint { .. }
+        | TypeDescriptor::Counter
+        | TypeDescriptor::Enum { .. } => {
             matches!(expr, Expression::Literal { value: RuntimeValue::Int(0) })
         }
         TypeDescriptor::Bytes { length } => match expr {
@@ -75,9 +78,6 @@ fn matches_default(expr: &Expression, desc: &TypeDescriptor, nested: bool) -> bo
             }
             _ => false,
         },
-        TypeDescriptor::Enum { .. } => {
-            matches!(expr, Expression::Literal { value: RuntimeValue::Int(0) })
-        }
         TypeDescriptor::Struct { elements, .. } => match expr {
             Expression::New { arguments, .. } => {
                 arguments.len() == elements.len()

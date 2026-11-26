@@ -114,7 +114,9 @@ fn lift_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Result<Run
         Expression::CallExpression(_) | Expression::StaticMemberExpression(_) => {
             lift_call_value(e, desc, reset)
         }
-        Expression::NumericLiteral(n) => Ok(RuntimeValue::Int(n.value as i128)),
+        Expression::NumericLiteral(n) => ast::number_as(n.value)
+            .map(RuntimeValue::Int)
+            .ok_or_else(|| LiftError::shape("vm-op", "number is not an integer")),
         Expression::BigIntLiteral(b) => ast::bigint_to_i128(b.value.as_str())
             .map(RuntimeValue::Int)
             .ok_or_else(|| LiftError::shape("vm-op", "bigint out of i128 range")),
@@ -133,7 +135,9 @@ fn lift_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Result<Run
 fn lift_element_value(el: &ArrayExpressionElement<'_>, desc: &Descriptors, reset: bool) -> Result<RuntimeValue> {
     match el {
         ArrayExpressionElement::ObjectExpression(o) => lift_object_value(o, desc, reset),
-        ArrayExpressionElement::NumericLiteral(n) => Ok(RuntimeValue::Int(n.value as i128)),
+        ArrayExpressionElement::NumericLiteral(n) => ast::number_as(n.value)
+            .map(RuntimeValue::Int)
+            .ok_or_else(|| LiftError::shape("vm-op", "number is not an integer")),
         ArrayExpressionElement::BigIntLiteral(b) => ast::bigint_to_i128(b.value.as_str())
             .map(RuntimeValue::Int)
             .ok_or_else(|| LiftError::shape("vm-op", "bigint out of i128 range")),
@@ -178,25 +182,7 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
     // `concat`.
     if let Some(call) = ast::as_call(e)
         && ast::as_ident(&call.callee) == Some("Number") {
-            let sized = ast::as_call(call_arg(call, 0)?)
-                .ok_or_else(|| LiftError::shape("max-sizeof", "Number arg not a call"))?;
-            if ast::member_chain(&sized.callee).as_deref() != Some(&["__compactRuntime", "maxAlignedSize"][..]) {
-                return Err(LiftError::shape("max-sizeof", "Number arg is not maxAlignedSize"));
-            }
-            let alignment = ast::as_call(call_arg(sized, 0)?)
-                .ok_or_else(|| LiftError::shape("max-sizeof", "maxAlignedSize arg not a call"))?;
-            let id = match ast::member_chain(&alignment.callee).as_deref() {
-                Some([head, "alignment"]) => ast::descriptor_id(head),
-                _ => None,
-            }
-            .ok_or_else(|| LiftError::shape("max-sizeof", "expected `_descriptor_N.alignment()`"))?;
-            let ty = desc
-                .get(id)
-                .ok_or_else(|| LiftError::shape("max-sizeof", format!("unknown _descriptor_{id}")))?;
-            let mut map = BTreeMap::new();
-            map.insert("vm".to_owned(), RuntimeValue::String("max-sizeof".to_owned()));
-            map.insert("type".to_owned(), crate::value_encode::descriptor_to_value(ty)?);
-            return Ok(RuntimeValue::Object(map));
+            return lift_max_sizeof(call, desc);
         }
 
     // `<inner>.encode()` — strip.
@@ -533,7 +519,9 @@ fn lift_arg_expr_value(arg: &Argument<'_>) -> Result<RuntimeValue> {
             ("name", RuntimeValue::String(i.name.as_str().to_owned())),
         ])),
         Argument::BooleanLiteral(b) => Ok(literal(RuntimeValue::Bool(b.value))),
-        Argument::NumericLiteral(n) => Ok(literal(RuntimeValue::Int(n.value as i128))),
+        Argument::NumericLiteral(n) => ast::number_as(n.value)
+            .map(|i| literal(RuntimeValue::Int(i)))
+            .ok_or_else(|| LiftError::shape("ref value", "number is not an integer")),
         Argument::BigIntLiteral(b) => ast::bigint_to_i128(b.value.as_str())
             .map(|i| literal(RuntimeValue::Int(i)))
             .ok_or_else(|| LiftError::shape("ref value", "bigint out of range")),
@@ -548,6 +536,28 @@ fn lift_arg_expr_value(arg: &Argument<'_>) -> Result<RuntimeValue> {
             detail: "non-trivial expression in a ledger value (compactc usually binds it to a temp first)".into(),
         }),
     }
+}
+
+fn lift_max_sizeof(call: &oxc_ast::ast::CallExpression<'_>, desc: &Descriptors) -> Result<RuntimeValue> {
+    let sized = ast::as_call(call_arg(call, 0)?)
+        .ok_or_else(|| LiftError::shape("max-sizeof", "Number arg not a call"))?;
+    if ast::member_chain(&sized.callee).as_deref() != Some(&["__compactRuntime", "maxAlignedSize"][..]) {
+        return Err(LiftError::shape("max-sizeof", "Number arg is not maxAlignedSize"));
+    }
+    let alignment = ast::as_call(call_arg(sized, 0)?)
+        .ok_or_else(|| LiftError::shape("max-sizeof", "maxAlignedSize arg not a call"))?;
+    let id = match ast::member_chain(&alignment.callee).as_deref() {
+        Some([head, "alignment"]) => ast::descriptor_id(head),
+        _ => None,
+    }
+    .ok_or_else(|| LiftError::shape("max-sizeof", "expected `_descriptor_N.alignment()`"))?;
+    let ty = desc
+        .get(id)
+        .ok_or_else(|| LiftError::shape("max-sizeof", format!("unknown _descriptor_{id}")))?;
+    let mut map = BTreeMap::new();
+    map.insert("vm".to_owned(), RuntimeValue::String("max-sizeof".to_owned()));
+    map.insert("type".to_owned(), crate::value_encode::descriptor_to_value(ty)?);
+    Ok(RuntimeValue::Object(map))
 }
 
 fn call_arg<'a, 'b>(
@@ -626,7 +636,7 @@ fn is_zero_bytes(e: &Expression<'_>, length: u32) -> bool {
         return false;
     }
     match n.arguments.first() {
-        Some(Argument::NumericLiteral(len)) => len.value as u32 == length,
+        Some(Argument::NumericLiteral(len)) => ast::number_as::<u32>(len.value) == Some(length),
         Some(Argument::ArrayExpression(arr)) => {
             arr.elements.len() == length as usize
                 && arr.elements.iter().all(|el| {

@@ -18,7 +18,7 @@ fn main() {
         moonproof_compact_lift::lift_to_cbor(&dir, &out).expect("lift");
     }
     let el = t.elapsed();
-    let cbor = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
+    let cbor = std::fs::metadata(&out).map_or(0, |m| m.len());
     println!(
         "lift predicate_registry (13 circuits, parse index.js -> runtime-ir.cbor [{cbor} B], incl write): \
          {:.3} ms/iter over {n} iters (total {el:.2?})",
