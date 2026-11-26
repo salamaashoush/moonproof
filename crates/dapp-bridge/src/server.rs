@@ -349,6 +349,15 @@ async fn route_via_approval(
     invoke_session(state, origin, &id, method, params).await
 }
 
+/// A `u32` paging parameter, `default` when absent or not a number.
+fn page_param(params: &Value, key: &str, default: u32) -> Result<u32, RpcError> {
+    match params.get(key).and_then(Value::as_u64) {
+        Some(raw) => u32::try_from(raw)
+            .map_err(|_| RpcError::invalid_params(format!("{key} {raw} exceeds the u32 range"))),
+        None => Ok(default),
+    }
+}
+
 async fn invoke_session(
     state: &BridgeState,
     origin: &str,
@@ -382,17 +391,13 @@ async fn invoke_session(
         Method::GetShieldedAddresses => session.shielded_addresses().await,
         Method::GetUnshieldedAddress => session.unshielded_address().await,
         Method::GetDustAddress => session.dust_address().await,
-        Method::GetTxHistory => {
-            let page = params
-                .get("pageNumber")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0) as u32;
-            let page_size = params
-                .get("pageSize")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(50) as u32;
-            session.tx_history(page, page_size).await
-        }
+        Method::GetTxHistory => match (
+            page_param(&params, "pageNumber", 0),
+            page_param(&params, "pageSize", 50),
+        ) {
+            (Ok(page), Ok(page_size)) => session.tx_history(page, page_size).await,
+            (Err(err), _) | (_, Err(err)) => Err(err),
+        },
         Method::MakeTransfer => session.make_transfer(params).await,
         Method::MakeIntent => session.make_intent(params).await,
         Method::BalanceUnsealedTransaction => session.balance_unsealed(params).await,

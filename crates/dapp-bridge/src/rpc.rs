@@ -20,7 +20,7 @@ use crate::errors::RpcError;
 
 /// Method names match `WalletConnectedAPI` exactly. The `connect` /
 /// `getConnectionStatus` / `getConfiguration` / `getProvingProvider`
-/// methods come from the InitialAPI / ConnectedAPI surfaces.
+/// methods come from the `InitialAPI` / `ConnectedAPI` surfaces.
 ///
 /// We deserialize via `#[serde(rename_all = "camelCase")]` so the
 /// wire matches `@midnight-ntwrk/dapp-connector-api` byte-for-byte.

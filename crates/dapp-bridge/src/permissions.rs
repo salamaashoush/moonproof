@@ -125,7 +125,7 @@ impl PermissionStore {
         // Refresh the network if the user reconnects on a different
         // chain. `connected_at` stays the original — useful for
         // audit / "first seen".
-        entry.network_id = network_id.to_owned();
+        network_id.clone_into(&mut entry.network_id);
         if method != Method::Connect {
             let key = serde_json::to_string(&method).unwrap_or_default();
             let key = key.trim_matches('"').to_owned();

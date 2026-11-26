@@ -14,7 +14,7 @@
 //! 2. **Approval pump** ([`approval`]) — every privileged method
 //!    (sign / submit / transfer-init / intent-init / balance) lands
 //!    on a [`tokio::sync::broadcast`] channel. The wallet UI
-//!    subscribes (via flutter_rust_bridge) and resolves with
+//!    subscribes (via `flutter_rust_bridge`) and resolves with
 //!    Approve / Reject. The HTTP handler awaits a oneshot reply,
 //!    keeping the dApp's request in flight until the user decides.
 //!

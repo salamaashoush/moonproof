@@ -49,7 +49,7 @@ pub trait DappSession: Send + Sync + 'static {
     async fn sign_data(&self, params: Value) -> Result<Value, RpcError>;
     async fn submit_transaction(&self, params: Value) -> Result<Value, RpcError>;
 
-    /// Returns the wallet's current ProvingProvider capability. The
+    /// Returns the wallet's current `ProvingProvider` capability. The
     /// returned JSON is a handle the dApp uses for subsequent
     /// `prove` / `check` calls; the bridge tracks the handle and
     /// routes follow-up calls back through this trait.
