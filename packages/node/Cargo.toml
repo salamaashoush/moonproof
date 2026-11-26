@@ -38,3 +38,16 @@ tracing-subscriber = { workspace = true }
 
 [build-dependencies]
 napi-build = "2"
+
+[lints.rust]
+# Node-API values cross as raw `napi_value`s.
+unsafe_code = "allow"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+correctness = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
