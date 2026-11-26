@@ -56,7 +56,7 @@
   "scripts": {
     "build": "napi build --platform --release",
     "build:debug": "napi build --platform && napi artifacts -o . --npm-dir npm",
-    "build:wasm": "RUSTFLAGS='--cfg getrandom_backend=\"wasm_js\"' wasm-pack build --release --target bundler --out-dir wasm . -- --no-default-features --features backend-wasm",
+    "build:wasm": "../../scripts/wasm-build.sh . --target bundler --out-dir wasm",
     "artifacts": "napi artifacts -d ../../artifacts",
     "prepublishOnly": "napi prepublish -t npm",
     "test": "bun test",

@@ -73,3 +73,7 @@ bindings/ffi/python/*.egg-info/
 bindings/ffi/ruby/*.gem
 bindings/ffi/swift/.build/
 bindings/ffi/swift/Package.resolved
+
+# wasm-pack output of the browser backends; their build scripts write it.
+packages/node/wasm/
+packages/runtime/wasm/
