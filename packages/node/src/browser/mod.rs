@@ -3,7 +3,7 @@
 //! wasm-bindgen. `browser.js` dresses its handles in the Node shapes.
 
 mod chain;
-mod value;
+pub(crate) mod value;
 mod witnesses;
 
 pub use chain::{ContractHandle, PageArtifact, PageChain, Receipt, simulator};

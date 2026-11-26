@@ -6,48 +6,47 @@
 //! mints NIGHT to at genesis on the `undeployed` harness.
 
 use moonproof_ledger::serialize::{Serializable, Tagged, tagged_serialize};
+use moonproof_macros::js_export;
 use moonproof_wallet::testing::{
     GENESIS_MINT_WALLET_SEED_HEX as RUST_GENESIS_HEX, Wallet as RustWallet,
 };
-use napi::bindgen_prelude::*;
-use napi_derive::napi;
 
+use crate::js::{JsBytes, Result, err};
 use crate::wallet::abstractions::NetworkId;
 
-fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Buffer> {
+fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<JsBytes> {
     let mut buf = Vec::with_capacity(64);
-    tagged_serialize(value, &mut buf).map_err(|e| Error::from_reason(format!("{context}: {e}")))?;
-    Ok(Buffer::from(buf))
+    tagged_serialize(value, &mut buf).map_err(|e| err(format!("{context}: {e}")))?;
+    Ok(JsBytes::from(buf))
 }
 
 /// 32-byte hex seed (no `0x` prefix) of the protocol-level genesis
 /// mint wallet. **Tests + local-dev funding only — never use for a
 /// real wallet.**
-#[napi]
+#[js_export]
 #[must_use]
 pub fn genesis_mint_wallet_seed_hex() -> String {
     RUST_GENESIS_HEX.to_string()
 }
 
 /// Deterministic wallet derived from a 32-byte seed.
-#[napi]
+#[js_export]
 pub struct Wallet {
     inner: RustWallet,
 }
 
-#[napi]
+#[js_export]
 impl Wallet {
     /// Derive the genesis wallet for the given network.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn genesis(network: NetworkId) -> Result<Self> {
-        let inner =
-            RustWallet::genesis(network.into()).map_err(|e| Error::from_reason(e.to_string()))?;
+        let inner = RustWallet::genesis(network.into()).map_err(err)?;
         Ok(Self { inner })
     }
 
     /// Derive a wallet from a hex-encoded 32-byte seed (with or
     /// without `0x` prefix).
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_hex_seed(
         #[expect(
             clippy::needless_pass_by_value,
@@ -56,47 +55,46 @@ impl Wallet {
         hex_seed: String,
         network: NetworkId,
     ) -> Result<Self> {
-        let inner = RustWallet::from_hex_seed(&hex_seed, network.into())
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+        let inner = RustWallet::from_hex_seed(&hex_seed, network.into()).map_err(err)?;
         Ok(Self { inner })
     }
 
     /// Raw 32-byte owner-bytes — what unshielded transfer outputs
     /// expect as the recipient.
-    #[napi]
-    pub fn owner_bytes(&self) -> Buffer {
-        Buffer::from(self.inner.owner_bytes().to_vec())
+    #[js_export]
+    pub fn owner_bytes(&self) -> JsBytes {
+        JsBytes::from(self.inner.owner_bytes().to_vec())
     }
 
     /// Tagged-serialized `SigningKey`. Pair with `verifyingKeyBytes`
     /// when threading `TransferSigningKeys`.
-    #[napi]
-    pub fn signing_key_bytes(&self) -> Result<Buffer> {
+    #[js_export]
+    pub fn signing_key_bytes(&self) -> Result<JsBytes> {
         ser(&self.inner.signing_key, "Wallet.signing_key")
     }
 
     /// Tagged-serialized `VerifyingKey`.
-    #[napi]
-    pub fn verifying_key_bytes(&self) -> Result<Buffer> {
+    #[js_export]
+    pub fn verifying_key_bytes(&self) -> Result<JsBytes> {
         ser(&self.inner.verifying_key, "Wallet.verifying_key")
     }
 
     /// Bech32m-encoded unshielded address.
-    #[napi]
+    #[js_export]
     pub fn bech32_address(&self) -> String {
         self.inner.bech32_address.clone()
     }
 
     /// Network this wallet was built for.
-    #[napi]
+    #[js_export]
     pub fn network(&self) -> NetworkId {
         self.inner.network.clone().into()
     }
 
     /// Tagged-serialized `DustPublicKey` — round-trip into
     /// [`DustPublicKey.fromBytes`] when needed.
-    #[napi]
-    pub fn dust_public_key_bytes(&self) -> Result<Buffer> {
+    #[js_export]
+    pub fn dust_public_key_bytes(&self) -> Result<JsBytes> {
         use moonproof_ledger::ledger::dust::DustPublicKey;
         let pk = DustPublicKey::from(self.inner.dust_secret_key());
         ser(&pk, "Wallet.dust_public_key")
@@ -105,11 +103,9 @@ impl Wallet {
     /// Encode the shielded encryption secret key as a bech32m
     /// `mn_shield-esk_<network>…` string — the payload the indexer's
     /// `connect(viewingKey)` mutation accepts.
-    #[napi]
+    #[js_export]
     pub fn viewing_key_bech32m(&self) -> Result<String> {
-        self.inner
-            .viewing_key_bech32m()
-            .map_err(|e| Error::from_reason(e.to_string()))
+        self.inner.viewing_key_bech32m().map_err(err)
     }
 
     /// Sign arbitrary data with the wallet's `NightExternal` signing
@@ -118,7 +114,7 @@ impl Wallet {
     /// (`"hex" | "base64" | "text"`), signs the resulting bytes via
     /// Schnorr, returns hex-encoded `data`, `signature`, and
     /// `verifyingKey`.
-    #[napi]
+    #[js_export]
     pub fn sign_data(
         &self,
         #[expect(
@@ -135,9 +131,9 @@ impl Wallet {
         let enc = moonproof_wallet::DataEncoding::from_label(encoding.as_deref().unwrap_or("text"));
         let bytes = enc
             .decode(&data)
-            .map_err(|e| Error::from_reason(format!("decode signData payload: {e}")))?;
+            .map_err(|e| err(format!("decode signData payload: {e}")))?;
         let out = moonproof_wallet::sign_data(&self.inner.signing_key, &bytes)
-            .map_err(|e| Error::from_reason(format!("sign_data: {e}")))?;
+            .map_err(|e| err(format!("sign_data: {e}")))?;
         Ok(SignedDataOutput {
             data: out.data_hex,
             signature: out.signature_hex,
@@ -147,7 +143,7 @@ impl Wallet {
     }
 }
 
-#[napi(object)]
+#[js_export(object)]
 pub struct SignedDataOutput {
     /// Hex of the bytes that were signed.
     pub data: String,

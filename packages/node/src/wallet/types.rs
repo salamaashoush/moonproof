@@ -2,17 +2,17 @@
 //! parseAmount.
 //!
 //! Mirrors `moonproof_wallet::types`. `Amount` (256-bit signed) and
-//! `u128` quantities ride as decimal strings — NAPI-RS doesn't have a
-//! native 128/256-bit integer surface, so we use the same wire-shape
+//! `u128` quantities ride as decimal strings — the same wire-shape
 //! convention every Moonproof binding uses.
 
+use moonproof_macros::js_export;
 use moonproof_wallet::types::parse_amount as rust_parse_amount;
 use moonproof_wallet::{
     Amount as RustAmount, SimpleCoin as RustSimpleCoin, TokenType as RustTokenType,
     TransactionCostModel as RustTransactionCostModel,
 };
-use napi::bindgen_prelude::*;
-use napi_derive::napi;
+
+use crate::js::{JsError, Result, err};
 
 // ============================================================================
 // TokenType
@@ -23,7 +23,7 @@ use napi_derive::napi;
 /// label for the native NIGHT token is `"native"`; any other label is
 /// either a 64-character hex of the 32-byte ledger token type or an
 /// alias the wallet recognizes.
-#[napi(object)]
+#[js_export(object)]
 #[derive(Clone)]
 pub struct TokenType {
     pub label: String,
@@ -42,7 +42,7 @@ impl From<TokenType> for RustTokenType {
 }
 
 /// Construct a `TokenType`. Trims whitespace; refuses an empty label.
-#[napi]
+#[js_export]
 pub fn make_token_type(label: String) -> TokenType {
     RustTokenType::new(label).into()
 }
@@ -53,7 +53,7 @@ pub fn make_token_type(label: String) -> TokenType {
 
 /// Parse a decimal-string amount. Accepts negative values. Errors on
 /// non-digit input.
-#[napi]
+#[js_export]
 pub fn parse_amount(
     #[expect(
         clippy::needless_pass_by_value,
@@ -61,14 +61,13 @@ pub fn parse_amount(
     )]
     s: String,
 ) -> Result<String> {
-    let amt =
-        rust_parse_amount(&s).map_err(|e| Error::from_reason(format!("parse_amount: {e}")))?;
+    let amt = rust_parse_amount(&s).map_err(|e| err(format!("parse_amount: {e}")))?;
     Ok(amt.to_string())
 }
 
 /// Format a decimal-string amount as decimal (round-trip helper —
 /// strips leading zeros, normalises sign-zero).
-#[napi]
+#[js_export]
 pub fn normalize_amount(
     #[expect(
         clippy::needless_pass_by_value,
@@ -78,12 +77,12 @@ pub fn normalize_amount(
 ) -> Result<String> {
     let amt: RustAmount = s
         .parse()
-        .map_err(|e| Error::from_reason(format!("normalize_amount: {e}")))?;
+        .map_err(|e| err(format!("normalize_amount: {e}")))?;
     Ok(amt.to_string())
 }
 
 /// Build a positive amount from a `u128` decimal string.
-#[napi]
+#[js_export]
 pub fn amount_from_u128(
     #[expect(
         clippy::needless_pass_by_value,
@@ -93,12 +92,12 @@ pub fn amount_from_u128(
 ) -> Result<String> {
     let v: u128 = value
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_from_u128: {e}")))?;
+        .map_err(|e| err(format!("amount_from_u128: {e}")))?;
     Ok(RustAmount::from_u128(v).to_string())
 }
 
 /// Build a (possibly negative) amount from an `i128` decimal string.
-#[napi]
+#[js_export]
 pub fn amount_from_i128(
     #[expect(
         clippy::needless_pass_by_value,
@@ -108,13 +107,13 @@ pub fn amount_from_i128(
 ) -> Result<String> {
     let v: i128 = value
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_from_i128: {e}")))?;
+        .map_err(|e| err(format!("amount_from_i128: {e}")))?;
     Ok(RustAmount::from_i128(v).to_string())
 }
 
 /// Try to project an amount onto `u128`. Returns `null` if the amount
 /// is negative or larger than `u128::MAX`.
-#[napi]
+#[js_export]
 pub fn amount_try_to_u128(
     #[expect(
         clippy::needless_pass_by_value,
@@ -124,12 +123,12 @@ pub fn amount_try_to_u128(
 ) -> Result<Option<String>> {
     let amt: RustAmount = s
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_try_to_u128: {e}")))?;
+        .map_err(|e| err(format!("amount_try_to_u128: {e}")))?;
     Ok(amt.try_to_u128().map(|v| v.to_string()))
 }
 
 /// Try to project an amount onto `i128`. Returns `null` on overflow.
-#[napi]
+#[js_export]
 pub fn amount_try_to_i128(
     #[expect(
         clippy::needless_pass_by_value,
@@ -139,12 +138,12 @@ pub fn amount_try_to_i128(
 ) -> Result<Option<String>> {
     let amt: RustAmount = s
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_try_to_i128: {e}")))?;
+        .map_err(|e| err(format!("amount_try_to_i128: {e}")))?;
     Ok(amt.try_to_i128().map(|v| v.to_string()))
 }
 
 /// Sign predicate: positive (excludes zero).
-#[napi]
+#[js_export]
 pub fn amount_is_positive(
     #[expect(
         clippy::needless_pass_by_value,
@@ -154,12 +153,12 @@ pub fn amount_is_positive(
 ) -> Result<bool> {
     let amt: RustAmount = s
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_is_positive: {e}")))?;
+        .map_err(|e| err(format!("amount_is_positive: {e}")))?;
     Ok(amt.is_positive())
 }
 
 /// Sign predicate: negative.
-#[napi]
+#[js_export]
 pub fn amount_is_negative(
     #[expect(
         clippy::needless_pass_by_value,
@@ -169,12 +168,12 @@ pub fn amount_is_negative(
 ) -> Result<bool> {
     let amt: RustAmount = s
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_is_negative: {e}")))?;
+        .map_err(|e| err(format!("amount_is_negative: {e}")))?;
     Ok(amt.is_negative())
 }
 
 /// Sign predicate: zero.
-#[napi]
+#[js_export]
 pub fn amount_is_zero(
     #[expect(
         clippy::needless_pass_by_value,
@@ -182,14 +181,12 @@ pub fn amount_is_zero(
     )]
     s: String,
 ) -> Result<bool> {
-    let amt: RustAmount = s
-        .parse()
-        .map_err(|e| Error::from_reason(format!("amount_is_zero: {e}")))?;
+    let amt: RustAmount = s.parse().map_err(|e| err(format!("amount_is_zero: {e}")))?;
     Ok(amt.is_zero())
 }
 
 /// Absolute value.
-#[napi]
+#[js_export]
 pub fn amount_abs(
     #[expect(
         clippy::needless_pass_by_value,
@@ -197,14 +194,12 @@ pub fn amount_abs(
     )]
     s: String,
 ) -> Result<String> {
-    let amt: RustAmount = s
-        .parse()
-        .map_err(|e| Error::from_reason(format!("amount_abs: {e}")))?;
+    let amt: RustAmount = s.parse().map_err(|e| err(format!("amount_abs: {e}")))?;
     Ok(amt.abs().to_string())
 }
 
 /// Checked add — returns `null` on overflow.
-#[napi]
+#[js_export]
 pub fn amount_checked_add(
     #[expect(
         clippy::needless_pass_by_value,
@@ -219,15 +214,15 @@ pub fn amount_checked_add(
 ) -> Result<Option<String>> {
     let a: RustAmount = a
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_checked_add.a: {e}")))?;
+        .map_err(|e| err(format!("amount_checked_add.a: {e}")))?;
     let b: RustAmount = b
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_checked_add.b: {e}")))?;
+        .map_err(|e| err(format!("amount_checked_add.b: {e}")))?;
     Ok(a.checked_add(b).map(|v| v.to_string()))
 }
 
 /// Checked subtract — returns `null` on overflow.
-#[napi]
+#[js_export]
 pub fn amount_checked_sub(
     #[expect(
         clippy::needless_pass_by_value,
@@ -242,15 +237,15 @@ pub fn amount_checked_sub(
 ) -> Result<Option<String>> {
     let a: RustAmount = a
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_checked_sub.a: {e}")))?;
+        .map_err(|e| err(format!("amount_checked_sub.a: {e}")))?;
     let b: RustAmount = b
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_checked_sub.b: {e}")))?;
+        .map_err(|e| err(format!("amount_checked_sub.b: {e}")))?;
     Ok(a.checked_sub(b).map(|v| v.to_string()))
 }
 
 /// Checked multiply — returns `null` on overflow.
-#[napi]
+#[js_export]
 pub fn amount_checked_mul(
     #[expect(
         clippy::needless_pass_by_value,
@@ -265,16 +260,16 @@ pub fn amount_checked_mul(
 ) -> Result<Option<String>> {
     let a: RustAmount = a
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_checked_mul.a: {e}")))?;
+        .map_err(|e| err(format!("amount_checked_mul.a: {e}")))?;
     let b: RustAmount = b
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_checked_mul.b: {e}")))?;
+        .map_err(|e| err(format!("amount_checked_mul.b: {e}")))?;
     Ok(a.checked_mul(b).map(|v| v.to_string()))
 }
 
 /// Checked negate — returns `null` for `i256::MIN` (no two's-complement
 /// counterpart).
-#[napi]
+#[js_export]
 pub fn amount_checked_neg(
     #[expect(
         clippy::needless_pass_by_value,
@@ -284,7 +279,7 @@ pub fn amount_checked_neg(
 ) -> Result<Option<String>> {
     let amt: RustAmount = s
         .parse()
-        .map_err(|e| Error::from_reason(format!("amount_checked_neg: {e}")))?;
+        .map_err(|e| err(format!("amount_checked_neg: {e}")))?;
     Ok(amt.checked_neg().map(|v| v.to_string()))
 }
 
@@ -293,7 +288,7 @@ pub fn amount_checked_neg(
 // ============================================================================
 
 /// `(token_type, value)` pair — the wallet's most basic coin record.
-#[napi(object)]
+#[js_export(object)]
 #[derive(Clone)]
 pub struct SimpleCoin {
     pub token_type: TokenType,
@@ -311,12 +306,12 @@ impl From<RustSimpleCoin> for SimpleCoin {
 }
 
 impl TryFrom<SimpleCoin> for RustSimpleCoin {
-    type Error = napi::Error;
-    fn try_from(v: SimpleCoin) -> napi::Result<Self> {
+    type Error = JsError;
+    fn try_from(v: SimpleCoin) -> Result<Self> {
         let value: RustAmount = v
             .value
             .parse()
-            .map_err(|e| Error::from_reason(format!("SimpleCoin.value: {e}")))?;
+            .map_err(|e| err(format!("SimpleCoin.value: {e}")))?;
         Ok(RustSimpleCoin::new(
             RustTokenType::from(v.token_type),
             value,
@@ -331,7 +326,7 @@ impl TryFrom<SimpleCoin> for RustSimpleCoin {
 /// Per-transaction fee overhead model. Both fields are decimal-string
 /// `Amount`s (signed; the balancer's imbalance arithmetic uses signed
 /// arithmetic internally).
-#[napi(object)]
+#[js_export(object)]
 #[derive(Clone)]
 pub struct TransactionCostModel {
     pub input_fee_overhead: String,
@@ -348,20 +343,22 @@ impl From<RustTransactionCostModel> for TransactionCostModel {
 }
 
 impl TryFrom<TransactionCostModel> for RustTransactionCostModel {
-    type Error = napi::Error;
-    fn try_from(v: TransactionCostModel) -> napi::Result<Self> {
-        let i: RustAmount = v.input_fee_overhead.parse().map_err(|e| {
-            Error::from_reason(format!("TransactionCostModel.input_fee_overhead: {e}"))
-        })?;
-        let o: RustAmount = v.output_fee_overhead.parse().map_err(|e| {
-            Error::from_reason(format!("TransactionCostModel.output_fee_overhead: {e}"))
-        })?;
+    type Error = JsError;
+    fn try_from(v: TransactionCostModel) -> Result<Self> {
+        let i: RustAmount = v
+            .input_fee_overhead
+            .parse()
+            .map_err(|e| err(format!("TransactionCostModel.input_fee_overhead: {e}")))?;
+        let o: RustAmount = v
+            .output_fee_overhead
+            .parse()
+            .map_err(|e| err(format!("TransactionCostModel.output_fee_overhead: {e}")))?;
         Ok(RustTransactionCostModel::new(i, o))
     }
 }
 
 /// Zero-cost cost model — useful for tests where fees aren't the focus.
-#[napi]
+#[js_export]
 #[must_use]
 pub fn transaction_cost_model_zero() -> TransactionCostModel {
     RustTransactionCostModel::ZERO.into()

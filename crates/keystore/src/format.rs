@@ -398,6 +398,7 @@ pub fn write_atomic(path: &Path, file: &KeystoreFile) -> Result<()> {
 /// durable. No-op + ignored on platforms where opening a directory
 /// for read isn't supported (Windows).
 #[allow(unused_variables)]
+#[cfg_attr(not(unix), allow(clippy::unnecessary_wraps))]
 fn sync_directory(dir: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {

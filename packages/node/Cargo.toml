@@ -22,7 +22,12 @@ backend-napi = [
     "dep:tracing-subscriber",
     "moonproof-testkit/network",
 ]
-backend-wasm = ["dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:js-sys"]
+backend-wasm = [
+    "dep:wasm-bindgen",
+    "dep:wasm-bindgen-futures",
+    "dep:js-sys",
+    "dep:serde-wasm-bindgen",
+]
 
 [dependencies]
 napi = { version = "3.16.3", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async", "serde-json"], optional = true }
@@ -30,11 +35,14 @@ napi-derive = { version = "3.7.2", default-features = false, features = ["type-d
 wasm-bindgen = { version = "0.2", optional = true }
 wasm-bindgen-futures = { workspace = true, optional = true }
 js-sys = { version = "0.3", optional = true }
+serde-wasm-bindgen = { version = "0.6", optional = true }
+serde_bytes = "0.11"
 
 moonproof-contracts = { workspace = true }
 moonproof-config = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-ledger = { workspace = true }
+moonproof-macros = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-prover = { workspace = true }
 moonproof-runtime = { workspace = true }

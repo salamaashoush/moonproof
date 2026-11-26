@@ -23,8 +23,8 @@ pub mod chain_state;
 pub mod contract;
 #[cfg(feature = "backend-napi")]
 pub mod contract_modules;
-#[cfg(feature = "backend-napi")]
 pub mod indexer;
+pub mod js;
 #[cfg(feature = "backend-napi")]
 pub mod maintenance;
 #[cfg(feature = "backend-napi")]
@@ -39,7 +39,6 @@ pub mod runtime_value;
 pub mod session;
 #[cfg(feature = "backend-napi")]
 pub mod types;
-#[cfg(feature = "backend-napi")]
 pub mod wallet;
 #[cfg(feature = "backend-napi")]
 pub mod witnesses;
@@ -50,8 +49,7 @@ mod shared;
 
 /// Returns the package version. Useful for wiring assertions in
 /// integration tests that pin against a known build.
-#[cfg(feature = "backend-napi")]
-#[napi_derive::napi]
+#[moonproof_macros::js_export]
 pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }

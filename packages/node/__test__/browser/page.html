@@ -283,6 +283,186 @@
             registry.free();
           },
         ],
+        [
+          "indexer client and subscription stream exports",
+          async () => {
+            assert(typeof mp.version() === "string" && mp.version().length > 0, "version()");
+            const client = new mp.IndexerClient("http://example.com/api/v4/graphql");
+            assert(typeof client.blockTip === "function", "blockTip");
+            assert(typeof client.blockByHeight === "function", "blockByHeight");
+            assert(typeof client.blockByHash === "function", "blockByHash");
+            assert(typeof client.latestBlockHeight === "function", "latestBlockHeight");
+            assert(typeof client.contractActionLatest === "function", "contractActionLatest");
+            assert(typeof client.stakeDistribution === "function", "stakeDistribution");
+            client.free();
+
+            const factories = [
+              "openBlockSubscription",
+              "openContractActionSubscription",
+              "openDustGenerationsSubscription",
+              "openDustLedgerEventSubscription",
+              "openDustNullifierSubscription",
+              "openShieldedNullifierSubscription",
+              "openShieldedTxSubscription",
+              "openUnshieldedTxSubscription",
+              "openZswapLedgerEventSubscription",
+            ];
+            for (const name of factories) {
+              assert(typeof mp[name] === "function", `factory ${name}`);
+            }
+
+            const streams = [
+              "BlockStream",
+              "ContractActionStream",
+              "DustGenerationsStream",
+              "DustLedgerEventStream",
+              "DustNullifierStream",
+              "ShieldedNullifierStream",
+              "ShieldedTxStream",
+              "UnshieldedTxStream",
+              "ZswapLedgerEventStream",
+            ];
+            for (const name of streams) {
+              assert(typeof mp[name] === "function", `stream ${name}`);
+              assert(
+                typeof mp[name].prototype[Symbol.asyncIterator] === "function",
+                `${name} is async iterable`,
+              );
+            }
+
+            // Passing both startHash and startHeight rejects cleanly.
+            await rejectsWith(
+              () => mp.openBlockSubscription("http://example.com", "00", 1),
+              "at most one",
+              "openBlockSubscription mutual exclusion",
+            );
+          },
+        ],
+        [
+          "wallet NetworkId, presets, HD derivation, addresses and amounts",
+          async () => {
+            eq(mp.networkIdMainNet().label, "mainnet", "mainnet");
+            eq(mp.networkIdUndeployed().label, "undeployed", "undeployed");
+            eq(mp.networkIdCustom("custom-net").label, "custom-net", "custom");
+
+            const presets = mp.listNetworkPresets();
+            assert(Array.isArray(presets) && presets.length >= 5, "listNetworkPresets");
+            const localdev = mp.networkPreset("localdev");
+            assert(localdev && localdev.networkId.label === "undeployed", "localdev preset");
+            eq(mp.networkIsMainnet(localdev), false, "localdev not mainnet");
+            eq(mp.networkPreset("no-such-net"), null, "unknown preset is null");
+
+            const mnemonic = "test test test test test test test test test test test junk";
+            const hd1 = mp.HdWallet.fromMnemonic(mnemonic);
+            const hd2 = mp.HDWallet.fromMnemonic(mnemonic);
+            const sk1 = hd1.derive(0, mp.Role.NightExternal, 0);
+            const sk2 = hd2.derive(0, 0, 0);
+            assert(sk1 instanceof Uint8Array && sk1.length === 32, "derived sk is 32-byte Uint8Array");
+            eq(sk1.join(","), sk2.join(","), "deterministic HD derivation");
+            const allRoles = hd1.deriveAllRoles(0, 0);
+            eq(allRoles.length, 5, "deriveAllRoles count");
+            assert(allRoles[0].secretKey instanceof Uint8Array, "RoleSecretKey.secretKey Uint8Array");
+            hd1.free();
+            hd2.free();
+
+            const seed = mp.genesisMintWalletSeedHex();
+            eq(seed.length, 64, "genesis seed hex length");
+            const genesis = mp.Wallet.genesis(mp.networkIdMainNet());
+            assert(/^mn_addr1/.test(genesis.bech32Address()), "bech32Address");
+            const owner = genesis.ownerBytes();
+            assert(owner instanceof Uint8Array && owner.length === 32, "ownerBytes");
+            const addr = mp.UnshieldedAddress.fromBytes(owner);
+            eq(addr.encode(mp.networkIdMainNet()), genesis.bech32Address(), "UnshieldedAddress round-trip");
+            const sig = genesis.signData("hello browser", "text");
+            assert(typeof sig.signature === "string" && sig.signature.length === 128, "signData");
+            addr.free();
+            genesis.free();
+
+            const a = mp.parseAmount("10");
+            const b = mp.parseAmount("3");
+            eq(mp.amountCheckedAdd(a, b), "13", "amountCheckedAdd");
+            eq(mp.amountCheckedSub(a, b), "7", "amountCheckedSub");
+            eq(mp.amountCheckedMul(a, b), "30", "amountCheckedMul");
+            eq(mp.amountAbs(mp.amountCheckedNeg(a)), "10", "amountAbs/Neg");
+            eq(mp.amountIsPositive(a), true, "amountIsPositive");
+            eq(mp.amountTryToU128(a), "10", "amountTryToU128");
+            assert(mp.transactionCostModelZero().inputFeeOverhead === "0", "costModelZero");
+          },
+        ],
+        [
+          "wallet sub-states, facade sync folds, and browser proving guards",
+          async () => {
+            const network = mp.networkIdUndeployed();
+            const zswap = mp.ZswapSecretKeys.fromSeed(new Uint8Array(32).fill(1));
+            const dustSk = mp.DustSecretKey.derive(new Uint8Array(32).fill(2));
+            const params = mp.DustParameters.new("1000", 1, 60);
+            eq(params.nightDustRatio, "1000", "nightDustRatio getter");
+            eq(params.generationDecayRate, 1, "generationDecayRate getter");
+            eq(params.dustGracePeriodSeconds, 60, "dustGracePeriodSeconds getter");
+
+            const shielded = mp.ShieldedState.initEmpty(zswap, network);
+            const unshielded = mp.UnshieldedState.empty();
+            const dust = mp.DustState.initEmpty(params, dustSk, network);
+            const facade = mp.FacadeState.new(shielded, unshielded, dust, network);
+
+            const genesis = mp.Wallet.genesis(network);
+            const tick = {
+              kind: "UnshieldedTransactionsProgress",
+              status: null,
+              transactionId: null,
+              transactionHash: null,
+              block: null,
+              blockTimeSecs: null,
+              createdUtxos: [],
+              spentUtxos: [],
+              highestTransactionId: 42,
+            };
+            mp.foldUnshieldedTicks(facade, genesis.ownerBytes(), [tick]);
+            const progress = facade.progress();
+            eq(progress.unshielded.isConnected, true, "unshielded connected");
+            eq(progress.unshielded.highestIndex, "42", "unshielded highestIndex");
+
+            mp.foldShieldedTicks(facade, zswap, []);
+            eq(facade.progress().shielded.isConnected, true, "shielded connected");
+            let badTickErr = null;
+            try {
+              mp.foldShieldedTicks(facade, zswap, [{ kind: "RelevantTransaction" }]);
+            } catch (e) {
+              badTickErr = e;
+            }
+            assert(badTickErr && String(badTickErr.message).includes("foldShieldedTicks"), "bad tick error");
+
+            const dustChanges = mp.foldDustEvents(facade, dustSk, [], 0);
+            eq(dustChanges.length, 0, "empty dust changes");
+            eq(facade.progress().dust.isConnected, true, "dust connected");
+
+            const localdev = mp.networkPreset("localdev");
+            await rejectsWith(
+              () => mp.ConnectedWallet.open({ network: localdev }),
+              "exactly one of seedHex and mnemonic",
+              "ConnectedWallet seed/mnemonic check",
+            );
+            await rejectsWith(
+              () => mp.ConnectedWallet.open({ network: localdev, seedHex: mp.genesisMintWalletSeedHex() }),
+              "proofServerUrl is required in a browser",
+              "ConnectedWallet browser proofServerUrl guard",
+            );
+            await rejectsWith(
+              () => mp.finalizeUnprovenTransaction(new Uint8Array([1, 2, 3])),
+              "finalize_unproven_transaction.input",
+              "finalizeUnprovenTransaction invalid bytes",
+            );
+
+            genesis.free();
+            facade.free();
+            dust.free();
+            unshielded.free();
+            shielded.free();
+            params.free();
+            dustSk.free();
+            zswap.free();
+          },
+        ],
       ];
 
       window.moonproof = mp;

@@ -1,29 +1,24 @@
 //! In-process dApp connector session: [`ConnectedWallet`] over
 //! `moonproof_wallet::session::ConnectedWallet`.
 //!
-//! Amounts cross as decimal strings (JS `bigint` has no N-API mapping
-//! wide enough for `u128`) and transactions as hex, the encodings the
-//! dApp connector API uses.
+//! Amounts cross as decimal strings and transactions as hex, the
+//! encodings the dApp connector API uses.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use moonproof_macros::js_export;
 use moonproof_wallet::connector::{self, IntentId, TokenKind, TxStatus};
 use moonproof_wallet::session::{
     ConnectedWallet as RustConnectedWallet, ProvingBackend, WalletSessionBuilder,
 };
-use napi::bindgen_prelude::*;
-use napi_derive::napi;
 
+use crate::js::{JsEither, JsError, Result, err as reason};
 use crate::wallet::network::NetworkConfig;
 
-fn reason(e: impl std::fmt::Display) -> Error {
-    Error::from_reason(e.to_string())
-}
-
 /// The error with its causes, as `anyhow` renders `{:#}`.
-fn chained(e: &impl std::fmt::Display) -> Error {
-    Error::from_reason(format!("{e:#}"))
+fn chained(e: &impl std::fmt::Display) -> JsError {
+    reason(format!("{e:#}"))
 }
 
 fn amount(field: &str, value: &str) -> Result<u128> {
@@ -45,7 +40,7 @@ fn hex_bytes(tx: &str) -> Result<Vec<u8>> {
 
 /// How to open a [`ConnectedWallet`]. Exactly one of `seedHex` and
 /// `mnemonic` is required.
-#[napi(object)]
+#[js_export(object)]
 pub struct ConnectedWalletOptions {
     pub network: NetworkConfig,
     /// Hex BIP32 master seed.
@@ -54,45 +49,46 @@ pub struct ConnectedWalletOptions {
     pub mnemonic: Option<String>,
     pub mnemonic_passphrase: Option<String>,
     /// Prove through this proof server instead of in process.
+    /// Required in a browser.
     pub proof_server_url: Option<String>,
 }
 
 /// `DesiredOutput`.
-#[napi(object)]
+#[js_export(object)]
 pub struct DesiredOutput {
     pub kind: String,
-    #[napi(js_name = "type")]
+    #[js_export(js_name = "type")]
     pub token_type: String,
     pub value: String,
     pub recipient: String,
 }
 
 /// `DesiredInput`.
-#[napi(object)]
+#[js_export(object)]
 pub struct DesiredInput {
     pub kind: String,
-    #[napi(js_name = "type")]
+    #[js_export(js_name = "type")]
     pub token_type: String,
     pub value: String,
 }
 
 /// `makeIntent`'s options.
-#[napi(object)]
+#[js_export(object)]
 pub struct MakeIntentOptions {
     /// A segment id, or `"random"`.
-    pub intent_id: Either<u32, String>,
+    pub intent_id: JsEither<u32, String>,
     pub pay_fees: bool,
 }
 
 /// `signData`'s options.
-#[napi(object)]
+#[js_export(object)]
 pub struct SignDataOptions {
     pub encoding: String,
     pub key_type: String,
 }
 
 /// `Signature`.
-#[napi(object)]
+#[js_export(object)]
 pub struct DappSignature {
     pub data: String,
     pub signature: String,
@@ -101,14 +97,14 @@ pub struct DappSignature {
 }
 
 /// `getDustBalance`.
-#[napi(object)]
+#[js_export(object)]
 pub struct DustBalance {
     pub cap: String,
     pub balance: String,
 }
 
 /// `getShieldedAddresses`.
-#[napi(object)]
+#[js_export(object)]
 pub struct ShieldedAddresses {
     pub shielded_address: String,
     pub shielded_coin_public_key: String,
@@ -116,7 +112,7 @@ pub struct ShieldedAddresses {
 }
 
 /// `getConfiguration`.
-#[napi(object)]
+#[js_export(object)]
 pub struct ConnectorConfiguration {
     pub indexer_uri: String,
     pub indexer_ws_uri: String,
@@ -126,14 +122,14 @@ pub struct ConnectorConfiguration {
 }
 
 /// `TxStatus`: `executionStatus` is set for `finalized`.
-#[napi(object)]
+#[js_export(object)]
 pub struct DappTxStatus {
     pub status: String,
     pub execution_status: Option<HashMap<String, String>>,
 }
 
 /// `HistoryEntry`.
-#[napi(object)]
+#[js_export(object)]
 pub struct DappHistoryEntry {
     pub tx_hash: String,
     pub tx_status: DappTxStatus,
@@ -196,16 +192,16 @@ fn tx_status(status: TxStatus) -> DappTxStatus {
 
 /// A synced wallet answering the dApp connector surface in this
 /// process.
-#[napi]
+#[js_export]
 pub struct ConnectedWallet {
     inner: Arc<RustConnectedWallet>,
 }
 
-#[napi]
+#[js_export]
 impl ConnectedWallet {
     /// Connect to `options.network`, sync the wallet from genesis, and
     /// serve it.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub async fn open(options: ConnectedWalletOptions) -> Result<ConnectedWallet> {
         let builder = WalletSessionBuilder::new().network(options.network.into());
         let builder = match (options.seed_hex, options.mnemonic) {
@@ -215,11 +211,20 @@ impl ConnectedWallet {
             }
             _ => return Err(reason("pass exactly one of seedHex and mnemonic")),
         };
-        let session = builder.build().await.map_err(|e| chained(&e))?;
         let backend = match options.proof_server_url {
             Some(base_url) => ProvingBackend::HttpServer { base_url },
-            None => ProvingBackend::InProcess,
+            None => {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    return Err(reason("proofServerUrl is required in a browser"));
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    ProvingBackend::InProcess
+                }
+            }
         };
+        let session = builder.build().await.map_err(|e| chained(&e))?;
         let inner = RustConnectedWallet::open(session, backend)
             .await
             .map_err(|e| chained(&e))?;
@@ -227,12 +232,12 @@ impl ConnectedWallet {
     }
 
     /// Fold what the chain did since the last sync.
-    #[napi]
+    #[js_export]
     pub async fn sync(&self) -> Result<()> {
         self.inner.sync().await.map_err(|e| chained(&e))
     }
 
-    #[napi]
+    #[js_export]
     pub fn get_configuration(&self) -> ConnectorConfiguration {
         let c = self.inner.configuration();
         ConnectorConfiguration {
@@ -244,7 +249,7 @@ impl ConnectedWallet {
         }
     }
 
-    #[napi]
+    #[js_export]
     pub fn get_shielded_addresses(&self) -> Result<ShieldedAddresses> {
         let a = self.inner.addresses().map_err(reason)?;
         Ok(ShieldedAddresses {
@@ -254,29 +259,29 @@ impl ConnectedWallet {
         })
     }
 
-    #[napi]
+    #[js_export]
     pub fn get_unshielded_address(&self) -> Result<String> {
         Ok(self.inner.addresses().map_err(reason)?.unshielded_address)
     }
 
-    #[napi]
+    #[js_export]
     pub fn get_dust_address(&self) -> Result<String> {
         Ok(self.inner.addresses().map_err(reason)?.dust_address)
     }
 
-    #[napi]
+    #[js_export]
     pub async fn get_shielded_balances(&self) -> HashMap<String, String> {
         amounts(self.inner.shielded_balances().await)
     }
 
-    #[napi]
+    #[js_export]
     pub async fn get_unshielded_balances(&self) -> Result<HashMap<String, String>> {
         Ok(amounts(
             self.inner.unshielded_balances().await.map_err(reason)?,
         ))
     }
 
-    #[napi]
+    #[js_export]
     pub async fn get_dust_balance(&self) -> DustBalance {
         let d = self.inner.dust_balance().await;
         DustBalance {
@@ -285,7 +290,7 @@ impl ConnectedWallet {
         }
     }
 
-    #[napi]
+    #[js_export]
     pub async fn get_tx_history(
         &self,
         page_number: u32,
@@ -305,7 +310,7 @@ impl ConnectedWallet {
     }
 
     /// Hex of a proven transaction ready to submit.
-    #[napi]
+    #[js_export]
     pub async fn make_transfer(
         &self,
         desired_outputs: Vec<DesiredOutput>,
@@ -321,7 +326,7 @@ impl ConnectedWallet {
     }
 
     /// Hex of this wallet's proven half of a swap.
-    #[napi]
+    #[js_export]
     pub async fn make_intent(
         &self,
         desired_inputs: Vec<DesiredInput>,
@@ -331,9 +336,9 @@ impl ConnectedWallet {
         let inputs = to_inputs(desired_inputs)?;
         let outputs = to_outputs(desired_outputs)?;
         let intent_id = match options.intent_id {
-            Either::A(segment) => IntentId::segment(u64::from(segment)).map_err(reason)?,
-            Either::B(label) if label == "random" => IntentId::Random,
-            Either::B(label) => {
+            JsEither::A(segment) => IntentId::segment(u64::from(segment)).map_err(reason)?,
+            JsEither::B(label) if label == "random" => IntentId::Random,
+            JsEither::B(label) => {
                 return Err(reason(format!(
                     "intentId must be a segment id or \"random\", got \"{label}\""
                 )));
@@ -355,7 +360,7 @@ impl ConnectedWallet {
     }
 
     /// Hex of `tx`, an unsealed transaction, sealed and fee-paid.
-    #[napi]
+    #[js_export]
     pub async fn balance_unsealed_transaction(&self, tx: String, pay_fees: bool) -> Result<String> {
         let base = moonproof_ledger::serialize::tagged_deserialize(hex_bytes(&tx)?.as_slice())
             .map_err(|e| reason(format!("not an unsealed tx: {e}")))?;
@@ -368,7 +373,7 @@ impl ConnectedWallet {
     }
 
     /// Hex of `tx`, a sealed transaction, fee-paid.
-    #[napi]
+    #[js_export]
     pub async fn balance_sealed_transaction(&self, tx: String, pay_fees: bool) -> Result<String> {
         let original = moonproof_ledger::serialize::tagged_deserialize(hex_bytes(&tx)?.as_slice())
             .map_err(|e| reason(format!("not a sealed tx: {e}")))?;
@@ -380,7 +385,7 @@ impl ConnectedWallet {
         Ok(hex::encode(out))
     }
 
-    #[napi]
+    #[js_export]
     pub fn sign_data(
         &self,
         #[expect(
@@ -408,7 +413,7 @@ impl ConnectedWallet {
     }
 
     /// Submit a sealed transaction; resolves once the node accepts it.
-    #[napi]
+    #[js_export]
     pub async fn submit_transaction(&self, tx: String) -> Result<()> {
         self.inner
             .submit_transaction(hex_bytes(&tx)?)

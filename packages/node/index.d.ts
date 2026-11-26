@@ -531,9 +531,8 @@ export declare class DustNullifierStream {
 export declare class DustParameters {
   /**
    * Build dust parameters from primitives matching the on-chain
-   * shape. `night_dust_ratio` is a decimal-string `u64` because
-   * NAPI-RS doesn't surface u64 natively across every host —
-   * JS consumers `BigInt(s)` it on the way out.
+   * shape. `night_dust_ratio` is a decimal-string `u64` — JS
+   * consumers `BigInt(s)` it on the way out.
    */
   static new(nightDustRatio: string, generationDecayRate: number, dustGracePeriodSeconds: number): DustParameters
   /** Decode from tagged-serialized bytes. */
@@ -1343,12 +1342,7 @@ export interface CircuitInfo {
   rows: number
 }
 
-/**
- * Disjoint union for [`build_transfer_recipe`]'s `outputs`. Use the
- * [`combined_token_transfer_shielded`] / `_unshielded` helpers to
- * build entries; NAPI-RS doesn't support cross-language tagged-union
- * types directly.
- */
+/** Disjoint union for [`build_transfer_recipe`]'s `outputs`. */
 export interface CombinedTokenTransfer {
   /**
    * Set when this is a shielded-bucket entry; mutually exclusive
@@ -1377,7 +1371,10 @@ export interface ConnectedWalletOptions {
   /** BIP39 phrase. */
   mnemonic?: string
   mnemonicPassphrase?: string
-  /** Prove through this proof server instead of in process. */
+  /**
+   * Prove through this proof server instead of in process.
+   * Required in a browser.
+   */
   proofServerUrl?: string
 }
 
@@ -1554,22 +1551,17 @@ export interface FinalizedTxData {
 /**
  * Prove **and seal** a pre-prove transaction. Single-step replacement
  * for the wallet's `finalize_recipe` / `finalize_with_proving_provider`
- * — same input shape, same output shape, same `EngineProvingProvider`
- * the runtime crate uses.
+ * — same input shape, same output shape, same proving providers the
+ * runtime crate uses.
  *
  * `tx_bytes` is a tagged-serialized
  * `Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>`.
  *
- * Returns the wire-format bytes:
- * `Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB>`.
- *
- * Built-in `ZSwap` / Dust circuit key resolution is automatic. The
- * resulting `EngineProvingProvider` does NOT carry contract-circuit
- * keys — for transactions containing contract calls, use the
- * uniffi binding's `InProcessProofProvider.with_zk_config(...)` flow
- * (which lives in `crates/sdk-ffi`).
+ * When `proof_server_url` is set, proofs are requested from that HTTP
+ * proof server (required in browsers; works on Node/Bun too). When
+ * omitted on Node/Bun, proves in process via `ProverEngine::from_env()`.
  */
-export declare function finalizeUnprovenTransaction(txBytes: Buffer): Promise<Buffer>
+export declare function finalizeUnprovenTransaction(txBytes: Buffer, proofServerUrl?: string | undefined | null): Promise<Buffer>
 
 /**
  * Look up a deployed contract by address, verify its on-chain
@@ -1670,7 +1662,7 @@ export declare function initTracing(level?: string | undefined | null): void
  * UIs (least → most production: localdev, devnet, qanet, preview,
  * testnet, preprod, mainnet). URLs come from
  * `moonproof_wallet::session::presets` — single source of truth
- * across CLI / SDK / napi / uniffi.
+ * across CLI / SDK / napi / wasm / uniffi.
  */
 export declare function listNetworkPresets(): Array<NetworkConfig>
 

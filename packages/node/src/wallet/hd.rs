@@ -3,9 +3,10 @@
 //!
 //! Mirrors `moonproof_wallet::hd`.
 
+use moonproof_macros::js_export;
 use moonproof_wallet::hd::{HDWallet as RustHDWallet, Role as RustRole};
-use napi::bindgen_prelude::*;
-use napi_derive::napi;
+
+use crate::js::{JsBytes, Result, err};
 
 // ============================================================================
 // Role
@@ -14,7 +15,7 @@ use napi_derive::napi;
 /// Derivation role for the Midnight BIP44 scheme. The role nibble in
 /// `m/44'/2400'/account'/role/index` selects between the wallet's
 /// distinct key trees.
-#[napi]
+#[js_export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     NightExternal,
@@ -56,17 +57,17 @@ impl From<RustRole> for Role {
 /// network. Construct from a BIP39 mnemonic, a raw 64-byte seed, or
 /// a hex-encoded seed; derive child keys via [`HDWallet#derive`] /
 /// [`HDWallet#deriveAllRoles`].
-#[napi]
+#[js_export]
 pub struct HDWallet {
     inner: RustHDWallet,
 }
 
-#[napi]
+#[js_export]
 impl HDWallet {
     /// Build a wallet from a BIP39 mnemonic phrase. The phrase is
     /// validated against the English wordlist; an optional
     /// passphrase is applied per BIP39.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_mnemonic(
         #[expect(
             clippy::needless_pass_by_value,
@@ -76,29 +77,27 @@ impl HDWallet {
         passphrase: Option<String>,
     ) -> Result<Self> {
         let pass = passphrase.unwrap_or_default();
-        let inner = RustHDWallet::from_mnemonic(&phrase, &pass)
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+        let inner = RustHDWallet::from_mnemonic(&phrase, &pass).map_err(err)?;
         Ok(Self { inner })
     }
 
     /// Build a wallet from a raw BIP32 master seed (16..=64 bytes,
     /// typically 64).
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_seed(
         #[expect(
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        seed: Buffer,
+        seed: JsBytes,
     ) -> Result<Self> {
-        let inner =
-            RustHDWallet::from_seed(&seed[..]).map_err(|e| Error::from_reason(e.to_string()))?;
+        let inner = RustHDWallet::from_seed(&seed[..]).map_err(err)?;
         Ok(Self { inner })
     }
 
     /// Build a wallet from a hex-encoded seed (with or without `0x`
     /// prefix).
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_hex_seed(
         #[expect(
             clippy::needless_pass_by_value,
@@ -107,30 +106,28 @@ impl HDWallet {
         hex_seed: String,
     ) -> Result<Self> {
         let trimmed = hex_seed.strip_prefix("0x").unwrap_or(&hex_seed);
-        let bytes =
-            hex::decode(trimmed).map_err(|e| Error::from_reason(format!("hex decode: {e}")))?;
-        let inner =
-            RustHDWallet::from_seed(&bytes).map_err(|e| Error::from_reason(e.to_string()))?;
+        let bytes = hex::decode(trimmed).map_err(|e| err(format!("hex decode: {e}")))?;
+        let inner = RustHDWallet::from_seed(&bytes).map_err(err)?;
         Ok(Self { inner })
     }
 
     /// Derive the secret key at `m/44'/2400'/account'/role/index`.
     /// Returns the raw 32-byte secret-key payload.
-    #[napi]
-    pub fn derive(&self, account: u32, role: Role, index: u32) -> Result<Buffer> {
+    #[js_export]
+    pub fn derive(&self, account: u32, role: Role, index: u32) -> Result<JsBytes> {
         let sk = self
             .inner
             .account(account)
             .role(role.into())
             .derive(index)
-            .map_err(|e| Error::from_reason(e.to_string()))?;
-        Ok(Buffer::from(sk.as_bytes().to_vec()))
+            .map_err(err)?;
+        Ok(JsBytes::from(sk.as_bytes().to_vec()))
     }
 
     /// Derive every role's secret key at one `(account, index)` slot.
     /// Faster than repeated [`HDWallet#derive`] calls because the
     /// shared `m/44'/2400'/account'` prefix is derived once.
-    #[napi]
+    #[js_export]
     pub fn derive_all_roles(&self, account: u32, index: u32) -> Result<Vec<RoleSecretKey>> {
         let all_roles = [
             RustRole::NightExternal,
@@ -144,20 +141,20 @@ impl HDWallet {
             .account(account)
             .roles(&all_roles)
             .derive(index)
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+            .map_err(err)?;
         Ok(entries
             .into_iter()
             .map(|(role, sk)| RoleSecretKey {
                 role: role.into(),
-                secret_key: Buffer::from(sk.as_bytes().to_vec()),
+                secret_key: JsBytes::from(sk.as_bytes().to_vec()),
             })
             .collect())
     }
 }
 
 /// Pair of `(role, secret_key)` returned by [`HDWallet#deriveAllRoles`].
-#[napi(object)]
+#[js_export(object)]
 pub struct RoleSecretKey {
     pub role: Role,
-    pub secret_key: Buffer,
+    pub secret_key: JsBytes,
 }

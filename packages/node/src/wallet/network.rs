@@ -1,14 +1,14 @@
-//! Network identity + endpoints surface for the Node.js binding.
+//! Network identity + endpoints surface for the JS binding.
 //!
 //! Mirrors `moonproof_wallet::session::{NetworkConfig, presets}` so a
-//! Node consumer gets the same canonical preset table the CLI ships
+//! JS consumer gets the same canonical preset table the CLI ships
 //! and the Flutter SDK ships. Custom networks are first-class —
 //! construct a [`NetworkConfig`] with any URLs + `network_id_label`
 //! (e.g. `"custom-stage"`) and it round-trips through every API in
 //! this crate.
 
+use moonproof_macros::js_export;
 use moonproof_wallet::session::{self as wallet_session, NetworkConfig as RustNetworkConfig};
-use napi_derive::napi;
 
 use crate::wallet::abstractions::NetworkId;
 
@@ -17,7 +17,7 @@ use crate::wallet::abstractions::NetworkId;
 /// callers free to construct their own with any URLs + a
 /// `network_id` label (use [`crate::wallet::abstractions::network_id_custom`]
 /// for non-canonical labels).
-#[napi(object)]
+#[js_export(object)]
 #[derive(Clone)]
 pub struct NetworkConfig {
     /// Human-readable handle (`"localdev"`, `"testnet"`, … or
@@ -75,8 +75,8 @@ impl From<NetworkConfig> for RustNetworkConfig {
 /// UIs (least → most production: localdev, devnet, qanet, preview,
 /// testnet, preprod, mainnet). URLs come from
 /// `moonproof_wallet::session::presets` — single source of truth
-/// across CLI / SDK / napi / uniffi.
-#[napi]
+/// across CLI / SDK / napi / wasm / uniffi.
+#[js_export]
 #[must_use]
 pub fn list_network_presets() -> Vec<NetworkConfig> {
     wallet_session::all_presets()
@@ -89,7 +89,7 @@ pub fn list_network_presets() -> Vec<NetworkConfig> {
 /// strings plus the alias `"localdev"` → `"undeployed"`. Returns
 /// `null` for unknown names — caller falls back to a custom
 /// `NetworkConfig`.
-#[napi]
+#[js_export]
 #[must_use]
 pub fn network_preset(
     #[expect(
@@ -103,7 +103,7 @@ pub fn network_preset(
 
 /// Public faucet URL for `network_name`, when one is published.
 /// Mainnet, preprod, and localdev have no faucet.
-#[napi]
+#[js_export]
 #[must_use]
 pub fn network_faucet_url(
     #[expect(
@@ -118,7 +118,7 @@ pub fn network_faucet_url(
 /// `true` iff `network` is production mainnet (real funds). JS hosts
 /// surface their own confirmation prompts; the wallet SDK no longer
 /// refuses mainnet calls.
-#[napi]
+#[js_export]
 #[must_use]
 pub fn network_is_mainnet(network: NetworkConfig) -> bool {
     let rust: RustNetworkConfig = network.into();
@@ -128,7 +128,7 @@ pub fn network_is_mainnet(network: NetworkConfig) -> bool {
 /// `true` iff `network` carries real-fund-class state — mainnet or
 /// preprod. Hosts default to `Finalized` submission and warning UX
 /// for these.
-#[napi]
+#[js_export]
 #[must_use]
 pub fn network_is_fund_class(network: NetworkConfig) -> bool {
     let rust: RustNetworkConfig = network.into();

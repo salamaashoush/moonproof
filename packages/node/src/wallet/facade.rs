@@ -2,8 +2,9 @@
 //!
 //! Mirrors `crates/sdk-ffi/src/wallet/facade_transfer.rs` +
 //! `facade_submission.rs` + `facade_swap.rs` + `facade_registration.rs`.
-//! Storage-bound transaction shapes ride as `Buffer` (tagged-serialize
-//! bytes) per the established orphan-rule pattern.
+//! Storage-bound transaction shapes ride as byte buffers (`Buffer` /
+//! `Uint8Array`, tagged-serialize bytes) per the established
+//! orphan-rule pattern.
 
 use moonproof_indexer_client::{
     ShieldedTxRaw as RustShieldedTxRaw, UnshieldedTxRaw as RustUnshieldedTxRaw,
@@ -16,15 +17,15 @@ use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use moonproof_ledger::transient_crypto::hash::HashOutput;
+use moonproof_macros::js_export;
 use moonproof_wallet::UtxoWithMeta as RustUtxoWithMeta;
 use moonproof_wallet::address::ShieldedAddress as RustShieldedAddress;
 use moonproof_wallet::facade::{
     registration as rust_reg, swap as rust_swap, sync as rust_sync, transfer as rust_xfer,
 };
-use napi::bindgen_prelude::*;
-use napi_derive::napi;
 use rand::rngs::OsRng;
 
+use crate::js::{JsBytes, JsSerde, Result, err};
 use crate::wallet::midnight_keys::{DustSecretKey, ZswapSecretKeys};
 use crate::wallet::state::{DustState, FacadeState, UtxoWithMeta};
 use crate::wallet::types::TokenType;
@@ -32,10 +33,10 @@ use crate::wallet::types::TokenType;
 type Db = InMemoryDB;
 type UnprovenTransaction = Transaction<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
 
-fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Buffer> {
+fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<JsBytes> {
     let mut buf = Vec::with_capacity(4096);
-    tagged_serialize(value, &mut buf).map_err(|e| Error::from_reason(format!("{context}: {e}")))?;
-    Ok(Buffer::from(buf))
+    tagged_serialize(value, &mut buf).map_err(|e| err(format!("{context}: {e}")))?;
+    Ok(JsBytes::from(buf))
 }
 
 fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
@@ -43,25 +44,24 @@ fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
     context: &'static str,
 ) -> Result<T> {
     tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes))
-        .map_err(|e| Error::from_reason(format!("{context}: {e}")))
+        .map_err(|e| err(format!("{context}: {e}")))
 }
 
 fn parse_u128(s: &str, context: &'static str) -> Result<u128> {
     s.parse::<u128>()
-        .map_err(|e| Error::from_reason(format!("{context}: {e}")))
+        .map_err(|e| err(format!("{context}: {e}")))
 }
 
 fn bytes32(name: &str, v: &[u8]) -> Result<[u8; 32]> {
-    <[u8; 32]>::try_from(v)
-        .map_err(|_| Error::from_reason(format!("{name}: expected 32 bytes, got {}", v.len())))
+    <[u8; 32]>::try_from(v).map_err(|_| err(format!("{name}: expected 32 bytes, got {}", v.len())))
 }
 
 fn parse_shielded_token_type(hex_str: &str) -> Result<ShieldedTokenType> {
     if hex_str.is_empty() {
         return Ok(ShieldedTokenType(HashOutput([0u8; 32])));
     }
-    let bytes = hex::decode(hex_str)
-        .map_err(|e| Error::from_reason(format!("token_type_hex `{hex_str}`: {e}")))?;
+    let bytes =
+        hex::decode(hex_str).map_err(|e| err(format!("token_type_hex `{hex_str}`: {e}")))?;
     Ok(ShieldedTokenType(HashOutput(bytes32(
         "token_type_hex",
         &bytes,
@@ -72,7 +72,7 @@ fn parse_shielded_token_type(hex_str: &str) -> Result<ShieldedTokenType> {
 // Constants
 // ============================================================================
 
-#[napi]
+#[js_export]
 #[must_use]
 pub fn primary_segment_id() -> u32 {
     u32::from(rust_xfer::PRIMARY_SEGMENT_ID)
@@ -87,7 +87,7 @@ pub fn primary_segment_id() -> u32 {
 /// means the canonical NIGHT-equivalent shielded token (all-zero).
 /// `recipient` is a Bech32m `mn_shield-addr_…` string — the same
 /// shape the indexer accepts.
-#[napi(object)]
+#[js_export(object)]
 pub struct ShieldedTokenTransfer {
     pub token_type_hex: String,
     pub recipient_bech32m: String,
@@ -98,18 +98,15 @@ pub struct ShieldedTokenTransfer {
 /// One unshielded transfer instruction. `recipient` is 32-byte
 /// owner-bytes (typically derived via the unshielded-address Bech32m
 /// decoder).
-#[napi(object)]
+#[js_export(object)]
 pub struct UnshieldedTokenTransfer {
     pub token_type: TokenType,
-    pub recipient: Buffer,
+    pub recipient: JsBytes,
     pub amount: String,
 }
 
-/// Disjoint union for [`build_transfer_recipe`]'s `outputs`. Use the
-/// [`combined_token_transfer_shielded`] / `_unshielded` helpers to
-/// build entries; NAPI-RS doesn't support cross-language tagged-union
-/// types directly.
-#[napi(object)]
+/// Disjoint union for [`build_transfer_recipe`]'s `outputs`.
+#[js_export(object)]
 pub struct CombinedTokenTransfer {
     /// Set when this is a shielded-bucket entry; mutually exclusive
     /// with `unshielded`.
@@ -123,18 +120,18 @@ pub struct CombinedTokenTransfer {
 /// simple and decoupled from JS-side instance references — the
 /// transfer builder reconstructs the underlying key bundles
 /// internally per call.
-#[napi(object)]
+#[js_export(object)]
 pub struct TransferSigningKeys {
-    pub zswap_seed: Buffer,
-    pub dust_seed: Buffer,
-    pub night_signing_key_bytes: Buffer,
-    pub night_verifying_key_bytes: Buffer,
+    pub zswap_seed: JsBytes,
+    pub dust_seed: JsBytes,
+    pub night_signing_key_bytes: JsBytes,
+    pub night_verifying_key_bytes: JsBytes,
     /// 32-byte sender-owner.
-    pub sender_owner: Buffer,
+    pub sender_owner: JsBytes,
 }
 
 /// Options shaping a transfer recipe.
-#[napi(object)]
+#[js_export(object)]
 #[derive(Clone, Copy)]
 pub struct TransferOptions {
     pub ttl_secs: i64,
@@ -143,9 +140,9 @@ pub struct TransferOptions {
 }
 
 /// Output of [`build_transfer_recipe`] / [`sign_transfer_recipe`].
-#[napi(object)]
+#[js_export(object)]
 pub struct UnprovenTransactionRecipe {
-    pub transaction_bytes: Buffer,
+    pub transaction_bytes: JsBytes,
 }
 
 fn outputs_to_rust(
@@ -154,24 +151,20 @@ fn outputs_to_rust(
     outputs
         .into_iter()
         .map(|t| match (t.shielded, t.unshielded) {
-            (Some(_), Some(_)) => Err(Error::from_reason(
+            (Some(_), Some(_)) => Err(err(
                 "CombinedTokenTransfer: only one of `shielded` / `unshielded` may be set",
             )),
-            (None, None) => Err(Error::from_reason(
+            (None, None) => Err(err(
                 "CombinedTokenTransfer: must set one of `shielded` / `unshielded`",
             )),
             (Some(transfers), None) => {
                 let inner = transfers
                     .into_iter()
                     .map(|x| {
-                        Ok::<_, napi::Error>(rust_xfer::ShieldedTokenTransfer {
+                        Ok(rust_xfer::ShieldedTokenTransfer {
                             token_type: parse_shielded_token_type(&x.token_type_hex)?,
                             recipient: RustShieldedAddress::parse(&x.recipient_bech32m).map_err(
-                                |e| {
-                                    Error::from_reason(format!(
-                                        "ShieldedTokenTransfer.recipient_bech32m: {e}"
-                                    ))
-                                },
+                                |e| err(format!("ShieldedTokenTransfer.recipient_bech32m: {e}")),
                             )?,
                             amount: parse_u128(&x.amount, "ShieldedTokenTransfer.amount")?,
                         })
@@ -183,7 +176,7 @@ fn outputs_to_rust(
                 let inner = transfers
                     .into_iter()
                     .map(|x| {
-                        Ok::<_, napi::Error>(rust_xfer::UnshieldedTokenTransfer {
+                        Ok(rust_xfer::UnshieldedTokenTransfer {
                             token_type: x.token_type.into(),
                             recipient: bytes32("UnshieldedTokenTransfer.recipient", &x.recipient)?,
                             amount: parse_u128(&x.amount, "UnshieldedTokenTransfer.amount")?,
@@ -196,7 +189,7 @@ fn outputs_to_rust(
         .collect()
 }
 
-#[napi]
+#[js_export]
 pub fn build_transfer_recipe(
     state: &FacadeState,
     outputs: Vec<CombinedTokenTransfer>,
@@ -238,7 +231,7 @@ pub fn build_transfer_recipe(
     };
     let (recipe, next_state) =
         rust_xfer::build_transfer_recipe(&mut rng, snap, &outputs, &rust_keys, &opts)
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+            .map_err(err)?;
     *g = next_state;
     let bytes = ser(&recipe.transaction, "build_transfer_recipe.transaction")?;
     Ok(UnprovenTransactionRecipe {
@@ -249,14 +242,14 @@ pub fn build_transfer_recipe(
 /// Release the coins, `UTxOs` and Dust a transaction booked, after the
 /// chain rejected it or it was abandoned before submission. Takes the
 /// tagged bytes of an unproven, proven or finalized transaction.
-#[napi]
+#[js_export]
 pub fn revert_transaction(
     state: &FacadeState,
     #[expect(
         clippy::needless_pass_by_value,
         reason = "napi passes exported arguments by value"
     )]
-    transaction_bytes: Buffer,
+    transaction_bytes: JsBytes,
 ) -> Result<()> {
     let mut g = state
         .inner
@@ -265,7 +258,7 @@ pub fn revert_transaction(
     *g = g
         .clone()
         .revert_serialized_transaction(&transaction_bytes)
-        .map_err(|e| Error::from_reason(e.to_string()))?;
+        .map_err(err)?;
     Ok(())
 }
 
@@ -274,22 +267,21 @@ pub fn revert_transaction(
 /// The guaranteed segment and the segments that succeeded spent their
 /// coins on chain, so nothing of theirs is released. Takes the tagged
 /// bytes of an unproven, proven or finalized transaction.
-#[napi]
+#[js_export]
 pub fn revert_failed_segments(
     state: &FacadeState,
     #[expect(
         clippy::needless_pass_by_value,
         reason = "napi passes exported arguments by value"
     )]
-    transaction_bytes: Buffer,
+    transaction_bytes: JsBytes,
     failed_segments: Vec<u32>,
 ) -> Result<()> {
     let failed_segments = failed_segments
         .into_iter()
         .map(|id| {
-            u16::try_from(id).map_err(|_| {
-                Error::from_reason(format!("segment id {id} is not a ledger segment id"))
-            })
+            u16::try_from(id)
+                .map_err(|_| err(format!("segment id {id} is not a ledger segment id")))
         })
         .collect::<Result<Vec<u16>>>()?;
     let mut g = state
@@ -299,11 +291,11 @@ pub fn revert_failed_segments(
     *g = g
         .clone()
         .revert_serialized_failed_segments(&transaction_bytes, &failed_segments)
-        .map_err(|e| Error::from_reason(e.to_string()))?;
+        .map_err(err)?;
     Ok(())
 }
 
-#[napi]
+#[js_export]
 pub fn sign_transfer_recipe(
     #[expect(
         clippy::needless_pass_by_value,
@@ -314,20 +306,19 @@ pub fn sign_transfer_recipe(
         clippy::needless_pass_by_value,
         reason = "napi passes exported arguments by value"
     )]
-    night_signing_key_bytes: Buffer,
+    night_signing_key_bytes: JsBytes,
 ) -> Result<UnprovenTransactionRecipe> {
     let signing_key: SigningKey = de(&night_signing_key_bytes, "night_signing_key")?;
     let tx: UnprovenTransaction = de(&recipe.transaction_bytes, "UnprovenTransactionRecipe")?;
     let inner = rust_xfer::UnprovenTransactionRecipe { transaction: tx };
     let mut rng = OsRng;
-    let signed = rust_xfer::sign_recipe(inner, &signing_key, &mut rng)
-        .map_err(|e| Error::from_reason(e.to_string()))?;
+    let signed = rust_xfer::sign_recipe(inner, &signing_key, &mut rng).map_err(err)?;
     Ok(UnprovenTransactionRecipe {
         transaction_bytes: ser(&signed.transaction, "sign_transfer_recipe.transaction")?,
     })
 }
 
-#[napi]
+#[js_export]
 pub fn balance_dust_fee(
     dust_state: &DustState,
     dust_secret_key: &DustSecretKey,
@@ -335,7 +326,7 @@ pub fn balance_dust_fee(
         clippy::needless_pass_by_value,
         reason = "napi passes exported arguments by value"
     )]
-    base_tx_bytes: Buffer,
+    base_tx_bytes: JsBytes,
     current_time_secs: i64,
     ttl_secs: i64,
     #[expect(
@@ -347,8 +338,8 @@ pub fn balance_dust_fee(
         clippy::needless_pass_by_value,
         reason = "napi passes exported arguments by value"
     )]
-    ledger_parameters_bytes: Buffer,
-) -> Result<Buffer> {
+    ledger_parameters_bytes: JsBytes,
+) -> Result<JsBytes> {
     let base_tx: UnprovenTransaction = de(&base_tx_bytes, "balance_dust_fee.base_tx")?;
     let ledger_parameters: moonproof_ledger::ledger::structure::LedgerParameters = de(
         &ledger_parameters_bytes,
@@ -369,7 +360,7 @@ pub fn balance_dust_fee(
             ledger_parameters: &ledger_parameters,
         },
     )
-    .map_err(|e| Error::from_reason(e.to_string()))?;
+    .map_err(err)?;
     let mut g = dust_state
         .inner
         .lock()
@@ -387,29 +378,29 @@ pub fn balance_dust_fee(
 /// `*_bytes` field is tagged-serialized. `ledger_parameters_bytes` is
 /// the whole set — pass it to [`balance_dust_fee`], which prices the
 /// fee against it; the other two are its dust and cost-model parts.
-#[napi(object)]
+#[js_export(object)]
 pub struct ChainParameters {
-    pub ledger_parameters_bytes: Buffer,
-    pub dust_parameters_bytes: Buffer,
-    pub cost_model_bytes: Buffer,
+    pub ledger_parameters_bytes: JsBytes,
+    pub dust_parameters_bytes: JsBytes,
+    pub cost_model_bytes: JsBytes,
     pub chain_time_secs: i64,
 }
 
-#[napi(object)]
+#[js_export(object)]
 pub struct FinalizedTransactionRecipe {
-    pub transaction_bytes: Buffer,
+    pub transaction_bytes: JsBytes,
 }
 
 /// Round-trip a [`FinalizedTransactionRecipe`] to bytes. Useful as a
 /// sanity check that the recipe parses cleanly into the wire shape.
-#[napi]
+#[js_export]
 pub fn serialize_finalized_transaction(
     #[expect(
         clippy::needless_pass_by_value,
         reason = "napi passes exported arguments by value"
     )]
     recipe: FinalizedTransactionRecipe,
-) -> Result<Buffer> {
+) -> Result<JsBytes> {
     use moonproof_ledger::ledger::structure::ProofMarker;
     use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
     let tx: Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db> =
@@ -418,11 +409,11 @@ pub fn serialize_finalized_transaction(
 }
 
 /// Fetch chain parameters from the indexer's `block(None)` query.
-#[napi]
+#[js_export]
 pub async fn fetch_chain_parameters(indexer_url: String) -> Result<ChainParameters> {
     let params = moonproof_wallet::fetch_chain_parameters(&indexer_url)
         .await
-        .map_err(|e| Error::from_reason(e.to_string()))?;
+        .map_err(err)?;
     let lp = &params.ledger_parameters;
     Ok(ChainParameters {
         ledger_parameters_bytes: ser(lp, "ChainParameters.ledger_parameters")?,
@@ -435,58 +426,54 @@ pub async fn fetch_chain_parameters(indexer_url: String) -> Result<ChainParamete
 /// Submit `bytes` (the output of finalize-and-seal) through a node
 /// client URL and wait for the chosen lifecycle stage. Stage names:
 /// `"Submitted"`, `"InBlock"`, `"Finalized"`.
-#[napi]
+#[js_export]
 pub async fn submit_finalized(
     node_url: String,
-    bytes: Buffer,
+    bytes: JsBytes,
     stage: String,
 ) -> Result<SubmissionEventResult> {
     use moonproof_node_client::{Config, NodeClient as _, PolkadotNodeClient, SubmissionStage};
-    let url = url::Url::parse(&node_url)
-        .map_err(|e| Error::from_reason(format!("submit_finalized: parse url: {e}")))?;
+    let url =
+        url::Url::parse(&node_url).map_err(|e| err(format!("submit_finalized: parse url: {e}")))?;
     let stage = match stage.as_str() {
         "Submitted" => SubmissionStage::Submitted,
         "InBlock" => SubmissionStage::InBlock,
         "Finalized" => SubmissionStage::Finalized,
         other => {
-            return Err(Error::from_reason(format!(
-                "submit_finalized: unknown stage `{other}`"
-            )));
+            return Err(err(format!("submit_finalized: unknown stage `{other}`")));
         }
     };
     let client = PolkadotNodeClient::connect(Config::new(url))
         .await
-        .map_err(|e| Error::from_reason(e.to_string()))?;
+        .map_err(err)?;
     let event = client
         .send_and_wait_for(bytes.to_vec(), stage)
         .await
-        .map_err(|e| Error::from_reason(e.to_string()))?;
+        .map_err(err)?;
     SubmissionEventResult::from_inner(event)
 }
 
-#[napi(object)]
+#[js_export(object)]
 pub struct SubmissionEventResult {
     pub stage: String,
     pub tx_hash: String,
     pub block_hash: Option<String>,
     pub block_height: Option<i64>,
-    pub tx_bytes: Buffer,
+    pub tx_bytes: JsBytes,
 }
 
 impl SubmissionEventResult {
     fn from_inner(e: moonproof_node_client::SubmissionEvent) -> Result<Self> {
         use moonproof_node_client::SubmissionEvent as E;
-        let height = |h: u64| {
-            i64::try_from(h)
-                .map_err(|_| Error::from_reason(format!("block height {h} past i64::MAX")))
-        };
+        let height =
+            |h: u64| i64::try_from(h).map_err(|_| err(format!("block height {h} past i64::MAX")));
         Ok(match e {
             E::Submitted { tx, tx_hash } => Self {
                 stage: "Submitted".to_string(),
                 tx_hash,
                 block_hash: None,
                 block_height: None,
-                tx_bytes: Buffer::from(tx),
+                tx_bytes: JsBytes::from(tx),
             },
             E::InBlock {
                 tx,
@@ -498,7 +485,7 @@ impl SubmissionEventResult {
                 tx_hash,
                 block_hash: Some(block_hash),
                 block_height: Some(height(block_height)?),
-                tx_bytes: Buffer::from(tx),
+                tx_bytes: JsBytes::from(tx),
             },
             E::Finalized {
                 tx,
@@ -510,7 +497,7 @@ impl SubmissionEventResult {
                 tx_hash,
                 block_hash: Some(block_hash),
                 block_height: Some(height(block_height)?),
-                tx_bytes: Buffer::from(tx),
+                tx_bytes: JsBytes::from(tx),
             },
         })
     }
@@ -520,7 +507,7 @@ impl SubmissionEventResult {
 // Swap
 // ============================================================================
 
-#[napi(object)]
+#[js_export(object)]
 #[derive(Clone, Copy)]
 pub struct SwapOptions {
     pub ttl_secs: i64,
@@ -528,17 +515,17 @@ pub struct SwapOptions {
     pub pay_fees: bool,
 }
 
-#[napi(object)]
+#[js_export(object)]
 pub struct SwapSigningKeys {
     /// 32-byte dust seed (same as `derive` on `DustSecretKey`).
-    pub dust_seed: Buffer,
+    pub dust_seed: JsBytes,
 }
 
-#[napi]
+#[js_export]
 pub fn build_init_swap_recipe(
     state: &FacadeState,
-    shielded_leg_bytes: Option<Buffer>,
-    unshielded_leg_bytes: Option<Buffer>,
+    shielded_leg_bytes: Option<JsBytes>,
+    unshielded_leg_bytes: Option<JsBytes>,
     #[expect(
         clippy::needless_pass_by_value,
         reason = "napi passes exported arguments by value"
@@ -547,10 +534,10 @@ pub fn build_init_swap_recipe(
     options: SwapOptions,
 ) -> Result<UnprovenTransactionRecipe> {
     let shielded = shielded_leg_bytes
-        .map(|b| de::<UnprovenTransaction>(&b, "build_init_swap_recipe.shielded_leg"))
+        .map(|b| de::<UnprovenTransaction>(&b[..], "build_init_swap_recipe.shielded_leg"))
         .transpose()?;
     let unshielded = unshielded_leg_bytes
-        .map(|b| de::<UnprovenTransaction>(&b, "build_init_swap_recipe.unshielded_leg"))
+        .map(|b| de::<UnprovenTransaction>(&b[..], "build_init_swap_recipe.unshielded_leg"))
         .transpose()?;
     let dsk_seed = bytes32("SwapSigningKeys.dust_seed", &keys.dust_seed)?;
     let dsk = moonproof_ledger::ledger::dust::DustSecretKey::derive_secret_key(&dsk_seed);
@@ -571,7 +558,7 @@ pub fn build_init_swap_recipe(
     };
     let (recipe, next_state) =
         rust_swap::build_init_swap_recipe(&mut rng, snap, shielded, unshielded, &rust_keys, &opts)
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+            .map_err(err)?;
     *g = next_state;
     Ok(UnprovenTransactionRecipe {
         transaction_bytes: ser(&recipe.transaction, "build_init_swap_recipe.transaction")?,
@@ -582,20 +569,20 @@ pub fn build_init_swap_recipe(
 // Registration
 // ============================================================================
 
-#[napi(object)]
+#[js_export(object)]
 pub struct RegistrationParams {
-    pub night_signing_key_bytes: Buffer,
-    pub night_verifying_key_bytes: Buffer,
+    pub night_signing_key_bytes: JsBytes,
+    pub night_verifying_key_bytes: JsBytes,
     pub ttl_secs: i64,
     pub current_time_secs: i64,
 }
 
-#[napi(object)]
+#[js_export(object)]
 pub struct SignedRegistrationRecipe {
     pub recipe: UnprovenTransactionRecipe,
 }
 
-#[napi]
+#[js_export]
 pub fn build_registration_recipe(
     state: &FacadeState,
     night_utxos: Vec<UtxoWithMeta>,
@@ -631,7 +618,7 @@ pub fn build_registration_recipe(
     };
     let (signed, next_state) =
         rust_reg::build_registration_recipe(&mut rng, snap, &utxos, receiver, &rust_params)
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+            .map_err(err)?;
     *g = next_state;
     Ok(SignedRegistrationRecipe {
         recipe: UnprovenTransactionRecipe {
@@ -643,7 +630,7 @@ pub fn build_registration_recipe(
     })
 }
 
-#[napi]
+#[js_export]
 pub fn build_deregistration_recipe(
     state: &FacadeState,
     night_utxos: Vec<UtxoWithMeta>,
@@ -676,8 +663,7 @@ pub fn build_deregistration_recipe(
         current_time: current,
     };
     let (signed, next_state) =
-        rust_reg::build_deregistration_recipe(&mut rng, snap, &utxos, &rust_params)
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+        rust_reg::build_deregistration_recipe(&mut rng, snap, &utxos, &rust_params).map_err(err)?;
     *g = next_state;
     Ok(SignedRegistrationRecipe {
         recipe: UnprovenTransactionRecipe {
@@ -696,16 +682,16 @@ pub fn build_deregistration_recipe(
 // `dustLedgerEvents` subscription.
 // ============================================================================
 
-#[napi(object)]
+#[js_export(object)]
 pub struct DustStateChangesBytes {
-    pub received_utxos: Vec<Buffer>,
-    pub spent_utxos: Vec<Buffer>,
-    pub source_bytes: Buffer,
+    pub received_utxos: Vec<JsBytes>,
+    pub spent_utxos: Vec<JsBytes>,
+    pub source_bytes: JsBytes,
 }
 
 /// Fold a batch of hex-encoded dust ledger event blobs into the
 /// facade. Mutates `state` in place; returns per-tx state changes.
-#[napi]
+#[js_export]
 pub fn fold_dust_events(
     state: &FacadeState,
     secret_key: &DustSecretKey,
@@ -728,18 +714,18 @@ pub fn fold_dust_events(
         &event_hex_blobs,
         Timestamp::from_secs(u64::try_from(current_time_secs).unwrap_or(0)),
     )
-    .map_err(|e| Error::from_reason(e.to_string()))?;
+    .map_err(err)?;
     *g = next;
     drop(g);
     changes
         .into_iter()
         .map(|c| {
-            let received_utxos: Vec<Buffer> = c
+            let received_utxos: Vec<JsBytes> = c
                 .received_utxos
                 .iter()
                 .map(|u| ser(u, "DustStateChanges.received_utxos"))
                 .collect::<Result<_>>()?;
-            let spent_utxos: Vec<Buffer> = c
+            let spent_utxos: Vec<JsBytes> = c
                 .spent_utxos
                 .iter()
                 .map(|u| ser(u, "DustStateChanges.spent_utxos"))
@@ -754,36 +740,23 @@ pub fn fold_dust_events(
         .collect()
 }
 
-/// The ticks a subscription yielded, as JS objects, read back into their
-/// Rust types without a JSON round trip.
-fn ticks<T: serde::de::DeserializeOwned>(
-    env: Env,
-    ticks: Unknown<'_>,
-    context: &'static str,
-) -> Result<Vec<T>> {
-    env.from_js_value(ticks)
-        .map_err(|e| Error::from_reason(format!("{context}: {e}")))
-}
-
 /// Fold a batch of shielded subscription ticks, as a `ShieldedTxStream`
 /// yields them, into the facade. Mutates `state` in place.
-#[napi(
+#[js_export(
     ts_args_type = "state: FacadeState, secretKeys: ZswapSecretKeys, ticks: Array<ShieldedTxRaw>"
 )]
 pub fn fold_shielded_ticks(
-    env: Env,
     state: &FacadeState,
     secret_keys: &ZswapSecretKeys,
-    ticks: Unknown<'_>,
+    ticks: JsSerde<Vec<RustShieldedTxRaw>>,
 ) -> Result<()> {
-    let ticks: Vec<RustShieldedTxRaw> = self::ticks(env, ticks, "foldShieldedTicks")?;
+    let ticks = ticks.into_result("foldShieldedTicks")?;
     let mut g = state
         .inner
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let snap = g.clone();
-    let next = rust_sync::fold_shielded_ticks(snap, &secret_keys.inner, ticks)
-        .map_err(|e| Error::from_reason(e.to_string()))?;
+    let next = rust_sync::fold_shielded_ticks(snap, &secret_keys.inner, ticks).map_err(err)?;
     *g = next;
     Ok(())
 }
@@ -793,26 +766,24 @@ pub fn fold_shielded_ticks(
 /// place and advances the facade-owned unshielded sync progress;
 /// `owner_bytes` is the wallet's 32-byte owner used to filter relevant
 /// outputs.
-#[napi(ts_args_type = "state: FacadeState, ownerBytes: Buffer, ticks: Array<UnshieldedTxRaw>")]
+#[js_export(ts_args_type = "state: FacadeState, ownerBytes: Buffer, ticks: Array<UnshieldedTxRaw>")]
 pub fn fold_unshielded_ticks(
-    env: Env,
     state: &FacadeState,
     #[expect(
         clippy::needless_pass_by_value,
         reason = "napi passes exported arguments by value"
     )]
-    owner_bytes: Buffer,
-    ticks: Unknown<'_>,
+    owner_bytes: JsBytes,
+    ticks: JsSerde<Vec<RustUnshieldedTxRaw>>,
 ) -> Result<()> {
     let owner = bytes32("fold_unshielded_ticks.owner_bytes", &owner_bytes)?;
-    let ticks: Vec<RustUnshieldedTxRaw> = self::ticks(env, ticks, "foldUnshieldedTicks")?;
+    let ticks = ticks.into_result("foldUnshieldedTicks")?;
     let mut g = state
         .inner
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let snap = g.clone();
-    let next = rust_sync::fold_unshielded_ticks(snap, owner, ticks)
-        .map_err(|e| Error::from_reason(e.to_string()))?;
+    let next = rust_sync::fold_unshielded_ticks(snap, owner, ticks).map_err(err)?;
     *g = next;
     Ok(())
 }

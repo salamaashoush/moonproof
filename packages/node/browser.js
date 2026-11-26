@@ -159,3 +159,124 @@ function chainOf(inner) {
 export function simulator() {
   return chainOf(wasm.simulator());
 }
+
+// Make every indexer subscription stream an async iterable (`for await`).
+for (const Stream of [
+  wasm.BlockStream,
+  wasm.ContractActionStream,
+  wasm.DustGenerationsStream,
+  wasm.DustLedgerEventStream,
+  wasm.DustNullifierStream,
+  wasm.ShieldedNullifierStream,
+  wasm.ShieldedTxStream,
+  wasm.UnshieldedTxStream,
+  wasm.ZswapLedgerEventStream,
+]) {
+  if (Stream && !Stream.prototype[Symbol.asyncIterator]) {
+    Stream.prototype[Symbol.asyncIterator] = function () {
+      return this;
+    };
+  }
+}
+
+export const version = wasm.version;
+
+// Indexer client and subscription streams.
+export const IndexerClient = wasm.IndexerClient;
+export const BlockStream = wasm.BlockStream;
+export const ContractActionStream = wasm.ContractActionStream;
+export const DustGenerationsStream = wasm.DustGenerationsStream;
+export const DustLedgerEventStream = wasm.DustLedgerEventStream;
+export const DustNullifierStream = wasm.DustNullifierStream;
+export const ShieldedNullifierStream = wasm.ShieldedNullifierStream;
+export const ShieldedTxStream = wasm.ShieldedTxStream;
+export const UnshieldedTxStream = wasm.UnshieldedTxStream;
+export const ZswapLedgerEventStream = wasm.ZswapLedgerEventStream;
+export const openBlockSubscription = wasm.openBlockSubscription;
+export const openContractActionSubscription = wasm.openContractActionSubscription;
+export const openDustGenerationsSubscription = wasm.openDustGenerationsSubscription;
+export const openDustLedgerEventSubscription = wasm.openDustLedgerEventSubscription;
+export const openDustNullifierSubscription = wasm.openDustNullifierSubscription;
+export const openShieldedNullifierSubscription = wasm.openShieldedNullifierSubscription;
+export const openShieldedTxSubscription = wasm.openShieldedTxSubscription;
+export const openUnshieldedTxSubscription = wasm.openUnshieldedTxSubscription;
+export const openZswapLedgerEventSubscription = wasm.openZswapLedgerEventSubscription;
+
+// Wallet bindings: HD derivation, addresses, keys, sub-wallet state, facade and connector.
+export const Role = wasm.Role;
+export const UpdateStatus = wasm.UpdateStatus;
+export const HdWallet = wasm.HdWallet;
+export const HDWallet = wasm.HdWallet;
+export const MidnightBech32m = wasm.MidnightBech32m;
+export const MidnightBech32M = wasm.MidnightBech32m;
+export const ShieldedCoinPublicKey = wasm.ShieldedCoinPublicKey;
+export const ShieldedEncryptionPublicKey = wasm.ShieldedEncryptionPublicKey;
+export const ShieldedEncryptionSecretKey = wasm.ShieldedEncryptionSecretKey;
+export const ShieldedAddress = wasm.ShieldedAddress;
+export const UnshieldedAddress = wasm.UnshieldedAddress;
+export const DustAddress = wasm.DustAddress;
+export const ZswapSecretKeys = wasm.ZswapSecretKeys;
+export const DustSecretKey = wasm.DustSecretKey;
+export const DustPublicKey = wasm.DustPublicKey;
+export const DustParameters = wasm.DustParameters;
+export const ShieldedState = wasm.ShieldedState;
+export const UnshieldedState = wasm.UnshieldedState;
+export const DustState = wasm.DustState;
+export const FacadeState = wasm.FacadeState;
+export const Wallet = wasm.Wallet;
+export const ConnectedWallet = wasm.ConnectedWallet;
+
+export const networkIdMainNet = wasm.networkIdMainNet;
+export const networkIdTestNet = wasm.networkIdTestNet;
+export const networkIdDevNet = wasm.networkIdDevNet;
+export const networkIdUndeployed = wasm.networkIdUndeployed;
+export const networkIdQaNet = wasm.networkIdQaNet;
+export const networkIdPreview = wasm.networkIdPreview;
+export const networkIdPreProd = wasm.networkIdPreProd;
+export const networkIdCustom = wasm.networkIdCustom;
+export const protocolVersionMinSupported = wasm.protocolVersionMinSupported;
+export const protocolVersionMaxSupported = wasm.protocolVersionMaxSupported;
+export const syncProgressDefault = wasm.syncProgressDefault;
+export const listNetworkPresets = wasm.listNetworkPresets;
+export const networkPreset = wasm.networkPreset;
+export const networkFaucetUrl = wasm.networkFaucetUrl;
+export const networkIsMainnet = wasm.networkIsMainnet;
+export const networkIsFundClass = wasm.networkIsFundClass;
+export const makeTokenType = wasm.makeTokenType;
+export const parseAmount = wasm.parseAmount;
+export const normalizeAmount = wasm.normalizeAmount;
+export const amountFromU128 = wasm.amountFromU128;
+export const amountFromI128 = wasm.amountFromI128;
+export const amountTryToU128 = wasm.amountTryToU128;
+export const amountTryToI128 = wasm.amountTryToI128;
+export const amountIsPositive = wasm.amountIsPositive;
+export const amountIsNegative = wasm.amountIsNegative;
+export const amountIsZero = wasm.amountIsZero;
+export const amountAbs = wasm.amountAbs;
+export const amountCheckedAdd = wasm.amountCheckedAdd;
+export const amountCheckedSub = wasm.amountCheckedSub;
+export const amountCheckedMul = wasm.amountCheckedMul;
+export const amountCheckedNeg = wasm.amountCheckedNeg;
+export const transactionCostModelZero = wasm.transactionCostModelZero;
+export const genesisMintWalletSeedHex = wasm.genesisMintWalletSeedHex;
+export const primarySegmentId = wasm.primarySegmentId;
+export const buildTransferRecipe = wasm.buildTransferRecipe;
+export const revertTransaction = wasm.revertTransaction;
+export const revertFailedSegments = wasm.revertFailedSegments;
+export const signTransferRecipe = wasm.signTransferRecipe;
+export const balanceDustFee = wasm.balanceDustFee;
+export const serializeFinalizedTransaction = wasm.serializeFinalizedTransaction;
+export const fetchChainParameters = wasm.fetchChainParameters;
+export const submitFinalized = wasm.submitFinalized;
+export const buildInitSwapRecipe = wasm.buildInitSwapRecipe;
+export const buildRegistrationRecipe = wasm.buildRegistrationRecipe;
+export const buildDeregistrationRecipe = wasm.buildDeregistrationRecipe;
+export const foldDustEvents = wasm.foldDustEvents;
+export const foldShieldedTicks = wasm.foldShieldedTicks;
+export const foldUnshieldedTicks = wasm.foldUnshieldedTicks;
+export const finalizeUnprovenTransaction = wasm.finalizeUnprovenTransaction;
+export const facadeProgressIsConnected = wasm.facadeProgressIsConnected;
+export const facadeProgressIsStrictlyComplete = wasm.facadeProgressIsStrictlyComplete;
+export const facadeProgressIsCompleteWithin = wasm.facadeProgressIsCompleteWithin;
+export const facadeProgressMinAppliedIndex = wasm.facadeProgressMinAppliedIndex;
+export const facadeProgressMaxHighestIndex = wasm.facadeProgressMaxHighestIndex;

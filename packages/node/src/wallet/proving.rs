@@ -5,16 +5,6 @@
 //! pre-prove signed transaction (the shape `build_transfer_recipe` /
 //! `build_init_swap_recipe` / `build_*registration_recipe` emit) and
 //! returns the wire-format bytes the Midnight node accepts.
-//!
-//! Unlike the `UniFFI` surface — which threads a `InProcessProofProvider`
-//! Object through the call — this NAPI-RS variant takes the prover
-//! configuration inline. The most common shape is "construct a fresh
-//! `EngineProvingProvider` from `ProverEngine::from_env()` and an
-//! optional `FileSystemZkConfigProvider` rooted at a directory of
-//! contract artefacts." Hosts that need finer control over the
-//! prover (e.g. pre-fetching SRS for specific circuit sizes) should
-//! hold a `MoonproofProver` instead; both share the same underlying
-//! engine.
 
 use moonproof_ledger::ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
 use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
@@ -22,11 +12,11 @@ use moonproof_ledger::serialize::{Tagged, tagged_deserialize, tagged_serialize};
 use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
-use moonproof_prover::{EngineProvingProvider, ProverEngine};
-use napi::bindgen_prelude::*;
-use napi_derive::napi;
+use moonproof_macros::js_export;
+use moonproof_prover::HttpProvingProvider;
 use rand::rngs::OsRng;
-use std::sync::Arc;
+
+use crate::js::{JsBytes, Result, err};
 
 type Db = InMemoryDB;
 type UnprovenTransaction = Transaction<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
@@ -35,10 +25,10 @@ type FinalizedTransaction = Transaction<Signature, ProofMarker, PureGeneratorPed
 fn ser<T: moonproof_ledger::serialize::Serializable + Tagged>(
     value: &T,
     context: &'static str,
-) -> Result<Buffer> {
+) -> Result<JsBytes> {
     let mut buf = Vec::with_capacity(4096);
-    tagged_serialize(value, &mut buf).map_err(|e| Error::from_reason(format!("{context}: {e}")))?;
-    Ok(Buffer::from(buf))
+    tagged_serialize(value, &mut buf).map_err(|e| err(format!("{context}: {e}")))?;
+    Ok(JsBytes::from(buf))
 }
 
 fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
@@ -46,41 +36,71 @@ fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
     context: &'static str,
 ) -> Result<T> {
     tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes))
-        .map_err(|e| Error::from_reason(format!("{context}: {e}")))
+        .map_err(|e| err(format!("{context}: {e}")))
 }
 
 /// Prove **and seal** a pre-prove transaction. Single-step replacement
 /// for the wallet's `finalize_recipe` / `finalize_with_proving_provider`
-/// — same input shape, same output shape, same `EngineProvingProvider`
-/// the runtime crate uses.
+/// — same input shape, same output shape, same proving providers the
+/// runtime crate uses.
 ///
 /// `tx_bytes` is a tagged-serialized
 /// `Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>`.
 ///
-/// Returns the wire-format bytes:
-/// `Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB>`.
-///
-/// Built-in `ZSwap` / Dust circuit key resolution is automatic. The
-/// resulting `EngineProvingProvider` does NOT carry contract-circuit
-/// keys — for transactions containing contract calls, use the
-/// uniffi binding's `InProcessProofProvider.with_zk_config(...)` flow
-/// (which lives in `crates/sdk-ffi`).
-#[napi]
-pub async fn finalize_unproven_transaction(tx_bytes: Buffer) -> Result<Buffer> {
+/// When `proof_server_url` is set, proofs are requested from that HTTP
+/// proof server (required in browsers; works on Node/Bun too). When
+/// omitted on Node/Bun, proves in process via `ProverEngine::from_env()`.
+#[js_export]
+pub async fn finalize_unproven_transaction(
+    tx_bytes: JsBytes,
+    proof_server_url: Option<String>,
+) -> Result<JsBytes> {
     let bytes = tx_bytes.to_vec();
     let unproven: UnprovenTransaction = de(&bytes, "finalize_unproven_transaction.input")?;
-    let engine = ProverEngine::from_env()
-        .map_err(|e| Error::from_reason(format!("ProverEngine::from_env: {e}")))?;
-    let provider = EngineProvingProvider::new(Arc::new(engine));
-    // Off the async runtime: proving is CPU-bound, and on ledger 9 the
-    // ledger's proving future is `!Send`, which a `#[napi]` export
-    // cannot be.
-    let proven = moonproof_prover::prove_offthread(move || async move {
-        unproven.prove(provider, &INITIAL_COST_MODEL).await
-    })
-    .await
-    .map_err(|e| Error::from_reason(format!("prove: {e}")))?
-    .map_err(|e| Error::from_reason(format!("prove: {e:?}")))?;
+
+    let proven = match proof_server_url {
+        Some(base_url) => {
+            let provider = HttpProvingProvider::new(base_url);
+            #[cfg(target_arch = "wasm32")]
+            {
+                unproven
+                    .prove(provider, &INITIAL_COST_MODEL)
+                    .await
+                    .map_err(|e| err(format!("prove: {e:?}")))?
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                moonproof_prover::prove_offthread(move || async move {
+                    unproven.prove(provider, &INITIAL_COST_MODEL).await
+                })
+                .await
+                .map_err(|e| err(format!("prove: {e}")))?
+                .map_err(|e| err(format!("prove: {e:?}")))?
+            }
+        }
+        None => {
+            #[cfg(target_arch = "wasm32")]
+            {
+                return Err(err(
+                    "finalizeUnprovenTransaction requires proofServerUrl in a browser",
+                ));
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                use moonproof_prover::{EngineProvingProvider, ProverEngine};
+                let engine = ProverEngine::from_env()
+                    .map_err(|e| err(format!("ProverEngine::from_env: {e}")))?;
+                let provider = EngineProvingProvider::new(std::sync::Arc::new(engine));
+                moonproof_prover::prove_offthread(move || async move {
+                    unproven.prove(provider, &INITIAL_COST_MODEL).await
+                })
+                .await
+                .map_err(|e| err(format!("prove: {e}")))?
+                .map_err(|e| err(format!("prove: {e:?}")))?
+            }
+        }
+    };
+
     let sealed: FinalizedTransaction = proven.seal(OsRng);
     ser(&sealed, "finalize_unproven_transaction.output")
 }

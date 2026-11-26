@@ -1,7 +1,19 @@
 //! Attribute macros shared by moonproof's libraries.
 
+mod js_export;
+
 use proc_macro::TokenStream;
 use quote::quote;
+
+/// Export a struct, enum, function, or impl block to both Node/Bun
+/// (`backend-napi`, via `#[napi]`) and browsers (`backend-wasm`, via
+/// `#[wasm_bindgen]`) from one Rust definition.
+#[proc_macro_attribute]
+pub fn js_export(attr: TokenStream, item: TokenStream) -> TokenStream {
+    js_export::expand(attr.into(), item.into())
+        .unwrap_or_else(|e| e.to_compile_error())
+        .into()
+}
 
 /// `async_trait`, with `Send` futures on a host and unbound ones in a
 /// browser: futures that touch JavaScript (fetch, WebSocket, timers)

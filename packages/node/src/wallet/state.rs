@@ -7,6 +7,7 @@
 
 use std::sync::Mutex;
 
+use moonproof_macros::js_export;
 use moonproof_wallet::ProtocolVersion as RustProtocolVersion;
 use moonproof_wallet::dust::{
     DustState as RustDustState, SyncProgressUpdate as RustDustProgressUpdate,
@@ -20,27 +21,25 @@ use moonproof_wallet::unshielded::{
     UnshieldedUtxo as RustUnshieldedUtxo, UpdateStatus as RustUpdateStatus, UtxoId as RustUtxoId,
     UtxoMeta as RustUtxoMeta, UtxoWithMeta as RustUtxoWithMeta,
 };
-use napi::bindgen_prelude::*;
-use napi_derive::napi;
 
+use crate::js::{JsBytes, JsError, Result, err};
 use crate::wallet::abstractions::{NetworkId, ProtocolVersion, SyncProgress};
 use crate::wallet::midnight_keys::{DustParameters, DustPublicKey, DustSecretKey, ZswapSecretKeys};
 use crate::wallet::types::TokenType;
 
 fn bytes32(name: &str, v: &[u8]) -> Result<[u8; 32]> {
-    <[u8; 32]>::try_from(v)
-        .map_err(|_| Error::from_reason(format!("{name}: expected 32 bytes, got {}", v.len())))
+    <[u8; 32]>::try_from(v).map_err(|_| err(format!("{name}: expected 32 bytes, got {}", v.len())))
 }
 
 fn count(n: usize) -> Result<u32> {
-    u32::try_from(n).map_err(|_| Error::from_reason(format!("count {n} past u32::MAX")))
+    u32::try_from(n).map_err(|_| err(format!("count {n} past u32::MAX")))
 }
 
 // ============================================================================
 // UpdateStatus + UnshieldedUpdate (shared with the unshielded state)
 // ============================================================================
 
-#[napi]
+#[js_export]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateStatus {
     Success,
@@ -68,15 +67,15 @@ impl From<RustUpdateStatus> for UpdateStatus {
     }
 }
 
-#[napi(object)]
+#[js_export(object)]
 pub struct UtxoId {
     /// 32-byte intent hash.
-    pub intent_hash: Buffer,
+    pub intent_hash: JsBytes,
     pub output_no: u32,
 }
 
 impl TryFrom<UtxoId> for RustUtxoId {
-    type Error = napi::Error;
+    type Error = JsError;
     fn try_from(v: UtxoId) -> Result<Self> {
         Ok(RustUtxoId::new(
             bytes32("UtxoId.intent_hash", &v.intent_hash)?,
@@ -88,29 +87,29 @@ impl TryFrom<UtxoId> for RustUtxoId {
 impl From<RustUtxoId> for UtxoId {
     fn from(v: RustUtxoId) -> Self {
         Self {
-            intent_hash: Buffer::from(v.intent_hash.to_vec()),
+            intent_hash: JsBytes::from(v.intent_hash.to_vec()),
             output_no: v.output_no,
         }
     }
 }
 
-#[napi(object)]
+#[js_export(object)]
 pub struct UnshieldedUtxo {
     pub id: UtxoId,
     /// Decimal-string `u128`.
     pub value: String,
     pub token_type: TokenType,
     /// 32-byte owner-bytes.
-    pub owner: Buffer,
+    pub owner: JsBytes,
 }
 
 impl TryFrom<UnshieldedUtxo> for RustUnshieldedUtxo {
-    type Error = napi::Error;
+    type Error = JsError;
     fn try_from(v: UnshieldedUtxo) -> Result<Self> {
         let value: u128 = v
             .value
             .parse()
-            .map_err(|e| Error::from_reason(format!("UnshieldedUtxo.value: {e}")))?;
+            .map_err(|e| err(format!("UnshieldedUtxo.value: {e}")))?;
         Ok(RustUnshieldedUtxo::new(
             v.id.try_into()?,
             value,
@@ -126,12 +125,12 @@ impl From<RustUnshieldedUtxo> for UnshieldedUtxo {
             id: v.id.into(),
             value: v.value.to_string(),
             token_type: v.token_type.into(),
-            owner: Buffer::from(v.owner.to_vec()),
+            owner: JsBytes::from(v.owner.to_vec()),
         }
     }
 }
 
-#[napi(object)]
+#[js_export(object)]
 #[derive(Clone, Copy)]
 pub struct UtxoMeta {
     pub ctime: i64,
@@ -153,14 +152,14 @@ impl From<RustUtxoMeta> for UtxoMeta {
     }
 }
 
-#[napi(object)]
+#[js_export(object)]
 pub struct UtxoWithMeta {
     pub utxo: UnshieldedUtxo,
     pub meta: UtxoMeta,
 }
 
 impl TryFrom<UtxoWithMeta> for RustUtxoWithMeta {
-    type Error = napi::Error;
+    type Error = JsError;
     fn try_from(v: UtxoWithMeta) -> Result<Self> {
         Ok(RustUtxoWithMeta::new(v.utxo.try_into()?, v.meta.into()))
     }
@@ -175,7 +174,7 @@ impl From<RustUtxoWithMeta> for UtxoWithMeta {
     }
 }
 
-#[napi(object)]
+#[js_export(object)]
 pub struct UnshieldedUpdate {
     pub created_utxos: Vec<UtxoWithMeta>,
     pub spent_utxos: Vec<UtxoWithMeta>,
@@ -183,7 +182,7 @@ pub struct UnshieldedUpdate {
 }
 
 impl TryFrom<UnshieldedUpdate> for RustUnshieldedUpdate {
-    type Error = napi::Error;
+    type Error = JsError;
     fn try_from(v: UnshieldedUpdate) -> Result<Self> {
         Ok(RustUnshieldedUpdate {
             created_utxos: v
@@ -201,7 +200,7 @@ impl TryFrom<UnshieldedUpdate> for RustUnshieldedUpdate {
     }
 }
 
-#[napi(object)]
+#[js_export(object)]
 #[derive(Clone)]
 pub struct BalanceSummary {
     /// Decimal-string `Amount`.
@@ -222,7 +221,7 @@ impl From<moonproof_wallet::BalanceSummary> for BalanceSummary {
 // ShieldedState
 // ============================================================================
 
-#[napi]
+#[js_export]
 pub struct ShieldedState {
     pub(crate) inner: Mutex<RustShieldedState>,
 }
@@ -259,10 +258,10 @@ impl ShieldedState {
     }
 }
 
-#[napi]
+#[js_export]
 impl ShieldedState {
     /// Empty state bound to the given secret keys + network.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn init_empty(secret_keys: &ZswapSecretKeys, network_id: NetworkId) -> Self {
         Self::from_inner(RustShieldedState::init_empty(
             &secret_keys.inner,
@@ -270,37 +269,37 @@ impl ShieldedState {
         ))
     }
 
-    #[napi]
+    #[js_export]
     pub fn pending_spend_count(&self) -> Result<u32> {
         count(self.read(RustShieldedState::pending_spend_count))
     }
 
-    #[napi]
+    #[js_export]
     pub fn pending_output_count(&self) -> Result<u32> {
         count(self.read(RustShieldedState::pending_output_count))
     }
 
-    #[napi]
+    #[js_export]
     pub fn coin_count(&self) -> Result<u32> {
         count(self.read(RustShieldedState::coin_count))
     }
 
-    #[napi]
+    #[js_export]
     pub fn network_id(&self) -> NetworkId {
         self.read(|s| s.network_id().clone().into())
     }
 
-    #[napi]
+    #[js_export]
     pub fn progress(&self) -> SyncProgress {
         self.read(|s| s.progress().into())
     }
 
-    #[napi]
+    #[js_export]
     pub fn protocol_version(&self) -> ProtocolVersion {
         self.read(|s| s.protocol_version().into())
     }
 
-    #[napi]
+    #[js_export]
     pub fn set_protocol_version(&self, v: ProtocolVersion) -> Result<()> {
         let r: RustProtocolVersion = v.try_into()?;
         self.mutate(|s| s.with_protocol_version(r));
@@ -308,7 +307,7 @@ impl ShieldedState {
     }
 
     /// Apply a progress update — `None` fields are kept as-is.
-    #[napi]
+    #[js_export]
     pub fn with_progress_update(
         &self,
         applied_index: Option<String>,
@@ -318,11 +317,8 @@ impl ShieldedState {
         is_connected: Option<bool>,
     ) -> Result<()> {
         fn parse_idx(name: &str, v: Option<String>) -> Result<Option<u64>> {
-            v.map(|s| {
-                s.parse()
-                    .map_err(|e| Error::from_reason(format!("{name}: {e}")))
-            })
-            .transpose()
+            v.map(|s| s.parse().map_err(|e| err(format!("{name}: {e}"))))
+                .transpose()
         }
         let a = parse_idx("applied_index", applied_index)?;
         let h_w = parse_idx(
@@ -340,7 +336,7 @@ impl ShieldedState {
 // UnshieldedState
 // ============================================================================
 
-#[napi]
+#[js_export]
 pub struct UnshieldedState {
     pub(crate) inner: Mutex<RustUnshieldedState>,
 }
@@ -375,9 +371,9 @@ impl UnshieldedState {
     }
 }
 
-#[napi]
+#[js_export]
 impl UnshieldedState {
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn empty() -> Self {
         Self {
             inner: Mutex::new(RustUnshieldedState::empty()),
@@ -385,7 +381,7 @@ impl UnshieldedState {
     }
 
     /// Rebuild a state from externally-persisted available + pending arrays.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn restore(available: Vec<UtxoWithMeta>, pending: Vec<UtxoWithMeta>) -> Result<Self> {
         let avail: Vec<RustUtxoWithMeta> = available
             .into_iter()
@@ -400,105 +396,93 @@ impl UnshieldedState {
         })
     }
 
-    #[napi]
+    #[js_export]
     pub fn available(&self) -> Vec<UtxoWithMeta> {
         self.read(|s| s.available().cloned().map(UtxoWithMeta::from).collect())
     }
 
-    #[napi]
+    #[js_export]
     pub fn pending(&self) -> Vec<UtxoWithMeta> {
         self.read(|s| s.pending().cloned().map(UtxoWithMeta::from).collect())
     }
 
-    #[napi]
+    #[js_export]
     pub fn has_available(&self, id: UtxoId) -> Result<bool> {
         let id: RustUtxoId = id.try_into()?;
         Ok(self.read(|s| s.has_available(&id)))
     }
 
-    #[napi]
+    #[js_export]
     pub fn has_pending(&self, id: UtxoId) -> Result<bool> {
         let id: RustUtxoId = id.try_into()?;
         Ok(self.read(|s| s.has_pending(&id)))
     }
 
-    #[napi]
+    #[js_export]
     pub fn available_len(&self) -> Result<u32> {
         count(self.read(RustUnshieldedState::available_len))
     }
 
-    #[napi]
+    #[js_export]
     pub fn pending_len(&self) -> Result<u32> {
         count(self.read(RustUnshieldedState::pending_len))
     }
 
-    #[napi]
+    #[js_export]
     pub fn available_balance(&self, token: TokenType) -> String {
         self.read(|s| s.available_balance(&token.into()).to_string())
     }
 
-    #[napi]
+    #[js_export]
     pub fn pending_balance(&self, token: TokenType) -> String {
         self.read(|s| s.pending_balance(&token.into()).to_string())
     }
 
-    #[napi]
+    #[js_export]
     pub fn balance_for(&self, token: TokenType) -> BalanceSummary {
         self.read(|s| s.balance_for(&token.into()).into())
     }
 
     /// Move a UTXO from `available` to `pending`. Errors if it isn't
     /// currently available.
-    #[napi]
+    #[js_export]
     pub fn spend(&self, utxo: UtxoWithMeta) -> Result<()> {
         let utxo: RustUtxoWithMeta = utxo.try_into()?;
-        self.replace(|s| {
-            s.spend(&utxo)
-                .map_err(|e| Error::from_reason(e.to_string()))
-        })
+        self.replace(|s| s.spend(&utxo).map_err(err))
     }
 
     /// Spend by raw UTXO id.
-    #[napi]
+    #[js_export]
     pub fn spend_by_id(&self, id: UtxoId) -> Result<()> {
         let id: RustUtxoId = id.try_into()?;
-        self.replace(|s| {
-            s.spend_by_id(id)
-                .map_err(|e| Error::from_reason(e.to_string()))
-        })
+        self.replace(|s| s.spend_by_id(id).map_err(err))
     }
 
     /// Restore a pending UTXO back to `available`. No-op if not pending.
-    #[napi]
+    #[js_export]
     pub fn rollback_spend(&self, utxo: UtxoWithMeta) -> Result<()> {
         let utxo: RustUtxoWithMeta = utxo.try_into()?;
         self.replace(|s| Ok(s.rollback_spend(&utxo)))
     }
 
-    #[napi]
+    #[js_export]
     pub fn rollback_spend_by_id(&self, id: UtxoId) -> Result<()> {
         let id: RustUtxoId = id.try_into()?;
         self.replace(|s| Ok(s.rollback_spend_by_id(id)))
     }
 
     /// Apply a confirmed chain update (Success / `PartialSuccess` only).
-    #[napi]
+    #[js_export]
     pub fn apply_update(&self, update: UnshieldedUpdate) -> Result<()> {
         let upd: RustUnshieldedUpdate = update.try_into()?;
-        self.replace(|s| {
-            s.apply_update(&upd)
-                .map_err(|e| Error::from_reason(e.to_string()))
-        })
+        self.replace(|s| s.apply_update(&upd).map_err(err))
     }
 
     /// Apply a chain-reported `Failure` — restores spent UTXOs.
-    #[napi]
+    #[js_export]
     pub fn apply_failed_update(&self, update: UnshieldedUpdate) -> Result<()> {
         let upd: RustUnshieldedUpdate = update.try_into()?;
-        self.replace(|s| {
-            s.apply_failed_update(&upd)
-                .map_err(|e| Error::from_reason(e.to_string()))
-        })
+        self.replace(|s| s.apply_failed_update(&upd).map_err(err))
     }
 }
 
@@ -506,7 +490,7 @@ impl UnshieldedState {
 // DustState
 // ============================================================================
 
-#[napi]
+#[js_export]
 pub struct DustState {
     pub(crate) inner: Mutex<RustDustState>,
 }
@@ -537,9 +521,9 @@ impl DustState {
     }
 }
 
-#[napi]
+#[js_export]
 impl DustState {
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn init_empty(
         parameters: &DustParameters,
         secret_key: &DustSecretKey,
@@ -551,39 +535,39 @@ impl DustState {
         }
     }
 
-    #[napi]
+    #[js_export]
     pub fn pending_len(&self) -> Result<u32> {
         count(self.read(RustDustState::pending_len))
     }
 
-    #[napi]
+    #[js_export]
     pub fn sync_time_seconds(&self) -> i64 {
         self.read(|s| i64::try_from(s.sync_time().to_secs()).unwrap_or(i64::MAX))
     }
 
-    #[napi]
+    #[js_export]
     pub fn network_id(&self) -> NetworkId {
         self.read(|s| s.network_id().clone().into())
     }
 
-    #[napi]
+    #[js_export]
     pub fn progress(&self) -> SyncProgress {
         self.read(|s| s.progress().into())
     }
 
-    #[napi]
+    #[js_export]
     pub fn protocol_version(&self) -> ProtocolVersion {
         self.read(|s| s.protocol_version().into())
     }
 
-    #[napi]
+    #[js_export]
     pub fn public_key(&self) -> DustPublicKey {
         self.read(|s| DustPublicKey {
             inner: s.public_key(),
         })
     }
 
-    #[napi]
+    #[js_export]
     pub fn parameters(&self) -> DustParameters {
         self.read(|s| DustParameters {
             inner: s.parameters(),
@@ -592,7 +576,7 @@ impl DustState {
 
     /// Update one or more progress fields in place. Decimal-string
     /// values; `None` leaves the field unchanged.
-    #[napi]
+    #[js_export]
     pub fn update_progress(
         &self,
         applied_index: Option<String>,
@@ -603,27 +587,22 @@ impl DustState {
     ) -> Result<()> {
         let mut upd = RustDustProgressUpdate::new();
         if let Some(s) = applied_index {
-            upd = upd.with_applied_index(
-                s.parse()
-                    .map_err(|e| Error::from_reason(format!("applied_index: {e}")))?,
-            );
+            upd =
+                upd.with_applied_index(s.parse().map_err(|e| err(format!("applied_index: {e}")))?);
         }
         if let Some(s) = highest_relevant_wallet_index {
-            upd =
-                upd.with_highest_relevant_wallet_index(s.parse().map_err(|e| {
-                    Error::from_reason(format!("highest_relevant_wallet_index: {e}"))
-                })?);
+            upd = upd.with_highest_relevant_wallet_index(
+                s.parse()
+                    .map_err(|e| err(format!("highest_relevant_wallet_index: {e}")))?,
+            );
         }
         if let Some(s) = highest_index {
-            upd.highest_index = Some(
-                s.parse()
-                    .map_err(|e| Error::from_reason(format!("highest_index: {e}")))?,
-            );
+            upd.highest_index = Some(s.parse().map_err(|e| err(format!("highest_index: {e}")))?);
         }
         if let Some(s) = highest_relevant_index {
             upd.highest_relevant_index = Some(
                 s.parse()
-                    .map_err(|e| Error::from_reason(format!("highest_relevant_index: {e}")))?,
+                    .map_err(|e| err(format!("highest_relevant_index: {e}")))?,
             );
         }
         if let Some(b) = is_connected {
@@ -633,7 +612,7 @@ impl DustState {
         Ok(())
     }
 
-    #[napi]
+    #[js_export]
     pub fn set_protocol_version(&self, v: ProtocolVersion) -> Result<()> {
         let r: RustProtocolVersion = v.try_into()?;
         self.mutate(|s| s.with_protocol_version(r));
@@ -645,7 +624,7 @@ impl DustState {
 // FacadeState — composition over the three sub-wallets.
 // ============================================================================
 
-#[napi(object)]
+#[js_export(object)]
 #[derive(Clone)]
 pub struct FacadeSyncProgress {
     pub shielded: SyncProgress,
@@ -663,7 +642,7 @@ impl From<RustFacadeSyncProgress> for FacadeSyncProgress {
     }
 }
 
-#[napi]
+#[js_export]
 pub struct FacadeState {
     pub(crate) inner: Mutex<RustFacadeState>,
 }
@@ -687,11 +666,11 @@ impl FacadeState {
     }
 }
 
-#[napi]
+#[js_export]
 impl FacadeState {
     /// Construct from existing sub-wallet handles. The sub-wallet
     /// states' current snapshots are copied into the facade.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn new(
         shielded: &ShieldedState,
         unshielded: &UnshieldedState,
@@ -709,39 +688,39 @@ impl FacadeState {
         }
     }
 
-    #[napi]
+    #[js_export]
     pub fn network_id(&self) -> NetworkId {
         self.read(|s| s.network_id().clone().into())
     }
 
-    #[napi]
+    #[js_export]
     pub fn protocol_version(&self) -> ProtocolVersion {
         self.read(|s| s.protocol_version().into())
     }
 
-    #[napi]
+    #[js_export]
     pub fn unshielded_progress(&self) -> SyncProgress {
         self.read(|s| s.unshielded_progress().into())
     }
 
-    #[napi]
+    #[js_export]
     pub fn progress(&self) -> FacadeSyncProgress {
         self.read(|s| s.progress().into())
     }
 
-    #[napi]
+    #[js_export]
     pub fn is_synced(&self) -> bool {
         self.read(RustFacadeState::is_synced)
     }
 
-    #[napi]
+    #[js_export]
     pub fn set_protocol_version(&self, v: ProtocolVersion) -> Result<()> {
         let r: RustProtocolVersion = v.try_into()?;
         self.mutate(|s| s.with_protocol_version(r));
         Ok(())
     }
 
-    #[napi]
+    #[js_export]
     pub fn set_unshielded_progress(&self, progress: SyncProgress) -> Result<()> {
         let r = progress.try_into()?;
         self.mutate(|s| s.with_unshielded_progress(r));
@@ -753,19 +732,19 @@ impl FacadeState {
 // FacadeSyncProgress aggregate predicates.
 // ============================================================================
 
-#[napi]
+#[js_export]
 pub fn facade_progress_is_connected(progress: FacadeSyncProgress) -> Result<bool> {
     let p = build_rust_progress(progress)?;
     Ok(p.is_connected())
 }
 
-#[napi]
+#[js_export]
 pub fn facade_progress_is_strictly_complete(progress: FacadeSyncProgress) -> Result<bool> {
     let p = build_rust_progress(progress)?;
     Ok(p.is_strictly_complete())
 }
 
-#[napi]
+#[js_export]
 pub fn facade_progress_is_complete_within(
     progress: FacadeSyncProgress,
     #[expect(
@@ -775,19 +754,17 @@ pub fn facade_progress_is_complete_within(
     max_gap: String,
 ) -> Result<bool> {
     let p = build_rust_progress(progress)?;
-    let gap: u64 = max_gap
-        .parse()
-        .map_err(|e| Error::from_reason(format!("max_gap: {e}")))?;
+    let gap: u64 = max_gap.parse().map_err(|e| err(format!("max_gap: {e}")))?;
     Ok(p.is_complete_within(gap))
 }
 
-#[napi]
+#[js_export]
 pub fn facade_progress_min_applied_index(progress: FacadeSyncProgress) -> Result<String> {
     let p = build_rust_progress(progress)?;
     Ok(p.min_applied_index().to_string())
 }
 
-#[napi]
+#[js_export]
 pub fn facade_progress_max_highest_index(progress: FacadeSyncProgress) -> Result<String> {
     let p = build_rust_progress(progress)?;
     Ok(p.max_highest_index().to_string())

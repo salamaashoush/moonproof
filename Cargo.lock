@@ -6443,8 +6443,10 @@ dependencies = [
 name = "moonproof-macros"
 version = "0.1.0"
 dependencies = [
+ "heck",
  "proc-macro2",
  "quote 1.0.47",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -6459,6 +6461,7 @@ dependencies = [
  "moonproof-contracts",
  "moonproof-indexer-client",
  "moonproof-ledger",
+ "moonproof-macros",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
@@ -6471,6 +6474,8 @@ dependencies = [
  "napi-derive",
  "rand 0.8.8",
  "serde",
+ "serde-wasm-bindgen",
+ "serde_bytes",
  "serde_json",
  "tokio",
  "tracing-subscriber",

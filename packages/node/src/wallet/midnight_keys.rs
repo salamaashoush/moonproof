@@ -2,7 +2,7 @@
 //! `DustSecretKey`, `DustPublicKey`, `DustParameters`.
 //!
 //! Mirrors `crates/sdk-ffi/src/wallet/midnight_keys.rs`. Storage-
-//! bound types ride as tagged-serialize bytes via NAPI `Buffer`s.
+//! bound types ride as tagged-serialize bytes (`Buffer` / `Uint8Array`).
 
 use moonproof_ledger::base_crypto::time::Duration as RustDuration;
 use moonproof_ledger::ledger::dust::{
@@ -11,13 +11,14 @@ use moonproof_ledger::ledger::dust::{
 };
 use moonproof_ledger::serialize::{Serializable, Tagged, tagged_deserialize, tagged_serialize};
 use moonproof_ledger::zswap::keys::{SecretKeys as RustZswapSecretKeys, Seed as RustZswapSeed};
-use napi::bindgen_prelude::*;
-use napi_derive::napi;
+use moonproof_macros::js_export;
 
-fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Buffer> {
+use crate::js::{JsBytes, Result, err};
+
+fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<JsBytes> {
     let mut buf = Vec::with_capacity(256);
-    tagged_serialize(value, &mut buf).map_err(|e| Error::from_reason(format!("{context}: {e}")))?;
-    Ok(Buffer::from(buf))
+    tagged_serialize(value, &mut buf).map_err(|e| err(format!("{context}: {e}")))?;
+    Ok(JsBytes::from(buf))
 }
 
 fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
@@ -25,7 +26,7 @@ fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
     context: &'static str,
 ) -> Result<T> {
     tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes))
-        .map_err(|e| Error::from_reason(format!("{context}: {e}")))
+        .map_err(|e| err(format!("{context}: {e}")))
 }
 
 // ============================================================================
@@ -39,25 +40,24 @@ fn de<T: moonproof_ledger::serialize::Deserializable + Tagged>(
 /// round trip — we keep the FFI surface minimal and only support
 /// seed-based derivation. Treat the seed itself as the persistable
 /// secret.
-#[napi]
+#[js_export]
 pub struct ZswapSecretKeys {
     pub(crate) inner: RustZswapSecretKeys,
 }
 
-#[napi]
+#[js_export]
 impl ZswapSecretKeys {
     /// Derive both coin + encryption secret keys from a 32-byte seed.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_seed(
         #[expect(
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        seed: Buffer,
+        seed: JsBytes,
     ) -> Result<Self> {
-        let arr = <[u8; 32]>::try_from(&seed[..]).map_err(|_| {
-            Error::from_reason(format!("expected 32-byte seed, got {}", seed.len()))
-        })?;
+        let arr = <[u8; 32]>::try_from(&seed[..])
+            .map_err(|_| err(format!("expected 32-byte seed, got {}", seed.len())))?;
         Ok(Self {
             inner: RustZswapSecretKeys::from(RustZswapSeed::from(arr)),
         })
@@ -69,33 +69,32 @@ impl ZswapSecretKeys {
 // ============================================================================
 
 /// Dust wallet secret key. Derive from a 32-byte seed.
-#[napi]
+#[js_export]
 pub struct DustSecretKey {
     pub(crate) inner: RustDustSecretKey,
 }
 
-#[napi]
+#[js_export]
 impl DustSecretKey {
     /// Derive a dust secret key from a 32-byte seed (mirrors
     /// `DustSecretKey::derive_secret_key`).
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn derive(
         #[expect(
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        seed: Buffer,
+        seed: JsBytes,
     ) -> Result<Self> {
-        let arr = <[u8; 32]>::try_from(&seed[..]).map_err(|_| {
-            Error::from_reason(format!("expected 32-byte seed, got {}", seed.len()))
-        })?;
+        let arr = <[u8; 32]>::try_from(&seed[..])
+            .map_err(|_| err(format!("expected 32-byte seed, got {}", seed.len())))?;
         Ok(Self {
             inner: RustDustSecretKey::derive_secret_key(&arr),
         })
     }
 
     /// The corresponding dust public key.
-    #[napi]
+    #[js_export]
     pub fn public_key(&self) -> DustPublicKey {
         DustPublicKey {
             inner: RustDustPublicKey::from(self.inner.clone()),
@@ -107,21 +106,21 @@ impl DustSecretKey {
 // DustPublicKey
 // ============================================================================
 
-#[napi]
+#[js_export]
 pub struct DustPublicKey {
     pub(crate) inner: RustDustPublicKey,
 }
 
-#[napi]
+#[js_export]
 impl DustPublicKey {
     /// Decode from a tagged-serialized `DustPublicKey` byte stream.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_bytes(
         #[expect(
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        bytes: Buffer,
+        bytes: JsBytes,
     ) -> Result<Self> {
         Ok(Self {
             inner: de::<RustDustPublicKey>(&bytes[..], "DustPublicKey.from_bytes")?,
@@ -129,8 +128,8 @@ impl DustPublicKey {
     }
 
     /// Encode to a tagged-serialized `DustPublicKey` byte stream.
-    #[napi]
-    pub fn bytes(&self) -> Result<Buffer> {
+    #[js_export]
+    pub fn bytes(&self) -> Result<JsBytes> {
         ser(&self.inner, "DustPublicKey.bytes")
     }
 }
@@ -142,18 +141,17 @@ impl DustPublicKey {
 /// Per-network dust parameters used to construct a fresh
 /// `DustState` before any chain events are applied. In production
 /// these come from the indexer's `block(None).ledger_parameters`.
-#[napi]
+#[js_export]
 pub struct DustParameters {
     pub(crate) inner: RustDustParameters,
 }
 
-#[napi]
+#[js_export]
 impl DustParameters {
     /// Build dust parameters from primitives matching the on-chain
-    /// shape. `night_dust_ratio` is a decimal-string `u64` because
-    /// NAPI-RS doesn't surface u64 natively across every host —
-    /// JS consumers `BigInt(s)` it on the way out.
-    #[napi(factory)]
+    /// shape. `night_dust_ratio` is a decimal-string `u64` — JS
+    /// consumers `BigInt(s)` it on the way out.
+    #[js_export(factory)]
     pub fn new(
         #[expect(
             clippy::needless_pass_by_value,
@@ -165,7 +163,7 @@ impl DustParameters {
     ) -> Result<Self> {
         let value: u64 = night_dust_ratio
             .parse()
-            .map_err(|e| Error::from_reason(format!("DustParameters.night_dust_ratio: {e}")))?;
+            .map_err(|e| err(format!("DustParameters.night_dust_ratio: {e}")))?;
         Ok(Self {
             inner: RustDustParameters {
                 night_dust_ratio: value,
@@ -176,13 +174,13 @@ impl DustParameters {
     }
 
     /// Decode from tagged-serialized bytes.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_bytes(
         #[expect(
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        bytes: Buffer,
+        bytes: JsBytes,
     ) -> Result<Self> {
         Ok(Self {
             inner: de::<RustDustParameters>(&bytes[..], "DustParameters.from_bytes")?,
@@ -190,22 +188,22 @@ impl DustParameters {
     }
 
     /// Encode to tagged-serialized bytes.
-    #[napi]
-    pub fn bytes(&self) -> Result<Buffer> {
+    #[js_export]
+    pub fn bytes(&self) -> Result<JsBytes> {
         ser(&self.inner, "DustParameters.bytes")
     }
 
-    #[napi(getter)]
+    #[js_export(getter)]
     pub fn night_dust_ratio(&self) -> String {
         self.inner.night_dust_ratio.to_string()
     }
 
-    #[napi(getter)]
+    #[js_export(getter)]
     pub fn generation_decay_rate(&self) -> u32 {
         self.inner.generation_decay_rate
     }
 
-    #[napi(getter)]
+    #[js_export(getter)]
     pub fn dust_grace_period_seconds(&self) -> i64 {
         i64::try_from(self.inner.dust_grace_period.as_seconds()).unwrap_or(i64::MAX)
     }

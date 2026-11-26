@@ -5,6 +5,7 @@
 //! Mirrors `moonproof_wallet::address` and
 //! `crates/sdk-ffi/src/wallet/address.rs`.
 
+use moonproof_macros::js_export;
 use moonproof_wallet::address::{
     DustAddress as RustDustAddress, MidnightBech32m as RustMidnightBech32m,
     ShieldedAddress as RustShieldedAddress, ShieldedCoinPublicKey as RustShieldedCoinPublicKey,
@@ -12,9 +13,8 @@ use moonproof_wallet::address::{
     ShieldedEncryptionSecretKey as RustShieldedEncryptionSecretKey,
     UnshieldedAddress as RustUnshieldedAddress,
 };
-use napi::bindgen_prelude::*;
-use napi_derive::napi;
 
+use crate::js::{JsBytes, Result, err};
 use crate::wallet::abstractions::NetworkId;
 
 // ============================================================================
@@ -23,15 +23,15 @@ use crate::wallet::abstractions::NetworkId;
 
 /// Generic Bech32m envelope. Wraps the type tag, network, and payload
 /// data; encodes to / decodes from the canonical Bech32m string form.
-#[napi]
+#[js_export]
 pub struct MidnightBech32m {
     inner: RustMidnightBech32m,
 }
 
-#[napi]
+#[js_export]
 impl MidnightBech32m {
     /// Construct from raw `(type_tag, network, data)`.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn new(
         #[expect(
             clippy::needless_pass_by_value,
@@ -43,15 +43,15 @@ impl MidnightBech32m {
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        data: Buffer,
+        data: JsBytes,
     ) -> Result<Self> {
-        let inner = RustMidnightBech32m::new(&type_tag, network.into(), data.to_vec())
-            .map_err(|e| Error::from_reason(e.to_string()))?;
+        let inner =
+            RustMidnightBech32m::new(&type_tag, network.into(), data.to_vec()).map_err(err)?;
         Ok(Self { inner })
     }
 
     /// Parse from a Bech32m-encoded string.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn parse(
         #[expect(
             clippy::needless_pass_by_value,
@@ -59,32 +59,29 @@ impl MidnightBech32m {
         )]
         encoded: String,
     ) -> Result<Self> {
-        let inner =
-            RustMidnightBech32m::parse(&encoded).map_err(|e| Error::from_reason(e.to_string()))?;
+        let inner = RustMidnightBech32m::parse(&encoded).map_err(err)?;
         Ok(Self { inner })
     }
 
     /// Encode to the canonical Bech32m string form.
-    #[napi]
+    #[js_export]
     pub fn encode(&self) -> Result<String> {
-        self.inner
-            .to_string()
-            .map_err(|e| Error::from_reason(e.to_string()))
+        self.inner.to_string().map_err(err)
     }
 
-    #[napi(getter)]
+    #[js_export(getter)]
     pub fn type_tag(&self) -> String {
         self.inner.type_tag.clone()
     }
 
-    #[napi(getter)]
+    #[js_export(getter)]
     pub fn network(&self) -> NetworkId {
         self.inner.network.clone().into()
     }
 
-    #[napi(getter)]
-    pub fn data(&self) -> Buffer {
-        Buffer::from(self.inner.data.clone())
+    #[js_export(getter)]
+    pub fn data(&self) -> JsBytes {
+        JsBytes::from(self.inner.data.clone())
     }
 }
 
@@ -92,28 +89,27 @@ impl MidnightBech32m {
 // ShieldedCoinPublicKey
 // ============================================================================
 
-#[napi]
+#[js_export]
 pub struct ShieldedCoinPublicKey {
     pub(crate) inner: RustShieldedCoinPublicKey,
 }
 
-#[napi]
+#[js_export]
 impl ShieldedCoinPublicKey {
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_bytes(
         #[expect(
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        bytes: Buffer,
+        bytes: JsBytes,
     ) -> Result<Self> {
         Ok(Self {
-            inner: RustShieldedCoinPublicKey::from_bytes(&bytes[..])
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustShieldedCoinPublicKey::from_bytes(&bytes[..]).map_err(err)?,
         })
     }
 
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_hex(
         #[expect(
             clippy::needless_pass_by_value,
@@ -122,13 +118,12 @@ impl ShieldedCoinPublicKey {
         s: String,
     ) -> Result<Self> {
         Ok(Self {
-            inner: RustShieldedCoinPublicKey::from_hex(&s)
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustShieldedCoinPublicKey::from_hex(&s).map_err(err)?,
         })
     }
 
     /// Parse from a Bech32m `mn_shield-cpk_…` string.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn parse_bech32m(
         #[expect(
             clippy::needless_pass_by_value,
@@ -136,30 +131,28 @@ impl ShieldedCoinPublicKey {
         )]
         encoded: String,
     ) -> Result<Self> {
-        let bech =
-            RustMidnightBech32m::parse(&encoded).map_err(|e| Error::from_reason(e.to_string()))?;
+        let bech = RustMidnightBech32m::parse(&encoded).map_err(err)?;
         Ok(Self {
-            inner: RustShieldedCoinPublicKey::decode(&bech)
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustShieldedCoinPublicKey::decode(&bech).map_err(err)?,
         })
     }
 
-    #[napi]
-    pub fn bytes(&self) -> Buffer {
-        Buffer::from(self.inner.0.to_vec())
+    #[js_export]
+    pub fn bytes(&self) -> JsBytes {
+        JsBytes::from(self.inner.0.to_vec())
     }
 
-    #[napi]
+    #[js_export]
     pub fn to_hex(&self) -> String {
         self.inner.to_hex()
     }
 
-    #[napi]
+    #[js_export]
     pub fn encode(&self, network: NetworkId) -> Result<String> {
         self.inner
             .encode(&network.into())
             .and_then(|b| b.to_string())
-            .map_err(|e| Error::from_reason(e.to_string()))
+            .map_err(err)
     }
 }
 
@@ -167,28 +160,27 @@ impl ShieldedCoinPublicKey {
 // ShieldedEncryptionPublicKey
 // ============================================================================
 
-#[napi]
+#[js_export]
 pub struct ShieldedEncryptionPublicKey {
     pub(crate) inner: RustShieldedEncryptionPublicKey,
 }
 
-#[napi]
+#[js_export]
 impl ShieldedEncryptionPublicKey {
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_bytes(
         #[expect(
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        bytes: Buffer,
+        bytes: JsBytes,
     ) -> Result<Self> {
         Ok(Self {
-            inner: RustShieldedEncryptionPublicKey::from_bytes(&bytes[..])
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustShieldedEncryptionPublicKey::from_bytes(&bytes[..]).map_err(err)?,
         })
     }
 
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_hex(
         #[expect(
             clippy::needless_pass_by_value,
@@ -197,13 +189,12 @@ impl ShieldedEncryptionPublicKey {
         s: String,
     ) -> Result<Self> {
         Ok(Self {
-            inner: RustShieldedEncryptionPublicKey::from_hex(&s)
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustShieldedEncryptionPublicKey::from_hex(&s).map_err(err)?,
         })
     }
 
     /// Parse from a Bech32m `mn_shield-epk_…` string.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn parse_bech32m(
         #[expect(
             clippy::needless_pass_by_value,
@@ -211,30 +202,28 @@ impl ShieldedEncryptionPublicKey {
         )]
         encoded: String,
     ) -> Result<Self> {
-        let bech =
-            RustMidnightBech32m::parse(&encoded).map_err(|e| Error::from_reason(e.to_string()))?;
+        let bech = RustMidnightBech32m::parse(&encoded).map_err(err)?;
         Ok(Self {
-            inner: RustShieldedEncryptionPublicKey::decode(&bech)
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustShieldedEncryptionPublicKey::decode(&bech).map_err(err)?,
         })
     }
 
-    #[napi]
-    pub fn bytes(&self) -> Buffer {
-        Buffer::from(self.inner.0.to_vec())
+    #[js_export]
+    pub fn bytes(&self) -> JsBytes {
+        JsBytes::from(self.inner.0.to_vec())
     }
 
-    #[napi]
+    #[js_export]
     pub fn to_hex(&self) -> String {
         self.inner.to_hex()
     }
 
-    #[napi]
+    #[js_export]
     pub fn encode(&self, network: NetworkId) -> Result<String> {
         self.inner
             .encode(&network.into())
             .and_then(|b| b.to_string())
-            .map_err(|e| Error::from_reason(e.to_string()))
+            .map_err(err)
     }
 }
 
@@ -242,29 +231,28 @@ impl ShieldedEncryptionPublicKey {
 // ShieldedEncryptionSecretKey
 // ============================================================================
 
-#[napi]
+#[js_export]
 pub struct ShieldedEncryptionSecretKey {
     pub(crate) inner: RustShieldedEncryptionSecretKey,
 }
 
-#[napi]
+#[js_export]
 impl ShieldedEncryptionSecretKey {
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_bytes(
         #[expect(
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        bytes: Buffer,
+        bytes: JsBytes,
     ) -> Result<Self> {
         Ok(Self {
-            inner: RustShieldedEncryptionSecretKey::from_bytes(&bytes[..])
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustShieldedEncryptionSecretKey::from_bytes(&bytes[..]).map_err(err)?,
         })
     }
 
     /// Parse from a Bech32m `mn_shield-esk_…` string.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn parse_bech32m(
         #[expect(
             clippy::needless_pass_by_value,
@@ -273,27 +261,26 @@ impl ShieldedEncryptionSecretKey {
         encoded: String,
     ) -> Result<Self> {
         Ok(Self {
-            inner: RustShieldedEncryptionSecretKey::parse(&encoded)
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustShieldedEncryptionSecretKey::parse(&encoded).map_err(err)?,
         })
     }
 
-    #[napi]
-    pub fn bytes(&self) -> Buffer {
-        Buffer::from(self.inner.0.to_vec())
+    #[js_export]
+    pub fn bytes(&self) -> JsBytes {
+        JsBytes::from(self.inner.0.to_vec())
     }
 
-    #[napi]
+    #[js_export]
     pub fn to_hex(&self) -> String {
         hex::encode(self.inner.0)
     }
 
-    #[napi]
+    #[js_export]
     pub fn encode(&self, network: NetworkId) -> Result<String> {
         self.inner
             .encode(&network.into())
             .and_then(|b| b.to_string())
-            .map_err(|e| Error::from_reason(e.to_string()))
+            .map_err(err)
     }
 }
 
@@ -301,15 +288,15 @@ impl ShieldedEncryptionSecretKey {
 // ShieldedAddress
 // ============================================================================
 
-#[napi]
+#[js_export]
 pub struct ShieldedAddress {
     pub(crate) inner: RustShieldedAddress,
 }
 
-#[napi]
+#[js_export]
 impl ShieldedAddress {
     /// Construct from a coin/encryption public-key pair.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_keys(
         coin_public_key: &ShieldedCoinPublicKey,
         encryption_public_key: &ShieldedEncryptionPublicKey,
@@ -323,7 +310,7 @@ impl ShieldedAddress {
     }
 
     /// Parse from a Bech32m `mn_shield-addr_…` string.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn parse(
         #[expect(
             clippy::needless_pass_by_value,
@@ -332,30 +319,29 @@ impl ShieldedAddress {
         encoded: String,
     ) -> Result<Self> {
         Ok(Self {
-            inner: RustShieldedAddress::parse(&encoded)
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustShieldedAddress::parse(&encoded).map_err(err)?,
         })
     }
 
     /// Encode to the canonical Bech32m string form.
-    #[napi]
+    #[js_export]
     pub fn encode(&self, network: NetworkId) -> Result<String> {
         self.inner
             .encode(&network.into())
             .and_then(|b| b.to_string())
-            .map_err(|e| Error::from_reason(e.to_string()))
+            .map_err(err)
     }
 
     /// Coin public key component.
-    #[napi]
-    pub fn coin_public_key(&self) -> Buffer {
-        Buffer::from(self.inner.coin_public_key.0.to_vec())
+    #[js_export]
+    pub fn coin_public_key(&self) -> JsBytes {
+        JsBytes::from(self.inner.coin_public_key.0.to_vec())
     }
 
     /// Encryption public key component.
-    #[napi]
-    pub fn encryption_public_key(&self) -> Buffer {
-        Buffer::from(self.inner.encryption_public_key.0.to_vec())
+    #[js_export]
+    pub fn encryption_public_key(&self) -> JsBytes {
+        JsBytes::from(self.inner.encryption_public_key.0.to_vec())
     }
 }
 
@@ -363,30 +349,29 @@ impl ShieldedAddress {
 // UnshieldedAddress
 // ============================================================================
 
-#[napi]
+#[js_export]
 pub struct UnshieldedAddress {
     pub(crate) inner: RustUnshieldedAddress,
 }
 
-#[napi]
+#[js_export]
 impl UnshieldedAddress {
     /// Construct from raw 32-byte owner-bytes payload.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_bytes(
         #[expect(
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        bytes: Buffer,
+        bytes: JsBytes,
     ) -> Result<Self> {
         Ok(Self {
-            inner: RustUnshieldedAddress::from_bytes(&bytes[..])
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustUnshieldedAddress::from_bytes(&bytes[..]).map_err(err)?,
         })
     }
 
     /// Construct from a hex-encoded payload.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_hex(
         #[expect(
             clippy::needless_pass_by_value,
@@ -395,13 +380,12 @@ impl UnshieldedAddress {
         s: String,
     ) -> Result<Self> {
         Ok(Self {
-            inner: RustUnshieldedAddress::from_hex(&s)
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustUnshieldedAddress::from_hex(&s).map_err(err)?,
         })
     }
 
     /// Parse from a Bech32m `mn_addr_…` string.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn parse(
         #[expect(
             clippy::needless_pass_by_value,
@@ -410,28 +394,27 @@ impl UnshieldedAddress {
         encoded: String,
     ) -> Result<Self> {
         Ok(Self {
-            inner: RustUnshieldedAddress::parse(&encoded)
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustUnshieldedAddress::parse(&encoded).map_err(err)?,
         })
     }
 
     /// Encode to the canonical Bech32m string form.
-    #[napi]
+    #[js_export]
     pub fn encode(&self, network: NetworkId) -> Result<String> {
         self.inner
             .encode(&network.into())
             .and_then(|b| b.to_string())
-            .map_err(|e| Error::from_reason(e.to_string()))
+            .map_err(err)
     }
 
     /// Raw 32-byte payload.
-    #[napi]
-    pub fn bytes(&self) -> Buffer {
-        Buffer::from(self.inner.0.to_vec())
+    #[js_export]
+    pub fn bytes(&self) -> JsBytes {
+        JsBytes::from(self.inner.0.to_vec())
     }
 
     /// Hex-encoded payload.
-    #[napi]
+    #[js_export]
     pub fn to_hex(&self) -> String {
         self.inner.to_hex()
     }
@@ -441,31 +424,30 @@ impl UnshieldedAddress {
 // DustAddress
 // ============================================================================
 
-#[napi]
+#[js_export]
 pub struct DustAddress {
     pub(crate) inner: RustDustAddress,
 }
 
-#[napi]
+#[js_export]
 impl DustAddress {
     /// Construct from a SCALE-compact-encoded byte stream (the
     /// canonical on-wire form within the Bech32m data segment).
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn from_serialized(
         #[expect(
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        bytes: Buffer,
+        bytes: JsBytes,
     ) -> Result<Self> {
         Ok(Self {
-            inner: RustDustAddress::deserialize(&bytes[..])
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustDustAddress::deserialize(&bytes[..]).map_err(err)?,
         })
     }
 
     /// Parse from a Bech32m `mn_dust_…` string.
-    #[napi(factory)]
+    #[js_export(factory)]
     pub fn parse(
         #[expect(
             clippy::needless_pass_by_value,
@@ -474,29 +456,28 @@ impl DustAddress {
         encoded: String,
     ) -> Result<Self> {
         Ok(Self {
-            inner: RustDustAddress::parse(&encoded)
-                .map_err(|e| Error::from_reason(e.to_string()))?,
+            inner: RustDustAddress::parse(&encoded).map_err(err)?,
         })
     }
 
     /// Encode to the canonical Bech32m string form.
-    #[napi]
+    #[js_export]
     pub fn encode(&self, network: NetworkId) -> Result<String> {
         self.inner
             .encode(&network.into())
             .and_then(|b| b.to_string())
-            .map_err(|e| Error::from_reason(e.to_string()))
+            .map_err(err)
     }
 
     /// SCALE-compact-encoded byte form.
-    #[napi]
-    pub fn serialize(&self) -> Buffer {
-        Buffer::from(self.inner.serialize())
+    #[js_export]
+    pub fn serialize(&self) -> JsBytes {
+        JsBytes::from(self.inner.serialize())
     }
 
     /// Decimal-string representation of the underlying big-integer
     /// data field (BLS12-381 scalar).
-    #[napi]
+    #[js_export]
     pub fn to_decimal(&self) -> String {
         self.inner.data.to_string()
     }
