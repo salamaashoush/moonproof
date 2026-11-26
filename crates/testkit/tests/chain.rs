@@ -527,3 +527,15 @@ async fn a_batch_moves_balances_only_when_committed() {
     assert_eq!(chain.balance(contract, token).await, 70);
     assert_eq!(chain.balance(Holder::User(alice.user_address()), token).await, 30);
 }
+
+#[test]
+fn an_artifact_loads_from_its_directory_its_compiler_dir_or_its_ir() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../test-fixtures/contracts/counter");
+    for path in [dir.clone(), dir.join("runtime-ir.cbor")] {
+        let artifact = Artifact::load(&path).unwrap();
+        assert_eq!(artifact.name(), "counter", "{}", path.display());
+        assert!(artifact.circuits().iter().any(|c| c.name == "increment"));
+    }
+    let err = Artifact::load(&dir.join("no-such-dir")).unwrap_err();
+    assert!(err.to_string().contains("no-such-dir"), "{err}");
+}

@@ -28,6 +28,44 @@ impl std::fmt::Debug for Artifact {
 }
 
 impl Artifact {
+    /// The compiled contract at `path`: a `.compact` source, compiled on
+    /// demand into a cache keyed by its contents (lifting stock compactc
+    /// output when the compiler is not the runtime-IR fork); a contract's
+    /// output directory or its `compiler/` subdirectory; or its
+    /// `runtime-ir.cbor`.
+    ///
+    /// # Errors
+    ///
+    /// When `path` is none of those, or the source does not compile.
+    pub fn load(path: &Path) -> Result<Self> {
+        let fail = |message: String| Error::Load {
+            name: path.display().to_string(),
+            message,
+        };
+        if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("compact") {
+            let source = std::fs::read(path).map_err(|e| fail(e.to_string()))?;
+            let digest = hex_digest(&source);
+            let out_dir = dirs::cache_dir()
+                .ok_or_else(|| fail("no cache directory for compiled contracts".to_owned()))?
+                .join("moonproof")
+                .join("compactc")
+                .join(digest);
+            std::fs::create_dir_all(&out_dir).map_err(|e| fail(e.to_string()))?;
+            moonproof_compactc_runner::ensure_runtime_ir(&out_dir, path, moonproof_compactc_runner::IrSource::Auto)
+                .map_err(|e| fail(format!("{e:#}")))?;
+            let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("contract");
+            return Self::from_dir(name, &out_dir);
+        }
+        let dir = if path.is_file() { path.parent().unwrap_or(path) } else { path };
+        let dir = if dir.file_name().and_then(|n| n.to_str()) == Some("compiler") {
+            dir.parent().unwrap_or(dir)
+        } else {
+            dir
+        };
+        let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("contract");
+        Self::from_dir(name, dir)
+    }
+
     /// The contract compiled into `dir` (its `runtime-ir.cbor` at the top
     /// or under `compiler/`), named `name`.
     ///
@@ -166,4 +204,9 @@ impl Artifact {
             available: self.ledger_fields().iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", "),
         })
     }
+}
+
+fn hex_digest(bytes: &[u8]) -> String {
+    use sha2::Digest as _;
+    sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }

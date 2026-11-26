@@ -7397,7 +7397,9 @@ name = "moonproof-testkit"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "dirs",
  "moonproof-codegen-core",
+ "moonproof-compactc-runner",
  "moonproof-config",
  "moonproof-contracts",
  "moonproof-keystore",

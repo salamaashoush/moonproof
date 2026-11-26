@@ -16,6 +16,8 @@ network = ["dep:moonproof-session", "dep:moonproof-prover"]
 async-trait.workspace = true
 moonproof-codegen-core = { workspace = true }
 moonproof-config = { workspace = true }
+moonproof-compactc-runner = { workspace = true }
+dirs = { workspace = true }
 moonproof-contracts = { workspace = true }
 moonproof-keystore = { workspace = true }
 moonproof-ledger = { workspace = true }
