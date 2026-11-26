@@ -81,6 +81,46 @@ impl IntLit {
     }
 }
 
+/// A type as a person reads it, in Compact's spelling: `Uint<0..255>`,
+/// `Bytes<32>`, `Map<Field, Boolean>`, `Struct<Point>`.
+impl std::fmt::Display for TypeDescriptor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let joined = |types: &[TypeDescriptor]| types.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
+        match self {
+            Self::Boolean => f.write_str("Boolean"),
+            Self::Field => f.write_str("Field"),
+            Self::JubjubScalar => f.write_str("JubjubScalar"),
+            Self::Secp256k1Base => f.write_str("Secp256k1Base"),
+            Self::Secp256k1Scalar => f.write_str("Secp256k1Scalar"),
+            Self::Secp256r1Base => f.write_str("Secp256r1Base"),
+            Self::Secp256r1Scalar => f.write_str("Secp256r1Scalar"),
+            Self::Curve25519Base => f.write_str("Curve25519Base"),
+            Self::Curve25519Scalar => f.write_str("Curve25519Scalar"),
+            Self::JubjubPoint => f.write_str("JubjubPoint"),
+            Self::Secp256k1Point => f.write_str("Secp256k1Point"),
+            Self::Secp256r1Point => f.write_str("Secp256r1Point"),
+            Self::Curve25519Point => f.write_str("Curve25519Point"),
+            Self::Uint { maxval, .. } => write!(f, "Uint<0..{maxval}>"),
+            Self::Bytes { length } => write!(f, "Bytes<{length}>"),
+            Self::Opaque { ts_type } => write!(f, "Opaque<{ts_type}>"),
+            Self::Tuple { types } => write!(f, "Tuple<{}>", joined(types)),
+            Self::Vector { length, elt_type } => write!(f, "Vector<{length}, {elt_type}>"),
+            Self::Set { of } => write!(f, "Set<{of}>"),
+            Self::List { of } => write!(f, "List<{of}>"),
+            Self::Map { key, value } => write!(f, "Map<{key}, {value}>"),
+            Self::MerkleTree { depth, of } => write!(f, "MerkleTree<{depth}, {of}>"),
+            Self::HistoricMerkleTree { depth, of } => write!(f, "HistoricMerkleTree<{depth}, {of}>"),
+            Self::Counter => f.write_str("Counter"),
+            Self::Cell { of } => write!(f, "Cell<{of}>"),
+            Self::Struct { name, .. } => write!(f, "Struct<{name}>"),
+            Self::Enum { name, .. } => write!(f, "Enum<{name}>"),
+            Self::Alias { name, .. } => write!(f, "Alias<{name}>"),
+            Self::Contract { name, .. } => write!(f, "Contract<{name}>"),
+            Self::Unknown => f.write_str("Unknown"),
+        }
+    }
+}
+
 impl std::fmt::Display for IntLit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)

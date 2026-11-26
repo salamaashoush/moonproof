@@ -24,10 +24,11 @@ mod ledger;
 mod network;
 pub mod present;
 mod project;
+pub mod verify;
 
 pub use account::Account;
 pub use project::Project;
-pub use artifact::Artifact;
+pub use artifact::{Artifact, ArtifactSummary};
 pub use coverage::{CircuitCoverage, Coverage, Outcome};
 pub use chain::{Batch, CallOutcome, CalleeOutcome, Chain, ContractId, Snapshot, Submitted, Witnesses};
 pub use contract_chain::ContractChain;

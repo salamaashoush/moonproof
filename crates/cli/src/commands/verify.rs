@@ -1,21 +1,15 @@
 //! `moonproof verify` — reconcile deployed contracts' on-chain
 //! verifier keys against the local build's `keys/<circuit>.verifier`.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::path::Path;
 
 use anyhow::{anyhow, bail, Context, Result};
-use hex::FromHex;
-use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::coin_structure::contract::ContractAddress;
-use moonproof_contracts::verify_contract_state;
-use moonproof_contracts::providers::{FileSystemZkConfigProvider, IndexerPublicDataProvider, ZkConfigProvider};
-use moonproof_contracts::types::{CircuitId, VerifierKey};
+use moonproof_testkit::verify::{verify_deployment, Verification};
+use moonproof_testkit::Project;
 
 use crate::cli::VerifyArgs;
 use crate::commands::deploy;
 use crate::config::resolver::resolve;
-use crate::config::schema::ContractSection;
 use crate::wallet::chain;
 
 pub fn run(args: VerifyArgs) -> Result<()> {
@@ -51,25 +45,13 @@ async fn run_async(args: VerifyArgs) -> Result<()> {
         return Ok(());
     }
 
-    let public_data = Arc::new(
-        IndexerPublicDataProvider::new(&network.indexer_http)
-            .map_err(|e| anyhow!("build IndexerPublicDataProvider: {e}"))?,
-    );
-
+    let project = Project::new(project_root.clone(), cfg.merged.clone());
     let mut any_mismatch = false;
     for name in &names {
-        let outcome = verify_one(
-            &cfg.merged.contracts,
-            name,
-            &project_root,
-            &cache,
-            args.address.as_deref(),
-            &public_data,
-        )
-        .await;
+        let outcome = verify_one(&project, name, &cache, args.address.as_deref(), &network.indexer_http).await;
         match outcome {
             Ok(report) => {
-                if !report.fully_matches() {
+                if !report.ok {
                     any_mismatch = true;
                 }
                 emit_line(name, &report, args.json);
@@ -87,86 +69,29 @@ async fn run_async(args: VerifyArgs) -> Result<()> {
     Ok(())
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct VerifyReport {
-    pub address: String,
-    pub matched: Vec<String>,
-    pub mismatched: Vec<String>,
-}
-
-impl VerifyReport {
-    fn fully_matches(&self) -> bool {
-        self.mismatched.is_empty()
-    }
-}
-
+/// `name`'s deployment (at `address_override`, else where the cache
+/// records it) against the project's build.
 async fn verify_one(
-    contracts: &std::collections::BTreeMap<String, ContractSection>,
+    project: &Project,
     name: &str,
-    project_root: &Path,
     cache: &deploy::DeploymentCache,
     address_override: Option<&str>,
-    public_data: &Arc<IndexerPublicDataProvider>,
-) -> Result<VerifyReport> {
-    let section = contracts
-        .get(name)
-        .ok_or_else(|| anyhow!("no [contracts.{name}] in moonproof.toml"))?;
-    let address_hex = match address_override {
+    indexer_http: &str,
+) -> Result<Verification> {
+    let address = match address_override {
         Some(s) => s.to_owned(),
         None => cache
             .contracts
             .get(name)
             .map(|e| e.address.clone())
-            .ok_or_else(|| {
-                anyhow!(
-                    "no deployment cache entry for `{name}`; deploy first or pass --address"
-                )
-            })?,
+            .ok_or_else(|| anyhow!("no deployment cache entry for `{name}`; deploy first or pass --address"))?,
     };
-    let address = parse_contract_address(&address_hex)?;
-    let contract_dir = contract_output_dir(project_root, name, section);
-
-    // Load every provable circuit's local verifier key from the
-    // contract's `keys/<circuit>.verifier` via the same provider
-    // deploy uses. Match by circuit name from the local IR.
-    let zk_config = FileSystemZkConfigProvider::new(contract_dir.clone());
-    let typed = moonproof_codegen_core::load_typed_contract_ir(name, &contract_dir)
-        .with_context(|| format!("loading typed IR for `{name}`"))?;
-
-    let mut local_keys: Vec<(CircuitId, VerifierKey)> = Vec::new();
-    for circuit in &typed.runtime_ir.constructor.register_operations {
-        let id = CircuitId::new(circuit.clone());
-        let vk = zk_config
-            .get_verifier_key(&id)
-            .await
-            .with_context(|| format!("loading local verifier key for `{circuit}`"))?;
-        local_keys.push((id, vk));
-    }
-
-    use moonproof_contracts::providers::PublicDataProvider;
-    let on_chain = public_data
-        .query_contract_state(&address, None)
-        .await
-        .with_context(|| format!("query_contract_state({address_hex})"))?
-        .ok_or_else(|| anyhow!("no contract deployed at {address_hex}"))?;
-
-    let mut matched = Vec::new();
-    let mut mismatched = Vec::new();
-    for (id, vk) in &local_keys {
-        match verify_contract_state(std::slice::from_ref(&(id.clone(), vk.clone())), &on_chain) {
-            Ok(()) => matched.push(id.as_str().to_owned()),
-            Err(_) => mismatched.push(id.as_str().to_owned()),
-        }
-    }
-
-    Ok(VerifyReport {
-        address: address_hex,
-        matched,
-        mismatched,
-    })
+    let address = moonproof_testkit::bytes32(&address).map_err(|e| anyhow!("contract address: {e}"))?;
+    let artifact = project.artifact(name).with_context(|| format!("loading `{name}`"))?;
+    Ok(verify_deployment(&artifact, address, indexer_http).await?)
 }
 
-fn emit_line(name: &str, report: &VerifyReport, json: bool) {
+fn emit_line(name: &str, report: &Verification, json: bool) {
     if json {
         println!(
             "{}",
@@ -175,12 +100,12 @@ fn emit_line(name: &str, report: &VerifyReport, json: bool) {
                 "address": report.address,
                 "matched": report.matched,
                 "mismatched": report.mismatched,
-                "status": if report.fully_matches() { "ok" } else { "mismatch" },
+                "status": if report.ok { "ok" } else { "mismatch" },
             })
         );
         return;
     }
-    if report.fully_matches() {
+    if report.ok {
         println!(
             "{name}: ok ({} circuit(s) match at {})",
             report.matched.len(),
@@ -209,18 +134,4 @@ fn emit_error(name: &str, err: &anyhow::Error, json: bool) {
     } else {
         eprintln!("{name}: {err:#}");
     }
-}
-
-fn parse_contract_address(s: &str) -> Result<ContractAddress> {
-    let trimmed = s.trim_start_matches("0x");
-    let bytes = <[u8; 32]>::from_hex(trimmed)
-        .map_err(|e| anyhow!("contract address is not 32-byte hex: {e}"))?;
-    Ok(ContractAddress(HashOutput(bytes)))
-}
-
-fn contract_output_dir(project_root: &Path, name: &str, section: &ContractSection) -> PathBuf {
-    if let Some(d) = &section.output_dir {
-        return project_root.join(d);
-    }
-    moonproof_config::paths::managed_dir(project_root, name)
 }

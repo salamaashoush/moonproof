@@ -210,3 +210,92 @@ fn hex_digest(bytes: &[u8]) -> String {
     use sha2::Digest as _;
     sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
+
+/// What a compiled contract declares, as `moonproof contract inspect` and
+/// every binding show it.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactSummary {
+    pub name: String,
+    pub compactc_version: String,
+    pub language_version: String,
+    pub runtime_version: String,
+    pub schema_version: u32,
+    pub contract_dir: String,
+    pub manifest: ManifestSummary,
+    /// The exported, provable circuits.
+    pub circuits: Vec<Signature>,
+    pub ledger: Vec<FieldSummary>,
+    pub witnesses: Vec<Signature>,
+}
+
+/// How many keys and circuits the compiler wrote.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestSummary {
+    pub verifier_keys: usize,
+    pub prover_keys: usize,
+    pub zkir: usize,
+}
+
+/// A circuit's or a witness's signature: `name: Type` per argument.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Signature {
+    pub name: String,
+    pub arguments: Vec<String>,
+    pub result: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct FieldSummary {
+    pub name: String,
+    pub exported: bool,
+    pub storage: moonproof_runtime_ir::ir::Storage,
+}
+
+impl Artifact {
+    /// What the contract declares: its compiler, keys, circuits, ledger
+    /// fields and witnesses.
+    #[must_use]
+    pub fn summary(&self) -> ArtifactSummary {
+        let ir = &self.typed.runtime_ir;
+        let signature = |name: &str, arguments: &[moonproof_runtime_ir::ir::Argument], result: &moonproof_runtime_ir::ir::TypeDescriptor| Signature {
+            name: name.to_owned(),
+            arguments: arguments.iter().map(|a| format!("{}: {}", a.name, a.arg_type)).collect(),
+            result: result.to_string(),
+        };
+        ArtifactSummary {
+            name: self.name.clone(),
+            compactc_version: ir.compiler_version.clone(),
+            language_version: ir.language_version.clone(),
+            runtime_version: ir.runtime_version.clone(),
+            schema_version: ir.schema_version,
+            contract_dir: self.dir.display().to_string(),
+            manifest: ManifestSummary {
+                verifier_keys: self.typed.manifest.verifier_keys.len(),
+                prover_keys: self.typed.manifest.prover_keys.len(),
+                zkir: self.typed.manifest.zkir.len(),
+            },
+            circuits: ir
+                .circuits
+                .iter()
+                .filter(|c| c.exported && c.proof)
+                .map(|c| signature(&c.name, &c.arguments, &c.result_type))
+                .collect(),
+            ledger: ir
+                .ledger
+                .iter()
+                .map(|f| FieldSummary {
+                    name: f.name.clone(),
+                    exported: f.exported,
+                    storage: f.storage.clone(),
+                })
+                .collect(),
+            witnesses: ir
+                .witnesses
+                .iter()
+                .map(|w| signature(&w.name, &w.arguments, &w.result_type))
+                .collect(),
+        }
+    }
+}
