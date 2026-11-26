@@ -132,7 +132,7 @@ mod tests {
             contract_name: name.to_owned(),
             project_name: String::new(),
             runtime_ir: Arc::new(RuntimeIr {
-        contracts: Vec::new(),
+                contracts: Vec::new(),
                 schema_version: 1,
                 compiler_version: "0.0.0".into(),
                 language_version: "0.0.0".into(),

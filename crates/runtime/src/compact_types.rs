@@ -343,7 +343,10 @@ mod tests {
 
     #[test]
     fn map_view_methods() {
-        let m = CompactMap::new(BTreeMap::from([("a".to_owned(), 1u64), ("b".to_owned(), 2)]));
+        let m = CompactMap::new(BTreeMap::from([
+            ("a".to_owned(), 1u64),
+            ("b".to_owned(), 2),
+        ]));
         assert_eq!(m.size(), 2);
         assert!(!m.is_empty());
         assert_eq!(m.lookup(&"a".to_owned()).copied(), Some(1));
@@ -397,5 +400,4 @@ mod tests {
         assert_eq!(l.head().copied(), Some(10));
         assert!(!l.is_empty());
     }
-
 }

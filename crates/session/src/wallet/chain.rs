@@ -20,8 +20,8 @@ pub use moonproof_wallet::facade::FacadeState;
 pub use moonproof_wallet::session::{
     build_engine_provider, connect_node, derive_wallet, network_id_for_chain_kind,
     sync_wallet_fresh, sync_wallet_resumable, ttl_from, wait_for_dust_balance,
-    wait_for_native_balance, NetworkConfig, SubmissionOutcome, WalletSession,
-    INDEXER_SYNC_TIMEOUT, TRANSACTION_TTL_SECS,
+    wait_for_native_balance, NetworkConfig, SubmissionOutcome, WalletSession, INDEXER_SYNC_TIMEOUT,
+    TRANSACTION_TTL_SECS,
 };
 
 use moonproof_config::resolver;
@@ -83,7 +83,11 @@ pub async fn sync_wallet(session: &WalletSession) -> Result<FacadeState> {
     let project_root = cfg
         .project_path
         .as_ref()
-        .and_then(|p| p.parent().map(std::path::Path::to_path_buf)).map_or_else(|| std::env::current_dir().context("resolving current directory"), Ok)?;
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+        .map_or_else(
+            || std::env::current_dir().context("resolving current directory"),
+            Ok,
+        )?;
     let private_state_cfg = cfg.merged.private_state.clone();
     sync_wallet_persisted(session, &project_root, private_state_cfg.as_ref()).await
 }
@@ -237,9 +241,7 @@ async fn restore_snapshot(
         let dust_sk = session.wallet.dust_secret_key();
         // Need DustParameters for the restore call. Pull them
         // from chain params — same source as fresh sync.
-        match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http)
-            .await
-        {
+        match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http).await {
             Ok(params) => match snap.restore(&zswap, &dust_sk, params.ledger_parameters.dust) {
                 Ok(facade) => Some(facade),
                 Err(e) => {
@@ -279,9 +281,7 @@ pub async fn reconcile_pending_transactions(
     use moonproof_contracts::providers::{
         DiskPendingTransactionsConfig, DiskPendingTransactionsStorage,
     };
-    use moonproof_indexer_client::{
-        HttpIndexerClient, PublicDataProvider, TransactionOffset,
-    };
+    use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider, TransactionOffset};
     use moonproof_wallet::pending_tx::{
         PendingTransactionResult, PendingTransactionStatus, PendingTransactionsStorage,
     };
@@ -330,9 +330,7 @@ pub async fn reconcile_pending_transactions(
             .and_then(|bytes| moonproof_wallet::finalized_tx_handles(&bytes).ok());
         let lookup = match &ledger_lookup {
             Some(handles) => TransactionOffset::Hash(handles.tx_hash.clone()),
-            None => {
-                TransactionOffset::Hash(entry.hash.trim_start_matches("0x").to_owned())
-            }
+            None => TransactionOffset::Hash(entry.hash.trim_start_matches("0x").to_owned()),
         };
         let on_chain = match indexer.transactions(lookup).await {
             Ok(txs) => !txs.is_empty(),
@@ -514,7 +512,11 @@ fn submission_store(session: &WalletSession) -> Result<Option<SubmissionStore>> 
     let project_root = cfg
         .project_path
         .as_ref()
-        .and_then(|p| p.parent().map(std::path::Path::to_path_buf)).map_or_else(|| std::env::current_dir().context("resolving current directory"), Ok)?;
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+        .map_or_else(
+            || std::env::current_dir().context("resolving current directory"),
+            Ok,
+        )?;
     let account_id = private_state_cfg
         .as_ref()
         .and_then(|c| c.account_id.clone())
@@ -648,7 +650,6 @@ async fn record_submission(
     Ok(())
 }
 
-
 /// How far ahead a registration may wait for its NIGHT to generate the
 /// fee before [`register_unregistered_night`] gives up.
 const MAX_GENERATION_WAIT_SECS: u64 = 600;
@@ -656,7 +657,10 @@ const MAX_GENERATION_WAIT_SECS: u64 = 600;
 /// What [`register_unregistered_night`] did.
 pub enum DustRegistration {
     /// The registration landed, covering `utxos` NIGHT UTXOs.
-    Registered { event: SubmissionEvent, utxos: usize },
+    Registered {
+        event: SubmissionEvent,
+        utxos: usize,
+    },
     /// Every available NIGHT UTXO already generates dust.
     NothingToRegister,
 }
@@ -710,7 +714,9 @@ pub async fn register_unregistered_night(
                 estimate: FeeCoverageEstimate::Reachable { seconds, at },
                 ..
             }) if seconds <= MAX_GENERATION_WAIT_SECS => {
-                tracing::info!("waiting {seconds}s for generated DUST to cover the registration fee");
+                tracing::info!(
+                    "waiting {seconds}s for generated DUST to cover the registration fee"
+                );
                 while synced.chain_tip_ts() < at {
                     tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                     synced = sync_wallet_resumable(session, Some(synced)).await?;

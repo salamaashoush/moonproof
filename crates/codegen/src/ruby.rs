@@ -37,8 +37,7 @@ use crate::{EmittedContract, RenderError};
 const LANG: &str = "ruby";
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
-    let model = BindingModel::build(typed)
-        .map_err(|e| RenderError::new(LANG, e.to_string()))?;
+    let model = BindingModel::build(typed).map_err(|e| RenderError::new(LANG, e.to_string()))?;
     let name = &model.meta.name;
     let cap = &model.meta.pascal;
 
@@ -185,7 +184,11 @@ fn write_records(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderE
     if model.ledger.is_empty() {
         writeln!(s, "    :_unused, keyword_init: true\n  )\n").map_err(render_err)?;
     } else {
-        let parts: Vec<String> = model.ledger.iter().map(|f| format!("    :{}", f.name)).collect();
+        let parts: Vec<String> = model
+            .ledger
+            .iter()
+            .map(|f| format!("    :{}", f.name))
+            .collect();
         writeln!(s, "{},", parts.join(",\n")).map_err(render_err)?;
         writeln!(s, "    keyword_init: true\n  )\n").map_err(render_err)?;
     }
@@ -250,9 +253,7 @@ fn write_contract_class(
 fn ledger_field_reader_rb(idx: usize, f: &moonproof_runtime_ir::ir::LedgerField) -> String {
     let n = &f.name;
     match &f.storage {
-        Storage::Counter => format!(
-            "        {n}: handle.read_counter_field({idx}).to_i,"
-        ),
+        Storage::Counter => format!("        {n}: handle.read_counter_field({idx}).to_i,"),
         Storage::Cell { .. } => {
             format!("        {n}: handle.read_cell_field({idx}),")
         }
@@ -269,9 +270,7 @@ fn ledger_field_reader_rb(idx: usize, f: &moonproof_runtime_ir::ir::LedgerField)
             format!("        {n}: handle.read_merkle_tree_field({idx}),")
         }
         Storage::HistoricMerkleTree { .. } => {
-            format!(
-                "        {n}: handle.read_historic_merkle_tree_field({idx}),"
-            )
+            format!("        {n}: handle.read_historic_merkle_tree_field({idx}),")
         }
     }
 }

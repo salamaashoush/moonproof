@@ -22,6 +22,6 @@ pub mod schema;
 
 pub use resolver::{resolve, LayerSource, ResolvedConfig};
 pub use schema::{
-    AccountSection, CodegenSection, Config, ContractSection, DevSection, HarnessOverrideSection,
-    NetworkSection, PrivateStateSection, ProjectSection, WalletSection, defaults,
+    defaults, AccountSection, CodegenSection, Config, ContractSection, DevSection,
+    HarnessOverrideSection, NetworkSection, PrivateStateSection, ProjectSection, WalletSection,
 };

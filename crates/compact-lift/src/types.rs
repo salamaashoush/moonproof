@@ -7,8 +7,8 @@
 //! type is known — recognizes a value equal to that type's default and
 //! rewrites it to a `default` node. [`is_default`] performs that match.
 
-use moonproof_runtime_ir::ir::{Expression, StructField, TupleItem, TypeDescriptor};
 use moonproof_runtime_ir::RuntimeValue;
+use moonproof_runtime_ir::ir::{Expression, StructField, TupleItem, TypeDescriptor};
 
 /// Field list of a struct (after unwrapping aliases).
 #[must_use]
@@ -64,18 +64,28 @@ fn matches_default(expr: &Expression, desc: &TypeDescriptor, nested: bool) -> bo
     }
     match unwrap_alias(desc) {
         TypeDescriptor::Boolean => {
-            matches!(expr, Expression::Literal { value: RuntimeValue::Bool(false) })
+            matches!(
+                expr,
+                Expression::Literal {
+                    value: RuntimeValue::Bool(false)
+                }
+            )
         }
         TypeDescriptor::Field
         | TypeDescriptor::Uint { .. }
         | TypeDescriptor::Counter
         | TypeDescriptor::Enum { .. } => {
-            matches!(expr, Expression::Literal { value: RuntimeValue::Int(0) })
+            matches!(
+                expr,
+                Expression::Literal {
+                    value: RuntimeValue::Int(0)
+                }
+            )
         }
         TypeDescriptor::Bytes { length } => match expr {
-            Expression::Literal { value: RuntimeValue::Bytes(b) } => {
-                b.len() == *length as usize && b.iter().all(|&x| x == 0)
-            }
+            Expression::Literal {
+                value: RuntimeValue::Bytes(b),
+            } => b.len() == *length as usize && b.iter().all(|&x| x == 0),
             _ => false,
         },
         TypeDescriptor::Struct { elements, .. } => match expr {

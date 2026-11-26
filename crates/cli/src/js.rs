@@ -27,9 +27,11 @@ impl Runtime {
     ///
     /// When the runtime asked for, or either runtime, is not on `PATH`.
     pub fn find(choice: Option<&str>) -> Result<Self> {
-        let choice = choice
-            .map(str::to_owned)
-            .or_else(|| std::env::var("MOONPROOF_JS_RUNTIME").ok().filter(|v| !v.is_empty()));
+        let choice = choice.map(str::to_owned).or_else(|| {
+            std::env::var("MOONPROOF_JS_RUNTIME")
+                .ok()
+                .filter(|v| !v.is_empty())
+        });
         match choice.as_deref() {
             Some("bun") => on_path("bun").map(Self::Bun).ok_or_else(|| anyhow!("`bun` is not on PATH")),
             Some("node") => on_path("node").map(Self::Node).ok_or_else(|| anyhow!("`node` is not on PATH")),
@@ -53,12 +55,12 @@ impl Runtime {
                 let mut c = Command::new(bun);
                 c.arg("--no-install").arg("--preload").arg(&loader.bun);
                 c
-            },
+            }
             Self::Node(node) => {
                 let mut c = Command::new(node);
                 c.arg("--import").arg(&loader.node);
                 c
-            },
+            }
         };
         command.arg(file).args(args);
         Ok(command)
@@ -80,13 +82,13 @@ impl Runtime {
                 let mut c = Command::new(bun);
                 c.arg("test").arg("--preload").arg(&loader.bun);
                 match (network, run.workers) {
-                    (true, _) | (false, Some(1)) => {},
+                    (true, _) | (false, Some(1)) => {}
                     (false, Some(n)) => {
                         c.arg(format!("--parallel={n}"));
-                    },
+                    }
                     (false, None) => {
                         c.arg("--parallel");
-                    },
+                    }
                 }
                 if let Some(pattern) = &run.name_pattern {
                     c.arg("--test-name-pattern").arg(pattern);
@@ -104,7 +106,7 @@ impl Runtime {
                     c.arg("--update-snapshots");
                 }
                 c
-            },
+            }
             Self::Node(_) => {
                 let vitest = std::env::current_dir()
                     .ok()
@@ -140,10 +142,12 @@ impl Runtime {
                     c.arg("--update");
                 }
                 c
-            },
+            }
         };
         command.args(&run.passthrough).args(&run.paths);
-        command.env("MOONPROOF_TEST", "1").env("MOONPROOF_TEST_CHAIN", &run.chain);
+        command
+            .env("MOONPROOF_TEST", "1")
+            .env("MOONPROOF_TEST_CHAIN", &run.chain);
         if let Some(wallet) = &run.wallet {
             command.env("MOONPROOF_WALLET", wallet);
         }
@@ -171,7 +175,9 @@ impl Runtime {
 
 fn on_path(binary: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).map(|dir| dir.join(binary)).find(|candidate| candidate.is_file())
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(binary))
+        .find(|candidate| candidate.is_file())
 }
 
 /// The `moonproof` module's entry: `MOONPROOF_NODE_MODULE`, else the
@@ -189,9 +195,11 @@ pub fn module() -> Result<PathBuf> {
         .into_iter()
         .flat_map(|cwd| cwd.ancestors().map(Path::to_path_buf).collect::<Vec<_>>())
         .map(|dir| dir.join("node_modules/@moonproof/node/index.js"));
-    let shipped = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().and_then(Path::parent).map(|prefix| prefix.join("lib/moonproof/node/index.js")));
+    let shipped = std::env::current_exe().ok().and_then(|exe| {
+        exe.parent()
+            .and_then(Path::parent)
+            .map(|prefix| prefix.join("lib/moonproof/node/index.js"))
+    });
     installed
         .chain(shipped)
         .find(|candidate| candidate.is_file())
@@ -238,7 +246,8 @@ pub struct TestRun {
 impl Loader {
     /// Write the loaders for `module` into this version's cache directory.
     fn write(module: &Path) -> Result<Self> {
-        let module = std::fs::canonicalize(module).with_context(|| format!("reading {}", module.display()))?;
+        let module = std::fs::canonicalize(module)
+            .with_context(|| format!("reading {}", module.display()))?;
         let quoted = serde_json::to_string(&module.display().to_string())?;
         let dir = dirs::cache_dir()
             .ok_or_else(|| anyhow!("no cache directory for the JavaScript loaders"))?
@@ -247,9 +256,12 @@ impl Loader {
             .join(env!("CARGO_PKG_VERSION"))
             .join(digest(&quoted));
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-        let package = module.parent().ok_or_else(|| anyhow!("{} has no directory", module.display()))?;
+        let package = module
+            .parent()
+            .ok_or_else(|| anyhow!("{} has no directory", module.display()))?;
         let test_bun = serde_json::to_string(&package.join("test-bun.mjs").display().to_string())?;
-        let test_node = serde_json::to_string(&package.join("test-node.mjs").display().to_string())?;
+        let test_node =
+            serde_json::to_string(&package.join("test-node.mjs").display().to_string())?;
         let bun = dir.join("bun-preload.js");
         std::fs::write(
             &bun,
@@ -292,7 +304,12 @@ impl Loader {
                  }};\n"
             ),
         )?;
-        Ok(Self { bun, node, console, vitest })
+        Ok(Self {
+            bun,
+            node,
+            console,
+            vitest,
+        })
     }
 }
 

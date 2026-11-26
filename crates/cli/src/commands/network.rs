@@ -97,8 +97,7 @@ async fn faucet_request_async(args: NetworkFaucetArgs) -> Result<()> {
 
 /// Native NIGHT's on-the-wire unshielded token type (the all-zero
 /// 32-byte token id) as the indexer reports it.
-const NIGHT_TOKEN_HEX: &str =
-    "0000000000000000000000000000000000000000000000000000000000000000";
+const NIGHT_TOKEN_HEX: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 /// Poll the indexer for the address's unshielded balance until any token
 /// shows a positive balance or the deadline passes. Address-only — needs

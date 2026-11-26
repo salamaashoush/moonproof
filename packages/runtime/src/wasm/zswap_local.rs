@@ -43,7 +43,8 @@ pub fn empty_compact_zswap_local_state(coin_public_key_bytes: &[u8]) -> Result<J
     let s = serde_wasm_bindgen::Serializer::new()
         .serialize_maps_as_objects(true)
         .serialize_large_number_types_as_bigints(true);
-    data.serialize(&s).map_err(|e| JsValue::from_str(&e.to_string()))
+    data.serialize(&s)
+        .map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
 fn from_rust(s: &rt_zswap::CompactZswapLocalState) -> Result<CompactZswapLocalStateData, JsValue> {

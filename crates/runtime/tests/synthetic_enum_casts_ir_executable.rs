@@ -5,7 +5,6 @@
 //! — the two enum-width-cast forms compactc emits for `(e as Uint<N>)`
 //! and `(u as Color)`. No other committed fixture exercises these.
 
-
 macro_rules! rv {
     ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
 }
@@ -13,10 +12,10 @@ macro_rules! rv {
 use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;

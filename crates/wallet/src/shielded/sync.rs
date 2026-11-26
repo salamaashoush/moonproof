@@ -35,13 +35,13 @@
 //!   reference sets it on every tick; we set it only on progress
 //!   ticks, which is the correct signal).
 
+use moonproof_indexer_client::{
+    MerkleTreeCollapsedUpdate as IndexerMerkleUpdate, ShieldedTxRaw, ZswapLedgerEventRaw,
+};
 use moonproof_ledger::ledger::events::Event;
 use moonproof_ledger::ledger::semantics::ZswapLocalStateExt;
 use moonproof_ledger::serialize::tagged_deserialize;
 use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
-use moonproof_indexer_client::{
-    MerkleTreeCollapsedUpdate as IndexerMerkleUpdate, ShieldedTxRaw, ZswapLedgerEventRaw,
-};
 
 use crate::error::{Result, WalletError};
 use crate::shielded::ledger_adapter::Db;
@@ -183,8 +183,8 @@ pub fn replay_relevant_transactions(
 mod tests {
     use super::*;
     use crate::abstractions::NetworkId;
-    use moonproof_ledger::zswap::keys::Seed as ZswapSeed;
     use moonproof_indexer_client::BlockRef;
+    use moonproof_ledger::zswap::keys::Seed as ZswapSeed;
 
     fn keys_from_byte(b: u8) -> ZswapSecretKeys {
         ZswapSecretKeys::from(ZswapSeed::from([b; 32]))

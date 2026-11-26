@@ -156,11 +156,9 @@ impl ContractStateHandle {
         )]
         schemas: Arc<LedgerSchemasHandle>,
     ) -> Result<Arc<Self>, RuntimeError> {
-        let state: ContractState<InMemoryDB> = tagged_deserialize(&mut bytes.as_slice())
-            .map_err(|e| {
-                RuntimeError::runtime(format!(
-                    "ContractStateHandle.from_bytes_with_schemas: {e}"
-                ))
+        let state: ContractState<InMemoryDB> =
+            tagged_deserialize(&mut bytes.as_slice()).map_err(|e| {
+                RuntimeError::runtime(format!("ContractStateHandle.from_bytes_with_schemas: {e}"))
             })?;
         Ok(Arc::new(Self {
             inner: Arc::new(state),
@@ -277,10 +275,7 @@ impl ContractStateHandle {
 
     /// Read a `MerkleTree<depth, T>`-storage ledger field at `index`.
     /// Schema-independent.
-    pub fn read_merkle_tree_field(
-        &self,
-        index: u32,
-    ) -> Result<MerkleTreeSnapshot, RuntimeError> {
+    pub fn read_merkle_tree_field(&self, index: u32) -> Result<MerkleTreeSnapshot, RuntimeError> {
         let cell = rt_ledger::field_at(self.inner.as_ref(), index as usize)?;
         let snap = rt_ledger::merkle_tree_snapshot(&cell)?;
         Ok(MerkleTreeSnapshot {
@@ -325,9 +320,8 @@ impl ContractStateHandle {
         )]
         descriptor_json: String,
     ) -> Result<RuntimeValue, RuntimeError> {
-        let descriptor: TypeDescriptor = serde_json::from_str(&descriptor_json).map_err(|e| {
-            RuntimeError::runtime(format!("parse descriptor JSON: {e}"))
-        })?;
+        let descriptor: TypeDescriptor = serde_json::from_str(&descriptor_json)
+            .map_err(|e| RuntimeError::runtime(format!("parse descriptor JSON: {e}")))?;
         let cell = rt_ledger::field_at(self.inner.as_ref(), index as usize)?;
         let buf = rt_ledger::cell_atoms(&cell)?;
         let v = rt_walker::walk_cell(&descriptor, &buf)?;
@@ -346,7 +340,11 @@ enum SchemaKind {
 }
 
 impl ContractStateHandle {
-    fn schema_at(&self, index: u32, what: &'static str) -> Result<&LedgerFieldSchema, RuntimeError> {
+    fn schema_at(
+        &self,
+        index: u32,
+        what: &'static str,
+    ) -> Result<&LedgerFieldSchema, RuntimeError> {
         let schemas = self.schemas.as_deref().ok_or_else(|| {
             RuntimeError::runtime(format!(
                 "{what}: ContractStateHandle has no schemas bound — \

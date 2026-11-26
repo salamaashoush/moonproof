@@ -140,15 +140,16 @@ impl WalletHost {
                     if verified {
                         let zswap = session.wallet.zswap_secret_keys();
                         let dust_sk = session.wallet.dust_secret_key();
-                        let params = moonproof_wallet::fetch_chain_parameters(
-                            &session.network.indexer_http,
-                        )
-                        .await
-                        .map_err(|e| anyhow!("fetch chain parameters: {e}"))?;
+                        let params =
+                            moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http)
+                                .await
+                                .map_err(|e| anyhow!("fetch chain parameters: {e}"))?;
                         match snap.restore(&zswap, &dust_sk, params.ledger_parameters.dust) {
                             Ok(facade) => Some(facade),
                             Err(e) => {
-                                tracing::warn!("snapshot restore failed: {e}; replaying from genesis");
+                                tracing::warn!(
+                                    "snapshot restore failed: {e}; replaying from genesis"
+                                );
                                 None
                             }
                         }
@@ -174,7 +175,9 @@ impl WalletHost {
         let initial = match sync_wallet_resumable(&session, prior).await {
             Ok(s) => s,
             Err(e) if resumed && is_stale_snapshot_error(&e) => {
-                tracing::warn!("stale snapshot detected at bootstrap ({e}); replaying from genesis");
+                tracing::warn!(
+                    "stale snapshot detected at bootstrap ({e}); replaying from genesis"
+                );
                 sync_wallet_resumable(&session, None).await?
             }
             Err(e) => return Err(e).context("initial wallet sync"),
@@ -502,12 +505,11 @@ impl WalletHost {
                 .await
                 .map_err(|e| anyhow!("balanceTx: {e}"))?;
 
-        let bytes = moonproof_wallet::serialize_finalized(
-            &moonproof_wallet::FinalizedTransactionRecipe {
+        let bytes =
+            moonproof_wallet::serialize_finalized(&moonproof_wallet::FinalizedTransactionRecipe {
                 transaction: finalized,
-            },
-        )
-        .map_err(|e| anyhow!("serialize balanced tx: {e}"))?;
+            })
+            .map_err(|e| anyhow!("serialize balanced tx: {e}"))?;
 
         self.runtime.set(post.clone()).await;
         self.persist(&post).await;

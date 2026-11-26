@@ -12,8 +12,8 @@
 
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use base64::Engine as _;
-use moonproof_ledger::signatures::{Signature, SignatureScheme, SigningKey};
 use moonproof_ledger::serialize::Serializable;
+use moonproof_ledger::signatures::{Signature, SignatureScheme, SigningKey};
 use rand::rngs::OsRng;
 use rand::{CryptoRng, Rng};
 
@@ -44,8 +44,9 @@ impl DataEncoding {
     /// the wallet will sign.
     pub fn decode(self, data: &str) -> Result<Vec<u8>> {
         match self {
-            Self::Hex => moonproof_utils::parse_hex(data)
-                .map_err(|e| WalletError::SigningFailed(format!("hex-decode signData payload: {e}"))),
+            Self::Hex => moonproof_utils::parse_hex(data).map_err(|e| {
+                WalletError::SigningFailed(format!("hex-decode signData payload: {e}"))
+            }),
             Self::Base64 => BASE64_STD.decode(data).map_err(|e| {
                 WalletError::SigningFailed(format!("base64-decode signData payload: {e}"))
             }),
@@ -127,9 +128,9 @@ impl SignCallback for InProcessSigner<'_> {
     fn sign(&self, payload: &[u8]) -> Result<Vec<u8>> {
         let signature = self.key.sign(&mut OsRng, payload);
         let mut buf = Vec::new();
-        signature
-            .serialize(&mut buf)
-            .map_err(|e| WalletError::SigningFailed(format!("serialize callback signature: {e}")))?;
+        signature.serialize(&mut buf).map_err(|e| {
+            WalletError::SigningFailed(format!("serialize callback signature: {e}"))
+        })?;
         Ok(buf)
     }
 }
@@ -160,7 +161,9 @@ pub fn signing_key_from_seed(seed: &[u8], account: u32, index: u32) -> Result<Si
         .account(account)
         .role(crate::hd::Role::NightExternal)
         .derive(index)
-        .map_err(|e| WalletError::SigningFailed(format!("derive NightExternal[{account}/{index}]: {e}")))?;
+        .map_err(|e| {
+            WalletError::SigningFailed(format!("derive NightExternal[{account}/{index}]: {e}"))
+        })?;
     crate::unshielded::ledger_adapter::signing_key_from_bytes(secret.as_bytes())
 }
 
@@ -229,9 +232,13 @@ mod tests {
         assert_eq!(out.scheme, "schnorr_bip340");
         assert_eq!(out.signature_hex.len(), 128, "64-byte r || s");
         assert_eq!(out.verifying_key_hex.len(), 64, "32-byte x-only key");
-        let verified =
-            verify_data(&out.verifying_key_hex, payload, &out.signature_hex, Some(out.scheme))
-                .unwrap();
+        let verified = verify_data(
+            &out.verifying_key_hex,
+            payload,
+            &out.signature_hex,
+            Some(out.scheme),
+        )
+        .unwrap();
         assert!(verified);
         assert!(!verify_data(&out.verifying_key_hex, b"other", &out.signature_hex, None).unwrap());
     }
@@ -240,24 +247,20 @@ mod tests {
     fn decoding_handles_each_encoding() {
         let raw = b"\x01\x02\x03\x04";
         // hex
-        assert_eq!(
-            DataEncoding::Hex.decode("01020304").unwrap(),
-            raw.to_vec()
-        );
+        assert_eq!(DataEncoding::Hex.decode("01020304").unwrap(), raw.to_vec());
         assert_eq!(
             DataEncoding::Hex.decode("0x01020304").unwrap(),
             raw.to_vec()
         );
         // base64
         assert_eq!(
-            DataEncoding::Base64.decode(&BASE64_STD.encode(raw)).unwrap(),
+            DataEncoding::Base64
+                .decode(&BASE64_STD.encode(raw))
+                .unwrap(),
             raw.to_vec()
         );
         // text
-        assert_eq!(
-            DataEncoding::Text.decode("abc").unwrap(),
-            b"abc".to_vec()
-        );
+        assert_eq!(DataEncoding::Text.decode("abc").unwrap(), b"abc".to_vec());
     }
 
     #[test]

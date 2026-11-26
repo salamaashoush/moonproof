@@ -47,11 +47,9 @@ use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime_ir::RuntimeValue as Value;
 
-use moonproof_runtime::executable::{
-    CircuitCallContext, ConstructorContext, ExecuteCircuitResult,
-};
 use moonproof_contracts::types::CoinPublicKey;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
 use moonproof_runtime::{IrExecutable, Witnesses};
 
 use crate::error::{Result, SimulatorError};
@@ -88,10 +86,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
     /// the resulting state. The contract address is a deterministic
     /// dummy — pass via [`Self::with_address`] if a specific value
     /// matters.
-    pub async fn deploy(
-        executable: Arc<IrExecutable<W>>,
-        ctor_args: Value,
-    ) -> Result<Self> {
+    pub async fn deploy(executable: Arc<IrExecutable<W>>, ctor_args: Value) -> Result<Self> {
         Self::deploy_as(
             executable,
             ctor_args,
@@ -215,7 +210,11 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
 
     /// Set the contract's balance of `token`, as its state holds it: what
     /// `kernel.balance` reads in the next call.
-    pub fn set_balance(&mut self, token: moonproof_ledger::coin_structure::coin::TokenType, amount: u128) {
+    pub fn set_balance(
+        &mut self,
+        token: moonproof_ledger::coin_structure::coin::TokenType,
+        amount: u128,
+    ) {
         self.contract_state.balance = if amount == 0 {
             self.contract_state.balance.remove(&token)
         } else {
@@ -234,11 +233,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
     /// new contract / private / zswap-local state into the simulator
     /// and returns the full execution result for assertion
     /// purposes (output value, transcripts, etc.).
-    pub async fn call(
-        &mut self,
-        circuit_name: &str,
-        args: Value,
-    ) -> Result<ExecuteCircuitResult> {
+    pub async fn call(&mut self, circuit_name: &str, args: Value) -> Result<ExecuteCircuitResult> {
         let ctx = CircuitCallContext {
             contract_address: self.contract_address,
             contract_state: self.contract_state.clone(),
@@ -247,7 +242,10 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             coin_public_key: self.coin_public_key,
             tblock: self.block_time,
         };
-        let outcome = self.executable.execute_circuit(circuit_name, ctx, args).await;
+        let outcome = self
+            .executable
+            .execute_circuit(circuit_name, ctx, args)
+            .await;
         self.coverage.record(circuit_name, outcome.is_ok());
         let result = outcome.map_err(|e| circuit_error(circuit_name, e))?;
         self.contract_state = result.next_contract_state.clone();
@@ -283,7 +281,13 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         let outcome = loop {
             match self
                 .executable
-                .execute_call_tree(&mut rng, circuit_name, ctx.clone(), args.clone(), &mut session)
+                .execute_call_tree(
+                    &mut rng,
+                    circuit_name,
+                    ctx.clone(),
+                    args.clone(),
+                    &mut session,
+                )
                 .await
             {
                 Ok(moonproof_runtime::CallTreeOutcome::Executed(tree)) => break Ok(*tree),
@@ -444,9 +448,8 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         F: for<'a> FnMut(
             &'a mut CircuitSimulator<W>,
             &'a mut rand::rngs::StdRng,
-        ) -> std::pin::Pin<
-            Box<dyn std::future::Future<Output = Result<()>> + 'a>,
-        >,
+        )
+            -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + 'a>>,
     {
         use rand::SeedableRng;
         let baseline = self.snapshot();
@@ -475,10 +478,12 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
 /// A circuit's failure: a revert when its `assert` did not hold.
 fn circuit_error(circuit: &str, error: moonproof_runtime::ContractRuntimeError) -> SimulatorError {
     match error {
-        moonproof_runtime::ContractRuntimeError::AssertionFailed(reason) => SimulatorError::Reverted {
-            circuit: circuit.to_owned(),
-            reason,
-        },
+        moonproof_runtime::ContractRuntimeError::AssertionFailed(reason) => {
+            SimulatorError::Reverted {
+                circuit: circuit.to_owned(),
+                reason,
+            }
+        }
         other => SimulatorError::Apply(format!("circuit {circuit}: {other}")),
     }
 }

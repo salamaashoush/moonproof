@@ -7,15 +7,14 @@
 //! evidence the driver handles real-world contracts beyond the
 //! moonproof test fixtures.
 
-
 use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::fab::AlignedValue;
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, InitializeResult};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -146,9 +145,18 @@ async fn ir_composable_burn_advances_state() {
     let init = initialize("composable_burn").await;
     let coin = {
         let mut obj = ::std::collections::BTreeMap::new();
-        obj.insert("nonce".to_string(), ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0x11u8; 32]));
-        obj.insert("color".to_string(), ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0x22u8; 32]));
-        obj.insert("value".to_string(), ::moonproof_runtime_ir::RuntimeValue::Int(1_000));
+        obj.insert(
+            "nonce".to_string(),
+            ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0x11u8; 32]),
+        );
+        obj.insert(
+            "color".to_string(),
+            ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0x22u8; 32]),
+        );
+        obj.insert(
+            "value".to_string(),
+            ::moonproof_runtime_ir::RuntimeValue::Int(1_000),
+        );
         ::moonproof_runtime_ir::RuntimeValue::Object(obj)
     };
     let call_ctx = CircuitCallContext {
@@ -191,7 +199,9 @@ async fn ir_composable_burn_advances_state() {
 /// just the prefix up to the assert.
 #[tokio::test]
 async fn ir_composable_inner_set_advances_state_with_matching_authority() {
-    use moonproof_ledger::base_crypto::fab::{Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
+    use moonproof_ledger::base_crypto::fab::{
+        Alignment, AlignmentAtom, Value as FabValue, ValueAtom,
+    };
     use moonproof_ledger::base_crypto::hash::{persistent_commit, HashOutput};
     use moonproof_ledger::onchain_runtime::context::QueryContext;
     use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
@@ -249,7 +259,8 @@ async fn ir_composable_inner_set_advances_state_with_matching_authority() {
     init.initial_contract_state.data = patched.context.state;
 
     let mut before = Vec::new();
-    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut before)
+        .unwrap();
 
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
@@ -292,9 +303,18 @@ async fn ir_composable_relay_send_to_burn_advances_state() {
     let init = initialize("composable_relay").await;
     let coin = {
         let mut obj = ::std::collections::BTreeMap::new();
-        obj.insert("nonce".to_string(), ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0x11u8; 32]));
-        obj.insert("color".to_string(), ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0x22u8; 32]));
-        obj.insert("value".to_string(), ::moonproof_runtime_ir::RuntimeValue::Int(1_000));
+        obj.insert(
+            "nonce".to_string(),
+            ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0x11u8; 32]),
+        );
+        obj.insert(
+            "color".to_string(),
+            ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0x22u8; 32]),
+        );
+        obj.insert(
+            "value".to_string(),
+            ::moonproof_runtime_ir::RuntimeValue::Int(1_000),
+        );
         ::moonproof_runtime_ir::RuntimeValue::Object(obj)
     };
     let call_ctx = CircuitCallContext {

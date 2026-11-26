@@ -121,8 +121,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     // canonical `managed/<name>/contract/` layout: file lands at
     // `managed/<name>/contract/<name>.go` with `package <name>`.
     let pkg = snake_case(name);
-    let model = BindingModel::build(typed)
-        .map_err(|e| RenderError::new(LANG, e.to_string()))?;
+    let model = BindingModel::build(typed).map_err(|e| RenderError::new(LANG, e.to_string()))?;
 
     let mut s = String::new();
 
@@ -217,7 +216,11 @@ fn write_metadata(s: &mut String, model: &BindingModel<'_>, name: &str) -> Resul
     .map_err(render_err)
 }
 
-fn write_args_struct(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Result<(), RenderError> {
+fn write_args_struct(
+    s: &mut String,
+    model: &BindingModel<'_>,
+    cap: &str,
+) -> Result<(), RenderError> {
     writeln!(s, "type {cap}Args struct {{").map_err(render_err)?;
     for a in model.constructor.arguments {
         writeln!(s, "    {} {}", pascal(&a.name), descriptor_go(&a.arg_type))
@@ -256,7 +259,11 @@ fn write_context_types(s: &mut String) -> Result<(), RenderError> {
     .map_err(render_err)
 }
 
-fn write_ledger_struct(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Result<(), RenderError> {
+fn write_ledger_struct(
+    s: &mut String,
+    model: &BindingModel<'_>,
+    cap: &str,
+) -> Result<(), RenderError> {
     writeln!(s, "type {cap}Ledger struct {{").map_err(render_err)?;
     for f in model.ledger {
         let ty = ledger_field_go(&f.storage);
@@ -339,9 +346,7 @@ fn write_contract_struct(
 
 fn prune_go_imports(source: &str) -> String {
     let mut keep = Vec::new();
-    let body_after_imports = source
-        .split_once(")\n")
-        .map_or(source, |(_, rest)| rest);
+    let body_after_imports = source.split_once(")\n").map_or(source, |(_, rest)| rest);
     if body_after_imports.contains("base64.") {
         keep.push("    \"encoding/base64\"\n");
     }
@@ -549,7 +554,6 @@ pub(crate) fn descriptor_go(d: &TypeDescriptor) -> String {
         }
     }
 }
-
 
 /// Render one nominal type. Collection order / dedup / recursion is
 /// the model's job ([`BindingModel::nominals`]).

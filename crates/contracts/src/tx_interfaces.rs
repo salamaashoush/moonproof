@@ -17,16 +17,13 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::signatures::SigningKey;
 use rand::{CryptoRng, Rng};
 
 use crate::error::Result;
 use crate::fee_balancing::FeeBalancingConfig;
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime::ir_executable::IrExecutable;
 use crate::providers::{
     ErasedProviders, MidnightProvider, ProofProvider, ProveTxConfig, PublicDataProvider,
     WalletProvider,
@@ -41,6 +38,9 @@ use crate::tx_model::{FinalizedCallTxData, UnsubmittedCallTxData};
 use crate::tx_phase::{FinalizedTx, ProvenTx, UnprovenTx};
 use crate::types::{CircuitId, FinalizedTxData, PrivateStateId, TransactionId, VerifierKey};
 use crate::unproven_call_tx::{create_unproven_call_tx, BuildCallOptions};
+use moonproof_runtime::ir::witnesses::Witnesses;
+use moonproof_runtime::ir_executable::IrExecutable;
+use moonproof_runtime_ir::RuntimeValue;
 
 // =====================================================================
 // ContractCalls — contract-specific call tx factory
@@ -365,7 +365,8 @@ impl<W: Witnesses + 'static> ContractCalls<W> {
             network_id: options.network_id,
             current_time: options.current_time,
             fee_balancing: options.fee_balancing,
-            additional_coin_enc_public_key_mappings: options.additional_coin_enc_public_key_mappings,
+            additional_coin_enc_public_key_mappings: options
+                .additional_coin_enc_public_key_mappings,
             serialize_next_private_state: options.serialize_next_private_state,
             pre_submit: options.pre_submit,
         }
@@ -802,7 +803,9 @@ mod tests {
                 &self,
                 _address: &ContractAddress,
             ) -> crate::Result<
-                moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
+                moonproof_ledger::onchain_runtime::state::ContractState<
+                    moonproof_ledger::storage::db::InMemoryDB,
+                >,
             > {
                 dummy_call!()
             }

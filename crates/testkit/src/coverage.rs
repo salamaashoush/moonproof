@@ -47,7 +47,10 @@ pub struct Coverage {
 impl Coverage {
     /// List `artifact`'s exported circuits, none called yet.
     pub fn deployed(&self, artifact: &Artifact) {
-        let mut contracts = self.contracts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut contracts = self
+            .contracts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let circuits = contracts.entry(artifact.name().to_owned()).or_default();
         for circuit in artifact.circuits().iter().filter(|c| c.exported) {
             circuits.entry(circuit.name.clone()).or_default();
@@ -56,7 +59,10 @@ impl Coverage {
 
     /// Count one call of `contract.circuit`.
     pub fn record(&self, contract: &str, circuit: &str, outcome: Outcome) {
-        let mut contracts = self.contracts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut contracts = self
+            .contracts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let counts = contracts
             .entry(contract.to_owned())
             .or_default()
@@ -81,7 +87,10 @@ impl Coverage {
     /// Add `report`'s counts to these: how the workers of one run, each a
     /// process with its own coverage, add up.
     pub fn merge(&self, report: &Report) {
-        let mut contracts = self.contracts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut contracts = self
+            .contracts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         for (contract, circuits) in report {
             let into = contracts.entry(contract.clone()).or_default();
             for (circuit, counts) in circuits {
@@ -102,7 +111,10 @@ impl Coverage {
     pub fn write_to(&self, dir: &std::path::Path) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
         let body = serde_json::to_vec(&self.report()).map_err(std::io::Error::other)?;
-        std::fs::write(dir.join(format!("coverage-{}.json", std::process::id())), body)
+        std::fs::write(
+            dir.join(format!("coverage-{}.json", std::process::id())),
+            body,
+        )
     }
 
     /// Every count the processes of a run wrote into `dir`.
@@ -115,7 +127,8 @@ impl Coverage {
         for entry in std::fs::read_dir(dir)? {
             let path = entry?.path();
             if path.extension().and_then(|e| e.to_str()) == Some("json") {
-                let report: Report = serde_json::from_slice(&std::fs::read(&path)?).map_err(std::io::Error::other)?;
+                let report: Report = serde_json::from_slice(&std::fs::read(&path)?)
+                    .map_err(std::io::Error::other)?;
                 merged.merge(&report);
             }
         }

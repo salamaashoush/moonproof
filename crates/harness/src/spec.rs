@@ -88,7 +88,9 @@ impl std::str::FromStr for Ledger {
         match s {
             "8" | "ledger8" | "v8" => Ok(Self::V8),
             "9" | "ledger9" | "v9" => Ok(Self::V9),
-            other => Err(format!("unknown ledger generation `{other}` (expected 8 or 9)")),
+            other => Err(format!(
+                "unknown ledger generation `{other}` (expected 8 or 9)"
+            )),
         }
     }
 }

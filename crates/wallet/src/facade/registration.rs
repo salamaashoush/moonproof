@@ -38,9 +38,9 @@
 //! "build-unsigned" + "attach-signatures" pair, with the unsigned form
 //! exposing per-section signature payloads.
 
-use moonproof_ledger::signatures::{SigningKey, VerifyingKey};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::dust::{DustPublicKey, DustSecretKey};
+use moonproof_ledger::signatures::{SigningKey, VerifyingKey};
 use rand::{CryptoRng, Rng};
 
 use crate::dust::{

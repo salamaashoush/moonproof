@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use moonproof_ledger::coin_structure::coin::{PublicAddress, TokenType, UnshieldedTokenType, UserAddress};
+use moonproof_ledger::coin_structure::coin::{
+    PublicAddress, TokenType, UnshieldedTokenType, UserAddress,
+};
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::context::{ClaimedUnshieldedSpendsKey, Effects};
 use moonproof_ledger::Db;
@@ -22,8 +24,8 @@ impl Token {
 
     pub(crate) fn from_ledger(token: TokenType) -> Self {
         match token {
-            TokenType::Unshielded(t) => Self::Unshielded(t.0.0),
-            TokenType::Shielded(t) => Self::Shielded(t.0.0),
+            TokenType::Unshielded(t) => Self::Unshielded(t.0 .0),
+            TokenType::Shielded(t) => Self::Shielded(t.0 .0),
             TokenType::Dust => Self::Dust,
         }
     }
@@ -78,7 +80,8 @@ pub fn bytes32(text: &str) -> Result<[u8; 32], String> {
     }
     let mut out = [0u8; 32];
     for (i, byte) in out.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).map_err(|e| format!("`{text}` is not hex: {e}"))?;
+        *byte = u8::from_str_radix(&text[i * 2..i * 2 + 2], 16)
+            .map_err(|e| format!("`{text}` is not hex: {e}"))?;
     }
     Ok(out)
 }
@@ -135,22 +138,46 @@ pub struct CallEffects {
 impl CallEffects {
     pub(crate) fn from_ledger(effects: &Effects<Db>) -> Self {
         let mut out = Self {
-            claimed_nullifiers: effects.claimed_nullifiers.iter().map(|n| n.0.0).collect(),
-            claimed_shielded_receives: effects.claimed_shielded_receives.iter().map(|c| c.0.0).collect(),
-            claimed_shielded_spends: effects.claimed_shielded_spends.iter().map(|c| c.0.0).collect(),
+            claimed_nullifiers: effects.claimed_nullifiers.iter().map(|n| n.0 .0).collect(),
+            claimed_shielded_receives: effects
+                .claimed_shielded_receives
+                .iter()
+                .map(|c| c.0 .0)
+                .collect(),
+            claimed_shielded_spends: effects
+                .claimed_shielded_spends
+                .iter()
+                .map(|c| c.0 .0)
+                .collect(),
             claimed_contract_calls: effects
                 .claimed_contract_calls
                 .iter()
                 .map(|call| ClaimedCall {
                     sequence: call.0,
-                    address: call.1.0.0,
-                    entry_point: call.2.0,
+                    address: call.1 .0 .0,
+                    entry_point: call.2 .0,
                 })
                 .collect(),
-            shielded_mints: effects.shielded_mints.iter().map(|e| (e.0.0, *e.1)).collect(),
-            unshielded_mints: effects.unshielded_mints.iter().map(|e| (e.0.0, *e.1)).collect(),
-            unshielded_inputs: effects.unshielded_inputs.iter().map(|e| (Token::from_ledger(*e.0), *e.1)).collect(),
-            unshielded_outputs: effects.unshielded_outputs.iter().map(|e| (Token::from_ledger(*e.0), *e.1)).collect(),
+            shielded_mints: effects
+                .shielded_mints
+                .iter()
+                .map(|e| (e.0 .0, *e.1))
+                .collect(),
+            unshielded_mints: effects
+                .unshielded_mints
+                .iter()
+                .map(|e| (e.0 .0, *e.1))
+                .collect(),
+            unshielded_inputs: effects
+                .unshielded_inputs
+                .iter()
+                .map(|e| (Token::from_ledger(*e.0), *e.1))
+                .collect(),
+            unshielded_outputs: effects
+                .unshielded_outputs
+                .iter()
+                .map(|e| (Token::from_ledger(*e.0), *e.1))
+                .collect(),
             claimed_unshielded_spends: effects
                 .claimed_unshielded_spends
                 .iter()
@@ -217,7 +244,8 @@ pub(crate) fn settle(
         if delta == 0 {
             continue;
         }
-        let before = i128::try_from(balance_of(holder, token)).map_err(|_| "a balance past i128".to_owned())?;
+        let before = i128::try_from(balance_of(holder, token))
+            .map_err(|_| "a balance past i128".to_owned())?;
         if before + delta < 0 {
             return Err(format!(
                 "{} would overspend {}: holds {before}, the call needs {}",
@@ -226,7 +254,11 @@ pub(crate) fn settle(
                 -delta
             ));
         }
-        changes.push(BalanceChange { holder, token, delta });
+        changes.push(BalanceChange {
+            holder,
+            token,
+            delta,
+        });
     }
     Ok(changes)
 }
@@ -240,7 +272,9 @@ fn settle_one(
 ) -> Result<(), String> {
     let me = Holder::Contract(contract);
     for (domain_sep, amount) in &effects.unshielded_mints {
-        *sources.entry(mint_token(contract, *domain_sep)).or_default() += i128::from(*amount);
+        *sources
+            .entry(mint_token(contract, *domain_sep))
+            .or_default() += i128::from(*amount);
     }
     for (token, amount) in &effects.unshielded_inputs {
         let amount = signed(*amount)?;
@@ -263,7 +297,8 @@ fn settle_one(
 }
 
 fn signed(amount: u128) -> Result<i128, String> {
-    i128::try_from(amount).map_err(|_| format!("an amount of {amount} is past what the chain tracks"))
+    i128::try_from(amount)
+        .map_err(|_| format!("an amount of {amount} is past what the chain tracks"))
 }
 
 fn describe_holder(holder: Holder) -> String {
@@ -284,10 +319,12 @@ fn describe_token(token: Token) -> String {
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
-    bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut out, b| {
-        let _ = write!(out, "{b:02x}");
-        out
-    })
+    bytes
+        .iter()
+        .fold(String::with_capacity(bytes.len() * 2), |mut out, b| {
+            let _ = write!(out, "{b:02x}");
+            out
+        })
 }
 
 #[cfg(test)]
@@ -299,13 +336,21 @@ mod tests {
     const OTHER: [u8; 32] = [3; 32];
     const MINTED: Token = Token::Unshielded([9; 32]);
 
-    fn settle_with(effects: &CallEffects, balances: &[(Holder, Token, u128)]) -> Result<Vec<BalanceChange>, String> {
-        settle(&[(CONTRACT, effects)], CALLER, |_, _| MINTED, |holder, token| {
-            balances
-                .iter()
-                .find(|(h, t, _)| *h == holder && *t == token)
-                .map_or(0, |(_, _, b)| *b)
-        })
+    fn settle_with(
+        effects: &CallEffects,
+        balances: &[(Holder, Token, u128)],
+    ) -> Result<Vec<BalanceChange>, String> {
+        settle(
+            &[(CONTRACT, effects)],
+            CALLER,
+            |_, _| MINTED,
+            |holder, token| {
+                balances
+                    .iter()
+                    .find(|(h, t, _)| *h == holder && *t == token)
+                    .map_or(0, |(_, _, b)| *b)
+            },
+        )
     }
 
     #[test]
@@ -316,7 +361,14 @@ mod tests {
             ..CallEffects::default()
         };
         let changes = settle_with(&effects, &[]).unwrap();
-        assert_eq!(changes, [BalanceChange { holder: Holder::Contract(CONTRACT), token: MINTED, delta: 50 }]);
+        assert_eq!(
+            changes,
+            [BalanceChange {
+                holder: Holder::Contract(CONTRACT),
+                token: MINTED,
+                delta: 50
+            }]
+        );
     }
 
     #[test]
@@ -326,13 +378,22 @@ mod tests {
             claimed_unshielded_spends: vec![(Token::NIGHT, Holder::User(OTHER), 30)],
             ..CallEffects::default()
         };
-        let mut changes = settle_with(&effects, &[(Holder::Contract(CONTRACT), Token::NIGHT, 100)]).unwrap();
+        let mut changes =
+            settle_with(&effects, &[(Holder::Contract(CONTRACT), Token::NIGHT, 100)]).unwrap();
         changes.sort_by_key(|c| c.holder);
         assert_eq!(
             changes,
             [
-                BalanceChange { holder: Holder::User(OTHER), token: Token::NIGHT, delta: 30 },
-                BalanceChange { holder: Holder::Contract(CONTRACT), token: Token::NIGHT, delta: -30 },
+                BalanceChange {
+                    holder: Holder::User(OTHER),
+                    token: Token::NIGHT,
+                    delta: 30
+                },
+                BalanceChange {
+                    holder: Holder::Contract(CONTRACT),
+                    token: Token::NIGHT,
+                    delta: -30
+                },
             ]
         );
     }
@@ -343,13 +404,22 @@ mod tests {
             unshielded_inputs: vec![(Token::NIGHT, 40)],
             ..CallEffects::default()
         };
-        let mut changes = settle_with(&effects, &[(Holder::User(CALLER), Token::NIGHT, 100)]).unwrap();
+        let mut changes =
+            settle_with(&effects, &[(Holder::User(CALLER), Token::NIGHT, 100)]).unwrap();
         changes.sort_by_key(|c| c.holder);
         assert_eq!(
             changes,
             [
-                BalanceChange { holder: Holder::User(CALLER), token: Token::NIGHT, delta: -40 },
-                BalanceChange { holder: Holder::Contract(CONTRACT), token: Token::NIGHT, delta: 40 },
+                BalanceChange {
+                    holder: Holder::User(CALLER),
+                    token: Token::NIGHT,
+                    delta: -40
+                },
+                BalanceChange {
+                    holder: Holder::Contract(CONTRACT),
+                    token: Token::NIGHT,
+                    delta: 40
+                },
             ]
         );
     }
@@ -361,7 +431,8 @@ mod tests {
             claimed_unshielded_spends: vec![(Token::NIGHT, Holder::User(OTHER), 30)],
             ..CallEffects::default()
         };
-        let error = settle_with(&effects, &[(Holder::Contract(CONTRACT), Token::NIGHT, 10)]).unwrap_err();
+        let error =
+            settle_with(&effects, &[(Holder::Contract(CONTRACT), Token::NIGHT, 10)]).unwrap_err();
         assert!(error.contains("would overspend NIGHT"), "{error}");
     }
 
@@ -372,7 +443,10 @@ mod tests {
             ..CallEffects::default()
         };
         let error = settle_with(&effects, &[]).unwrap_err();
-        assert!(error.starts_with(&format!("user {}", hex(&CALLER))), "{error}");
+        assert!(
+            error.starts_with(&format!("user {}", hex(&CALLER))),
+            "{error}"
+        );
     }
 
     #[test]
@@ -398,8 +472,16 @@ mod tests {
         assert_eq!(
             changes,
             [
-                BalanceChange { holder: Holder::Contract(CONTRACT), token: Token::NIGHT, delta: -25 },
-                BalanceChange { holder: Holder::Contract(CALLEE), token: Token::NIGHT, delta: 25 },
+                BalanceChange {
+                    holder: Holder::Contract(CONTRACT),
+                    token: Token::NIGHT,
+                    delta: -25
+                },
+                BalanceChange {
+                    holder: Holder::Contract(CALLEE),
+                    token: Token::NIGHT,
+                    delta: 25
+                },
             ]
         );
     }

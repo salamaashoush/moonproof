@@ -44,8 +44,7 @@ async fn run_async(args: ContractSubmitArgs) -> Result<()> {
         .and_then(|p| p.parent().map(Path::to_path_buf))
         .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
 
-    let bytes = read_input(&args.file)
-        .with_context(|| format!("read tx file `{}`", args.file))?;
+    let bytes = read_input(&args.file).with_context(|| format!("read tx file `{}`", args.file))?;
 
     // Resolve network + wallet session. The wallet is needed for
     // --stage proven (balancing). For --stage finalized any keystore

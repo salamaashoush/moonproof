@@ -51,9 +51,9 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::serialize::{Deserializable, Serializable};
+use moonproof_ledger::signatures::SigningKey;
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -300,10 +300,11 @@ impl DiskPrivateStateProvider {
         let new_password = new_password.to_owned();
         run_blocking(move || {
             let mut cache = inner.cipher_cache.blocking_write();
-            let old_cached = if let Some(c) = cache.as_ref() { c.clone() } else {
+            let old_cached = if let Some(c) = cache.as_ref() {
+                c.clone()
+            } else {
                 let pw = inner.password.password()?;
-                let (cipher, salt) =
-                    Inner::derive_or_init(&inner.db, &inner.account_hash, &pw)?;
+                let (cipher, salt) = Inner::derive_or_init(&inner.db, &inner.account_hash, &pw)?;
                 CachedCipher { cipher, salt }
             };
             let new_salt = random_salt();
@@ -1439,9 +1440,9 @@ fn decrypt_envelope_with_cipher(
         Cipher::derive_for_version(&pw, &parts.salt, parts.version)
             .map_err(|e| map_storage_err(&e))?
     } else {
-        return Err(map_storage_err(&StorageEncryptionError::UnsupportedVersion(
-            parts.version,
-        )));
+        return Err(map_storage_err(
+            &StorageEncryptionError::UnsupportedVersion(parts.version),
+        ));
     };
     let plain_hex = cipher.decrypt(envelope).map_err(|e| map_storage_err(&e))?;
     hex::decode(&plain_hex).map_err(|_| corruption_error())
@@ -1580,7 +1581,8 @@ mod tests {
     }
 
     fn signing_key_bytes(byte: u8) -> SigningKey {
-        moonproof_ledger::signatures::schnorr_signing_key(&[byte; 32]).expect("32 bytes parse into SigningKey")
+        moonproof_ledger::signatures::schnorr_signing_key(&[byte; 32])
+            .expect("32 bytes parse into SigningKey")
     }
 
     fn make_provider(dir: &TempDir, account: &str, password: &str) -> DiskPrivateStateProvider {

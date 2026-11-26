@@ -9,7 +9,7 @@ use moonproof_ledger::ledger::dust::{
     DustParameters as RustDustParameters, DustPublicKey as RustDustPublicKey,
     DustSecretKey as RustDustSecretKey,
 };
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::serialize::{Serializable, Tagged, tagged_deserialize, tagged_serialize};
 use moonproof_ledger::zswap::keys::{SecretKeys as RustZswapSecretKeys, Seed as RustZswapSeed};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;

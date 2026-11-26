@@ -34,7 +34,6 @@
 
 use std::collections::BTreeSet;
 
-use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::coin::{UserAddress, NIGHT};
 use moonproof_ledger::ledger::dust::{DustActions, DustRegistration, DustSpend};
@@ -44,6 +43,7 @@ use moonproof_ledger::ledger::structure::{
 };
 use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
 use moonproof_ledger::serialize::tagged_serialize;
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::storage::arena::Sp;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;

@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use moonproof_prover::{tagged_serialize, ProverEngine};
+use moonproof_prover::{ProverEngine, tagged_serialize};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use tracing_subscriber::EnvFilter;

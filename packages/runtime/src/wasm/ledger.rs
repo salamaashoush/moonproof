@@ -82,7 +82,8 @@ impl StateValueHandle {
         let s = serde_wasm_bindgen::Serializer::new()
             .serialize_maps_as_objects(true)
             .serialize_large_number_types_as_bigints(true);
-        out.serialize(&s).map_err(|e| JsValue::from_str(&e.to_string()))
+        out.serialize(&s)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
     }
 
     #[wasm_bindgen(js_name = "asSetEntries")]
@@ -132,10 +133,7 @@ impl StateValueHandle {
 }
 
 #[wasm_bindgen(js_name = "fieldAt")]
-pub fn field_at(
-    state: &ContractStateHandle,
-    index: u32,
-) -> Result<StateValueHandle, JsValue> {
+pub fn field_at(state: &ContractStateHandle, index: u32) -> Result<StateValueHandle, JsValue> {
     let sv = rt_ledger::field_at(state.as_inner(), index as usize).map_err(rt_err)?;
     Ok(StateValueHandle {
         inner: Arc::new(sv),
@@ -143,10 +141,7 @@ pub fn field_at(
 }
 
 #[wasm_bindgen(js_name = "projectAtomsAsJson")]
-pub fn project_atoms_as_json(
-    descriptor_json: &str,
-    buf: JsValue,
-) -> Result<JsValue, JsValue> {
+pub fn project_atoms_as_json(descriptor_json: &str, buf: JsValue) -> Result<JsValue, JsValue> {
     let d: TypeDescriptor = serde_json::from_str(descriptor_json)
         .map_err(|e| JsValue::from_str(&format!("parse descriptor JSON: {e}")))?;
     let data: AtomBufferData = serde_wasm_bindgen::from_value(buf)?;
@@ -177,7 +172,8 @@ fn serde_value<T: Serialize>(v: &T) -> Result<JsValue, JsValue> {
     let s = serde_wasm_bindgen::Serializer::new()
         .serialize_maps_as_objects(true)
         .serialize_large_number_types_as_bigints(true);
-    v.serialize(&s).map_err(|e| JsValue::from_str(&e.to_string()))
+    v.serialize(&s)
+        .map_err(|e| JsValue::from_str(&e.to_string()))
 }
 
 fn rt_err(e: impl std::fmt::Display) -> JsValue {

@@ -5,8 +5,6 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{anyhow, bail, Context, Result};
-use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
 use moonproof_contracts::contract::Contract;
 use moonproof_contracts::providers::{ErasedProviders, ZkConfigProvider};
@@ -15,6 +13,8 @@ use moonproof_contracts::types::CircuitId;
 use moonproof_contracts::{
     find_deployed_contract, FeeBalancingConfig, FindDeployedContractOptions,
 };
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
 use rand::RngCore;
@@ -483,9 +483,7 @@ fn pick_stage(args: &ContractCallArgs) -> Stage {
 }
 
 fn any_emit_set(args: &ContractCallArgs) -> bool {
-    args.emit_unproven_tx.is_some()
-        || args.emit_proven_tx.is_some()
-        || args.emit_tx.is_some()
+    args.emit_unproven_tx.is_some() || args.emit_proven_tx.is_some() || args.emit_tx.is_some()
 }
 
 fn write_tagged(path: &Path, bytes: Vec<u8>) -> Result<()> {
@@ -504,8 +502,7 @@ fn write_tagged(path: &Path, bytes: Vec<u8>) -> Result<()> {
                 .with_context(|| format!("create parent of {}", path.display()))?;
         }
     }
-    std::fs::write(path, bytes)
-        .with_context(|| format!("write {}", path.display()))?;
+    std::fs::write(path, bytes).with_context(|| format!("write {}", path.display()))?;
     Ok(())
 }
 
@@ -654,12 +651,11 @@ fn apply_coin_overrides(
 
     if let Some(bech32) = &args.recipient {
         let pubkey_bytes = decode_recipient_bech32(bech32, &session.network.network_id)?;
-        let recipient_value = moonproof_runtime_ir::RuntimeValue::Object(
-            std::collections::BTreeMap::from([(
+        let recipient_value =
+            moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([(
                 "bytes".to_owned(),
                 moonproof_runtime_ir::RuntimeValue::String(hex::encode(pubkey_bytes)),
-            )]),
-        );
+            )]));
         options
             .struct_overrides
             .insert("ZswapCoinPublicKey".to_owned(), recipient_value);

@@ -39,7 +39,11 @@ pub struct AtomBuffer {
 impl AtomBuffer {
     pub(crate) fn from_rust(buf: rt_ledger::AtomBuffer) -> Self {
         Self {
-            atoms: buf.atoms.into_iter().map(|a| Uint8Array::from(a.0)).collect(),
+            atoms: buf
+                .atoms
+                .into_iter()
+                .map(|a| Uint8Array::from(a.0))
+                .collect(),
         }
     }
 
@@ -379,8 +383,9 @@ fn ser_aligned(av: &AlignedValue) -> Result<Uint8Array> {
 }
 
 fn napi_merkle_snap_to_rust(snap: &MerkleTreeSnapshot) -> Result<rt_ledger::MerkleTreeSnapshot> {
-    let height = u8::try_from(snap.height)
-        .map_err(|_| Error::from_reason(format!("merkle tree height {} past u8::MAX", snap.height)))?;
+    let height = u8::try_from(snap.height).map_err(|_| {
+        Error::from_reason(format!("merkle tree height {} past u8::MAX", snap.height))
+    })?;
     Ok(rt_ledger::MerkleTreeSnapshot {
         root: snap.root.to_vec(),
         height,

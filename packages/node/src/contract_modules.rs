@@ -214,7 +214,7 @@ impl RtContractModuleProvider for ContractModuleAdapter {
         };
         let promise = self
             .cb
-            .call_async(Buffer::from(address.0 .0.to_vec()))
+            .call_async(Buffer::from(address.0.0.to_vec()))
             .await
             .map_err(to_err)?;
         Ok(promise.await.map_err(to_err)?.map(|module| module.0))

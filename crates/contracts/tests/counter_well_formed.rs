@@ -22,15 +22,15 @@ use moonproof_ledger::ledger::structure::{LedgerState, Transaction};
 use moonproof_ledger::ledger::test_utilities::test_intents;
 use moonproof_ledger::ledger::verify::WellFormedStrictness;
 use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use moonproof_runtime_ir::RuntimeValue as Value;
 
-use moonproof_runtime::executable::ConstructorContext;
 use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey};
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_runtime::executable::ConstructorContext;
+use moonproof_runtime::types::{CircuitId, CoinPublicKey};
 use moonproof_runtime::{IrDriverError, IrExecutable, NoWitnesses, Witnesses};
 
 fn fixture_ir_path(name: &str) -> PathBuf {

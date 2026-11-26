@@ -30,7 +30,6 @@ pub mod disk_private_state;
 pub mod disk_tx_history;
 pub mod facade_wallet;
 pub mod fs_zk_config;
-pub mod zk_manifest;
 pub mod in_memory_private_state;
 pub mod in_process_proof;
 pub mod indexer_public_data;
@@ -45,6 +44,7 @@ pub mod wallet;
 pub mod wallet_disk;
 pub mod wallet_store;
 pub mod zk_config;
+pub mod zk_manifest;
 
 pub use capability::{
     HasContractModules, HasLogger, HasMidnight, HasPrivateState, HasProof, HasPublicData,
@@ -66,7 +66,6 @@ pub use disk_private_state::{
 pub use disk_tx_history::{DiskTransactionHistoryConfig, DiskTransactionHistoryStorage};
 pub use facade_wallet::FacadeWalletProvider;
 pub use fs_zk_config::FileSystemZkConfigProvider;
-pub use zk_manifest::{ZkArtifactIntegrityMode, ZkConfigIntegrityOptions};
 pub use in_memory_private_state::InMemoryPrivateStateProvider;
 pub use in_process_proof::InProcessProofProvider;
 pub use indexer_public_data::IndexerPublicDataProvider;
@@ -87,6 +86,7 @@ pub use wallet::WalletProvider;
 pub use wallet_disk::{default_session_account_id, derive_session_password, WALLET_DB_FILENAME};
 pub use wallet_store::{WalletStore, WalletStoreConfig};
 pub use zk_config::ZkConfigProvider;
+pub use zk_manifest::{ZkArtifactIntegrityMode, ZkConfigIntegrityOptions};
 
 use std::sync::Arc;
 

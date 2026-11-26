@@ -219,10 +219,7 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn build_errors_without_network() {
-        let result = WalletSessionBuilder::new()
-            .seed([1u8; 32])
-            .build()
-            .await;
+        let result = WalletSessionBuilder::new().seed([1u8; 32]).build().await;
         let msg = match result {
             Ok(_) => panic!("build should have errored without network"),
             Err(e) => format!("{e}"),

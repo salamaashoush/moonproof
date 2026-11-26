@@ -17,7 +17,6 @@ pub mod walker;
 pub mod witnesses;
 pub mod zswap_local;
 
-
 /// Returns the package version. Useful for wiring assertions in
 /// integration tests that pin against a known build.
 #[napi]

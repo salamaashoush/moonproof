@@ -275,8 +275,8 @@ fn bench_exec(c: &mut Criterion) {
         b.iter_batched(
             || bytes.clone(),
             |b| {
-                let e = IrExecutable::from_cbor_slice(&b, Arc::new(RegistryWitnesses))
-                    .expect("load");
+                let e =
+                    IrExecutable::from_cbor_slice(&b, Arc::new(RegistryWitnesses)).expect("load");
                 black_box(e.ir().circuits.len());
             },
             BatchSize::SmallInput,

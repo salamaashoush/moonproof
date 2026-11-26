@@ -21,10 +21,10 @@
 //! drain — in a one-shot catch-up (the pattern the integration tests
 //! use) or in a long-running worker task (future runtime).
 
+use moonproof_indexer_client::{ShieldedTxRaw, UnshieldedTxRaw};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::dust::{DustSecretKey, DustStateChanges};
 use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
-use moonproof_indexer_client::{ShieldedTxRaw, UnshieldedTxRaw};
 
 use crate::dust::{replay_hex_events, SyncProgressUpdate as DustSyncProgressUpdate};
 use crate::error::Result;

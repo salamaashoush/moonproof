@@ -222,8 +222,10 @@ fn require_success(status: ExitStatus, what: &str) -> Result<()> {
     } else {
         bail!(
             "{what} exited with {}",
-            status
-                .code().map_or_else(|| "no exit code (signal?)".to_owned(), |c| format!("status {c}"))
+            status.code().map_or_else(
+                || "no exit code (signal?)".to_owned(),
+                |c| format!("status {c}")
+            )
         )
     }
 }

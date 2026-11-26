@@ -26,7 +26,9 @@ fn user_address_from_bytes(owner: &[u8]) -> Result<UserAddress, WalletError> {
     let arr: [u8; 32] = owner.try_into().map_err(|_| WalletError::InvalidSeed {
         details: format!("user_address: expected 32 bytes, got {}", owner.len()),
     })?;
-    Ok(UserAddress(moonproof_ledger::base_crypto::hash::HashOutput(arr)))
+    Ok(UserAddress(
+        moonproof_ledger::base_crypto::hash::HashOutput(arr),
+    ))
 }
 
 /// Decode tagged-serialized finalized-transaction bytes and extract

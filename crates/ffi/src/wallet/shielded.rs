@@ -187,8 +187,10 @@ impl ShieldedState {
         )]
         coin_bytes: Vec<u8>,
     ) -> Result<Vec<u8>, WalletError> {
-        let coin =
-            de_tagged::<moonproof_ledger::coin_structure::coin::Info>(&coin_bytes, "commitment_for(coin)")?;
+        let coin = de_tagged::<moonproof_ledger::coin_structure::coin::Info>(
+            &coin_bytes,
+            "commitment_for(coin)",
+        )?;
         let c = self.read(|s| s.commitment_for(&coin));
         ser_tagged(&c, "commitment_for(commitment)")
     }
@@ -215,10 +217,9 @@ impl ShieldedState {
         )]
         update_bytes: Vec<u8>,
     ) -> Result<(), WalletError> {
-        let update = de_tagged::<moonproof_ledger::transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate>(
-            &update_bytes,
-            "apply_collapsed_update(update)",
-        )?;
+        let update = de_tagged::<
+            moonproof_ledger::transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate,
+        >(&update_bytes, "apply_collapsed_update(update)")?;
         let mut g = self.inner.lock().expect("ShieldedState mutex poisoned");
         let next =
             g.clone()
@@ -297,8 +298,10 @@ impl ShieldedState {
         )]
         coin_bytes: Vec<u8>,
     ) -> Result<(), WalletError> {
-        let coin =
-            de_tagged::<moonproof_ledger::coin_structure::coin::Info>(&coin_bytes, "watch_for(coin)")?;
+        let coin = de_tagged::<moonproof_ledger::coin_structure::coin::Info>(
+            &coin_bytes,
+            "watch_for(coin)",
+        )?;
         self.mutate(|s| s.watch_for(&coin));
         Ok(())
     }
@@ -333,7 +336,9 @@ pub fn shielded_nullifier_for(
 // stays self-contained.
 // =============================================================================
 
-fn ser_tagged<T: moonproof_ledger::serialize::Serializable + moonproof_ledger::serialize::Tagged>(
+fn ser_tagged<
+    T: moonproof_ledger::serialize::Serializable + moonproof_ledger::serialize::Tagged,
+>(
     value: &T,
     context: &'static str,
 ) -> Result<Vec<u8>, WalletError> {
@@ -346,15 +351,17 @@ fn ser_tagged<T: moonproof_ledger::serialize::Serializable + moonproof_ledger::s
     Ok(buf)
 }
 
-fn de_tagged<T: moonproof_ledger::serialize::Deserializable + moonproof_ledger::serialize::Tagged>(
+fn de_tagged<
+    T: moonproof_ledger::serialize::Deserializable + moonproof_ledger::serialize::Tagged,
+>(
     bytes: &[u8],
     context: &'static str,
 ) -> Result<T, WalletError> {
-    moonproof_ledger::serialize::tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes)).map_err(|e| {
-        WalletError::Serialization {
+    moonproof_ledger::serialize::tagged_deserialize::<T>(&mut std::io::Cursor::new(bytes)).map_err(
+        |e| WalletError::Serialization {
             details: format!("{context}: {e}"),
-        }
-    })
+        },
+    )
 }
 
 // =============================================================================

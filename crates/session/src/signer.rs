@@ -19,7 +19,8 @@ use crate::wallet::unlock::{self, UnlockedKeystore};
 /// A keystore unlocked in this process and the wallet derived from it.
 pub type Unlocked = (Arc<UnlockedKeystore>, Wallet);
 
-static UNLOCKED: LazyLock<tokio::sync::Mutex<HashMap<String, Unlocked>>> = LazyLock::new(Default::default);
+static UNLOCKED: LazyLock<tokio::sync::Mutex<HashMap<String, Unlocked>>> =
+    LazyLock::new(Default::default);
 
 /// Keystores unlocked in this process, by wallet name: the seed is the
 /// same on every network, so switching networks never asks again.
@@ -51,7 +52,8 @@ pub async fn unlock_keystore_once(wallet_name: &str) -> Result<Arc<UnlockedKeyst
     Ok(keystore)
 }
 
-static TURNS: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Mutex::default);
+static TURNS: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+    LazyLock::new(Mutex::default);
 
 /// Wallet `wallet_name` on `network`, unlocked once per process: a second
 /// caller waits for the first unlock and shares it. The unlock may prompt
@@ -92,11 +94,21 @@ pub struct Turn {
 }
 
 async fn turn(signer: String) -> Turn {
-    let lock = Arc::clone(TURNS.lock().unwrap_or_else(PoisonError::into_inner).entry(signer.clone()).or_default());
+    let lock = Arc::clone(
+        TURNS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(signer.clone())
+            .or_default(),
+    );
     let process = lock.lock_owned().await;
     let file = match lock_file(&signer) {
         Ok(path) => tokio::task::spawn_blocking(move || -> std::io::Result<std::fs::File> {
-            let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path)?;
+            let file = std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(&path)?;
             file.lock()?;
             Ok(file)
         })
@@ -110,7 +122,7 @@ async fn turn(signer: String) -> Turn {
         Err(e) => {
             tracing::warn!(signer, error = %e, "no cross-process signing lock; another process signing with this wallet may conflict");
             None
-        },
+        }
     };
     Turn {
         _process: process,
@@ -125,7 +137,16 @@ fn lock_file(signer: &str) -> std::io::Result<std::path::PathBuf> {
         .join("moonproof")
         .join("signing");
     std::fs::create_dir_all(&dir)?;
-    let name: String = signer.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
+    let name: String = signer
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     Ok(dir.join(format!("{name}.lock")))
 }
 
@@ -193,11 +214,17 @@ impl Signer {
     /// When the wallet does not unlock or the node does not answer.
     pub async fn connect(network: NetworkConfig, wallet_name: &str) -> Result<Self> {
         let (keystore, wallet) = unlock_once(&network, wallet_name).await?;
-        let node = chain::connect_node(&network).await.context("connecting to node")?;
+        let node = chain::connect_node(&network)
+            .await
+            .context("connecting to node")?;
         Ok(Self {
             wallet_name: wallet_name.to_owned(),
             keystore,
-            session: Arc::new(WalletSession { network, wallet, node }),
+            session: Arc::new(WalletSession {
+                network,
+                wallet,
+                node,
+            }),
             synced: tokio::sync::Mutex::new(None),
         })
     }
@@ -228,7 +255,9 @@ impl Signer {
     ///
     /// When the indexer does not answer.
     pub async fn sync(&self) -> Result<FacadeState> {
-        let synced = chain::sync_wallet(&self.session).await.context("syncing wallet against indexer")?;
+        let synced = chain::sync_wallet(&self.session)
+            .await
+            .context("syncing wallet against indexer")?;
         *self.synced.lock().await = Some(synced.clone());
         Ok(synced)
     }

@@ -1398,16 +1398,14 @@ pub enum WalletCommand {
 }
 
 #[derive(Debug, Args)]
-#[command(
-    long_about = "Run the HTTP wallet host.\n\n\
+#[command(long_about = "Run the HTTP wallet host.\n\n\
                   Keeps the wallet continuously synced in the background and exposes\n\
                   it as a JSON API (balance, transfer, register-dust, off-chain sign)\n\
                   for web services. Binds loopback by default — the API can move\n\
                   funds, so pass --bind explicitly to expose it further, and set\n\
                   --token (or MOONPROOF_WALLET_SERVER_TOKEN) to require a bearer token.\n\n\
                   Headless usage: set MOONPROOF_WALLET_PASSWORD=<pwd> to skip the\n\
-                  password prompt."
-)]
+                  password prompt.")]
 pub struct WalletServeArgs {
     /// Wallet name; defaults to `[wallet] default_wallet`.
     #[arg(long = "wallet")]
@@ -2238,14 +2236,9 @@ mod tests {
 
     #[test]
     fn dev_start_no_proof_server_flag_parses() {
-        let cli = Cli::try_parse_from([
-            "moonproof",
-            "dev",
-            "start",
-            "--detach",
-            "--no-proof-server",
-        ])
-        .unwrap();
+        let cli =
+            Cli::try_parse_from(["moonproof", "dev", "start", "--detach", "--no-proof-server"])
+                .unwrap();
         let Command::Dev(DevArgs {
             command: DevCommand::Start(args),
         }) = cli.command
@@ -2303,14 +2296,8 @@ mod tests {
         assert_eq!(args.emit_tx.as_ref().unwrap().to_str(), Some("t.bin"));
 
         // Default: all flags absent.
-        let cli = Cli::try_parse_from([
-            "moonproof",
-            "contract",
-            "call",
-            "counter",
-            "increment",
-        ])
-        .unwrap();
+        let cli =
+            Cli::try_parse_from(["moonproof", "contract", "call", "counter", "increment"]).unwrap();
         let Command::Contract(ContractArgs {
             command: ContractCommand::Call(args),
         }) = cli.command
@@ -2465,10 +2452,7 @@ mod tests {
         .is_err());
 
         // requires one of the two input modes
-        assert!(
-            Cli::try_parse_from(["moonproof", "prove", "preimage", "--out", "x.bin"])
-                .is_err()
-        );
+        assert!(Cli::try_parse_from(["moonproof", "prove", "preimage", "--out", "x.bin"]).is_err());
     }
 
     #[test]
@@ -2486,8 +2470,7 @@ mod tests {
 
     #[test]
     fn wallet_export_seed_requires_confirm() {
-        let cli =
-            Cli::try_parse_from(["moonproof", "wallet", "export-seed", "tester"]).unwrap();
+        let cli = Cli::try_parse_from(["moonproof", "wallet", "export-seed", "tester"]).unwrap();
         let Command::Wallet(WalletArgs {
             command: WalletCommand::ExportSeed(args),
         }) = cli.command
@@ -2557,8 +2540,7 @@ mod tests {
 
     #[test]
     fn wallet_deregister_dust_parses() {
-        let cli =
-            Cli::try_parse_from(["moonproof", "wallet", "deregister-dust"]).unwrap();
+        let cli = Cli::try_parse_from(["moonproof", "wallet", "deregister-dust"]).unwrap();
         let Command::Wallet(WalletArgs {
             command: WalletCommand::DeregisterDust(args),
         }) = cli.command
@@ -2644,15 +2626,9 @@ mod tests {
 
     #[test]
     fn wallet_use_accepts_project_scope_override() {
-        let cli = Cli::try_parse_from([
-            "moonproof",
-            "wallet",
-            "use",
-            "alice",
-            "--scope",
-            "project",
-        ])
-        .unwrap();
+        let cli =
+            Cli::try_parse_from(["moonproof", "wallet", "use", "alice", "--scope", "project"])
+                .unwrap();
         let Command::Wallet(WalletArgs {
             command: WalletCommand::Use(args),
         }) = cli.command
@@ -2742,7 +2718,12 @@ mod tests {
     #[test]
     fn prove_warm_parses_with_explicit_contracts_and_json() {
         let cli = Cli::try_parse_from([
-            "moonproof", "prove", "warm", "counter", "registry", "--json",
+            "moonproof",
+            "prove",
+            "warm",
+            "counter",
+            "registry",
+            "--json",
         ])
         .unwrap();
         let Command::Prove(ProveArgs {
@@ -2760,7 +2741,8 @@ mod tests {
 
     #[test]
     fn tx_status_parses_with_hash() {
-        let cli = Cli::try_parse_from(["moonproof", "tx", "status", "0xdeadbeef", "--json"]).unwrap();
+        let cli =
+            Cli::try_parse_from(["moonproof", "tx", "status", "0xdeadbeef", "--json"]).unwrap();
         let Command::Tx(TxArgs {
             command: TxCommand::Status(args),
         }) = cli.command

@@ -51,7 +51,10 @@ impl TemplateSource {
     pub fn resolve(args: &InitArgs) -> Result<Self> {
         if let Some(path) = &args.local_templates {
             let canonical = std::fs::canonicalize(path).with_context(|| {
-                format!("--local-templates {}: not a valid directory", path.display())
+                format!(
+                    "--local-templates {}: not a valid directory",
+                    path.display()
+                )
             })?;
             return Ok(Self::Local { root: canonical });
         }
@@ -73,9 +76,7 @@ impl TemplateSource {
         match fetch::clone(&url, &git_ref) {
             Ok(root) => Ok(Self::Github { url, git_ref, root }),
             Err(e) => {
-                eprintln!(
-                    "warn: github fetch failed ({e:#}); falling back to bundled templates"
-                );
+                eprintln!("warn: github fetch failed ({e:#}); falling back to bundled templates");
                 Ok(Self::Bundled {
                     root: materialize_bundled()?,
                 })
@@ -144,9 +145,11 @@ pub(super) fn materialize_bundled() -> Result<PathBuf> {
 /// builds of one version can bundle different templates, and the second
 /// must not scaffold from the first's extraction.
 fn bundled_cache_dir() -> Result<PathBuf> {
-    Ok(cache_root()?
-        .join("bundled")
-        .join(format!("{}-{}", env!("CARGO_PKG_VERSION"), bundle_digest())))
+    Ok(cache_root()?.join("bundled").join(format!(
+        "{}-{}",
+        env!("CARGO_PKG_VERSION"),
+        bundle_digest()
+    )))
 }
 
 fn bundle_digest() -> String {
@@ -199,13 +202,22 @@ mod tests {
     fn the_bundle_cache_is_keyed_by_its_contents() {
         let dir = bundled_cache_dir().unwrap();
         let name = dir.file_name().unwrap().to_str().unwrap().to_owned();
-        assert_eq!(name, format!("{}-{}", env!("CARGO_PKG_VERSION"), bundle_digest()));
+        assert_eq!(
+            name,
+            format!("{}-{}", env!("CARGO_PKG_VERSION"), bundle_digest())
+        );
     }
 
     #[test]
     fn the_typescript_template_bundles_its_tests_and_scripts() {
-        for path in ["typescript/counter/tests/counter.test.ts", "typescript/counter/scripts/simulate.ts"] {
-            assert!(BUNDLED_TEMPLATES.get_file(path).is_some(), "{path} is not bundled");
+        for path in [
+            "typescript/counter/tests/counter.test.ts",
+            "typescript/counter/scripts/simulate.ts",
+        ] {
+            assert!(
+                BUNDLED_TEMPLATES.get_file(path).is_some(),
+                "{path} is not bundled"
+            );
         }
     }
 }

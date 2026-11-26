@@ -562,7 +562,11 @@ fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> 
             .collect::<Result<_>>()?;
         return Ok(Expression::Call {
             function: circuit_source_name(name).to_owned(),
-            function_uniq: ctx.natives.get(name).or_else(|| ctx.circuits.get(name)).copied(),
+            function_uniq: ctx
+                .natives
+                .get(name)
+                .or_else(|| ctx.circuits.get(name))
+                .copied(),
             arguments,
         });
     }
@@ -627,9 +631,8 @@ fn lift_runtime_call(
     };
     let int_arg = |i: usize| -> Result<u32> {
         match call.arguments.get(i) {
-            Some(Argument::NumericLiteral(n)) => {
-                ast::number_as(n.value).ok_or_else(|| LiftError::shape(fname, "length out of range"))
-            }
+            Some(Argument::NumericLiteral(n)) => ast::number_as(n.value)
+                .ok_or_else(|| LiftError::shape(fname, "length out of range")),
             Some(Argument::BigIntLiteral(b)) => ast::bigint_to_i128(b.value.as_str())
                 .and_then(|v| u32::try_from(v).ok())
                 .ok_or_else(|| LiftError::shape(fname, "length out of range")),

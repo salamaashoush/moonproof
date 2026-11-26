@@ -24,19 +24,21 @@
 //! it with a dust-balancing intent via [`Transaction::merge`] before
 //! finalizing.
 
-use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::coin_structure::coin::PublicKey as CoinPublicKey;
 use moonproof_ledger::ledger::error::TransactionProvingError;
 use moonproof_ledger::ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
 use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
 use moonproof_ledger::serialize::{tagged_serialize, Deserializable};
+use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
 use moonproof_ledger::transient_crypto::encryption;
 use moonproof_ledger::transient_crypto::proofs::{ProofPreimage, ProvingProvider};
 use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
-use moonproof_ledger::zswap::{Input as ZswapInput, Offer as ZswapOffer, Output as ZswapOutput, Transient};
+use moonproof_ledger::zswap::{
+    Input as ZswapInput, Offer as ZswapOffer, Output as ZswapOutput, Transient,
+};
 use rand::rngs::OsRng;
 use rand::{CryptoRng, RngCore};
 

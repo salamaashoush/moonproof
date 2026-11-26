@@ -468,51 +468,69 @@ macro_rules! stream_object {
 
 stream_object!(
     /// Stream of dust ledger events.
-    DustLedgerEventStream, RustDustLedgerEventStream, DustLedgerEventRaw
+    DustLedgerEventStream,
+    RustDustLedgerEventStream,
+    DustLedgerEventRaw
 );
 
 stream_object!(
     /// Stream of unshielded-transaction subscription ticks for a specific
     /// `UnshieldedAddress`.
-    UnshieldedTxStream, RustUnshieldedTxStream, UnshieldedTxRaw
+    UnshieldedTxStream,
+    RustUnshieldedTxStream,
+    UnshieldedTxRaw
 );
 
 stream_object!(
     /// Stream of shielded-transaction subscription ticks (relevant for
     /// the wallet plus progress sentinels).
-    ShieldedTxStream, RustShieldedTxStream, ShieldedTxRaw
+    ShieldedTxStream,
+    RustShieldedTxStream,
+    ShieldedTxRaw
 );
 
 stream_object!(
     /// Stream of block ticks — one per new block.
-    BlockStream, RustBlockStream, BlockTickRaw
+    BlockStream,
+    RustBlockStream,
+    BlockTickRaw
 );
 
 stream_object!(
     /// Stream of contract-action ticks for a specific contract address.
-    ContractActionStream, RustContractActionStream, ContractActionTickRaw
+    ContractActionStream,
+    RustContractActionStream,
+    ContractActionTickRaw
 );
 
 stream_object!(
     /// Stream of zswap ledger events.
-    ZswapLedgerEventStream, RustZswapLedgerEventStream, ZswapLedgerEventRaw
+    ZswapLedgerEventStream,
+    RustZswapLedgerEventStream,
+    ZswapLedgerEventRaw
 );
 
 stream_object!(
     /// Stream of dust-generation ticks for a dust address.
-    DustGenerationsStream, RustDustGenerationsStream, DustGenerationsTickRaw
+    DustGenerationsStream,
+    RustDustGenerationsStream,
+    DustGenerationsTickRaw
 );
 
 stream_object!(
     /// Stream of dust-nullifier match ticks for a set of nullifier
     /// prefixes.
-    DustNullifierStream, RustDustNullifierStream, DustNullifierMatchRaw
+    DustNullifierStream,
+    RustDustNullifierStream,
+    DustNullifierMatchRaw
 );
 
 stream_object!(
     /// Stream of shielded-nullifier match ticks for a set of nullifier
     /// prefixes.
-    ShieldedNullifierStream, RustShieldedNullifierStream, ShieldedNullifierMatchRaw
+    ShieldedNullifierStream,
+    RustShieldedNullifierStream,
+    ShieldedNullifierMatchRaw
 );
 
 // =============================================================================

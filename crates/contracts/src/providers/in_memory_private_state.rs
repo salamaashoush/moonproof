@@ -34,9 +34,9 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::serialize::{Deserializable, Serializable};
+use moonproof_ledger::signatures::SigningKey;
 use rand::{CryptoRng, RngCore};
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
@@ -574,7 +574,9 @@ fn decrypt_envelope(envelope_b64: &str, salt_hex: &str, password: &str) -> Resul
     }
     let cipher = Cipher::derive_for_version(password, &parts.salt, parts.version)
         .map_err(|e| map_storage_err(&e))?;
-    cipher.decrypt(envelope_b64).map_err(|e| map_storage_err(&e))
+    cipher
+        .decrypt(envelope_b64)
+        .map_err(|e| map_storage_err(&e))
 }
 
 fn parse_salt_hex(salt_hex: &str) -> Result<[u8; SALT_LENGTH]> {
@@ -597,7 +599,9 @@ fn parse_contract_address(addr_hex: &str) -> Option<ContractAddress> {
     }
     let mut buf = [0u8; 32];
     buf.copy_from_slice(&bytes);
-    Some(ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(buf)))
+    Some(ContractAddress(
+        moonproof_ledger::base_crypto::hash::HashOutput(buf),
+    ))
 }
 
 fn map_storage_err(err: &StorageEncryptionError) -> ContractRuntimeError {
@@ -654,7 +658,8 @@ mod tests {
     }
 
     fn signing_key_bytes(byte: u8) -> SigningKey {
-        moonproof_ledger::signatures::schnorr_signing_key(&[byte; 32]).expect("32 bytes parse into SigningKey")
+        moonproof_ledger::signatures::schnorr_signing_key(&[byte; 32])
+            .expect("32 bytes parse into SigningKey")
     }
 
     #[tokio::test]

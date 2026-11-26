@@ -16,10 +16,10 @@
 //! hold a `MoonproofProver` instead; both share the same underlying
 //! engine.
 
-use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
 use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Tagged};
+use moonproof_ledger::serialize::{Tagged, tagged_deserialize, tagged_serialize};
+use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};

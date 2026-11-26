@@ -59,10 +59,8 @@ use crate::facade::transfer::UnprovenTransactionRecipe;
 /// threads should wrap it via `LocalSet` or similar.
 #[async_trait(?Send)]
 pub trait ProvingCapability: Send + Sync {
-    async fn prove(
-        &self,
-        recipe: &UnprovenTransactionRecipe,
-    ) -> Result<FinalizedTransactionRecipe>;
+    async fn prove(&self, recipe: &UnprovenTransactionRecipe)
+        -> Result<FinalizedTransactionRecipe>;
 }
 
 /// Adapter that lifts any [`ProvingProvider`] into a
@@ -112,11 +110,7 @@ where
 /// can return canned [`SubmissionEvent`]s.
 #[async_trait]
 pub trait SubmissionCapability: Send + Sync {
-    async fn submit(
-        &self,
-        bytes: Vec<u8>,
-        options: SubmissionOptions,
-    ) -> Result<SubmissionEvent>;
+    async fn submit(&self, bytes: Vec<u8>, options: SubmissionOptions) -> Result<SubmissionEvent>;
 }
 
 /// Adapter that lifts any [`NodeClient`] into a
@@ -143,11 +137,7 @@ impl<C> SubmissionCapability for NodeSubmissionCapability<C>
 where
     C: NodeClient + Send + Sync + 'static,
 {
-    async fn submit(
-        &self,
-        bytes: Vec<u8>,
-        options: SubmissionOptions,
-    ) -> Result<SubmissionEvent> {
+    async fn submit(&self, bytes: Vec<u8>, options: SubmissionOptions) -> Result<SubmissionEvent> {
         submit_finalized(&self.client, bytes, options).await
     }
 }

@@ -62,10 +62,7 @@ fn uint_accepts_dec_hex_and_unit_suffixes() {
     assert_eq!(encode_argument(&d, "1000", &n).unwrap(), rv!(1000u64));
     assert_eq!(encode_argument(&d, "0xff", &n).unwrap(), rv!(255u64));
     assert_eq!(encode_argument(&d, "100k", &n).unwrap(), rv!(100_000u64));
-    assert_eq!(
-        encode_argument(&d, "1.5M", &n).unwrap(),
-        rv!(1_500_000u64)
-    );
+    assert_eq!(encode_argument(&d, "1.5M", &n).unwrap(), rv!(1_500_000u64));
     assert_eq!(
         encode_argument(&d, "1_000_000", &n).unwrap(),
         rv!(1_000_000u64)
@@ -314,7 +311,10 @@ fn contract_arg_resolves_via_contract_sentinel() {
         circuits: Vec::new(),
     };
     let v = encode_argument(&d, "@contract:counter", &ctx).unwrap();
-    assert_eq!(v, ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0xccu8; 32]));
+    assert_eq!(
+        v,
+        ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0xccu8; 32])
+    );
 }
 
 // ---------------------------------------------------------------------------

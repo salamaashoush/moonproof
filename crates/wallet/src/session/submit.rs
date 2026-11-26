@@ -184,14 +184,19 @@ pub async fn wait_until_indexed(indexer_http: &str, event: &SubmissionEvent) -> 
 
     let block_hash = match event {
         SubmissionEvent::Submitted { .. } => return Ok(()),
-        SubmissionEvent::InBlock { block_hash, .. } | SubmissionEvent::Finalized { block_hash, .. } => {
+        SubmissionEvent::InBlock { block_hash, .. }
+        | SubmissionEvent::Finalized { block_hash, .. } => {
             block_hash.trim_start_matches("0x").to_ascii_lowercase()
         }
     };
-    let indexer = HttpIndexerClient::new(indexer_http).map_err(|e| anyhow!("indexer URL parse: {e}"))?;
+    let indexer =
+        HttpIndexerClient::new(indexer_http).map_err(|e| anyhow!("indexer URL parse: {e}"))?;
     let deadline = std::time::Instant::now() + INDEXING_TIMEOUT;
     loop {
-        match indexer.block(Some(BlockOffset::Hash(block_hash.clone()))).await {
+        match indexer
+            .block(Some(BlockOffset::Hash(block_hash.clone())))
+            .await
+        {
             Ok(Some(_)) => return Ok(()),
             Ok(None) => {}
             Err(e) => tracing::debug!("indexer block lookup for {block_hash}: {e}"),
@@ -511,8 +516,13 @@ mod tests {
     /// the bare number.
     #[test]
     fn names_the_ledger_9_1_codes() {
-        for code in [140, 141, 142, 143, 144, 146, 150, 157, 201, 211, 251, 252, 253, 254, 255] {
-            assert!(describe_node_error_code(code).is_some(), "code {code} unnamed");
+        for code in [
+            140, 141, 142, 143, 144, 146, 150, 157, 201, 211, 251, 252, 253, 254, 255,
+        ] {
+            assert!(
+                describe_node_error_code(code).is_some(),
+                "code {code} unnamed"
+            );
         }
         assert_eq!(
             describe_node_error_code(254),

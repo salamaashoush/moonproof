@@ -10,11 +10,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::{LedgerParameters, INITIAL_PARAMETERS};
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_runtime::executable::{
     CircuitCallContext, ConstructorContext as RtConstructorContext, ExecuteCircuitResult,
     InitializeResult,
@@ -180,10 +180,8 @@ impl IrExecutable {
             Some(b) => de_signing_key(b)?,
             None => moonproof_ledger::signatures::sample_signing_key(OsRng),
         };
-        let initial_private_state =
-            crate::runtime_value::into_ir_value(ctx.initial_private_state).map_err(
-                |e| RuntimeError::runtime(format!("initialize.initial_private_state: {e}")),
-            )?;
+        let initial_private_state = crate::runtime_value::into_ir_value(ctx.initial_private_state)
+            .map_err(|e| RuntimeError::runtime(format!("initialize.initial_private_state: {e}")))?;
         let args_value = crate::runtime_value::into_ir_value(args)
             .map_err(|e| RuntimeError::runtime(format!("initialize.args: {e}")))?;
         let rt_ctx = RtConstructorContext {
@@ -218,9 +216,7 @@ impl IrExecutable {
             None => INITIAL_PARAMETERS.clone(),
         };
         let private_state = crate::runtime_value::into_ir_value(ctx.private_state)
-            .map_err(|e| {
-                RuntimeError::runtime(format!("execute_circuit.private_state: {e}"))
-            })?;
+            .map_err(|e| RuntimeError::runtime(format!("execute_circuit.private_state: {e}")))?;
         let args_value = crate::runtime_value::into_ir_value(args)
             .map_err(|e| RuntimeError::runtime(format!("execute_circuit.args: {e}")))?;
         let rt_ctx = CircuitCallContext {
@@ -232,7 +228,9 @@ impl IrExecutable {
             tblock: Timestamp::from_secs(u64::try_from(ctx.current_time_secs).unwrap_or(0)),
         };
         let inner = Arc::clone(&self.inner);
-        let res = inner.execute_circuit(&circuit_name, rt_ctx, args_value).await?;
+        let res = inner
+            .execute_circuit(&circuit_name, rt_ctx, args_value)
+            .await?;
         ser_execute_circuit_result(res)
     }
 
@@ -256,7 +254,12 @@ impl IrExecutable {
         contract_state_bytes: Vec<u8>,
         args: RuntimeValue,
     ) -> Result<ExecuteCircuitResultRecord, RuntimeError> {
-        blocking_runtime().block_on(self.execute_circuit(circuit_name, ctx, contract_state_bytes, args))
+        blocking_runtime().block_on(self.execute_circuit(
+            circuit_name,
+            ctx,
+            contract_state_bytes,
+            args,
+        ))
     }
 }
 
@@ -332,14 +335,20 @@ fn de_signing_key(bytes: &[u8]) -> Result<SigningKey, RuntimeError> {
 
 fn de_contract_state(
     bytes: &[u8],
-) -> Result<moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>, RuntimeError>
-{
+) -> Result<
+    moonproof_ledger::onchain_runtime::state::ContractState<
+        moonproof_ledger::storage::db::InMemoryDB,
+    >,
+    RuntimeError,
+> {
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
         .map_err(|e| RuntimeError::runtime(format!("ContractState deserialize: {e}")))
 }
 
 fn ser_state(
-    state: &moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
+    state: &moonproof_ledger::onchain_runtime::state::ContractState<
+        moonproof_ledger::storage::db::InMemoryDB,
+    >,
 ) -> Result<Vec<u8>, RuntimeError> {
     let mut out = Vec::new();
     tagged_serialize(state, &mut out)

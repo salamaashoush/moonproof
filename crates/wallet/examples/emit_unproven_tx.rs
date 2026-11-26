@@ -21,8 +21,8 @@ use moonproof_wallet::session::{
     NetworkConfig, WalletSession,
 };
 use moonproof_wallet::{
-    balance_dust_fee, build_combined_outputs, build_facade_transfer_recipe, sign_recipe, FeeContext,
-    TransferOptions, TransferSigningKeys, UnprovenTransactionRecipe,
+    balance_dust_fee, build_combined_outputs, build_facade_transfer_recipe, sign_recipe,
+    FeeContext, TransferOptions, TransferSigningKeys, UnprovenTransactionRecipe,
 };
 
 #[tokio::main]

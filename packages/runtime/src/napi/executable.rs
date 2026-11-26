@@ -10,18 +10,18 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::{INITIAL_PARAMETERS, LedgerParameters};
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_runtime::IrExecutable as RtIrExecutable;
 use moonproof_runtime::executable::{
     CircuitCallContext, ConstructorContext as RtConstructorContext, ExecuteCircuitResult,
     InitializeResult,
 };
 use moonproof_runtime::types::{CoinPublicKey as RtCoinPublicKey, VerifierKey as RtVerifierKey};
 use moonproof_runtime::zswap_local::CompactZswapLocalState;
-use moonproof_runtime::IrExecutable as RtIrExecutable;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use rand::rngs::OsRng;
@@ -312,13 +312,19 @@ fn de_signing_key(bytes: &[u8]) -> Result<SigningKey> {
 
 fn de_contract_state(
     bytes: &[u8],
-) -> Result<moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>> {
+) -> Result<
+    moonproof_ledger::onchain_runtime::state::ContractState<
+        moonproof_ledger::storage::db::InMemoryDB,
+    >,
+> {
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
         .map_err(|e| Error::from_reason(format!("ContractState deserialize: {e}")))
 }
 
 fn ser_state(
-    state: &moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
+    state: &moonproof_ledger::onchain_runtime::state::ContractState<
+        moonproof_ledger::storage::db::InMemoryDB,
+    >,
 ) -> Result<Uint8Array> {
     let mut out = Vec::new();
     tagged_serialize(state, &mut out)
@@ -353,9 +359,9 @@ fn ser_execute_circuit_result(res: ExecuteCircuitResult) -> Result<NapiExecuteCi
 /// A constructor's block time from seconds since the epoch.
 fn constructor_time(secs: Option<i64>) -> Result<Option<Timestamp>> {
     secs.map(|secs| {
-        u64::try_from(secs)
-            .map(Timestamp::from_secs)
-            .map_err(|_| Error::from_reason(format!("currentTimeSecs must not be negative (got {secs})")))
+        u64::try_from(secs).map(Timestamp::from_secs).map_err(|_| {
+            Error::from_reason(format!("currentTimeSecs must not be negative (got {secs})"))
+        })
     })
     .transpose()
 }

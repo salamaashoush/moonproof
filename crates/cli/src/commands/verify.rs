@@ -41,14 +41,24 @@ async fn run_async(args: VerifyArgs) -> Result<()> {
         args.contracts.clone()
     };
     if names.is_empty() {
-        println!("no contracts to verify (cache empty for network `{}`)", network.name);
+        println!(
+            "no contracts to verify (cache empty for network `{}`)",
+            network.name
+        );
         return Ok(());
     }
 
     let project = Project::new(project_root.clone(), cfg.merged.clone());
     let mut any_mismatch = false;
     for name in &names {
-        let outcome = verify_one(&project, name, &cache, args.address.as_deref(), &network.indexer_http).await;
+        let outcome = verify_one(
+            &project,
+            name,
+            &cache,
+            args.address.as_deref(),
+            &network.indexer_http,
+        )
+        .await;
         match outcome {
             Ok(report) => {
                 if !report.ok {
@@ -84,10 +94,15 @@ async fn verify_one(
             .contracts
             .get(name)
             .map(|e| e.address.clone())
-            .ok_or_else(|| anyhow!("no deployment cache entry for `{name}`; deploy first or pass --address"))?,
+            .ok_or_else(|| {
+                anyhow!("no deployment cache entry for `{name}`; deploy first or pass --address")
+            })?,
     };
-    let address = moonproof_testkit::bytes32(&address).map_err(|e| anyhow!("contract address: {e}"))?;
-    let artifact = project.artifact(name).with_context(|| format!("loading `{name}`"))?;
+    let address =
+        moonproof_testkit::bytes32(&address).map_err(|e| anyhow!("contract address: {e}"))?;
+    let artifact = project
+        .artifact(name)
+        .with_context(|| format!("loading `{name}`"))?;
     Ok(verify_deployment(&artifact, address, indexer_http).await?)
 }
 

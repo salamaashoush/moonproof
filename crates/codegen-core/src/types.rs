@@ -351,9 +351,9 @@ impl<'a> Resolver<'a> {
             TypeDescriptor::Contract { .. } => Err(CodegenError::UnsupportedDescriptor {
                 variant: "Contract",
             }),
-            TypeDescriptor::Unknown => Err(CodegenError::UnsupportedDescriptor {
-                variant: "Unknown",
-            }),
+            TypeDescriptor::Unknown => {
+                Err(CodegenError::UnsupportedDescriptor { variant: "Unknown" })
+            }
         }
     }
 
@@ -546,7 +546,8 @@ mod tests {
         assert_eq!(t.rust_uint(&IntLit::from_u128(65_535)).unwrap(), "u16");
         assert_eq!(t.rust_uint(&IntLit::from_u128(65_536)).unwrap(), "u32");
         assert_eq!(
-            t.rust_uint(&IntLit::from_u128(u128::from(u64::MAX))).unwrap(),
+            t.rust_uint(&IntLit::from_u128(u128::from(u64::MAX)))
+                .unwrap(),
             "u64"
         );
         assert_eq!(t.rust_uint(&IntLit::from_u128(u128::MAX)).unwrap(), "u128");

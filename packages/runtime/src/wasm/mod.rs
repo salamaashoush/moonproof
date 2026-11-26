@@ -32,7 +32,9 @@ const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 pub(crate) fn number_to_i64(n: f64, what: &str) -> Result<i64, JsValue> {
     let truncated = n.trunc();
     if !(truncated.is_finite() && truncated.abs() <= 9_007_199_254_740_991.0) {
-        return Err(JsValue::from_str(&format!("{what}: {n} is not a safe integer")));
+        return Err(JsValue::from_str(&format!(
+            "{what}: {n} is not a safe integer"
+        )));
     }
     #[expect(
         clippy::cast_possible_truncation,
@@ -46,7 +48,9 @@ pub(crate) fn number_to_i64(n: f64, what: &str) -> Result<i64, JsValue> {
 /// the number would round.
 pub(crate) fn i64_to_number(v: i64, what: &str) -> Result<f64, JsValue> {
     if v.unsigned_abs() > MAX_SAFE_INTEGER {
-        return Err(JsValue::from_str(&format!("{what}: {v} is past Number.MAX_SAFE_INTEGER")));
+        return Err(JsValue::from_str(&format!(
+            "{what}: {v} is past Number.MAX_SAFE_INTEGER"
+        )));
     }
     #[expect(
         clippy::cast_precision_loss,

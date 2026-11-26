@@ -48,7 +48,10 @@ pub fn run(args: &ContractInspectArgs) -> Result<()> {
     println!("{}", summary.name);
     println!(
         "  compactc {} (lang {}, runtime {}, schema v{})",
-        summary.compactc_version, summary.language_version, summary.runtime_version, summary.schema_version
+        summary.compactc_version,
+        summary.language_version,
+        summary.runtime_version,
+        summary.schema_version
     );
     println!("  output: {}", summary.contract_dir);
     println!(
@@ -61,14 +64,21 @@ pub fn run(args: &ContractInspectArgs) -> Result<()> {
     }
     println!("  ledger fields ({}):", summary.ledger.len());
     for f in &summary.ledger {
-        println!("    {} ({})", f.name, if f.exported { "exported" } else { "private" });
+        println!(
+            "    {} ({})",
+            f.name,
+            if f.exported { "exported" } else { "private" }
+        );
     }
     println!("  witnesses ({}):", summary.witnesses.len());
     for w in &summary.witnesses {
         println!("    {}({}) -> {}", w.name, w.arguments.join(", "), w.result);
     }
     match cached {
-        Some(e) => println!("  deployed at {} on `{}` (tx {})", e.address, network.name, e.tx_hash),
+        Some(e) => println!(
+            "  deployed at {} on `{}` (tx {})",
+            e.address, network.name, e.tx_hash
+        ),
         None => println!("  deployed: <not on `{}`>", network.name),
     }
     Ok(())

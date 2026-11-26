@@ -13,19 +13,19 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use flutter_rust_bridge::frb;
-use moonproof_indexer_client::HttpIndexerClient;
-use moonproof_keystore::format as ks_format;
-use moonproof_keystore::format::KeystoreAddresses;
-use moonproof_node_client::PolkadotNodeClient;
-use moonproof_node_client::SubmissionStage;
 use moonproof_contracts::providers::wallet_disk;
 use moonproof_contracts::providers::{
     DiskPendingTransactionsConfig, DiskPendingTransactionsStorage, DiskTransactionHistoryConfig,
     DiskTransactionHistoryStorage, PrivateStoragePassword, WalletStore, WalletStoreConfig,
 };
+use moonproof_indexer_client::HttpIndexerClient;
+use moonproof_keystore::format as ks_format;
+use moonproof_keystore::format::KeystoreAddresses;
+use moonproof_node_client::PolkadotNodeClient;
+use moonproof_node_client::SubmissionStage;
 use moonproof_wallet::abstractions::{NetworkId, ProtocolVersion};
-use moonproof_wallet::connector;
 use moonproof_wallet::address::UnshieldedAddress;
+use moonproof_wallet::connector;
 use moonproof_wallet::facade::transfer::{
     CombinedTokenTransfer, TransferOptions, TransferSigningKeys, UnshieldedTokenTransfer,
 };
@@ -346,7 +346,6 @@ impl Session {
         self.inner.read().await.activity.clone()
     }
 
-
     /// Snapshot of `(WalletSession, prior_facade)` used by the
     /// reactive sync loop. Returns `None` when the session is
     /// offline (no node WS) so the caller can wait for a connect
@@ -479,9 +478,7 @@ impl Session {
 
     /// Snapshot of the shielded zswap secret keys. Used by the dApp
     /// adapter to compute shielded balances per token.
-    pub(crate) async fn zswap_keys(
-        &self,
-    ) -> moonproof_ledger::zswap::keys::SecretKeys {
+    pub(crate) async fn zswap_keys(&self) -> moonproof_ledger::zswap::keys::SecretKeys {
         self.inner.read().await.wallet.zswap_secret_keys()
     }
 
@@ -501,9 +498,7 @@ impl Session {
 
     /// Snapshot of the cached `(facade, block_ts_secs)` last-sync
     /// pair. `None` until first successful sync.
-    pub(crate) async fn last_sync_clone(
-        &self,
-    ) -> Option<(moonproof_wallet::FacadeState, u64)> {
+    pub(crate) async fn last_sync_clone(&self) -> Option<(moonproof_wallet::FacadeState, u64)> {
         self.inner.read().await.last_sync.clone()
     }
 
@@ -582,12 +577,14 @@ impl Session {
             let Some(raw) = entry.raw_tx_hex.as_deref() else {
                 continue;
             };
-            let tx = match hex::decode(raw).map_err(|e| e.to_string()).and_then(|bytes| {
-                moonproof_ledger::serialize::tagged_deserialize::<FinalizedTransaction>(
-                    bytes.as_slice(),
-                )
+            let tx = match hex::decode(raw)
                 .map_err(|e| e.to_string())
-            }) {
+                .and_then(|bytes| {
+                    moonproof_ledger::serialize::tagged_deserialize::<FinalizedTransaction>(
+                        bytes.as_slice(),
+                    )
+                    .map_err(|e| e.to_string())
+                }) {
                 Ok(tx) => tx,
                 Err(e) => {
                     tracing::warn!(tx_hash = %entry.hash, error = %e, "an in-flight submission does not decode; not re-followed");
@@ -851,9 +848,7 @@ fn open_activity_stores(
     let Some(quarantined) = quarantine_corrupt_db(&db_path) else {
         return (None, None);
     };
-    tracing::warn!(
-        "unreadable wallet.redb quarantined to {quarantined} — reopening a fresh store"
-    );
+    tracing::warn!("unreadable wallet.redb quarantined to {quarantined} — reopening a fresh store");
     (
         try_open_activity_stores(db_path, account_id, password),
         Some(quarantined),
@@ -878,10 +873,7 @@ fn quarantine_corrupt_db(db_path: &std::path::Path) -> Option<String> {
     match std::fs::rename(db_path, &renamed) {
         Ok(()) => Some(renamed.display().to_string()),
         Err(e) => {
-            tracing::warn!(
-                "could not quarantine corrupt {}: {e}",
-                db_path.display()
-            );
+            tracing::warn!("could not quarantine corrupt {}: {e}", db_path.display());
             None
         }
     }
@@ -951,9 +943,9 @@ fn try_open_activity_stores(
     let pending = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         DiskPendingTransactionsStorage::open(pending_cfg)
     })) {
-        Ok(Ok(s)) => Arc::new(
-            moonproof_wallet::pending_tx::WatchedPendingTransactionsStorage::new(s),
-        ),
+        Ok(Ok(s)) => {
+            Arc::new(moonproof_wallet::pending_tx::WatchedPendingTransactionsStorage::new(s))
+        }
         Ok(Err(e)) => {
             tracing::warn!("pending-tx store open failed: {e}");
             return None;
@@ -966,9 +958,9 @@ fn try_open_activity_stores(
     let history = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         DiskTransactionHistoryStorage::open(history_cfg)
     })) {
-        Ok(Ok(s)) => Arc::new(
-            moonproof_wallet::tx_history::WatchedTransactionHistoryStorage::new(s),
-        ),
+        Ok(Ok(s)) => {
+            Arc::new(moonproof_wallet::tx_history::WatchedTransactionHistoryStorage::new(s))
+        }
         Ok(Err(e)) => {
             tracing::warn!("tx-history store open failed: {e}");
             return None;
@@ -1370,7 +1362,11 @@ async fn dust_designation(session: &Session, register: bool) -> anyhow::Result<T
         .map_err(|e| {
             anyhow::anyhow!(
                 "build dust {} recipe: {e}",
-                if register { "registration" } else { "deregistration" }
+                if register {
+                    "registration"
+                } else {
+                    "deregistration"
+                }
             )
         })?;
         (signed.recipe, updated_facade)
@@ -1479,7 +1475,13 @@ impl NativeSend {
         let mut paid = stx.intents.iter().flat_map(|entry| {
             let offer = entry.1.guaranteed_unshielded_offer.clone();
             offer
-                .map(|offer| offer.outputs.iter().map(|o| (*o).clone()).collect::<Vec<_>>())
+                .map(|offer| {
+                    offer
+                        .outputs
+                        .iter()
+                        .map(|o| (*o).clone())
+                        .collect::<Vec<_>>()
+                })
                 .unwrap_or_default()
         });
         let mut others = paid.by_ref().filter(|o| o.owner.0 .0 != own);

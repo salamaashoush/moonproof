@@ -15,8 +15,9 @@ use std::sync::Arc;
 
 use anyhow::{anyhow, Context, Result};
 use moonproof_contracts::providers::{
-    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, InMemoryPrivateStateProvider,
-    InProcessProofProvider, IndexerPublicDataProvider, NodeClientMidnightProvider,
+    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
+    InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
+    NodeClientMidnightProvider,
 };
 use moonproof_contracts::types::{CoinPublicKey, ContractAddress, EncPublicKey};
 use moonproof_contracts::{CallOptions, FeeBalancingConfig};
@@ -25,9 +26,7 @@ use moonproof_runtime::runtime_ir::RuntimeValue;
 use moonproof_session::deployments::{deployment_cache_path, read_cache};
 use moonproof_session::wallet::{chain, unlock as session_unlock};
 use moonproof_wallet::facade::FacadeState;
-use moonproof_wallet::session::{
-    sync_wallet_fresh, ttl_from, NetworkConfig, WalletSession,
-};
+use moonproof_wallet::session::{sync_wallet_fresh, ttl_from, NetworkConfig, WalletSession};
 use rand::rngs::OsRng;
 
 /// Project context — wraps the merged configuration loaded from the
@@ -140,7 +139,9 @@ impl Project {
                 entry.address
             )
         })?;
-        Ok(ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(arr)))
+        Ok(ContractAddress(
+            moonproof_ledger::base_crypto::hash::HashOutput(arr),
+        ))
     }
 
     /// Unlock the named wallet + open a synced wallet session
@@ -149,11 +150,7 @@ impl Project {
     /// `MOONPROOF_WALLET_PASSWORD` is honoured for non-interactive
     /// flows; otherwise the user is prompted on stdin. The OS
     /// keychain unlock is consulted unless `no_keychain` is set.
-    pub async fn unlock_session(
-        &self,
-        keystore_name: &str,
-        no_keychain: bool,
-    ) -> Result<Session> {
+    pub async fn unlock_session(&self, keystore_name: &str, no_keychain: bool) -> Result<Session> {
         let unlocked = session_unlock::unlock_keystore(keystore_name, no_keychain)
             .with_context(|| format!("unlocking wallet `{keystore_name}`"))?;
         let wallet = session_unlock::with_seed_bytes(&unlocked, |seed| {
@@ -266,7 +263,8 @@ impl Session {
     pub fn call_options(&self) -> CallOptions {
         let block_ts = self.synced.chain_tip_ts();
         let ttl = ttl_from(block_ts);
-        let fee_balancing = FeeBalancingConfig::from_synced(&self.synced, self.inner.wallet.dust_secret_key(), ttl);
+        let fee_balancing =
+            FeeBalancingConfig::from_synced(&self.synced, self.inner.wallet.dust_secret_key(), ttl);
         CallOptions {
             current_time: block_ts,
             network_id: self.network_id.clone(),

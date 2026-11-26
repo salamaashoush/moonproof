@@ -267,9 +267,7 @@ impl SandboxRuntime {
             .map_err(|e| TestError::SandboxSetup(format!("{e:#}")))?;
         fund_signer(&inner.genesis_session, &recipient_wallet)
             .await
-            .with_context(|| {
-                format!("fund non-genesis signer `{}`", signer.name())
-            })
+            .with_context(|| format!("fund non-genesis signer `{}`", signer.name()))
             .map_err(|e| TestError::SandboxSetup(format!("{e:#}")))?;
 
         let recipient_session = Arc::new(WalletSession {
@@ -291,10 +289,7 @@ impl SandboxRuntime {
     /// Build a fresh `Session` snapshot for one deploy or call against
     /// the given signer. The session captures the latest synced facade
     /// state at acquire time.
-    async fn session_snapshot(
-        &self,
-        funded: &FundedSigner,
-    ) -> Result<Session> {
+    async fn session_snapshot(&self, funded: &FundedSigner) -> Result<Session> {
         let synced = moonproof_wallet::session::sync_wallet_fresh(&funded.session)
             .await
             .context("re-sync wallet")
@@ -343,7 +338,11 @@ impl SandboxRuntime {
 
         let block_ts = session.synced().chain_tip_ts();
         let ttl = moonproof_dapp::ttl_from(block_ts);
-        let fee_balancing = moonproof_dapp::FeeBalancingConfig::from_synced(&session.synced(), session.inner().wallet.dust_secret_key(), ttl);
+        let fee_balancing = moonproof_dapp::FeeBalancingConfig::from_synced(
+            &session.synced(),
+            session.inner().wallet.dust_secret_key(),
+            ttl,
+        );
         let deploy_options = DeployOptions {
             constructor_args: ctor_args,
             initial_private_state: RuntimeValue::Null,
@@ -464,10 +463,7 @@ impl<C: TestContract> ErasedHandle for SandboxHandle<C> {
         ))
     }
 
-    async fn revert_to(
-        &self,
-        _snap: crate::cheats::TestSnapshot,
-    ) -> ::anyhow::Result<()> {
+    async fn revert_to(&self, _snap: crate::cheats::TestSnapshot) -> ::anyhow::Result<()> {
         Err(anyhow!(
             "revert_to is not supported on the sandbox layer — the chain has no \
              rewind primitive."
@@ -562,11 +558,7 @@ where
     C::Witnesses: Clone,
 {
     let mut exec = (*executable).clone();
-    exec.set_verifier_keys(
-        keys.iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect(),
-    );
+    exec.set_verifier_keys(keys.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
     Arc::new(exec)
 }
 

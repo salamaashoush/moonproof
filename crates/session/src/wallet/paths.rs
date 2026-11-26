@@ -75,20 +75,29 @@ fn migrate_legacy_dir(base: &Path, new_dir: &Path) {
     let entries = match std::fs::read_dir(&legacy) {
         Ok(e) => e,
         Err(e) => {
-            tracing::warn!("could not read legacy wallets dir {}: {e}", legacy.display());
+            tracing::warn!(
+                "could not read legacy wallets dir {}: {e}",
+                legacy.display()
+            );
             return;
         }
     };
     for entry in entries.flatten() {
         let from = entry.path();
-        let Some(name) = from.file_name() else { continue };
+        let Some(name) = from.file_name() else {
+            continue;
+        };
         let to = new_dir.join(name);
         if to.exists() {
             continue; // never clobber an existing wallet
         }
         match std::fs::rename(&from, &to) {
             Ok(()) => tracing::info!("migrated wallet {} -> {}", from.display(), to.display()),
-            Err(e) => tracing::warn!("could not migrate {} -> {}: {e}", from.display(), to.display()),
+            Err(e) => tracing::warn!(
+                "could not migrate {} -> {}: {e}",
+                from.display(),
+                to.display()
+            ),
         }
     }
     // Remove the legacy dir only if it's now empty (rename left nothing).

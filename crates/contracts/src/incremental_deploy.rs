@@ -60,7 +60,9 @@ use crate::error::{ContractRuntimeError, Result};
 use crate::fee_balancing::FeeBalancingConfig;
 use crate::maintenance::{build_unproven_maintenance_tx, MaintenanceTxOptions};
 use crate::providers::{ErasedProviders, Providers, PublicDataProvider};
-use crate::submit_insert_vk_tx::{submit_insert_verifier_keys_tx, SubmitInsertVerifierKeysTxOptions};
+use crate::submit_insert_vk_tx::{
+    submit_insert_verifier_keys_tx, SubmitInsertVerifierKeysTxOptions,
+};
 use crate::types::{CircuitId, FinalizedTxData};
 use crate::unproven_deploy_tx::{create_unproven_deploy_tx, DeployOptions};
 
@@ -393,8 +395,13 @@ where
     // (1) Deploy pass — ledger state + the deploy batch's verifier keys.
     let mut deploy_opts = deploy_opts;
     deploy_opts.register_circuits = Some(plan.deploy_batch.clone());
-    let contract =
-        Box::pin(deploy_contract(rng, executable.clone(), providers.clone(), deploy_opts)).await?;
+    let contract = Box::pin(deploy_contract(
+        rng,
+        executable.clone(),
+        providers.clone(),
+        deploy_opts,
+    ))
+    .await?;
     let address = *contract.contract_address();
 
     // Wait for the indexer to surface the freshly-deployed contract
@@ -681,14 +688,15 @@ where
         register_circuits,
     };
     let unproven = create_unproven_deploy_tx(rng, executable, providers, sizing).await?;
-    let tx = unproven
-        .private
-        .unproven_tx
-        .as_ref()
-        .ok_or_else(|| ContractRuntimeError::Provider {
-            provider: "measure_deploy_tx",
-            message: "sizing deploy tx was not populated".to_owned(),
-        })?;
+    let tx =
+        unproven
+            .private
+            .unproven_tx
+            .as_ref()
+            .ok_or_else(|| ContractRuntimeError::Provider {
+                provider: "measure_deploy_tx",
+                message: "sizing deploy tx was not populated".to_owned(),
+            })?;
     measure_tx(tx, params)
 }
 
@@ -712,7 +720,9 @@ fn measure_maintenance_tx(
         StateValue::Null,
         StorageHashMap::new(),
         ContractMaintenanceAuthority {
-            committee: vec![moonproof_ledger::signatures::maintenance_verifying_key(&sizing_sk)],
+            committee: vec![moonproof_ledger::signatures::maintenance_verifying_key(
+                &sizing_sk,
+            )],
             threshold: 1,
             counter: 0,
         },

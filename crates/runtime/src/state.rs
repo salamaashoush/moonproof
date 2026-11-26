@@ -142,9 +142,9 @@ pub fn decode_contract_address(hex_str: &str) -> Result<ContractAddress> {
     }
     let mut hash_bytes = [0u8; 32];
     hash_bytes.copy_from_slice(&bytes);
-    Ok(ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(
-        hash_bytes,
-    )))
+    Ok(ContractAddress(
+        moonproof_ledger::base_crypto::hash::HashOutput(hash_bytes),
+    ))
 }
 
 /// Parse a hex-encoded tagged [`ContractState`] blob into a
@@ -177,7 +177,9 @@ mod tests {
     use moonproof_ledger::onchain_runtime::state::ContractState;
 
     fn dummy_contract_state() -> ContractState<InMemoryDB> {
-        use moonproof_ledger::onchain_runtime::state::{ContractMaintenanceAuthority, EntryPointBuf};
+        use moonproof_ledger::onchain_runtime::state::{
+            ContractMaintenanceAuthority, EntryPointBuf,
+        };
         use moonproof_ledger::storage::storage::HashMap;
         let op_key: EntryPointBuf = b"noop"[..].into();
         ContractState::<InMemoryDB>::new(

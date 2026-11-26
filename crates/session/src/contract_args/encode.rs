@@ -368,9 +368,7 @@ fn parse_curve_point(literal: &str, descriptor: &TypeDescriptor) -> Result<Value
         let raw = obj
             .get(key)
             .ok_or_else(|| arg_err(descriptor, format!("missing '{key}'")))?;
-        let text = raw
-            .as_str()
-            .map_or_else(|| raw.to_string(), str::to_owned);
+        let text = raw.as_str().map_or_else(|| raw.to_string(), str::to_owned);
         out.insert(key.to_owned(), parse_field(&text, descriptor)?);
     }
     if matches!(

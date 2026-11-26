@@ -143,8 +143,8 @@ fn finalized_tx_from_bytes_rejects_malformed_input() {
 // as method chaining natively.
 // =============================================================================
 
-use moonproof_ffi::error::BuildError;
 use moonproof_ffi::builtin_providers::ContractProvidersBuilder;
+use moonproof_ffi::error::BuildError;
 
 #[test]
 fn build_with_empty_slots_returns_missing_slot_error() {

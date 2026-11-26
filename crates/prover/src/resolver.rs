@@ -41,7 +41,10 @@ fn artifact_root(expected: &[(&'static str, [u8; 32], &str)], circuit: &str) -> 
     let suffix = format!("/{circuit}.prover");
     expected
         .iter()
-        .find_map(|(path, _, _)| path.strip_suffix(".prover").filter(|_| path.ends_with(&suffix)))
+        .find_map(|(path, _, _)| {
+            path.strip_suffix(".prover")
+                .filter(|_| path.ends_with(&suffix))
+        })
         .map(str::to_owned)
 }
 
@@ -52,22 +55,14 @@ impl BuiltinResolver {
             OutputMode::Log,
             ZSWAP_EXPECTED_FILES.to_vec(),
         )
-        .map_err(|e| {
-            std::io::Error::other(
-                format!("Failed to init ZSwap data provider: {e}"),
-            )
-        })?;
+        .map_err(|e| std::io::Error::other(format!("Failed to init ZSwap data provider: {e}")))?;
 
         let dust_provider = MidnightDataProvider::new(
             FetchMode::OnDemand,
             OutputMode::Log,
             DUST_EXPECTED_FILES.to_vec(),
         )
-        .map_err(|e| {
-            std::io::Error::other(
-                format!("Failed to init Dust data provider: {e}"),
-            )
-        })?;
+        .map_err(|e| std::io::Error::other(format!("Failed to init Dust data provider: {e}")))?;
 
         let mut roots = Vec::with_capacity(4);
         for circuit in ["spend", "output", "sign"] {

@@ -58,22 +58,14 @@ async fn start(args: DevStartArgs) -> Result<()> {
             ledger.as_str(),
             moonproof_ledger::ERA,
         );
-        eprintln!(
-            "      `moonproof wallet` / `contract` commands will not be able to talk to it."
-        );
+        eprintln!("      `moonproof wallet` / `contract` commands will not be able to talk to it.");
     }
 
     if args.no_proof_server {
         spec.services.retain(|s| s.key != "proof-server");
-        eprintln!(
-            "note: --no-proof-server set; skipping the proof-server docker container."
-        );
-        eprintln!(
-            "      run `moonproof prove serve` in another shell, or wire your dApp to"
-        );
-        eprintln!(
-            "      `cliProvingProvider` / `localProvingProvider` from @moonproof/sdk."
-        );
+        eprintln!("note: --no-proof-server set; skipping the proof-server docker container.");
+        eprintln!("      run `moonproof prove serve` in another shell, or wire your dApp to");
+        eprintln!("      `cliProvingProvider` / `localProvingProvider` from @moonproof/sdk.");
     }
 
     tracing::info!(network = %spec.docker_network, "ensuring docker network");

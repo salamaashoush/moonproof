@@ -21,16 +21,16 @@
 //!    [`ChainParameters`] bundle moonproof's builders expect. Replaces
 //!    the integration tests' `fetch_chain_dust_parameters` helper.
 
-use moonproof_ledger::signatures::Signature;
+use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider};
 use moonproof_ledger::ledger::error::TransactionProvingError;
 use moonproof_ledger::ledger::structure::{LedgerParameters, ProofMarker, Transaction};
-use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
 use moonproof_ledger::transient_crypto::proofs::ProvingProvider;
-use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider};
 use moonproof_node_client::{NodeClient, SubmissionEvent, SubmissionStage};
 use rand::rngs::OsRng;
 
@@ -135,8 +135,7 @@ pub async fn finalize_recipe<P: ProvingProvider + Send + 'static>(
 /// `balanceTx` operates on. Matches the TS `UnboundTransaction`
 /// (`Transaction<Signature, Proof, PreBinding>`): every circuit is
 /// proven, the binding commitment is not yet sealed.
-pub type ProvenTransaction =
-    Transaction<Signature, ProofMarker, PedersenRandomness, InMemoryDB>;
+pub type ProvenTransaction = Transaction<Signature, ProofMarker, PedersenRandomness, InMemoryDB>;
 
 /// Balance a proven, unbound transaction and return the sealed,
 /// submittable [`FinalizedTransaction`].

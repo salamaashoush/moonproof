@@ -175,8 +175,12 @@ pub fn record_deployed(project_root: &Path, deployed: Deployed<'_>) -> Result<()
         .with_context(|| format!("hashing {}", deployed.runtime_ir.display()))?;
     let manifest_hash = moonproof_utils::sha256_dir(&deployed.contract_dir.join("keys"))
         .with_context(|| format!("hashing {}/keys", deployed.contract_dir.display()))?;
-    let plan_hash =
-        compute_plan_hash(deployed.network, &runtime_ir_hash, &manifest_hash, &serde_json::Value::Null);
+    let plan_hash = compute_plan_hash(
+        deployed.network,
+        &runtime_ir_hash,
+        &manifest_hash,
+        &serde_json::Value::Null,
+    );
     update_cache(
         &cache_path,
         deployed.name,
@@ -270,8 +274,14 @@ mod tests {
         .unwrap();
         let cache = read_cache(&deployment_cache_path(project.path(), "localdev")).unwrap();
         let entry = &cache.contracts["counter"];
-        assert_eq!((entry.address.as_str(), entry.tx_hash.as_str()), ("ab12", "cd34"));
-        assert_eq!(entry.runtime_ir_hash, moonproof_utils::sha256_file_hex(&ir).unwrap());
+        assert_eq!(
+            (entry.address.as_str(), entry.tx_hash.as_str()),
+            ("ab12", "cd34")
+        );
+        assert_eq!(
+            entry.runtime_ir_hash,
+            moonproof_utils::sha256_file_hex(&ir).unwrap()
+        );
         let journal = &cache.journal["counter"];
         assert_eq!(journal.state, JournalState::Completed);
         assert_eq!(journal.last_step.as_deref(), Some("submit-deploy"));

@@ -40,8 +40,7 @@ pub enum TsEmitError {
 pub type Result<T> = std::result::Result<T, TsEmitError>;
 
 pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
-    let model = BindingModel::build(typed)
-        .map_err(|e| TsEmitError::Render(e.to_string()))?;
+    let model = BindingModel::build(typed).map_err(|e| TsEmitError::Render(e.to_string()))?;
     let name = &model.meta.name;
     let cap = &model.meta.pascal;
 
@@ -149,8 +148,7 @@ fn write_args_interface(s: &mut String, model: &BindingModel<'_>, cap: &str) -> 
     } else {
         writeln!(s, "export interface {cap}Args {{").map_err(render_err)?;
         for a in model.constructor.arguments {
-            writeln!(s, "  {}: {};", a.name, descriptor_ts(&a.arg_type))
-                .map_err(render_err)?;
+            writeln!(s, "  {}: {};", a.name, descriptor_ts(&a.arg_type)).map_err(render_err)?;
         }
         writeln!(s, "}}").map_err(render_err)?;
     }
@@ -515,30 +513,26 @@ fn emit_ledger_field_getter(
 ) -> Result<()> {
     let n = &f.name;
     let getter = match &f.storage {
-        Storage::Counter => format!(
-            "      get {n}() {{ return handle.readCounterField({idx}); }},"
-        ),
+        Storage::Counter => {
+            format!("      get {n}() {{ return handle.readCounterField({idx}); }},")
+        }
         // The reader returns the cell's decoded `RuntimeValue`, which
         // is the declared type's shape, the way a circuit result is.
         Storage::Cell { of } => format!(
             "      get {n}() {{ return handle.readCellField({idx}) as unknown as {}; }},",
             descriptor_ts(of)
         ),
-        Storage::Map { .. } => format!(
-            "      get {n}() {{ return handle.readMapField({idx}); }},"
-        ),
-        Storage::Set { .. } => format!(
-            "      get {n}() {{ return handle.readSetField({idx}); }},"
-        ),
-        Storage::List { .. } => format!(
-            "      get {n}() {{ return handle.readListField({idx}); }},"
-        ),
-        Storage::MerkleTree { .. } => format!(
-            "      get {n}() {{ return handle.readMerkleTreeField({idx}); }},"
-        ),
-        Storage::HistoricMerkleTree { .. } => format!(
-            "      get {n}() {{ return handle.readHistoricMerkleTreeField({idx}); }},"
-        ),
+        Storage::Map { .. } => format!("      get {n}() {{ return handle.readMapField({idx}); }},"),
+        Storage::Set { .. } => format!("      get {n}() {{ return handle.readSetField({idx}); }},"),
+        Storage::List { .. } => {
+            format!("      get {n}() {{ return handle.readListField({idx}); }},")
+        }
+        Storage::MerkleTree { .. } => {
+            format!("      get {n}() {{ return handle.readMerkleTreeField({idx}); }},")
+        }
+        Storage::HistoricMerkleTree { .. } => {
+            format!("      get {n}() {{ return handle.readHistoricMerkleTreeField({idx}); }},")
+        }
     };
     writeln!(s, "{getter}").map_err(render_err)?;
     Ok(())

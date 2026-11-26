@@ -242,7 +242,9 @@ mod tests {
     fn counter_emits_clean_rust_source() {
         let typed = load_typed_contract_ir("counter", &fixture_dir("counter")).unwrap();
         let out = emit(&typed, Lang::Rust).unwrap();
-        assert!(out.source.contains("pub struct Counter<W: CounterWitnesses>"));
+        assert!(out
+            .source
+            .contains("pub struct Counter<W: CounterWitnesses>"));
         assert!(out.source.contains("pub struct CounterArgs"));
         assert!(out.source.contains("pub trait CounterWitnesses"));
         assert!(out.source.contains("pub struct DefaultCounterWitnesses"));
@@ -270,9 +272,9 @@ mod tests {
     fn registry_marks_private_state_as_value() {
         let typed = load_typed_contract_ir("registry", &fixture_dir("registry")).unwrap();
         let out = emit(&typed, Lang::Rust).unwrap();
-        assert!(out
-            .source
-            .contains("pub type RegistryPrivateState = ::moonproof_runtime::runtime_ir::RuntimeValue;"));
+        assert!(out.source.contains(
+            "pub type RegistryPrivateState = ::moonproof_runtime::runtime_ir::RuntimeValue;"
+        ));
         assert!(out.source.contains("pub async fn increment_by"));
     }
 
@@ -306,18 +308,26 @@ mod tests {
         assert!(out.source.contains("export class Counter<PS"));
         assert!(out.source.contains("readonly witnesses: W"));
         assert!(out.source.contains("readonly circuits: Circuits<PS>"));
-        assert!(out.source.contains("readonly impureCircuits: ImpureCircuits<PS>"));
-        assert!(out.source.contains("readonly provableCircuits: ProvableCircuits<PS>"));
+        assert!(out
+            .source
+            .contains("readonly impureCircuits: ImpureCircuits<PS>"));
+        assert!(out
+            .source
+            .contains("readonly provableCircuits: ProvableCircuits<PS>"));
         assert!(out.source.contains("async initialState"));
         // ledger() is a method on the Counter class so it can close
         // over the parsed-once schemas.
-        assert!(out.source.contains("ledger(state: Uint8Array | ContractStateHandle)"));
+        assert!(out
+            .source
+            .contains("ledger(state: Uint8Array | ContractStateHandle)"));
         assert!(out.source.contains("export const pureCircuits"));
         // Metadata lives as static readonly fields on the class —
         // `Counter.PROVABLE_CIRCUITS` etc. — so multi-contract
         // imports don't collide on bare module-level exports.
         assert!(out.source.contains("static readonly PROVABLE_CIRCUITS"));
-        assert!(out.source.contains("static readonly RUNTIME_IR_CBOR_BASE64"));
+        assert!(out
+            .source
+            .contains("static readonly RUNTIME_IR_CBOR_BASE64"));
         // Imports come from @moonproof/runtime ONLY — no
         // @moonproof/sdk / @moonproof/node coupling in generated code.
         // Check `from "..."` import-target strings rather than arbitrary

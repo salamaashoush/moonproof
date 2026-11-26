@@ -19,17 +19,17 @@ use std::sync::Arc;
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine, Fr};
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
-use rand::SeedableRng;
 use rand::rngs::StdRng;
+use rand::SeedableRng;
 
 #[derive(Debug, Default)]
 struct NoWit;
@@ -94,7 +94,12 @@ fn point_value(p: EmbeddedGroupAffine) -> Value {
 }
 
 /// Build the `verifySchnorrN3` argument object.
-fn verify_args(msg: &[Fr; 3], announcement: EmbeddedGroupAffine, response: Fr, pk: EmbeddedGroupAffine) -> Value {
+fn verify_args(
+    msg: &[Fr; 3],
+    announcement: EmbeddedGroupAffine,
+    response: Fr,
+    pk: EmbeddedGroupAffine,
+) -> Value {
     let mut sig = BTreeMap::new();
     sig.insert("announcement".to_owned(), point_value(announcement));
     sig.insert("response".to_owned(), fr_value(response));
@@ -109,9 +114,12 @@ fn verify_args(msg: &[Fr; 3], announcement: EmbeddedGroupAffine, response: Fr, p
     Value::Object(top)
 }
 
-async fn initialize_executor() -> (IrExecutable<NoWit>, moonproof_runtime::executable::InitializeResult) {
-    let exec = IrExecutable::from_path(schnorr_ir_path(), Arc::new(NoWit))
-        .expect("schnorr IR loads");
+async fn initialize_executor() -> (
+    IrExecutable<NoWit>,
+    moonproof_runtime::executable::InitializeResult,
+) {
+    let exec =
+        IrExecutable::from_path(schnorr_ir_path(), Arc::new(NoWit)).expect("schnorr IR loads");
     let init = exec
         .initialize(
             ConstructorContext {
@@ -134,8 +142,8 @@ async fn ir_executable_schnorr_loads_and_initializes() {
     // `provable_circuit_ids` (that list is for ledger-writing proofable
     // entries only). The smoke check here is the cheaper one: the IR
     // parses, names match expectations, and `initialize` succeeds.
-    let exec = IrExecutable::from_path(schnorr_ir_path(), Arc::new(NoWit))
-        .expect("schnorr IR loads");
+    let exec =
+        IrExecutable::from_path(schnorr_ir_path(), Arc::new(NoWit)).expect("schnorr IR loads");
     assert!(
         exec.provable_circuit_ids().is_empty(),
         "schnorr.compact is pure-only; nothing should appear in provable list"

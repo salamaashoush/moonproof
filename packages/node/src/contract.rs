@@ -19,11 +19,11 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::signatures::SigningKey;
-use moonproof_ledger::base_crypto::time::Timestamp;
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_contracts as host;
 use moonproof_contracts::Contract as RtContract;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_runtime::ir_executable::IrExecutable;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -33,15 +33,15 @@ use crate::callbacks::{FinalizedTx, FinalizedTxIn, ProvenTx, ProvenTxIn, Unprove
 use crate::maintenance::{FinalizedTxData, MaintenanceFeeBalancingConfig};
 use crate::providers::ContractProviders;
 use crate::runtime_value::RuntimeValue;
-use crate::witnesses::{build_witness_adapter, WitnessAdapter, WitnessInvokeArgs, WitnessInvocation};
+use crate::witnesses::{
+    WitnessAdapter, WitnessInvocation, WitnessInvokeArgs, build_witness_adapter,
+};
 
 // =====================================================================
 // Helpers — tagged-serialize / deserialize
 // =====================================================================
 
-fn de_address(
-    bytes: &[u8],
-) -> Result<moonproof_ledger::coin_structure::contract::ContractAddress> {
+fn de_address(bytes: &[u8]) -> Result<moonproof_ledger::coin_structure::contract::ContractAddress> {
     if bytes.len() == 32 {
         let mut arr = [0u8; 32];
         arr.copy_from_slice(bytes);
@@ -73,7 +73,7 @@ fn ser_aligned(av: &moonproof_ledger::base_crypto::fab::AlignedValue) -> Result<
 }
 
 fn ser_address(addr: &moonproof_ledger::coin_structure::contract::ContractAddress) -> Buffer {
-    Buffer::from(addr.0 .0.to_vec())
+    Buffer::from(addr.0.0.to_vec())
 }
 
 fn timestamp_secs(secs: i64) -> Timestamp {
@@ -206,9 +206,7 @@ fn project_unsubmitted(
     })
 }
 
-fn project_finalized(
-    data: host::tx_model::FinalizedCallTxData,
-) -> Result<FinalizedCallTxData> {
+fn project_finalized(data: host::tx_model::FinalizedCallTxData) -> Result<FinalizedCallTxData> {
     Ok(FinalizedCallTxData {
         circuit_result: RuntimeValue(data.result.private.result),
         next_private_state: RuntimeValue(data.result.private.next_private_state),
@@ -507,11 +505,7 @@ impl ContractCalls {
     /// Stage 3 — balance fees + seal. `ttlMs = null` uses the wallet
     /// provider's default TTL (typically chain-now + 1h).
     #[napi(ts_args_type = "proven: ProvenTx, ttlMs?: number | undefined | null")]
-    pub async fn balance(
-        &self,
-        proven: ProvenTxIn,
-        ttl_ms: Option<i64>,
-    ) -> Result<FinalizedTx> {
+    pub async fn balance(&self, proven: ProvenTxIn, ttl_ms: Option<i64>) -> Result<FinalizedTx> {
         let inner = self.inner.clone();
         let owned = unwrap_arc(proven.0);
         let finalized = inner
@@ -697,9 +691,14 @@ pub async fn deploy_contract(
     };
     let providers_arc = providers.inner.clone();
     let mut rng = OsRng;
-    let deployed = Box::pin(host::deploy_contract(&mut rng, executable, providers_arc, host_opts))
-        .await
-        .map_err(|e| Error::from_reason(e.to_string()))?;
+    let deployed = Box::pin(host::deploy_contract(
+        &mut rng,
+        executable,
+        providers_arc,
+        host_opts,
+    ))
+    .await
+    .map_err(|e| Error::from_reason(e.to_string()))?;
     Ok(DeployedContract {
         inner: Arc::new(deployed),
     })
@@ -729,9 +728,7 @@ pub async fn find_deployed_contract(
         private_state_id: options
             .private_state_id
             .map(host::types::PrivateStateId::new),
-        initial_private_state_bytes: options
-            .initial_private_state_bytes
-            .map(|b| b.to_vec()),
+        initial_private_state_bytes: options.initial_private_state_bytes.map(|b| b.to_vec()),
     };
     let providers_arc = providers.inner.clone();
     let mut rng = OsRng;
@@ -742,4 +739,3 @@ pub async fn find_deployed_contract(
         inner: Arc::new(found),
     })
 }
-

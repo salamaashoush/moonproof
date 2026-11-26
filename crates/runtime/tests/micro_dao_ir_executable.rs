@@ -9,15 +9,14 @@
 //! `HistoricMerkleTree<10, Bytes<32>>`, `Maybe<...>`, and
 //! `QualifiedShieldedCoinInfo`.
 
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, InitializeResult};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -37,10 +36,9 @@ impl Witnesses for MicroDaoWitnesses {
         let observed = match name {
             "localSecretKey" => Value::Bytes(vec![0u8; 32]),
             "localState" => Value::String("initial".to_string()),
-            "localAdvanceState"
-            | "localRecordVote"
-            | "createZswapOutput"
-            | "createZswapInput" => Value::Array(Vec::new()),
+            "localAdvanceState" | "localRecordVote" | "createZswapOutput" | "createZswapInput" => {
+                Value::Array(Vec::new())
+            }
             "localVoteCast" => {
                 let mut obj = BTreeMap::new();
                 obj.insert("is_some".to_string(), Value::Bool(false));
@@ -124,10 +122,9 @@ impl Witnesses for CashOutWitnesses {
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         let observed = match name {
             "localSecretKey" => Value::Bytes(self.secret_key.to_vec()),
-            "createZswapOutput"
-            | "createZswapInput"
-            | "localAdvanceState"
-            | "localRecordVote" => Value::Array(Vec::new()),
+            "createZswapOutput" | "createZswapInput" | "localAdvanceState" | "localRecordVote" => {
+                Value::Array(Vec::new())
+            }
             "localState" => Value::String("initial".to_string()),
             other => {
                 return Err(IrDriverError::Witness(format!(
@@ -192,7 +189,9 @@ fn ctor_ctx() -> ConstructorContext {
 }
 
 fn fresh_call_ctx(
-    state: moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
+    state: moonproof_ledger::onchain_runtime::state::ContractState<
+        moonproof_ledger::storage::db::InMemoryDB,
+    >,
 ) -> CircuitCallContext {
     CircuitCallContext {
         contract_address: dummy_contract_address(),
@@ -291,7 +290,9 @@ fn micro_dao_public_key(sk: [u8; 32]) -> [u8; 32] {
 /// `organizer = disclose(pk)` at the VM level, but bypasses the
 /// constructor (which doesn't take an organizer arg).
 fn patch_organizer(
-    state: &mut moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
+    state: &mut moonproof_ledger::onchain_runtime::state::ContractState<
+        moonproof_ledger::storage::db::InMemoryDB,
+    >,
     pk: [u8; 32],
 ) {
     use moonproof_ledger::base_crypto::fab::AlignedValue;
@@ -346,9 +347,7 @@ fn micro_dao_coin_commitment(
         type_: ShieldedTokenType(HashOutput(color)),
         value,
     };
-    info.commitment(&moonproof_ledger::coin_structure::transfer::Recipient::Contract(
-        contract_addr,
-    ))
+    info.commitment(&moonproof_ledger::coin_structure::transfer::Recipient::Contract(contract_addr))
 }
 
 #[tokio::test]
@@ -378,7 +377,8 @@ async fn ir_micro_dao_loads_and_lists_circuits() {
 async fn ir_micro_dao_initialize_succeeds() {
     let (_exec, init) = loaded().await;
     let mut bytes = Vec::new();
-    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut bytes).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut bytes)
+        .unwrap();
     assert_ne!(bytes, Vec::<u8>::new());
 }
 
@@ -518,8 +518,11 @@ async fn ir_micro_dao_set_topic_then_advance_chain_succeeds() {
         .expect("setTopic step 1 succeeds (setup → commit)");
 
     let mut post_set_topic = Vec::new();
-    moonproof_ledger::serialize::tagged_serialize(&after_set_topic.next_contract_state, &mut post_set_topic)
-        .unwrap();
+    moonproof_ledger::serialize::tagged_serialize(
+        &after_set_topic.next_contract_state,
+        &mut post_set_topic,
+    )
+    .unwrap();
     assert_ne!(
         pre_set_topic, post_set_topic,
         "setTopic must advance the on-chain state"
@@ -540,8 +543,11 @@ async fn ir_micro_dao_set_topic_then_advance_chain_succeeds() {
         .expect("advance step 2 (commit → reveal) succeeds");
 
     let mut post_advance = Vec::new();
-    moonproof_ledger::serialize::tagged_serialize(&after_advance.next_contract_state, &mut post_advance)
-        .unwrap();
+    moonproof_ledger::serialize::tagged_serialize(
+        &after_advance.next_contract_state,
+        &mut post_advance,
+    )
+    .unwrap();
     assert_ne!(
         post_set_topic, post_advance,
         "advance must transition state from commit to reveal"
@@ -604,7 +610,8 @@ async fn ir_micro_dao_full_state_transition_chain_succeeds() {
 
     assert_ne!(after_advance_2.public_transcript, []);
     let mut bytes = Vec::new();
-    moonproof_ledger::serialize::tagged_serialize(&after_advance_2.next_contract_state, &mut bytes).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&after_advance_2.next_contract_state, &mut bytes)
+        .unwrap();
     assert!(bytes.len() > 100);
 }
 
@@ -633,9 +640,9 @@ async fn ir_micro_dao_cash_out_succeeds_end_to_end() {
         type_: ShieldedTokenType(HashOutput([0u8; 32])),
         value: 0,
     };
-    let pot_recipient = Recipient::User(moonproof_ledger::coin_structure::coin::PublicKey(HashOutput(
-        beneficiary_pk,
-    )));
+    let pot_recipient = Recipient::User(moonproof_ledger::coin_structure::coin::PublicKey(
+        HashOutput(beneficiary_pk),
+    ));
     let pot_commitment = pot_coin_info.commitment(&pot_recipient);
 
     let witnesses = Arc::new(CashOutWitnesses {

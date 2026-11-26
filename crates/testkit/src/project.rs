@@ -29,7 +29,9 @@ pub struct Project {
 
 impl std::fmt::Debug for Project {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Project").field("root", &self.root).finish_non_exhaustive()
+        f.debug_struct("Project")
+            .field("root", &self.root)
+            .finish_non_exhaustive()
     }
 }
 
@@ -48,8 +50,13 @@ impl Project {
     ///
     /// When a configuration file does not parse.
     pub fn from_working_directory() -> Result<Self> {
-        let resolved = moonproof_config::resolver::resolve().map_err(|e| Error::Config(format!("{e:#}")))?;
-        let root = resolved.project_path.as_deref().and_then(Path::parent).map(Path::to_path_buf);
+        let resolved =
+            moonproof_config::resolver::resolve().map_err(|e| Error::Config(format!("{e:#}")))?;
+        let root = resolved
+            .project_path
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf);
         Ok(Self::with(root, resolved.merged))
     }
 
@@ -113,7 +120,10 @@ impl Project {
     /// Outside a project, when the project declares no such contract, or
     /// when it has not been built.
     pub fn artifact(&self, name: &str) -> Result<Artifact> {
-        let mut cache = self.artifacts.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut cache = self
+            .artifacts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if let Some(found) = cache.get(name) {
             return Ok(found.clone());
         }
@@ -197,7 +207,9 @@ impl Project {
         rng: Option<crate::RngSource>,
     ) -> Result<Arc<crate::NetworkChain>> {
         let from_env = |var: &str| std::env::var(var).ok().filter(|v| !v.is_empty());
-        let network = network.map(str::to_owned).or_else(|| from_env("MOONPROOF_NETWORK"));
+        let network = network
+            .map(str::to_owned)
+            .or_else(|| from_env("MOONPROOF_NETWORK"));
         let network = moonproof_session::signer::Signer::resolve_network(network.as_deref())
             .map_err(|e| Error::Config(format!("{e:#}")))?;
         let wallet = wallet

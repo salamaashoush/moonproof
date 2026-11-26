@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
 use moonproof_codegen_core::{load_typed_contract_ir, TypedContractIR};
-use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, InProcessProofProvider,
     IndexerPublicDataProvider, NodeClientMidnightProvider,
@@ -19,6 +18,7 @@ use moonproof_contracts::{
     FeeBalancingConfig, IncrementalDeployOptions, PassFee, PassFees, PlannedCircuit,
     TransactionBudget, DEFAULT_MAX_TX_BYTES,
 };
+use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_runtime::IrExecutable;
 use moonproof_wallet::TokenType;
 use url::Url;
@@ -239,8 +239,14 @@ impl DeployReport {
 
 #[derive(Debug, Clone)]
 enum ContractOutcome {
-    AlreadyDeployed { address: String, cached: bool },
-    Deployed { address: String, tx_hash: String },
+    AlreadyDeployed {
+        address: String,
+        cached: bool,
+    },
+    Deployed {
+        address: String,
+        tx_hash: String,
+    },
     DeployedIncremental {
         address: String,
         tx_hash: String,
@@ -681,9 +687,8 @@ async fn submit_with_dust_retry(
         .await
         {
             Ok(deployed) => {
-                let address = moonproof_runtime::state::contract_address_to_hex(
-                    deployed.contract_address(),
-                );
+                let address =
+                    moonproof_runtime::state::contract_address_to_hex(deployed.contract_address());
                 // Inner string is the indexer-resolvable hash; the
                 // `{:?}` Debug form wrapped it in `TransactionHash("…")`.
                 let tx_hash = deployed.finalized_deploy_tx().tx_hash.0.clone();
@@ -933,9 +938,8 @@ fn resolve_targets(
     for name in &wanted {
         sub.contracts.insert(name.clone(), all[name].clone());
     }
-    let order = moonproof_config::contracts_graph::topological_order(&sub).map_err(|e| {
-        anyhow!("contract dependency graph error: {e}")
-    })?;
+    let order = moonproof_config::contracts_graph::topological_order(&sub)
+        .map_err(|e| anyhow!("contract dependency graph error: {e}"))?;
 
     // Drop names we don't want (defensive; topological_order returns
     // exactly the wanted set since `sub` only contains them).
@@ -1253,8 +1257,7 @@ pub(crate) fn build_deploy_plan(
 // ---------------------------------------------------------------------------
 
 fn sha256_file(path: &Path) -> Result<String> {
-    moonproof_utils::sha256_file_hex(path)
-        .with_context(|| format!("reading {}", path.display()))
+    moonproof_utils::sha256_file_hex(path).with_context(|| format!("reading {}", path.display()))
 }
 
 fn sha256_dir(path: &Path) -> Result<String> {
@@ -1535,7 +1538,12 @@ mod tests {
         assert_eq!(h1, h2);
         // Diverged inputs produce a different hash so reconciliation
         // can spot drift between runs.
-        let h3 = compute_plan_hash("localdev", "ir", "mf2", &serde_json::json!({"a": 1, "b": 2}));
+        let h3 = compute_plan_hash(
+            "localdev",
+            "ir",
+            "mf2",
+            &serde_json::json!({"a": 1, "b": 2}),
+        );
         assert_ne!(h1, h3);
         let h4 = compute_plan_hash("localdev", "ir", "mf", &serde_json::json!({"a": 9}));
         assert_ne!(h1, h4);
@@ -1546,7 +1554,10 @@ mod tests {
     #[test]
     fn raw_constructor_args_returns_null_for_empty_section() {
         let s = ContractSection::default();
-        assert_eq!(raw_constructor_args_json(&s).unwrap(), serde_json::Value::Null);
+        assert_eq!(
+            raw_constructor_args_json(&s).unwrap(),
+            serde_json::Value::Null
+        );
     }
 
     #[test]

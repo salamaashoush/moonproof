@@ -183,17 +183,24 @@ impl FileSystemZkConfigProvider {
 impl ZkConfigProvider for FileSystemZkConfigProvider {
     async fn get_zkir(&self, circuit_id: &CircuitId) -> Result<Zkir> {
         let path = self.artifact_relative_path("zkir", circuit_id, ".bzkir");
-        Ok(Zkir::new(self.read_artifact(&path, "zkir", circuit_id).await?))
+        Ok(Zkir::new(
+            self.read_artifact(&path, "zkir", circuit_id).await?,
+        ))
     }
 
     async fn get_prover_key(&self, circuit_id: &CircuitId) -> Result<ProverKey> {
         let path = self.artifact_relative_path("keys", circuit_id, ".prover");
-        Ok(ProverKey::new(self.read_artifact(&path, "prover-key", circuit_id).await?))
+        Ok(ProverKey::new(
+            self.read_artifact(&path, "prover-key", circuit_id).await?,
+        ))
     }
 
     async fn get_verifier_key(&self, circuit_id: &CircuitId) -> Result<VerifierKey> {
         let path = self.artifact_relative_path("keys", circuit_id, ".verifier");
-        Ok(VerifierKey::new(self.read_artifact(&path, "verifier-key", circuit_id).await?))
+        Ok(VerifierKey::new(
+            self.read_artifact(&path, "verifier-key", circuit_id)
+                .await?,
+        ))
     }
 }
 
@@ -382,7 +389,10 @@ mod tests {
     async fn a_tampered_key_is_refused() {
         let dir = canonical_counter_copy();
         let ok = FileSystemZkConfigProvider::new(dir.path());
-        assert!(ok.get_verifier_key(&CircuitId::new("increment")).await.is_ok());
+        assert!(ok
+            .get_verifier_key(&CircuitId::new("increment"))
+            .await
+            .is_ok());
 
         let vk = dir.path().join("keys/increment.verifier");
         let mut bytes = std::fs::read(&vk).unwrap();
@@ -391,7 +401,9 @@ mod tests {
         std::fs::write(&vk, bytes).unwrap();
         let tampered = FileSystemZkConfigProvider::new(dir.path());
         assert!(matches!(
-            tampered.get_verifier_key(&CircuitId::new("increment")).await,
+            tampered
+                .get_verifier_key(&CircuitId::new("increment"))
+                .await,
             Err(ContractRuntimeError::ZkArtifactIntegrity(_))
         ));
     }
@@ -412,7 +424,10 @@ mod tests {
                 expected_manifest_hash: None,
             },
         );
-        assert!(relaxed.get_verifier_key(&CircuitId::new("increment")).await.is_ok());
+        assert!(relaxed
+            .get_verifier_key(&CircuitId::new("increment"))
+            .await
+            .is_ok());
     }
 
     #[tokio::test]
@@ -429,8 +444,14 @@ mod tests {
                 },
             )
         };
-        assert!(pinned(good).get_verifier_key(&CircuitId::new("increment")).await.is_ok());
-        assert!(pinned([0u8; 32]).get_verifier_key(&CircuitId::new("increment")).await.is_err());
+        assert!(pinned(good)
+            .get_verifier_key(&CircuitId::new("increment"))
+            .await
+            .is_ok());
+        assert!(pinned([0u8; 32])
+            .get_verifier_key(&CircuitId::new("increment"))
+            .await
+            .is_err());
     }
 
     /// The counter fixture without its ledger-8 `-v2` set, so every

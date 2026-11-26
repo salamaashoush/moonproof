@@ -57,8 +57,8 @@ pub use ledger_adapter::{
     sign_dust_intent_multi, used_segment_ids, DustIntent, FinalizedDustTransaction,
     SignedDustTransaction,
 };
-pub use state::{CoinWithFee, DustState, PendingDustSpend, SyncProgressUpdate, UnprovenDustSpend};
 pub use roots::DustTreeRoots;
+pub use state::{CoinWithFee, DustState, PendingDustSpend, SyncProgressUpdate, UnprovenDustSpend};
 pub use sync::{decode_dust_event, replay_hex_events};
 pub use transacting::{
     build_dust_generation_recipe, compute_fee_balancing_recipe, fee_coverage_estimate,

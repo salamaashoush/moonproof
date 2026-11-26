@@ -18,18 +18,19 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use moonproof_runtime::ir::witnesses::{WitnessResult, Witnesses as RtWitnesses};
 use moonproof_runtime::{IrDriverError, IrResult};
+use moonproof_runtime_ir::RuntimeValue as IrValue;
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 use moonproof_runtime_ir::present::{self, Presented};
-use moonproof_runtime_ir::RuntimeValue as IrValue;
 use moonproof_testkit::{
-    Account, Artifact, Batch, CallOutcome, ContractChain, ContractId, Holder, Project, Snapshot, Token,
+    Account, Artifact, Batch, CallOutcome, ContractChain, ContractId, Holder, Project, Snapshot,
+    Token,
 };
 use napi::bindgen_prelude::*;
 use napi::sys;
 use napi::threadsafe_function::{ThreadsafeCallContext, ThreadsafeFunction};
 use napi_derive::napi;
 
-use crate::presented::{presented_to_napi, Shown};
+use crate::presented::{Shown, presented_to_napi};
 use crate::runtime_value::RuntimeValue;
 
 /// The project the process runs in, found from the working directory once.
@@ -65,10 +66,13 @@ fn coverage() -> Option<Arc<moonproof_testkit::Coverage>> {
 /// the run to merge; nothing when the run does not count coverage.
 #[napi]
 pub fn write_coverage() -> Result<()> {
-    let (Some(coverage), Some(dir)) = (coverage(), std::env::var_os("MOONPROOF_COVERAGE_DIR")) else {
+    let (Some(coverage), Some(dir)) = (coverage(), std::env::var_os("MOONPROOF_COVERAGE_DIR"))
+    else {
         return Ok(());
     };
-    coverage.write_to(std::path::Path::new(&dir)).map_err(reason)
+    coverage
+        .write_to(std::path::Path::new(&dir))
+        .map_err(reason)
 }
 
 fn reason(error: impl std::fmt::Display) -> Error {
@@ -119,7 +123,10 @@ pub async fn connect(network: Option<String>, wallet: Option<String>) -> Result<
     // transactions reproducible.
     let session = crate::session::session();
     let rng: moonproof_testkit::RngSource = Arc::new(move || session.next_rng());
-    let chain = project.connect(network.as_deref(), wallet.as_deref(), Some(rng)).await.map_err(reason)?;
+    let chain = project
+        .connect(network.as_deref(), wallet.as_deref(), Some(rng))
+        .await
+        .map_err(reason)?;
     Ok(Chain::over(chain, project))
 }
 
@@ -152,18 +159,31 @@ impl ContractArtifact {
 
     #[napi(getter)]
     pub fn circuits(&self) -> Vec<String> {
-        self.artifact.circuits().iter().filter(|c| c.exported).map(|c| c.name.clone()).collect()
+        self.artifact
+            .circuits()
+            .iter()
+            .filter(|c| c.exported)
+            .map(|c| c.name.clone())
+            .collect()
     }
 
     #[napi(getter)]
     pub fn ledger(&self) -> Vec<String> {
-        self.artifact.ledger_fields().iter().map(|f| f.name.clone()).collect()
+        self.artifact
+            .ledger_fields()
+            .iter()
+            .map(|f| f.name.clone())
+            .collect()
     }
 
     /// The witnesses its circuits call.
     #[napi(getter)]
     pub fn witnesses(&self) -> Vec<String> {
-        self.artifact.witnesses().iter().map(|w| w.name.clone()).collect()
+        self.artifact
+            .witnesses()
+            .iter()
+            .map(|w| w.name.clone())
+            .collect()
     }
 
     /// The directory its IR and keys were loaded from.
@@ -194,11 +214,14 @@ impl Chain {
     fn artifact_of(&self, env: &Env, contract: RawValue) -> Result<Artifact> {
         let value = unsafe { Unknown::from_napi_value(env.raw(), contract.0)? };
         if ContractArtifact::instance_of(env, &value)? {
-            let loaded = unsafe { ClassInstance::<ContractArtifact>::from_napi_value(env.raw(), contract.0)? };
+            let loaded = unsafe {
+                ClassInstance::<ContractArtifact>::from_napi_value(env.raw(), contract.0)?
+            };
             return Ok(loaded.artifact.clone());
         }
-        let name = unsafe { String::from_napi_value(env.raw(), contract.0) }
-            .map_err(|_| Error::from_reason("a contract is a project contract's name or a loaded Artifact"))?;
+        let name = unsafe { String::from_napi_value(env.raw(), contract.0) }.map_err(|_| {
+            Error::from_reason("a contract is a project contract's name or a loaded Artifact")
+        })?;
         self.project.artifact(&name).map_err(reason)
     }
 }
@@ -211,7 +234,11 @@ fn options(env: &Env, options: Option<Object>, artifact: &Artifact) -> Result<Op
     };
     let account: Option<Object> = options.get("as")?;
     let account = match account {
-        Some(account) => Some(account.get::<String>("name")?.ok_or_else(|| Error::from_reason("an account has a `name`"))?),
+        Some(account) => Some(
+            account
+                .get::<String>("name")?
+                .ok_or_else(|| Error::from_reason("an account has a `name`"))?,
+        ),
         None => None,
     };
     let args = match options.get::<RawValue>("args")? {
@@ -241,7 +268,9 @@ struct Options {
 
 impl Options {
     fn witnesses(&self) -> Arc<dyn RtWitnesses> {
-        self.witnesses.clone().unwrap_or_else(|| Arc::new(moonproof_runtime::NoWitnesses))
+        self.witnesses
+            .clone()
+            .unwrap_or_else(|| Arc::new(moonproof_runtime::NoWitnesses))
     }
 }
 
@@ -255,7 +284,9 @@ impl Chain {
 
     /// An account by name; on a network, only the signing wallet or a
     /// name the project maps to it.
-    #[napi(ts_return_type = "{ name: string; address: string; coinPublicKey: string; userAddress: string }")]
+    #[napi(
+        ts_return_type = "{ name: string; address: string; coinPublicKey: string; userAddress: string }"
+    )]
     pub fn account(
         &self,
         #[expect(
@@ -264,7 +295,10 @@ impl Chain {
         )]
         name: String,
     ) -> Result<Shown> {
-        let account = self.project.account_on(&*self.inner, &name).map_err(reason)?;
+        let account = self
+            .project
+            .account_on(&*self.inner, &name)
+            .map_err(reason)?;
         Ok(Shown(account_shown(&account, &name)))
     }
 
@@ -274,7 +308,12 @@ impl Chain {
         ts_args_type = "contract: string | Artifact, options?: { as?: { name: string }; args?: unknown; witnesses?: Record<string, (privateState: any, ...args: any[]) => { observed: unknown; next: unknown }>; privateState?: unknown }",
         ts_return_type = "Promise<Contract>"
     )]
-    pub fn deploy(&self, env: &Env, contract: RawValue, options: Option<Object>) -> Result<RawValue> {
+    pub fn deploy(
+        &self,
+        env: &Env,
+        contract: RawValue,
+        options: Option<Object>,
+    ) -> Result<RawValue> {
         let artifact = self.artifact_of(env, contract)?;
         let options = self::options(env, options, &artifact)?;
         let account = match &options.account {
@@ -282,9 +321,13 @@ impl Chain {
             None => self.project.default_account(&*self.inner),
         }
         .map_err(reason)?;
-        let (chain, work_artifact, deployer) = (Arc::clone(&self.inner), artifact.clone(), account.clone());
+        let (chain, work_artifact, deployer) =
+            (Arc::clone(&self.inner), artifact.clone(), account.clone());
         let witnesses = options.witnesses();
-        let (args, private_state) = (options.args.unwrap_or(IrValue::Null), options.private_state.unwrap_or(IrValue::Null));
+        let (args, private_state) = (
+            options.args.unwrap_or(IrValue::Null),
+            options.private_state.unwrap_or(IrValue::Null),
+        );
         let work = async move {
             let id = chain
                 .deploy(&work_artifact, args, witnesses, private_state, &deployer)
@@ -293,22 +336,29 @@ impl Chain {
             let address = address_of(&*chain, id).await?;
             Ok((id, address))
         };
-        let handle_base = (Arc::clone(&self.inner), Arc::clone(&self.project), Arc::clone(&self.open));
-        let promise = env.spawn_future_with_callback(work, move |env, (id, address): (ContractId, [u8; 32])| {
-            let (chain, project, open) = handle_base;
-            contract_instance(
-                env,
-                Handle {
-                    chain,
-                    project,
-                    open,
-                    id,
-                    artifact,
-                    account,
-                    address,
-                },
-            )
-        })?;
+        let handle_base = (
+            Arc::clone(&self.inner),
+            Arc::clone(&self.project),
+            Arc::clone(&self.open),
+        );
+        let promise = env.spawn_future_with_callback(
+            work,
+            move |env, (id, address): (ContractId, [u8; 32])| {
+                let (chain, project, open) = handle_base;
+                contract_instance(
+                    env,
+                    Handle {
+                        chain,
+                        project,
+                        open,
+                        id,
+                        artifact,
+                        account,
+                        address,
+                    },
+                )
+            },
+        )?;
         Ok(RawValue(promise.raw()))
     }
 
@@ -341,7 +391,11 @@ impl Chain {
                 .await
                 .map_err(reason)
         };
-        let handle_base = (Arc::clone(&self.inner), Arc::clone(&self.project), Arc::clone(&self.open));
+        let handle_base = (
+            Arc::clone(&self.inner),
+            Arc::clone(&self.project),
+            Arc::clone(&self.open),
+        );
         let promise = env.spawn_future_with_callback(work, move |env, id: ContractId| {
             let (chain, project, open) = handle_base;
             contract_instance(
@@ -361,20 +415,33 @@ impl Chain {
     }
 
     /// An account's or a contract's balance of `token` (NIGHT by default).
-    #[napi(ts_args_type = "who: { userAddress: string } | Contract, token?: string | Uint8Array", ts_return_type = "Promise<bigint>")]
-    pub fn balance(&self, env: &Env, who: RawValue, token: Option<RuntimeValue>) -> Result<RawValue> {
+    #[napi(
+        ts_args_type = "who: { userAddress: string } | Contract, token?: string | Uint8Array",
+        ts_return_type = "Promise<bigint>"
+    )]
+    pub fn balance(
+        &self,
+        env: &Env,
+        who: RawValue,
+        token: Option<RuntimeValue>,
+    ) -> Result<RawValue> {
         let holder = holder_of(env, who)?;
         let token = token_of(token)?;
         let chain = Arc::clone(&self.inner);
         let promise = env.spawn_future(async move {
-            Ok(Shown(Presented::big(chain.balance(holder, token).await.map_err(reason)?)))
+            Ok(Shown(Presented::big(
+                chain.balance(holder, token).await.map_err(reason)?,
+            )))
         })?;
         Ok(RawValue(promise.raw()))
     }
 
     /// Add `amount` of `token` (NIGHT by default) to a balance. Simulator
     /// only.
-    #[napi(ts_args_type = "who: { userAddress: string } | Contract, amount: bigint | number, token?: string | Uint8Array", ts_return_type = "Promise<void>")]
+    #[napi(
+        ts_args_type = "who: { userAddress: string } | Contract, amount: bigint | number, token?: string | Uint8Array",
+        ts_return_type = "Promise<void>"
+    )]
     pub fn fund(
         &self,
         env: &Env,
@@ -391,7 +458,8 @@ impl Chain {
         let IrValue::Int(amount) = amount.0 else {
             return Err(Error::from_reason("an amount is a number or a bigint"));
         };
-        let amount = u128::try_from(amount).map_err(|_| Error::from_reason("an amount is not negative"))?;
+        let amount =
+            u128::try_from(amount).map_err(|_| Error::from_reason("an amount is not negative"))?;
         let chain = Arc::clone(&self.inner);
         let promise = env.spawn_future(async move {
             chain.fund(holder, token, amount).await.map_err(reason)?;
@@ -405,7 +473,9 @@ impl Chain {
     pub fn now(&self, env: &Env) -> Result<RawValue> {
         let chain = Arc::clone(&self.inner);
         let promise = env.spawn_future(async move {
-            Ok(Shown(Presented::whole(u128::from(chain.now().await.map_err(reason)?))))
+            Ok(Shown(Presented::whole(u128::from(
+                chain.now().await.map_err(reason)?,
+            ))))
         })?;
         Ok(RawValue(promise.raw()))
     }
@@ -436,7 +506,10 @@ impl Chain {
     pub fn revert(&self, env: &Env, snapshot: u32) -> Result<RawValue> {
         let chain = Arc::clone(&self.inner);
         let promise = env.spawn_future(async move {
-            chain.revert(Snapshot::from_id(u64::from(snapshot))).await.map_err(reason)?;
+            chain
+                .revert(Snapshot::from_id(u64::from(snapshot)))
+                .await
+                .map_err(reason)?;
             Ok(Shown(Presented::Undefined))
         })?;
         Ok(RawValue(promise.raw()))
@@ -476,12 +549,18 @@ impl Chain {
             match ran {
                 Ok(()) => {
                     let landed = chain.commit_batch(batch).await.map_err(reason)?;
-                    Ok(Shown(landed.as_ref().map_or(Presented::Undefined, moonproof_testkit::present::submitted)))
-                },
+                    Ok(Shown(landed.as_ref().map_or(
+                        Presented::Undefined,
+                        moonproof_testkit::present::submitted,
+                    )))
+                }
                 Err(error) => {
                     chain.abort_batch(batch).await.map_err(reason)?;
-                    Err(Error::from_reason(format!("the batch threw, so none of its calls landed: {}", error.reason)))
-                },
+                    Err(Error::from_reason(format!(
+                        "the batch threw, so none of its calls landed: {}",
+                        error.reason
+                    )))
+                }
             }
         })?;
         Ok(RawValue(promise.raw()))
@@ -512,7 +591,9 @@ impl FromNapiValue for Ignored {
 async fn address_of(chain: &dyn ContractChain, id: ContractId) -> Result<[u8; 32]> {
     match chain.holder(id).await.map_err(reason)? {
         Holder::Contract(address) => Ok(address),
-        Holder::User(_) => Err(Error::from_reason("a deployed contract holds as a contract")),
+        Holder::User(_) => Err(Error::from_reason(
+            "a deployed contract holds as a contract",
+        )),
     }
 }
 
@@ -550,16 +631,32 @@ impl Contract {
     }
 
     /// The account its circuits are called as.
-    #[napi(getter, ts_return_type = "{ name: string; address: string; coinPublicKey: string; userAddress: string }")]
+    #[napi(
+        getter,
+        ts_return_type = "{ name: string; address: string; coinPublicKey: string; userAddress: string }"
+    )]
     pub fn account(&self) -> Shown {
-        Shown(account_shown(&self.handle.account, self.handle.account.name()))
+        Shown(account_shown(
+            &self.handle.account,
+            self.handle.account.name(),
+        ))
     }
 
     /// The same contract, called as `account`.
-    #[napi(js_name = "as", ts_args_type = "account: { name: string }", ts_return_type = "Contract")]
+    #[napi(
+        js_name = "as",
+        ts_args_type = "account: { name: string }",
+        ts_return_type = "Contract"
+    )]
     pub fn as_account(&self, env: &Env, account: Object) -> Result<RawValue> {
-        let name: String = account.get("name")?.ok_or_else(|| Error::from_reason("an account has a `name`"))?;
-        let account = self.handle.project.account_on(&*self.handle.chain, &name).map_err(reason)?;
+        let name: String = account
+            .get("name")?
+            .ok_or_else(|| Error::from_reason("an account has a `name`"))?;
+        let account = self
+            .handle
+            .project
+            .account_on(&*self.handle.chain, &name)
+            .map_err(reason)?;
         contract_instance(
             env,
             Handle {
@@ -583,9 +680,9 @@ impl Contract {
                 .ledger_fields()
                 .iter()
                 .filter_map(|field| {
-                    fields
-                        .get(&field.name)
-                        .map(|v| present::stored(v, &field.storage).map(|s| (field.name.clone(), s)))
+                    fields.get(&field.name).map(|v| {
+                        present::stored(v, &field.storage).map(|s| (field.name.clone(), s))
+                    })
                 })
                 .collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(reason)?;
@@ -597,20 +694,39 @@ impl Contract {
     /// The path to `leaf` in Merkle-tree ledger field `field`, as Compact's
     /// `MerkleTreePath`, found by value or at `index`; `undefined` when the
     /// tree holds no such leaf.
-    #[napi(ts_args_type = "field: string, leaf: unknown, index?: number | bigint", ts_return_type = "Promise<unknown>")]
-    pub fn merkle_path(&self, env: &Env, field: String, leaf: RawValue, index: Option<RuntimeValue>) -> Result<RawValue> {
+    #[napi(
+        ts_args_type = "field: string, leaf: unknown, index?: number | bigint",
+        ts_return_type = "Promise<unknown>"
+    )]
+    pub fn merkle_path(
+        &self,
+        env: &Env,
+        field: String,
+        leaf: RawValue,
+        index: Option<RuntimeValue>,
+    ) -> Result<RawValue> {
         let leaf = script_value(env, leaf.0)?;
         let index = match index.map(|i| i.0) {
             None | Some(IrValue::Null) => None,
-            Some(IrValue::Int(i)) => {
-                Some(u64::try_from(i).map_err(|_| Error::from_reason("a leaf index is not negative"))?)
-            },
-            Some(other) => return Err(reason(format!("a leaf index is a whole number, not {other}"))),
+            Some(IrValue::Int(i)) => Some(
+                u64::try_from(i).map_err(|_| Error::from_reason("a leaf index is not negative"))?,
+            ),
+            Some(other) => {
+                return Err(reason(format!(
+                    "a leaf index is a whole number, not {other}"
+                )));
+            }
         };
         let handle = self.handle.clone();
         let promise = env.spawn_future(async move {
-            let path = handle.chain.merkle_path(handle.id, &field, &leaf, index).await.map_err(reason)?;
-            Ok(Shown(path.as_ref().map_or(Presented::Undefined, present::plain)))
+            let path = handle
+                .chain
+                .merkle_path(handle.id, &field, &leaf, index)
+                .await
+                .map_err(reason)?;
+            Ok(Shown(
+                path.as_ref().map_or(Presented::Undefined, present::plain),
+            ))
         })?;
         Ok(RawValue(promise.raw()))
     }
@@ -620,7 +736,9 @@ impl Contract {
     pub fn public_state(&self, env: &Env) -> Result<RawValue> {
         let handle = self.handle.clone();
         let promise = env.spawn_future(async move {
-            Ok(Shown(Presented::Bytes(handle.chain.public_state(handle.id).await.map_err(reason)?)))
+            Ok(Shown(Presented::Bytes(
+                handle.chain.public_state(handle.id).await.map_err(reason)?,
+            )))
         })?;
         Ok(RawValue(promise.raw()))
     }
@@ -636,11 +754,19 @@ impl Contract {
         )]
         domain_sep: Uint8Array,
     ) -> Result<RawValue> {
-        let domain_sep = <[u8; 32]>::try_from(domain_sep.as_ref())
-            .map_err(|_| reason(format!("a domain separator is 32 bytes, not {}", domain_sep.len())))?;
+        let domain_sep = <[u8; 32]>::try_from(domain_sep.as_ref()).map_err(|_| {
+            reason(format!(
+                "a domain separator is 32 bytes, not {}",
+                domain_sep.len()
+            ))
+        })?;
         let handle = self.handle.clone();
         let promise = env.spawn_future(async move {
-            let token = handle.chain.minted_token(handle.id, domain_sep).await.map_err(reason)?;
+            let token = handle
+                .chain
+                .minted_token(handle.id, domain_sep)
+                .await
+                .map_err(reason)?;
             Ok(Shown(moonproof_testkit::present::token(token)))
         })?;
         Ok(RawValue(promise.raw()))
@@ -648,7 +774,10 @@ impl Contract {
 
     /// Whether `secret` (bytes, UTF-8 text or an integer) shows in the
     /// contract's public state.
-    #[napi(ts_args_type = "secret: Uint8Array | string | bigint | number", ts_return_type = "Promise<boolean>")]
+    #[napi(
+        ts_args_type = "secret: Uint8Array | string | bigint | number",
+        ts_return_type = "Promise<boolean>"
+    )]
     pub fn exposes(&self, env: &Env, secret: RuntimeValue) -> Result<RawValue> {
         let secret = secret_of(secret)?;
         let handle = self.handle.clone();
@@ -664,7 +793,13 @@ impl Contract {
     pub fn private_state(&self, env: &Env) -> Result<RawValue> {
         let handle = self.handle.clone();
         let promise = env.spawn_future(async move {
-            Ok(Shown(present::plain(&handle.chain.private_state(handle.id).await.map_err(reason)?)))
+            Ok(Shown(present::plain(
+                &handle
+                    .chain
+                    .private_state(handle.id)
+                    .await
+                    .map_err(reason)?,
+            )))
         })?;
         Ok(RawValue(promise.raw()))
     }
@@ -693,30 +828,36 @@ const RESERVED: &[&str] = &[
 /// A `Contract` instance with a method per circuit, each circuit's receipt
 /// under `tx`, and a reader per ledger field under `ledger`.
 fn contract_instance(env: &Env, handle: Handle) -> Result<RawValue> {
-    let mut instance = Contract { handle: handle.clone() }.into_instance(env)?;
+    let mut instance = Contract {
+        handle: handle.clone(),
+    }
+    .into_instance(env)?;
     let mut ledger = Object::new(env)?;
     for field in handle.artifact.ledger_fields() {
         let (h, name, storage) = (handle.clone(), field.name.clone(), field.storage.clone());
-        let read = env.create_function_from_closure::<(), RawValue, _>(&field.name, move |ctx| {
-            read_field(ctx.env, &h, name.clone(), storage.clone())
-        })?;
+        let read = env
+            .create_function_from_closure::<(), RawValue, _>(&field.name, move |ctx| {
+                read_field(ctx.env, &h, name.clone(), storage.clone())
+            })?;
         ledger.set_named_property(&field.name, read)?;
     }
     instance.set_named_property("ledger", ledger)?;
     let mut tx = Object::new(env)?;
     for circuit in handle.artifact.circuits().iter().filter(|c| c.exported) {
         let (h, name) = (handle.clone(), circuit.name.clone());
-        let receipt = env.create_function_from_closure::<(), RawValue, _>(&circuit.name, move |ctx| {
-            let args = ctx.arguments::<RawValue>()?;
-            transact(ctx.env, &h, name.clone(), &args, true)
-        })?;
+        let receipt =
+            env.create_function_from_closure::<(), RawValue, _>(&circuit.name, move |ctx| {
+                let args = ctx.arguments::<RawValue>()?;
+                transact(ctx.env, &h, name.clone(), &args, true)
+            })?;
         tx.set_named_property(&circuit.name, receipt)?;
         if !RESERVED.contains(&circuit.name.as_str()) {
             let (h, name) = (handle.clone(), circuit.name.clone());
-            let method = env.create_function_from_closure::<(), RawValue, _>(&circuit.name, move |ctx| {
-                let args = ctx.arguments::<RawValue>()?;
-                transact(ctx.env, &h, name.clone(), &args, false)
-            })?;
+            let method =
+                env.create_function_from_closure::<(), RawValue, _>(&circuit.name, move |ctx| {
+                    let args = ctx.arguments::<RawValue>()?;
+                    transact(ctx.env, &h, name.clone(), &args, false)
+                })?;
             instance.set_named_property(&circuit.name, method)?;
         }
     }
@@ -724,7 +865,9 @@ fn contract_instance(env: &Env, handle: Handle) -> Result<RawValue> {
     let h = handle.clone();
     let call = env.create_function_from_closure::<(), RawValue, _>("call", move |ctx| {
         let args = ctx.arguments::<RawValue>()?;
-        let (circuit, rest) = args.split_first().ok_or_else(|| Error::from_reason("call(circuit, ...args) names a circuit"))?;
+        let (circuit, rest) = args
+            .split_first()
+            .ok_or_else(|| Error::from_reason("call(circuit, ...args) names a circuit"))?;
         let circuit = unsafe { String::from_napi_value(ctx.env.raw(), circuit.0)? };
         transact(ctx.env, &h, circuit, rest, false)
     })?;
@@ -732,14 +875,17 @@ fn contract_instance(env: &Env, handle: Handle) -> Result<RawValue> {
     instance.set_named_property("circuitMaintenanceTx", circuit_maintenance(env, &handle)?)?;
     let mut contract_maintenance = Object::new(env)?;
     let h = handle;
-    let replace = env.create_function_from_closure::<(), RawValue, _>("replaceAuthority", move |ctx| {
-        let key: Uint8Array = ctx.first_arg()?;
-        let key = <[u8; 32]>::try_from(key.as_ref())
-            .map_err(|_| reason(format!("a signing key is 32 bytes, not {}", key.len())))?;
-        let h = h.clone();
-        let promise = ctx.env.spawn_future(async move { landed(h.chain.replace_authority(h.id, key).await) })?;
-        Ok(RawValue(promise.raw()))
-    })?;
+    let replace =
+        env.create_function_from_closure::<(), RawValue, _>("replaceAuthority", move |ctx| {
+            let key: Uint8Array = ctx.first_arg()?;
+            let key = <[u8; 32]>::try_from(key.as_ref())
+                .map_err(|_| reason(format!("a signing key is 32 bytes, not {}", key.len())))?;
+            let h = h.clone();
+            let promise = ctx
+                .env
+                .spawn_future(async move { landed(h.chain.replace_authority(h.id, key).await) })?;
+            Ok(RawValue(promise.raw()))
+        })?;
     contract_maintenance.set_named_property("replaceAuthority", replace)?;
     instance.set_named_property("contractMaintenanceTx", contract_maintenance)?;
     Ok(RawValue(instance.raw()))
@@ -749,25 +895,34 @@ fn contract_instance(env: &Env, handle: Handle) -> Result<RawValue> {
 /// each provable circuit, as its maintenance authority.
 fn circuit_maintenance<'env>(env: &'env Env, handle: &Handle) -> Result<Object<'env>> {
     let mut all = Object::new(env)?;
-    for circuit in handle.artifact.circuits().iter().filter(|c| c.exported && c.proof) {
+    for circuit in handle
+        .artifact
+        .circuits()
+        .iter()
+        .filter(|c| c.exported && c.proof)
+    {
         let mut ops = Object::new(env)?;
         let (h, name) = (handle.clone(), circuit.name.clone());
-        let remove = env.create_function_from_closure::<(), RawValue, _>("removeVerifierKey", move |ctx| {
-            let (h, name) = (h.clone(), name.clone());
-            let promise = ctx.env.spawn_future(async move { landed(h.chain.remove_verifier_key(h.id, &name).await) })?;
-            Ok(RawValue(promise.raw()))
-        })?;
+        let remove =
+            env.create_function_from_closure::<(), RawValue, _>("removeVerifierKey", move |ctx| {
+                let (h, name) = (h.clone(), name.clone());
+                let promise = ctx.env.spawn_future(async move {
+                    landed(h.chain.remove_verifier_key(h.id, &name).await)
+                })?;
+                Ok(RawValue(promise.raw()))
+            })?;
         ops.set_named_property("removeVerifierKey", remove)?;
         let (h, name) = (handle.clone(), circuit.name.clone());
-        let insert = env.create_function_from_closure::<(), RawValue, _>("insertVerifierKey", move |ctx| {
-            let key: Uint8Array = ctx.first_arg()?;
-            let key = key.to_vec();
-            let (h, name) = (h.clone(), name.clone());
-            let promise = ctx
-                .env
-                .spawn_future(async move { landed(h.chain.insert_verifier_key(h.id, &name, &key).await) })?;
-            Ok(RawValue(promise.raw()))
-        })?;
+        let insert =
+            env.create_function_from_closure::<(), RawValue, _>("insertVerifierKey", move |ctx| {
+                let key: Uint8Array = ctx.first_arg()?;
+                let key = key.to_vec();
+                let (h, name) = (h.clone(), name.clone());
+                let promise = ctx.env.spawn_future(async move {
+                    landed(h.chain.insert_verifier_key(h.id, &name, &key).await)
+                })?;
+                Ok(RawValue(promise.raw()))
+            })?;
         ops.set_named_property("insertVerifierKey", insert)?;
         all.set_named_property(&circuit.name, ops)?;
     }
@@ -775,9 +930,14 @@ fn circuit_maintenance<'env>(env: &'env Env, handle: &Handle) -> Result<Object<'
 }
 
 /// Where a maintenance transaction landed; `undefined` on the simulator.
-fn landed(result: moonproof_testkit::Result<Option<moonproof_testkit::Submitted>>) -> Result<Shown> {
+fn landed(
+    result: moonproof_testkit::Result<Option<moonproof_testkit::Submitted>>,
+) -> Result<Shown> {
     let submitted = result.map_err(reason)?;
-    Ok(Shown(submitted.as_ref().map_or(Presented::Undefined, moonproof_testkit::present::submitted)))
+    Ok(Shown(submitted.as_ref().map_or(
+        Presented::Undefined,
+        moonproof_testkit::present::submitted,
+    )))
 }
 
 fn read_field(env: &Env, handle: &Handle, field: String, storage: Storage) -> Result<RawValue> {
@@ -800,10 +960,22 @@ struct Revert {
 /// batch when there is one: its value, or with `receipt` the receipt. A
 /// failed `assert` rejects with an `Error` carrying `reason`, `contract`
 /// and `circuit`.
-fn transact(env: &Env, handle: &Handle, circuit: String, args: &[RawValue], receipt: bool) -> Result<RawValue> {
+fn transact(
+    env: &Env,
+    handle: &Handle,
+    circuit: String,
+    args: &[RawValue],
+    receipt: bool,
+) -> Result<RawValue> {
     // An unknown circuit rejects, as a failed call does, rather than throw.
-    let result_type = handle.artifact.circuit(&circuit).map(|c| c.result_type.clone());
-    let values = args.iter().map(|arg| script_value(env, arg.0)).collect::<Result<Vec<_>>>()?;
+    let result_type = handle
+        .artifact
+        .circuit(&circuit)
+        .map(|c| c.result_type.clone());
+    let values = args
+        .iter()
+        .map(|arg| script_value(env, arg.0))
+        .collect::<Result<Vec<_>>>()?;
     let args = match values.len() {
         0 => IrValue::Null,
         1 => values.into_iter().next().unwrap_or(IrValue::Null),
@@ -816,30 +988,51 @@ fn transact(env: &Env, handle: &Handle, circuit: String, args: &[RawValue], rece
         let called = match batch {
             Some(batch) => {
                 let batch = Batch::from_id(batch);
-                handle.chain.call_in(&batch, handle.id, &circuit, args, &handle.account).await
-            },
-            None => handle.chain.call(handle.id, &circuit, args, &handle.account).await,
+                handle
+                    .chain
+                    .call_in(&batch, handle.id, &circuit, args, &handle.account)
+                    .await
+            }
+            None => {
+                handle
+                    .chain
+                    .call(handle.id, &circuit, args, &handle.account)
+                    .await
+            }
         };
         match called {
             Ok(outcome) => Ok(Ok((outcome, result_type))),
-            Err(moonproof_testkit::Error::Reverted { contract, circuit, reason }) => {
-                Ok(Err(Revert { contract, circuit, reason }))
-            },
+            Err(moonproof_testkit::Error::Reverted {
+                contract,
+                circuit,
+                reason,
+            }) => Ok(Err(Revert {
+                contract,
+                circuit,
+                reason,
+            })),
             Err(other) => Err(reason(other)),
         }
     };
-    let promise = env.spawn_future_with_callback(work, move |env, called: std::result::Result<(CallOutcome, TypeDescriptor), Revert>| {
-        let (outcome, result_type) = match called {
-            Ok(called) => called,
-            Err(revert) => return Err(revert_error(*env, &revert)),
-        };
-        if receipt {
-            let instance = Receipt { outcome, result_type }.into_instance(env)?;
-            return Ok(RawValue(instance.raw()));
-        }
-        let shown = present::typed(&outcome.result, &result_type).map_err(reason)?;
-        Ok(RawValue(unsafe { presented_to_napi(env.raw(), &shown)? }))
-    })?;
+    let promise = env.spawn_future_with_callback(
+        work,
+        move |env, called: std::result::Result<(CallOutcome, TypeDescriptor), Revert>| {
+            let (outcome, result_type) = match called {
+                Ok(called) => called,
+                Err(revert) => return Err(revert_error(*env, &revert)),
+            };
+            if receipt {
+                let instance = Receipt {
+                    outcome,
+                    result_type,
+                }
+                .into_instance(env)?;
+                return Ok(RawValue(instance.raw()));
+            }
+            let shown = present::typed(&outcome.result, &result_type).map_err(reason)?;
+            Ok(RawValue(unsafe { presented_to_napi(env.raw(), &shown)? }))
+        },
+    )?;
     Ok(RawValue(promise.raw()))
 }
 
@@ -847,7 +1040,10 @@ fn transact(env: &Env, handle: &Handle, circuit: String, args: &[RawValue], rece
 /// `circuit` and `reason` as properties so a test matches the assertion's
 /// own message.
 fn revert_error(env: Env, revert: &Revert) -> Error {
-    let message = format!("{}.{} reverted: {}", revert.contract, revert.circuit, revert.reason);
+    let message = format!(
+        "{}.{} reverted: {}",
+        revert.contract, revert.circuit, revert.reason
+    );
     let built = || -> Result<Error> {
         let mut error = env.create_error(Error::from_reason(message.clone()))?;
         error.set_named_property("contract", revert.contract.as_str())?;
@@ -866,13 +1062,17 @@ fn script_value(env: &Env, value: sys::napi_value) -> Result<IrValue> {
     if Contract::instance_of(env, &unknown)? {
         let contract = unsafe { ClassInstance::<Contract>::from_napi_value(env.raw(), value)? };
         let bytes = IrValue::Bytes(contract.handle.address.to_vec());
-        return Ok(IrValue::Object([("bytes".to_owned(), bytes)].into_iter().collect()));
+        return Ok(IrValue::Object(
+            [("bytes".to_owned(), bytes)].into_iter().collect(),
+        ));
     }
     if unknown.is_array()? {
         let array = unsafe { Array::from_napi_value(env.raw(), value)? };
         let mut items = Vec::with_capacity(array.len() as usize);
         for i in 0..array.len() {
-            let item: RawValue = array.get(i)?.ok_or_else(|| Error::from_reason("a hole in an array argument"))?;
+            let item: RawValue = array
+                .get(i)?
+                .ok_or_else(|| Error::from_reason("a hole in an array argument"))?;
             items.push(script_value(env, item.0)?);
         }
         return Ok(IrValue::Array(items));
@@ -888,12 +1088,15 @@ fn holder_of(env: &Env, who: RawValue) -> Result<Holder> {
         let contract = unsafe { ClassInstance::<Contract>::from_napi_value(env.raw(), who.0)? };
         return Ok(Holder::Contract(contract.handle.address));
     }
-    let account = unsafe { Object::from_napi_value(env.raw(), who.0) }
-        .map_err(|_| Error::from_reason("a balance belongs to an account or a deployed contract"))?;
-    let address: String = account
-        .get("userAddress")?
-        .ok_or_else(|| Error::from_reason("a balance belongs to an account or a deployed contract"))?;
-    Ok(Holder::User(moonproof_testkit::bytes32(&address).map_err(Error::from_reason)?))
+    let account = unsafe { Object::from_napi_value(env.raw(), who.0) }.map_err(|_| {
+        Error::from_reason("a balance belongs to an account or a deployed contract")
+    })?;
+    let address: String = account.get("userAddress")?.ok_or_else(|| {
+        Error::from_reason("a balance belongs to an account or a deployed contract")
+    })?;
+    Ok(Holder::User(
+        moonproof_testkit::bytes32(&address).map_err(Error::from_reason)?,
+    ))
 }
 
 /// A token from its string form, or from a 32-byte color as a circuit
@@ -905,7 +1108,9 @@ fn token_of(token: Option<RuntimeValue>) -> Result<Token> {
         Some(IrValue::Bytes(bytes)) => <[u8; 32]>::try_from(bytes.as_slice())
             .map(Token::Unshielded)
             .map_err(|_| reason(format!("a token color is 32 bytes, not {}", bytes.len()))),
-        Some(other) => Err(reason(format!("a token is a string or a 32-byte color, not {other}"))),
+        Some(other) => Err(reason(format!(
+            "a token is a string or a 32-byte color, not {other}"
+        ))),
     }
 }
 
@@ -913,8 +1118,14 @@ fn account_shown(account: &Account, name: &str) -> Presented {
     Presented::object([
         ("name", Presented::String(name.to_owned())),
         ("address", Presented::String(account.address().to_owned())),
-        ("coinPublicKey", Presented::String(hex::encode(account.coin_public_key().0))),
-        ("userAddress", Presented::String(hex::encode(account.user_address()))),
+        (
+            "coinPublicKey",
+            Presented::String(hex::encode(account.coin_public_key().0)),
+        ),
+        (
+            "userAddress",
+            Presented::String(hex::encode(account.user_address())),
+        ),
     ])
 }
 
@@ -981,13 +1192,26 @@ fn node_witnesses(table: &Object, artifact: &Artifact) -> Result<Arc<dyn RtWitne
     let arguments = artifact
         .witnesses()
         .iter()
-        .map(|w| (w.name.clone(), w.arguments.iter().map(|a| a.arg_type.clone()).collect()))
+        .map(|w| {
+            (
+                w.name.clone(),
+                w.arguments.iter().map(|a| a.arg_type.clone()).collect(),
+            )
+        })
         .collect();
-    Ok(Arc::new(NodeWitnesses { callbacks, arguments }))
+    Ok(Arc::new(NodeWitnesses {
+        callbacks,
+        arguments,
+    }))
 }
 
 impl RtWitnesses for NodeWitnesses {
-    fn invoke(&self, witness_name: &str, args: &IrValue, private_state: &IrValue) -> IrResult<WitnessResult> {
+    fn invoke(
+        &self,
+        witness_name: &str,
+        args: &IrValue,
+        private_state: &IrValue,
+    ) -> IrResult<WitnessResult> {
         let callback = self.callbacks.get(witness_name).ok_or_else(|| {
             IrDriverError::Witness(format!(
                 "no witness `{witness_name}`; pass one in `witnesses: {{ {witness_name}: (privateState, ...args) => ... }}`"
@@ -1015,9 +1239,12 @@ impl RtWitnesses for NodeWitnesses {
         // The circuit runs on a tokio worker; the witness runs on the JS
         // thread, which is free while it awaits the call's promise.
         let answer = tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async move { callback.call_async(call).await })
+            tokio::runtime::Handle::current()
+                .block_on(async move { callback.call_async(call).await })
         })
-        .map_err(|e| IrDriverError::Witness(format!("witness `{witness_name}` threw: {}", e.reason)))?;
+        .map_err(|e| {
+            IrDriverError::Witness(format!("witness `{witness_name}` threw: {}", e.reason))
+        })?;
         Ok(WitnessResult {
             observed: answer.observed.0,
             next_private_state: answer.next.map_or_else(|| private_state.clone(), |n| n.0),
@@ -1041,7 +1268,9 @@ impl Receipt {
     /// The circuit's return value, shaped by its declared type.
     #[napi(getter, ts_return_type = "unknown")]
     pub fn result(&self) -> Result<Shown> {
-        present::typed(&self.outcome.result, &self.result_type).map(Shown).map_err(reason)
+        present::typed(&self.outcome.result, &self.result_type)
+            .map(Shown)
+            .map_err(reason)
     }
 
     /// What it claimed and moved, as the ledger checks it.
@@ -1050,20 +1279,39 @@ impl Receipt {
         Shown(moonproof_testkit::present::effects(&self.outcome.effects))
     }
 
-    #[napi(getter, ts_return_type = "Array<{ contract: string; version: number; tag: number; kind: string | null; data: Uint8Array[] }>")]
+    #[napi(
+        getter,
+        ts_return_type = "Array<{ contract: string; version: number; tag: number; kind: string | null; data: Uint8Array[] }>"
+    )]
     pub fn events(&self) -> Shown {
-        Shown(Presented::Array(self.outcome.events.iter().map(moonproof_testkit::present::event).collect()))
+        Shown(Presented::Array(
+            self.outcome
+                .events
+                .iter()
+                .map(moonproof_testkit::present::event)
+                .collect(),
+        ))
     }
 
-    #[napi(getter, ts_return_type = "Array<{ holder: { user: string } | { contract: string }; token: string; delta: bigint }>")]
+    #[napi(
+        getter,
+        ts_return_type = "Array<{ holder: { user: string } | { contract: string }; token: string; delta: bigint }>"
+    )]
     pub fn balance_changes(&self) -> Shown {
         Shown(Presented::Array(
-            self.outcome.balance_changes.iter().map(moonproof_testkit::present::balance_change).collect(),
+            self.outcome
+                .balance_changes
+                .iter()
+                .map(moonproof_testkit::present::balance_change)
+                .collect(),
         ))
     }
 
     /// Each call it made to another contract, in order.
-    #[napi(getter, ts_return_type = "Array<{ contract: string; circuit: string; effects: Record<string, unknown> }>")]
+    #[napi(
+        getter,
+        ts_return_type = "Array<{ contract: string; circuit: string; effects: Record<string, unknown> }>"
+    )]
     pub fn calls(&self) -> Shown {
         Shown(Presented::Array(
             self.outcome
@@ -1073,7 +1321,10 @@ impl Receipt {
                     Presented::object([
                         ("contract", Presented::String(hex::encode(call.contract))),
                         ("circuit", Presented::String(call.circuit.clone())),
-                        ("effects", moonproof_testkit::present::effects(&call.effects)),
+                        (
+                            "effects",
+                            moonproof_testkit::present::effects(&call.effects),
+                        ),
                     ])
                 })
                 .collect(),
@@ -1094,16 +1345,29 @@ impl Receipt {
 
     #[napi(getter, ts_return_type = "number | undefined")]
     pub fn block_height(&self) -> Option<Shown> {
-        self.outcome.submitted.as_ref().map(|s| Shown(Presented::whole(u128::from(s.block_height))))
+        self.outcome
+            .submitted
+            .as_ref()
+            .map(|s| Shown(Presented::whole(u128::from(s.block_height))))
     }
 
     /// How much the call moved `who`'s balance of `token` (NIGHT by
     /// default).
-    #[napi(ts_args_type = "who: { userAddress: string } | Contract, token?: string | Uint8Array", ts_return_type = "bigint")]
-    pub fn balance_change(&self, env: &Env, who: RawValue, token: Option<RuntimeValue>) -> Result<Shown> {
+    #[napi(
+        ts_args_type = "who: { userAddress: string } | Contract, token?: string | Uint8Array",
+        ts_return_type = "bigint"
+    )]
+    pub fn balance_change(
+        &self,
+        env: &Env,
+        who: RawValue,
+        token: Option<RuntimeValue>,
+    ) -> Result<Shown> {
         let holder = holder_of(env, who)?;
         let token = token_of(token)?;
-        Ok(Shown(Presented::signed_big(self.outcome.balance_change(holder, token))))
+        Ok(Shown(Presented::signed_big(
+            self.outcome.balance_change(holder, token),
+        )))
     }
 
     /// Whether the call emitted an event of kind (`"UnshieldedMint"`) or
@@ -1113,7 +1377,8 @@ impl Receipt {
         let event = match event.0 {
             IrValue::String(kind) => moonproof_testkit::expect::EventMatch::Kind(kind),
             IrValue::Int(tag) => moonproof_testkit::expect::EventMatch::Tag(
-                u32::try_from(tag).map_err(|_| Error::from_reason("an event tag is a small whole number"))?,
+                u32::try_from(tag)
+                    .map_err(|_| Error::from_reason("an event tag is a small whole number"))?,
             ),
             other => return Err(reason(format!("an event is a kind or a tag, not {other}"))),
         };
@@ -1124,7 +1389,9 @@ impl Receipt {
     /// the call put on chain.
     #[napi(ts_args_type = "secret: Uint8Array | string | bigint | number")]
     pub fn exposes(&self, secret: RuntimeValue) -> Result<bool> {
-        self.outcome.exposes(&secret_of(secret)?).map_err(Error::from_reason)
+        self.outcome
+            .exposes(&secret_of(secret)?)
+            .map_err(Error::from_reason)
     }
 }
 
@@ -1133,7 +1400,14 @@ fn secret_of(value: RuntimeValue) -> Result<moonproof_testkit::expect::Secret> {
     Ok(match value.0 {
         IrValue::Bytes(bytes) => Secret::Bytes(bytes),
         IrValue::String(text) => Secret::Text(text),
-        IrValue::Int(n) => Secret::Integer(u128::try_from(n).map_err(|_| Error::from_reason("a secret integer is not negative"))?),
-        other => return Err(reason(format!("a secret is a Uint8Array, a string or an integer, not {other}"))),
+        IrValue::Int(n) => Secret::Integer(
+            u128::try_from(n)
+                .map_err(|_| Error::from_reason("a secret integer is not negative"))?,
+        ),
+        other => {
+            return Err(reason(format!(
+                "a secret is a Uint8Array, a string or an integer, not {other}"
+            )));
+        }
     })
 }

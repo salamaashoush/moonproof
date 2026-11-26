@@ -754,10 +754,12 @@ fn all_circuits_fixedpoint_typed_match_fork() {
                 })
                 .collect()
         };
-        let result = sigs.0.get(&d.name).map_or(
-            moonproof_runtime_ir::TypeDescriptor::Unknown,
-            |s| s.result.clone(),
-        );
+        let result = sigs
+            .0
+            .get(&d.name)
+            .map_or(moonproof_runtime_ir::TypeDescriptor::Unknown, |s| {
+                s.result.clone()
+            });
         let typed =
             moonproof_compact_lift::infer::infer_body(d.body.clone(), &result, &args, &sigs);
         let mut l = serde_json::to_value(&typed).unwrap();

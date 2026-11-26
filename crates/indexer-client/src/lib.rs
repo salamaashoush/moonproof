@@ -11,8 +11,8 @@
 
 mod client;
 pub mod endpoint;
-pub mod events;
 mod error;
+pub mod events;
 pub mod pagination;
 mod provider;
 mod queries;
@@ -35,15 +35,14 @@ pub use subscription::{
 };
 pub use types::{
     Block, BlockOffset, BlockRef, BlockTickRaw, BlockTickTransactionRef,
-    BridgeClaimTransactionData, CommitteeMember,
-    ConnectOptions, ContractAction, ContractActionKind, ContractActionOffset,
-    ContractActionTickRaw, ContractBalance, DParameterChange, DustGenerationStatus,
-    DustGenerations, DustGenerationsItemRaw, DustGenerationsProgressRaw, DustGenerationsTickRaw,
-    DustGenerationDtimeUpdateRaw, DustLedgerEventRaw, DustNullifierMatchRaw, DustRegistration,
-    EpochInfo, EpochPerf,
-    FirstValidEpoch, MerkleTreeCollapsedUpdate, PoolMetadata, PresenceEvent, RegisteredStat,
-    RegisteredTotals, RegularTransactionData, ShieldedNullifierMatchRaw, ShieldedTxRaw, Spo,
-    SpoComposite, SpoIdentity, StakeShare, TermsAndConditionsChange, Transaction, TransactionKind,
+    BridgeClaimTransactionData, CommitteeMember, ConnectOptions, ContractAction,
+    ContractActionKind, ContractActionOffset, ContractActionTickRaw, ContractBalance,
+    DParameterChange, DustGenerationDtimeUpdateRaw, DustGenerationStatus, DustGenerations,
+    DustGenerationsItemRaw, DustGenerationsProgressRaw, DustGenerationsTickRaw, DustLedgerEventRaw,
+    DustNullifierMatchRaw, DustRegistration, EpochInfo, EpochPerf, FirstValidEpoch,
+    MerkleTreeCollapsedUpdate, PoolMetadata, PresenceEvent, RegisteredStat, RegisteredTotals,
+    RegularTransactionData, ShieldedNullifierMatchRaw, ShieldedTxRaw, Spo, SpoComposite,
+    SpoIdentity, StakeShare, TermsAndConditionsChange, Transaction, TransactionKind,
     TransactionOffset, TransactionResult, TransactionResultStatus, TransactionSegment,
     UnshieldedTxRaw, UnshieldedUtxoRaw, ZswapLedgerEventRaw,
 };

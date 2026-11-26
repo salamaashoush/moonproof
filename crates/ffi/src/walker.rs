@@ -192,9 +192,8 @@ pub fn encode_literal(
     value: RuntimeValue,
 ) -> Result<Vec<u8>, RuntimeError> {
     let d = parse_descriptor(&descriptor_json, "literal")?;
-    let v = crate::runtime_value::into_ir_value(value).map_err(|e| {
-        RuntimeError::runtime(format!("encode_literal: parse RuntimeValue: {e}"))
-    })?;
+    let v = crate::runtime_value::into_ir_value(value)
+        .map_err(|e| RuntimeError::runtime(format!("encode_literal: parse RuntimeValue: {e}")))?;
     let av = rt_walker::encode_literal(&d, &v)?;
     ser_aligned(&av)
 }
@@ -225,13 +224,12 @@ pub fn encode_uint(
     maxval_decimal: String,
     value: RuntimeValue,
 ) -> Result<Vec<u8>, RuntimeError> {
-    let n: ethnum::I256 = maxval_decimal.parse().map_err(|e| {
-        RuntimeError::runtime(format!("encode_uint maxval_decimal: {e}"))
-    })?;
+    let n: ethnum::I256 = maxval_decimal
+        .parse()
+        .map_err(|e| RuntimeError::runtime(format!("encode_uint maxval_decimal: {e}")))?;
     let maxval = moonproof_runtime_ir::ir::IntLit(n);
-    let v = crate::runtime_value::into_ir_value(value).map_err(|e| {
-        RuntimeError::runtime(format!("encode_uint: parse RuntimeValue: {e}"))
-    })?;
+    let v = crate::runtime_value::into_ir_value(value)
+        .map_err(|e| RuntimeError::runtime(format!("encode_uint: parse RuntimeValue: {e}")))?;
     let av = rt_walker::encode_uint(&maxval, &v)?;
     ser_aligned(&av)
 }
@@ -239,9 +237,8 @@ pub fn encode_uint(
 /// Encode a `Field` (32-byte BLS scalar).
 #[uniffi::export]
 pub fn encode_field(value: RuntimeValue) -> Result<Vec<u8>, RuntimeError> {
-    let v = crate::runtime_value::into_ir_value(value).map_err(|e| {
-        RuntimeError::runtime(format!("encode_field: parse RuntimeValue: {e}"))
-    })?;
+    let v = crate::runtime_value::into_ir_value(value)
+        .map_err(|e| RuntimeError::runtime(format!("encode_field: parse RuntimeValue: {e}")))?;
     let av = rt_walker::encode_field(&v)?;
     ser_aligned(&av)
 }
@@ -249,9 +246,8 @@ pub fn encode_field(value: RuntimeValue) -> Result<Vec<u8>, RuntimeError> {
 /// Encode a fixed-length `Bytes<N>` value.
 #[uniffi::export]
 pub fn encode_bytes(length: u32, value: RuntimeValue) -> Result<Vec<u8>, RuntimeError> {
-    let v = crate::runtime_value::into_ir_value(value).map_err(|e| {
-        RuntimeError::runtime(format!("encode_bytes: parse RuntimeValue: {e}"))
-    })?;
+    let v = crate::runtime_value::into_ir_value(value)
+        .map_err(|e| RuntimeError::runtime(format!("encode_bytes: parse RuntimeValue: {e}")))?;
     let av = rt_walker::encode_bytes(length, &v)?;
     ser_aligned(&av)
 }
@@ -259,9 +255,8 @@ pub fn encode_bytes(length: u32, value: RuntimeValue) -> Result<Vec<u8>, Runtime
 /// Encode a boolean.
 #[uniffi::export]
 pub fn encode_bool(value: RuntimeValue) -> Result<Vec<u8>, RuntimeError> {
-    let v = crate::runtime_value::into_ir_value(value).map_err(|e| {
-        RuntimeError::runtime(format!("encode_bool: parse RuntimeValue: {e}"))
-    })?;
+    let v = crate::runtime_value::into_ir_value(value)
+        .map_err(|e| RuntimeError::runtime(format!("encode_bool: parse RuntimeValue: {e}")))?;
     let av = rt_walker::encode_bool(&v)?;
     ser_aligned(&av)
 }
@@ -308,9 +303,8 @@ pub fn atom_buffer_to_aligned(
 /// rendered as a decimal string.
 #[uniffi::export]
 pub fn json_as_u128(value: RuntimeValue) -> Result<String, RuntimeError> {
-    let v = crate::runtime_value::into_ir_value(value).map_err(|e| {
-        RuntimeError::runtime(format!("json_as_u128: parse RuntimeValue: {e}"))
-    })?;
+    let v = crate::runtime_value::into_ir_value(value)
+        .map_err(|e| RuntimeError::runtime(format!("json_as_u128: parse RuntimeValue: {e}")))?;
     let n = rt_walker::json_as_u128(&v)?;
     Ok(n.to_string())
 }
@@ -319,13 +313,9 @@ pub fn json_as_u128(value: RuntimeValue) -> Result<String, RuntimeError> {
 // Helpers
 // =====================================================================
 
-fn parse_descriptor(
-    json: &str,
-    what: &'static str,
-) -> Result<TypeDescriptor, RuntimeError> {
-    serde_json::from_str(json).map_err(|e| {
-        RuntimeError::runtime(format!("parse {what} descriptor JSON: {e}"))
-    })
+fn parse_descriptor(json: &str, what: &'static str) -> Result<TypeDescriptor, RuntimeError> {
+    serde_json::from_str(json)
+        .map_err(|e| RuntimeError::runtime(format!("parse {what} descriptor JSON: {e}")))
 }
 
 fn ser_aligned(av: &AlignedValue) -> Result<Vec<u8>, RuntimeError> {

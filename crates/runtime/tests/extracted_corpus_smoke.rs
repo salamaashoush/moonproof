@@ -35,7 +35,8 @@ fn dummy_ctor_ctx() -> ConstructorContext {
         initial_private_state: Value::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(CoinPublicKey([0u8; 32])),
         coin_public_key: CoinPublicKey([0u8; 32]),
-        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32-byte signing key"),
+        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
+            .expect("32-byte signing key"),
         time: None,
     }
 }
@@ -186,7 +187,9 @@ async fn extracted_tiny_clear_circuit_uses_default_ref() {
     // is satisfied and clear walks through the default-ref reset
     // statements.
     let ctx = CircuitCallContext {
-        contract_address: ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput([0x77; 32])),
+        contract_address: ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(
+            [0x77; 32],
+        )),
         contract_state: init.initial_contract_state,
         private_state: Value::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
@@ -220,7 +223,9 @@ async fn run_test_circuit_for(fixture: &str) {
         .await
         .unwrap_or_else(|e| panic!("{fixture} initialize: {e:?}"));
     let ctx = CircuitCallContext {
-        contract_address: ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput([0xa0; 32])),
+        contract_address: ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(
+            [0xa0; 32],
+        )),
         contract_state: init.initial_contract_state,
         private_state: Value::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),

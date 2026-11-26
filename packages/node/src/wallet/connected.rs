@@ -336,7 +336,7 @@ impl ConnectedWallet {
             Either::B(label) => {
                 return Err(reason(format!(
                     "intentId must be a segment id or \"random\", got \"{label}\""
-                )))
+                )));
             }
         };
         let tx = self

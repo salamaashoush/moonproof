@@ -3,7 +3,6 @@
 //! No secrets. Returns paths + sizes + version strings the user can
 //! show to a support channel without leaking key material.
 
-
 use flutter_rust_bridge::frb;
 use moonproof_contracts::providers::wallet_disk;
 
@@ -65,7 +64,12 @@ pub fn read_diagnostics(data_dir: Option<String>) -> anyhow::Result<Diagnostics>
     Ok(Diagnostics {
         sdk_version: env!("CARGO_PKG_VERSION").to_owned(),
         git_commit: option_env!("MOONPROOF_GIT_COMMIT").unwrap_or("").to_owned(),
-        build_profile: if cfg!(debug_assertions) { "debug" } else { "release" }.to_owned(),
+        build_profile: if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        }
+        .to_owned(),
         keystore_dir: kdir.display().to_string(),
         wallet_redb_bytes: file_size(&wallet_redb),
         wallet_redb_path: wallet_redb.display().to_string(),

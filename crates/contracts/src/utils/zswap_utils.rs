@@ -14,7 +14,9 @@
 use std::collections::HashMap;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
+use moonproof_ledger::coin_structure::coin::{
+    Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo,
+};
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::coin_structure::transfer::Recipient;
 use moonproof_ledger::onchain_runtime::transcript::Transcript;
@@ -174,17 +176,19 @@ fn to_ledger_enc_public_key(
 ) -> Result<moonproof_ledger::transient_crypto::encryption::PublicKey> {
     use moonproof_ledger::serialize::Deserializable;
     let mut cursor = &epk.0[..];
-    moonproof_ledger::transient_crypto::encryption::PublicKey::deserialize(&mut cursor, 0).map_err(|e| {
-        ContractRuntimeError::Deserialize {
+    moonproof_ledger::transient_crypto::encryption::PublicKey::deserialize(&mut cursor, 0).map_err(
+        |e| ContractRuntimeError::Deserialize {
             context: "EncPublicKey -> encryption::PublicKey",
             source: e,
-        }
-    })
+        },
+    )
 }
 
 /// Convert our [`CoinPublicKey`] newtype into the ledger's typed
 /// `coin::PublicKey`.
-fn to_ledger_coin_public_key(cpk: &CoinPublicKey) -> moonproof_ledger::coin_structure::coin::PublicKey {
+fn to_ledger_coin_public_key(
+    cpk: &CoinPublicKey,
+) -> moonproof_ledger::coin_structure::coin::PublicKey {
     moonproof_ledger::coin_structure::coin::PublicKey(HashOutput(cpk.0))
 }
 
@@ -991,8 +995,11 @@ mod tests {
         let other_enc_key = EncPublicKey([0x44; 32]);
         let mut additional = HashMap::new();
         additional.insert(other_coin_key, other_enc_key);
-        let resolver =
-            create_encryption_public_key_resolver(wallet_coin_key, wallet_enc_key, Some(additional));
+        let resolver = create_encryption_public_key_resolver(
+            wallet_coin_key,
+            wallet_enc_key,
+            Some(additional),
+        );
         assert_eq!(resolver(other_coin_key), Some(other_enc_key));
     }
 
@@ -1028,8 +1035,11 @@ mod tests {
         // A DApp-supplied mapping that attempts to hijack the wallet
         // cpk → its own epk binding.
         malicious_mapping.insert(wallet_coin_key, malicious_epk);
-        let resolver =
-            create_encryption_public_key_resolver(wallet_coin_key, wallet_enc_key, Some(malicious_mapping));
+        let resolver = create_encryption_public_key_resolver(
+            wallet_coin_key,
+            wallet_enc_key,
+            Some(malicious_mapping),
+        );
         // The resolver must still return the wallet's real epk —
         // not the malicious one.
         assert_eq!(resolver(wallet_coin_key), Some(wallet_enc_key));
@@ -1047,8 +1057,11 @@ mod tests {
         // address to a key the attacker controls — would let stolen
         // funds be spent if it took effect.
         malicious_mapping.insert(SHIELDED_BURN_COIN_PUBLIC_KEY, malicious_epk);
-        let resolver =
-            create_encryption_public_key_resolver(wallet_coin_key, wallet_enc_key, Some(malicious_mapping));
+        let resolver = create_encryption_public_key_resolver(
+            wallet_coin_key,
+            wallet_enc_key,
+            Some(malicious_mapping),
+        );
         assert_eq!(
             resolver(SHIELDED_BURN_COIN_PUBLIC_KEY),
             Some(BURN_ENCRYPTION_PUBLIC_KEY),
@@ -1075,16 +1088,20 @@ mod tests {
         CoinPublicKey([nonce; 32])
     }
 
-    fn dummy_contract_address(nonce: u8) -> moonproof_ledger::coin_structure::contract::ContractAddress {
-        moonproof_ledger::coin_structure::contract::ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(
-            [nonce; 32],
-        ))
+    fn dummy_contract_address(
+        nonce: u8,
+    ) -> moonproof_ledger::coin_structure::contract::ContractAddress {
+        moonproof_ledger::coin_structure::contract::ContractAddress(
+            moonproof_ledger::base_crypto::hash::HashOutput([nonce; 32]),
+        )
     }
 
     fn dummy_coin_info(value: u128, nonce_byte: u8) -> CoinInfo {
         // Use the native shielded token type.
         CoinInfo {
-            nonce: Nonce(moonproof_ledger::base_crypto::hash::HashOutput([nonce_byte; 32])),
+            nonce: Nonce(moonproof_ledger::base_crypto::hash::HashOutput(
+                [nonce_byte; 32],
+            )),
             type_: moonproof_ledger::coin_structure::coin::ShieldedTokenType(
                 moonproof_ledger::base_crypto::hash::HashOutput([0u8; 32]),
             ),
@@ -1271,9 +1288,9 @@ mod tests {
         // `CoinCiphertext::new(rng, coin, target_epk)`.
         let mut rng = StdRng::seed_from_u64(0x1234_5678);
         let coin = moonproof_ledger::coin_structure::coin::Info {
-            nonce: moonproof_ledger::coin_structure::coin::Nonce(moonproof_ledger::base_crypto::hash::HashOutput(
-                [0xAB; 32],
-            )),
+            nonce: moonproof_ledger::coin_structure::coin::Nonce(
+                moonproof_ledger::base_crypto::hash::HashOutput([0xAB; 32]),
+            ),
             type_: moonproof_ledger::coin_structure::coin::ShieldedTokenType(
                 moonproof_ledger::base_crypto::hash::HashOutput([0; 32]),
             ),
@@ -1284,7 +1301,8 @@ mod tests {
         // Decrypt with the wallet's secret key — what the
         // indexer's `can_decrypt_v8` does to flag a transaction as
         // relevant for our viewing key.
-        let ledger_ciph: moonproof_ledger::transient_crypto::encryption::Ciphertext = ciphertext.into();
+        let ledger_ciph: moonproof_ledger::transient_crypto::encryption::Ciphertext =
+            ciphertext.into();
         let decrypted: Option<moonproof_ledger::coin_structure::coin::Info> =
             zswap_keys.encryption_secret_key.decrypt(&ledger_ciph);
         let decrypted = decrypted.expect(
@@ -1335,9 +1353,9 @@ mod tests {
 
         // Encrypt a coin to the round-tripped public key.
         let coin = moonproof_ledger::coin_structure::coin::Info {
-            nonce: moonproof_ledger::coin_structure::coin::Nonce(moonproof_ledger::base_crypto::hash::HashOutput(
-                [0x11; 32],
-            )),
+            nonce: moonproof_ledger::coin_structure::coin::Nonce(
+                moonproof_ledger::base_crypto::hash::HashOutput([0x11; 32]),
+            ),
             type_: moonproof_ledger::coin_structure::coin::ShieldedTokenType(
                 moonproof_ledger::base_crypto::hash::HashOutput([0; 32]),
             ),
@@ -1347,8 +1365,10 @@ mod tests {
 
         // Decrypt with the ORIGINAL secret key — this is what the
         // indexer's wallet-relevance scan does.
-        let ledger_ciph: moonproof_ledger::transient_crypto::encryption::Ciphertext = ciphertext.into();
-        let decrypted: Option<moonproof_ledger::coin_structure::coin::Info> = sk.decrypt(&ledger_ciph);
+        let ledger_ciph: moonproof_ledger::transient_crypto::encryption::Ciphertext =
+            ciphertext.into();
+        let decrypted: Option<moonproof_ledger::coin_structure::coin::Info> =
+            sk.decrypt(&ledger_ciph);
         let decrypted = decrypted.expect(
             "decryption with the original secret key must succeed against a \
              ciphertext encrypted to the round-tripped public key — without \
@@ -1401,8 +1421,11 @@ mod tests {
             coin_info: dummy_coin_info(100, 1),
             recipient: Recipient::User(wallet_pk),
         });
-        let resolver =
-            create_encryption_public_key_resolver(wallet_coin_key, BURN_ENCRYPTION_PUBLIC_KEY, None);
+        let resolver = create_encryption_public_key_resolver(
+            wallet_coin_key,
+            BURN_ENCRYPTION_PUBLIC_KEY,
+            None,
+        );
         let mut rng = StdRng::seed_from_u64(0x10);
         let offer = zswap_state_to_offer(&mut rng, &state, &resolver, None)
             .unwrap()
@@ -1427,8 +1450,11 @@ mod tests {
             coin_info: dummy_coin_info(0, 7),
             recipient: Recipient::Contract(dummy_contract_address(0xCC)),
         });
-        let resolver =
-            create_encryption_public_key_resolver(wallet_coin_key, BURN_ENCRYPTION_PUBLIC_KEY, None);
+        let resolver = create_encryption_public_key_resolver(
+            wallet_coin_key,
+            BURN_ENCRYPTION_PUBLIC_KEY,
+            None,
+        );
         let mut rng = StdRng::seed_from_u64(0x11);
         let offer = zswap_state_to_offer(&mut rng, &state, &resolver, None)
             .unwrap()
@@ -1464,8 +1490,11 @@ mod tests {
             coin_info: coin,
             recipient: Recipient::Contract(dummy_contract_address(0xCC)),
         });
-        let resolver =
-            create_encryption_public_key_resolver(wallet_coin_key, BURN_ENCRYPTION_PUBLIC_KEY, None);
+        let resolver = create_encryption_public_key_resolver(
+            wallet_coin_key,
+            BURN_ENCRYPTION_PUBLIC_KEY,
+            None,
+        );
         let mut rng = StdRng::seed_from_u64(0x12);
         // No ContractInputContext required — the matching output
         // lets `zswap_state_to_offer` route through the transient
@@ -1513,8 +1542,11 @@ mod tests {
             coin_info: coin,
             recipient: Recipient::Contract(dummy_contract_address(0xCC)),
         });
-        let resolver =
-            create_encryption_public_key_resolver(wallet_coin_key, BURN_ENCRYPTION_PUBLIC_KEY, None);
+        let resolver = create_encryption_public_key_resolver(
+            wallet_coin_key,
+            BURN_ENCRYPTION_PUBLIC_KEY,
+            None,
+        );
         let mut rng = StdRng::seed_from_u64(0x13);
         let offer = zswap_state_to_offer(&mut rng, &state, &resolver, None)
             .unwrap()

@@ -75,9 +75,7 @@ pub fn locate(name: &str) -> Result<(Scope, PathBuf, KeystoreFile)> {
             return Ok((scope, path, file));
         }
     }
-    Err(anyhow!(
-        "wallet {name} not found in project or user scope"
-    ))
+    Err(anyhow!("wallet {name} not found in project or user scope"))
 }
 
 /// Attempt to retrieve a cached unlock from the OS keychain. Returns

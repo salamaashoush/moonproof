@@ -249,22 +249,18 @@ async fn cross_contract_call_reaches_in_block() {
     );
 
     let (fees, now) = fresh_fee_balancing(&indexer_http, &sender).await;
-    let call = Box::pin(
-        deployed_caller
-            .calls()
-            .call(
-                &mut rng,
-                &CircuitId::new("add"),
-                Value::Int(5),
-                CallOptions {
-                    current_time: now,
-                    network_id: "undeployed".to_owned(),
-                    fee_balancing: Some(fees),
-                    initial_private_state: Some(Value::Null),
-                    ..CallOptions::default()
-                },
-            ),
-    )
+    let call = Box::pin(deployed_caller.calls().call(
+        &mut rng,
+        &CircuitId::new("add"),
+        Value::Int(5),
+        CallOptions {
+            current_time: now,
+            network_id: "undeployed".to_owned(),
+            fee_balancing: Some(fees),
+            initial_private_state: Some(Value::Null),
+            ..CallOptions::default()
+        },
+    ))
     .await
     .expect("adder_caller.add");
     assert_eq!(

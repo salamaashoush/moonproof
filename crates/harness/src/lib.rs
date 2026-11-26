@@ -32,6 +32,4 @@ pub mod spec;
 pub mod warm_cache;
 
 pub use sandbox::{Sandbox, SandboxBuilder, SandboxPorts};
-pub use warm_cache::{
-    derive_cache_key, warm_image_ref, WARM_IMAGE_PREFIX, WARM_SERVICE_KEYS,
-};
+pub use warm_cache::{derive_cache_key, warm_image_ref, WARM_IMAGE_PREFIX, WARM_SERVICE_KEYS};

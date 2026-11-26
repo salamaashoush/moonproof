@@ -5,22 +5,22 @@
 //! Storage-bound transaction shapes ride as `Buffer` (tagged-serialize
 //! bytes) per the established orphan-rule pattern.
 
-use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
-use moonproof_ledger::base_crypto::time::Timestamp;
-use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
-use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction};
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
-use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
-use moonproof_ledger::transient_crypto::hash::HashOutput;
 use moonproof_indexer_client::{
     ShieldedTxRaw as RustShieldedTxRaw, UnshieldedTxRaw as RustUnshieldedTxRaw,
 };
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
+use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction};
+use moonproof_ledger::serialize::{Serializable, Tagged, tagged_deserialize, tagged_serialize};
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
+use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
+use moonproof_ledger::transient_crypto::hash::HashOutput;
+use moonproof_wallet::UtxoWithMeta as RustUtxoWithMeta;
 use moonproof_wallet::address::ShieldedAddress as RustShieldedAddress;
 use moonproof_wallet::facade::{
     registration as rust_reg, swap as rust_swap, sync as rust_sync, transfer as rust_xfer,
 };
-use moonproof_wallet::UtxoWithMeta as RustUtxoWithMeta;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use rand::rngs::OsRng;
@@ -213,8 +213,9 @@ pub fn build_transfer_recipe(
     let sender_owner = bytes32("TransferSigningKeys.sender_owner", &keys.sender_owner)?;
     let zswap_seed_arr = bytes32("TransferSigningKeys.zswap_seed", &keys.zswap_seed)?;
     let dust_seed_arr = bytes32("TransferSigningKeys.dust_seed", &keys.dust_seed)?;
-    let zswap =
-        moonproof_ledger::zswap::keys::SecretKeys::from(moonproof_ledger::zswap::keys::Seed::from(zswap_seed_arr));
+    let zswap = moonproof_ledger::zswap::keys::SecretKeys::from(
+        moonproof_ledger::zswap::keys::Seed::from(zswap_seed_arr),
+    );
     let dust = moonproof_ledger::ledger::dust::DustSecretKey::derive_secret_key(&dust_seed_arr);
     let opts = rust_xfer::TransferOptions {
         ttl: Timestamp::from_secs(u64::try_from(options.ttl_secs).unwrap_or(0)),
@@ -450,7 +451,7 @@ pub async fn submit_finalized(
         other => {
             return Err(Error::from_reason(format!(
                 "submit_finalized: unknown stage `{other}`"
-            )))
+            )));
         }
     };
     let client = PolkadotNodeClient::connect(Config::new(url))
@@ -476,7 +477,8 @@ impl SubmissionEventResult {
     fn from_inner(e: moonproof_node_client::SubmissionEvent) -> Result<Self> {
         use moonproof_node_client::SubmissionEvent as E;
         let height = |h: u64| {
-            i64::try_from(h).map_err(|_| Error::from_reason(format!("block height {h} past i64::MAX")))
+            i64::try_from(h)
+                .map_err(|_| Error::from_reason(format!("block height {h} past i64::MAX")))
         };
         Ok(match e {
             E::Submitted { tx, tx_hash } => Self {
@@ -754,14 +756,20 @@ pub fn fold_dust_events(
 
 /// The ticks a subscription yielded, as JS objects, read back into their
 /// Rust types without a JSON round trip.
-fn ticks<T: serde::de::DeserializeOwned>(env: Env, ticks: Unknown<'_>, context: &'static str) -> Result<Vec<T>> {
+fn ticks<T: serde::de::DeserializeOwned>(
+    env: Env,
+    ticks: Unknown<'_>,
+    context: &'static str,
+) -> Result<Vec<T>> {
     env.from_js_value(ticks)
         .map_err(|e| Error::from_reason(format!("{context}: {e}")))
 }
 
 /// Fold a batch of shielded subscription ticks, as a `ShieldedTxStream`
 /// yields them, into the facade. Mutates `state` in place.
-#[napi(ts_args_type = "state: FacadeState, secretKeys: ZswapSecretKeys, ticks: Array<ShieldedTxRaw>")]
+#[napi(
+    ts_args_type = "state: FacadeState, secretKeys: ZswapSecretKeys, ticks: Array<ShieldedTxRaw>"
+)]
 pub fn fold_shielded_ticks(
     env: Env,
     state: &FacadeState,

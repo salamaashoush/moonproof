@@ -31,6 +31,5 @@ pub use manifest::{ContentAddressedManifest, ManifestEntry};
 pub use model::{BindingModel, CircuitModel, ConstructorModel, ContractMeta, PayloadShape};
 pub use types::{
     host_leaves, safe_ident, BindingKind, HostLeafTable, NominalDecl, NominalField, Resolver,
-    RustBinding, TypesTable,
-    UintRung,
+    RustBinding, TypesTable, UintRung,
 };

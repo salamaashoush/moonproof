@@ -5,9 +5,9 @@
 pub mod cli;
 pub mod commands;
 pub mod js;
-pub mod ts_types;
 pub mod logging;
 pub mod toolchain;
+pub mod ts_types;
 
 /// Re-export of the harness library so existing call sites and
 /// downstream test crates that wrote `moonproof_cli::dev::*` continue

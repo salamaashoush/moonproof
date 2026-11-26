@@ -48,7 +48,11 @@ pub type SigKey = (String, Option<u64>);
 /// or a generic helper per instantiation (`left<ContractAddress,
 /// UserAddress>` and `left<Bytes<32>, Bytes<32>>` are both `left`).
 #[derive(Default)]
-pub struct Sigs(pub HashMap<String, Sig>, HashMap<(String, u64), Sig>, HashMap<(String, u64), Sig>);
+pub struct Sigs(
+    pub HashMap<String, Sig>,
+    HashMap<(String, u64), Sig>,
+    HashMap<(String, u64), Sig>,
+);
 
 const UNKNOWN: TypeDescriptor = TypeDescriptor::Unknown;
 
@@ -211,13 +215,15 @@ pub fn infer_body(
 /// type and its value the cast.
 fn widen_ref_aliases(s: &mut Statement, ref_types: &Env) {
     match s {
-        Statement::Seq { items } => items.iter_mut().for_each(|i| widen_ref_aliases(i, ref_types)),
+        Statement::Seq { items } => items
+            .iter_mut()
+            .for_each(|i| widen_ref_aliases(i, ref_types)),
         Statement::If { then, r#else, .. } => {
             widen_ref_aliases(then, ref_types);
             if let Some(e) = r#else {
                 widen_ref_aliases(e, ref_types);
             }
-        },
+        }
         Statement::Const { binding, value } => {
             if !matches!(value, Expression::Var { .. }) {
                 return;
@@ -229,21 +235,28 @@ fn widen_ref_aliases(s: &mut Statement, ref_types: &Env) {
                 return;
             }
             let from = std::mem::replace(&mut binding.binding_type, target.clone());
-            let inner = std::mem::replace(value, Expression::Literal { value: RuntimeValue::Null });
+            let inner = std::mem::replace(
+                value,
+                Expression::Literal {
+                    value: RuntimeValue::Null,
+                },
+            );
             *value = Expression::SafeCast {
                 value: Box::new(inner),
                 from,
                 to: target.clone(),
             };
-        },
-        _ => {},
+        }
+        _ => {}
     }
 }
 
 /// Whether `to` is a `Uint` with a larger bound than the `Uint` `from`.
 fn uint_widens(from: &TypeDescriptor, to: &TypeDescriptor) -> bool {
     match (from, to) {
-        (TypeDescriptor::Uint { maxval: a, .. }, TypeDescriptor::Uint { maxval: b, .. }) => a.0 < b.0,
+        (TypeDescriptor::Uint { maxval: a, .. }, TypeDescriptor::Uint { maxval: b, .. }) => {
+            a.0 < b.0
+        }
         _ => false,
     }
 }
@@ -875,7 +888,9 @@ impl Inferrer<'_> {
                 let (left, right) = self.bool_operands(*left, *right, env);
                 (Expression::Or { left, right }, TypeDescriptor::Boolean)
             }
-            Expression::If { cond, then, r#else } => self.expr_if(cond, then, r#else, expected, env),
+            Expression::If { cond, then, r#else } => {
+                self.expr_if(cond, then, r#else, expected, env)
+            }
             Expression::Binop {
                 op, left, right, ..
             } => self.binop(op, *left, *right, env),
@@ -1088,9 +1103,11 @@ impl Inferrer<'_> {
                 e
             })
             .collect();
-        self.obs.push(((function.clone(), function_uniq), arg_types));
+        self.obs
+            .push(((function.clone(), function_uniq), arg_types));
         if let Some(e) = expected {
-            self.obs_result.push(((function.clone(), function_uniq), e.clone()));
+            self.obs_result
+                .push(((function.clone(), function_uniq), e.clone()));
         }
         let result = sig.map_or(UNKNOWN, |s| s.result);
         (
@@ -1119,11 +1136,7 @@ impl Inferrer<'_> {
         )
     }
 
-    fn expr_not(
-        &mut self,
-        value: Box<Expression>,
-        env: &Env,
-    ) -> (Expression, TypeDescriptor) {
+    fn expr_not(&mut self, value: Box<Expression>, env: &Env) -> (Expression, TypeDescriptor) {
         let (value, _) = self.expr(*value, Some(&TypeDescriptor::Boolean), env);
         (
             Expression::Not {
@@ -1252,10 +1265,7 @@ impl Inferrer<'_> {
         // is drawn from the native field — the only other
         // option.
         let field_type = field_type.or_else(|| {
-            Some(
-                FieldType::of_descriptor(types::unwrap_alias(&vt))
-                    .unwrap_or(FieldType::Field),
-            )
+            Some(FieldType::of_descriptor(types::unwrap_alias(&vt)).unwrap_or(FieldType::Field))
         });
         let target = field_type.map_or(TypeDescriptor::Field, FieldType::descriptor);
         let value = coerce(value, &vt, &target);
@@ -1310,8 +1320,7 @@ impl Inferrer<'_> {
             .collect();
         // Initial accumulator.
         let (init_v, acc_ty) = self.expr(rv_to_expr(rv_get(initial, "value")), None, env);
-        let new_initial =
-            obj2([("value", expr_to_rv(&init_v)), ("type", td_to_rv(&acc_ty))]);
+        let new_initial = obj2([("value", expr_to_rv(&init_v)), ("type", td_to_rv(&acc_ty))]);
         // The per-element function: params [acc, elt…], result acc.
         if let Some(name) = fref_name(&function) {
             let mut params = vec![acc_ty.clone()];
@@ -1435,11 +1444,7 @@ impl Inferrer<'_> {
         )
     }
 
-    fn expr_vector(
-        &mut self,
-        items: Vec<TupleItem>,
-        env: &Env,
-    ) -> (Expression, TypeDescriptor) {
+    fn expr_vector(&mut self, items: Vec<TupleItem>, env: &Env) -> (Expression, TypeDescriptor) {
         let items: Vec<_> = items
             .into_iter()
             .map(|mut it| {

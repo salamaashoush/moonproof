@@ -59,8 +59,8 @@ pub fn run_at(parent: &Path, args: &InitArgs) -> Result<()> {
     let templates_root = source.root()?;
     let template_dir = templates_root.join(lang_slug).join(&args.template);
     if !template_dir.is_dir() {
-        let available = list_variants(&templates_root, lang_slug)
-            .unwrap_or_else(|_| "<none>".into());
+        let available =
+            list_variants(&templates_root, lang_slug).unwrap_or_else(|_| "<none>".into());
         // Common confusion: user typed a language name as the
         // `--template` arg (e.g. `--template rust` when they meant
         // `--language rust --template counter`). When `args.template`
@@ -90,14 +90,8 @@ pub fn run_at(parent: &Path, args: &InitArgs) -> Result<()> {
     // user supplied them, regardless of which template source won
     // (local / bundled / github fetch). That way `--local-templates
     // <repo> --ref v0.1.0` still pins emitted deps to v0.1.0.
-    let dep_ref = args
-        .git_ref
-        .clone()
-        .unwrap_or_else(|| source.git_ref());
-    let dep_repo = args
-        .source
-        .clone()
-        .unwrap_or_else(|| source.repo_url());
+    let dep_ref = args.git_ref.clone().unwrap_or_else(|| source.git_ref());
+    let dep_repo = args.source.clone().unwrap_or_else(|| source.repo_url());
     let (dep_mode, workspace_root) = match (args.deps, &args.workspace_root) {
         (Some(mode), root) => (mode, root.clone()),
         (None, Some(root)) => (DepMode::LocalPaths, Some(root.clone())),

@@ -115,7 +115,11 @@ pub async fn ready(State(state): State<AppState>) -> Response {
     } else {
         StatusCode::SERVICE_UNAVAILABLE
     };
-    (status, Json(serde_json::to_value(&health).unwrap_or_default())).into_response()
+    (
+        status,
+        Json(serde_json::to_value(&health).unwrap_or_default()),
+    )
+        .into_response()
 }
 
 // --- wallet info -----------------------------------------------------------
@@ -418,18 +422,15 @@ pub struct VerifyRequest {
     pub scheme: Option<String>,
 }
 
-pub async fn verify(
-    Json(req): Json<VerifyRequest>,
-) -> Result<Json<serde_json::Value>, ApiError> {
+pub async fn verify(Json(req): Json<VerifyRequest>) -> Result<Json<serde_json::Value>, ApiError> {
     let payload = decode_payload(&req.payload)?;
-    let ok =
-        moonproof_wallet::verify_data(
-            &req.verifying_key_hex,
-            &payload,
-            &req.signature_hex,
-            req.scheme.as_deref(),
-        )
-            .map_err(|e| ApiError::bad_request(format!("verify: {e}")))?;
+    let ok = moonproof_wallet::verify_data(
+        &req.verifying_key_hex,
+        &payload,
+        &req.signature_hex,
+        req.scheme.as_deref(),
+    )
+    .map_err(|e| ApiError::bad_request(format!("verify: {e}")))?;
     Ok(Json(json!({ "valid": ok })))
 }
 

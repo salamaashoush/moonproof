@@ -17,10 +17,10 @@ use std::io::Read;
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_indexer_client::{
     HttpIndexerClient, IndexerError, PublicDataProvider, Transaction, TransactionOffset,
 };
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_node_client::{SubmissionEvent, SubmissionStage};
 use moonproof_wallet::FinalizedTxHandles;
 
@@ -147,7 +147,8 @@ async fn prove(args: TxProveArgs) -> Result<()> {
     let finalized = finalize_with_backend(recipe, &backend)
         .await
         .context("prove transaction")?;
-    let out = serialize_finalized(&finalized).map_err(|e| anyhow!("serialize finalized tx: {e}"))?;
+    let out =
+        serialize_finalized(&finalized).map_err(|e| anyhow!("serialize finalized tx: {e}"))?;
     emit_tx_artifact(&hex::encode(out), args.out.as_deref(), args.json)
 }
 
@@ -193,8 +194,8 @@ fn sign(args: &TxSignArgs, no_keychain: bool) -> Result<()> {
     let name = super::deploy::resolve_keystore_name(&cfg, args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
     let output = ks_unlock::with_seed_bytes(&unlocked, |seed| {
-        let sk = signing_key_from_seed(seed, 0, 0)
-            .map_err(|e| anyhow!("derive signing key: {e}"))?;
+        let sk =
+            signing_key_from_seed(seed, 0, 0).map_err(|e| anyhow!("derive signing key: {e}"))?;
         sign_data(&sk, &decoded).map_err(|e| anyhow!("sign_data: {e}"))
     })?;
 
@@ -365,7 +366,10 @@ fn render_submission(
             println!("    - 0x{}", id.trim_start_matches("0x"));
         }
     }
-    println!("  extrinsic:  0x{}", event.tx_hash().trim_start_matches("0x"));
+    println!(
+        "  extrinsic:  0x{}",
+        event.tx_hash().trim_start_matches("0x")
+    );
     if let Some((block_hash, height)) = block {
         println!(
             "  block:      0x{} (height {height})",
@@ -383,7 +387,10 @@ fn render_tx(tx: &Transaction, json: bool) -> Result<()> {
     }
     println!("tx 0x{}", tx.hash);
     println!("  kind:             {:?}", tx.kind);
-    println!("  block:            {} (hash 0x{})", tx.block.height, tx.block.hash);
+    println!(
+        "  block:            {} (hash 0x{})",
+        tx.block.height, tx.block.hash
+    );
     println!("  protocol_version: {}", tx.protocol_version);
     if let Some(reg) = &tx.regular {
         println!("  fee (dust):       {}", reg.fee);

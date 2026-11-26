@@ -113,6 +113,9 @@ fn lift_const(decl: &VariableDeclaration<'_>, ctx: &LiftCtx<'_>) -> Result<State
                 .collect::<Result<_>>()?;
             Ok(Statement::ConstDestructure { bindings })
         }
-        other => Err(LiftError::shape("const", format!("unsupported binding pattern {other:?}"))),
+        other => Err(LiftError::shape(
+            "const",
+            format!("unsupported binding pattern {other:?}"),
+        )),
     }
 }

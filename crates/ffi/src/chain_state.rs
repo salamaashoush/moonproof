@@ -11,11 +11,11 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_contracts::{
     query_public as rt_query_public, query_with_private_state as rt_query_with_private_state,
     ContractRuntimeError,
 };
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 
 use crate::providers::{ContractAddressBytes, ContractProviders, RuntimeError};
 
@@ -53,7 +53,9 @@ fn de_address(
 }
 
 fn ser_state(
-    state: &moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
+    state: &moonproof_ledger::onchain_runtime::state::ContractState<
+        moonproof_ledger::storage::db::InMemoryDB,
+    >,
 ) -> Result<Vec<u8>, RuntimeError> {
     let mut out = Vec::with_capacity(256);
     tagged_serialize(state, &mut out).map_err(|e| RuntimeError::Runtime {
@@ -78,14 +80,12 @@ pub async fn query_full(
         .map_err(|e| RuntimeError::Runtime {
             details: e.to_string(),
         })?
-        .ok_or_else(|| {
-            RuntimeError::Runtime {
-                details: ContractRuntimeError::NotFound(format!(
-                    "no contract deployed at {}",
-                    moonproof_runtime::contract_address_to_hex(&address),
-                ))
-                .to_string(),
-            }
+        .ok_or_else(|| RuntimeError::Runtime {
+            details: ContractRuntimeError::NotFound(format!(
+                "no contract deployed at {}",
+                moonproof_runtime::contract_address_to_hex(&address),
+            ))
+            .to_string(),
         })?;
     ser_state(&state)
 }

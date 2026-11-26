@@ -147,7 +147,9 @@ mod tests {
     fn blockfrost_endpoints_take_the_project_id_from_the_environment() {
         let preprod = crate::session::presets::preprod();
         assert!(preprod.needs_project_id());
-        let env = |name: &str| (name == "BLOCKFROST_PROJECT_ID_PREPROD").then(|| "nightpreprodX".to_owned());
+        let env = |name: &str| {
+            (name == "BLOCKFROST_PROJECT_ID_PREPROD").then(|| "nightpreprodX".to_owned())
+        };
         let authed = preprod.authenticated_with(env).unwrap();
         assert!(!authed.needs_project_id());
         assert!(authed.indexer_http.ends_with("?project_id=nightpreprodX"));
@@ -168,7 +170,11 @@ mod tests {
         let local = crate::session::presets::localdev();
         assert!(!local.needs_project_id());
         assert_eq!(
-            local.clone().authenticated_with(|_| None).unwrap().indexer_http,
+            local
+                .clone()
+                .authenticated_with(|_| None)
+                .unwrap()
+                .indexer_http,
             local.indexer_http
         );
     }
@@ -225,7 +231,6 @@ mod tests {
         assert!(!local.is_mainnet());
         assert!(!local.is_fund_class());
     }
-
 
     #[test]
     fn network_config_roundtrips_proof_server_url() {

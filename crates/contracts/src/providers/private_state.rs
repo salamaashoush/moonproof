@@ -16,8 +16,8 @@
 
 use async_trait::async_trait;
 
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::signatures::SigningKey;
 
 use crate::error::Result;
 use crate::types::PrivateStateId;

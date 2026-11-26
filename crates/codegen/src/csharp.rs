@@ -113,8 +113,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     } else {
         pascal_case(&typed.project_name)
     };
-    let model = BindingModel::build(typed)
-        .map_err(|e| RenderError::new(LANG, e.to_string()))?;
+    let model = BindingModel::build(typed).map_err(|e| RenderError::new(LANG, e.to_string()))?;
 
     let mut s = String::new();
 
@@ -320,10 +319,7 @@ fn write_contract_class(
     .map_err(render_err)
 }
 
-fn emit_circuit_dispatcher(
-    s: &mut String,
-    c: &CircuitModel<'_>,
-) -> Result<(), RenderError> {
+fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), RenderError> {
     let args_decl = if c.arguments.is_empty() {
         String::new()
     } else {
@@ -378,9 +374,9 @@ fn build_cs_ledger_body(
             // Counter is u128 on the Rust side; the FFI marshals it
             // as a decimal string. Parse into BigInteger so the typed
             // surface is full-range.
-            Storage::Counter => format!(
-                "            {n_pas} = ulong.Parse(handle.ReadCounterField({idx}u)),"
-            ),
+            Storage::Counter => {
+                format!("            {n_pas} = ulong.Parse(handle.ReadCounterField({idx}u)),")
+            }
             Storage::Cell { .. } => format!("            {n_pas} = handle.ReadCellField({idx}u),"),
             Storage::Map { .. } => format!("            {n_pas} = handle.ReadMapField({idx}u),"),
             Storage::Set { .. } => format!("            {n_pas} = handle.ReadSetField({idx}u),"),
@@ -496,7 +492,6 @@ pub(crate) fn descriptor_cs(d: &TypeDescriptor) -> String {
     }
 }
 
-
 /// Render one nominal type. Collection order / dedup / recursion is
 /// the model's job ([`BindingModel::nominals`]).
 fn render_nominal(d: &TypeDescriptor, out: &mut String) {
@@ -512,7 +507,10 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
             // pascal-cased C# members — `encode_struct` looks each one
             // up by the name the IR declares.
             let _ = writeln!(out, "    public RuntimeValue ToRuntimeValue() =>");
-            let _ = writeln!(out, "        new RuntimeValue.Object(new RuntimeValueEntry[] {{");
+            let _ = writeln!(
+                out,
+                "        new RuntimeValue.Object(new RuntimeValueEntry[] {{"
+            );
             for f in elements {
                 let member = format!("this.{}", pascal(&f.name));
                 let inner = value_conv(&f.field_type)

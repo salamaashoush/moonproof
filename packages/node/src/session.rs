@@ -9,13 +9,13 @@
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use moonproof_runtime_ir::present::Presented;
 use moonproof_runtime_ir::RuntimeValue as IrValue;
+use moonproof_runtime_ir::present::Presented;
 use moonproof_session::session::{self as core, NetworkView, Session};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
-use crate::presented::{shown, Shown};
+use crate::presented::{Shown, shown};
 use crate::runtime_value::RuntimeValue;
 
 /// The process's session.
@@ -28,12 +28,18 @@ fn reason(error: impl std::fmt::Display) -> Error {
     Error::from_reason(format!("{error:#}"))
 }
 
-
 fn amount(value: &RuntimeValue) -> Result<u128> {
     match &value.0 {
-        IrValue::Int(n) => u128::try_from(*n).map_err(|_| Error::from_reason("an amount is not negative")),
-        IrValue::String(s) => s.trim().parse().map_err(|e| reason(format!("amount `{s}`: {e}"))),
-        other => Err(reason(format!("an amount is a number, a bigint or a decimal string, not {other}"))),
+        IrValue::Int(n) => {
+            u128::try_from(*n).map_err(|_| Error::from_reason("an amount is not negative"))
+        }
+        IrValue::String(s) => s
+            .trim()
+            .parse()
+            .map_err(|e| reason(format!("amount `{s}`: {e}"))),
+        other => Err(reason(format!(
+            "an amount is a number, a bigint or a decimal string, not {other}"
+        ))),
     }
 }
 
@@ -86,14 +92,26 @@ pub async fn coins() -> Result<Shown> {
     ts_args_type = "address: string, amount: bigint | number | string, token?: string",
     ts_return_type = "Promise<Submission>"
 )]
-pub async fn transfer(address: String, amount: RuntimeValue, token: Option<String>) -> Result<Shown> {
+pub async fn transfer(
+    address: String,
+    amount: RuntimeValue,
+    token: Option<String>,
+) -> Result<Shown> {
     let amount = self::amount(&amount)?;
-    shown(&Box::pin(session().transfer(&address, amount, token.as_deref())).await.map_err(reason)?)
+    shown(
+        &Box::pin(session().transfer(&address, amount, token.as_deref()))
+            .await
+            .map_err(reason)?,
+    )
 }
 
 /// NIGHT from the local chain's genesis wallet: 50 000 when no amount is
 /// given.
-#[napi(namespace = "wallet", ts_args_type = "amount?: bigint | number | string", ts_return_type = "Promise<Submission>")]
+#[napi(
+    namespace = "wallet",
+    ts_args_type = "amount?: bigint | number | string",
+    ts_return_type = "Promise<Submission>"
+)]
 pub async fn faucet(amount: Option<RuntimeValue>) -> Result<Shown> {
     let amount = amount.as_ref().map(self::amount).transpose()?;
     shown(&Box::pin(session().faucet(amount)).await.map_err(reason)?)
@@ -149,7 +167,13 @@ pub fn verify(
     scheme: Option<String>,
 ) -> Result<bool> {
     let payload = core::message_bytes(&message, encoding.as_deref()).map_err(reason)?;
-    core::verify(&payload, &signature_hex, &verifying_key_hex, scheme.as_deref()).map_err(reason)
+    core::verify(
+        &payload,
+        &signature_hex,
+        &verifying_key_hex,
+        scheme.as_deref(),
+    )
+    .map_err(reason)
 }
 
 #[napi(
@@ -161,10 +185,7 @@ pub async fn history() -> Result<Shown> {
 }
 
 /// The network the session talks to.
-#[napi(
-    namespace = "network",
-    ts_return_type = "NetworkInfo"
-)]
+#[napi(namespace = "network", ts_return_type = "NetworkInfo")]
 pub fn current() -> Result<Shown> {
     shown(&NetworkView::from(&session().network().map_err(reason)?))
 }
@@ -187,11 +208,7 @@ pub fn id() -> Result<crate::wallet::abstractions::NetworkId> {
 }
 
 /// Switch the session to network `name`.
-#[napi(
-    namespace = "network",
-    js_name = "use",
-    ts_return_type = "NetworkInfo"
-)]
+#[napi(namespace = "network", js_name = "use", ts_return_type = "NetworkInfo")]
 pub fn use_network(
     #[expect(
         clippy::needless_pass_by_value,
@@ -199,7 +216,9 @@ pub fn use_network(
     )]
     name: String,
 ) -> Result<Shown> {
-    shown(&NetworkView::from(&session().use_network(&name).map_err(reason)?))
+    shown(&NetworkView::from(
+        &session().use_network(&name).map_err(reason)?,
+    ))
 }
 
 /// The finalized transaction at `hash`.
@@ -244,7 +263,9 @@ pub fn seed(
 ) -> Result<()> {
     let (negative, value, lossless) = seed.get_u64();
     if negative || !lossless {
-        return Err(Error::from_reason("a seed is a non-negative 64-bit integer"));
+        return Err(Error::from_reason(
+            "a seed is a non-negative 64-bit integer",
+        ));
     }
     session().seed_rng(value);
     Ok(())
@@ -324,15 +345,20 @@ pub async fn verify_contract(name: String, address: Option<String>) -> Result<Sh
             session
                 .deployed(&name)
                 .map_err(reason)?
-                .ok_or_else(|| reason(format!("`{name}` has no deployment on this network: pass its address")))?
+                .ok_or_else(|| {
+                    reason(format!(
+                        "`{name}` has no deployment on this network: pass its address"
+                    ))
+                })?
                 .address
-        },
+        }
     };
     let address = moonproof_testkit::bytes32(&address).map_err(Error::from_reason)?;
     let artifact = crate::chain::project()?.artifact(&name).map_err(reason)?;
     let network = session.network().map_err(reason)?;
-    let verification = moonproof_testkit::verify::verify_deployment(&artifact, address, &network.indexer_http)
-        .await
-        .map_err(reason)?;
+    let verification =
+        moonproof_testkit::verify::verify_deployment(&artifact, address, &network.indexer_http)
+            .await
+            .map_err(reason)?;
     shown(&verification)
 }

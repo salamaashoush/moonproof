@@ -48,7 +48,7 @@ use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
-    DustState, FacadeState, Wallet, UnshieldedState,
+    DustState, FacadeState, UnshieldedState, Wallet,
 };
 use url::Url;
 
@@ -81,8 +81,8 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
     };
     eprintln!("[1/9] harness reachable");
 
-    let sender = Wallet::genesis(NetworkId::Undeployed)
-        .expect("derive genesis wallet from hex seed");
+    let sender =
+        Wallet::genesis(NetworkId::Undeployed).expect("derive genesis wallet from hex seed");
     eprintln!("[2/9] genesis wallet derived: {}", sender.bech32_address);
 
     let indexer_http = endpoints.indexer_graphql_url();
@@ -97,7 +97,11 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
     let facade = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(
+            params.ledger_parameters.dust,
+            &dust_sk,
+            NetworkId::Undeployed,
+        ),
         NetworkId::Undeployed,
     );
 
@@ -163,7 +167,13 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
     );
 
     let ttl = block_ts + Duration::from_secs(3_600);
-    let fee_balancing = FeeBalancingConfig::new(facade.dust, dust_sk.clone(), block_ts, ttl, params.ledger_parameters.clone());
+    let fee_balancing = FeeBalancingConfig::new(
+        facade.dust,
+        dust_sk.clone(),
+        block_ts,
+        ttl,
+        params.ledger_parameters.clone(),
+    );
 
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[7/9] submitting deploy tx — rng seed={seed:#x}");
@@ -206,7 +216,11 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
     let facade2 = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params2.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(
+            params2.ledger_parameters.dust,
+            &dust_sk,
+            NetworkId::Undeployed,
+        ),
         NetworkId::Undeployed,
     );
     let unshielded_ticks2 = drain_unshielded(&indexer_http, &sender.bech32_address).await;
@@ -217,7 +231,13 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
         .expect("fold dust events post-deploy");
 
     let ttl2 = block_ts2 + Duration::from_secs(3_600);
-    let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2, params2.ledger_parameters.clone());
+    let fee_balancing2 = FeeBalancingConfig::new(
+        facade2.dust,
+        dust_sk.clone(),
+        block_ts2,
+        ttl2,
+        params2.ledger_parameters.clone(),
+    );
 
     // Pick a non-zero scalar so `ecMulGenerator(s)` produces a non-identity
     // point — the contract's `assert(jubjubPointX(reconstructed) == x)`
@@ -225,22 +245,18 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
     let scalar = Value::Int(7);
 
     eprintln!("[8/9] submitting gatedBump call (scalar = 7)");
-    let call_result = Box::pin(
-        deployed
-            .calls()
-            .call(
-                &mut rng,
-                &CircuitId::new("gatedBump"),
-                scalar,
-                CallOptions {
-                    current_time: block_ts2,
-                    network_id: "undeployed".to_owned(),
-                    fee_balancing: Some(fee_balancing2),
-                    initial_private_state: Some(Value::Null),
-                    ..CallOptions::default()
-                },
-            ),
-    )
+    let call_result = Box::pin(deployed.calls().call(
+        &mut rng,
+        &CircuitId::new("gatedBump"),
+        scalar,
+        CallOptions {
+            current_time: block_ts2,
+            network_id: "undeployed".to_owned(),
+            fee_balancing: Some(fee_balancing2),
+            initial_private_state: Some(Value::Null),
+            ..CallOptions::default()
+        },
+    ))
     .await
     .expect("call_tx.call gatedBump");
 

@@ -24,8 +24,8 @@ pub fn render_tree(src_root: &Path, dst_root: &Path, vars: &Vars) -> Result<()> 
 }
 
 fn visit(root: &Path, current: &Path, dst_root: &Path, vars: &Vars) -> Result<()> {
-    for entry in fs::read_dir(current)
-        .with_context(|| format!("read template dir {}", current.display()))?
+    for entry in
+        fs::read_dir(current).with_context(|| format!("read template dir {}", current.display()))?
     {
         let entry = entry?;
         let path = entry.path();
@@ -52,18 +52,15 @@ fn render_file(src: &Path, rel: &Path, dst_root: &Path, vars: &Vars) -> Result<(
         fs::create_dir_all(parent)
             .with_context(|| format!("create parent dir {}", parent.display()))?;
     }
-    let bytes =
-        fs::read(src).with_context(|| format!("read template file {}", src.display()))?;
+    let bytes = fs::read(src).with_context(|| format!("read template file {}", src.display()))?;
     let is_template = rel.extension().and_then(|s| s.to_str()) == Some("tmpl");
     if is_template {
         let text = std::str::from_utf8(&bytes)
             .with_context(|| format!("template {} is not valid UTF-8", src.display()))?;
         let rendered = substitute(text, vars);
-        fs::write(&target, rendered)
-            .with_context(|| format!("write {}", target.display()))?;
+        fs::write(&target, rendered).with_context(|| format!("write {}", target.display()))?;
     } else {
-        fs::write(&target, &bytes)
-            .with_context(|| format!("write {}", target.display()))?;
+        fs::write(&target, &bytes).with_context(|| format!("write {}", target.display()))?;
     }
     Ok(())
 }
@@ -151,10 +148,7 @@ mod tests {
             "name={{name}} lang={{language}} ver={{moonproof_version}} unknown={{other}}",
             &vars(),
         );
-        assert_eq!(
-            out,
-            "name=demo lang=rust ver=0.1.0 unknown={{other}}"
-        );
+        assert_eq!(out, "name=demo lang=rust ver=0.1.0 unknown={{other}}");
     }
 
     #[test]

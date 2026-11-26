@@ -110,8 +110,7 @@ impl ContractProvidersBuilder {
         )]
         provider: Arc<ZkConfigProvider>,
     ) -> Arc<Self> {
-        self.state.lock().expect("builder mutex poisoned").zk_config =
-            Some(provider.inner.clone());
+        self.state.lock().expect("builder mutex poisoned").zk_config = Some(provider.inner.clone());
         self
     }
 
@@ -124,8 +123,7 @@ impl ContractProvidersBuilder {
         )]
         provider: Arc<ProofProvider>,
     ) -> Arc<Self> {
-        self.state.lock().expect("builder mutex poisoned").proof =
-            Some(provider.inner.clone());
+        self.state.lock().expect("builder mutex poisoned").proof = Some(provider.inner.clone());
         self
     }
 
@@ -138,8 +136,7 @@ impl ContractProvidersBuilder {
         )]
         provider: Arc<WalletProvider>,
     ) -> Arc<Self> {
-        self.state.lock().expect("builder mutex poisoned").wallet =
-            Some(provider.inner.clone());
+        self.state.lock().expect("builder mutex poisoned").wallet = Some(provider.inner.clone());
         self
     }
 
@@ -152,8 +149,7 @@ impl ContractProvidersBuilder {
         )]
         provider: Arc<MidnightProvider>,
     ) -> Arc<Self> {
-        self.state.lock().expect("builder mutex poisoned").midnight =
-            Some(provider.inner.clone());
+        self.state.lock().expect("builder mutex poisoned").midnight = Some(provider.inner.clone());
         self
     }
 
@@ -166,8 +162,7 @@ impl ContractProvidersBuilder {
         )]
         provider: Arc<LoggerProvider>,
     ) -> Arc<Self> {
-        self.state.lock().expect("builder mutex poisoned").logger =
-            Some(provider.inner.clone());
+        self.state.lock().expect("builder mutex poisoned").logger = Some(provider.inner.clone());
         self
     }
 
@@ -195,9 +190,11 @@ impl ContractProvidersBuilder {
     pub fn build(self: Arc<Self>) -> Result<Arc<ContractProviders>, BuildError> {
         let staged = std::mem::take(&mut *self.state.lock().expect("builder mutex poisoned"));
 
-        let private_state = staged.private_state.ok_or_else(|| BuildError::MissingSlot {
-            slot: "private_state".to_owned(),
-        })?;
+        let private_state = staged
+            .private_state
+            .ok_or_else(|| BuildError::MissingSlot {
+                slot: "private_state".to_owned(),
+            })?;
         let public_data = staged.public_data.ok_or_else(|| BuildError::MissingSlot {
             slot: "public_data".to_owned(),
         })?;

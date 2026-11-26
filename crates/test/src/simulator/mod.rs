@@ -116,10 +116,7 @@ impl<C: TestContract> ErasedHandle for SimulatorHandle<C> {
         Ok(crate::cheats::TestSnapshot::new("simulator", snap))
     }
 
-    async fn revert_to(
-        &self,
-        snap: crate::cheats::TestSnapshot,
-    ) -> ::anyhow::Result<()> {
+    async fn revert_to(&self, snap: crate::cheats::TestSnapshot) -> ::anyhow::Result<()> {
         let inner = snap
             .downcast::<moonproof_simulator::cheats::Snapshot>()
             .ok_or_else(|| {

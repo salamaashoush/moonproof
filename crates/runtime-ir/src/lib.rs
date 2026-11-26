@@ -20,7 +20,7 @@ pub mod loader;
 pub mod present;
 pub mod value;
 
-pub use de::{from_runtime_value, FromValueError};
+pub use de::{FromValueError, from_runtime_value};
 pub use error::{IrError, Result};
 pub use ir::{
     AdtOpInvocation, Argument, CircuitBody, Constructor, Expression, FieldType, LedgerField,

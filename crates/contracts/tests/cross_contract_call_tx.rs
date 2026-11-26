@@ -98,7 +98,7 @@ async fn deploy(rng: &mut StdRng, name: &str, args: Value) -> Deployed {
                 coin_public_key: CoinPublicKey([0; 32]),
                 signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42; 32])
                     .unwrap(),
-                    time: None,
+                time: None,
             },
             args,
         )
@@ -316,9 +316,15 @@ async fn a_call_tree_becomes_one_call_per_call_with_the_callee_claimed() {
         ..KnownCallees::default()
     };
 
-    let data = Box::pin(build(&mut rng, &caller, "add", Value::Int(7), Some(&callees)))
-        .await
-        .unwrap();
+    let data = Box::pin(build(
+        &mut rng,
+        &caller,
+        "add",
+        Value::Int(7),
+        Some(&callees),
+    ))
+    .await
+    .unwrap();
     assert_eq!(*callees.asked.lock().unwrap(), vec![adder.address]);
     assert_eq!(data.result.callees.len(), 1);
 
@@ -360,9 +366,15 @@ async fn two_calls_to_one_callee_are_sequenced_in_call_order() {
         ..KnownCallees::default()
     };
 
-    let data = Box::pin(build(&mut rng, &caller, "addTwice", Value::Int(2), Some(&callees)))
-        .await
-        .unwrap();
+    let data = Box::pin(build(
+        &mut rng,
+        &caller,
+        "addTwice",
+        Value::Int(2),
+        Some(&callees),
+    ))
+    .await
+    .unwrap();
     let tx = data.tx.unproven_tx.into_inner();
     let [root, first, second] = calls(&tx).try_into().expect("three calls");
     assert_eq!(root.address, caller.address);
@@ -478,7 +490,7 @@ async fn ledger_8_refuses_a_cross_contract_call() {
                 coin_public_key: CoinPublicKey([0; 32]),
                 signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42; 32])
                     .unwrap(),
-                    time: None,
+                time: None,
             },
             address_value(ContractAddress(
                 moonproof_ledger::base_crypto::hash::HashOutput([0xad; 32]),

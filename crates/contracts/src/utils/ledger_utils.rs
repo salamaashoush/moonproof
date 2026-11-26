@@ -24,25 +24,27 @@
 //! corresponding `unproven_call_tx` port slice.
 
 use moonproof_ledger::base_crypto::fab::AlignedValue;
-use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::coin::{PublicAddress, TokenType};
 use moonproof_ledger::coin_structure::contract::ContractAddress;
-use moonproof_ledger::ledger::construct::{partition_transcripts, ContractCallPrototype, PreTranscript};
+use moonproof_ledger::ledger::construct::{
+    partition_transcripts, ContractCallPrototype, PreTranscript,
+};
 use moonproof_ledger::ledger::structure::{
     ContractDeploy, Intent, LedgerParameters, MaintenanceUpdate, ProofPreimageMarker,
 };
+use moonproof_ledger::ledger::structure::{Transaction, UnshieldedOffer, UtxoOutput, UtxoSpend};
 use moonproof_ledger::onchain_runtime::communication_commitment;
+use moonproof_ledger::onchain_runtime::context::ClaimedUnshieldedSpendsKey;
 use moonproof_ledger::onchain_runtime::context::QueryContext;
 use moonproof_ledger::onchain_runtime::ops::Op;
 use moonproof_ledger::onchain_runtime::result_mode::{ResultModeGather, ResultModeVerify};
 use moonproof_ledger::onchain_runtime::state::{ContractOperation, ContractState};
+use moonproof_ledger::onchain_runtime::transcript::Transcript;
+use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use moonproof_ledger::transient_crypto::curve::Fr;
-use moonproof_ledger::coin_structure::coin::{PublicAddress, TokenType};
-use moonproof_ledger::ledger::structure::{Transaction, UnshieldedOffer, UtxoOutput, UtxoSpend};
-use moonproof_ledger::onchain_runtime::context::ClaimedUnshieldedSpendsKey;
-use moonproof_ledger::onchain_runtime::transcript::Transcript;
 use moonproof_ledger::zswap::ledger::State as ZswapChainState;
 use rand::{CryptoRng, Rng};
 
@@ -147,7 +149,8 @@ pub fn required_operation(
     state: &ContractState<InMemoryDB>,
     circuit_id: &CircuitId,
 ) -> Result<ContractOperation> {
-    let key: moonproof_ledger::onchain_runtime::state::EntryPointBuf = circuit_id.as_str().as_bytes().into();
+    let key: moonproof_ledger::onchain_runtime::state::EntryPointBuf =
+        circuit_id.as_str().as_bytes().into();
     state
         .operations
         .get(&key)

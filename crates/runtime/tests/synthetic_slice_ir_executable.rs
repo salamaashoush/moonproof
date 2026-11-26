@@ -5,16 +5,15 @@
 //! fixture reaches: `tuple-slice` (literal-start sub-vector) and
 //! `bytes-slice` (sub-byte-string).
 
-
 use std::sync::Arc;
 
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, InitializeResult};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -56,7 +55,9 @@ async fn loaded() -> (IrExecutable<NoWitnesses>, InitializeResult) {
 }
 
 fn fresh_call_ctx(
-    state: moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
+    state: moonproof_ledger::onchain_runtime::state::ContractState<
+        moonproof_ledger::storage::db::InMemoryDB,
+    >,
 ) -> CircuitCallContext {
     CircuitCallContext {
         contract_address: ContractAddress(HashOutput([0x77u8; 32])),
@@ -94,7 +95,8 @@ async fn ir_synthetic_slice_vector_executes() {
         Value::Int(0x50),
     ]);
     let mut before = Vec::new();
-    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut before)
+        .unwrap();
     let result = exec
         .execute_circuit(
             "slice_vector",
@@ -137,9 +139,7 @@ async fn ir_synthetic_slice_fields_executes() {
 #[tokio::test]
 async fn ir_synthetic_slice_bytes_executes() {
     let (exec, init) = loaded().await;
-    let bytes = Value::Bytes(vec![
-        0xA0u8, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7,
-    ]);
+    let bytes = Value::Bytes(vec![0xA0u8, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7]);
     exec.execute_circuit(
         "slice_bytes",
         fresh_call_ctx(init.initial_contract_state),

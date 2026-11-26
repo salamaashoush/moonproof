@@ -161,8 +161,7 @@ impl PermissionStore {
         if let Some(parent) = path.parent() {
             tokio::fs::create_dir_all(parent).await?;
         }
-        let bytes = serde_json::to_vec_pretty(store)
-            .map_err(std::io::Error::other)?;
+        let bytes = serde_json::to_vec_pretty(store).map_err(std::io::Error::other)?;
         // Atomic replace: write to a tmp sibling, then rename.
         let tmp = path.with_extension("json.tmp");
         tokio::fs::write(&tmp, &bytes).await?;
@@ -177,10 +176,7 @@ mod tests {
 
     fn tmp_path() -> PathBuf {
         let dir = std::env::temp_dir();
-        dir.join(format!(
-            "moonproof-dapp-perm-{}.json",
-            uuid::Uuid::new_v4()
-        ))
+        dir.join(format!("moonproof-dapp-perm-{}.json", uuid::Uuid::new_v4()))
     }
 
     #[tokio::test]

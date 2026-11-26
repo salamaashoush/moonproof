@@ -202,10 +202,7 @@ mod tests {
     #[test]
     fn topological_order_respects_dependencies() {
         let mut contracts = BTreeMap::new();
-        contracts.insert(
-            "token".into(),
-            ContractSection::default(),
-        );
+        contracts.insert("token".into(), ContractSection::default());
         contracts.insert(
             "market".into(),
             ContractSection {

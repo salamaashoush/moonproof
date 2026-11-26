@@ -233,8 +233,7 @@ impl ContractProvidersBuilder {
         this: Reference<ContractProvidersBuilder>,
         provider: &ZkConfigProvider,
     ) -> Reference<ContractProvidersBuilder> {
-        self.state.lock().expect("builder lock poisoned").zk_config =
-            Some(provider.inner.clone());
+        self.state.lock().expect("builder lock poisoned").zk_config = Some(provider.inner.clone());
         this
     }
 
@@ -245,8 +244,7 @@ impl ContractProvidersBuilder {
         this: Reference<ContractProvidersBuilder>,
         provider: &ProofProvider,
     ) -> Reference<ContractProvidersBuilder> {
-        self.state.lock().expect("builder lock poisoned").proof =
-            Some(provider.inner.clone());
+        self.state.lock().expect("builder lock poisoned").proof = Some(provider.inner.clone());
         this
     }
 
@@ -257,8 +255,7 @@ impl ContractProvidersBuilder {
         this: Reference<ContractProvidersBuilder>,
         provider: &WalletProvider,
     ) -> Reference<ContractProvidersBuilder> {
-        self.state.lock().expect("builder lock poisoned").wallet =
-            Some(provider.inner.clone());
+        self.state.lock().expect("builder lock poisoned").wallet = Some(provider.inner.clone());
         this
     }
 
@@ -269,8 +266,7 @@ impl ContractProvidersBuilder {
         this: Reference<ContractProvidersBuilder>,
         provider: &MidnightProvider,
     ) -> Reference<ContractProvidersBuilder> {
-        self.state.lock().expect("builder lock poisoned").midnight =
-            Some(provider.inner.clone());
+        self.state.lock().expect("builder lock poisoned").midnight = Some(provider.inner.clone());
         this
     }
 
@@ -281,8 +277,7 @@ impl ContractProvidersBuilder {
         this: Reference<ContractProvidersBuilder>,
         provider: &LoggerProvider,
     ) -> Reference<ContractProvidersBuilder> {
-        self.state.lock().expect("builder lock poisoned").logger =
-            Some(provider.inner.clone());
+        self.state.lock().expect("builder lock poisoned").logger = Some(provider.inner.clone());
         this
     }
 
@@ -309,8 +304,12 @@ impl ContractProvidersBuilder {
     pub fn build(&self) -> std::result::Result<ContractProviders, Error<BuildErrorCode>> {
         let staged = std::mem::take(&mut *self.state.lock().expect("builder lock poisoned"));
 
-        let private_state = staged.private_state.ok_or_else(|| missing_slot("private_state"))?;
-        let public_data = staged.public_data.ok_or_else(|| missing_slot("public_data"))?;
+        let private_state = staged
+            .private_state
+            .ok_or_else(|| missing_slot("private_state"))?;
+        let public_data = staged
+            .public_data
+            .ok_or_else(|| missing_slot("public_data"))?;
         let zk_config = staged.zk_config.ok_or_else(|| missing_slot("zk_config"))?;
         let proof = staged.proof.ok_or_else(|| missing_slot("proof"))?;
         let wallet = staged.wallet.ok_or_else(|| missing_slot("wallet"))?;

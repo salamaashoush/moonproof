@@ -14,15 +14,10 @@ use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use moonproof_runtime_ir::RuntimeValue as Value;
 
-use moonproof_indexer_client::{
-    subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
-};
-use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
-use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_contracts::contract::{deploy_contract, DeployOptions};
 use moonproof_contracts::fee_balancing::FeeBalancingConfig;
 use moonproof_contracts::providers::{
@@ -30,17 +25,22 @@ use moonproof_contracts::providers::{
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
     NodeClientMidnightProvider,
 };
-use moonproof_runtime::state::ContractRuntimeState;
 use moonproof_contracts::sync::spawn;
 use moonproof_contracts::tx_interfaces::CallOptions;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_contracts::TxStatus;
+use moonproof_indexer_client::{
+    subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
+};
+use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
+use moonproof_prover::{EngineProvingProvider, ProverEngine};
+use moonproof_runtime::state::ContractRuntimeState;
+use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
-    DustState, FacadeState, Wallet, UnshieldedState,
+    DustState, FacadeState, UnshieldedState, Wallet,
 };
 use url::Url;
 
@@ -73,8 +73,8 @@ async fn sync_driver_observes_state_advance() {
     };
     eprintln!("[1/8] harness reachable");
 
-    let sender = Wallet::genesis(NetworkId::Undeployed)
-        .expect("derive genesis wallet from hex seed");
+    let sender =
+        Wallet::genesis(NetworkId::Undeployed).expect("derive genesis wallet from hex seed");
 
     let indexer_http = endpoints.indexer_graphql_url();
     let params = fetch_chain_parameters(&indexer_http)
@@ -88,7 +88,11 @@ async fn sync_driver_observes_state_advance() {
     let facade = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(
+            params.ledger_parameters.dust,
+            &dust_sk,
+            NetworkId::Undeployed,
+        ),
         NetworkId::Undeployed,
     );
     eprintln!("[2/8] genesis wallet derived");
@@ -145,7 +149,13 @@ async fn sync_driver_observes_state_advance() {
     );
 
     let ttl = block_ts + Duration::from_secs(3_600);
-    let fee_balancing = FeeBalancingConfig::new(facade.dust, dust_sk.clone(), block_ts, ttl, params.ledger_parameters.clone());
+    let fee_balancing = FeeBalancingConfig::new(
+        facade.dust,
+        dust_sk.clone(),
+        block_ts,
+        ttl,
+        params.ledger_parameters.clone(),
+    );
     let seed: u64 = rand::thread_rng().r#gen();
     let mut rng = StdRng::seed_from_u64(seed);
     eprintln!("[4/8] deploying counter (rng seed {seed:#x})");
@@ -177,10 +187,8 @@ async fn sync_driver_observes_state_advance() {
         moonproof_runtime::state::contract_address_to_hex(&contract_address)
     );
 
-    let initial_state = ContractRuntimeState::new(
-        contract_address,
-        deployed.initial_contract_state().clone(),
-    );
+    let initial_state =
+        ContractRuntimeState::new(contract_address, deployed.initial_contract_state().clone());
     let watcher = spawn(&indexer_http, initial_state, None)
         .await
         .expect("sync::spawn");
@@ -196,7 +204,11 @@ async fn sync_driver_observes_state_advance() {
     let facade2 = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params2.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(
+            params2.ledger_parameters.dust,
+            &dust_sk,
+            NetworkId::Undeployed,
+        ),
         NetworkId::Undeployed,
     );
     let unshielded_ticks2 = drain_unshielded(&indexer_http, &sender.bech32_address).await;
@@ -206,25 +218,27 @@ async fn sync_driver_observes_state_advance() {
     let (facade2, _) = fold_dust_events(facade2, &dust_sk, &dust_blobs2, block_ts2)
         .expect("fold dust events post-deploy");
     let ttl2 = block_ts2 + Duration::from_secs(3_600);
-    let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2, params2.ledger_parameters.clone());
+    let fee_balancing2 = FeeBalancingConfig::new(
+        facade2.dust,
+        dust_sk.clone(),
+        block_ts2,
+        ttl2,
+        params2.ledger_parameters.clone(),
+    );
 
     eprintln!("[7/8] submitting increment call");
-    let call_result = Box::pin(
-        deployed
-            .calls()
-            .call(
-                &mut rng,
-                &CircuitId::new("increment"),
-                Value::Null,
-                CallOptions {
-                    current_time: block_ts2,
-                    network_id: "undeployed".to_owned(),
-                    fee_balancing: Some(fee_balancing2),
-                    initial_private_state: Some(Value::Null),
-                    ..CallOptions::default()
-                },
-            ),
-    )
+    let call_result = Box::pin(deployed.calls().call(
+        &mut rng,
+        &CircuitId::new("increment"),
+        Value::Null,
+        CallOptions {
+            current_time: block_ts2,
+            network_id: "undeployed".to_owned(),
+            fee_balancing: Some(fee_balancing2),
+            initial_private_state: Some(Value::Null),
+            ..CallOptions::default()
+        },
+    ))
     .await
     .expect("call_tx.call increment");
     assert_eq!(call_result.finalized.status, TxStatus::SucceedEntirely);

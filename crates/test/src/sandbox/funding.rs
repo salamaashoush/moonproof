@@ -20,8 +20,8 @@ use moonproof_wallet::session::{
 };
 use moonproof_wallet::{
     build_facade_transfer_recipe, build_registration_recipe, CombinedTokenTransfer,
-    Wallet, RegistrationParams, TokenType, TransferOptions, TransferSigningKeys,
-    UnshieldedTokenTransfer,
+    RegistrationParams, TokenType, TransferOptions, TransferSigningKeys, UnshieldedTokenTransfer,
+    Wallet,
 };
 use sha2::{Digest, Sha256};
 
@@ -46,10 +46,7 @@ pub fn signer_seed(signer: &Signer) -> [u8; 32] {
 
 /// Build a funded test wallet for `signer` deterministically from its
 /// seed. Does not touch the chain.
-pub fn derive_signer_wallet(
-    signer: &Signer,
-    network: &NetworkConfig,
-) -> Result<Wallet> {
+pub fn derive_signer_wallet(signer: &Signer, network: &NetworkConfig) -> Result<Wallet> {
     let seed = signer_seed(signer);
     Wallet::from_seed(&seed, network.network_id.clone())
         .map_err(|e| anyhow!("derive wallet for signer `{}`: {e}", signer.name()))
@@ -110,14 +107,9 @@ pub async fn fund_signer(
     };
 
     let mut rng = rand::rngs::OsRng;
-    let (recipe, _) = build_facade_transfer_recipe(
-        &mut rng,
-        synced.clone(),
-        &outputs,
-        &keys,
-        &options,
-    )
-    .map_err(|e| anyhow!("build_facade_transfer_recipe: {e}"))?;
+    let (recipe, _) =
+        build_facade_transfer_recipe(&mut rng, synced.clone(), &outputs, &keys, &options)
+            .map_err(|e| anyhow!("build_facade_transfer_recipe: {e}"))?;
 
     submit_signed_recipe(sender_session, recipe, SubmissionStage::InBlock)
         .await
@@ -141,8 +133,7 @@ async fn register_dust_for(
         node: sender_session.node.clone(),
     };
 
-    let mut synced =
-        wait_for_native_balance(&recipient_session, NIGHT_PER_SIGNER).await?;
+    let mut synced = wait_for_native_balance(&recipient_session, NIGHT_PER_SIGNER).await?;
 
     let dust_sk = recipient_wallet.dust_secret_key();
     let dust_pk = DustPublicKey::from(dust_sk);
@@ -175,21 +166,12 @@ async fn register_dust_for(
             current_time: block_ts,
         };
         let mut rng = rand::rngs::OsRng;
-        let (signed, _) = build_registration_recipe(
-            &mut rng,
-            synced.clone(),
-            &candidates,
-            dust_pk,
-            &params,
-        )
-        .map_err(|e| anyhow!("build_registration_recipe: {e}"))?;
+        let (signed, _) =
+            build_registration_recipe(&mut rng, synced.clone(), &candidates, dust_pk, &params)
+                .map_err(|e| anyhow!("build_registration_recipe: {e}"))?;
 
-        match submit_signed_recipe(
-            &recipient_session,
-            signed.recipe,
-            SubmissionStage::InBlock,
-        )
-        .await
+        match submit_signed_recipe(&recipient_session, signed.recipe, SubmissionStage::InBlock)
+            .await
         {
             Ok(_) => {
                 last_err = None;

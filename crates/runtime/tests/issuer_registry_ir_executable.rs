@@ -44,7 +44,8 @@ fn ctor_ctx() -> ConstructorContext {
         initial_private_state: Value::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(caller_zswap_pk()),
         coin_public_key: caller_zswap_pk(),
-        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse"),
+        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
+            .expect("32 bytes parse"),
         time: None,
     }
 }
@@ -163,16 +164,12 @@ async fn ir_executable_register_issuer_inserts_into_map() {
         tblock: Timestamp::from_secs(0),
     };
     let result = exec
-        .execute_circuit(
-            "registerIssuer",
-            call_ctx,
-            {
-                let mut obj = std::collections::BTreeMap::new();
-                obj.insert("publicKey".to_string(), Value::Bytes(vec![0xabu8; 32]));
-                obj.insert("name".to_string(), Value::String("issuer-1".to_string()));
-                Value::Object(obj)
-            },
-        )
+        .execute_circuit("registerIssuer", call_ctx, {
+            let mut obj = std::collections::BTreeMap::new();
+            obj.insert("publicKey".to_string(), Value::Bytes(vec![0xabu8; 32]));
+            obj.insert("name".to_string(), Value::String("issuer-1".to_string()));
+            Value::Object(obj)
+        })
         .await
         .expect("registerIssuer succeeds");
 
@@ -215,11 +212,7 @@ async fn ir_executable_get_issuer_status_returns_inactive_for_unknown_key() {
         tblock: Timestamp::from_secs(0),
     };
     let result = exec
-        .execute_circuit(
-            "getIssuerStatus",
-            call_ctx,
-            Value::Bytes(vec![0xabu8; 32]),
-        )
+        .execute_circuit("getIssuerStatus", call_ctx, Value::Bytes(vec![0xabu8; 32]))
         .await
         .expect("getIssuerStatus succeeds");
     // For an unknown key the contract returns IssuerStatus::INACTIVE

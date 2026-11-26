@@ -16,11 +16,20 @@ use crate::events::Event;
 /// # Errors
 ///
 /// When the result is not the shape `result_type` declares.
-pub fn receipt(outcome: &CallOutcome, result_type: &TypeDescriptor) -> Result<Presented, ShapeError> {
+pub fn receipt(
+    outcome: &CallOutcome,
+    result_type: &TypeDescriptor,
+) -> Result<Presented, ShapeError> {
     let mut fields = vec![
-        ("result".to_owned(), present::typed(&outcome.result, result_type)?),
+        (
+            "result".to_owned(),
+            present::typed(&outcome.result, result_type)?,
+        ),
         ("effects".to_owned(), effects(&outcome.effects)),
-        ("events".to_owned(), Presented::Array(outcome.events.iter().map(event).collect())),
+        (
+            "events".to_owned(),
+            Presented::Array(outcome.events.iter().map(event).collect()),
+        ),
         (
             "balanceChanges".to_owned(),
             Presented::Array(outcome.balance_changes.iter().map(balance_change).collect()),
@@ -41,7 +50,10 @@ pub fn receipt(outcome: &CallOutcome, result_type: &TypeDescriptor) -> Result<Pr
                     .collect(),
             ),
         ),
-        ("publicData".to_owned(), Presented::Bytes(outcome.public_data.clone())),
+        (
+            "publicData".to_owned(),
+            Presented::Bytes(outcome.public_data.clone()),
+        ),
     ];
     if let Some(Presented::Object(landed)) = outcome.submitted.as_ref().map(submitted) {
         fields.extend(landed);
@@ -54,7 +66,10 @@ pub fn receipt(outcome: &CallOutcome, result_type: &TypeDescriptor) -> Result<Pr
 pub fn submitted(submitted: &Submitted) -> Presented {
     Presented::object([
         ("txHash", Presented::String(submitted.tx_hash.clone())),
-        ("blockHeight", Presented::whole(u128::from(submitted.block_height))),
+        (
+            "blockHeight",
+            Presented::whole(u128::from(submitted.block_height)),
+        ),
     ])
 }
 
@@ -63,7 +78,9 @@ pub fn submitted(submitted: &Submitted) -> Presented {
 pub fn holder(holder: Holder) -> Presented {
     match holder {
         Holder::User(address) => Presented::object([("user", Presented::String(hex(&address)))]),
-        Holder::Contract(address) => Presented::object([("contract", Presented::String(hex(&address)))]),
+        Holder::Contract(address) => {
+            Presented::object([("contract", Presented::String(hex(&address)))])
+        }
     }
 }
 
@@ -74,7 +91,9 @@ pub fn token(token: Token) -> Presented {
 
 #[must_use]
 pub fn effects(effects: &CallEffects) -> Presented {
-    let hexes = |items: &[[u8; 32]]| Presented::Array(items.iter().map(|b| Presented::String(hex(b))).collect());
+    let hexes = |items: &[[u8; 32]]| {
+        Presented::Array(items.iter().map(|b| Presented::String(hex(b))).collect())
+    };
     let mints = |items: &[([u8; 32], u64)]| {
         Presented::Array(
             items
@@ -92,14 +111,22 @@ pub fn effects(effects: &CallEffects) -> Presented {
         Presented::Array(
             items
                 .iter()
-                .map(|(t, amount)| Presented::object([("token", token(*t)), ("amount", Presented::big(*amount))]))
+                .map(|(t, amount)| {
+                    Presented::object([("token", token(*t)), ("amount", Presented::big(*amount))])
+                })
                 .collect(),
         )
     };
     Presented::object([
         ("claimedNullifiers", hexes(&effects.claimed_nullifiers)),
-        ("claimedShieldedReceives", hexes(&effects.claimed_shielded_receives)),
-        ("claimedShieldedSpends", hexes(&effects.claimed_shielded_spends)),
+        (
+            "claimedShieldedReceives",
+            hexes(&effects.claimed_shielded_receives),
+        ),
+        (
+            "claimedShieldedSpends",
+            hexes(&effects.claimed_shielded_spends),
+        ),
         (
             "claimedContractCalls",
             Presented::Array(
@@ -147,8 +174,22 @@ pub fn event(event: &Event) -> Presented {
         ("contract", Presented::String(hex(&event.contract))),
         ("version", Presented::whole(u128::from(event.version))),
         ("tag", Presented::whole(u128::from(event.tag))),
-        ("kind", event.kind().map_or(Presented::Null, |k| Presented::String(k.to_owned()))),
-        ("data", Presented::Array(event.data.iter().map(|atom| Presented::Bytes(atom.clone())).collect())),
+        (
+            "kind",
+            event
+                .kind()
+                .map_or(Presented::Null, |k| Presented::String(k.to_owned())),
+        ),
+        (
+            "data",
+            Presented::Array(
+                event
+                    .data
+                    .iter()
+                    .map(|atom| Presented::Bytes(atom.clone()))
+                    .collect(),
+            ),
+        ),
     ])
 }
 
@@ -167,7 +208,12 @@ mod tests {
 
     #[test]
     fn a_token_round_trips_its_string_form() {
-        for t in [Token::NIGHT, Token::Shielded([7; 32]), Token::Dust, Token::Unshielded([0xab; 32])] {
+        for t in [
+            Token::NIGHT,
+            Token::Shielded([7; 32]),
+            Token::Dust,
+            Token::Unshielded([0xab; 32]),
+        ] {
             assert_eq!(t.to_string().parse::<Token>(), Ok(t));
         }
         assert!("shielded:12".parse::<Token>().is_err());

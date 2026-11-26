@@ -11,16 +11,15 @@
 //!
 //! Hits the `Op::Root` VM op (the `tree.checkRoot` lowering).
 
-
 use std::sync::Arc;
 
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -95,7 +94,8 @@ async fn ir_simple_merkle_tree_initialize_succeeds() {
         .await
         .expect("simple-merkle-tree initialize succeeds");
     let mut bytes = Vec::new();
-    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut bytes).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut bytes)
+        .unwrap();
     assert_ne!(bytes, Vec::<u8>::new());
 }
 
@@ -120,7 +120,8 @@ async fn ir_simple_merkle_tree_store_executes() {
         .unwrap();
 
     let mut before = Vec::new();
-    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut before)
+        .unwrap();
 
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),

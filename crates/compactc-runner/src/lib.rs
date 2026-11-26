@@ -63,7 +63,9 @@ impl FromStr for IrSource {
             "auto" => Ok(Self::Auto),
             "fork" => Ok(Self::Fork),
             "lift" => Ok(Self::Lift),
-            other => Err(format!("invalid ir-source `{other}` (expected auto|fork|lift)")),
+            other => Err(format!(
+                "invalid ir-source `{other}` (expected auto|fork|lift)"
+            )),
         }
     }
 }
@@ -114,8 +116,7 @@ fn run_compactc(source: &Path, out_dir: &Path) -> Result<()> {
              or the runtime-ir fork via `moonproof toolchain install <version>`",
         )
     })?;
-    std::fs::create_dir_all(out_dir)
-        .with_context(|| format!("create {}", out_dir.display()))?;
+    std::fs::create_dir_all(out_dir).with_context(|| format!("create {}", out_dir.display()))?;
     let status = Command::new(&compactc)
         .arg(source)
         .arg(out_dir)
@@ -192,8 +193,12 @@ fn lift_stock_output(out_dir: &Path, source: &Path) -> Result<CompileOutcome> {
     if up_to_date(&index_js, &cbor)? {
         return Ok(CompileOutcome::UpToDate);
     }
-    moonproof_compact_lift::lift_to_cbor(out_dir, &cbor)
-        .map_err(|e| anyhow!("lifting stock compactc output in {}: {e}", out_dir.display()))?;
+    moonproof_compact_lift::lift_to_cbor(out_dir, &cbor).map_err(|e| {
+        anyhow!(
+            "lifting stock compactc output in {}: {e}",
+            out_dir.display()
+        )
+    })?;
     Ok(CompileOutcome::Compiled)
 }
 
@@ -261,7 +266,10 @@ fn latest_installed_compactc() -> Option<PathBuf> {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
     entries.sort();
-    entries.into_iter().rev().find_map(|v| compactc_in_version(&v))
+    entries
+        .into_iter()
+        .rev()
+        .find_map(|v| compactc_in_version(&v))
 }
 
 fn compactc_in_version(version: &str) -> Option<PathBuf> {
@@ -317,7 +325,8 @@ mod tests {
         )
         .unwrap();
 
-        let outcome = ensure_runtime_ir(&tmp, &tmp.join("missing.compact"), IrSource::Lift).unwrap();
+        let outcome =
+            ensure_runtime_ir(&tmp, &tmp.join("missing.compact"), IrSource::Lift).unwrap();
         assert_eq!(outcome, CompileOutcome::Compiled);
         let cbor = std::fs::read(tmp.join("runtime-ir.cbor")).unwrap();
         assert!(!cbor.is_empty(), "lifted runtime-ir.cbor is empty");

@@ -23,8 +23,8 @@ pub mod kernel;
 pub mod lift_ctx;
 pub mod natives;
 pub mod parse;
-pub mod stmt;
 mod stdlib;
+pub mod stmt;
 pub mod types;
 pub mod value_encode;
 pub mod vmops;
@@ -40,7 +40,10 @@ pub fn lift_to_cbor(contract_dir: &StdPath, out: &StdPath) -> Result<()> {
     let ir = lift_index_js(contract_dir)?;
     let mut buf = Vec::new();
     ciborium::ser::into_writer(&ir, &mut buf).map_err(|e| LiftError::Cbor(e.to_string()))?;
-    std::fs::write(out, buf).map_err(|source| LiftError::Io { path: out.to_path_buf(), source })?;
+    std::fs::write(out, buf).map_err(|source| LiftError::Io {
+        path: out.to_path_buf(),
+        source,
+    })?;
     Ok(())
 }
 

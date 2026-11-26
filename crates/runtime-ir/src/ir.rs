@@ -85,7 +85,13 @@ impl IntLit {
 /// `Bytes<32>`, `Map<Field, Boolean>`, `Struct<Point>`.
 impl std::fmt::Display for TypeDescriptor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let joined = |types: &[TypeDescriptor]| types.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
+        let joined = |types: &[TypeDescriptor]| {
+            types
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         match self {
             Self::Boolean => f.write_str("Boolean"),
             Self::Field => f.write_str("Field"),
@@ -109,7 +115,9 @@ impl std::fmt::Display for TypeDescriptor {
             Self::List { of } => write!(f, "List<{of}>"),
             Self::Map { key, value } => write!(f, "Map<{key}, {value}>"),
             Self::MerkleTree { depth, of } => write!(f, "MerkleTree<{depth}, {of}>"),
-            Self::HistoricMerkleTree { depth, of } => write!(f, "HistoricMerkleTree<{depth}, {of}>"),
+            Self::HistoricMerkleTree { depth, of } => {
+                write!(f, "HistoricMerkleTree<{depth}, {of}>")
+            }
             Self::Counter => f.write_str("Counter"),
             Self::Cell { of } => write!(f, "Cell<{of}>"),
             Self::Struct { name, .. } => write!(f, "Struct<{name}>"),

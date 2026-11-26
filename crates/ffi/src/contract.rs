@@ -17,19 +17,19 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::base_crypto::time::Timestamp;
-use moonproof_contracts as host;
-use moonproof_contracts::Contract as HostContract;
-use moonproof_runtime::IrExecutable;
 use crate::runtime_value::into_ir_value;
-use crate::witnesses::WitnessesAdapter;
 use crate::runtime_value::RuntimeValue;
 use crate::witnesses::Witnesses;
+use crate::witnesses::WitnessesAdapter;
+use moonproof_contracts as host;
+use moonproof_contracts::Contract as HostContract;
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_runtime::IrExecutable;
 use rand::rngs::OsRng;
 
 use crate::providers::{
-    ContractAddressBytes, ContractProviders, FinalizedTx, ProvenTx, RuntimeError,
-    SigningKeyBytes, UnprovenTx,
+    ContractAddressBytes, ContractProviders, FinalizedTx, ProvenTx, RuntimeError, SigningKeyBytes,
+    UnprovenTx,
 };
 use crate::types::{CircuitId, FinalizedTxData};
 
@@ -41,7 +41,10 @@ fn timestamp_secs(secs: u64) -> Timestamp {
     Timestamp::from_secs(secs)
 }
 
-fn lower_value(v: RuntimeValue, ctx: &'static str) -> Result<moonproof_runtime_ir::RuntimeValue, RuntimeError> {
+fn lower_value(
+    v: RuntimeValue,
+    ctx: &'static str,
+) -> Result<moonproof_runtime_ir::RuntimeValue, RuntimeError> {
     into_ir_value(v).map_err(|e| RuntimeError::Runtime {
         details: format!("{ctx}: {e}"),
     })
@@ -128,7 +131,9 @@ where
     Ok(out)
 }
 
-fn ser_aligned(av: &moonproof_ledger::base_crypto::fab::AlignedValue) -> Result<Vec<u8>, RuntimeError> {
+fn ser_aligned(
+    av: &moonproof_ledger::base_crypto::fab::AlignedValue,
+) -> Result<Vec<u8>, RuntimeError> {
     ser_tagged(av, "AlignedValue")
 }
 
@@ -144,13 +149,11 @@ fn project_unsubmitted(
         )?,
         input_bytes: ser_aligned(&data.result.private.input)?,
         output_bytes: ser_aligned(&data.result.private.output)?,
-        unproven_tx_bytes: data
-            .tx
-            .unproven_tx
-            .to_tagged_bytes()
-            .map_err(|e| RuntimeError::Runtime {
+        unproven_tx_bytes: data.tx.unproven_tx.to_tagged_bytes().map_err(|e| {
+            RuntimeError::Runtime {
                 details: format!("UnprovenTx serialize: {e}"),
-            })?,
+            }
+        })?,
     })
 }
 
@@ -196,10 +199,11 @@ impl CompiledContract {
         witnesses: Arc<dyn Witnesses>,
     ) -> Result<Arc<Self>, RuntimeError> {
         let adapter = Arc::new(WitnessesAdapter::new(witnesses));
-        let exec = IrExecutable::from_cbor_slice(&runtime_ir_cbor_bytes, adapter)
-            .map_err(|e| RuntimeError::Runtime {
+        let exec = IrExecutable::from_cbor_slice(&runtime_ir_cbor_bytes, adapter).map_err(|e| {
+            RuntimeError::Runtime {
                 details: format!("IrExecutable::from_cbor_slice: {e}"),
-            })?;
+            }
+        })?;
         Ok(Arc::new(Self {
             inner: Arc::new(exec),
         }))
@@ -364,9 +368,12 @@ impl ContractCalls {
     pub async fn prove(&self, unproven: Arc<UnprovenTx>) -> Result<Arc<ProvenTx>, RuntimeError> {
         let owned = unproven.into_runtime();
         let inner = self.inner.clone();
-        let proven = inner.prove(owned).await.map_err(|e| RuntimeError::Runtime {
-            details: format!("ContractCalls.prove: {e}"),
-        })?;
+        let proven = inner
+            .prove(owned)
+            .await
+            .map_err(|e| RuntimeError::Runtime {
+                details: format!("ContractCalls.prove: {e}"),
+            })?;
         Ok(ProvenTx::from_runtime(proven))
     }
 
@@ -393,9 +400,12 @@ impl ContractCalls {
     pub async fn submit(&self, tx: Arc<FinalizedTx>) -> Result<String, RuntimeError> {
         let owned = tx.into_runtime();
         let inner = self.inner.clone();
-        let tx_id = inner.submit(owned).await.map_err(|e| RuntimeError::Runtime {
-            details: format!("ContractCalls.submit: {e}"),
-        })?;
+        let tx_id = inner
+            .submit(owned)
+            .await
+            .map_err(|e| RuntimeError::Runtime {
+                details: format!("ContractCalls.submit: {e}"),
+            })?;
         Ok(tx_id.0)
     }
 
@@ -406,12 +416,13 @@ impl ContractCalls {
     ) -> Result<FinalizedTxData, RuntimeError> {
         let id = host::types::TransactionId(tx_id);
         let inner = self.inner.clone();
-        let finalized = inner
-            .wait_for_finalization(&id)
-            .await
-            .map_err(|e| RuntimeError::Runtime {
-                details: format!("ContractCalls.wait_for_finalization: {e}"),
-            })?;
+        let finalized =
+            inner
+                .wait_for_finalization(&id)
+                .await
+                .map_err(|e| RuntimeError::Runtime {
+                    details: format!("ContractCalls.wait_for_finalization: {e}"),
+                })?;
         Ok(finalized.into())
     }
 
@@ -484,11 +495,16 @@ pub async fn deploy_contract(
     };
     let providers_arc = providers.inner.clone();
     let mut rng = OsRng;
-    let deployed = Box::pin(host::deploy_contract(&mut rng, executable, providers_arc, host_opts))
-        .await
-        .map_err(|e| RuntimeError::Runtime {
-            details: format!("deploy_contract: {e}"),
-        })?;
+    let deployed = Box::pin(host::deploy_contract(
+        &mut rng,
+        executable,
+        providers_arc,
+        host_opts,
+    ))
+    .await
+    .map_err(|e| RuntimeError::Runtime {
+        details: format!("deploy_contract: {e}"),
+    })?;
     Ok(Arc::new(DeployedContract {
         inner: Arc::new(deployed),
     }))
@@ -505,7 +521,10 @@ pub async fn find_deployed_contract(
     options: FindDeployedContractOptions,
 ) -> Result<Arc<DeployedContract>, RuntimeError> {
     let executable = compiled.inner.clone();
-    let address = options.contract_address.into_rust().map_err(RuntimeError::from)?;
+    let address = options
+        .contract_address
+        .into_rust()
+        .map_err(RuntimeError::from)?;
     let signing_key = options
         .signing_key
         .map(|k| k.into_rust())

@@ -13,8 +13,7 @@ use crate::error::Result;
 use crate::signer::{Signer, SignerRegistry};
 
 /// Which backend a test runs against.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Layer {
     /// In-process layer-2 simulator. No docker, no proving. Cheap.
     /// The default — runs on every plain `cargo test`.
@@ -26,7 +25,6 @@ pub enum Layer {
     #[cfg(feature = "sandbox")]
     Sandbox,
 }
-
 
 enum BackendKind {
     #[cfg(feature = "simulator")]
@@ -61,7 +59,9 @@ impl TestContext {
             Layer::Sandbox => {
                 let project_root = resolve_project_root()?;
                 Ok(Self {
-                    backend: BackendKind::Sandbox(crate::sandbox::SandboxRuntime::new(project_root)),
+                    backend: BackendKind::Sandbox(crate::sandbox::SandboxRuntime::new(
+                        project_root,
+                    )),
                     signers: SignerRegistry::with_defaults(),
                 })
             }
@@ -103,14 +103,16 @@ impl TestContext {
         match &self.backend {
             #[cfg(feature = "simulator")]
             BackendKind::Simulator(rt) => {
-                let (handle, initial_state) =
-                    rt.deploy::<C>(executable.clone(), ctor_args, &signer).await?;
+                let (handle, initial_state) = rt
+                    .deploy::<C>(executable.clone(), ctor_args, &signer)
+                    .await?;
                 Ok(Deployed::new(handle, executable, initial_state, signer))
             }
             #[cfg(feature = "sandbox")]
             BackendKind::Sandbox(rt) => {
-                let (handle, initial_state) =
-                    rt.deploy::<C>(executable.clone(), ctor_args, &signer).await?;
+                let (handle, initial_state) = rt
+                    .deploy::<C>(executable.clone(), ctor_args, &signer)
+                    .await?;
                 Ok(Deployed::new(handle, executable, initial_state, signer))
             }
         }
@@ -133,14 +135,16 @@ impl TestContext {
         match &self.backend {
             #[cfg(feature = "simulator")]
             BackendKind::Simulator(rt) => {
-                let (handle, initial_state) =
-                    rt.deploy::<C>(executable.clone(), ctor_args, &signer).await?;
+                let (handle, initial_state) = rt
+                    .deploy::<C>(executable.clone(), ctor_args, &signer)
+                    .await?;
                 Ok(Deployed::new(handle, executable, initial_state, signer))
             }
             #[cfg(feature = "sandbox")]
             BackendKind::Sandbox(rt) => {
-                let (handle, initial_state) =
-                    rt.deploy::<C>(executable.clone(), ctor_args, &signer).await?;
+                let (handle, initial_state) = rt
+                    .deploy::<C>(executable.clone(), ctor_args, &signer)
+                    .await?;
                 Ok(Deployed::new(handle, executable, initial_state, signer))
             }
         }
@@ -193,13 +197,10 @@ fn resolve_project_root() -> Result<PathBuf> {
                 .to_owned(),
         )
     })?;
-    project_path
-        .parent()
-        .map(Path::to_path_buf)
-        .ok_or_else(|| {
-            TestError::SandboxSetup(format!(
-                "moonproof.toml at `{}` has no parent directory",
-                project_path.display()
-            ))
-        })
+    project_path.parent().map(Path::to_path_buf).ok_or_else(|| {
+        TestError::SandboxSetup(format!(
+            "moonproof.toml at `{}` has no parent directory",
+            project_path.display()
+        ))
+    })
 }

@@ -100,7 +100,8 @@ where
     T: moonproof_ledger::serialize::Serializable + moonproof_ledger::serialize::Tagged,
 {
     let mut out = Vec::new();
-    tagged_serialize(v, &mut out).map_err(|e| Error::from_reason(format!("{what} serialize: {e}")))?;
+    tagged_serialize(v, &mut out)
+        .map_err(|e| Error::from_reason(format!("{what} serialize: {e}")))?;
     Ok(Uint8Array::from(out))
 }
 

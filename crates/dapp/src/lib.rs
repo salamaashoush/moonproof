@@ -34,6 +34,7 @@ pub use moonproof_contracts::types;
 pub mod project;
 pub use project::{Project, Session};
 
+pub use moonproof_wallet::facade::FacadeState;
 /// Wallet primitives — exposed for tests that build a [`Session`]
 /// without going through [`Project::unlock_session`] (e.g. an
 /// ephemeral sandbox harness driving a genesis test wallet).
@@ -42,12 +43,11 @@ pub use moonproof_wallet::session::{
     sync_wallet_fresh, ttl_from, wait_for_dust_balance, wait_for_native_balance, NetworkConfig,
     WalletSession, WalletSessionBuilder,
 };
-pub use moonproof_wallet::facade::FacadeState;
 pub use moonproof_wallet::{fetch_chain_parameters, ChainParameters, NetworkId};
 
+pub use moonproof_node_client::PolkadotNodeClient;
 /// Convenience re-export for dapps that want to surface the prover
 /// engine type directly. Most dapps just call `Session::providers(...)`
 /// and never name this — it's here for the few that need to swap in
 /// a remote `HttpProvingProvider` instead of the in-process default.
 pub use moonproof_prover::{EngineProvingProvider, ProverEngine};
-pub use moonproof_node_client::PolkadotNodeClient;

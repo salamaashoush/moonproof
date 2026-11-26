@@ -153,8 +153,7 @@ impl Simulator {
     pub fn produce_block(&mut self, default_strictness: StrictnessConfig) -> Result<Block> {
         let request = all_mempool_transactions(&self.state, 0.0, default_strictness);
         let block_time = self.state.current_time;
-        let block_context =
-            next_block_context_from_block(self.state.blocks.last(), block_time);
+        let block_context = next_block_context_from_block(self.state.blocks.last(), block_time);
         let (block_txs, new_ledger) = process_transactions(
             &self.state.ledger,
             &request.transactions,
@@ -192,8 +191,7 @@ impl Simulator {
     /// advance without any tx activity.
     pub fn produce_empty_block(&mut self) -> Result<()> {
         let block_time = self.state.current_time;
-        let block_context =
-            next_block_context_from_block(self.state.blocks.last(), block_time);
+        let block_context = next_block_context_from_block(self.state.blocks.last(), block_time);
         let block_number = self.state.blocks.last().map_or(0, |b| b.number) + 1;
         let block = Block {
             number: block_number,

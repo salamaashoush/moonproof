@@ -24,7 +24,7 @@ use std::ptr;
 
 use moonproof_runtime_ir::RuntimeValue as IrValue;
 use napi::bindgen_prelude::*;
-use napi::{check_status, sys, type_of, Env, Error, Status, ValueType};
+use napi::{Env, Error, Status, ValueType, check_status, sys, type_of};
 
 /// NAPI-bridged wrapper around [`IrValue`]
 /// (`moonproof_runtime_ir::RuntimeValue`). Use as the type in any
@@ -76,10 +76,7 @@ impl FromNapiValue for RuntimeValue {
     }
 }
 
-unsafe fn runtime_value_to_napi(
-    env: sys::napi_env,
-    v: &IrValue,
-) -> Result<sys::napi_value> {
+unsafe fn runtime_value_to_napi(env: sys::napi_env, v: &IrValue) -> Result<sys::napi_value> {
     match v {
         IrValue::Null => unsafe { Null::to_napi_value(env, Null) },
         IrValue::Bool(b) => unsafe { bool::to_napi_value(env, *b) },
@@ -94,7 +91,8 @@ unsafe fn runtime_value_to_napi(
             )?;
             for (i, item) in a.iter().enumerate() {
                 let item_ptr = unsafe { runtime_value_to_napi(env, item)? };
-                let index = u32::try_from(i).map_err(|_| Error::from_reason("an array past 2^32 items"))?;
+                let index =
+                    u32::try_from(i).map_err(|_| Error::from_reason("an array past 2^32 items"))?;
                 check_status!(
                     unsafe { sys::napi_set_element(env, arr_ptr, index, item_ptr) },
                     "set IrValue::Array element"
@@ -126,10 +124,7 @@ unsafe fn runtime_value_to_napi(
     }
 }
 
-unsafe fn napi_to_runtime_value(
-    env: sys::napi_env,
-    napi_val: sys::napi_value,
-) -> Result<IrValue> {
+unsafe fn napi_to_runtime_value(env: sys::napi_env, napi_val: sys::napi_value) -> Result<IrValue> {
     let ty = type_of!(env, napi_val)?;
     match ty {
         ValueType::Null | ValueType::Undefined => Ok(IrValue::Null),

@@ -18,7 +18,6 @@
 //! `require_local_dev` smoke check; runs under `cargo test --
 //! --ignored`.
 
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -27,18 +26,11 @@ use std::time::Duration as StdDuration;
 use futures::StreamExt;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use moonproof_runtime_ir::RuntimeValue as Value;
 use url::Url;
 
-use moonproof_indexer_client::{
-    subscribe_dust_ledger_events, subscribe_shielded_transactions,
-    subscribe_unshielded_transactions, ShieldedTxRaw, UnshieldedTxRaw,
-};
-use moonproof_node_client::SubmissionStage;
-use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
-use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_contracts::contract::{deploy_contract, DeployOptions};
 use moonproof_contracts::fee_balancing::FeeBalancingConfig;
 use moonproof_contracts::providers::{
@@ -47,8 +39,15 @@ use moonproof_contracts::providers::{
     NodeClientMidnightProvider,
 };
 use moonproof_contracts::tx_interfaces::CallOptions;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_contracts::TxStatus;
+use moonproof_indexer_client::{
+    subscribe_dust_ledger_events, subscribe_shielded_transactions,
+    subscribe_unshielded_transactions, ShieldedTxRaw, UnshieldedTxRaw,
+};
+use moonproof_node_client::SubmissionStage;
+use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
+use moonproof_prover::{EngineProvingProvider, ProverEngine};
+use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::abstractions::NetworkId;
@@ -56,8 +55,8 @@ use moonproof_wallet::shielded::{own_shielded_address, ShieldedState};
 use moonproof_wallet::{
     build_facade_transfer_recipe, fetch_chain_parameters, finalize_recipe, fold_dust_events,
     fold_shielded_ticks, fold_unshielded_ticks, serialize_finalized, submit_finalized,
-    CombinedTokenTransfer, DustState, FacadeState, Wallet, ShieldedTokenTransfer,
-    SubmissionOptions, TransferOptions, TransferSigningKeys, UnshieldedState,
+    CombinedTokenTransfer, DustState, FacadeState, ShieldedTokenTransfer, SubmissionOptions,
+    TransferOptions, TransferSigningKeys, UnshieldedState, Wallet,
 };
 
 const UNSHIELDED_SYNC_TIMEOUT_SECS: u64 = 60;
@@ -131,8 +130,8 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     };
     eprintln!("[1/9] harness reachable");
 
-    let sender = Wallet::genesis(NetworkId::Undeployed)
-        .expect("derive genesis wallet from hex seed");
+    let sender =
+        Wallet::genesis(NetworkId::Undeployed).expect("derive genesis wallet from hex seed");
     let zswap_keys = sender.zswap_secret_keys();
     let dust_sk = sender.dust_secret_key();
     let viewing_key = sender
@@ -152,7 +151,11 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let facade = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(
+            params.ledger_parameters.dust,
+            &dust_sk,
+            NetworkId::Undeployed,
+        ),
         NetworkId::Undeployed,
     );
     let unshielded_ticks = drain_unshielded(&indexer_http, &sender.bech32_address).await;
@@ -226,7 +229,13 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     );
 
     let ttl = block_ts + Duration::from_secs(3_600);
-    let fee_balancing = FeeBalancingConfig::new(facade.dust, dust_sk.clone(), block_ts, ttl, params.ledger_parameters.clone());
+    let fee_balancing = FeeBalancingConfig::new(
+        facade.dust,
+        dust_sk.clone(),
+        block_ts,
+        ttl,
+        params.ledger_parameters.clone(),
+    );
 
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[4/9] submitting mint deploy tx — rng seed={seed:#x}");
@@ -268,7 +277,11 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let facade2 = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params2.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(
+            params2.ledger_parameters.dust,
+            &dust_sk,
+            NetworkId::Undeployed,
+        ),
         NetworkId::Undeployed,
     );
     let unshielded_ticks2 = drain_unshielded(&indexer_http, &sender.bech32_address).await;
@@ -278,7 +291,13 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let (facade2, _) =
         fold_dust_events(facade2, &dust_sk, &dust_blobs2, block_ts2).expect("fold dust2");
     let ttl2 = block_ts2 + Duration::from_secs(3_600);
-    let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2, params2.ledger_parameters.clone());
+    let fee_balancing2 = FeeBalancingConfig::new(
+        facade2.dust,
+        dust_sk.clone(),
+        block_ts2,
+        ttl2,
+        params2.ledger_parameters.clone(),
+    );
 
     let mint_value: u64 = 1_000_000;
     let domain_sep = HashOutput([0xA1; 32]);
@@ -295,22 +314,18 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
         obj.insert("recipient".to_string(), Value::Object(recipient));
         Value::Object(obj)
     };
-    let call_result = Box::pin(
-        deployed
-            .calls()
-            .call(
-                &mut rng,
-                &CircuitId::new("mint"),
-                mint_args,
-                CallOptions {
-                    current_time: block_ts2,
-                    network_id: "undeployed".to_owned(),
-                    fee_balancing: Some(fee_balancing2),
-                    initial_private_state: Some(Value::Null),
-                    ..CallOptions::default()
-                },
-            ),
-    )
+    let call_result = Box::pin(deployed.calls().call(
+        &mut rng,
+        &CircuitId::new("mint"),
+        mint_args,
+        CallOptions {
+            current_time: block_ts2,
+            network_id: "undeployed".to_owned(),
+            fee_balancing: Some(fee_balancing2),
+            initial_private_state: Some(Value::Null),
+            ..CallOptions::default()
+        },
+    ))
     .await
     .expect("call_tx.call mint");
     assert_eq!(
@@ -349,7 +364,11 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
     let post_facade = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params2.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(
+            params2.ledger_parameters.dust,
+            &dust_sk,
+            NetworkId::Undeployed,
+        ),
         NetworkId::Undeployed,
     );
     let post_facade =
@@ -388,7 +407,11 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
         let dust_only = FacadeState::new(
             ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
             UnshieldedState::empty(),
-            DustState::init_empty(params3.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+            DustState::init_empty(
+                params3.ledger_parameters.dust,
+                &dust_sk,
+                NetworkId::Undeployed,
+            ),
             NetworkId::Undeployed,
         );
         let (dust_only, _) =

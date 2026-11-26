@@ -208,7 +208,9 @@ fn group_shielded_imbalances_by_segment(
     by_segment.into_iter().collect()
 }
 
-fn encode_enc_pk(pk: &moonproof_ledger::transient_crypto::encryption::PublicKey) -> Result<[u8; 32]> {
+fn encode_enc_pk(
+    pk: &moonproof_ledger::transient_crypto::encryption::PublicKey,
+) -> Result<[u8; 32]> {
     use moonproof_ledger::serialize::Serializable;
     let mut buf = Vec::with_capacity(32);
     pk.serialize(&mut buf)
@@ -268,8 +270,9 @@ mod tests {
         let out =
             ZswapOutput::<_, InMemoryDB>::new_contract_owned(rng, &coin, Some(0), dummy_contract())
                 .expect("new_contract_owned");
-        let offer = moonproof_ledger::zswap::Offer::<_, InMemoryDB>::new(Vec::new(), vec![out], Vec::new())
-            .expect("offer with one output");
+        let offer =
+            moonproof_ledger::zswap::Offer::<_, InMemoryDB>::new(Vec::new(), vec![out], Vec::new())
+                .expect("offer with one output");
         let intents: StorageHashMap<u16, _, InMemoryDB> = StorageHashMap::new();
         Transaction::new("local-test", intents, Some(offer), StorageHashMap::new())
     }

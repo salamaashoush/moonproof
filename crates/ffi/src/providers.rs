@@ -21,11 +21,6 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use moonproof_ledger::signatures::SigningKey;
-use moonproof_ledger::coin_structure::contract::ContractAddress;
-use moonproof_ledger::onchain_runtime::state::ContractState;
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
-use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_contracts::error::{ContractRuntimeError, Result as RuntimeResult};
 use moonproof_contracts::providers as rt;
 use moonproof_contracts::providers::{
@@ -41,6 +36,11 @@ use moonproof_contracts::providers::{
 use moonproof_contracts::types::{
     CoinPublicKey as RustCoinPublicKey, EncPublicKey as RustEncPublicKey,
 };
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::storage::db::InMemoryDB;
 
 use crate::types::{
     CircuitId, ContractStateQueryAt, FinalizedTxData, ProverKey, TransactionId, UnshieldedBalance,
@@ -470,7 +470,9 @@ impl From<ImportPrivateStatesOptions> for RustImportPrivateStatesOptions {
     fn from(v: ImportPrivateStatesOptions) -> Self {
         Self {
             password: v.password,
-            conflict_strategy: v.conflict_strategy.map_or_else(Default::default, Into::into),
+            conflict_strategy: v
+                .conflict_strategy
+                .map_or_else(Default::default, Into::into),
             max_states: v.max_states.map(saturating_usize),
         }
     }
@@ -649,10 +651,7 @@ impl moonproof_contracts::providers::ProofProvider for ProofProviderAdapter {
 #[uniffi::export(with_foreign)]
 #[async_trait]
 pub trait MidnightProviderDelegate: Send + Sync {
-    async fn submit_tx(
-        &self,
-        finalized: Arc<FinalizedTx>,
-    ) -> Result<TransactionId, RuntimeError>;
+    async fn submit_tx(&self, finalized: Arc<FinalizedTx>) -> Result<TransactionId, RuntimeError>;
 }
 
 pub(crate) struct MidnightProviderAdapter {

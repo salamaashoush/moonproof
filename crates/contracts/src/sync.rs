@@ -28,8 +28,8 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::error::{ContractRuntimeError, Result};
-use moonproof_runtime::state::{contract_address_to_hex, ContractRuntimeState};
 use crate::state_fold::fold_contract_actions;
+use moonproof_runtime::state::{contract_address_to_hex, ContractRuntimeState};
 
 /// Handle returned by [`spawn`] — consumers pull state updates via
 /// `watch()` and can abort the driver via `abort()`.
@@ -154,8 +154,7 @@ mod tests {
         use moonproof_ledger::base_crypto::hash::HashOutput;
         use moonproof_ledger::coin_structure::contract::ContractAddress;
         use moonproof_ledger::onchain_runtime::state::{
-            ContractMaintenanceAuthority, ContractState, EntryPointBuf,
-            StateValue,
+            ContractMaintenanceAuthority, ContractState, EntryPointBuf, StateValue,
         };
         use moonproof_ledger::storage::db::InMemoryDB;
         use moonproof_ledger::storage::storage::HashMap as StorageHashMap;

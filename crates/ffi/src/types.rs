@@ -35,10 +35,10 @@ use moonproof_contracts::{
     UnshieldedUtxo as RustUnshieldedUtxo, UnshieldedUtxos as RustUnshieldedUtxos,
 };
 use moonproof_runtime::{
-    BlockHash as RustBlockHash, CircuitId as RustCircuitId,
-    PrivateStateId as RustPrivateStateId, ProverKey as RustProverKey,
-    TransactionHash as RustTransactionHash, TransactionId as RustTransactionId,
-    VerifierKey as RustVerifierKey, ZkConfig as RustZkConfig, Zkir as RustZkir,
+    BlockHash as RustBlockHash, CircuitId as RustCircuitId, PrivateStateId as RustPrivateStateId,
+    ProverKey as RustProverKey, TransactionHash as RustTransactionHash,
+    TransactionId as RustTransactionId, VerifierKey as RustVerifierKey, ZkConfig as RustZkConfig,
+    Zkir as RustZkir,
 };
 
 // =============================================================================

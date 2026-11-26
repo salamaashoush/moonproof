@@ -104,11 +104,11 @@ pub fn build_shielded_transaction(
     use moonproof_ledger::zswap::Offer as ZswapOffer;
 
     let offer: ZswapOffer<ProofPreimage, InMemoryDB> =
-        moonproof_ledger::serialize::tagged_deserialize(&mut offer_bytes.as_slice()).map_err(|e| {
-            WalletError::Serialization {
+        moonproof_ledger::serialize::tagged_deserialize(&mut offer_bytes.as_slice()).map_err(
+            |e| WalletError::Serialization {
                 details: format!("build_shielded_transaction: deserialize offer: {e}"),
-            }
-        })?;
+            },
+        )?;
     let tx = rust::build_shielded_transaction(offer, network_id);
     let mut buf = Vec::with_capacity(2048);
     moonproof_ledger::serialize::tagged_serialize(&tx, &mut buf).map_err(|e| {

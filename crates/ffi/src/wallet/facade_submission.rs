@@ -23,9 +23,9 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::ledger::structure::{ProofMarker, Transaction};
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
 use moonproof_node_client::NodeClient as RustNodeClientTrait;

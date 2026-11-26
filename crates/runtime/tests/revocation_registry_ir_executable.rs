@@ -42,7 +42,8 @@ fn ctor_ctx() -> ConstructorContext {
         initial_private_state: Value::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(caller_zswap_pk()),
         coin_public_key: caller_zswap_pk(),
-        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse"),
+        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
+            .expect("32 bytes parse"),
         time: None,
     }
 }
@@ -119,17 +120,16 @@ async fn ir_executable_revoke_inserts_into_set_and_advances_counter() {
         tblock: Timestamp::from_secs(0),
     };
     let result = exec
-        .execute_circuit(
-            "revoke",
-            call_ctx,
-            {
-                let mut obj = BTreeMap::new();
-                obj.insert("rootHash".to_string(), Value::Bytes(vec![0xabu8; 32]));
-                obj.insert("issuerKeyHash".to_string(), Value::Bytes(vec![0xcdu8; 32]));
-                obj.insert("reason".to_string(), Value::String("key-compromise".to_string()));
-                Value::Object(obj)
-            },
-        )
+        .execute_circuit("revoke", call_ctx, {
+            let mut obj = BTreeMap::new();
+            obj.insert("rootHash".to_string(), Value::Bytes(vec![0xabu8; 32]));
+            obj.insert("issuerKeyHash".to_string(), Value::Bytes(vec![0xcdu8; 32]));
+            obj.insert(
+                "reason".to_string(),
+                Value::String("key-compromise".to_string()),
+            );
+            Value::Object(obj)
+        })
         .await
         .expect("revoke succeeds");
 

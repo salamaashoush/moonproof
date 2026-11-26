@@ -43,7 +43,10 @@ use crate::error::IndexerError;
 ///
 /// Errors from `fetch` are surfaced one-shot through the stream:
 /// after an error the stream ends.
-pub fn paginate<T, Fut, F>(page_size: i64, mut fetch: F) -> impl Stream<Item = Result<T, IndexerError>>
+pub fn paginate<T, Fut, F>(
+    page_size: i64,
+    mut fetch: F,
+) -> impl Stream<Item = Result<T, IndexerError>>
 where
     T: 'static,
     F: FnMut(i64, i64) -> Fut + 'static,
@@ -150,8 +153,7 @@ mod tests {
             Err(IndexerError::GraphQl("boom".into()))
         });
         futures_util::pin_mut!(stream);
-        let first: Result<i64, IndexerError> =
-            stream.next().await.expect("at least one item");
+        let first: Result<i64, IndexerError> = stream.next().await.expect("at least one item");
         assert!(first.is_err());
         // After an error the stream ends.
         let next: Option<Result<i64, IndexerError>> = stream.next().await;

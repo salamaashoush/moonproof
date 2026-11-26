@@ -168,10 +168,9 @@ mod tests {
 
     #[test]
     fn envelope_parses_minimal_payload() {
-        let env: RpcEnvelope = serde_json::from_str(
-            r#"{"id":"x1","method":"getUnshieldedAddress","params":{}}"#,
-        )
-        .unwrap();
+        let env: RpcEnvelope =
+            serde_json::from_str(r#"{"id":"x1","method":"getUnshieldedAddress","params":{}}"#)
+                .unwrap();
         assert_eq!(env.id, "x1");
         assert_eq!(env.method, Method::GetUnshieldedAddress);
     }

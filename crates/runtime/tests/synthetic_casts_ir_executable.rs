@@ -5,7 +5,6 @@
 //! fixture reaches: `vector->bytes`, `bytes->vector`, `bytes-ref`,
 //! `field->bytes`, and `cast-from-bytes` for non-`Field` targets.
 
-
 macro_rules! rv {
     ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
 }
@@ -13,10 +12,10 @@ macro_rules! rv {
 use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, InitializeResult};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -43,7 +42,9 @@ fn dummy_contract_address() -> ContractAddress {
 }
 
 fn fresh_call_ctx(
-    state: moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
+    state: moonproof_ledger::onchain_runtime::state::ContractState<
+        moonproof_ledger::storage::db::InMemoryDB,
+    >,
 ) -> CircuitCallContext {
     CircuitCallContext {
         contract_address: dummy_contract_address(),
@@ -105,7 +106,8 @@ async fn ir_synthetic_casts_pack_vector_executes() {
     let (exec, init) = loaded_executable().await;
     let xs = rv!([1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8]);
     let mut before = Vec::new();
-    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut before).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&init.initial_contract_state, &mut before)
+        .unwrap();
     let result = exec
         .execute_circuit(
             "pack_vector",

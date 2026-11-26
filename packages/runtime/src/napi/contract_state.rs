@@ -146,11 +146,9 @@ impl ContractStateHandle {
         bytes: Uint8Array,
         schemas: &LedgerSchemas,
     ) -> Result<Self> {
-        let state: ContractState<InMemoryDB> = tagged_deserialize(&mut bytes.as_ref())
-            .map_err(|e| {
-                Error::from_reason(format!(
-                    "ContractStateHandle::from_bytes_with_schemas: {e}"
-                ))
+        let state: ContractState<InMemoryDB> =
+            tagged_deserialize(&mut bytes.as_ref()).map_err(|e| {
+                Error::from_reason(format!("ContractStateHandle::from_bytes_with_schemas: {e}"))
             })?;
         Ok(Self {
             inner: Arc::new(state),
@@ -169,9 +167,7 @@ impl ContractStateHandle {
         schemas: &LedgerSchemas,
     ) -> Result<Self> {
         let bytes = hex::decode(&hex_str).map_err(|e| {
-            Error::from_reason(format!(
-                "ContractStateHandle::from_hex_with_schemas: {e}"
-            ))
+            Error::from_reason(format!("ContractStateHandle::from_hex_with_schemas: {e}"))
         })?;
         Self::from_bytes_with_schemas(Uint8Array::from(bytes), schemas)
     }
@@ -325,10 +321,8 @@ impl ContractStateHandle {
         )]
         descriptor_json: String,
     ) -> Result<RuntimeValue> {
-        let descriptor: TypeDescriptor =
-            serde_json::from_str(&descriptor_json).map_err(|e| {
-                Error::from_reason(format!("parse descriptor JSON: {e}"))
-            })?;
+        let descriptor: TypeDescriptor = serde_json::from_str(&descriptor_json)
+            .map_err(|e| Error::from_reason(format!("parse descriptor JSON: {e}")))?;
         let cell = rt_ledger::field_at(self.inner.as_ref(), index as usize).map_err(rt_err)?;
         let buf = rt_ledger::cell_atoms(&cell).map_err(rt_err)?;
         let v = rt_walker::walk_cell(&descriptor, &buf).map_err(walker_err)?;

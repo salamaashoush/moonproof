@@ -28,7 +28,10 @@ impl std::fmt::Debug for IndexerEndpoint {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("IndexerEndpoint")
             .field("url", &self.url.as_str())
-            .field("project_id", &self.project_id.as_ref().map(|_| "<redacted>"))
+            .field(
+                "project_id",
+                &self.project_id.as_ref().map(|_| "<redacted>"),
+            )
             .finish()
     }
 }
@@ -69,12 +72,16 @@ impl IndexerEndpoint {
         let mut headers = HeaderMap::new();
         if let Some(id) = &self.project_id {
             let mut value = HeaderValue::from_str(id).map_err(|e| {
-                IndexerError::InvalidResponse(format!("project id is not a valid header value: {e}"))
+                IndexerError::InvalidResponse(format!(
+                    "project id is not a valid header value: {e}"
+                ))
             })?;
             value.set_sensitive(true);
             headers.insert(PROJECT_ID, value);
         }
-        Ok(reqwest::Client::builder().default_headers(headers).build()?)
+        Ok(reqwest::Client::builder()
+            .default_headers(headers)
+            .build()?)
     }
 
     /// The endpoint with the project id back in the query, for the
@@ -101,7 +108,11 @@ pub fn redact_project_id(url: &str) -> String {
     let pairs: Vec<(String, String)> = parsed
         .query_pairs()
         .map(|(k, v)| {
-            let v = if k == PROJECT_ID { "<redacted>".to_owned() } else { v.into_owned() };
+            let v = if k == PROJECT_ID {
+                "<redacted>".to_owned()
+            } else {
+                v.into_owned()
+            };
             (k.into_owned(), v)
         })
         .collect();
@@ -122,10 +133,14 @@ mod tests {
 
     #[test]
     fn the_project_id_moves_out_of_the_url() {
-        let ep =
-            IndexerEndpoint::parse("https://midnight-preprod.blockfrost.io/api/v0?project_id=nightpreprodX")
-                .unwrap();
-        assert_eq!(ep.url.as_str(), "https://midnight-preprod.blockfrost.io/api/v0");
+        let ep = IndexerEndpoint::parse(
+            "https://midnight-preprod.blockfrost.io/api/v0?project_id=nightpreprodX",
+        )
+        .unwrap();
+        assert_eq!(
+            ep.url.as_str(),
+            "https://midnight-preprod.blockfrost.io/api/v0"
+        );
         assert_eq!(ep.project_id.as_deref(), Some("nightpreprodX"));
         assert_eq!(
             ep.url_with_project_id().as_str(),
@@ -140,6 +155,9 @@ mod tests {
             redact_project_id("wss://rpc.midnight-mainnet.blockfrost.io/?project_id=secret&x=1"),
             "wss://rpc.midnight-mainnet.blockfrost.io/?project_id=%3Credacted%3E&x=1"
         );
-        assert_eq!(redact_project_id("ws://127.0.0.1:9944"), "ws://127.0.0.1:9944");
+        assert_eq!(
+            redact_project_id("ws://127.0.0.1:9944"),
+            "ws://127.0.0.1:9944"
+        );
     }
 }

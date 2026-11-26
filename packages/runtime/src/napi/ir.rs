@@ -9,9 +9,9 @@
 use std::sync::Arc;
 
 use moonproof_runtime_ir::{
-    from_cbor_slice, ir::Native as RustNative, Argument as RustArgument,
-    CircuitBody as RustCircuitBody, LedgerField as RustLedgerField, RuntimeIr,
-    TypeDescriptor as RustTypeDescriptor, Witness as RustWitness,
+    Argument as RustArgument, CircuitBody as RustCircuitBody, LedgerField as RustLedgerField,
+    RuntimeIr, TypeDescriptor as RustTypeDescriptor, Witness as RustWitness, from_cbor_slice,
+    ir::Native as RustNative,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -175,8 +175,8 @@ impl RuntimeIrHandle {
         )]
         path: String,
     ) -> Result<Self> {
-        let bytes = std::fs::read(&path)
-            .map_err(|e| Error::from_reason(format!("read {path}: {e}")))?;
+        let bytes =
+            std::fs::read(&path).map_err(|e| Error::from_reason(format!("read {path}: {e}")))?;
         Self::from_cbor(bytes.into())
     }
 

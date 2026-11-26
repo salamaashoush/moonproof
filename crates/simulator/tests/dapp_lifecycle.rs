@@ -24,21 +24,21 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use moonproof_ledger::signatures::{Signature, SigningKey};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction};
 use moonproof_ledger::ledger::test_utilities::test_intents;
+use moonproof_ledger::signatures::{Signature, SigningKey};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use moonproof_runtime_ir::RuntimeValue as Value;
 
-use moonproof_runtime::executable::ConstructorContext;
 use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
 use moonproof_contracts::types::{CircuitId, CoinPublicKey};
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 
 use moonproof_simulator::Simulator;
@@ -59,7 +59,8 @@ fn fixture_keys_root(name: &str) -> PathBuf {
 }
 
 fn deployer_signing_key() -> SigningKey {
-    moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse into a SigningKey")
+    moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
+        .expect("32 bytes parse into a SigningKey")
 }
 
 fn deploy_constructor_ctx() -> ConstructorContext {
@@ -94,9 +95,8 @@ async fn counter_deploy_lands_in_simulator_ledger() {
         .expect("constructor runs");
 
     // 3. Build the deploy transaction.
-    let (deploy, address, _) =
-        build_contract_deploy(&mut rng, init.initial_contract_state.clone())
-            .expect("build_contract_deploy");
+    let (deploy, address, _) = build_contract_deploy(&mut rng, init.initial_contract_state.clone())
+        .expect("build_contract_deploy");
     let block_time = Timestamp::from_secs(0);
     let tx: Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB> =
         Transaction::from_intents(

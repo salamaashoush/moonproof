@@ -88,7 +88,9 @@ impl WitnessesAdapter {
     }
 
     pub fn from_box(inner: Box<dyn Witnesses>) -> Self {
-        Self { inner: inner.into() }
+        Self {
+            inner: inner.into(),
+        }
     }
 }
 

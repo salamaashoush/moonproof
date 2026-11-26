@@ -54,7 +54,6 @@
 //! `witnesses.invoke(name, args, private_state)` whenever the IR's
 //! body calls a witness function.
 
-
 macro_rules! rv {
     ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
 }
@@ -70,16 +69,11 @@ use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use moonproof_ledger::ledger::dust::DustSecretKey;
 use moonproof_ledger::serialize::Serializable;
 use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use moonproof_runtime_ir::RuntimeValue as Value;
 use url::Url;
 
-use moonproof_indexer_client::{
-    subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
-};
-use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
-use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_contracts::contract::{deploy_contract, DeployOptions};
 use moonproof_contracts::fee_balancing::FeeBalancingConfig;
 use moonproof_contracts::providers::{
@@ -87,16 +81,21 @@ use moonproof_contracts::providers::{
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
     NodeClientMidnightProvider, ZkConfigProvider,
 };
-use moonproof_runtime::state::contract_address_to_hex;
 use moonproof_contracts::tx_interfaces::CallOptions;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_contracts::TxStatus;
+use moonproof_indexer_client::{
+    subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
+};
+use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
+use moonproof_prover::{EngineProvingProvider, ProverEngine};
+use moonproof_runtime::state::contract_address_to_hex;
+use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks, DustState, FacadeState,
-    Wallet, UnshieldedState,
+    UnshieldedState, Wallet,
 };
 
 /// Mint contract's witness table. The mint stdlib helper invokes
@@ -143,8 +142,8 @@ async fn main() -> anyhow::Result<()> {
     // pre-minted on local-dev. Real apps would derive their own
     // wallet via `Wallet::from_hex_seed` or build a wallet
     // from a BIP44 mnemonic.
-    let sender = Wallet::genesis(NetworkId::Undeployed)
-        .context("derive genesis wallet from hex seed")?;
+    let sender =
+        Wallet::genesis(NetworkId::Undeployed).context("derive genesis wallet from hex seed")?;
     eprintln!("=> wallet: {}", sender.bech32_address);
 
     // -----------------------------------------------------------------
@@ -238,22 +237,18 @@ async fn main() -> anyhow::Result<()> {
     });
 
     eprintln!("=> submitting mint call");
-    let call_result = Box::pin(
-        deployed
-            .calls()
-            .call(
-                &mut rng,
-                &CircuitId::new("mint"),
-                mint_args,
-                CallOptions {
-                    current_time: block_ts2,
-                    network_id: "undeployed".to_owned(),
-                    fee_balancing: Some(fee_balancing2),
-                    initial_private_state: Some(Value::Null),
-                    ..CallOptions::default()
-                },
-            ),
-    )
+    let call_result = Box::pin(deployed.calls().call(
+        &mut rng,
+        &CircuitId::new("mint"),
+        mint_args,
+        CallOptions {
+            current_time: block_ts2,
+            network_id: "undeployed".to_owned(),
+            fee_balancing: Some(fee_balancing2),
+            initial_private_state: Some(Value::Null),
+            ..CallOptions::default()
+        },
+    ))
     .await
     .context("call_tx.call mint")?;
 
@@ -285,7 +280,11 @@ async fn initial_fee_balancing(
     let facade = FacadeState::new(
         ShieldedState::init_empty(zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params.ledger_parameters.dust, dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(
+            params.ledger_parameters.dust,
+            dust_sk,
+            NetworkId::Undeployed,
+        ),
         NetworkId::Undeployed,
     );
     let unshielded_ticks = drain_unshielded(indexer_http, &sender.bech32_address).await;
@@ -318,7 +317,11 @@ async fn build_providers(
     indexer_http: &str,
     node_ws: &str,
     zswap_keys: &ZswapSecretKeys,
-) -> anyhow::Result<(Arc<ErasedProviders>, Arc<FileSystemZkConfigProvider>, CoinPublicKey)> {
+) -> anyhow::Result<(
+    Arc<ErasedProviders>,
+    Arc<FileSystemZkConfigProvider>,
+    CoinPublicKey,
+)> {
     let private_state = Arc::new(InMemoryPrivateStateProvider::new());
     let public_data = Arc::new(
         IndexerPublicDataProvider::new(indexer_http).context("build IndexerPublicDataProvider")?,
@@ -395,7 +398,11 @@ async fn post_deploy_fee_balancing(
     let facade2 = FacadeState::new(
         ShieldedState::init_empty(zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params2.ledger_parameters.dust, dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(
+            params2.ledger_parameters.dust,
+            dust_sk,
+            NetworkId::Undeployed,
+        ),
         NetworkId::Undeployed,
     );
     let unshielded_ticks2 = drain_unshielded(indexer_http, &sender.bech32_address).await;
@@ -437,8 +444,7 @@ const UNSHIELDED_SYNC_TIMEOUT_SECS: u64 = 60;
 const DUST_EVENT_TIMEOUT_SECS: u64 = 60;
 
 async fn drain_unshielded(indexer_url: &str, bech32_address: &str) -> Vec<UnshieldedTxRaw> {
-    let Ok(mut stream) =
-        subscribe_unshielded_transactions(indexer_url, bech32_address, None).await
+    let Ok(mut stream) = subscribe_unshielded_transactions(indexer_url, bech32_address, None).await
     else {
         return Vec::new();
     };

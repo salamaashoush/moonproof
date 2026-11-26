@@ -144,9 +144,8 @@ impl<C: Contract> Deployed<C> {
         F: for<'a> FnMut(
             &'a mut Deployed<C>,
             &'a mut rand::rngs::StdRng,
-        ) -> std::pin::Pin<
-            Box<dyn std::future::Future<Output = Result<()>> + 'a>,
-        >,
+        )
+            -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + 'a>>,
     {
         use rand::SeedableRng;
         let baseline = self.snapshot().await?;
@@ -205,12 +204,14 @@ impl<C: Contract> Deployed<C> {
     /// off-band tx submitted directly).
     pub async fn refresh(&mut self) -> Result<()> {
         let addr = self.address();
-        let state = self.inner.fetch_state().await.map_err(|source| {
-            TestError::ReadState {
+        let state = self
+            .inner
+            .fetch_state()
+            .await
+            .map_err(|source| TestError::ReadState {
                 address: format!("{addr:?}"),
                 source,
-            }
-        })?;
+            })?;
         self.state = state;
         Ok(())
     }
@@ -230,20 +231,19 @@ impl<C: Contract> Deployed<C> {
         args: RuntimeValue,
     ) -> Result<RuntimeValue> {
         let guard = self.expect_revert_guard.take();
-        let outcome = self
-            .inner
-            .call(circuit, args, &self.active_signer)
-            .await;
+        let outcome = self.inner.call(circuit, args, &self.active_signer).await;
 
         match (outcome, guard) {
             (Ok(value), None) => {
                 let addr = self.address();
-                let new_state = self.inner.fetch_state().await.map_err(|source| {
-                    TestError::ReadState {
-                        address: format!("{addr:?}"),
-                        source,
-                    }
-                })?;
+                let new_state =
+                    self.inner
+                        .fetch_state()
+                        .await
+                        .map_err(|source| TestError::ReadState {
+                            address: format!("{addr:?}"),
+                            source,
+                        })?;
                 self.state = new_state;
                 Ok(value)
             }

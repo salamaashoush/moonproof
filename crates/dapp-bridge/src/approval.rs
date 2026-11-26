@@ -24,9 +24,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use moonproof_utils::EventBus;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use moonproof_utils::EventBus;
 use tokio::sync::{broadcast, oneshot, Mutex};
 use uuid::Uuid;
 
@@ -186,7 +186,8 @@ impl ApprovalQueue {
 
     /// Convenience for "user tapped Reject".
     pub async fn reject(&self, pending_id: &str, reason: Option<String>) -> Result<(), RpcError> {
-        self.resolve(pending_id, DappResponse::Reject { reason }).await
+        self.resolve(pending_id, DappResponse::Reject { reason })
+            .await
     }
 }
 
@@ -219,7 +220,9 @@ mod tests {
         let req = sub.recv().await.unwrap();
         q.resolve(
             &req.pending_id,
-            DappResponse::Approve { params: req.params.clone() },
+            DappResponse::Approve {
+                params: req.params.clone(),
+            },
         )
         .await
         .unwrap();
@@ -235,11 +238,7 @@ mod tests {
     async fn enqueue_times_out() {
         let q = ApprovalQueue::with_timeout(Duration::from_millis(50));
         let err = q
-            .enqueue(
-                "https://x.test".into(),
-                Method::SignData,
-                json!({}),
-            )
+            .enqueue("https://x.test".into(), Method::SignData, json!({}))
             .await
             .unwrap_err();
         assert_eq!(err.code, crate::errors::code::APPROVAL_TIMEOUT);
@@ -251,15 +250,13 @@ mod tests {
         let mut sub = q.subscribe();
         let q2 = q.clone();
         let task = tokio::spawn(async move {
-            q2.enqueue(
-                "https://x.test".into(),
-                Method::SignData,
-                json!({}),
-            )
-            .await
+            q2.enqueue("https://x.test".into(), Method::SignData, json!({}))
+                .await
         });
         let req = sub.recv().await.unwrap();
-        q.reject(&req.pending_id, Some("nope".into())).await.unwrap();
+        q.reject(&req.pending_id, Some("nope".into()))
+            .await
+            .unwrap();
         let v = task.await.unwrap().unwrap();
         match v {
             DappResponse::Reject { reason } => assert_eq!(reason.as_deref(), Some("nope")),

@@ -50,10 +50,7 @@ fn conv_swift(conv: &ValueConv, expr: &str) -> Result<String, RenderError> {
     })
 }
 
-fn arg_conv_swift(
-    a: &Argument,
-    expr: &str,
-) -> Result<String, RenderError> {
+fn arg_conv_swift(a: &Argument, expr: &str) -> Result<String, RenderError> {
     let conv = value_conv(&a.arg_type).map_err(|e| RenderError::new(LANG, e.to_string()))?;
     conv_swift(&conv, expr)
 }
@@ -84,10 +81,7 @@ fn payload_swift(
     })
 }
 
-fn argument_named<'a>(
-    arguments: &'a [Argument],
-    name: &str,
-) -> Result<&'a Argument, RenderError> {
+fn argument_named<'a>(arguments: &'a [Argument], name: &str) -> Result<&'a Argument, RenderError> {
     arguments.iter().find(|a| a.name == name).ok_or_else(|| {
         RenderError::new(
             LANG,
@@ -97,8 +91,7 @@ fn argument_named<'a>(
 }
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
-    let model = BindingModel::build(typed)
-        .map_err(|e| RenderError::new(LANG, e.to_string()))?;
+    let model = BindingModel::build(typed).map_err(|e| RenderError::new(LANG, e.to_string()))?;
     let name = &model.meta.name;
     let cap = &model.meta.pascal;
 
@@ -154,11 +147,7 @@ fn write_header(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderEr
     )
     .map_err(render_err)?;
 
-    writeln!(
-        s,
-        "import Foundation\nimport Moonproof\n"
-    )
-    .map_err(render_err)
+    writeln!(s, "import Foundation\nimport Moonproof\n").map_err(render_err)
 }
 
 fn write_args_struct(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
@@ -302,10 +291,7 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
     .map_err(render_err)
 }
 
-fn emit_circuit_dispatcher(
-    s: &mut String,
-    c: &CircuitModel<'_>,
-) -> Result<(), RenderError> {
+fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), RenderError> {
     let args_decl = if c.arguments.is_empty() {
         String::new()
     } else {
@@ -522,4 +508,3 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
         _ => {}
     }
 }
-

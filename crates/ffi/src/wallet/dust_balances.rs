@@ -223,11 +223,11 @@ pub fn dust_generation_info(
     coin_bytes: Vec<u8>,
 ) -> Result<Option<Vec<u8>>, WalletError> {
     let coin: moonproof_ledger::ledger::dust::QualifiedDustOutput =
-        moonproof_ledger::serialize::tagged_deserialize(&mut coin_bytes.as_slice()).map_err(|e| {
-            WalletError::Serialization {
+        moonproof_ledger::serialize::tagged_deserialize(&mut coin_bytes.as_slice()).map_err(
+            |e| WalletError::Serialization {
                 details: format!("dust_generation_info: deserialize coin: {e}"),
-            }
-        })?;
+            },
+        )?;
     let snap = state.snapshot();
     let info = rust::generation_info(&snap, &coin);
     match info {

@@ -90,10 +90,10 @@ fn run_codegen(
                 continue;
             }
         }
-        let contract_dir = section.output_dir.as_ref().map_or_else(
-            || managed_dir(project_root, name),
-            |d| project_root.join(d),
-        );
+        let contract_dir = section
+            .output_dir
+            .as_ref()
+            .map_or_else(|| managed_dir(project_root, name), |d| project_root.join(d));
         if !contract_dir.exists() {
             eprintln!(
                 "  {name}: skipped (no compactc output at {})",
@@ -128,9 +128,14 @@ fn run_codegen(
 
 /// Declarations for scripts and tests: the `moonproof` modules of the
 /// addon the project runs against, and each compiled contract's shape.
-fn write_test_types(cfg: &crate::config::resolver::ResolvedConfig, project_root: &Path) -> Result<()> {
+fn write_test_types(
+    cfg: &crate::config::resolver::ResolvedConfig,
+    project_root: &Path,
+) -> Result<()> {
     let dir = moonproof_config::paths::types_dir(project_root);
-    let module = crate::js::module().ok().and_then(|index| index.parent().map(Path::to_path_buf));
+    let module = crate::js::module()
+        .ok()
+        .and_then(|index| index.parent().map(Path::to_path_buf));
     crate::ts_types::write(project_root, &cfg.merged, &dir, module.as_deref())?;
     println!("  test types: -> {}", dir.display());
     if module.is_none() {

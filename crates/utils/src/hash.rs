@@ -58,7 +58,9 @@ pub fn sha256_dir(path: &Path) -> io::Result<String> {
         return Ok(String::new());
     }
     let mut h = Sha256Builder::new();
-    let mut entries: Vec<_> = std::fs::read_dir(path)?.filter_map(std::result::Result::ok).collect();
+    let mut entries: Vec<_> = std::fs::read_dir(path)?
+        .filter_map(std::result::Result::ok)
+        .collect();
     entries.sort_by_key(std::fs::DirEntry::file_name);
     for e in entries {
         let bytes = std::fs::read(e.path())?;

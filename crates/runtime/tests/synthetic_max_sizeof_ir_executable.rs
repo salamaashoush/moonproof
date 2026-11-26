@@ -12,10 +12,10 @@
 use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
@@ -46,7 +46,10 @@ async fn ir_executable_synthetic_max_sizeof_provable_circuits() {
     let exec = IrExecutable::from_path(ir_path(), Arc::new(NoWitnesses))
         .expect("synthetic_max_sizeof IR loads");
     let ids = exec.provable_circuit_ids();
-    let names: Vec<&str> = ids.iter().map(moonproof_runtime::CircuitId::as_str).collect();
+    let names: Vec<&str> = ids
+        .iter()
+        .map(moonproof_runtime::CircuitId::as_str)
+        .collect();
     assert_eq!(names, vec!["peek"]);
 }
 

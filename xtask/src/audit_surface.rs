@@ -273,6 +273,7 @@ fn parse_derive_kind(line: &str) -> Option<Kind> {
 
 fn module_label(base: &Path, path: &Path) -> String {
     let rel = path
-        .strip_prefix(base).map_or_else(|_| path.to_path_buf(), PathBuf::from);
+        .strip_prefix(base)
+        .map_or_else(|_| path.to_path_buf(), PathBuf::from);
     rel.with_extension("").display().to_string()
 }

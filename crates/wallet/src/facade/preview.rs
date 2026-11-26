@@ -105,9 +105,7 @@ where
     let estimated_dust_fee = estimate_unproven_fee(&recipe.transaction, state.ledger_parameters());
     let (shielded_outputs, unshielded_outputs) = split_outputs(outputs);
     Ok(TransferPreview {
-        cost: PreviewCost {
-            estimated_dust_fee,
-        },
+        cost: PreviewCost { estimated_dust_fee },
         recipe,
         shielded_outputs,
         unshielded_outputs,
@@ -141,9 +139,7 @@ where
     )?;
     let estimated_dust_fee = estimate_unproven_fee(&recipe.transaction, state.ledger_parameters());
     Ok(SwapPreview {
-        cost: PreviewCost {
-            estimated_dust_fee,
-        },
+        cost: PreviewCost { estimated_dust_fee },
         recipe,
     })
 }
@@ -161,18 +157,12 @@ pub fn preview_registration<R>(
 where
     R: Rng + CryptoRng,
 {
-    let (recipe, _new_state) = build_registration_recipe(
-        rng,
-        state.clone(),
-        night_utxos,
-        dust_receiver,
-        params,
-    )?;
-    let estimated_dust_fee = estimate_unproven_fee(&recipe.recipe.transaction, state.ledger_parameters());
+    let (recipe, _new_state) =
+        build_registration_recipe(rng, state.clone(), night_utxos, dust_receiver, params)?;
+    let estimated_dust_fee =
+        estimate_unproven_fee(&recipe.recipe.transaction, state.ledger_parameters());
     Ok(RegistrationPreview {
-        cost: PreviewCost {
-            estimated_dust_fee,
-        },
+        cost: PreviewCost { estimated_dust_fee },
         recipe,
         night_utxo_count: night_utxos.len(),
     })
@@ -191,11 +181,10 @@ where
 {
     let (recipe, _new_state) =
         build_deregistration_recipe(rng, state.clone(), night_utxos, params)?;
-    let estimated_dust_fee = estimate_unproven_fee(&recipe.recipe.transaction, state.ledger_parameters());
+    let estimated_dust_fee =
+        estimate_unproven_fee(&recipe.recipe.transaction, state.ledger_parameters());
     Ok(RegistrationPreview {
-        cost: PreviewCost {
-            estimated_dust_fee,
-        },
+        cost: PreviewCost { estimated_dust_fee },
         recipe,
         night_utxo_count: night_utxos.len(),
     })
@@ -221,4 +210,3 @@ fn split_outputs(
     }
     (shielded, unshielded)
 }
-

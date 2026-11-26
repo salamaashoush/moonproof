@@ -86,7 +86,11 @@ impl FeeBalancingConfig {
     /// The config for a wallet state the sync driver produced, which
     /// carries the tip time and ledger parameters of one block.
     #[must_use]
-    pub fn from_synced(synced: &FacadeState, dust_secret_key: DustSecretKey, ttl: Timestamp) -> Self {
+    pub fn from_synced(
+        synced: &FacadeState,
+        dust_secret_key: DustSecretKey,
+        ttl: Timestamp,
+    ) -> Self {
         Self::new(
             synced.dust.clone(),
             dust_secret_key,

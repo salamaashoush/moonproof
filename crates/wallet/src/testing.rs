@@ -20,9 +20,9 @@
 //! At present we only derive [`Role::NightExternal`]. Shielded and dust
 //! role derivations are added as those sub-wallets land.
 
-use moonproof_ledger::signatures::{SigningKey, VerifyingKey};
 use moonproof_ledger::coin_structure::coin::UserAddress;
 use moonproof_ledger::ledger::dust::DustSecretKey;
+use moonproof_ledger::signatures::{SigningKey, VerifyingKey};
 use moonproof_ledger::zswap::keys::{SecretKeys as ZswapSecretKeys, Seed as ZswapSeed};
 
 use crate::abstractions::NetworkId;

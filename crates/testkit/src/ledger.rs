@@ -4,16 +4,21 @@ use moonproof_ledger::onchain_runtime::state::{ContractState, StateValue};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ledger as cells;
 use moonproof_runtime::walker;
-use moonproof_runtime_ir::RuntimeValue;
 use moonproof_runtime_ir::ir::{LedgerField, Storage};
+use moonproof_runtime_ir::RuntimeValue;
 
 /// The cell `field` names: its index path followed through the nested
 /// state arrays a module layout produces.
-fn cell(state: &ContractState<InMemoryDB>, field: &LedgerField) -> Result<StateValue<InMemoryDB>, String> {
+fn cell(
+    state: &ContractState<InMemoryDB>,
+    field: &LedgerField,
+) -> Result<StateValue<InMemoryDB>, String> {
     let mut current: StateValue<InMemoryDB> = state.data.get_ref().clone();
     for (depth, index) in field.index.iter().enumerate() {
         let StateValue::Array(items) = &current else {
-            return Err(format!("expected a state array at depth {depth}, found {current:?}"));
+            return Err(format!(
+                "expected a state array at depth {depth}, found {current:?}"
+            ));
         };
         let len = items.len();
         current = items
@@ -35,17 +40,30 @@ fn text(error: impl std::fmt::Display) -> String {
 /// # Errors
 ///
 /// When the field's cell is missing or does not decode as its type.
-pub fn read(state: &ContractState<InMemoryDB>, field: &LedgerField) -> Result<RuntimeValue, String> {
+pub fn read(
+    state: &ContractState<InMemoryDB>,
+    field: &LedgerField,
+) -> Result<RuntimeValue, String> {
     let cell = cell(state, field)?;
     match &field.storage {
-        Storage::Counter => walker::walk_counter(&cells::counter_atoms(&cell).map_err(text)?).map_err(text),
-        Storage::Cell { of } => walker::walk_cell(of, &cells::cell_atoms(&cell).map_err(text)?).map_err(text),
+        Storage::Counter => {
+            walker::walk_counter(&cells::counter_atoms(&cell).map_err(text)?).map_err(text)
+        }
+        Storage::Cell { of } => {
+            walker::walk_cell(of, &cells::cell_atoms(&cell).map_err(text)?).map_err(text)
+        }
         Storage::Map { key, value } => {
             walker::walk_map(key, value, &cells::map_entries(&cell).map_err(text)?).map_err(text)
-        },
-        Storage::Set { of } => walker::walk_set(of, &cells::set_entries(&cell).map_err(text)?).map_err(text),
-        Storage::List { of } => walker::walk_list(of, &cells::list_entries(&cell).map_err(text)?).map_err(text),
-        Storage::MerkleTree { .. } => Ok(walker::walk_merkle_tree(&cells::merkle_tree_snapshot(&cell).map_err(text)?)),
+        }
+        Storage::Set { of } => {
+            walker::walk_set(of, &cells::set_entries(&cell).map_err(text)?).map_err(text)
+        }
+        Storage::List { of } => {
+            walker::walk_list(of, &cells::list_entries(&cell).map_err(text)?).map_err(text)
+        }
+        Storage::MerkleTree { .. } => Ok(walker::walk_merkle_tree(
+            &cells::merkle_tree_snapshot(&cell).map_err(text)?,
+        )),
         Storage::HistoricMerkleTree { .. } => Ok(walker::walk_historic_merkle_tree(
             &cells::historic_merkle_tree_snapshot(&cell).map_err(text)?,
         )),
@@ -73,7 +91,11 @@ pub fn merkle_path(
     use moonproof_ledger::transient_crypto::merkle_tree::leaf_hash;
 
     let (Storage::MerkleTree { of } | Storage::HistoricMerkleTree { of }) = &field.storage else {
-        return Err(format!("`{}` is a {}, not a Merkle tree", field.name, field.storage.kind()));
+        return Err(format!(
+            "`{}` is a {}, not a Merkle tree",
+            field.name,
+            field.storage.kind()
+        ));
     };
     let cell = cell(state, field)?;
     let tree = match &cell {
@@ -98,10 +120,16 @@ pub fn merkle_path(
             .path
             .iter()
             .map(|entry| {
-                let digest = [("field".to_owned(), RuntimeValue::Bytes(entry.sibling.0.as_le_bytes()))];
+                let digest = [(
+                    "field".to_owned(),
+                    RuntimeValue::Bytes(entry.sibling.0.as_le_bytes()),
+                )];
                 RuntimeValue::Object(
                     [
-                        ("sibling".to_owned(), RuntimeValue::Object(digest.into_iter().collect())),
+                        (
+                            "sibling".to_owned(),
+                            RuntimeValue::Object(digest.into_iter().collect()),
+                        ),
                         ("goes_left".to_owned(), RuntimeValue::Bool(entry.goes_left)),
                     ]
                     .into_iter()

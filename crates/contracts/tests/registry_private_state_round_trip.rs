@@ -17,7 +17,6 @@
 //!
 //! Gated `#[ignore]` + `#[serial(harness)]` + `require_local_dev`.
 
-
 macro_rules! rv {
     ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
 }
@@ -28,16 +27,11 @@ use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use moonproof_runtime_ir::RuntimeValue as Value;
 use url::Url;
 
-use moonproof_indexer_client::{
-    subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
-};
-use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
-use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_contracts::contract::{deploy_contract, DeployOptions};
 use moonproof_contracts::error::ContractRuntimeError;
 use moonproof_contracts::fee_balancing::FeeBalancingConfig;
@@ -47,14 +41,19 @@ use moonproof_contracts::providers::{
     NodeClientMidnightProvider, PrivateStateProvider, ZkConfigProvider,
 };
 use moonproof_contracts::tx_interfaces::CallOptions;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey, PrivateStateId};
 use moonproof_contracts::TxStatus;
+use moonproof_indexer_client::{
+    subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
+};
+use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
+use moonproof_prover::{EngineProvingProvider, ProverEngine};
+use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey, PrivateStateId};
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
-    DustState, FacadeState, Wallet, UnshieldedState,
+    DustState, FacadeState, UnshieldedState, Wallet,
 };
 
 const UNSHIELDED_SYNC_TIMEOUT_SECS: u64 = 60;
@@ -124,8 +123,8 @@ async fn registry_two_calls_round_trip_private_state() {
     };
     eprintln!("[1/9] harness reachable");
 
-    let sender = Wallet::genesis(NetworkId::Undeployed)
-        .expect("derive genesis wallet from hex seed");
+    let sender =
+        Wallet::genesis(NetworkId::Undeployed).expect("derive genesis wallet from hex seed");
     let indexer_http = endpoints.indexer_graphql_url();
     let params = fetch_chain_parameters(&indexer_http)
         .await
@@ -191,14 +190,13 @@ async fn registry_two_calls_round_trip_private_state() {
     let psi = PrivateStateId::new("registry-state");
     let initial_state: u64 = 0;
     let ttl = block_ts + Duration::from_secs(3_600);
-    let fee_balancing =
-        FeeBalancingConfig::new(
-            facade.dust.clone(),
-            dust_sk.clone(),
-            block_ts,
-            ttl,
-            params.ledger_parameters.clone(),
-        );
+    let fee_balancing = FeeBalancingConfig::new(
+        facade.dust.clone(),
+        dust_sk.clone(),
+        block_ts,
+        ttl,
+        params.ledger_parameters.clone(),
+    );
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[3/9] deploying registry (rng seed {seed:#x})");
     let mut rng = StdRng::seed_from_u64(seed);
@@ -245,27 +243,28 @@ async fn registry_two_calls_round_trip_private_state() {
     )
     .await;
     let ttl2 = block_ts2 + Duration::from_secs(3_600);
-    let fee_balancing2 =
-        FeeBalancingConfig::new(facade2.dust.clone(), dust_sk.clone(), block_ts2, ttl2, ledger_parameters2);
+    let fee_balancing2 = FeeBalancingConfig::new(
+        facade2.dust.clone(),
+        dust_sk.clone(),
+        block_ts2,
+        ttl2,
+        ledger_parameters2,
+    );
 
     eprintln!("[5/9] submitting incrementBy(amount=3) — call 1");
-    let call1 = Box::pin(
-        deployed
-            .calls()
-            .call(
-                &mut rng,
-                &CircuitId::new("incrementBy"),
-                rv!(3u16),
-                CallOptions {
-                    current_time: block_ts2,
-                    network_id: "undeployed".to_owned(),
-                    fee_balancing: Some(fee_balancing2),
-                    initial_private_state: Some(Value::Int(i128::from(initial_state))),
-                    serialize_next_private_state: Some(registry_serializer()),
-                    ..CallOptions::default()
-                },
-            ),
-    )
+    let call1 = Box::pin(deployed.calls().call(
+        &mut rng,
+        &CircuitId::new("incrementBy"),
+        rv!(3u16),
+        CallOptions {
+            current_time: block_ts2,
+            network_id: "undeployed".to_owned(),
+            fee_balancing: Some(fee_balancing2),
+            initial_private_state: Some(Value::Int(i128::from(initial_state))),
+            serialize_next_private_state: Some(registry_serializer()),
+            ..CallOptions::default()
+        },
+    ))
     .await
     .expect("call_tx.call incrementBy(3)");
     assert_eq!(call1.finalized.status, TxStatus::SucceedEntirely);
@@ -289,29 +288,30 @@ async fn registry_two_calls_round_trip_private_state() {
     )
     .await;
     let ttl3 = block_ts3 + Duration::from_secs(3_600);
-    let fee_balancing3 =
-        FeeBalancingConfig::new(facade3.dust.clone(), dust_sk.clone(), block_ts3, ttl3, ledger_parameters3);
+    let fee_balancing3 = FeeBalancingConfig::new(
+        facade3.dust.clone(),
+        dust_sk.clone(),
+        block_ts3,
+        ttl3,
+        ledger_parameters3,
+    );
 
     eprintln!(
         "[7/9] submitting incrementBy(amount=5) — call 2 (initial_private_state={observed_into_call2})"
     );
-    let call2 = Box::pin(
-        deployed
-            .calls()
-            .call(
-                &mut rng,
-                &CircuitId::new("incrementBy"),
-                rv!(5u16),
-                CallOptions {
-                    current_time: block_ts3,
-                    network_id: "undeployed".to_owned(),
-                    fee_balancing: Some(fee_balancing3),
-                    initial_private_state: Some(Value::Int(i128::from(observed_into_call2))),
-                    serialize_next_private_state: Some(registry_serializer()),
-                    ..CallOptions::default()
-                },
-            ),
-    )
+    let call2 = Box::pin(deployed.calls().call(
+        &mut rng,
+        &CircuitId::new("incrementBy"),
+        rv!(5u16),
+        CallOptions {
+            current_time: block_ts3,
+            network_id: "undeployed".to_owned(),
+            fee_balancing: Some(fee_balancing3),
+            initial_private_state: Some(Value::Int(i128::from(observed_into_call2))),
+            serialize_next_private_state: Some(registry_serializer()),
+            ..CallOptions::default()
+        },
+    ))
     .await
     .expect("call_tx.call incrementBy(5)");
     assert_eq!(call2.finalized.status, TxStatus::SucceedEntirely);
@@ -344,7 +344,10 @@ async fn registry_two_calls_round_trip_private_state() {
 
 async fn refresh_chain(
     indexer_url: &str,
-) -> (Timestamp, moonproof_ledger::ledger::structure::LedgerParameters) {
+) -> (
+    Timestamp,
+    moonproof_ledger::ledger::structure::LedgerParameters,
+) {
     let params = fetch_chain_parameters(indexer_url)
         .await
         .expect("fetch chain parameters");
@@ -409,12 +412,20 @@ async fn deploy_registry_with_dust_retry(
             fee_balancing: Some(fee.clone()),
             register_circuits: None,
         };
-        match Box::pin(deploy_contract(rng, executable.clone(), providers.clone(), opts)).await {
+        match Box::pin(deploy_contract(
+            rng,
+            executable.clone(),
+            providers.clone(),
+            opts,
+        ))
+        .await
+        {
             Ok(d) => return d,
             Err(ContractRuntimeError::Wallet(
                 moonproof_wallet::WalletError::InsufficientFunds { token },
             )) if token == "dust" => {
-                assert!(attempt != MAX_DEPLOY_ATTEMPTS, 
+                assert!(
+                    attempt != MAX_DEPLOY_ATTEMPTS,
                     "deploy_contract: InsufficientFunds(dust) persisted across \
                      {MAX_DEPLOY_ATTEMPTS} attempts"
                 );

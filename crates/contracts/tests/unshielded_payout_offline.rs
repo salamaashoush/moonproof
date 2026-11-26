@@ -70,7 +70,7 @@ async fn deployed(
                 coin_public_key: CoinPublicKey([0; 32]),
                 signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42; 32])
                     .expect("32 bytes parse"),
-                    time: None,
+                time: None,
             },
             Value::Null,
         )

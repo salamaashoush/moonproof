@@ -27,7 +27,11 @@ impl Witnesses for PredicateWitnesses {
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         let observed = match name {
             "ageValue" => Value::Int(30),
-            other => return Err(IrDriverError::Witness(format!("unexpected witness '{other}'"))),
+            other => {
+                return Err(IrDriverError::Witness(format!(
+                    "unexpected witness '{other}'"
+                )))
+            }
         };
         Ok(moonproof_runtime::witnesses::WitnessResult {
             observed,
@@ -81,16 +85,23 @@ async fn main() {
         .expect("predicate_registry cbor loads");
 
     // ── Constructor (the deploy's off-chain work) ──
-    exec.initialize(ctor_ctx(), owner_either()).await.expect("init");
+    exec.initialize(ctor_ctx(), owner_either())
+        .await
+        .expect("init");
     let n_ctor = 200u32;
     let t = Instant::now();
     for _ in 0..n_ctor {
-        exec.initialize(ctor_ctx(), owner_either()).await.expect("init");
+        exec.initialize(ctor_ctx(), owner_either())
+            .await
+            .expect("init");
     }
     let ctor_ms = t.elapsed().as_secs_f64() * 1000.0 / f64::from(n_ctor);
 
     // ── Circuit call (the call path's off-chain work) ──
-    let init = exec.initialize(ctor_ctx(), owner_either()).await.expect("init");
+    let init = exec
+        .initialize(ctor_ctx(), owner_either())
+        .await
+        .expect("init");
     let mk_ctx = || CircuitCallContext {
         contract_address: ContractAddress(HashOutput([0x77u8; 32])),
         contract_state: init.initial_contract_state.clone(),

@@ -52,8 +52,7 @@ async fn run_async(args: WarmArgs) -> Result<()> {
     );
 
     let engine = Arc::new(
-        moonproof_server::build_engine(None)
-            .map_err(|e| anyhow!("build prover engine: {e}"))?,
+        moonproof_server::build_engine(None).map_err(|e| anyhow!("build prover engine: {e}"))?,
     );
 
     // Parallel-fetch every k.

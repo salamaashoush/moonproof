@@ -4,17 +4,17 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context, Result};
-use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_codegen_core::load_typed_contract_ir;
-use moonproof_contracts::query_full;
-use moonproof_ledger::onchain_runtime::state::StateValue;
-use moonproof_runtime::ledger;
-use moonproof_runtime_ir::ir::Storage;
 use moonproof_contracts::providers::{
     ErasedProviders, FileSystemZkConfigProvider, InMemoryPrivateStateProvider,
     IndexerPublicDataProvider,
 };
+use moonproof_contracts::query_full;
+use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::StateValue;
+use moonproof_runtime::ledger;
+use moonproof_runtime_ir::ir::Storage;
 
 use crate::cli::ContractReadArgs;
 use crate::commands::deploy;

@@ -11,8 +11,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::ir::{Storage, TypeDescriptor};
 use crate::RuntimeValue;
+use crate::ir::{Storage, TypeDescriptor};
 
 /// The largest integer a JS number (an IEEE double) holds exactly.
 pub const MAX_SAFE_INTEGER: u128 = (1 << 53) - 1;
@@ -25,7 +25,10 @@ pub enum Presented {
     Bool(bool),
     /// A whole number a double holds exactly.
     Number(f64),
-    BigInt { negative: bool, magnitude: u128 },
+    BigInt {
+        negative: bool,
+        magnitude: u128,
+    },
     Bytes(Vec<u8>),
     String(String),
     Array(Vec<Presented>),
@@ -87,7 +90,7 @@ pub fn plain(value: &RuntimeValue) -> Presented {
         RuntimeValue::Array(items) => Presented::Array(items.iter().map(plain).collect()),
         RuntimeValue::Object(fields) => {
             Presented::Object(fields.iter().map(|(k, v)| (k.clone(), plain(v))).collect())
-        },
+        }
     }
 }
 
@@ -101,21 +104,31 @@ pub fn typed(value: &RuntimeValue, descriptor: &TypeDescriptor) -> Result<Presen
         (TypeDescriptor::Uint { maxval, .. }, _) => {
             let fits = maxval.as_u128().is_some_and(|max| max <= MAX_SAFE_INTEGER);
             unsigned(value, !fits)
-        },
+        }
         (TypeDescriptor::Counter, _) => unsigned(value, true),
         (TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of }, _) => typed(value, of),
-        (TypeDescriptor::Tuple { types }, RuntimeValue::Null) if types.is_empty() => Ok(Presented::Undefined),
-        (TypeDescriptor::Tuple { types }, RuntimeValue::Array(items)) if types.is_empty() && items.is_empty() => {
+        (TypeDescriptor::Tuple { types }, RuntimeValue::Null) if types.is_empty() => {
             Ok(Presented::Undefined)
-        },
-        (TypeDescriptor::Tuple { types }, RuntimeValue::Array(items)) if types.len() == items.len() => items
-            .iter()
-            .zip(types)
-            .map(|(item, ty)| typed(item, ty))
-            .collect::<Result<_, _>>()
-            .map(Presented::Array),
+        }
+        (TypeDescriptor::Tuple { types }, RuntimeValue::Array(items))
+            if types.is_empty() && items.is_empty() =>
+        {
+            Ok(Presented::Undefined)
+        }
+        (TypeDescriptor::Tuple { types }, RuntimeValue::Array(items))
+            if types.len() == items.len() =>
+        {
+            items
+                .iter()
+                .zip(types)
+                .map(|(item, ty)| typed(item, ty))
+                .collect::<Result<_, _>>()
+                .map(Presented::Array)
+        }
         (
-            TypeDescriptor::Vector { elt_type: of, .. } | TypeDescriptor::List { of } | TypeDescriptor::Set { of },
+            TypeDescriptor::Vector { elt_type: of, .. }
+            | TypeDescriptor::List { of }
+            | TypeDescriptor::Set { of },
             RuntimeValue::Array(items),
         ) => typed_items(items, of),
         (TypeDescriptor::Struct { elements, .. }, RuntimeValue::Object(fields)) => elements
@@ -126,7 +139,9 @@ pub fn typed(value: &RuntimeValue, descriptor: &TypeDescriptor) -> Result<Presen
             })
             .collect::<Result<_, _>>()
             .map(Presented::Object),
-        (TypeDescriptor::Map { value: of, .. }, RuntimeValue::Object(entries)) => typed_record(entries, of),
+        (TypeDescriptor::Map { value: of, .. }, RuntimeValue::Object(entries)) => {
+            typed_record(entries, of)
+        }
         (
             TypeDescriptor::Tuple { .. }
             | TypeDescriptor::Vector { .. }
@@ -153,22 +168,33 @@ pub fn stored(value: &RuntimeValue, storage: &Storage) -> Result<Presented, Shap
     match (storage, value) {
         (Storage::Counter, _) => unsigned(value, true),
         (Storage::Cell { of }, _) => typed(value, of),
-        (Storage::Map { value: of, .. }, RuntimeValue::Object(entries)) => typed_record(entries, of),
-        (Storage::Set { of } | Storage::List { of }, RuntimeValue::Array(items)) => typed_items(items, of),
+        (Storage::Map { value: of, .. }, RuntimeValue::Object(entries)) => {
+            typed_record(entries, of)
+        }
+        (Storage::Set { of } | Storage::List { of }, RuntimeValue::Array(items)) => {
+            typed_items(items, of)
+        }
         (Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. }, _) => Ok(plain(value)),
-        (Storage::Map { .. } | Storage::Set { .. } | Storage::List { .. }, _) => Err(ShapeError(format!(
-            "a ledger collection decoded to {value}, which is not its declared shape"
-        ))),
+        (Storage::Map { .. } | Storage::Set { .. } | Storage::List { .. }, _) => Err(ShapeError(
+            format!("a ledger collection decoded to {value}, which is not its declared shape"),
+        )),
     }
 }
 
 fn typed_items(items: &[RuntimeValue], of: &TypeDescriptor) -> Result<Presented, ShapeError> {
-    items.iter().map(|item| typed(item, of)).collect::<Result<_, _>>().map(Presented::Array)
+    items
+        .iter()
+        .map(|item| typed(item, of))
+        .collect::<Result<_, _>>()
+        .map(Presented::Array)
 }
 
 /// A map's entries as an object; an entry with no value (a set's
 /// encoding) stays null.
-fn typed_record(entries: &BTreeMap<String, RuntimeValue>, of: &TypeDescriptor) -> Result<Presented, ShapeError> {
+fn typed_record(
+    entries: &BTreeMap<String, RuntimeValue>,
+    of: &TypeDescriptor,
+) -> Result<Presented, ShapeError> {
     entries
         .iter()
         .map(|(key, entry)| {
@@ -191,7 +217,11 @@ fn unsigned(value: &RuntimeValue, big: bool) -> Result<Presented, ShapeError> {
         _ => None,
     }
     .ok_or_else(|| ShapeError(format!("{value} is not an unsigned integer")))?;
-    Ok(if big { Presented::big(n) } else { Presented::whole(n) })
+    Ok(if big {
+        Presented::big(n)
+    } else {
+        Presented::whole(n)
+    })
 }
 
 fn signed_whole(n: i128) -> Presented {
@@ -324,7 +354,10 @@ impl serde::Serializer for Shower {
     fn serialize_none(self) -> Result<Presented, ShapeError> {
         Ok(Presented::Null)
     }
-    fn serialize_some<T: serde::Serialize + ?Sized>(self, value: &T) -> Result<Presented, ShapeError> {
+    fn serialize_some<T: serde::Serialize + ?Sized>(
+        self,
+        value: &T,
+    ) -> Result<Presented, ShapeError> {
         value.serialize(self)
     }
     fn serialize_unit(self) -> Result<Presented, ShapeError> {
@@ -333,10 +366,19 @@ impl serde::Serializer for Shower {
     fn serialize_unit_struct(self, _name: &'static str) -> Result<Presented, ShapeError> {
         Ok(Presented::Null)
     }
-    fn serialize_unit_variant(self, _name: &'static str, _index: u32, variant: &'static str) -> Result<Presented, ShapeError> {
+    fn serialize_unit_variant(
+        self,
+        _name: &'static str,
+        _index: u32,
+        variant: &'static str,
+    ) -> Result<Presented, ShapeError> {
         Ok(Presented::String(variant.to_owned()))
     }
-    fn serialize_newtype_struct<T: serde::Serialize + ?Sized>(self, _name: &'static str, value: &T) -> Result<Presented, ShapeError> {
+    fn serialize_newtype_struct<T: serde::Serialize + ?Sized>(
+        self,
+        _name: &'static str,
+        value: &T,
+    ) -> Result<Presented, ShapeError> {
         value.serialize(self)
     }
     fn serialize_newtype_variant<T: serde::Serialize + ?Sized>(
@@ -346,7 +388,10 @@ impl serde::Serializer for Shower {
         variant: &'static str,
         value: &T,
     ) -> Result<Presented, ShapeError> {
-        Ok(Presented::Object(vec![(variant.to_owned(), value.serialize(self)?)]))
+        Ok(Presented::Object(vec![(
+            variant.to_owned(),
+            value.serialize(self)?,
+        )]))
     }
     fn serialize_seq(self, _len: Option<usize>) -> Result<Collect, ShapeError> {
         Ok(Collect::new(None))
@@ -354,7 +399,11 @@ impl serde::Serializer for Shower {
     fn serialize_tuple(self, _len: usize) -> Result<Collect, ShapeError> {
         Ok(Collect::new(None))
     }
-    fn serialize_tuple_struct(self, _name: &'static str, _len: usize) -> Result<Collect, ShapeError> {
+    fn serialize_tuple_struct(
+        self,
+        _name: &'static str,
+        _len: usize,
+    ) -> Result<Collect, ShapeError> {
         Ok(Collect::new(None))
     }
     fn serialize_tuple_variant(
@@ -386,7 +435,10 @@ impl serde::Serializer for Shower {
 impl serde::ser::SerializeSeq for Collect {
     type Ok = Presented;
     type Error = ShapeError;
-    fn serialize_element<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ShapeError> {
+    fn serialize_element<T: serde::Serialize + ?Sized>(
+        &mut self,
+        value: &T,
+    ) -> Result<(), ShapeError> {
         self.items.push(value.serialize(Shower)?);
         Ok(())
     }
@@ -398,7 +450,10 @@ impl serde::ser::SerializeSeq for Collect {
 impl serde::ser::SerializeTuple for Collect {
     type Ok = Presented;
     type Error = ShapeError;
-    fn serialize_element<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ShapeError> {
+    fn serialize_element<T: serde::Serialize + ?Sized>(
+        &mut self,
+        value: &T,
+    ) -> Result<(), ShapeError> {
         serde::ser::SerializeSeq::serialize_element(self, value)
     }
     fn end(self) -> Result<Presented, ShapeError> {
@@ -409,7 +464,10 @@ impl serde::ser::SerializeTuple for Collect {
 impl serde::ser::SerializeTupleStruct for Collect {
     type Ok = Presented;
     type Error = ShapeError;
-    fn serialize_field<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ShapeError> {
+    fn serialize_field<T: serde::Serialize + ?Sized>(
+        &mut self,
+        value: &T,
+    ) -> Result<(), ShapeError> {
         serde::ser::SerializeSeq::serialize_element(self, value)
     }
     fn end(self) -> Result<Presented, ShapeError> {
@@ -420,7 +478,10 @@ impl serde::ser::SerializeTupleStruct for Collect {
 impl serde::ser::SerializeTupleVariant for Collect {
     type Ok = Presented;
     type Error = ShapeError;
-    fn serialize_field<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ShapeError> {
+    fn serialize_field<T: serde::Serialize + ?Sized>(
+        &mut self,
+        value: &T,
+    ) -> Result<(), ShapeError> {
         self.items.push(value.serialize(Shower)?);
         Ok(())
     }
@@ -437,13 +498,26 @@ impl serde::ser::SerializeMap for Collect {
         self.key = Some(match key.serialize(Shower)? {
             Presented::String(s) => s,
             Presented::Number(n) => format!("{n}"),
-            Presented::BigInt { negative, magnitude } => format!("{}{magnitude}", if negative { "-" } else { "" }),
-            other => return Err(ShapeError(format!("a map key is a string or an integer, not {other:?}"))),
+            Presented::BigInt {
+                negative,
+                magnitude,
+            } => format!("{}{magnitude}", if negative { "-" } else { "" }),
+            other => {
+                return Err(ShapeError(format!(
+                    "a map key is a string or an integer, not {other:?}"
+                )));
+            }
         });
         Ok(())
     }
-    fn serialize_value<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ShapeError> {
-        let key = self.key.take().ok_or_else(|| ShapeError("a map value without its key".to_owned()))?;
+    fn serialize_value<T: serde::Serialize + ?Sized>(
+        &mut self,
+        value: &T,
+    ) -> Result<(), ShapeError> {
+        let key = self
+            .key
+            .take()
+            .ok_or_else(|| ShapeError("a map value without its key".to_owned()))?;
         self.fields.push((key, value.serialize(Shower)?));
         Ok(())
     }
@@ -455,7 +529,11 @@ impl serde::ser::SerializeMap for Collect {
 impl serde::ser::SerializeStruct for Collect {
     type Ok = Presented;
     type Error = ShapeError;
-    fn serialize_field<T: serde::Serialize + ?Sized>(&mut self, key: &'static str, value: &T) -> Result<(), ShapeError> {
+    fn serialize_field<T: serde::Serialize + ?Sized>(
+        &mut self,
+        key: &'static str,
+        value: &T,
+    ) -> Result<(), ShapeError> {
         self.fields.push((key.to_owned(), value.serialize(Shower)?));
         Ok(())
     }
@@ -467,7 +545,11 @@ impl serde::ser::SerializeStruct for Collect {
 impl serde::ser::SerializeStructVariant for Collect {
     type Ok = Presented;
     type Error = ShapeError;
-    fn serialize_field<T: serde::Serialize + ?Sized>(&mut self, key: &'static str, value: &T) -> Result<(), ShapeError> {
+    fn serialize_field<T: serde::Serialize + ?Sized>(
+        &mut self,
+        key: &'static str,
+        value: &T,
+    ) -> Result<(), ShapeError> {
         self.fields.push((key.to_owned(), value.serialize(Shower)?));
         Ok(())
     }
@@ -491,18 +573,33 @@ mod tests {
 
     #[test]
     fn a_uint_takes_its_type_from_its_bound_not_its_value() {
-        assert_eq!(typed(&RuntimeValue::Int(5), &uint(255)), Ok(Presented::Number(5.0)));
-        assert_eq!(typed(&RuntimeValue::Int(5), &uint(u128::from(u64::MAX))), Ok(Presented::big(5)));
-        assert_eq!(typed(&RuntimeValue::Int(5), &TypeDescriptor::Counter), Ok(Presented::big(5)));
+        assert_eq!(
+            typed(&RuntimeValue::Int(5), &uint(255)),
+            Ok(Presented::Number(5.0))
+        );
+        assert_eq!(
+            typed(&RuntimeValue::Int(5), &uint(u128::from(u64::MAX))),
+            Ok(Presented::big(5))
+        );
+        assert_eq!(
+            typed(&RuntimeValue::Int(5), &TypeDescriptor::Counter),
+            Ok(Presented::big(5))
+        );
         let wide = RuntimeValue::String(u128::MAX.to_string());
-        assert_eq!(typed(&wide, &uint(u128::MAX)), Ok(Presented::big(u128::MAX)));
+        assert_eq!(
+            typed(&wide, &uint(u128::MAX)),
+            Ok(Presented::big(u128::MAX))
+        );
     }
 
     #[test]
     fn an_empty_tuple_is_undefined_and_a_mismatch_is_named() {
         let unit = TypeDescriptor::Tuple { types: Vec::new() };
         assert_eq!(typed(&RuntimeValue::Null, &unit), Ok(Presented::Undefined));
-        assert_eq!(typed(&RuntimeValue::Array(Vec::new()), &unit), Ok(Presented::Undefined));
+        assert_eq!(
+            typed(&RuntimeValue::Array(Vec::new()), &unit),
+            Ok(Presented::Undefined)
+        );
         let pair = TypeDescriptor::Tuple {
             types: vec![TypeDescriptor::Boolean, TypeDescriptor::Boolean],
         };
@@ -513,22 +610,36 @@ mod tests {
     fn plain_integers_go_by_magnitude() {
         assert_eq!(plain(&RuntimeValue::Int(-3)), Presented::Number(-3.0));
         let past = i128::try_from(MAX_SAFE_INTEGER).unwrap() + 1;
-        assert_eq!(plain(&RuntimeValue::Int(-past)), Presented::signed_big(-past));
+        assert_eq!(
+            plain(&RuntimeValue::Int(-past)),
+            Presented::signed_big(-past)
+        );
     }
 
     #[test]
     fn a_counter_ledger_field_is_big_and_a_set_entry_stays_null() {
-        assert_eq!(stored(&RuntimeValue::Int(2), &Storage::Counter), Ok(Presented::big(2)));
+        assert_eq!(
+            stored(&RuntimeValue::Int(2), &Storage::Counter),
+            Ok(Presented::big(2))
+        );
         let map = Storage::Map {
             key: TypeDescriptor::Boolean,
             value: uint(255),
         };
         let entries = RuntimeValue::Object(
-            [("a".to_owned(), RuntimeValue::Int(1)), ("b".to_owned(), RuntimeValue::Null)].into_iter().collect(),
+            [
+                ("a".to_owned(), RuntimeValue::Int(1)),
+                ("b".to_owned(), RuntimeValue::Null),
+            ]
+            .into_iter()
+            .collect(),
         );
         assert_eq!(
             stored(&entries, &map),
-            Ok(Presented::object([("a", Presented::Number(1.0)), ("b", Presented::Null)]))
+            Ok(Presented::object([
+                ("a", Presented::Number(1.0)),
+                ("b", Presented::Null)
+            ]))
         );
     }
 
@@ -570,5 +681,4 @@ mod tests {
             ])
         );
     }
-
 }

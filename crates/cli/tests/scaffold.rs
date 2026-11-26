@@ -59,7 +59,10 @@ fn rust_counter_scaffold_emits_expected_files() {
     }
 
     let cargo = std::fs::read_to_string(project.join("Cargo.toml")).unwrap();
-    assert!(cargo.contains("name = \"hello_rs\""), "Cargo.toml has substituted name");
+    assert!(
+        cargo.contains("name = \"hello_rs\""),
+        "Cargo.toml has substituted name"
+    );
     assert!(
         cargo.contains("github.com/salamaashoush/moonproof"),
         "github links preserved in Cargo.toml"
@@ -506,9 +509,15 @@ fn ffi_scaffolds_pin_the_published_binding() {
         let project = tmp.path().join("hello_ffi");
 
         let text = std::fs::read_to_string(project.join(manifest)).unwrap();
-        assert!(text.contains(&pin), "{lang:?} {manifest} pins `{pin}`: {text}");
+        assert!(
+            text.contains(&pin),
+            "{lang:?} {manifest} pins `{pin}`: {text}"
+        );
         for stale in ["git+", "subdirectory=", "MOONPROOF_HOME", "glob:"] {
-            assert!(!text.contains(stale), "{lang:?} {manifest} still has `{stale}`: {text}");
+            assert!(
+                !text.contains(stale),
+                "{lang:?} {manifest} still has `{stale}`: {text}"
+            );
         }
 
         let text = std::fs::read_to_string(project.join(override_file)).unwrap();
@@ -526,7 +535,10 @@ fn rejects_unknown_template_variant() {
     args.template = "does-not-exist".into();
     let err = init::run_at(tmp.path(), &args).expect_err("missing template should error");
     let msg = err.to_string();
-    assert!(msg.contains("not found"), "error mentions missing template: {msg}");
+    assert!(
+        msg.contains("not found"),
+        "error mentions missing template: {msg}"
+    );
     assert!(msg.contains("counter"), "error lists known variants: {msg}");
 }
 

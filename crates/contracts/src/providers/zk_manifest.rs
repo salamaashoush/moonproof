@@ -83,7 +83,9 @@ pub fn parse_zk_artifact_manifest(raw: &[u8]) -> Result<ZkArtifactManifest> {
         )));
     }
     let Value::Object(root) = root else {
-        return Err(integrity_error("ZK artifact manifest must be a JSON object"));
+        return Err(integrity_error(
+            "ZK artifact manifest must be a JSON object",
+        ));
     };
     let version = root.get("manifest-version");
     if version.and_then(Value::as_str) != Some(SUPPORTED_MANIFEST_VERSION) {
@@ -114,7 +116,9 @@ pub fn parse_zk_artifact_manifest(raw: &[u8]) -> Result<ZkArtifactManifest> {
             }
             let key = format!("{dir_name}/{child_name}");
             let size = child.get("size").and_then(Value::as_u64).ok_or_else(|| {
-                integrity_error(format!("ZK artifact manifest entry {key:?} has an invalid size"))
+                integrity_error(format!(
+                    "ZK artifact manifest entry {key:?} has an invalid size"
+                ))
             })?;
             let hash = child
                 .get("hash")
@@ -129,7 +133,11 @@ pub fn parse_zk_artifact_manifest(raw: &[u8]) -> Result<ZkArtifactManifest> {
         }
     }
 
-    let text_field = |name: &str| root.get(name).and_then(Value::as_str).map(ToOwned::to_owned);
+    let text_field = |name: &str| {
+        root.get(name)
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned)
+    };
     Ok(ZkArtifactManifest {
         compiler_version: text_field("compiler-version"),
         language_version: text_field("language-version"),
@@ -291,7 +299,9 @@ mod tests {
 
     #[test]
     fn parses_files_keyed_by_directory_and_name() {
-        let raw = manifest_json(&format!(r#""c.prover":{{"type":"file","size":3,"hash":"{HASH}"}}"#));
+        let raw = manifest_json(&format!(
+            r#""c.prover":{{"type":"file","size":3,"hash":"{HASH}"}}"#
+        ));
         let m = parse_zk_artifact_manifest(raw.as_bytes()).unwrap();
         assert_eq!(m.compiler_version.as_deref(), Some("0.36.1"));
         assert_eq!(m.files["keys/c.prover"].size, 3);
@@ -327,8 +337,13 @@ mod tests {
         use ZkArtifactIntegrityMode::{Off, Require, RequireIfPresent, Warn};
         let m = manifest_for(b"key");
         assert!(verify_zk_artifact_integrity(None, "keys/c.verifier", b"x", Require).is_err());
-        assert!(verify_zk_artifact_integrity(None, "keys/c.verifier", b"x", RequireIfPresent).is_ok());
-        assert!(verify_zk_artifact_integrity(Some(&m), "keys/d.verifier", b"x", RequireIfPresent).is_err());
+        assert!(
+            verify_zk_artifact_integrity(None, "keys/c.verifier", b"x", RequireIfPresent).is_ok()
+        );
+        assert!(
+            verify_zk_artifact_integrity(Some(&m), "keys/d.verifier", b"x", RequireIfPresent)
+                .is_err()
+        );
         assert!(verify_zk_artifact_integrity(Some(&m), "keys/d.verifier", b"x", Warn).is_ok());
         assert!(verify_zk_artifact_integrity(Some(&m), "keys/c.verifier", b"bad", Warn).is_err());
         assert!(verify_zk_artifact_integrity(Some(&m), "keys/c.verifier", b"bad", Off).is_ok());

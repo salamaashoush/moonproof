@@ -67,7 +67,10 @@ async fn main() -> Result<()> {
     let sync_interval = std::env::var("MOONPROOF_WALLET_SYNC_INTERVAL_SECS")
         .ok()
         .and_then(|s| s.parse::<u64>().ok())
-        .map_or(moonproof_wallet_server::DEFAULT_SYNC_INTERVAL, Duration::from_secs);
+        .map_or(
+            moonproof_wallet_server::DEFAULT_SYNC_INTERVAL,
+            Duration::from_secs,
+        );
     let auth_token = std::env::var("MOONPROOF_WALLET_SERVER_TOKEN").ok();
 
     let db_path = std::env::var("MOONPROOF_WALLET_DB").map_or_else(

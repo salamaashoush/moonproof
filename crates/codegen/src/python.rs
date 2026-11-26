@@ -48,8 +48,7 @@ use crate::{EmittedContract, RenderError};
 const LANG: &str = "python";
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
-    let model = BindingModel::build(typed)
-        .map_err(|e| RenderError::new(LANG, e.to_string()))?;
+    let model = BindingModel::build(typed).map_err(|e| RenderError::new(LANG, e.to_string()))?;
     let name = &model.meta.name;
     let cap = &model.meta.pascal;
 
@@ -435,10 +434,7 @@ fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
 }
 
-fn emit_circuit_dispatcher(
-    s: &mut String,
-    c: &CircuitModel<'_>,
-) -> Result<(), RenderError> {
+fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), RenderError> {
     let args_decl = if c.arguments.is_empty() {
         String::new()
     } else {
@@ -591,7 +587,9 @@ pub(crate) fn descriptor_py(d: &TypeDescriptor) -> String {
         }
         TypeDescriptor::Set { of } => format!("set[{}]", descriptor_py(of)),
         TypeDescriptor::List { of } => format!("List[{}]", descriptor_py(of)),
-        TypeDescriptor::MerkleTree { of, .. } => format!("Any  # MerkleTree<{}>", descriptor_py(of)),
+        TypeDescriptor::MerkleTree { of, .. } => {
+            format!("Any  # MerkleTree<{}>", descriptor_py(of))
+        }
         TypeDescriptor::HistoricMerkleTree { of, .. } => {
             format!("Any  # HistoricMerkleTree<{}>", descriptor_py(of))
         }

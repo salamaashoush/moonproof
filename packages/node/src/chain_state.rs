@@ -10,25 +10,25 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_contracts::{
-    query_public as rt_query_public, query_with_private_state as rt_query_with_private_state,
-    ContractRuntimeError,
+    ContractRuntimeError, query_public as rt_query_public,
+    query_with_private_state as rt_query_with_private_state,
 };
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 use crate::callbacks::{PrivateStateProvider, PublicDataProvider};
 
-fn de_address(
-    bytes: &[u8],
-) -> Result<moonproof_ledger::coin_structure::contract::ContractAddress> {
+fn de_address(bytes: &[u8]) -> Result<moonproof_ledger::coin_structure::contract::ContractAddress> {
     tagged_deserialize(&mut std::io::Cursor::new(bytes))
         .map_err(|e| Error::from_reason(format!("ContractAddress deserialize: {e}")))
 }
 
 fn ser_state(
-    state: &moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
+    state: &moonproof_ledger::onchain_runtime::state::ContractState<
+        moonproof_ledger::storage::db::InMemoryDB,
+    >,
 ) -> Result<Buffer> {
     let mut out = Vec::with_capacity(256);
     tagged_serialize(state, &mut out)
@@ -68,10 +68,7 @@ pub struct ContractStates {
 /// [`PublicDataProvider`], so we call through to
 /// `query_contract_state` and apply the same `NotFound` mapping.
 #[napi]
-pub async fn query_full(
-    public_data: &PublicDataProvider,
-    address_bytes: Buffer,
-) -> Result<Buffer> {
+pub async fn query_full(public_data: &PublicDataProvider, address_bytes: Buffer) -> Result<Buffer> {
     let inner: Arc<dyn moonproof_contracts::providers::PublicDataProvider> =
         public_data.inner.clone();
     let address = de_address(&address_bytes)?;
@@ -122,8 +119,7 @@ pub async fn query_with_private_state(
     address_bytes: Buffer,
     private_state_id: String,
 ) -> Result<ContractStates> {
-    let pd: Arc<dyn moonproof_contracts::providers::PublicDataProvider> =
-        public_data.inner.clone();
+    let pd: Arc<dyn moonproof_contracts::providers::PublicDataProvider> = public_data.inner.clone();
     let ps: Arc<dyn moonproof_contracts::providers::PrivateStateProvider> =
         private_state.inner.clone();
     let address = de_address(&address_bytes)?;

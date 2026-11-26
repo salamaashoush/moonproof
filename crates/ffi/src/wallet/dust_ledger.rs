@@ -20,10 +20,10 @@
 
 use std::collections::BTreeSet;
 
-use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::{Intent, ProofMarker, ProofPreimageMarker, Transaction};
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
 use moonproof_wallet::dust::ledger_adapter as rust;

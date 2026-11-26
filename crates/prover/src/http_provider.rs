@@ -19,7 +19,9 @@ use std::sync::Arc;
 
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_ledger::transient_crypto::curve::Fr;
-use moonproof_ledger::transient_crypto::proofs::{Proof, ProofPreimage, ProvingKeyMaterial, ProvingProvider};
+use moonproof_ledger::transient_crypto::proofs::{
+    Proof, ProofPreimage, ProvingKeyMaterial, ProvingProvider,
+};
 
 use crate::versioned::{ProofPreimageVersioned, ProofVersioned};
 
@@ -80,17 +82,11 @@ impl HttpProvingProvider {
 }
 
 impl ProvingProvider for HttpProvingProvider {
-    async fn check(
-        &self,
-        preimage: &ProofPreimage,
-    ) -> Result<Vec<Option<usize>>, anyhow::Error> {
+    async fn check(&self, preimage: &ProofPreimage) -> Result<Vec<Option<usize>>, anyhow::Error> {
         let payload: (
             ProofPreimageVersioned,
             Option<moonproof_ledger::transient_crypto::proofs::WrappedIr>,
-        ) = (
-            ProofPreimageVersioned::V2(Arc::new(preimage.clone())),
-            None,
-        );
+        ) = (ProofPreimageVersioned::V2(Arc::new(preimage.clone())), None);
         let mut body = Vec::new();
         tagged_serialize(&payload, &mut body)
             .map_err(|e| anyhow::anyhow!("serialize check payload: {e}"))?;

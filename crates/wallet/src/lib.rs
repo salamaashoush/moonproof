@@ -61,6 +61,7 @@ pub use balancer::{
     balance, BalanceRecipe, BalanceRequest, CoinSelector, CounterOffer, Imbalances, OutputRecipe,
     SmallestFirstSelector,
 };
+pub use display::{format_dust, format_night};
 pub use dust::{
     available_coins as dust_available_coins,
     available_coins_with_generated_dust as dust_available_coins_with_generated_dust,
@@ -78,21 +79,18 @@ pub use dust::{
 };
 pub use error::{Result, WalletError};
 pub use facade::{
-    balance_dust_fee, balance_unbound_transaction, build_combined_outputs, FeeContext,
+    balance_dust_fee, balance_unbound_transaction, build_combined_outputs,
     build_deregistration_recipe, build_dust_balancing_tx, build_init_swap_recipe,
-    build_registration_recipe,
-    build_transfer_recipe as build_facade_transfer_recipe, ended_transaction_result,
-    fetch_chain_parameters, finalize_recipe, finalized_tx_handles, fold_dust_events,
-    fold_shielded_ticks, fold_unshielded_ticks, has_dust_balancing_intent, init_swap,
-    parse_shielded_token_label, parse_unshielded_token_label,
-    serialize_finalized, sign_recipe, submit_finalized, transaction_result, ChainParameters,
-    CombinedTokenTransfer,
-    FacadeState, FacadeSyncProgress, FinalizedTransaction, FinalizedTransactionRecipe,
+    build_registration_recipe, build_transfer_recipe as build_facade_transfer_recipe,
+    ended_transaction_result, fetch_chain_parameters, finalize_recipe, finalized_tx_handles,
+    fold_dust_events, fold_shielded_ticks, fold_unshielded_ticks, has_dust_balancing_intent,
+    init_swap, parse_shielded_token_label, parse_unshielded_token_label, serialize_finalized,
+    sign_recipe, submit_finalized, transaction_result, ChainParameters, CombinedTokenTransfer,
+    FacadeState, FacadeSyncProgress, FeeContext, FinalizedTransaction, FinalizedTransactionRecipe,
     FinalizedTxHandles, ProvenTransaction, RegistrationParams, ShieldedTokenTransfer,
     SignedRegistrationRecipe, SubmissionEnd, SubmissionOptions, SubmissionWatch, SwapInputs,
-    SwapOptions, SwapSigningKeys,
-    TransferOptions, TransferSigningKeys, UnprovenTransaction, UnprovenTransactionRecipe,
-    UnshieldedTokenTransfer, UnsignedRegistrationRecipe,
+    SwapOptions, SwapSigningKeys, TransferOptions, TransferSigningKeys, UnprovenTransaction,
+    UnprovenTransactionRecipe, UnshieldedTokenTransfer, UnsignedRegistrationRecipe,
 };
 pub use facade::{
     balance_sealed_recipe, balance_unbound_recipe, balance_unproven_transaction,
@@ -100,7 +98,6 @@ pub use facade::{
     SealedBalancingRecipe, TransactionImbalances, UnboundBalancingRecipe,
 };
 pub use hd::{AccountKey, CompositeRoleKey, HDWallet, Role, RoleKey, SecretKey};
-pub use display::{format_dust, format_night};
 pub use keystore_addresses::derive_addresses;
 pub use pending_tx::{
     InMemoryPendingTransactionsStorage, NoOpPendingTransactionsStorage, PendingTransactionEntry,

@@ -25,9 +25,9 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::signatures::{SigningKey, VerifyingKey};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::serialize::{tagged_deserialize, Tagged};
+use moonproof_ledger::signatures::{SigningKey, VerifyingKey};
 use moonproof_wallet::facade::registration as rust;
 use moonproof_wallet::UtxoWithMeta as RustUtxoWithMeta;
 use rand::rngs::OsRng;

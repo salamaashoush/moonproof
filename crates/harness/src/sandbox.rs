@@ -55,9 +55,7 @@ use uuid::Uuid;
 
 use crate::health;
 use crate::orchestrator;
-use crate::spec::{
-    default_spec_with_overrides, HarnessSpec, PortMapping, SpecOverrides,
-};
+use crate::spec::{default_spec_with_overrides, HarnessSpec, PortMapping, SpecOverrides};
 
 /// Marker baked into every sandbox container/network name. Lets
 /// [`cleanup_stale_sandboxes`] find leftovers from crashed tests
@@ -323,9 +321,7 @@ impl Sandbox {
         // spec's image refs.
         let resolved_cache_key = builder.try_warm_cache.as_ref().map(|req| match req {
             WarmCacheRequest::Explicit(k) => k.clone(),
-            WarmCacheRequest::Auto(marker) => {
-                crate::warm_cache::derive_cache_key(&spec, marker)
-            }
+            WarmCacheRequest::Auto(marker) => crate::warm_cache::derive_cache_key(&spec, marker),
         });
         let warm_started = if let Some(cache_key) = resolved_cache_key.as_deref() {
             if crate::warm_cache::has_warm_images(&docker, cache_key)
@@ -334,8 +330,7 @@ impl Sandbox {
             {
                 for svc in &mut spec.services {
                     if crate::warm_cache::WARM_SERVICE_KEYS.contains(&svc.key) {
-                        svc.image_ref =
-                            crate::warm_cache::warm_image_ref(svc.key, cache_key);
+                        svc.image_ref = crate::warm_cache::warm_image_ref(svc.key, cache_key);
                         // Warm images come from local cache, never
                         // need digest verification — the cache key
                         // already pins the content.
@@ -358,9 +353,7 @@ impl Sandbox {
         orchestrator::ensure_network(&docker, &spec)
             .await
             .context("sandbox network")?;
-        let deadline = builder
-            .readiness_timeout
-            .unwrap_or(Duration::from_mins(3));
+        let deadline = builder.readiness_timeout.unwrap_or(Duration::from_mins(3));
         orchestrator::create_and_start_all(&docker, &spec, deadline)
             .await
             .context("sandbox start")?;
@@ -429,9 +422,7 @@ impl Sandbox {
     /// node service was disabled.
     #[must_use]
     pub fn node_rpc_url(&self) -> Option<String> {
-        self.ports
-            .node_rpc
-            .map(|p| format!("http://127.0.0.1:{p}"))
+        self.ports.node_rpc.map(|p| format!("http://127.0.0.1:{p}"))
     }
 
     /// URL the indexer's HTTP endpoint is listening on. `None` if the
@@ -718,7 +709,12 @@ async fn read_assigned_port(docker: &Docker, spec: &HarnessSpec, key: &str) -> R
     let assigned = bindings
         .iter()
         .find_map(|b| b.host_port.as_ref())
-        .ok_or_else(|| anyhow!("container {} {want}/tcp has no HostPort", svc.container_name))?;
+        .ok_or_else(|| {
+            anyhow!(
+                "container {} {want}/tcp has no HostPort",
+                svc.container_name
+            )
+        })?;
     assigned
         .parse::<u16>()
         .with_context(|| format!("parsing assigned port {assigned}"))

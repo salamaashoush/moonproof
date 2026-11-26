@@ -7,6 +7,7 @@
 
 use std::sync::Mutex;
 
+use moonproof_wallet::ProtocolVersion as RustProtocolVersion;
 use moonproof_wallet::dust::{
     DustState as RustDustState, SyncProgressUpdate as RustDustProgressUpdate,
 };
@@ -19,7 +20,6 @@ use moonproof_wallet::unshielded::{
     UnshieldedUtxo as RustUnshieldedUtxo, UpdateStatus as RustUpdateStatus, UtxoId as RustUtxoId,
     UtxoMeta as RustUtxoMeta, UtxoWithMeta as RustUtxoWithMeta,
 };
-use moonproof_wallet::ProtocolVersion as RustProtocolVersion;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
@@ -318,8 +318,11 @@ impl ShieldedState {
         is_connected: Option<bool>,
     ) -> Result<()> {
         fn parse_idx(name: &str, v: Option<String>) -> Result<Option<u64>> {
-            v.map(|s| s.parse().map_err(|e| Error::from_reason(format!("{name}: {e}"))))
-                .transpose()
+            v.map(|s| {
+                s.parse()
+                    .map_err(|e| Error::from_reason(format!("{name}: {e}")))
+            })
+            .transpose()
         }
         let a = parse_idx("applied_index", applied_index)?;
         let h_w = parse_idx(
@@ -798,4 +801,3 @@ fn build_rust_progress(p: FacadeSyncProgress) -> Result<RustFacadeSyncProgress> 
         dust: RustSyncProgress::try_from(p.dust)?,
     })
 }
-

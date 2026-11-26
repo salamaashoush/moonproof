@@ -9,8 +9,8 @@ use moonproof_ledger::base_crypto::fab::{AlignedValue, ValueAtom};
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
-use moonproof_runtime_ir::ir::TypeDescriptor;
 use moonproof_runtime_ir::RuntimeValue;
+use moonproof_runtime_ir::ir::TypeDescriptor;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -189,10 +189,7 @@ pub fn decode_aligned_value_full(
 }
 
 #[wasm_bindgen(js_name = "atomBufferToAligned")]
-pub fn atom_buffer_to_aligned(
-    descriptor_json: &str,
-    buf: JsValue,
-) -> Result<Uint8Array, JsValue> {
+pub fn atom_buffer_to_aligned(descriptor_json: &str, buf: JsValue) -> Result<Uint8Array, JsValue> {
     let d = parse_descriptor(descriptor_json, "atom_buffer_to_aligned")?;
     let data: AtomBufferData = serde_wasm_bindgen::from_value(buf)?;
     let av = rt_walker::atom_buffer_to_aligned(&d, &data.into_rust()).map_err(walker_err)?;

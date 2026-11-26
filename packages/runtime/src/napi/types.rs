@@ -5,11 +5,11 @@
 //! ...) live in `@moonproof/node`.
 
 use moonproof_runtime::types::{
-    BlockHash as RustBlockHash, CircuitId as RustCircuitId,
-    CoinPublicKey as RustCoinPublicKey, EncPublicKey as RustEncPublicKey,
-    PrivateStateId as RustPrivateStateId, ProverKey as RustProverKey,
-    TransactionHash as RustTransactionHash, TransactionId as RustTransactionId,
-    VerifierKey as RustVerifierKey, ZkConfig as RustZkConfig, Zkir as RustZkir,
+    BlockHash as RustBlockHash, CircuitId as RustCircuitId, CoinPublicKey as RustCoinPublicKey,
+    EncPublicKey as RustEncPublicKey, PrivateStateId as RustPrivateStateId,
+    ProverKey as RustProverKey, TransactionHash as RustTransactionHash,
+    TransactionId as RustTransactionId, VerifierKey as RustVerifierKey, ZkConfig as RustZkConfig,
+    Zkir as RustZkir,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;

@@ -17,7 +17,6 @@
 //!    resulting `next_zswap_local_state` carries one input + one
 //!    (or two, for the partial case) typed outputs.
 
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -26,18 +25,18 @@ use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::Transaction;
 use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use moonproof_runtime_ir::RuntimeValue as Value;
 
-use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_contracts::unproven_call_tx::{
-    create_unproven_call_tx_from_initial_states, InitialStates, BuildCallOptions,
+    create_unproven_call_tx_from_initial_states, BuildCallOptions, InitialStates,
 };
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
+use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 
 #[derive(Debug, Default)]
@@ -139,7 +138,10 @@ fn build_withdraw_args(
     qcoin.insert("nonce".to_string(), Value::Bytes(qcoin_nonce.to_vec()));
     qcoin.insert("color".to_string(), Value::Bytes(qcoin_color.to_vec()));
     qcoin.insert("value".to_string(), Value::Int(i128::from(qcoin_value)));
-    qcoin.insert("mt_index".to_string(), Value::Int(i128::from(qcoin_mt_index)));
+    qcoin.insert(
+        "mt_index".to_string(),
+        Value::Int(i128::from(qcoin_mt_index)),
+    );
     let mut recipient = BTreeMap::new();
     recipient.insert("bytes".to_string(), Value::Bytes(recipient_pk.to_vec()));
     let mut obj = BTreeMap::new();

@@ -12,9 +12,17 @@ pub enum Error {
     #[error("account `{name}`: {message}")]
     Account { name: String, message: String },
     #[error("`{contract}` has no circuit `{circuit}` (circuits: {available})")]
-    UnknownCircuit { contract: String, circuit: String, available: String },
+    UnknownCircuit {
+        contract: String,
+        circuit: String,
+        available: String,
+    },
     #[error("`{contract}` has no ledger field `{field}` (fields: {available})")]
-    UnknownField { contract: String, field: String, available: String },
+    UnknownField {
+        contract: String,
+        field: String,
+        available: String,
+    },
     #[error("deploying `{contract}`: {message}")]
     Deploy { contract: String, message: String },
     #[error("verifying `{contract}`: {message}")]
@@ -22,16 +30,32 @@ pub enum Error {
     #[error("maintaining `{contract}`: {message}")]
     Maintenance { contract: String, message: String },
     #[error("joining `{contract}` at {address}: {message}")]
-    Join { contract: String, address: String, message: String },
+    Join {
+        contract: String,
+        address: String,
+        message: String,
+    },
     /// A circuit's `assert` did not hold; the chain is unchanged.
     #[error("{contract}.{circuit} reverted: {reason}")]
-    Reverted { contract: String, circuit: String, reason: String },
+    Reverted {
+        contract: String,
+        circuit: String,
+        reason: String,
+    },
     /// A circuit's execution failed, or the ledger would reject what it
     /// did (an overspend); the chain is unchanged.
     #[error("{contract}.{circuit} failed: {message}")]
-    Call { contract: String, circuit: String, message: String },
+    Call {
+        contract: String,
+        circuit: String,
+        message: String,
+    },
     #[error("reading `{contract}.{field}`: {message}")]
-    Ledger { contract: String, field: String, message: String },
+    Ledger {
+        contract: String,
+        field: String,
+        message: String,
+    },
     #[error("no contract {0} on this chain")]
     UnknownContractId(String),
     #[error("no batch {0} is open on this chain")]
@@ -43,7 +67,10 @@ pub enum Error {
     /// The chain cannot do this: a network has no clock to move, no
     /// snapshots and no funding faucet of its own.
     #[error("{operation} is only available on the simulator; this chain is {chain}")]
-    Unsupported { operation: &'static str, chain: String },
+    Unsupported {
+        operation: &'static str,
+        chain: String,
+    },
     #[error("configuration: {0}")]
     Config(String),
     #[error("network {network}: {message}")]

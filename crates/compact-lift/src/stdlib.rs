@@ -52,22 +52,41 @@ fn address(name: &str) -> TypeDescriptor {
 fn either(left: TypeDescriptor, right: TypeDescriptor) -> TypeDescriptor {
     structure(
         "Either",
-        &[("is_left", TypeDescriptor::Boolean), ("left", left), ("right", right)],
+        &[
+            ("is_left", TypeDescriptor::Boolean),
+            ("left", left),
+            ("right", right),
+        ],
     )
 }
 
 fn maybe(of: TypeDescriptor) -> TypeDescriptor {
-    structure("Maybe", &[("is_some", TypeDescriptor::Boolean), ("value", of)])
+    structure(
+        "Maybe",
+        &[("is_some", TypeDescriptor::Boolean), ("value", of)],
+    )
 }
 
 fn coin() -> TypeDescriptor {
-    structure("ShieldedCoinInfo", &[("nonce", bytes32()), ("color", bytes32()), ("value", uint128())])
+    structure(
+        "ShieldedCoinInfo",
+        &[
+            ("nonce", bytes32()),
+            ("color", bytes32()),
+            ("value", uint128()),
+        ],
+    )
 }
 
 fn qualified_coin() -> TypeDescriptor {
     structure(
         "QualifiedShieldedCoinInfo",
-        &[("nonce", bytes32()), ("color", bytes32()), ("value", uint128()), ("mt_index", uint64())],
+        &[
+            ("nonce", bytes32()),
+            ("color", bytes32()),
+            ("value", uint128()),
+            ("mt_index", uint64()),
+        ],
     )
 }
 
@@ -80,7 +99,10 @@ fn unshielded_recipient() -> TypeDescriptor {
 }
 
 fn send_result() -> TypeDescriptor {
-    structure("ShieldedSendResult", &[("change", maybe(coin())), ("sent", coin())])
+    structure(
+        "ShieldedSendResult",
+        &[("change", maybe(coin())), ("sent", coin())],
+    )
 }
 
 fn unit() -> TypeDescriptor {
@@ -94,11 +116,17 @@ pub fn signature(name: &str) -> Option<Sig> {
     let (args, result) = match name {
         "nativeToken" => (vec![], bytes32()),
         "tokenType" => (vec![bytes32(), address("ContractAddress")], bytes32()),
-        "mintShieldedToken" => (vec![bytes32(), uint64(), bytes32(), shielded_recipient()], coin()),
+        "mintShieldedToken" => (
+            vec![bytes32(), uint64(), bytes32(), shielded_recipient()],
+            coin(),
+        ),
         "evolveNonce" => (vec![uint128(), bytes32()], bytes32()),
         "shieldedBurnAddress" => (vec![], shielded_recipient()),
         "receiveShielded" => (vec![coin()], unit()),
-        "sendShielded" => (vec![qualified_coin(), shielded_recipient(), uint128()], send_result()),
+        "sendShielded" => (
+            vec![qualified_coin(), shielded_recipient(), uint128()],
+            send_result(),
+        ),
         "sendImmediateShielded" => (vec![coin(), shielded_recipient(), uint128()], send_result()),
         "mergeCoin" => (vec![qualified_coin(), qualified_coin()], coin()),
         "mergeCoinImmediate" => (vec![qualified_coin(), coin()], coin()),
@@ -108,14 +136,15 @@ pub fn signature(name: &str) -> Option<Sig> {
         "coinNullifier" => (vec![coin(), address("ContractAddress")], bytes32()),
         "blockTimeLt" | "blockTimeGte" | "blockTimeGt" | "blockTimeLte" => {
             (vec![uint64()], TypeDescriptor::Boolean)
-        },
+        }
         "mintUnshieldedToken" => (vec![bytes32(), uint64(), unshielded_recipient()], bytes32()),
         "sendUnshielded" => (vec![bytes32(), uint128(), unshielded_recipient()], unit()),
         "receiveUnshielded" => (vec![bytes32(), uint128()], unit()),
         "unshieldedBalance" => (vec![bytes32()], uint128()),
-        "unshieldedBalanceLt" | "unshieldedBalanceGte" | "unshieldedBalanceGt" | "unshieldedBalanceLte" => {
-            (vec![bytes32(), uint128()], TypeDescriptor::Boolean)
-        },
+        "unshieldedBalanceLt"
+        | "unshieldedBalanceGte"
+        | "unshieldedBalanceGt"
+        | "unshieldedBalanceLte" => (vec![bytes32(), uint128()], TypeDescriptor::Boolean),
         _ => return None,
     };
     Some(Sig { args, result })

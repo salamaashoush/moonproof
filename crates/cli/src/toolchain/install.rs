@@ -132,7 +132,8 @@ pub fn install(
             .with_context(|| format!("removing {} for --force reinstall", version_dir.display()))?;
     }
 
-    fs::create_dir_all(&version_dir).with_context(|| format!("creating {}", version_dir.display()))?;
+    fs::create_dir_all(&version_dir)
+        .with_context(|| format!("creating {}", version_dir.display()))?;
 
     println!("downloading {url}");
     let bytes = download(&url)?;
@@ -212,9 +213,7 @@ fn resolve_asset(source: Source, version: &str) -> Result<(String, String, Strin
             (is_zip(name) || is_tar_gz(name)) && subs.iter().any(|s| name.contains(s))
         })
         .ok_or_else(|| {
-            anyhow!(
-                "release {tag} in {repo} has no asset for this platform (looked for {subs:?})"
-            )
+            anyhow!("release {tag} in {repo} has no asset for this platform (looked for {subs:?})")
         })?;
 
     let name = asset["name"].as_str().unwrap_or_default().to_owned();

@@ -12,9 +12,9 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
-use moonproof_indexer_client::ContractActionTickRaw as RustTick;
 use moonproof_contracts::fold_contract_actions as rust_fold;
+use moonproof_indexer_client::ContractActionTickRaw as RustTick;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::state::{
     contract_address_to_hex as rust_contract_address_to_hex,
     ContractRuntimeState as RustContractRuntimeState,
@@ -79,7 +79,9 @@ impl ContractRuntimeState {
         let rust_tick = ffi_tick_to_rust(tick);
         let inner = moonproof_contracts::state_fold::from_observed(expected, &rust_tick)
             .map_err(RuntimeError::from)?;
-        Ok(Arc::new(Self { inner: std::sync::Mutex::new(inner) }))
+        Ok(Arc::new(Self {
+            inner: std::sync::Mutex::new(inner),
+        }))
     }
 
     /// Lower-case 64-char hex of the contract address.
@@ -212,7 +214,9 @@ pub fn fold_contract_actions(
 ) -> Result<Arc<ContractRuntimeState>, RuntimeError> {
     let rust_ticks: Vec<RustTick> = ticks.into_iter().map(ffi_tick_to_rust).collect();
     let next = rust_fold(state.lock().clone(), rust_ticks).map_err(RuntimeError::from)?;
-    Ok(Arc::new(ContractRuntimeState { inner: std::sync::Mutex::new(next) }))
+    Ok(Arc::new(ContractRuntimeState {
+        inner: std::sync::Mutex::new(next),
+    }))
 }
 
 // =============================================================================

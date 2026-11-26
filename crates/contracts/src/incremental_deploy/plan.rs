@@ -496,7 +496,10 @@ mod tests {
         let circuits = vec![w("a", 10)];
         let b = budget(100, 50, 100); // max_tx_bytes <= maintenance_overhead
         let err = plan_incremental_deploy(&circuits, &b).unwrap_err();
-        assert!(format!("{err}").contains("maintenance-tx overhead"), "{err}");
+        assert!(
+            format!("{err}").contains("maintenance-tx overhead"),
+            "{err}"
+        );
     }
 
     #[test]

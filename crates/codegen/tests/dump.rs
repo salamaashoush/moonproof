@@ -4,8 +4,8 @@
 
 use std::path::PathBuf;
 
-use moonproof_codegen_core::load_typed_contract_ir;
 use moonproof_codegen::{emit, Lang};
+use moonproof_codegen_core::load_typed_contract_ir;
 
 fn fixture_dir(name: &str) -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));

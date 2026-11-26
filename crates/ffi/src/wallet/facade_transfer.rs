@@ -34,11 +34,11 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
 use moonproof_ledger::ledger::structure::{ProofPreimageMarker, Transaction};
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use moonproof_ledger::transient_crypto::hash::HashOutput;
@@ -363,8 +363,10 @@ pub fn balance_dust_fee(
     ledger_parameters_bytes: Vec<u8>,
 ) -> Result<Vec<u8>, WalletError> {
     let base_tx: UnprovenTransaction = de(&base_tx_bytes, "balance_dust_fee.base_tx")?;
-    let ledger_parameters: moonproof_ledger::ledger::structure::LedgerParameters =
-        de(&ledger_parameters_bytes, "balance_dust_fee.ledger_parameters")?;
+    let ledger_parameters: moonproof_ledger::ledger::structure::LedgerParameters = de(
+        &ledger_parameters_bytes,
+        "balance_dust_fee.ledger_parameters",
+    )?;
     let dsk = dust_secret_key.inner.clone();
     let snap = dust_state.snapshot();
     let mut rng = OsRng;

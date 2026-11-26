@@ -25,25 +25,25 @@ use std::collections::HashMap;
 #[cfg(test)]
 use std::sync::Arc;
 
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::onchain_runtime::state::EntryPointBuf;
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, Result};
-use moonproof_runtime::executable::ConstructorContext;
-use moonproof_runtime_ir::RuntimeValue;
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime::ir_executable::IrExecutable;
 use crate::providers::{HasWallet, HasZkConfig, WalletProvider, ZkConfigProvider};
 use crate::tx_model::{
     UnsubmittedDeployTxData, UnsubmittedDeployTxPrivateData, UnsubmittedDeployTxPublicData,
 };
 use crate::types::{CircuitId, CoinPublicKey, EncPublicKey, PrivateStateId};
 use crate::utils::ledger_utils::{build_contract_deploy, ttl_one_hour};
+use moonproof_runtime::executable::ConstructorContext;
+use moonproof_runtime::ir::witnesses::Witnesses;
+use moonproof_runtime::ir_executable::IrExecutable;
+use moonproof_runtime_ir::RuntimeValue;
 
 // =====================================================================
 // Options
@@ -172,7 +172,8 @@ where
     let signing_key = options.signing_key.clone().unwrap_or_else(|| {
         let mut bytes = [0u8; 32];
         rng.fill_bytes(&mut bytes);
-        moonproof_ledger::signatures::schnorr_signing_key(&bytes).expect("32 random bytes parse into a SigningKey")
+        moonproof_ledger::signatures::schnorr_signing_key(&bytes)
+            .expect("32 random bytes parse into a SigningKey")
     });
 
     // (1) Run the constructor. This drives the real onchain-runtime
@@ -205,7 +206,9 @@ where
     // + `assembleContract` in `createUnprovenLedgerDeployTx`).
     init.initial_contract_state.maintenance_authority =
         moonproof_ledger::onchain_runtime::state::ContractMaintenanceAuthority {
-            committee: vec![moonproof_ledger::signatures::maintenance_verifying_key(&signing_key)],
+            committee: vec![moonproof_ledger::signatures::maintenance_verifying_key(
+                &signing_key,
+            )],
             threshold: 1,
             counter: 0,
         };
@@ -224,14 +227,16 @@ where
         let mut pruned = StorageHashMap::new();
         for id in subset {
             let entry: EntryPointBuf = id.as_str().as_bytes().into();
-            let op = full.get(&entry).ok_or_else(|| ContractRuntimeError::Provider {
-                provider: "create_unproven_deploy_tx",
-                message: format!(
-                    "register_circuits names circuit '{}', which is not in the contract's \
+            let op = full
+                .get(&entry)
+                .ok_or_else(|| ContractRuntimeError::Provider {
+                    provider: "create_unproven_deploy_tx",
+                    message: format!(
+                        "register_circuits names circuit '{}', which is not in the contract's \
                      register_operations — only declared circuits can be deployed",
-                    id.as_str(),
-                ),
-            })?;
+                        id.as_str(),
+                    ),
+                })?;
             pruned = pruned.insert(entry, (*op).clone());
         }
         init.initial_contract_state.operations = pruned;
@@ -315,15 +320,17 @@ mod tests {
     use super::*;
     use crate::providers::fs_zk_config::FileSystemZkConfigProvider;
     use crate::test_helpers::{counter_fixture_root, counter_ir_executable};
-    use rand::rngs::StdRng;
     use moonproof_runtime_ir::RuntimeValue as Value;
+    use rand::rngs::StdRng;
     use rand::SeedableRng;
 
     fn fixture_options() -> DeployOptions {
         DeployOptions {
             constructor_args: Value::Null,
             initial_private_state: Value::Null,
-            signing_key: Some(moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap()),
+            signing_key: Some(
+                moonproof_ledger::signatures::schnorr_signing_key(&[0x33u8; 32]).unwrap(),
+            ),
             additional_coin_enc_public_key_mappings: None,
             current_time: Timestamp::from_secs(0),
             network_id: "local-test".to_owned(),
@@ -364,7 +371,10 @@ mod tests {
             .expect("serialize unproven tx");
         assert_ne!(bytes, [] as [u8; 0]);
         assert!(bytes.len() > 32);
-        assert_eq!(data.private.new_coins, [] as [moonproof_ledger::coin_structure::coin::Info; 0]);
+        assert_eq!(
+            data.private.new_coins,
+            [] as [moonproof_ledger::coin_structure::coin::Info; 0]
+        );
     }
 
     #[tokio::test]

@@ -256,9 +256,7 @@ fn read_dotted(cfg: &Config, key: &str) -> Option<String> {
             cfg.networks.get(*net).and_then(|n| n.chain_kind.clone())
         }
 
-        ["wallet", "default_wallet"] => {
-            cfg.wallet.as_ref().and_then(|w| w.default_wallet.clone())
-        }
+        ["wallet", "default_wallet"] => cfg.wallet.as_ref().and_then(|w| w.default_wallet.clone()),
         ["wallet", "cache_unlock_in_keychain"] => cfg
             .wallet
             .as_ref()
@@ -413,10 +411,7 @@ mod tests {
         std::fs::write(&path, "default_network = \"preview\"\n").unwrap();
         let cfg = load_layer(&path).unwrap();
         assert!(cfg.default_network.is_none());
-        assert_eq!(
-            cfg.dev.unwrap().default_network.as_deref(),
-            Some("preview")
-        );
+        assert_eq!(cfg.dev.unwrap().default_network.as_deref(), Some("preview"));
     }
 
     #[test]

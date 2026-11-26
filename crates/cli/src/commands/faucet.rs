@@ -4,9 +4,8 @@ use anyhow::{Context, Result};
 use moonproof_keystore::seed::seed_from_mnemonic;
 use moonproof_node_client::SubmissionStage;
 use moonproof_wallet::{
-    build_facade_transfer_recipe, CombinedTokenTransfer,
-    Wallet, TokenType, TransferOptions, TransferSigningKeys,
-    UnshieldedTokenTransfer, GENESIS_MINT_WALLET_SEED_HEX,
+    build_facade_transfer_recipe, CombinedTokenTransfer, TokenType, TransferOptions,
+    TransferSigningKeys, UnshieldedTokenTransfer, Wallet, GENESIS_MINT_WALLET_SEED_HEX,
 };
 
 use crate::cli::FaucetArgs;
@@ -40,9 +39,7 @@ async fn run_async(args: FaucetArgs, no_keychain: bool) -> Result<()> {
     // which exists in the local-dev chain spec but not on any public
     // network. For preview / preprod use the public HTTP faucet via
     // `moonproof network faucet --request <ADDRESS>`.
-    if network.network_id
-        != moonproof_wallet::abstractions::NetworkId::Undeployed
-    {
+    if network.network_id != moonproof_wallet::abstractions::NetworkId::Undeployed {
         let hint = moonproof_wallet::session::faucet_url(&network.name)
             .map_or_default(|url| format!(" Use the public HTTP faucet: {url}"));
         anyhow::bail!(
@@ -350,4 +347,3 @@ mod tests {
         assert_eq!(MAX_BATCH_COUNT, 10);
     }
 }
-

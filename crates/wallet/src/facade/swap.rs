@@ -368,7 +368,9 @@ mod tests {
         UnshieldedUpdate, UnshieldedUtxo, UtxoId, UtxoMeta, UtxoWithMeta,
     };
     use moonproof_ledger::base_crypto::time::Duration;
-    use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, Nonce, ShieldedTokenType, UserAddress};
+    use moonproof_ledger::coin_structure::coin::{
+        Info as CoinInfo, Nonce, ShieldedTokenType, UserAddress,
+    };
     use moonproof_ledger::ledger::dust::{DustParameters, DustSecretKey};
     use moonproof_ledger::ledger::structure::Transaction;
     use moonproof_ledger::serialize::Serializable;

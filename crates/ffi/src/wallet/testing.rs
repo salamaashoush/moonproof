@@ -69,8 +69,8 @@ impl Wallet {
         hex_seed: String,
         network: NetworkId,
     ) -> Result<Arc<Self>, WalletError> {
-        let inner = RustWallet::from_hex_seed(&hex_seed, network.into())
-            .map_err(WalletError::from)?;
+        let inner =
+            RustWallet::from_hex_seed(&hex_seed, network.into()).map_err(WalletError::from)?;
         Ok(Arc::new(Self { inner }))
     }
 

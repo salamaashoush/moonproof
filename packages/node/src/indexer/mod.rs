@@ -11,7 +11,7 @@ use moonproof_indexer_client::{
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
-use crate::presented::{shown, Shown};
+use crate::presented::{Shown, shown};
 
 // ============================================================================
 // IndexerClient

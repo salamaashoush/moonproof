@@ -23,11 +23,11 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::base_crypto::time::Timestamp;
-use moonproof_ledger::serialize::{tagged_serialize, Serializable, Tagged};
 use moonproof_indexer_client::{
     ShieldedTxRaw as RustShieldedTxRaw, UnshieldedTxRaw as RustUnshieldedTxRaw,
 };
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::serialize::{tagged_serialize, Serializable, Tagged};
 use moonproof_wallet::facade::sync as rust;
 
 use crate::error::WalletError;

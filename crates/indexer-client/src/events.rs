@@ -200,7 +200,11 @@ fn text(v: &Value, field: &str) -> Result<String, IndexerError> {
     v.get(field)
         .and_then(Value::as_str)
         .map(ToOwned::to_owned)
-        .ok_or_else(|| shape(format!("contract event field `{field}` missing or not a string")))
+        .ok_or_else(|| {
+            shape(format!(
+                "contract event field `{field}` missing or not a string"
+            ))
+        })
 }
 
 fn optional_text(v: &Value, field: &str) -> Option<String> {
@@ -208,9 +212,11 @@ fn optional_text(v: &Value, field: &str) -> Option<String> {
 }
 
 fn number(v: &Value, field: &str) -> Result<u64, IndexerError> {
-    v.get(field)
-        .and_then(Value::as_u64)
-        .ok_or_else(|| shape(format!("contract event field `{field}` missing or not a count")))
+    v.get(field).and_then(Value::as_u64).ok_or_else(|| {
+        shape(format!(
+            "contract event field `{field}` missing or not a count"
+        ))
+    })
 }
 
 fn address(v: &Value, field: &str) -> Result<EventAddress, IndexerError> {
@@ -365,8 +371,16 @@ mod tests {
 
     #[test]
     fn parses_the_payload_free_events() {
-        assert_eq!(parse_contract_event(&base("PausedEvent")).unwrap().kind, ContractEventKind::Paused);
-        assert_eq!(parse_contract_event(&base("MiscContractEvent")).unwrap().kind, ContractEventKind::Misc);
+        assert_eq!(
+            parse_contract_event(&base("PausedEvent")).unwrap().kind,
+            ContractEventKind::Paused
+        );
+        assert_eq!(
+            parse_contract_event(&base("MiscContractEvent"))
+                .unwrap()
+                .kind,
+            ContractEventKind::Misc
+        );
     }
 
     #[test]

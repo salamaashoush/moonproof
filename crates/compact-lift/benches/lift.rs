@@ -8,7 +8,7 @@
 //! `RuntimeIr`) and `lift_and_serialize` (the former + CBOR encode),
 //! so the report can attribute time to parsing vs. serialization.
 
-use criterion::{criterion_group, criterion_main, Criterion};
+use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 
 fn contract_dir() -> std::path::PathBuf {

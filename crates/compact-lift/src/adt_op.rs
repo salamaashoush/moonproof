@@ -9,10 +9,10 @@
 //! are inspection metadata. We reconstruct what is recoverable from the
 //! recipe + the ledger layout.
 
+use moonproof_runtime_ir::RuntimeValue;
 use moonproof_runtime_ir::ir::{
     AdtOpInvocation, Expression, PathElement, Storage, TypeDescriptor, VmInstr,
 };
-use moonproof_runtime_ir::RuntimeValue;
 
 use crate::error::{LiftError, Result};
 use crate::lift_ctx::LiftCtx;
@@ -120,7 +120,10 @@ fn target_index(vm_ops: &[VmInstr]) -> Result<u32> {
                 .map_err(|_| LiftError::shape("adt-op", "ledger index out of range"));
         }
     }
-    Err(LiftError::shape("adt-op", "recipe has no `align` navigation step"))
+    Err(LiftError::shape(
+        "adt-op",
+        "recipe has no `align` navigation step",
+    ))
 }
 
 /// Result type the operation produces.
@@ -282,13 +285,13 @@ fn ref_operands(vm_ops: &[VmInstr]) -> Vec<Expression> {
                 for v in map.values() {
                     walk(v, out);
                 }
-            },
+            }
             RuntimeValue::Array(items) => {
                 for v in items {
                     walk(v, out);
                 }
-            },
-            _ => {},
+            }
+            _ => {}
         }
     }
     let mut out = Vec::new();

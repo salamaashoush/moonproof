@@ -17,12 +17,21 @@ pub fn run(args: &ConsoleArgs) -> Result<()> {
             .join("repl_history"),
     };
     if let Some(parent) = history.parent() {
-        std::fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("creating {}", parent.display()))?;
     }
     println!("moonproof console v{}", env!("CARGO_PKG_VERSION"));
     let mut command = runtime.console(&history)?;
-    pass_session(&mut command, args.network.as_deref(), args.wallet.as_deref());
-    exit_with(command.status().context("starting the JavaScript runtime")?)
+    pass_session(
+        &mut command,
+        args.network.as_deref(),
+        args.wallet.as_deref(),
+    );
+    exit_with(
+        command
+            .status()
+            .context("starting the JavaScript runtime")?,
+    )
 }
 
 fn pass_session(command: &mut std::process::Command, network: Option<&str>, wallet: Option<&str>) {
@@ -48,6 +57,14 @@ fn exit_with(status: std::process::ExitStatus) -> Result<()> {
 pub fn run_file(args: &RunArgs) -> Result<()> {
     let runtime = crate::js::Runtime::find(args.runtime.as_deref())?;
     let mut command = runtime.script(&args.file, &args.args)?;
-    pass_session(&mut command, args.network.as_deref(), args.wallet.as_deref());
-    exit_with(command.status().context("starting the JavaScript runtime")?)
+    pass_session(
+        &mut command,
+        args.network.as_deref(),
+        args.wallet.as_deref(),
+    );
+    exit_with(
+        command
+            .status()
+            .context("starting the JavaScript runtime")?,
+    )
 }

@@ -82,8 +82,12 @@ impl Session {
         if let Some(found) = self.state().network.clone() {
             return Ok(found);
         }
-        let name = self.network_name.clone().or_else(|| env("MOONPROOF_NETWORK"));
-        let network = chain::resolve_network(name.as_deref()).context("resolving network preset")?;
+        let name = self
+            .network_name
+            .clone()
+            .or_else(|| env("MOONPROOF_NETWORK"));
+        let network =
+            chain::resolve_network(name.as_deref()).context("resolving network preset")?;
         crate::wallet::confirm::confirm_irreversible_op(&network, "open a session on mainnet")?;
         self.state().network = Some(network.clone());
         Ok(network)
@@ -162,7 +166,8 @@ impl Session {
 
     /// Derive every transaction's randomness from `seed` from now on.
     pub fn seed_rng(&self, seed: u64) {
-        *self.rng.lock().unwrap_or_else(PoisonError::into_inner) = RngMode::Seeded(Box::new(StdRng::seed_from_u64(seed)));
+        *self.rng.lock().unwrap_or_else(PoisonError::into_inner) =
+            RngMode::Seeded(Box::new(StdRng::seed_from_u64(seed)));
     }
 
     /// Draw randomness from the operating system again.
@@ -172,7 +177,10 @@ impl Session {
 
     #[must_use]
     pub fn rng_seeded(&self) -> bool {
-        matches!(*self.rng.lock().unwrap_or_else(PoisonError::into_inner), RngMode::Seeded(_))
+        matches!(
+            *self.rng.lock().unwrap_or_else(PoisonError::into_inner),
+            RngMode::Seeded(_)
+        )
     }
 
     /// `n` bytes from the session's randomness.
@@ -365,10 +373,18 @@ pub fn message_bytes(message: &str, encoding: Option<&str>) -> Result<Vec<u8>> {
     use moonproof_wallet::signing::DataEncoding;
     match encoding.unwrap_or("text") {
         "text" | "Text" | "utf8" => Ok(message.as_bytes().to_vec()),
-        "hex" | "Hex" => DataEncoding::Hex.decode(message).map_err(|e| anyhow!("hex decode: {e}")),
-        "base64" | "Base64" => DataEncoding::Base64.decode(message).map_err(|e| anyhow!("base64 decode: {e}")),
-        "file" | "File" => std::fs::read(message).with_context(|| format!("reading message file {message}")),
-        other => Err(anyhow!("unknown encoding `{other}` (expected text, hex, base64 or file)")),
+        "hex" | "Hex" => DataEncoding::Hex
+            .decode(message)
+            .map_err(|e| anyhow!("hex decode: {e}")),
+        "base64" | "Base64" => DataEncoding::Base64
+            .decode(message)
+            .map_err(|e| anyhow!("base64 decode: {e}")),
+        "file" | "File" => {
+            std::fs::read(message).with_context(|| format!("reading message file {message}"))
+        }
+        other => Err(anyhow!(
+            "unknown encoding `{other}` (expected text, hex, base64 or file)"
+        )),
     }
 }
 
@@ -377,7 +393,12 @@ pub fn message_bytes(message: &str, encoding: Option<&str>) -> Result<Vec<u8>> {
 /// # Errors
 ///
 /// When the key or signature does not decode, or `scheme` is unknown.
-pub fn verify(payload: &[u8], signature_hex: &str, verifying_key_hex: &str, scheme: Option<&str>) -> Result<bool> {
+pub fn verify(
+    payload: &[u8],
+    signature_hex: &str,
+    verifying_key_hex: &str,
+    scheme: Option<&str>,
+) -> Result<bool> {
     moonproof_wallet::signing::verify_data(verifying_key_hex, payload, signature_hex, scheme)
         .map_err(|e| anyhow!("verify: {e}"))
 }
@@ -402,9 +423,9 @@ impl Session {
         let wallet = &signer.session().wallet;
         Ok(AccountView {
             name: signer.wallet_name().to_owned(),
-            user_address: hex::encode(wallet.user_address.0.0),
+            user_address: hex::encode(wallet.user_address.0 .0),
             address: wallet.bech32_address.clone(),
-            coin_public_key: hex::encode(wallet.zswap_secret_keys().coin_public_key().0.0),
+            coin_public_key: hex::encode(wallet.zswap_secret_keys().coin_public_key().0 .0),
         })
     }
 
@@ -417,9 +438,14 @@ impl Session {
         let signer = self.signer().await?;
         let synced = signer.synced().await?;
         let wallet = &signer.session().wallet;
-        let night = synced.unshielded.balance_for(&moonproof_wallet::TokenType::new("native"));
+        let night = synced
+            .unshielded
+            .balance_for(&moonproof_wallet::TokenType::new("native"));
         let dust = moonproof_wallet::dust_wallet_balance(&synced.dust, synced.chain_tip_ts());
-        let shielded = moonproof_wallet::shielded::wallet_balance(&synced.shielded, &wallet.zswap_secret_keys());
+        let shielded = moonproof_wallet::shielded::wallet_balance(
+            &synced.shielded,
+            &wallet.zswap_secret_keys(),
+        );
         Ok(Balance {
             address: wallet.bech32_address.clone(),
             network: signer.network().name.clone(),
@@ -430,7 +456,7 @@ impl Session {
                 .iter()
                 .map(|(token, summary)| {
                     (
-                        hex::encode(token.0.0),
+                        hex::encode(token.0 .0),
                         TokenBalance {
                             available: summary.available,
                             pending: summary.pending,
@@ -463,9 +489,9 @@ impl Session {
             .coins
             .iter()
             .map(|(_, coin)| Coin {
-                color: hex::encode(coin.type_.0.0),
+                color: hex::encode(coin.type_.0 .0),
                 value: coin.value,
-                nonce: hex::encode(coin.nonce.0.0),
+                nonce: hex::encode(coin.nonce.0 .0),
                 mt_index: coin.mt_index,
             })
             .collect())
@@ -476,8 +502,16 @@ impl Session {
     /// # Errors
     ///
     /// When the transfer does not build or is rejected.
-    pub async fn transfer(&self, address: &str, amount: u128, token: Option<&str>) -> Result<Submission> {
-        use moonproof_wallet::{build_combined_outputs, build_facade_transfer_recipe, TransferOptions, TransferSigningKeys};
+    pub async fn transfer(
+        &self,
+        address: &str,
+        amount: u128,
+        token: Option<&str>,
+    ) -> Result<Submission> {
+        use moonproof_wallet::{
+            build_combined_outputs, build_facade_transfer_recipe, TransferOptions,
+            TransferSigningKeys,
+        };
         let signer = self.signer().await?;
         let _turn = signer.turn().await;
         let synced = signer.sync().await?;
@@ -498,9 +532,12 @@ impl Session {
             current_time: block_ts,
             pay_fees: true,
         };
-        let (recipe, _) = build_facade_transfer_recipe(&mut self.next_rng(), synced, &outputs, &keys, &options)
-            .map_err(|e| anyhow!("building the transfer: {e}"))?;
-        let event = chain::submit_signed_recipe(s, recipe, moonproof_node_client::SubmissionStage::InBlock).await;
+        let (recipe, _) =
+            build_facade_transfer_recipe(&mut self.next_rng(), synced, &outputs, &keys, &options)
+                .map_err(|e| anyhow!("building the transfer: {e}"))?;
+        let event =
+            chain::submit_signed_recipe(s, recipe, moonproof_node_client::SubmissionStage::InBlock)
+                .await;
         signer.forget_sync().await;
         Ok(event?.into())
     }
@@ -513,14 +550,15 @@ impl Session {
     /// Off a local chain, or when the transfer is rejected.
     pub async fn faucet(&self, amount: Option<u128>) -> Result<Submission> {
         use moonproof_wallet::{
-            build_facade_transfer_recipe, CombinedTokenTransfer, TransferOptions, TransferSigningKeys,
-            UnshieldedTokenTransfer, GENESIS_MINT_WALLET_SEED_HEX,
+            build_facade_transfer_recipe, CombinedTokenTransfer, TransferOptions,
+            TransferSigningKeys, UnshieldedTokenTransfer, GENESIS_MINT_WALLET_SEED_HEX,
         };
         let signer = self.signer().await?;
         let network = signer.network().clone();
         let _turn = signer::genesis_turn(&network.name).await;
         let recipient = signer.session().wallet.owner_bytes();
-        let seed = hex::decode(GENESIS_MINT_WALLET_SEED_HEX).context("decoding the genesis seed")?;
+        let seed =
+            hex::decode(GENESIS_MINT_WALLET_SEED_HEX).context("decoding the genesis seed")?;
         let sender = chain::WalletSession {
             wallet: chain::derive_wallet(&seed, &network)?,
             node: chain::connect_node(&network).await?,
@@ -536,20 +574,28 @@ impl Session {
             night_verifying_key: &sender.wallet.verifying_key,
             sender_owner: sender.wallet.owner_bytes(),
         };
-        let outputs = vec![CombinedTokenTransfer::Unshielded(vec![UnshieldedTokenTransfer {
-            token_type: moonproof_wallet::TokenType::new("native"),
-            recipient,
-            amount: amount.unwrap_or(DEFAULT_FAUCET_AMOUNT),
-        }])];
+        let outputs = vec![CombinedTokenTransfer::Unshielded(vec![
+            UnshieldedTokenTransfer {
+                token_type: moonproof_wallet::TokenType::new("native"),
+                recipient,
+                amount: amount.unwrap_or(DEFAULT_FAUCET_AMOUNT),
+            },
+        ])];
         let block_ts = synced.chain_tip_ts();
         let options = TransferOptions {
             ttl: chain::ttl_from(block_ts),
             current_time: block_ts,
             pay_fees: true,
         };
-        let (recipe, _) = build_facade_transfer_recipe(&mut self.next_rng(), synced, &outputs, &keys, &options)
-            .map_err(|e| anyhow!("building the faucet transfer: {e}"))?;
-        let event = chain::submit_signed_recipe(&sender, recipe, moonproof_node_client::SubmissionStage::InBlock).await;
+        let (recipe, _) =
+            build_facade_transfer_recipe(&mut self.next_rng(), synced, &outputs, &keys, &options)
+                .map_err(|e| anyhow!("building the faucet transfer: {e}"))?;
+        let event = chain::submit_signed_recipe(
+            &sender,
+            recipe,
+            moonproof_node_client::SubmissionStage::InBlock,
+        )
+        .await;
         signer.forget_sync().await;
         Ok(event?.into())
     }
@@ -576,10 +622,10 @@ impl Session {
             chain::DustRegistration::Registered { event, .. } => {
                 chain::wait_for_dust_balance(signer.session(), 1).await?;
                 Ok(event.into())
-            },
-            chain::DustRegistration::NothingToRegister => {
-                Err(anyhow!("nothing to register: every available NIGHT UTXO already generates DUST"))
-            },
+            }
+            chain::DustRegistration::NothingToRegister => Err(anyhow!(
+                "nothing to register: every available NIGHT UTXO already generates DUST"
+            )),
         }
     }
 
@@ -592,7 +638,8 @@ impl Session {
         use moonproof_wallet::signing::{sign_data, signing_key_from_seed};
         let signer = self.signer().await?;
         let output = crate::wallet::unlock::with_seed_bytes(signer.keystore().as_ref(), |seed| {
-            let key = signing_key_from_seed(seed, 0, 0).map_err(|e| anyhow!("deriving the signing key: {e}"))?;
+            let key = signing_key_from_seed(seed, 0, 0)
+                .map_err(|e| anyhow!("deriving the signing key: {e}"))?;
             sign_data(&key, payload).map_err(|e| anyhow!("signing: {e}"))
         })?;
         Ok(Signed {
@@ -609,7 +656,9 @@ impl Session {
     ///
     /// When the store does not open.
     pub async fn history(&self) -> Result<Vec<HistoryEntry>> {
-        use moonproof_contracts::providers::{DiskTransactionHistoryConfig, DiskTransactionHistoryStorage};
+        use moonproof_contracts::providers::{
+            DiskTransactionHistoryConfig, DiskTransactionHistoryStorage,
+        };
         use moonproof_wallet::tx_history::TransactionHistoryStorage;
         let signer = self.signer().await?;
         let s = signer.session();
@@ -618,7 +667,10 @@ impl Session {
             .project_path
             .as_deref()
             .and_then(std::path::Path::parent)
-            .map_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()), std::path::Path::to_path_buf);
+            .map_or_else(
+                || std::env::current_dir().unwrap_or_else(|_| ".".into()),
+                std::path::Path::to_path_buf,
+            );
         let private_state = cfg.merged.private_state.clone();
         let account_id = private_state
             .as_ref()
@@ -635,7 +687,10 @@ impl Session {
                 .map_err(|e| anyhow!("deriving the store password: {e}"))?,
         })
         .map_err(|e| anyhow!("opening the history store: {e}"))?;
-        let entries = store.get_all().await.map_err(|e| anyhow!("reading the history: {e}"))?;
+        let entries = store
+            .get_all()
+            .await
+            .map_err(|e| anyhow!("reading the history: {e}"))?;
         Ok(entries
             .into_iter()
             .map(|entry| HistoryEntry {
@@ -655,7 +710,8 @@ impl Session {
     pub async fn transaction(&self, hash: &str) -> Result<moonproof_indexer_client::Transaction> {
         use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider, TransactionOffset};
         let network = self.network()?;
-        let client = HttpIndexerClient::new(&network.indexer_http).map_err(|e| anyhow!("indexer client: {e}"))?;
+        let client = HttpIndexerClient::new(&network.indexer_http)
+            .map_err(|e| anyhow!("indexer client: {e}"))?;
         let normalized = hash.trim_start_matches("0x").to_owned();
         client
             .transactions(TransactionOffset::Hash(normalized))
@@ -663,7 +719,12 @@ impl Session {
             .map_err(|e| anyhow!("indexer query: {e}"))?
             .into_iter()
             .next()
-            .ok_or_else(|| anyhow!("no transaction at hash {hash} on network `{}`", network.name))
+            .ok_or_else(|| {
+                anyhow!(
+                    "no transaction at hash {hash} on network `{}`",
+                    network.name
+                )
+            })
     }
 
     /// The transaction at `hash`, polled every `interval` until it appears
@@ -684,7 +745,10 @@ impl Session {
                 return Ok(found);
             }
             if Instant::now() >= deadline {
-                return Err(anyhow!("transaction {hash} did not appear within {}ms", timeout.as_millis()));
+                return Err(anyhow!(
+                    "transaction {hash} did not appear within {}ms",
+                    timeout.as_millis()
+                ));
             }
             tokio::time::sleep(interval).await;
         }
@@ -743,8 +807,14 @@ impl Session {
             .project_path
             .as_deref()
             .and_then(std::path::Path::parent)
-            .map_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()), std::path::Path::to_path_buf);
-        let cache = crate::deployments::read_cache(&crate::deployments::deployment_cache_path(&root, &network.name))?;
+            .map_or_else(
+                || std::env::current_dir().unwrap_or_else(|_| ".".into()),
+                std::path::Path::to_path_buf,
+            );
+        let cache = crate::deployments::read_cache(&crate::deployments::deployment_cache_path(
+            &root,
+            &network.name,
+        ))?;
         Ok(cache.contracts.get(name).map(|entry| DeployedRecord {
             name: name.to_owned(),
             network: network.name.clone(),

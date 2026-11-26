@@ -135,12 +135,15 @@ pub fn resolve_wallet_disk_path(
     // Default: per-(wallet, network) file under the stable per-user home,
     // independent of cwd.
     let file = format!("{}.redb", sanitize_account_id(account_id));
-    crate::wallet::paths::user_base_dir().map_or_else(|_| {
+    crate::wallet::paths::user_base_dir().map_or_else(
+        |_| {
             project_root
                 .join(DEFAULT_SUBDIR)
                 .join(WALLET_SUBDIR)
                 .join(&file)
-        }, |d| d.join(WALLET_SUBDIR).join(&file))
+        },
+        |d| d.join(WALLET_SUBDIR).join(&file),
+    )
 }
 
 /// Build the wallet-derived password source for a given session. Thin

@@ -23,8 +23,7 @@ pub fn resolve_ir_source(
         return Ok(src);
     }
     match toolchain.and_then(|t| t.ir_source.as_deref()) {
-        Some(s) => IrSource::from_str(s)
-            .map_err(|e| anyhow::anyhow!("[toolchain] ir_source: {e}")),
+        Some(s) => IrSource::from_str(s).map_err(|e| anyhow::anyhow!("[toolchain] ir_source: {e}")),
         None => Ok(IrSource::default()),
     }
 }
@@ -51,10 +50,10 @@ pub fn ensure_outputs(
             .clone()
             .unwrap_or_else(|| format!("contracts/{name}.compact"));
         let source = project_root.join(&source_rel);
-        let out_dir = section.output_dir.as_ref().map_or_else(
-            || managed_dir(project_root, name),
-            |d| project_root.join(d),
-        );
+        let out_dir = section
+            .output_dir
+            .as_ref()
+            .map_or_else(|| managed_dir(project_root, name), |d| project_root.join(d));
         match ensure_runtime_ir(&out_dir, &source, ir_source)
             .with_context(|| format!("compactc step failed for `{name}`"))?
         {

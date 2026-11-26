@@ -107,7 +107,11 @@ fn build_invoke_payload(
         &JsValue::from_str("witnessName"),
         &JsValue::from_str(witness_name),
     )?;
-    Reflect::set(&obj, &JsValue::from_str("args"), &runtime_value::to_js(args)?)?;
+    Reflect::set(
+        &obj,
+        &JsValue::from_str("args"),
+        &runtime_value::to_js(args)?,
+    )?;
     Reflect::set(
         &obj,
         &JsValue::from_str("privateState"),

@@ -47,7 +47,11 @@ pub fn generate<R: CryptoRng + RngCore>(rng: &mut R, word_count: usize) -> Resul
         18 => bip39::WordCount::Words18,
         21 => bip39::WordCount::Words21,
         24 => bip39::WordCount::Words24,
-        n => return Err(Error::Bip39(format!("unsupported word count {n}; use 12, 15, 18, 21 or 24"))),
+        n => {
+            return Err(Error::Bip39(format!(
+                "unsupported word count {n}; use 12, 15, 18, 21 or 24"
+            )))
+        }
     };
     let mnemonic = Mnemonic::generate_in_with(rng, bip39::Language::English, word_count)
         .map_err(|e| Error::Bip39(e.to_string()))?;

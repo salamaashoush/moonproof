@@ -9,8 +9,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use moonproof_contracts::providers::{
-    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, InProcessProofProvider,
-    InMemoryPrivateStateProvider, IndexerPublicDataProvider, NodeClientMidnightProvider,
+    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
+    InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
+    NodeClientMidnightProvider,
 };
 use moonproof_contracts::transaction::{ScopedTransactionOptions, TransactionContextImpl};
 use moonproof_contracts::tx_interfaces::{
@@ -18,8 +19,8 @@ use moonproof_contracts::tx_interfaces::{
 };
 use moonproof_contracts::types::{CircuitId, CoinPublicKey, ContractAddress, EncPublicKey};
 use moonproof_contracts::{
-    deploy_contract, find_deployed_contract, query_full, Contract, ContractRuntimeError, DeployOptions,
-    FindDeployedContractOptions,
+    deploy_contract, find_deployed_contract, query_full, Contract, ContractRuntimeError,
+    DeployOptions, FindDeployedContractOptions,
 };
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::onchain_runtime::state::ContractState;
@@ -74,7 +75,9 @@ pub type RngSource = Arc<dyn Fn() -> rand::rngs::StdRng + Send + Sync>;
 
 impl std::fmt::Debug for NetworkChain {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("NetworkChain").field("signer", &self.signer).finish_non_exhaustive()
+        f.debug_struct("NetworkChain")
+            .field("signer", &self.signer)
+            .finish_non_exhaustive()
     }
 }
 
@@ -105,7 +108,9 @@ impl NetworkChain {
     }
 
     fn rng(&self) -> rand::rngs::StdRng {
-        self.rng.as_ref().map_or_else(rand::rngs::StdRng::from_entropy, |source| source())
+        self.rng
+            .as_ref()
+            .map_or_else(rand::rngs::StdRng::from_entropy, |source| source())
     }
 
     /// The chain, recording each deploy in `project_root`'s deployment
@@ -153,12 +158,17 @@ impl NetworkChain {
         };
         let session = self.signer.session();
         let public_data = Arc::new(
-            IndexerPublicDataProvider::new(&session.network.indexer_http).map_err(|e| fail(format!("indexer: {e}")))?,
+            IndexerPublicDataProvider::new(&session.network.indexer_http)
+                .map_err(|e| fail(format!("indexer: {e}")))?,
         );
-        let zk_config = Arc::new(FileSystemZkConfigProvider::new(artifact.dir().to_path_buf()));
+        let zk_config = Arc::new(FileSystemZkConfigProvider::new(
+            artifact.dir().to_path_buf(),
+        ));
         let engine = Arc::new(ProverEngine::from_env().map_err(|e| fail(format!("prover: {e}")))?);
-        let proof =
-            Arc::new(InProcessProofProvider::new(EngineProvingProvider::new(engine)).with_zk_config(zk_config.clone()));
+        let proof = Arc::new(
+            InProcessProofProvider::new(EngineProvingProvider::new(engine))
+                .with_zk_config(zk_config.clone()),
+        );
         let zswap = session.wallet.zswap_secret_keys();
         let mut enc = Vec::new();
         zswap
@@ -170,7 +180,7 @@ impl NetworkChain {
             .try_into()
             .map_err(|_| fail(format!("the encryption key is {} bytes, not 32", enc.len())))?;
         let wallet = Arc::new(FacadeWalletProvider::new(
-            CoinPublicKey(zswap.coin_public_key().0.0),
+            CoinPublicKey(zswap.coin_public_key().0 .0),
             EncPublicKey(enc),
         ));
         let providers = Arc::new(
@@ -180,7 +190,9 @@ impl NetworkChain {
                 .zk_config(zk_config)
                 .proof(proof)
                 .wallet(wallet)
-                .midnight(Arc::new(NodeClientMidnightProvider::new(session.node.clone())))
+                .midnight(Arc::new(NodeClientMidnightProvider::new(
+                    session.node.clone(),
+                )))
                 .build(),
         );
         cache.insert(artifact.dir().to_path_buf(), Arc::clone(&providers));
@@ -213,24 +225,32 @@ impl NetworkChain {
 
 /// What a call's transcripts claimed and moved, guaranteed and fallible
 /// parts together.
-fn transcript_effects(transcripts: &moonproof_contracts::types::PartitionedTranscript) -> CallEffects {
+fn transcript_effects(
+    transcripts: &moonproof_contracts::types::PartitionedTranscript,
+) -> CallEffects {
     let mut out = CallEffects::default();
     for transcript in [&transcripts.0, &transcripts.1].into_iter().flatten() {
         let part = CallEffects::from_ledger(&transcript.effects);
         out.claimed_nullifiers.extend(part.claimed_nullifiers);
-        out.claimed_shielded_receives.extend(part.claimed_shielded_receives);
-        out.claimed_shielded_spends.extend(part.claimed_shielded_spends);
-        out.claimed_contract_calls.extend(part.claimed_contract_calls);
+        out.claimed_shielded_receives
+            .extend(part.claimed_shielded_receives);
+        out.claimed_shielded_spends
+            .extend(part.claimed_shielded_spends);
+        out.claimed_contract_calls
+            .extend(part.claimed_contract_calls);
         out.shielded_mints.extend(part.shielded_mints);
         out.unshielded_mints.extend(part.unshielded_mints);
         out.unshielded_inputs.extend(part.unshielded_inputs);
         out.unshielded_outputs.extend(part.unshielded_outputs);
-        out.claimed_unshielded_spends.extend(part.claimed_unshielded_spends);
+        out.claimed_unshielded_spends
+            .extend(part.claimed_unshielded_spends);
     }
     out
 }
 
-fn transcript_bytes(transcripts: &moonproof_contracts::types::PartitionedTranscript) -> std::io::Result<Vec<u8>> {
+fn transcript_bytes(
+    transcripts: &moonproof_contracts::types::PartitionedTranscript,
+) -> std::io::Result<Vec<u8>> {
     let mut out = Vec::new();
     for transcript in [&transcripts.0, &transcripts.1].into_iter().flatten() {
         moonproof_ledger::serialize::tagged_serialize(transcript, &mut out)?;
@@ -262,11 +282,16 @@ impl ContractChain for NetworkChain {
             message,
         };
         let providers = self.providers_for(artifact).await?;
-        let executable = IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
-            .map_err(|e| fail(e.to_string()))?
-            .with_verifier_keys(artifact.verifier_keys().clone());
+        let executable =
+            IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
+                .map_err(|e| fail(e.to_string()))?
+                .with_verifier_keys(artifact.verifier_keys().clone());
         let _turn = self.signer.turn().await;
-        let context = self.signer.submit_context().await.map_err(|e| fail(format!("{e:#}")))?;
+        let context = self
+            .signer
+            .submit_context()
+            .await
+            .map_err(|e| fail(format!("{e:#}")))?;
         let options = DeployOptions {
             constructor_args: args,
             initial_private_state: private_state.clone(),
@@ -279,8 +304,13 @@ impl ContractChain for NetworkChain {
             register_circuits: None,
         };
         let mut rng = self.rng();
-        let deploy_result =
-            Box::pin(deploy_contract(&mut rng, Arc::new(executable), Arc::clone(&providers), options)).await;
+        let deploy_result = Box::pin(deploy_contract(
+            &mut rng,
+            Arc::new(executable),
+            Arc::clone(&providers),
+            options,
+        ))
+        .await;
         self.signer.forget_sync().await;
         let contract = deploy_result.map_err(|e| fail(e.to_string()))?;
         if let Some(root) = &self.records_in {
@@ -294,8 +324,11 @@ impl ContractChain for NetworkChain {
                 tx_hash: contract.finalized_deploy_tx().tx_hash.as_str(),
                 step: "submit-deploy",
             };
-            moonproof_session::deployments::record_deployed(root, record)
-                .map_err(|e| fail(format!("deployed at {address}, but recording it failed: {e:#}")))?;
+            moonproof_session::deployments::record_deployed(root, record).map_err(|e| {
+                fail(format!(
+                    "deployed at {address}, but recording it failed: {e:#}"
+                ))
+            })?;
         }
         let mut contracts = self.contracts.lock().await;
         contracts.push(Deployed {
@@ -320,9 +353,10 @@ impl ContractChain for NetworkChain {
             message,
         };
         let providers = self.providers_for(artifact).await?;
-        let executable = IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
-            .map_err(|e| fail(e.to_string()))?
-            .with_verifier_keys(artifact.verifier_keys().clone());
+        let executable =
+            IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
+                .map_err(|e| fail(e.to_string()))?
+                .with_verifier_keys(artifact.verifier_keys().clone());
         let mut rng = self.rng();
         let contract = find_deployed_contract(
             &mut rng,
@@ -347,7 +381,13 @@ impl ContractChain for NetworkChain {
         Ok(ContractId::from_index(contracts.len() - 1))
     }
 
-    async fn call(&self, id: ContractId, circuit: &str, args: RuntimeValue, caller: &Account) -> Result<CallOutcome> {
+    async fn call(
+        &self,
+        id: ContractId,
+        circuit: &str,
+        args: RuntimeValue,
+        caller: &Account,
+    ) -> Result<CallOutcome> {
         Box::pin(self.call_with(None, id, circuit, args, caller)).await
     }
 
@@ -410,7 +450,11 @@ impl ContractChain for NetworkChain {
             .ok_or(Error::UnknownBatch(batch.id()))
     }
 
-    async fn remove_verifier_key(&self, id: ContractId, circuit: &str) -> Result<Option<Submitted>> {
+    async fn remove_verifier_key(
+        &self,
+        id: ContractId,
+        circuit: &str,
+    ) -> Result<Option<Submitted>> {
         let (name, providers, address) = self.maintained(id, Some(circuit)).await?;
         let tx = CircuitMaintenanceTx::new(providers, address, CircuitId::new(circuit.to_owned()));
         Box::pin(self.maintenance(&name, |options, mut rng| async move {
@@ -419,7 +463,12 @@ impl ContractChain for NetworkChain {
         .await
     }
 
-    async fn insert_verifier_key(&self, id: ContractId, circuit: &str, key: &[u8]) -> Result<Option<Submitted>> {
+    async fn insert_verifier_key(
+        &self,
+        id: ContractId,
+        circuit: &str,
+        key: &[u8],
+    ) -> Result<Option<Submitted>> {
         let (name, providers, address) = self.maintained(id, Some(circuit)).await?;
         let tx = CircuitMaintenanceTx::new(providers, address, CircuitId::new(circuit.to_owned()));
         let key = moonproof_contracts::types::VerifierKey::new(key.to_vec());
@@ -429,11 +478,17 @@ impl ContractChain for NetworkChain {
         .await
     }
 
-    async fn replace_authority(&self, id: ContractId, signing_key: [u8; 32]) -> Result<Option<Submitted>> {
+    async fn replace_authority(
+        &self,
+        id: ContractId,
+        signing_key: [u8; 32],
+    ) -> Result<Option<Submitted>> {
         let (name, providers, address) = self.maintained(id, None).await?;
-        let key = moonproof_ledger::signatures::schnorr_signing_key(&signing_key).map_err(|e| Error::Maintenance {
-            contract: name.clone(),
-            message: format!("not a signing key: {e}"),
+        let key = moonproof_ledger::signatures::schnorr_signing_key(&signing_key).map_err(|e| {
+            Error::Maintenance {
+                contract: name.clone(),
+                message: format!("not a signing key: {e}"),
+            }
         })?;
         let tx = ContractMaintenanceTx::new(providers, address);
         Box::pin(self.maintenance(&name, |options, mut rng| async move {
@@ -464,11 +519,12 @@ impl ContractChain for NetworkChain {
         let (artifact, state) = self.state_of(id).await?;
         let mut fields = std::collections::BTreeMap::new();
         for descriptor in artifact.ledger_fields() {
-            let value = crate::ledger::read(&state, descriptor).map_err(|message| Error::Ledger {
-                contract: artifact.name().to_owned(),
-                field: descriptor.name.clone(),
-                message,
-            })?;
+            let value =
+                crate::ledger::read(&state, descriptor).map_err(|message| Error::Ledger {
+                    contract: artifact.name().to_owned(),
+                    field: descriptor.name.clone(),
+                    message,
+                })?;
             fields.insert(descriptor.name.clone(), value);
         }
         Ok(RuntimeValue::Object(fields))
@@ -483,16 +539,23 @@ impl ContractChain for NetworkChain {
     }
 
     async fn address(&self, id: ContractId) -> Result<String> {
-        Ok(moonproof_runtime::contract_address_to_hex(&self.contract_address(id).await?))
+        Ok(moonproof_runtime::contract_address_to_hex(
+            &self.contract_address(id).await?,
+        ))
     }
 
     async fn holder(&self, id: ContractId) -> Result<Holder> {
-        Ok(Holder::Contract(self.contract_address(id).await?.0.0))
+        Ok(Holder::Contract(self.contract_address(id).await?.0 .0))
     }
 
     async fn minted_token(&self, id: ContractId, domain_sep: [u8; 32]) -> Result<Token> {
         let address = self.contract_address(id).await?;
-        Ok(Token::Unshielded(address.custom_unshielded_token_type(HashOutput(domain_sep)).0.0))
+        Ok(Token::Unshielded(
+            address
+                .custom_unshielded_token_type(HashOutput(domain_sep))
+                .0
+                 .0,
+        ))
     }
 
     async fn merkle_path(
@@ -504,20 +567,24 @@ impl ContractChain for NetworkChain {
     ) -> Result<Option<RuntimeValue>> {
         let (artifact, state) = self.state_of(id).await?;
         let descriptor = artifact.ledger_field(field)?;
-        crate::ledger::merkle_path(&state, descriptor, leaf, index).map_err(|message| Error::Ledger {
-            contract: artifact.name().to_owned(),
-            field: field.to_owned(),
-            message,
+        crate::ledger::merkle_path(&state, descriptor, leaf, index).map_err(|message| {
+            Error::Ledger {
+                contract: artifact.name().to_owned(),
+                field: field.to_owned(),
+                message,
+            }
         })
     }
 
     async fn public_state(&self, id: ContractId) -> Result<Vec<u8>> {
         let (artifact, state) = self.state_of(id).await?;
         let mut out = Vec::new();
-        moonproof_ledger::serialize::tagged_serialize(&state.data, &mut out).map_err(|e| Error::Ledger {
-            contract: artifact.name().to_owned(),
-            field: "<state>".to_owned(),
-            message: e.to_string(),
+        moonproof_ledger::serialize::tagged_serialize(&state.data, &mut out).map_err(|e| {
+            Error::Ledger {
+                contract: artifact.name().to_owned(),
+                field: "<state>".to_owned(),
+                message: e.to_string(),
+            }
         })?;
         Ok(out)
     }
@@ -529,25 +596,38 @@ impl ContractChain for NetworkChain {
                     let contracts = self.contracts.lock().await;
                     contracts
                         .iter()
-                        .position(|d| d.contract.contract_address().0.0 == address)
+                        .position(|d| d.contract.contract_address().0 .0 == address)
                         .map(ContractId::from_index)
                 };
                 let Some(id) = id else {
-                    return Err(self.unsupported("the balance of a contract this chain did not deploy"));
+                    return Err(
+                        self.unsupported("the balance of a contract this chain did not deploy")
+                    );
                 };
                 let (_, state) = self.state_of(id).await?;
                 Ok(state.balance.get(&token.to_ledger()).map_or(0, |b| *b))
-            },
+            }
             Holder::User(user) if user == self.account.user_address() => {
                 let Token::Unshielded(token) = token else {
-                    return Err(self.unsupported("a user balance in a token other than an unshielded one"));
+                    return Err(
+                        self.unsupported("a user balance in a token other than an unshielded one")
+                    );
                 };
-                let synced = self.signer.sync().await.map_err(|e| self.ledger_error(&e))?;
-                let balances =
-                    moonproof_wallet::connector::unshielded_balances(&synced).map_err(|e| self.ledger_error(&e))?;
-                Ok(balances.get(&crate::effects::hex(&token)).copied().unwrap_or(0))
-            },
-            Holder::User(_) => Err(self.unsupported("the balance of a user other than the signing wallet")),
+                let synced = self
+                    .signer
+                    .sync()
+                    .await
+                    .map_err(|e| self.ledger_error(&e))?;
+                let balances = moonproof_wallet::connector::unshielded_balances(&synced)
+                    .map_err(|e| self.ledger_error(&e))?;
+                Ok(balances
+                    .get(&crate::effects::hex(&token))
+                    .copied()
+                    .unwrap_or(0))
+            }
+            Holder::User(_) => {
+                Err(self.unsupported("the balance of a user other than the signing wallet"))
+            }
         }
     }
 
@@ -556,7 +636,11 @@ impl ContractChain for NetworkChain {
     }
 
     async fn now(&self) -> Result<u64> {
-        let synced = self.signer.synced().await.map_err(|e| self.ledger_error(&e))?;
+        let synced = self
+            .signer
+            .synced()
+            .await
+            .map_err(|e| self.ledger_error(&e))?;
         Ok(synced.chain_tip_ts().to_secs())
     }
 
@@ -599,7 +683,9 @@ impl NetworkChain {
         let (scope, private_state) = match batch {
             Some(batch) => {
                 let mut batches = self.batches.lock().await;
-                let batching = batches.get_mut(&batch.id()).ok_or(Error::UnknownBatch(batch.id()))?;
+                let batching = batches
+                    .get_mut(&batch.id())
+                    .ok_or(Error::UnknownBatch(batch.id()))?;
                 let scope = Arc::clone(batching.scope.get_or_insert_with(|| {
                     Arc::new(TransactionContextImpl::new(
                         Arc::clone(&deployed.providers),
@@ -612,7 +698,7 @@ impl NetworkChain {
                     .cloned()
                     .unwrap_or_else(|| deployed.private_state.clone());
                 (Some(scope), private_state)
-            },
+            }
             None => (None, deployed.private_state.clone()),
         };
         // A batch holds the turn until it lands.
@@ -620,7 +706,11 @@ impl NetworkChain {
             Some(_) => None,
             None => Some(self.signer.turn().await),
         };
-        let context = self.signer.submit_context().await.map_err(|e| fail(format!("{e:#}")))?;
+        let context = self
+            .signer
+            .submit_context()
+            .await
+            .map_err(|e| fail(format!("{e:#}")))?;
         let options = CallOptions {
             current_time: context.current_time,
             network_id: context.network_id,
@@ -655,7 +745,7 @@ impl NetworkChain {
                 if let Some(batching) = self.batches.lock().await.get_mut(&batch.id()) {
                     batching.private.insert(id.index(), next_private);
                 }
-            },
+            }
             None => deployed.private_state = next_private,
         }
         let public_data = transcript_bytes(&result.public.partitioned_transcript)
@@ -663,7 +753,12 @@ impl NetworkChain {
         Ok(CallOutcome {
             result: result.private.result.clone(),
             effects: transcript_effects(&result.public.partitioned_transcript),
-            events: result.public.events.iter().map(|e| Event::from_runtime(&e.event)).collect(),
+            events: result
+                .public
+                .events
+                .iter()
+                .map(|e| Event::from_runtime(&e.event))
+                .collect(),
             calls: Vec::new(),
             balance_changes: Vec::new(),
             public_data,
@@ -674,7 +769,6 @@ impl NetworkChain {
         })
     }
 
-
     /// What maintaining contract `id` needs: its name, providers and
     /// address, with `circuit` checked against its artifact.
     async fn maintained(
@@ -683,7 +777,9 @@ impl NetworkChain {
         circuit: Option<&str>,
     ) -> Result<(String, Arc<ErasedProviders>, ContractAddress)> {
         let contracts = self.contracts.lock().await;
-        let deployed = contracts.get(id.index()).ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        let deployed = contracts
+            .get(id.index())
+            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
         if let Some(circuit) = circuit {
             deployed.artifact.circuit(circuit)?;
         }
@@ -699,7 +795,10 @@ impl NetworkChain {
     where
         F: FnOnce(MaintenanceOptions, rand::rngs::StdRng) -> Fut + Send,
         Fut: std::future::Future<
-                Output = std::result::Result<moonproof_contracts::types::FinalizedTxData, ContractRuntimeError>,
+                Output = std::result::Result<
+                    moonproof_contracts::types::FinalizedTxData,
+                    ContractRuntimeError,
+                >,
             > + Send,
     {
         let fail = |message: String| Error::Maintenance {
@@ -707,7 +806,11 @@ impl NetworkChain {
             message,
         };
         let _turn = self.signer.turn().await;
-        let context = self.signer.submit_context().await.map_err(|e| fail(format!("{e:#}")))?;
+        let context = self
+            .signer
+            .submit_context()
+            .await
+            .map_err(|e| fail(format!("{e:#}")))?;
         let options = MaintenanceOptions {
             current_time: context.current_time,
             network_id: context.network_id,

@@ -29,9 +29,9 @@
 
 use std::sync::OnceLock;
 
-use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
 

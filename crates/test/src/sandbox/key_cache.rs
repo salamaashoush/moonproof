@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use parking_lot::RwLock;
 
-use moonproof_contracts::providers::{ZkConfigProvider, ErasedProviders};
+use moonproof_contracts::providers::{ErasedProviders, ZkConfigProvider};
 use moonproof_contracts::types::{CircuitId, VerifierKey};
 
 /// Map of `circuit_name` → `VerifierKey` for one contract.

@@ -36,23 +36,22 @@ use async_trait::async_trait;
 use futures::stream::{Stream, StreamExt};
 use serde_json::{json, Value};
 
+use moonproof_indexer_client::{subscribe_contract_actions, BlockOffset, ContractActionTickRaw};
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_indexer_client::{subscribe_contract_actions, BlockOffset, ContractActionTickRaw};
 
 use crate::error::{ContractRuntimeError, Result};
 use crate::providers::public_data::{
     BlockInfo, ContractEvent, ContractEventFilter, ContractEventsPage, PublicDataProvider,
     PublicDataStream, ZSwapAndContractState,
 };
-use moonproof_runtime::state::{contract_address_to_hex, decode_contract_state};
 use crate::types::{
     BlockHash as MoonBlockHash, ContractStateQueryAt, ContractStateStreamStart, Fees,
     FinalizedTxData, SegmentStatus, TransactionHash, TransactionId, TxStatus, UnshieldedBalance,
     UnshieldedBalances, UnshieldedUtxo, UnshieldedUtxos,
 };
-
+use moonproof_runtime::state::{contract_address_to_hex, decode_contract_state};
 
 /// Milliseconds between poll attempts in the `watch_for_*` methods.
 /// Matches the TS reference's `DEFAULT_POLL_INTERVAL`.
@@ -105,7 +104,8 @@ impl IndexerPublicDataProvider {
                 moonproof_indexer_client::redact_project_id(base_url)
             ),
         };
-        let endpoint = moonproof_indexer_client::IndexerEndpoint::parse(base_url).map_err(invalid)?;
+        let endpoint =
+            moonproof_indexer_client::IndexerEndpoint::parse(base_url).map_err(invalid)?;
         let http = endpoint.http_client().map_err(invalid)?;
         Ok(Self {
             inner: Arc::new(Inner {
@@ -309,7 +309,10 @@ const DEPLOY_TX_QUERY: &str = r"
 impl PublicDataProvider for IndexerPublicDataProvider {
     async fn query_block(&self, at: Option<ContractStateQueryAt>) -> Result<Option<BlockInfo>> {
         let data = self
-            .execute(BLOCK_INFO_QUERY, json!({ "offset": block_offset_variable(at.as_ref()) }))
+            .execute(
+                BLOCK_INFO_QUERY,
+                json!({ "offset": block_offset_variable(at.as_ref()) }),
+            )
             .await?;
         match data.get("block") {
             None | Some(Value::Null) => Ok(None),
@@ -321,7 +324,9 @@ impl PublicDataProvider for IndexerPublicDataProvider {
         self.query_block(None)
             .await?
             .map(|b| b.protocol_version)
-            .ok_or_else(|| ContractRuntimeError::Indexer("the indexer reported no block".to_owned()))
+            .ok_or_else(|| {
+                ContractRuntimeError::Indexer("the indexer reported no block".to_owned())
+            })
     }
 
     async fn query_contract_events(
@@ -359,9 +364,13 @@ impl PublicDataProvider for IndexerPublicDataProvider {
             after_id,
         )
         .await
-        .map_err(|e| ContractRuntimeError::Indexer(format!("open contractEvents subscription: {e}")))?;
+        .map_err(|e| {
+            ContractRuntimeError::Indexer(format!("open contractEvents subscription: {e}"))
+        })?;
         Ok(Box::pin(stream.map(|item| {
-            item.map_err(|e| ContractRuntimeError::Indexer(format!("contractEvents stream error: {e}")))
+            item.map_err(|e| {
+                ContractRuntimeError::Indexer(format!("contractEvents stream error: {e}"))
+            })
         })))
     }
 
@@ -1132,12 +1141,12 @@ fn parse_finalized_tx_from_json(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use moonproof_runtime::state::{contract_address_to_hex, encode_contract_state};
     use moonproof_ledger::base_crypto::hash::{HashOutput, PERSISTENT_HASH_BYTES};
     use moonproof_ledger::onchain_runtime::state::{
         ContractMaintenanceAuthority, ContractState, EntryPointBuf, StateValue,
     };
     use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
+    use moonproof_runtime::state::{contract_address_to_hex, encode_contract_state};
 
     fn dummy_address(byte: u8) -> ContractAddress {
         ContractAddress(HashOutput([byte; PERSISTENT_HASH_BYTES]))

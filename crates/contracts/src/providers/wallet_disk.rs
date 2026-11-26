@@ -71,16 +71,16 @@ pub fn validate_or_clear(path: &std::path::Path) -> Result<bool> {
     let mut f = match std::fs::File::open(path) {
         Ok(f) => f,
         Err(e) => {
-            tracing::warn!("redb open for validation failed: {e} — deleting {}", path.display());
+            tracing::warn!(
+                "redb open for validation failed: {e} — deleting {}",
+                path.display()
+            );
             std::fs::remove_file(path).ok();
             return Ok(true);
         }
     };
     if let Err(e) = f.read_exact(&mut head) {
-        tracing::warn!(
-            "redb header read failed: {e} — deleting {}",
-            path.display()
-        );
+        tracing::warn!("redb header read failed: {e} — deleting {}", path.display());
         std::fs::remove_file(path).ok();
         return Ok(true);
     }

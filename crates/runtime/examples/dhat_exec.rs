@@ -53,7 +53,11 @@ impl Witnesses for RegistryWitnesses {
                 inner.insert("path".to_string(), Value::Array(path));
                 Value::Object(inner)
             }
-            other => return Err(IrDriverError::Witness(format!("unexpected witness '{other}'"))),
+            other => {
+                return Err(IrDriverError::Witness(format!(
+                    "unexpected witness '{other}'"
+                )))
+            }
         };
         Ok(WitnessResult {
             observed,
@@ -146,7 +150,11 @@ async fn main() {
             }
             "heavy" => {
                 let _ = exec
-                    .execute_circuit("attestResidencyIn", call_ctx(state.clone()), residency_args())
+                    .execute_circuit(
+                        "attestResidencyIn",
+                        call_ctx(state.clone()),
+                        residency_args(),
+                    )
                     .await;
             }
             "glue" | "ispaused" => {
@@ -161,7 +169,11 @@ async fn main() {
                     .execute_circuit("attestAgeGte", call_ctx(state.clone()), age_args())
                     .await;
                 let _ = exec
-                    .execute_circuit("attestResidencyIn", call_ctx(state.clone()), residency_args())
+                    .execute_circuit(
+                        "attestResidencyIn",
+                        call_ctx(state.clone()),
+                        residency_args(),
+                    )
                     .await;
             }
             _ => {

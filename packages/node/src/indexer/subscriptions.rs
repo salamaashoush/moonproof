@@ -8,10 +8,6 @@
 //! Iteration ends when the server completes the subscription.
 
 use moonproof_indexer_client::{
-    subscribe_blocks, subscribe_contract_actions, subscribe_dust_generations,
-    subscribe_dust_ledger_events, subscribe_dust_nullifier_transactions,
-    subscribe_shielded_nullifier_transactions, subscribe_shielded_transactions,
-    subscribe_unshielded_transactions, subscribe_zswap_ledger_events,
     BlockOffset as RustBlockOffset, BlockStream as RustBlockStream,
     ContractActionStream as RustContractActionStream,
     DustGenerationsStream as RustDustGenerationsStream,
@@ -19,7 +15,11 @@ use moonproof_indexer_client::{
     DustNullifierStream as RustDustNullifierStream,
     ShieldedNullifierStream as RustShieldedNullifierStream,
     ShieldedTxStream as RustShieldedTxStream, UnshieldedTxStream as RustUnshieldedTxStream,
-    ZswapLedgerEventStream as RustZswapLedgerEventStream,
+    ZswapLedgerEventStream as RustZswapLedgerEventStream, subscribe_blocks,
+    subscribe_contract_actions, subscribe_dust_generations, subscribe_dust_ledger_events,
+    subscribe_dust_nullifier_transactions, subscribe_shielded_nullifier_transactions,
+    subscribe_shielded_transactions, subscribe_unshielded_transactions,
+    subscribe_zswap_ledger_events,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -31,7 +31,6 @@ use tokio::sync::Mutex as AsyncMutex;
 fn err(prefix: &'static str, e: impl std::fmt::Display) -> Error {
     Error::from_reason(format!("{prefix}: {e}"))
 }
-
 
 // ============================================================================
 // Streams
@@ -55,7 +54,10 @@ macro_rules! stream_object {
         }
 
         impl ToNapiValue for $tick {
-            unsafe fn to_napi_value(env: napi::sys::napi_env, val: Self) -> Result<napi::sys::napi_value> {
+            unsafe fn to_napi_value(
+                env: napi::sys::napi_env,
+                val: Self,
+            ) -> Result<napi::sys::napi_value> {
                 unsafe { crate::presented::presented_to_napi(env, &val.0) }
             }
         }
@@ -71,12 +73,17 @@ macro_rules! stream_object {
             type Next = ();
             type Return = ();
 
-            fn next(&mut self, _value: Option<()>) -> impl std::future::Future<Output = Result<Option<$tick>>> + Send + 'static {
+            fn next(
+                &mut self,
+                _value: Option<()>,
+            ) -> impl std::future::Future<Output = Result<Option<$tick>>> + Send + 'static {
                 let inner = Arc::clone(&self.inner);
                 async move {
                     use futures::StreamExt;
                     match inner.lock().await.next().await {
-                        Some(Ok(item)) => crate::presented::shown(&item).map(|shown| Some($tick(shown.0))),
+                        Some(Ok(item)) => {
+                            crate::presented::shown(&item).map(|shown| Some($tick(shown.0)))
+                        }
                         Some(Err(e)) => Err(err($ctx, e)),
                         None => Ok(None),
                     }
@@ -86,15 +93,60 @@ macro_rules! stream_object {
     };
 }
 
-stream_object!(DustLedgerEventStream, RustDustLedgerEventStream, DustLedgerEventRaw, "DustLedgerEventStream.next");
-stream_object!(UnshieldedTxStream, RustUnshieldedTxStream, UnshieldedTxRaw, "UnshieldedTxStream.next");
-stream_object!(ShieldedTxStream, RustShieldedTxStream, ShieldedTxRaw, "ShieldedTxStream.next");
-stream_object!(BlockStream, RustBlockStream, BlockTickRaw, "BlockStream.next");
-stream_object!(ContractActionStream, RustContractActionStream, ContractActionTickRaw, "ContractActionStream.next");
-stream_object!(ZswapLedgerEventStream, RustZswapLedgerEventStream, ZswapLedgerEventRaw, "ZswapLedgerEventStream.next");
-stream_object!(DustGenerationsStream, RustDustGenerationsStream, DustGenerationsTickRaw, "DustGenerationsStream.next");
-stream_object!(DustNullifierStream, RustDustNullifierStream, DustNullifierMatchRaw, "DustNullifierStream.next");
-stream_object!(ShieldedNullifierStream, RustShieldedNullifierStream, ShieldedNullifierMatchRaw, "ShieldedNullifierStream.next");
+stream_object!(
+    DustLedgerEventStream,
+    RustDustLedgerEventStream,
+    DustLedgerEventRaw,
+    "DustLedgerEventStream.next"
+);
+stream_object!(
+    UnshieldedTxStream,
+    RustUnshieldedTxStream,
+    UnshieldedTxRaw,
+    "UnshieldedTxStream.next"
+);
+stream_object!(
+    ShieldedTxStream,
+    RustShieldedTxStream,
+    ShieldedTxRaw,
+    "ShieldedTxStream.next"
+);
+stream_object!(
+    BlockStream,
+    RustBlockStream,
+    BlockTickRaw,
+    "BlockStream.next"
+);
+stream_object!(
+    ContractActionStream,
+    RustContractActionStream,
+    ContractActionTickRaw,
+    "ContractActionStream.next"
+);
+stream_object!(
+    ZswapLedgerEventStream,
+    RustZswapLedgerEventStream,
+    ZswapLedgerEventRaw,
+    "ZswapLedgerEventStream.next"
+);
+stream_object!(
+    DustGenerationsStream,
+    RustDustGenerationsStream,
+    DustGenerationsTickRaw,
+    "DustGenerationsStream.next"
+);
+stream_object!(
+    DustNullifierStream,
+    RustDustNullifierStream,
+    DustNullifierMatchRaw,
+    "DustNullifierStream.next"
+);
+stream_object!(
+    ShieldedNullifierStream,
+    RustShieldedNullifierStream,
+    ShieldedNullifierMatchRaw,
+    "ShieldedNullifierStream.next"
+);
 
 // ============================================================================
 // Subscription factory functions
@@ -157,7 +209,7 @@ pub async fn open_block_subscription(
         (Some(_), Some(_)) => {
             return Err(Error::from_reason(
                 "open_block_subscription: pass at most one of start_hash / start_height",
-            ))
+            ));
         }
         (Some(h), None) => Some(RustBlockOffset::Hash(h)),
         (None, Some(n)) => Some(RustBlockOffset::Height(n)),
@@ -188,7 +240,7 @@ pub async fn open_contract_action_subscription(
             return Err(Error::from_reason(
                 "open_contract_action_subscription: pass at most one of start_block_hash / \
                  start_block_height",
-            ))
+            ));
         }
     };
     let stream = subscribe_contract_actions(&indexer_http_url, &address, offset)

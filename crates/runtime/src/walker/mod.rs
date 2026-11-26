@@ -98,10 +98,7 @@ pub fn walk_list(d: &TypeDescriptor, entries: &[AtomBuffer]) -> Result<RuntimeVa
 /// `{ root: bytes, height: int }` object — byte-honest.
 pub fn walk_merkle_tree(snap: &MerkleTreeSnapshot) -> RuntimeValue {
     let mut obj = BTreeMap::new();
-    obj.insert(
-        "root".to_owned(),
-        RuntimeValue::Bytes(snap.root.clone()),
-    );
+    obj.insert("root".to_owned(), RuntimeValue::Bytes(snap.root.clone()));
     obj.insert(
         "height".to_owned(),
         RuntimeValue::Int(i128::from(snap.height)),
@@ -189,7 +186,10 @@ mod tests {
     #[test]
     fn cell_boolean_round_trip() {
         let b = buf(&[&[1u8]]);
-        assert_eq!(walk_cell(&TypeDescriptor::Boolean, &b).unwrap(), RuntimeValue::Bool(true));
+        assert_eq!(
+            walk_cell(&TypeDescriptor::Boolean, &b).unwrap(),
+            RuntimeValue::Bool(true)
+        );
     }
 
     #[test]
@@ -246,7 +246,10 @@ mod tests {
             elements: vec!["Idle".into(), "Active".into(), "Done".into()],
         };
         let b = buf(&[&[1u8]]);
-        assert_eq!(walk_cell(&d, &b).unwrap(), RuntimeValue::String("Active".into()));
+        assert_eq!(
+            walk_cell(&d, &b).unwrap(),
+            RuntimeValue::String("Active".into())
+        );
     }
 
     #[test]

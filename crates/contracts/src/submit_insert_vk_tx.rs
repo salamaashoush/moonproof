@@ -216,15 +216,17 @@ mod tests {
         contract_state_with_committee, counter_vk_bytes, dummy_address, scripted_providers,
     };
     use crate::types::TxStatus;
-    use moonproof_ledger::signatures::SigningKey;
     use moonproof_ledger::base_crypto::time::Timestamp;
+    use moonproof_ledger::signatures::SigningKey;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
     fn providers(
         signing_key: Option<SigningKey>,
         state: Option<
-            moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
+            moonproof_ledger::onchain_runtime::state::ContractState<
+                moonproof_ledger::storage::db::InMemoryDB,
+            >,
         >,
         status: TxStatus,
     ) -> ErasedProviders {

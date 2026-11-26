@@ -184,10 +184,10 @@ mod tests {
     };
     use async_trait::async_trait;
     use moonproof_ledger::base_crypto::hash::HashOutput;
-    use moonproof_ledger::signatures::SigningKey;
     use moonproof_ledger::onchain_runtime::state::{
         ContractMaintenanceAuthority, ContractState, StateValue,
     };
+    use moonproof_ledger::signatures::SigningKey;
     use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 
     fn dummy_contract_state() -> ContractState<InMemoryDB> {
@@ -395,9 +395,10 @@ mod tests {
         };
         let pd = arc_pd(Some(bundle));
         let ps = arc_ps(None); // provider returns None for the id
-        let err = query_with_private_state(&pd, &ps, &dummy_address(), &PrivateStateId::new("missing"))
-            .await
-            .unwrap_err();
+        let err =
+            query_with_private_state(&pd, &ps, &dummy_address(), &PrivateStateId::new("missing"))
+                .await
+                .unwrap_err();
         matches!(err, ContractRuntimeError::NotFound(_));
         let msg = format!("{err}");
         assert!(

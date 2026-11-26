@@ -15,8 +15,7 @@ use moonproof_codegen_core::load_typed_contract_ir;
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let (Some(fixture), Some(lang), Some(out_dir)) = (args.next(), args.next(), args.next())
-    else {
+    let (Some(fixture), Some(lang), Some(out_dir)) = (args.next(), args.next(), args.next()) else {
         eprintln!("usage: emit <fixture> <lang> <out-dir>");
         std::process::exit(2);
     };

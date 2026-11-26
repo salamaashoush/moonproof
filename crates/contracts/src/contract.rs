@@ -688,9 +688,14 @@ mod tests {
         let mut opts = baseline_options();
         opts.persistent_state = Some((PrivateStateId::new("counter"), b"seeded".to_vec()));
         let mut rng = rand::rngs::StdRng::from_seed([0xD2u8; 32]);
-        Box::pin(deploy_contract(&mut rng, executable.clone(), Arc::new(providers), opts))
-            .await
-            .unwrap();
+        Box::pin(deploy_contract(
+            &mut rng,
+            executable.clone(),
+            Arc::new(providers),
+            opts,
+        ))
+        .await
+        .unwrap();
         assert_eq!(ps.set_signing_key_calls.lock().unwrap().len(), 1);
     }
 
@@ -704,9 +709,14 @@ mod tests {
         opts.signing_key = Some(provided.clone());
         opts.persistent_state = Some((PrivateStateId::new("counter"), b"seeded".to_vec()));
         let mut rng = rand::rngs::StdRng::from_seed([0xD3u8; 32]);
-        let deployed = Box::pin(deploy_contract(&mut rng, executable, Arc::new(providers), opts))
-            .await
-            .unwrap();
+        let deployed = Box::pin(deploy_contract(
+            &mut rng,
+            executable,
+            Arc::new(providers),
+            opts,
+        ))
+        .await
+        .unwrap();
         assert_eq!(
             deployed.signing_key().verifying_key(),
             provided.verifying_key(),

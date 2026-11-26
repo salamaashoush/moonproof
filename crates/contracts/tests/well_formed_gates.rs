@@ -19,21 +19,21 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::{LedgerState, Transaction};
 use moonproof_ledger::ledger::test_utilities::test_intents;
 use moonproof_ledger::ledger::verify::WellFormedStrictness;
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use moonproof_runtime_ir::RuntimeValue as Value;
 
-use moonproof_runtime::executable::ConstructorContext;
 use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, VerifierKey};
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_runtime::executable::ConstructorContext;
+use moonproof_runtime::types::{CircuitId, CoinPublicKey, VerifierKey};
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 
 #[derive(Debug, Default)]
@@ -135,9 +135,7 @@ async fn load_committed_keys(fixture_name: &str) -> HashMap<String, VerifierKey>
         let vk = zk_cfg
             .get_verifier_key(&CircuitId::new(stem.to_string()))
             .await
-            .unwrap_or_else(|e| {
-                panic!("VK '{stem}' must load from {}: {e}", keys_dir.display())
-            });
+            .unwrap_or_else(|e| panic!("VK '{stem}' must load from {}: {e}", keys_dir.display()));
         out.insert(stem.to_string(), vk);
     }
     out
@@ -213,11 +211,8 @@ async fn ir_driven_identity_registry_deploy_rejects_without_vks() {
 
 #[tokio::test]
 async fn ir_driven_issuer_registry_deploy_rejects_without_vks() {
-    assert_well_formed_rejects_for_missing_vk(
-        "issuer_registry",
-        caller_owner_either([0x01u8; 32]),
-    )
-    .await;
+    assert_well_formed_rejects_for_missing_vk("issuer_registry", caller_owner_either([0x01u8; 32]))
+        .await;
 }
 
 #[tokio::test]

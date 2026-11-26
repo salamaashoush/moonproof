@@ -447,8 +447,10 @@ impl CoinWithFee {
 /// Alias for the unsigned-proof shape of a dust spend produced by
 /// [`DustLocalState::spend`] — the form a wallet builds before it has run
 /// the spend through a real proving provider.
-pub type UnprovenDustSpend =
-    moonproof_ledger::ledger::dust::DustSpend<moonproof_ledger::ledger::structure::ProofPreimageMarker, Db>;
+pub type UnprovenDustSpend = moonproof_ledger::ledger::dust::DustSpend<
+    moonproof_ledger::ledger::structure::ProofPreimageMarker,
+    Db,
+>;
 
 /// Add `grace` seconds onto a `ctime` to clear `pending_until` markers that
 /// were set with `ctime + grace`. Saturates at the timestamp ceiling.

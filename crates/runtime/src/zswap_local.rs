@@ -14,7 +14,9 @@
 //! lifecycle layer (`moonproof_contracts`) owns the translator that turns
 //! it into a ledger-typed `UnprovenOffer`.
 
-use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
+use moonproof_ledger::coin_structure::coin::{
+    Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo,
+};
 use moonproof_ledger::coin_structure::transfer::Recipient;
 
 use crate::types::CoinPublicKey;

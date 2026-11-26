@@ -89,8 +89,9 @@ pub struct CachedStateIdentity {
 /// "full states" (private state included).
 #[derive(Debug, Clone)]
 pub struct CachedStates {
-    pub contract_state:
-        moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB>,
+    pub contract_state: moonproof_ledger::onchain_runtime::state::ContractState<
+        moonproof_ledger::storage::db::InMemoryDB,
+    >,
     pub zswap_chain_state_bytes: Vec<u8>,
     pub ledger_parameters_bytes: Vec<u8>,
     pub private_state: Option<moonproof_runtime_ir::RuntimeValue>,
@@ -102,8 +103,7 @@ pub struct CachedStates {
 
 /// Cached call-tx slot inside a scope: the most-recent merged call
 /// plus its optional private-state id.
-type LastUnsubmittedCallSlot =
-    Option<(UnsubmittedCallTxData, Option<PrivateStateId>)>;
+type LastUnsubmittedCallSlot = Option<(UnsubmittedCallTxData, Option<PrivateStateId>)>;
 
 /// The states a scope caches, with the identity they were read for and
 /// the block they were read at.
@@ -442,7 +442,11 @@ where
     let ctx = Arc::new(TransactionContextImpl::new(providers, options));
 
     if let Err(err) = f(ctx.clone()).await {
-        return Err(wrap_with_scope_name(&err, scope_name.as_deref(), "executing"));
+        return Err(wrap_with_scope_name(
+            &err,
+            scope_name.as_deref(),
+            "executing",
+        ));
     }
 
     match ctx.submit().await {
@@ -451,7 +455,11 @@ where
             // Preserve CallTxFailedError verbatim — callers
             // pattern-match on it for retry / refund logic.
             ContractRuntimeError::Contracts(ContractsError::CallTxFailed { .. }) => Err(err),
-            other => Err(wrap_with_scope_name(&other, scope_name.as_deref(), "submitting")),
+            other => Err(wrap_with_scope_name(
+                &other,
+                scope_name.as_deref(),
+                "submitting",
+            )),
         },
     }
 }
@@ -518,10 +526,12 @@ mod tests {
     use moonproof_ledger::storage::db::InMemoryDB;
     use moonproof_runtime_ir::RuntimeValue;
 
-    fn dummy_address_with_nonce(nonce: u8) -> moonproof_ledger::coin_structure::contract::ContractAddress {
-        moonproof_ledger::coin_structure::contract::ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(
-            [nonce; 32],
-        ))
+    fn dummy_address_with_nonce(
+        nonce: u8,
+    ) -> moonproof_ledger::coin_structure::contract::ContractAddress {
+        moonproof_ledger::coin_structure::contract::ContractAddress(
+            moonproof_ledger::base_crypto::hash::HashOutput([nonce; 32]),
+        )
     }
 
     async fn fresh_contract_state() -> ContractState<InMemoryDB> {
@@ -532,9 +542,8 @@ mod tests {
                 crate::types::CoinPublicKey([0u8; 32]),
             ),
             coin_public_key: crate::types::CoinPublicKey([0u8; 32]),
-            signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x21u8; 32])
-                .unwrap(),
-                time: None,
+            signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x21u8; 32]).unwrap(),
+            time: None,
         };
         executable
             .initialize(ctor, moonproof_runtime_ir::RuntimeValue::Null)
@@ -595,7 +604,10 @@ mod tests {
             moonproof_ledger::ledger::structure::ProofPreimageMarker,
             moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
             moonproof_ledger::storage::db::InMemoryDB,
-        > = Transaction::from_intents("local-test", moonproof_ledger::storage::storage::HashMap::new());
+        > = Transaction::from_intents(
+            "local-test",
+            moonproof_ledger::storage::storage::HashMap::new(),
+        );
         crate::tx_phase::UnprovenTx::new(tx)
     }
 

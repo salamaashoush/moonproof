@@ -276,7 +276,9 @@ fn fake_generation_info(utxo: NightUtxoForDust, dust_pk: DustPublicKey) -> DustG
     DustGenerationInfo {
         value: utxo.value,
         owner: dust_pk,
-        nonce: moonproof_ledger::ledger::dust::InitialNonce(moonproof_ledger::base_crypto::hash::HashOutput([0; 32])),
+        nonce: moonproof_ledger::ledger::dust::InitialNonce(
+            moonproof_ledger::base_crypto::hash::HashOutput([0; 32]),
+        ),
         dtime: Timestamp::MAX,
     }
 }

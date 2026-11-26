@@ -332,12 +332,7 @@ fn resolve_out_dir(
         }
         return project_root.join(out);
     }
-    if let Some(configured) = cfg
-        .merged
-        .codegen
-        .as_ref()
-        .and_then(|c| c.out_dir.clone())
-    {
+    if let Some(configured) = cfg.merged.codegen.as_ref().and_then(|c| c.out_dir.clone()) {
         return project_root.join(configured);
     }
     managed_contract_dir(project_root, name)

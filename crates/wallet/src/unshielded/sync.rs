@@ -23,11 +23,13 @@
 
 use std::ops::Deref;
 
-use moonproof_ledger::signatures::Signature;
-use moonproof_ledger::coin_structure::coin::{UserAddress, NIGHT};
-use moonproof_ledger::ledger::structure::{OutputInstructionUnshielded, Transaction, UnshieldedOffer};
-use moonproof_ledger::serialize::tagged_deserialize;
 use moonproof_indexer_client::{UnshieldedTxRaw, UnshieldedUtxoRaw};
+use moonproof_ledger::coin_structure::coin::{UserAddress, NIGHT};
+use moonproof_ledger::ledger::structure::{
+    OutputInstructionUnshielded, Transaction, UnshieldedOffer,
+};
+use moonproof_ledger::serialize::tagged_deserialize;
+use moonproof_ledger::signatures::Signature;
 
 use crate::error::{Result, WalletError};
 use crate::types::TokenType;

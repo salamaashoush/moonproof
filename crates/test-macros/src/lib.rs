@@ -34,9 +34,7 @@ use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::quote;
 use syn::parse::{Parse, ParseStream};
-use syn::{
-    parse_macro_input, FnArg, ItemFn, Lit, LitBool, LitStr, Pat, PatType, Token,
-};
+use syn::{parse_macro_input, FnArg, ItemFn, Lit, LitBool, LitStr, Pat, PatType, Token};
 
 #[proc_macro_attribute]
 pub fn test(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -153,8 +151,7 @@ impl Parse for TestArgs {
         if input.is_empty() {
             return Ok(args);
         }
-        let pairs =
-            syn::punctuated::Punctuated::<MetaPair, Token![,]>::parse_terminated(input)?;
+        let pairs = syn::punctuated::Punctuated::<MetaPair, Token![,]>::parse_terminated(input)?;
         for pair in pairs {
             match pair.key.to_string().as_str() {
                 "layer" => {

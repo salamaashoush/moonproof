@@ -8,8 +8,7 @@
 
 use moonproof_indexer_client::ContractActionTickRaw;
 use moonproof_runtime::state::{
-    contract_address_to_hex, decode_contract_address, decode_contract_state,
-    ContractRuntimeState,
+    contract_address_to_hex, decode_contract_address, decode_contract_state, ContractRuntimeState,
 };
 
 use crate::error::{ContractRuntimeError, Result};
@@ -86,15 +85,17 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use moonproof_indexer_client::{BlockRef, ContractActionKind};
     use moonproof_ledger::base_crypto::hash::{HashOutput, PERSISTENT_HASH_BYTES};
     use moonproof_ledger::coin_structure::contract::ContractAddress;
-    use moonproof_ledger::onchain_runtime::state::{ContractState};
+    use moonproof_ledger::onchain_runtime::state::ContractState;
     use moonproof_ledger::storage::db::InMemoryDB;
-    use moonproof_indexer_client::{BlockRef, ContractActionKind};
     use moonproof_runtime::state::encode_contract_state;
 
     fn dummy_contract_state() -> ContractState<InMemoryDB> {
-        use moonproof_ledger::onchain_runtime::state::{ContractMaintenanceAuthority, EntryPointBuf};
+        use moonproof_ledger::onchain_runtime::state::{
+            ContractMaintenanceAuthority, EntryPointBuf,
+        };
         use moonproof_ledger::storage::storage::HashMap;
         let op_key: EntryPointBuf = b"noop"[..].into();
         ContractState::<InMemoryDB>::new(

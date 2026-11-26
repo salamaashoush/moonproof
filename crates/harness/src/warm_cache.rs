@@ -26,9 +26,7 @@
 //! handles this toggle automatically.
 
 use anyhow::{Context, Result};
-use bollard::query_parameters::{
-    CommitContainerOptionsBuilder, ListImagesOptionsBuilder,
-};
+use bollard::query_parameters::{CommitContainerOptionsBuilder, ListImagesOptionsBuilder};
 use bollard::Docker;
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;

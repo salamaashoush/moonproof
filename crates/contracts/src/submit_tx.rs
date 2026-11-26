@@ -107,8 +107,15 @@ where
         .await?;
     let finalized = providers.wallet().balance_tx(proven, ttl_ms).await?;
     if let Some(logger) = providers.logger() {
-        let circuit_summary = circuit_ids
-            .as_ref().map_or_else(|| "deploy".to_owned(), |ids| ids.iter().map(moonproof_runtime::CircuitId::as_str).collect::<Vec<_>>().join(","));
+        let circuit_summary = circuit_ids.as_ref().map_or_else(
+            || "deploy".to_owned(),
+            |ids| {
+                ids.iter()
+                    .map(moonproof_runtime::CircuitId::as_str)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            },
+        );
         // `as_bytes()` reuses the cached form populated either by
         // `from_tagged_bytes` at the FFI boundary or by the wallet
         // provider's seal step — so the only `tagged_serialize` cost
@@ -163,9 +170,9 @@ mod tests {
         UnshieldedBalances,
     };
     use async_trait::async_trait;
-    use moonproof_ledger::signatures::SigningKey;
     use moonproof_ledger::coin_structure::contract::ContractAddress;
     use moonproof_ledger::onchain_runtime::state::ContractState;
+    use moonproof_ledger::signatures::SigningKey;
     use moonproof_ledger::storage::db::InMemoryDB;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
@@ -447,7 +454,10 @@ mod tests {
             moonproof_ledger::ledger::structure::ProofPreimageMarker,
             moonproof_ledger::transient_crypto::commitment::PedersenRandomness,
             InMemoryDB,
-        > = Transaction::from_intents("local-test", moonproof_ledger::storage::storage::HashMap::new());
+        > = Transaction::from_intents(
+            "local-test",
+            moonproof_ledger::storage::storage::HashMap::new(),
+        );
         crate::tx_phase::UnprovenTx::new(tx)
     }
 

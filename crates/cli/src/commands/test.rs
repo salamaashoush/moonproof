@@ -146,9 +146,15 @@ fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resul
 
     let mut cmd = build_runner_cmd(&runner, args, project_root, /*integration=*/ false);
     eprintln!("moonproof test: invoking {}", runner.label());
-    let status = cmd.status().with_context(|| format!("spawning {}", runner.label()))?;
+    let status = cmd
+        .status()
+        .with_context(|| format!("spawning {}", runner.label()))?;
     if !status.success() {
-        bail!("{} failed (exit {})", runner.label(), status.code().unwrap_or(-1));
+        bail!(
+            "{} failed (exit {})",
+            runner.label(),
+            status.code().unwrap_or(-1)
+        );
     }
     Ok(())
 }
@@ -168,9 +174,12 @@ fn run_coverage(args: &TestArgs, runner: &External, project_root: &Path) -> Resu
                 );
             }
             let mut cmd = Command::new("cargo");
-            cmd.current_dir(project_root)
-                .arg("llvm-cov")
-                .args(["--workspace", "--lcov", "--output-path", "lcov.info"]);
+            cmd.current_dir(project_root).arg("llvm-cov").args([
+                "--workspace",
+                "--lcov",
+                "--output-path",
+                "lcov.info",
+            ]);
             if let Some(filter) = &args.filter {
                 cmd.arg(filter);
             }
@@ -408,8 +417,10 @@ fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resu
     .collect();
 
     if watch_paths.is_empty() {
-        bail!("nothing to watch — no src/, tests/, contracts/, or zk/ in {}",
-              project_root.display());
+        bail!(
+            "nothing to watch — no src/, tests/, contracts/, or zk/ in {}",
+            project_root.display()
+        );
     }
     for p in &watch_paths {
         watcher
@@ -471,7 +482,12 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
         );
     }
     let section = &cfg.merged.test;
-    let number = |key: &str| section.get(key).and_then(toml::Value::as_integer).and_then(|n| u64::try_from(n).ok());
+    let number = |key: &str| {
+        section
+            .get(key)
+            .and_then(toml::Value::as_integer)
+            .and_then(|n| u64::try_from(n).ok())
+    };
     let chain = args
         .chain
         .clone()
@@ -483,7 +499,12 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
                 .map(str::to_owned)
         })
         .unwrap_or_else(|| "simulator".to_owned());
-    let output_dir = project_root.join(section.get("outputDir").and_then(toml::Value::as_str).unwrap_or("test-results"));
+    let output_dir = project_root.join(
+        section
+            .get("outputDir")
+            .and_then(toml::Value::as_str)
+            .unwrap_or("test-results"),
+    );
     let coverage_dir = args.coverage.then(|| output_dir.join("coverage-parts"));
     if let Some(dir) = coverage_dir.as_ref().filter(|d| d.exists()) {
         std::fs::remove_dir_all(dir).with_context(|| format!("clearing {}", dir.display()))?;
@@ -499,8 +520,12 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
                 .map_or_else(Vec::new, |dir| vec![project_root.join(dir)])
         },
         name_pattern: args.filter.clone(),
-        workers: args.workers.or_else(|| number("workers").and_then(|n| u32::try_from(n).ok())),
-        retries: args.retries.or_else(|| number("retries").and_then(|n| u32::try_from(n).ok())),
+        workers: args
+            .workers
+            .or_else(|| number("workers").and_then(|n| u32::try_from(n).ok())),
+        retries: args
+            .retries
+            .or_else(|| number("retries").and_then(|n| u32::try_from(n).ok())),
         timeout_ms: number("timeout"),
         shard: args.shard.clone(),
         update_snapshots: args.update_snapshots,
@@ -537,7 +562,8 @@ fn report_coverage(parts: &Path, output_dir: &Path) -> Result<()> {
         println!("\nCircuit coverage: no contract was called");
         return Ok(());
     }
-    let coverage = moonproof_testkit::Coverage::read_from(parts).context("reading the workers' coverage")?;
+    let coverage =
+        moonproof_testkit::Coverage::read_from(parts).context("reading the workers' coverage")?;
     print!("\n{}", coverage.summary());
     let path = output_dir.join("coverage.json");
     std::fs::write(&path, serde_json::to_vec_pretty(&coverage.report())?)

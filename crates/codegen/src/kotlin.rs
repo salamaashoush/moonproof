@@ -115,12 +115,12 @@ fn payload_kt(
     })
 }
 
-fn argument_named<'a>(
-    arguments: &'a [Argument],
-    name: &str,
-) -> Result<&'a Argument, RenderError> {
+fn argument_named<'a>(arguments: &'a [Argument], name: &str) -> Result<&'a Argument, RenderError> {
     arguments.iter().find(|a| a.name == name).ok_or_else(|| {
-        RenderError::new(LANG, format!("payload names argument `{name}`, which the circuit does not declare"))
+        RenderError::new(
+            LANG,
+            format!("payload names argument `{name}`, which the circuit does not declare"),
+        )
     })
 }
 
@@ -140,8 +140,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     } else {
         snake_case(&typed.project_name)
     };
-    let model = BindingModel::build(typed)
-        .map_err(|e| RenderError::new(LANG, e.to_string()))?;
+    let model = BindingModel::build(typed).map_err(|e| RenderError::new(LANG, e.to_string()))?;
 
     let mut s = String::new();
 
@@ -393,10 +392,7 @@ fn write_contract_class(
     .map_err(render_err)
 }
 
-fn emit_circuit_dispatcher(
-    s: &mut String,
-    c: &CircuitModel<'_>,
-) -> Result<(), RenderError> {
+fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), RenderError> {
     let args_decl = if c.arguments.is_empty() {
         String::new()
     } else {
@@ -455,9 +451,9 @@ fn build_kt_ledger_body(
             // as a decimal string (UniFFI 0.31's FFI tops at u64).
             // Exact-width u64 spelling, matching the runtime counter.
             // arbitrary-precision and matches the source semantics.
-            Storage::Counter => format!(
-                "            {n} = handle.readCounterField({idx}u).toULong(),"
-            ),
+            Storage::Counter => {
+                format!("            {n} = handle.readCounterField({idx}u).toULong(),")
+            }
             Storage::Cell { .. } => {
                 format!("            {n} = handle.readCellField({idx}u),")
             }

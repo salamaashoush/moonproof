@@ -22,7 +22,6 @@
 
 use std::collections::BTreeSet;
 
-use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::coin::ShieldedTokenType;
 use moonproof_ledger::ledger::dust::DustSecretKey;
@@ -31,6 +30,7 @@ use moonproof_ledger::ledger::structure::{
     Transaction, UnshieldedOffer,
 };
 use moonproof_ledger::serialize::Serializable;
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::storage::arena::Sp;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
@@ -899,7 +899,9 @@ pub fn parse_shielded_token_label(label: &str) -> Result<ShieldedTokenType> {
     }
     let trimmed = label.trim_start_matches("0x");
     let bytes = hex::decode(trimmed).map_err(|e| {
-        WalletError::Bech32(format!("shielded token-type `{label}` not 32-byte hex: {e}"))
+        WalletError::Bech32(format!(
+            "shielded token-type `{label}` not 32-byte hex: {e}"
+        ))
     })?;
     let arr: [u8; 32] = bytes.as_slice().try_into().map_err(|_| {
         WalletError::Bech32(format!(

@@ -19,7 +19,6 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use moonproof_contracts::submit_insert_vk_tx::{
     submit_insert_verifier_key_tx as rust_submit_insert_vk,
     SubmitInsertVerifierKeyTxOptions as RustInsertOpts,
@@ -33,12 +32,11 @@ use moonproof_contracts::submit_replace_authority_tx::{
     SubmitReplaceAuthorityTxOptions as RustReplaceOpts,
 };
 use moonproof_contracts::FeeBalancingConfig;
+use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use rand::rngs::OsRng;
 
+use crate::providers::{ContractAddressBytes, ContractProviders, RuntimeError, SigningKeyBytes};
 use crate::types::{CircuitId, FinalizedTxData, VerifierKey};
-use crate::providers::{
-    ContractAddressBytes, ContractProviders, RuntimeError, SigningKeyBytes,
-};
 use crate::wallet::dust::DustState;
 use crate::wallet::midnight_keys::DustSecretKey;
 

@@ -19,7 +19,9 @@ struct StubSession;
 
 #[async_trait::async_trait]
 impl DappSession for StubSession {
-    async fn configuration(&self) -> Result<SessionConfiguration, moonproof_dapp_bridge::errors::RpcError> {
+    async fn configuration(
+        &self,
+    ) -> Result<SessionConfiguration, moonproof_dapp_bridge::errors::RpcError> {
         Ok(SessionConfiguration {
             indexer_uri: "https://indexer.test".into(),
             indexer_ws_uri: "wss://indexer.test".into(),
@@ -45,34 +47,62 @@ impl DappSession for StubSession {
     async fn dust_address(&self) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
         Ok(json!({"dustAddress":"mn_dust_undeployed1example"}))
     }
-    async fn tx_history(&self, _: u32, _: u32) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
+    async fn tx_history(
+        &self,
+        _: u32,
+        _: u32,
+    ) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
         Ok(json!([]))
     }
-    async fn make_transfer(&self, _: Value) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
+    async fn make_transfer(
+        &self,
+        _: Value,
+    ) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
         Ok(json!({"tx":"deadbeef"}))
     }
-    async fn make_intent(&self, _: Value) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
+    async fn make_intent(
+        &self,
+        _: Value,
+    ) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
         Ok(json!({"tx":"deadbeef"}))
     }
-    async fn balance_unsealed(&self, _: Value) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
+    async fn balance_unsealed(
+        &self,
+        _: Value,
+    ) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
         Ok(json!({"tx":"deadbeef"}))
     }
-    async fn balance_sealed(&self, _: Value) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
+    async fn balance_sealed(
+        &self,
+        _: Value,
+    ) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
         Ok(json!({"tx":"deadbeef"}))
     }
     async fn sign_data(&self, _: Value) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
         Ok(json!({"data":"00","signature":"01","verifyingKey":"02"}))
     }
-    async fn submit_transaction(&self, _: Value) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
+    async fn submit_transaction(
+        &self,
+        _: Value,
+    ) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
         Ok(json!(null))
     }
-    async fn proving_provider(&self, _: Value) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
+    async fn proving_provider(
+        &self,
+        _: Value,
+    ) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
         Ok(json!({"handleId":"prov-1"}))
     }
-    async fn proving_provider_prove(&self, _: Value) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
+    async fn proving_provider_prove(
+        &self,
+        _: Value,
+    ) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
         Ok(json!({"proof":""}))
     }
-    async fn proving_provider_check(&self, _: Value) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
+    async fn proving_provider_check(
+        &self,
+        _: Value,
+    ) -> Result<Value, moonproof_dapp_bridge::errors::RpcError> {
         Ok(json!([]))
     }
 }
@@ -138,7 +168,9 @@ async fn connect_then_read_method_round_trip() {
             approvals
                 .resolve(
                     &req.pending_id,
-                    DappResponse::Approve { params: req.params.clone() },
+                    DappResponse::Approve {
+                        params: req.params.clone(),
+                    },
                 )
                 .await
                 .unwrap();

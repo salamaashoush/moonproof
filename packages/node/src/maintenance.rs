@@ -11,24 +11,24 @@
 
 use std::sync::Arc;
 
+use moonproof_contracts::FeeBalancingConfig;
+use moonproof_contracts::providers::ErasedProviders as RustContractProviders;
+use moonproof_contracts::submit_insert_vk_tx::{
+    SubmitInsertVerifierKeyTxOptions as RustInsertOpts,
+    submit_insert_verifier_key_tx as rust_submit_insert_vk,
+};
+use moonproof_contracts::submit_remove_vk_tx::{
+    SubmitRemoveVerifierKeyTxOptions as RustRemoveOpts,
+    submit_remove_verifier_key_tx as rust_submit_remove_vk,
+};
+use moonproof_contracts::submit_replace_authority_tx::{
+    SubmitReplaceAuthorityTxOptions as RustReplaceOpts,
+    submit_replace_authority_tx as rust_submit_replace_authority,
+};
 use moonproof_ledger::base_crypto::time::{Duration as RustDuration, Timestamp};
 use moonproof_ledger::ledger::dust::{DustLocalState, DustSecretKey};
 use moonproof_ledger::serialize::tagged_deserialize;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_contracts::providers::ErasedProviders as RustContractProviders;
-use moonproof_contracts::submit_insert_vk_tx::{
-    submit_insert_verifier_key_tx as rust_submit_insert_vk,
-    SubmitInsertVerifierKeyTxOptions as RustInsertOpts,
-};
-use moonproof_contracts::submit_remove_vk_tx::{
-    submit_remove_verifier_key_tx as rust_submit_remove_vk,
-    SubmitRemoveVerifierKeyTxOptions as RustRemoveOpts,
-};
-use moonproof_contracts::submit_replace_authority_tx::{
-    submit_replace_authority_tx as rust_submit_replace_authority,
-    SubmitReplaceAuthorityTxOptions as RustReplaceOpts,
-};
-use moonproof_contracts::FeeBalancingConfig;
 use moonproof_wallet::DustState as RustDustState;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -100,10 +100,9 @@ impl MaintenanceFeeBalancingConfig {
         ledger_parameters_bytes: Buffer,
     ) -> Result<Self> {
         let local = de_local(&dust_local_state_bytes)?;
-        let ledger_parameters = moonproof_ledger::serialize::tagged_deserialize(
-            &mut ledger_parameters_bytes.as_ref(),
-        )
-        .map_err(|e| Error::from_reason(format!("ledger parameters: {e}")))?;
+        let ledger_parameters =
+            moonproof_ledger::serialize::tagged_deserialize(&mut ledger_parameters_bytes.as_ref())
+                .map_err(|e| Error::from_reason(format!("ledger parameters: {e}")))?;
         let sk = dust_secret_key_from_seed(&dust_seed)?;
         let network = moonproof_wallet::NetworkId::from(network_id_label);
         let dust_state = RustDustState::init(local, &sk, network);
@@ -131,10 +130,9 @@ impl MaintenanceFeeBalancingConfig {
         )]
         ledger_parameters_bytes: Buffer,
     ) -> Result<Self> {
-        let ledger_parameters = moonproof_ledger::serialize::tagged_deserialize(
-            &mut ledger_parameters_bytes.as_ref(),
-        )
-        .map_err(|e| Error::from_reason(format!("ledger parameters: {e}")))?;
+        let ledger_parameters =
+            moonproof_ledger::serialize::tagged_deserialize(&mut ledger_parameters_bytes.as_ref())
+                .map_err(|e| Error::from_reason(format!("ledger parameters: {e}")))?;
         let current = Timestamp::from_secs(u64::try_from(current_time_secs).unwrap_or(0));
         let ttl = match ttl_secs {
             Some(s) => Timestamp::from_secs(u64::try_from(s).unwrap_or(0)),

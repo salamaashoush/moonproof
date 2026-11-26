@@ -329,7 +329,8 @@ impl From<RustNodeClientError> for NodeClientError {
             RustNodeClientError::TransactionUsurped { .. } => Self::TransactionUsurped,
             RustNodeClientError::TransactionDropped { .. } => Self::TransactionDropped,
             RustNodeClientError::TransactionInvalid { source, .. } => Self::TransactionInvalid {
-                details: source.map_or_else(|| "node rejected as invalid".to_owned(), |e| e.to_string()),
+                details: source
+                    .map_or_else(|| "node rejected as invalid".to_owned(), |e| e.to_string()),
             },
         }
     }

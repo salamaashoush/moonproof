@@ -55,8 +55,7 @@ fn bench_address_derivation(c: &mut Criterion) {
     c.bench_function("address_derivation_from_seed", |b| {
         b.iter(|| {
             seed.expose(|s| {
-                let w = Wallet::from_seed(black_box(&s.0), NetworkId::Undeployed)
-                    .expect("derive");
+                let w = Wallet::from_seed(black_box(&s.0), NetworkId::Undeployed).expect("derive");
                 black_box(w);
             });
         });

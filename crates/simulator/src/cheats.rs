@@ -241,10 +241,7 @@ impl FuzzConfig {
     /// New config with `runs` iterations, base seed 0.
     #[must_use]
     pub fn runs(runs: usize) -> Self {
-        Self {
-            runs,
-            base_seed: 0,
-        }
+        Self { runs, base_seed: 0 }
     }
 
     /// Override the base seed. Each iteration's RNG is seeded with

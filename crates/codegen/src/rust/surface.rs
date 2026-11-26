@@ -22,9 +22,7 @@ use crate::rust::naming::{ident, to_snake_case, ty_from_str};
 pub(crate) fn render_rust_type(d: &TypeDescriptor) -> Result<TokenStream> {
     let table = types_table();
     let mut resolver = moonproof_codegen_core::Resolver::new(table);
-    let binding = resolver
-        .resolve("ledger", d)
-        .map_err(RustEmitError::Core)?;
+    let binding = resolver.resolve("ledger", d).map_err(RustEmitError::Core)?;
     let rendered = qualify_binding(&binding);
     let parsed = ty_from_str(&rendered)?;
     Ok(quote! { #parsed })
@@ -163,11 +161,13 @@ pub fn emit_args_struct(typed: &TypedContractIR) -> Result<TokenStream> {
     let from_body: TokenStream = if encodes.len() == 1 {
         let only = &encodes[0];
         quote! { #only }
-    } else { quote! {
-        ::moonproof_runtime::runtime_ir::RuntimeValue::Array(::std::vec![
-            #( #encodes ),*
-        ])
-    } };
+    } else {
+        quote! {
+            ::moonproof_runtime::runtime_ir::RuntimeValue::Array(::std::vec![
+                #( #encodes ),*
+            ])
+        }
+    };
     Ok(quote! {
         #[doc = #field_doc]
         #[derive(Debug, Clone)]
@@ -773,9 +773,10 @@ fn emit_one_ledger_field(
             }
         }),
         Storage::Cell { of: descriptor } => emit_cell_ledger_field(&t, descriptor),
-        Storage::Map { key: key_desc, value: val_desc } => {
-            emit_map_ledger_field(&t, key_desc, val_desc)
-        }
+        Storage::Map {
+            key: key_desc,
+            value: val_desc,
+        } => emit_map_ledger_field(&t, key_desc, val_desc),
         Storage::Set { of: descriptor } => emit_set_ledger_field(&t, descriptor),
         Storage::List { of: descriptor } => emit_list_ledger_field(&t, descriptor),
         Storage::MerkleTree { .. } => Ok(quote! {
@@ -805,7 +806,10 @@ fn emit_one_ledger_field(
     }
 }
 
-fn emit_cell_ledger_field(t: &LedgerFieldTokens, descriptor: &TypeDescriptor) -> Result<TokenStream> {
+fn emit_cell_ledger_field(
+    t: &LedgerFieldTokens,
+    descriptor: &TypeDescriptor,
+) -> Result<TokenStream> {
     let LedgerFieldTokens {
         name,
         idx_lit,
@@ -896,7 +900,10 @@ fn emit_map_ledger_field(
     })
 }
 
-fn emit_set_ledger_field(t: &LedgerFieldTokens, descriptor: &TypeDescriptor) -> Result<TokenStream> {
+fn emit_set_ledger_field(
+    t: &LedgerFieldTokens,
+    descriptor: &TypeDescriptor,
+) -> Result<TokenStream> {
     let LedgerFieldTokens {
         name,
         idx_lit,
@@ -939,7 +946,10 @@ fn emit_set_ledger_field(t: &LedgerFieldTokens, descriptor: &TypeDescriptor) -> 
     })
 }
 
-fn emit_list_ledger_field(t: &LedgerFieldTokens, descriptor: &TypeDescriptor) -> Result<TokenStream> {
+fn emit_list_ledger_field(
+    t: &LedgerFieldTokens,
+    descriptor: &TypeDescriptor,
+) -> Result<TokenStream> {
     let LedgerFieldTokens {
         name,
         idx_lit,

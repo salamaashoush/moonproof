@@ -15,9 +15,9 @@ use crate::cli::{
     WalletBalanceArgs, WalletCoinsArgs, WalletCommand, WalletDeleteArgs, WalletDeregisterDustArgs,
     WalletExportPubkeysArgs, WalletExportSeedArgs, WalletHistoryArgs, WalletImportArgs,
     WalletListArgs, WalletLockArgs, WalletNameArgs, WalletNewArgs, WalletPendingArgs,
-    WalletRegisterDustArgs, WalletRenameArgs, WalletRole, WalletRotatePasswordArgs,
-    WalletShowArgs, WalletSignArgs, WalletSyncArgs, WalletTransferArgs, WalletUnlockArgs,
-    WalletUseArgs, WalletVerifyArgs,
+    WalletRegisterDustArgs, WalletRenameArgs, WalletRole, WalletRotatePasswordArgs, WalletShowArgs,
+    WalletSignArgs, WalletSyncArgs, WalletTransferArgs, WalletUnlockArgs, WalletUseArgs,
+    WalletVerifyArgs,
 };
 use crate::config::{edit as config_edit, paths as config_paths, resolver};
 use crate::wallet::{paths, prompt};
@@ -254,8 +254,8 @@ fn new(args: &WalletNewArgs) -> Result<()> {
 
     let password = prompt::read_new_password(&format!("Password for wallet '{}'", args.name))?;
     let network = crate::wallet::chain::resolve_network(args.network.as_deref())?;
-    let addresses = seed_secret
-        .expose(|b| moonproof_wallet::derive_addresses(&b.0, &network.network_id))?;
+    let addresses =
+        seed_secret.expose(|b| moonproof_wallet::derive_addresses(&b.0, &network.network_id))?;
     let created_at = chrono::Utc::now();
 
     let file = ks_format::build_encrypted_seed(
@@ -479,11 +479,8 @@ const MNEMONIC_ENV: &str = "MOONPROOF_MNEMONIC";
 fn import_mnemonic(args: &WalletImportArgs) -> Result<()> {
     let phrase = match std::env::var(MNEMONIC_ENV) {
         Ok(s) if !s.is_empty() => s,
-        _ => rpassword::prompt_password(format!(
-            "BIP39 mnemonic for wallet '{}': ",
-            args.name
-        ))
-        .context("reading mnemonic")?,
+        _ => rpassword::prompt_password(format!("BIP39 mnemonic for wallet '{}': ", args.name))
+            .context("reading mnemonic")?,
     };
     let seed_secret =
         seed::seed_from_mnemonic(phrase.trim()).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -1088,13 +1085,8 @@ async fn deregister_dust(args: WalletDeregisterDustArgs, no_keychain: bool) -> R
     };
 
     let mut rng = rand::rngs::OsRng;
-    let (signed, _) = build_deregistration_recipe(
-        &mut rng,
-        synced.clone(),
-        &registered,
-        &params,
-    )
-    .map_err(|e| anyhow::anyhow!("build_deregistration_recipe: {e}"))?;
+    let (signed, _) = build_deregistration_recipe(&mut rng, synced.clone(), &registered, &params)
+        .map_err(|e| anyhow::anyhow!("build_deregistration_recipe: {e}"))?;
 
     let stage = moonproof_wallet::session::default_submission_stage(&session.network);
     let event = chain::submit_signed_recipe(&session, signed.recipe, stage).await?;
@@ -1108,8 +1100,7 @@ async fn deregister_dust(args: WalletDeregisterDustArgs, no_keychain: bool) -> R
     // `--no-wait` for scripted flows.
     if !args.no_wait {
         eprintln!("waiting for deregistration to reflect in indexer state...");
-        let timeout =
-            moonproof_wallet::session::resolve_indexer_sync_timeout(&session.network);
+        let timeout = moonproof_wallet::session::resolve_indexer_sync_timeout(&session.network);
         let deadline = tokio::time::Instant::now() + timeout;
         loop {
             let resynced = chain::sync_wallet(&session).await?;
@@ -1172,10 +1163,13 @@ fn export_seed(args: &WalletExportSeedArgs) -> Result<()> {
         .map_err(|e| anyhow::anyhow!("unlocking wallet: {e}"))?;
     let seed_hex = seed.expose(|b| Ok::<_, std::convert::Infallible>(hex::encode(b.0)))?;
     if args.json {
-        println!("{}", serde_json::json!({
-            "name": args.name,
-            "seed_hex": seed_hex,
-        }));
+        println!(
+            "{}",
+            serde_json::json!({
+                "name": args.name,
+                "seed_hex": seed_hex,
+            })
+        );
     } else {
         println!("seed_hex={seed_hex}");
         println!("note: wallet stores raw seed bytes only; the original BIP39 mnemonic is not recoverable from a stored wallet.");
@@ -1200,12 +1194,15 @@ fn sign_message(args: &WalletSignArgs, no_keychain: bool) -> Result<()> {
     })?;
 
     if args.json {
-        println!("{}", serde_json::json!({
-            "data_hex": output.data_hex,
-            "signature_hex": output.signature_hex,
-            "verifying_key_hex": output.verifying_key_hex,
-            "scheme": output.scheme,
-        }));
+        println!(
+            "{}",
+            serde_json::json!({
+                "data_hex": output.data_hex,
+                "signature_hex": output.signature_hex,
+                "verifying_key_hex": output.verifying_key_hex,
+                "scheme": output.scheme,
+            })
+        );
     } else {
         println!("data_hex          {}", output.data_hex);
         println!("signature_hex     {}", output.signature_hex);
@@ -1218,8 +1215,13 @@ fn sign_message(args: &WalletSignArgs, no_keychain: bool) -> Result<()> {
 fn verify_message(args: &WalletVerifyArgs) -> Result<()> {
     use moonproof_wallet::signing::verify_data;
     let payload = decode_sign_payload(&args.message, args.encoding)?;
-    let ok = verify_data(&args.verifying_key, &payload, &args.signature, args.scheme.as_deref())
-        .map_err(|e| anyhow::anyhow!("verify_data: {e}"))?;
+    let ok = verify_data(
+        &args.verifying_key,
+        &payload,
+        &args.signature,
+        args.scheme.as_deref(),
+    )
+    .map_err(|e| anyhow::anyhow!("verify_data: {e}"))?;
     if ok {
         println!("ok: signature verifies for {} bytes", payload.len());
         Ok(())
@@ -1238,8 +1240,9 @@ fn decode_sign_payload(message: &str, encoding: SignEncoding) -> Result<Vec<u8>>
         SignEncoding::Base64 => DataEncoding::Base64
             .decode(message)
             .map_err(|e| anyhow::anyhow!("base64 decode: {e}")),
-        SignEncoding::File => std::fs::read(message)
-            .with_context(|| format!("read message file {message}")),
+        SignEncoding::File => {
+            std::fs::read(message).with_context(|| format!("read message file {message}"))
+        }
     }
 }
 
@@ -1616,7 +1619,6 @@ fn locate_keystore(name: &str) -> Result<(Scope, std::path::PathBuf, KeystoreFil
     ))
 }
 
-
 // Snapshot persistence is wired into chain::sync_wallet so every
 // command that already syncs (balance, transfer, deploy, contract
 // call, …) automatically loads the prior snapshot at startup and
@@ -1691,33 +1693,33 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
 
     let mut first_iteration = true;
     loop {
-    let synced = match chain::sync_wallet_resumable(&session, carried.clone()).await {
-        Ok(s) => s,
-        Err(e) if carried.is_some() => {
-            eprintln!("note: resumable sync failed ({e}); replaying from genesis");
-            chain::sync_wallet_resumable(&session, None).await?
-        }
-        Err(e) => return Err(e),
-    };
-    carried = Some(synced.clone());
-    let snapshot =
-        WalletSnapshot::capture(&synced).with_context(|| "capturing wallet snapshot")?;
-    let written = store
-        .save(&snapshot)
-        .await
-        .map_err(|e| anyhow::anyhow!("save snapshot: {e}"))?;
+        let synced = match chain::sync_wallet_resumable(&session, carried.clone()).await {
+            Ok(s) => s,
+            Err(e) if carried.is_some() => {
+                eprintln!("note: resumable sync failed ({e}); replaying from genesis");
+                chain::sync_wallet_resumable(&session, None).await?
+            }
+            Err(e) => return Err(e),
+        };
+        carried = Some(synced.clone());
+        let snapshot =
+            WalletSnapshot::capture(&synced).with_context(|| "capturing wallet snapshot")?;
+        let written = store
+            .save(&snapshot)
+            .await
+            .map_err(|e| anyhow::anyhow!("save snapshot: {e}"))?;
 
-    let report_prior = had_prior_snapshot || !first_iteration;
-    first_iteration = false;
-    print_sync_report(
-        args.json,
-        &session,
-        &unlocked.file.name,
-        &db_path,
-        written,
-        report_prior,
-        &synced,
-    );
+        let report_prior = had_prior_snapshot || !first_iteration;
+        first_iteration = false;
+        print_sync_report(
+            args.json,
+            &session,
+            &unlocked.file.name,
+            &db_path,
+            written,
+            report_prior,
+            &synced,
+        );
         if !args.watch {
             break;
         }

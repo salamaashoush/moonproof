@@ -16,7 +16,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use moonproof_codegen::{Lang, emit};
+use moonproof_codegen::{emit, Lang};
 use moonproof_codegen_core::load_typed_contract_ir;
 
 fn workspace_root() -> PathBuf {

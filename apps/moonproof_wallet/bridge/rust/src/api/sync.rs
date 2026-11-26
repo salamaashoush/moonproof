@@ -17,11 +17,11 @@ use std::time::Duration;
 
 use flutter_rust_bridge::frb;
 use futures::StreamExt;
-use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_indexer_client::{
     subscribe_dust_ledger_events, subscribe_shielded_transactions,
     subscribe_unshielded_transactions, HttpIndexerClient, PublicDataProvider,
 };
+use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_wallet::dust::SyncProgressUpdate as DustProgressUpdate;
 use moonproof_wallet::facade::{
     fetch_chain_parameters, fold_dust_events, fold_shielded_ticks, fold_unshielded_ticks,
@@ -290,12 +290,20 @@ async fn run_live_sync(
     // applied_index = 0 → start = None (full replay).
     let unshielded_start = {
         let p = facade.unshielded_progress().applied_index as i64;
-        if p > 0 { Some(p + 1) } else { None }
+        if p > 0 {
+            Some(p + 1)
+        } else {
+            None
+        }
     };
     let shielded_start = facade.shielded.progress().applied_index as i64 + 1;
     let dust_start = {
         let p = facade.dust.progress().applied_index as i64;
-        if p > 0 { Some(p + 1) } else { Some(0) }
+        if p > 0 {
+            Some(p + 1)
+        } else {
+            Some(0)
+        }
     };
 
     let mut unshielded_sub =
@@ -471,7 +479,10 @@ fn emit_balances_and_progress(
         .unshielded
         .available()
         .any(|u| u.meta.registered_for_dust_generation);
-    if sink.add(SyncEvent::balances(night, dust, night_registered)).is_err() {
+    if sink
+        .add(SyncEvent::balances(night, dust, night_registered))
+        .is_err()
+    {
         return false;
     }
     if sink.add(SyncEvent::progress(facade)).is_err() {

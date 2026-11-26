@@ -152,7 +152,10 @@ pub fn assemble(
         .with_natives(&natives);
     for def in &defs {
         if let Some(known) = &def.known {
-            seeded.0.entry(def.name.clone()).or_insert_with(|| known.clone());
+            seeded
+                .0
+                .entry(def.name.clone())
+                .or_insert_with(|| known.clone());
         }
     }
     let sigs = infer::infer_signatures(&defs, seeded);

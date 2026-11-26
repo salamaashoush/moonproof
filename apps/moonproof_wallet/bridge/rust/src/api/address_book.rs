@@ -41,8 +41,8 @@ pub fn list_address_book(data_dir: Option<String>) -> anyhow::Result<Vec<Address
     }
     let bytes =
         std::fs::read(&path).map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
-    let entries: Vec<AddressBookEntry> = serde_json::from_slice(&bytes)
-        .map_err(|e| anyhow::anyhow!("parsing address book: {e}"))?;
+    let entries: Vec<AddressBookEntry> =
+        serde_json::from_slice(&bytes).map_err(|e| anyhow::anyhow!("parsing address book: {e}"))?;
     Ok(entries)
 }
 

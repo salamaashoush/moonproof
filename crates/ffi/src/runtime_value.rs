@@ -29,14 +29,26 @@ use moonproof_runtime_ir::RuntimeValue as IrValue;
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum RuntimeValue {
     Null,
-    Bool { value: bool },
+    Bool {
+        value: bool,
+    },
     /// `i128` carried as decimal string — no native 128-bit type
     /// across `UniFFI` bindings.
-    Int { value: String },
-    Bytes { value: Vec<u8> },
-    Str { value: String },
-    Array { items: Vec<RuntimeValue> },
-    Object { entries: Vec<RuntimeValueEntry> },
+    Int {
+        value: String,
+    },
+    Bytes {
+        value: Vec<u8>,
+    },
+    Str {
+        value: String,
+    },
+    Array {
+        items: Vec<RuntimeValue>,
+    },
+    Object {
+        entries: Vec<RuntimeValueEntry>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]

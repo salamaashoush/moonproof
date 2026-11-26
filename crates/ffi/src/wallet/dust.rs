@@ -170,12 +170,11 @@ impl DustState {
         )]
         nullifier_bytes: Vec<u8>,
     ) -> Result<bool, WalletError> {
-        let n: moonproof_ledger::ledger::dust::DustNullifier = moonproof_ledger::serialize::tagged_deserialize(
-            &mut nullifier_bytes.as_slice(),
-        )
-        .map_err(|e| WalletError::Serialization {
-            details: format!("DustState.is_pending: deserialize nullifier: {e}"),
-        })?;
+        let n: moonproof_ledger::ledger::dust::DustNullifier =
+            moonproof_ledger::serialize::tagged_deserialize(&mut nullifier_bytes.as_slice())
+                .map_err(|e| WalletError::Serialization {
+                    details: format!("DustState.is_pending: deserialize nullifier: {e}"),
+                })?;
         Ok(self.read(|s| s.is_pending(&n)))
     }
 
@@ -193,16 +192,16 @@ impl DustState {
         )]
         tx_bytes: Vec<u8>,
     ) -> Result<(), WalletError> {
-        use moonproof_ledger::signatures::Signature;
         use moonproof_ledger::ledger::structure::{ProofMarker, Transaction};
+        use moonproof_ledger::signatures::Signature;
         use moonproof_ledger::storage::db::InMemoryDB;
         use moonproof_ledger::transient_crypto::commitment::PureGeneratorPedersen;
         let tx: Transaction<Signature, ProofMarker, PureGeneratorPedersen, InMemoryDB> =
-            moonproof_ledger::serialize::tagged_deserialize(&mut tx_bytes.as_slice()).map_err(|e| {
-                WalletError::Serialization {
+            moonproof_ledger::serialize::tagged_deserialize(&mut tx_bytes.as_slice()).map_err(
+                |e| WalletError::Serialization {
                     details: format!("DustState.apply_failed: deserialize tx: {e}"),
-                }
-            })?;
+                },
+            )?;
         self.mutate(|s| s.apply_failed(&tx));
         Ok(())
     }
@@ -252,27 +251,26 @@ pub fn dust_state_restore(
     use moonproof_wallet::dust::PendingDustSpend as RustPendingDustSpend;
     use moonproof_wallet::SyncProgress as RustSyncProgress;
 
-    let local: DustLocalState<InMemoryDB> =
-        moonproof_ledger::serialize::tagged_deserialize(&mut local_bytes.as_slice()).map_err(|e| {
-            WalletError::Serialization {
-                details: format!("dust_state_restore: deserialize local: {e}"),
-            }
-        })?;
+    let local: DustLocalState<InMemoryDB> = moonproof_ledger::serialize::tagged_deserialize(
+        &mut local_bytes.as_slice(),
+    )
+    .map_err(|e| WalletError::Serialization {
+        details: format!("dust_state_restore: deserialize local: {e}"),
+    })?;
 
     let mut pending = Vec::with_capacity(pending_dust.len());
     for p in pending_dust {
-        let utxo: QualifiedDustOutput =
-            moonproof_ledger::serialize::tagged_deserialize(&mut p.utxo_bytes.as_slice()).map_err(|e| {
-                WalletError::Serialization {
-                    details: format!("dust_state_restore: deserialize utxo: {e}"),
-                }
-            })?;
-        let nullifier: DustNullifier = moonproof_ledger::serialize::tagged_deserialize(
-            &mut p.nullifier_bytes.as_slice(),
+        let utxo: QualifiedDustOutput = moonproof_ledger::serialize::tagged_deserialize(
+            &mut p.utxo_bytes.as_slice(),
         )
         .map_err(|e| WalletError::Serialization {
-            details: format!("dust_state_restore: deserialize nullifier: {e}"),
+            details: format!("dust_state_restore: deserialize utxo: {e}"),
         })?;
+        let nullifier: DustNullifier =
+            moonproof_ledger::serialize::tagged_deserialize(&mut p.nullifier_bytes.as_slice())
+                .map_err(|e| WalletError::Serialization {
+                    details: format!("dust_state_restore: deserialize nullifier: {e}"),
+                })?;
         pending.push(RustPendingDustSpend::new(utxo, nullifier));
     }
 

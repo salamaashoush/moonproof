@@ -8,7 +8,6 @@
 //! in the wrapped `Transaction` and that `new_coins` lists the
 //! freshly minted coin addressed to the caller wallet.
 
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,18 +15,18 @@ use std::sync::Arc;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::Transaction;
 use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use moonproof_runtime_ir::RuntimeValue as Value;
 
-use moonproof_runtime::executable::ConstructorContext;
 use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_contracts::unproven_call_tx::{
-    create_unproven_call_tx_from_initial_states, InitialStates, BuildCallOptions,
+    create_unproven_call_tx_from_initial_states, BuildCallOptions, InitialStates,
 };
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
+use moonproof_runtime::executable::ConstructorContext;
+use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
 
 #[derive(Debug, Default)]
@@ -104,7 +103,12 @@ fn mint_args(recipient: CoinPublicKey) -> Value {
     build_mint_args([0x01u8; 32], 1_000, [0x02u8; 32], recipient.0)
 }
 
-fn build_mint_args(domain_sep: [u8; 32], value: u64, nonce: [u8; 32], recipient: [u8; 32]) -> Value {
+fn build_mint_args(
+    domain_sep: [u8; 32],
+    value: u64,
+    nonce: [u8; 32],
+    recipient: [u8; 32],
+) -> Value {
     let mut recipient_obj = BTreeMap::new();
     recipient_obj.insert("bytes".to_string(), Value::Bytes(recipient.to_vec()));
     let mut obj = BTreeMap::new();
@@ -253,7 +257,12 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
         build_contract_deploy(&mut rng, init.initial_contract_state.clone()).unwrap();
 
     let mut options = mint_call_options(contract_address);
-    options.args = build_mint_args([0xa1u8; 32], 1_000_000, [0x77u8; 32], real_wallet_coin_key.0);
+    options.args = build_mint_args(
+        [0xa1u8; 32],
+        1_000_000,
+        [0x77u8; 32],
+        real_wallet_coin_key.0,
+    );
 
     let initial = InitialStates {
         contract_state: initial_state,
@@ -296,7 +305,8 @@ async fn mint_call_output_ciphertext_decrypts_with_wallet_keys() {
         .ciphertext
         .as_ref()
         .expect("user-recipient output must have a ciphertext");
-    let ciph: moonproof_ledger::transient_crypto::encryption::Ciphertext = (**ciph_sp).clone().into();
+    let ciph: moonproof_ledger::transient_crypto::encryption::Ciphertext =
+        (**ciph_sp).clone().into();
     let decrypted: Option<moonproof_ledger::coin_structure::coin::Info> =
         zswap_keys.encryption_secret_key.decrypt(&ciph);
     let decrypted = decrypted.expect(

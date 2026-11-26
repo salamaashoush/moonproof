@@ -103,9 +103,7 @@ pub struct HistoricMerkleTreeSnapshot {
 /// Internal helper used by ledger readers (in `moonproof_contracts`) to
 /// extract a `MerkleTreeSnapshot` from a midnight-storage tree.
 #[doc(hidden)]
-pub fn merkle_root_bytes<A: Storable<InMemoryDB>>(
-    tree: &MerkleTree<A, InMemoryDB>,
-) -> Vec<u8> {
+pub fn merkle_root_bytes<A: Storable<InMemoryDB>>(tree: &MerkleTree<A, InMemoryDB>) -> Vec<u8> {
     match tree.root() {
         Some(d) => d.0.as_le_bytes().clone(),
         None => Vec::new(),
@@ -122,14 +120,14 @@ pub fn field_at(state: &ContractState<InMemoryDB>, index: usize) -> Result<State
     match state.data.get_ref() {
         StateValue::Array(arr) => {
             let len = arr.len();
-            arr.get(index).map(|sp| (*sp).clone()).ok_or_else(|| {
-                ContractRuntimeError::Provider {
+            arr.get(index)
+                .map(|sp| (*sp).clone())
+                .ok_or_else(|| ContractRuntimeError::Provider {
                     provider: "runtime::ledger",
                     message: format!(
                         "ledger field index {index} out of range (state has {len} elements)"
                     ),
-                }
-            })
+                })
         }
         other => Err(ContractRuntimeError::Provider {
             provider: "runtime::ledger",
@@ -171,7 +169,10 @@ pub fn map_entries(sv: &StateValue<InMemoryDB>) -> Result<Vec<(AtomBuffer, AtomB
     let mut out = Vec::with_capacity(map.size());
     for entry in map.iter() {
         let (k_sp, v_sp) = &*entry;
-        out.push((AtomBuffer::from_aligned(k_sp), AtomBuffer::from_inline(v_sp)?));
+        out.push((
+            AtomBuffer::from_aligned(k_sp),
+            AtomBuffer::from_inline(v_sp)?,
+        ));
     }
     Ok(out)
 }
@@ -277,19 +278,15 @@ pub fn historic_merkle_tree_snapshot(
 /// Reuses [`crate::ir::descriptor::decode_aligned_value`] — the same
 /// projector the IR executor uses to decode popeq results — so
 /// display shape and on-chain shape stay in lockstep.
-pub fn project_atoms_as_json(
-    buf: &AtomBuffer,
-    descriptor: &TypeDescriptor,
-) -> Result<JsonValue> {
+pub fn project_atoms_as_json(buf: &AtomBuffer, descriptor: &TypeDescriptor) -> Result<JsonValue> {
     let atoms: &[ValueAtom] = &buf.atoms;
     let mut cursor = 0;
-    let v =
-        crate::ir::descriptor::decode_aligned_value(descriptor, atoms, &mut cursor).map_err(|e| {
-            ContractRuntimeError::Provider {
-                provider: "runtime::ledger",
-                message: format!("decoding {descriptor:?}: {e}"),
-            }
-        })?;
+    let v = crate::ir::descriptor::decode_aligned_value(descriptor, atoms, &mut cursor).map_err(
+        |e| ContractRuntimeError::Provider {
+            provider: "runtime::ledger",
+            message: format!("decoding {descriptor:?}: {e}"),
+        },
+    )?;
     if cursor < atoms.len() {
         return Err(ContractRuntimeError::Provider {
             provider: "runtime::ledger",

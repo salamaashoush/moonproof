@@ -21,10 +21,10 @@
 //! `submitReplaceAuthorityTx`'s post-success call into
 //! `privateStateProvider.setSigningKey`.
 
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::SingleUpdate;
 use moonproof_ledger::onchain_runtime::state::ContractMaintenanceAuthority;
+use moonproof_ledger::signatures::SigningKey;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};

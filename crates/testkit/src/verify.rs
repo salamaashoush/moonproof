@@ -29,20 +29,26 @@ pub struct Verification {
 ///
 /// When the build lacks a key for one of its circuits, or the indexer
 /// does not answer or has no contract at `address`.
-pub async fn verify_deployment(artifact: &Artifact, address: [u8; 32], indexer_http: &str) -> Result<Verification> {
+pub async fn verify_deployment(
+    artifact: &Artifact,
+    address: [u8; 32],
+    indexer_http: &str,
+) -> Result<Verification> {
     let fail = |message: String| Error::Verify {
         contract: artifact.name().to_owned(),
         message,
     };
     let mut local = Vec::new();
     for circuit in &artifact.constructor().register_operations {
-        let key = artifact
-            .verifier_keys()
-            .get(circuit)
-            .ok_or_else(|| fail(format!("the build has no verifier key for `{circuit}`: run `moonproof build`")))?;
+        let key = artifact.verifier_keys().get(circuit).ok_or_else(|| {
+            fail(format!(
+                "the build has no verifier key for `{circuit}`: run `moonproof build`"
+            ))
+        })?;
         local.push((CircuitId::new(circuit.clone()), key.clone()));
     }
-    let indexer = IndexerPublicDataProvider::new(indexer_http).map_err(|e| fail(format!("indexer: {e}")))?;
+    let indexer =
+        IndexerPublicDataProvider::new(indexer_http).map_err(|e| fail(format!("indexer: {e}")))?;
     let on_chain = indexer
         .query_contract_state(&ContractAddress(HashOutput(address)), None)
         .await
@@ -51,7 +57,10 @@ pub async fn verify_deployment(artifact: &Artifact, address: [u8; 32], indexer_h
     let (mut matched, mut mismatched) = (Vec::new(), Vec::new());
     for (id, key) in &local {
         let name = id.as_str().to_owned();
-        match moonproof_contracts::verify_contract_state(std::slice::from_ref(&(id.clone(), key.clone())), &on_chain) {
+        match moonproof_contracts::verify_contract_state(
+            std::slice::from_ref(&(id.clone(), key.clone())),
+            &on_chain,
+        ) {
             Ok(()) => matched.push(name),
             Err(_) => mismatched.push(name),
         }

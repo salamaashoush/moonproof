@@ -39,7 +39,7 @@ async fn loaded() -> (IrExecutable<NoWitnesses>, InitializeResult) {
                 coin_public_key: CoinPublicKey(CALLER_KEY),
                 signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
                     .expect("32 bytes parse"),
-                    time: None,
+                time: None,
             },
             Value::Null,
         )

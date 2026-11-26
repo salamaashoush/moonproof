@@ -14,8 +14,8 @@
 use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
 use moonproof_ledger::onchain_runtime::ops::Op;
 use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
@@ -244,13 +244,12 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             let op = match self.verifier_keys.get(op_name) {
                 Some(vk) => {
                     let parsed: moonproof_ledger::transient_crypto::proofs::VerifierKey =
-                        moonproof_ledger::serialize::tagged_deserialize(&mut vk.as_bytes()).map_err(
-                            |e| {
+                        moonproof_ledger::serialize::tagged_deserialize(&mut vk.as_bytes())
+                            .map_err(|e| {
                                 driver_to_runtime_err(IrDriverError::InvalidIr(format!(
                                     "verifier key for '{op_name}' failed to tagged_deserialize: {e}"
                                 )))
-                            },
-                        )?;
+                            })?;
                     moonproof_ledger::contract_operation(Some(parsed))
                 }
                 None => moonproof_ledger::contract_operation(None),

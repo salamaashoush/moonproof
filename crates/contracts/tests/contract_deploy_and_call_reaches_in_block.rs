@@ -16,15 +16,10 @@ use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use moonproof_runtime_ir::RuntimeValue as Value;
 
-use moonproof_indexer_client::{
-    subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
-};
-use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
-use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_contracts::contract::{deploy_contract, DeployOptions};
 use moonproof_contracts::fee_balancing::FeeBalancingConfig;
 use moonproof_contracts::providers::{
@@ -33,14 +28,19 @@ use moonproof_contracts::providers::{
     NodeClientMidnightProvider,
 };
 use moonproof_contracts::tx_interfaces::CallOptions;
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_contracts::TxStatus;
+use moonproof_indexer_client::{
+    subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
+};
+use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
+use moonproof_prover::{EngineProvingProvider, ProverEngine};
+use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
-    DustState, FacadeState, Wallet, UnshieldedState,
+    DustState, FacadeState, UnshieldedState, Wallet,
 };
 use url::Url;
 
@@ -73,8 +73,8 @@ async fn contract_deploy_and_call_reaches_in_block() {
     };
     eprintln!("[1/9] harness reachable");
 
-    let sender = Wallet::genesis(NetworkId::Undeployed)
-        .expect("derive genesis wallet from hex seed");
+    let sender =
+        Wallet::genesis(NetworkId::Undeployed).expect("derive genesis wallet from hex seed");
     eprintln!("[2/9] genesis wallet derived: {}", sender.bech32_address);
 
     let indexer_http = endpoints.indexer_graphql_url();
@@ -89,7 +89,11 @@ async fn contract_deploy_and_call_reaches_in_block() {
     let facade = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(
+            params.ledger_parameters.dust,
+            &dust_sk,
+            NetworkId::Undeployed,
+        ),
         NetworkId::Undeployed,
     );
 
@@ -155,7 +159,13 @@ async fn contract_deploy_and_call_reaches_in_block() {
     );
 
     let ttl = block_ts + Duration::from_secs(3_600);
-    let fee_balancing = FeeBalancingConfig::new(facade.dust, dust_sk.clone(), block_ts, ttl, params.ledger_parameters.clone());
+    let fee_balancing = FeeBalancingConfig::new(
+        facade.dust,
+        dust_sk.clone(),
+        block_ts,
+        ttl,
+        params.ledger_parameters.clone(),
+    );
 
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[7/9] submitting deploy tx — rng seed={seed:#x}");
@@ -186,9 +196,7 @@ async fn contract_deploy_and_call_reaches_in_block() {
     );
     eprintln!(
         "  counter deployed at {} — deploy tx {}",
-        moonproof_runtime::state::contract_address_to_hex(
-            deployed.contract_address()
-        ),
+        moonproof_runtime::state::contract_address_to_hex(deployed.contract_address()),
         deployed.finalized_deploy_tx().tx_id
     );
 
@@ -200,7 +208,11 @@ async fn contract_deploy_and_call_reaches_in_block() {
     let facade2 = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params2.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(
+            params2.ledger_parameters.dust,
+            &dust_sk,
+            NetworkId::Undeployed,
+        ),
         NetworkId::Undeployed,
     );
     let unshielded_ticks2 = drain_unshielded(&indexer_http, &sender.bech32_address).await;
@@ -211,25 +223,27 @@ async fn contract_deploy_and_call_reaches_in_block() {
         .expect("fold dust events post-deploy");
 
     let ttl2 = block_ts2 + Duration::from_secs(3_600);
-    let fee_balancing2 = FeeBalancingConfig::new(facade2.dust, dust_sk.clone(), block_ts2, ttl2, params2.ledger_parameters.clone());
+    let fee_balancing2 = FeeBalancingConfig::new(
+        facade2.dust,
+        dust_sk.clone(),
+        block_ts2,
+        ttl2,
+        params2.ledger_parameters.clone(),
+    );
 
     eprintln!("[8/9] submitting increment call");
-    let call_result = Box::pin(
-        deployed
-            .calls()
-            .call(
-                &mut rng,
-                &CircuitId::new("increment"),
-                Value::Null,
-                CallOptions {
-                    current_time: block_ts2,
-                    network_id: "undeployed".to_owned(),
-                    fee_balancing: Some(fee_balancing2),
-                    initial_private_state: Some(Value::Null),
-                    ..CallOptions::default()
-                },
-            ),
-    )
+    let call_result = Box::pin(deployed.calls().call(
+        &mut rng,
+        &CircuitId::new("increment"),
+        Value::Null,
+        CallOptions {
+            current_time: block_ts2,
+            network_id: "undeployed".to_owned(),
+            fee_balancing: Some(fee_balancing2),
+            initial_private_state: Some(Value::Null),
+            ..CallOptions::default()
+        },
+    ))
     .await
     .expect("call_tx.call increment");
 
@@ -253,11 +267,8 @@ async fn contract_deploy_and_call_reaches_in_block() {
         .expect("contract state must be present after call");
     let fresh_bytes = {
         let mut b = Vec::new();
-        moonproof_ledger::serialize::tagged_serialize(
-            &deployed.initial_contract_state(),
-            &mut b,
-        )
-        .expect("serialize fresh deploy state");
+        moonproof_ledger::serialize::tagged_serialize(&deployed.initial_contract_state(), &mut b)
+            .expect("serialize fresh deploy state");
         b
     };
     let post_bytes = {

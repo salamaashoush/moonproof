@@ -17,11 +17,13 @@ pub struct Event {
 impl Event {
     pub(crate) fn from_runtime(event: &moonproof_runtime::ir::interp::EmittedEvent) -> Self {
         let data = match &event.value {
-            StateValue::<Db>::Cell(value) => value.value.0.iter().map(|atom| atom.0.clone()).collect(),
+            StateValue::<Db>::Cell(value) => {
+                value.value.0.iter().map(|atom| atom.0.clone()).collect()
+            }
             _ => Vec::new(),
         };
         Self {
-            contract: event.contract_address.0.0,
+            contract: event.contract_address.0 .0,
             version: event.version,
             tag: event.tag,
             data,

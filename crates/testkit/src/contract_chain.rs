@@ -45,7 +45,13 @@ pub trait ContractChain: Send + Sync {
     ) -> Result<ContractId>;
 
     /// Call `circuit` of contract `id` with `args` as `caller`.
-    async fn call(&self, id: ContractId, circuit: &str, args: RuntimeValue, caller: &Account) -> Result<CallOutcome>;
+    async fn call(
+        &self,
+        id: ContractId,
+        circuit: &str,
+        args: RuntimeValue,
+        caller: &Account,
+    ) -> Result<CallOutcome>;
 
     /// Start a batch: calls made in it with [`Self::call_in`] see each
     /// other's effects and land together when it is committed (on a
@@ -76,15 +82,25 @@ pub trait ContractChain: Send + Sync {
     /// Remove contract `id`'s circuit `circuit`'s verifier key, as its
     /// maintenance authority; calls to it are rejected until one is
     /// inserted.
-    async fn remove_verifier_key(&self, id: ContractId, circuit: &str) -> Result<Option<Submitted>>;
+    async fn remove_verifier_key(&self, id: ContractId, circuit: &str)
+        -> Result<Option<Submitted>>;
 
     /// Insert `key`, tagged-serialized as compactc writes it, as contract
     /// `id`'s circuit `circuit`'s verifier key.
-    async fn insert_verifier_key(&self, id: ContractId, circuit: &str, key: &[u8]) -> Result<Option<Submitted>>;
+    async fn insert_verifier_key(
+        &self,
+        id: ContractId,
+        circuit: &str,
+        key: &[u8],
+    ) -> Result<Option<Submitted>>;
 
     /// Make the holder of `signing_key` contract `id`'s sole maintenance
     /// authority, signing its maintenance from now on.
-    async fn replace_authority(&self, id: ContractId, signing_key: [u8; 32]) -> Result<Option<Submitted>>;
+    async fn replace_authority(
+        &self,
+        id: ContractId,
+        signing_key: [u8; 32],
+    ) -> Result<Option<Submitted>>;
 
     /// Contract `id`'s ledger field `field`, decoded by its declared type.
     async fn read(&self, id: ContractId, field: &str) -> Result<RuntimeValue>;
@@ -158,7 +174,13 @@ impl ContractChain for crate::Chain {
         Self::join(self, artifact, address, witnesses, private_state).await
     }
 
-    async fn call(&self, id: ContractId, circuit: &str, args: RuntimeValue, caller: &Account) -> Result<CallOutcome> {
+    async fn call(
+        &self,
+        id: ContractId,
+        circuit: &str,
+        args: RuntimeValue,
+        caller: &Account,
+    ) -> Result<CallOutcome> {
         Self::call(self, id, circuit, args, caller).await
     }
 
@@ -189,16 +211,35 @@ impl ContractChain for crate::Chain {
         Self::artifact(self, id).await
     }
 
-    async fn remove_verifier_key(&self, id: ContractId, circuit: &str) -> Result<Option<Submitted>> {
-        Self::remove_verifier_key(self, id, circuit).await.map(|()| None)
+    async fn remove_verifier_key(
+        &self,
+        id: ContractId,
+        circuit: &str,
+    ) -> Result<Option<Submitted>> {
+        Self::remove_verifier_key(self, id, circuit)
+            .await
+            .map(|()| None)
     }
 
-    async fn insert_verifier_key(&self, id: ContractId, circuit: &str, key: &[u8]) -> Result<Option<Submitted>> {
-        Self::insert_verifier_key(self, id, circuit, key).await.map(|()| None)
+    async fn insert_verifier_key(
+        &self,
+        id: ContractId,
+        circuit: &str,
+        key: &[u8],
+    ) -> Result<Option<Submitted>> {
+        Self::insert_verifier_key(self, id, circuit, key)
+            .await
+            .map(|()| None)
     }
 
-    async fn replace_authority(&self, id: ContractId, signing_key: [u8; 32]) -> Result<Option<Submitted>> {
-        Self::replace_authority(self, id, signing_key).await.map(|()| None)
+    async fn replace_authority(
+        &self,
+        id: ContractId,
+        signing_key: [u8; 32],
+    ) -> Result<Option<Submitted>> {
+        Self::replace_authority(self, id, signing_key)
+            .await
+            .map(|()| None)
     }
 
     async fn read(&self, id: ContractId, field: &str) -> Result<RuntimeValue> {

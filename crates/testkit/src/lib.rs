@@ -27,15 +27,17 @@ mod project;
 pub mod verify;
 
 pub use account::Account;
-pub use project::Project;
 pub use artifact::{Artifact, ArtifactSummary};
-pub use coverage::{CircuitCoverage, Coverage, Outcome};
-pub use chain::{Batch, CallOutcome, CalleeOutcome, Chain, ContractId, Snapshot, Submitted, Witnesses};
+pub use chain::{
+    Batch, CallOutcome, CalleeOutcome, Chain, ContractId, Snapshot, Submitted, Witnesses,
+};
 pub use contract_chain::ContractChain;
-#[cfg(feature = "network")]
-pub use network::{NetworkChain, RngSource};
+pub use coverage::{CircuitCoverage, Coverage, Outcome};
 pub use effects::{bytes32, BalanceChange, CallEffects, ClaimedCall, Holder, Token};
-pub use events::Event;
 pub use error::{Error, Result};
+pub use events::Event;
 pub use ledger::read as read_ledger_field;
 pub use moonproof_runtime_ir::RuntimeValue;
+#[cfg(feature = "network")]
+pub use network::{NetworkChain, RngSource};
+pub use project::Project;

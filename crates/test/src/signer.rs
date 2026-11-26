@@ -62,9 +62,7 @@ impl SignerRegistry {
     #[must_use]
     pub fn with_defaults() -> Self {
         let reg = Self::default();
-        for name in [
-            "alice", "bob", "charlie", "dave", "eve", "ferdie",
-        ] {
+        for name in ["alice", "bob", "charlie", "dave", "eve", "ferdie"] {
             let _ = reg.register(name);
         }
         reg
@@ -80,7 +78,10 @@ impl SignerRegistry {
             return s.clone();
         }
         let derivation_index = g.next_index;
-        g.next_index = g.next_index.checked_add(1).expect("derivation index overflow");
+        g.next_index = g
+            .next_index
+            .checked_add(1)
+            .expect("derivation index overflow");
         let signer = Signer {
             inner: Arc::new(SignerInner {
                 name: name.clone(),

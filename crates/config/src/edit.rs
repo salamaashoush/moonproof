@@ -226,8 +226,7 @@ mod tests {
         )
         .unwrap();
         set(&project, "default_network", "localdev").unwrap();
-        let cfg: Config =
-            toml::from_str(&std::fs::read_to_string(&project).unwrap()).unwrap();
+        let cfg: Config = toml::from_str(&std::fs::read_to_string(&project).unwrap()).unwrap();
         assert_eq!(
             cfg.dev.unwrap().default_network.as_deref(),
             Some("localdev")

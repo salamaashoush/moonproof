@@ -183,9 +183,7 @@ impl ScriptWitnesses {
         let mut child = loop {
             match command.spawn() {
                 Ok(child) => break child,
-                Err(e)
-                    if e.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 50 =>
-                {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 50 => {
                     attempts += 1;
                     thread::sleep(Duration::from_millis(10));
                 }
@@ -199,7 +197,10 @@ impl ScriptWitnesses {
         let reader = thread::Builder::new()
             .name(format!(
                 "witness-script-reader({})",
-                path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+                path.file_name().map_or_else(
+                    || path.display().to_string(),
+                    |n| n.to_string_lossy().into_owned()
+                )
             ))
             .spawn(move || reader_loop(stdout, &tx))
             .map_err(|e| {
@@ -381,9 +382,7 @@ fn read_line_bounded<R: BufRead>(
             reader.consume(drop);
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
-                format!(
-                    "witness script response exceeded {max_bytes} bytes on a single line"
-                ),
+                format!("witness script response exceeded {max_bytes} bytes on a single line"),
             ));
         }
         let slice = &chunk[..take];
@@ -410,8 +409,7 @@ fn recv_line(
     witness_name: &str,
 ) -> Result<String> {
     let result = if timeout.is_zero() {
-        rx.recv()
-            .map_err(|_| RecvTimeoutError::Disconnected)
+        rx.recv().map_err(|_| RecvTimeoutError::Disconnected)
     } else {
         rx.recv_timeout(timeout)
     };
@@ -446,7 +444,9 @@ fn perform_handshake(
                 if trimmed.is_empty() {
                     continue;
                 }
-                let parsed: JsonValue = if let Ok(v) = serde_json::from_str(trimmed) { v } else {
+                let parsed: JsonValue = if let Ok(v) = serde_json::from_str(trimmed) {
+                    v
+                } else {
                     // Not a handshake line — must be a normal
                     // response or noise. Legacy mode accepts it
                     // by ignoring; unexpected non-JSON is logged.
@@ -457,7 +457,8 @@ fn perform_handshake(
                     );
                     return Ok(None);
                 };
-                let Some(protocol) = parsed.get("protocol").and_then(serde_json::Value::as_u64) else {
+                let Some(protocol) = parsed.get("protocol").and_then(serde_json::Value::as_u64)
+                else {
                     // First line is something the script shipped on
                     // its own (e.g. an error or a banner); not a
                     // handshake. Treat as legacy.
@@ -734,9 +735,7 @@ done
 "#,
         );
         let backend = ScriptWitnesses::spawn(path.clone()).unwrap();
-        let ok = backend
-            .invoke("allowed", &rv!([]), &rv!(null))
-            .unwrap();
+        let ok = backend.invoke("allowed", &rv!([]), &rv!(null)).unwrap();
         assert_eq!(ok.observed, rv!(1));
         let err = backend
             .invoke("forbidden", &rv!([]), &rv!(null))
@@ -758,10 +757,7 @@ done
 "#,
         );
         let err = ScriptWitnesses::spawn(path.clone()).unwrap_err();
-        assert!(
-            format!("{err}").contains("protocol=99"),
-            "got: {err}"
-        );
+        assert!(format!("{err}").contains("protocol=99"), "got: {err}");
     }
 
     #[test]
@@ -786,10 +782,7 @@ done
         perms.set_mode(0o757);
         std::fs::set_permissions(&path, perms).unwrap();
         let err = ScriptWitnesses::spawn(path.clone()).unwrap_err();
-        assert!(
-            format!("{err}").contains("world-writable"),
-            "got: {err}"
-        );
+        assert!(format!("{err}").contains("world-writable"), "got: {err}");
     }
 
     #[test]

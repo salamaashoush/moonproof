@@ -59,11 +59,13 @@ pub fn write(
     }
     let module_dir = dir.join(MODULE_DIR);
     if module_dir.exists() {
-        std::fs::remove_dir_all(&module_dir).with_context(|| format!("removing {}", module_dir.display()))?;
+        std::fs::remove_dir_all(&module_dir)
+            .with_context(|| format!("removing {}", module_dir.display()))?;
     }
     let mut written = Vec::with_capacity(MODULE_FILES.len() + 1);
     if let Some(module) = module {
-        std::fs::create_dir_all(&module_dir).with_context(|| format!("creating {}", module_dir.display()))?;
+        std::fs::create_dir_all(&module_dir)
+            .with_context(|| format!("creating {}", module_dir.display()))?;
         for name in MODULE_FILES {
             let (from, to) = (module.join(name), module_dir.join(name));
             std::fs::copy(&from, &to).with_context(|| format!("copying {}", from.display()))?;
@@ -71,7 +73,8 @@ pub fn write(
         }
     }
     let path = dir.join("contracts.d.ts");
-    std::fs::write(&path, contracts(root, config)?).with_context(|| format!("writing {}", path.display()))?;
+    std::fs::write(&path, contracts(root, config)?)
+        .with_context(|| format!("writing {}", path.display()))?;
     written.push(path);
     Ok(written)
 }
@@ -117,7 +120,12 @@ fn contract(out: &mut String, artifact: &Artifact) {
 
     out.push_str("      ledger: {\n");
     for field in artifact.ledger_fields() {
-        let _ = writeln!(out, "        {}: {};", key(&field.name), storage(&field.storage));
+        let _ = writeln!(
+            out,
+            "        {}: {};",
+            key(&field.name),
+            storage(&field.storage)
+        );
     }
     out.push_str("      };\n");
 
@@ -169,7 +177,9 @@ fn storage(s: &Storage) -> String {
         Storage::Map { value, .. } => format!("Record<string, {}>", ts(value, Flow::Out)),
         Storage::Set { of } | Storage::List { of } => format!("Array<{}>", ts(of, Flow::Out)),
         Storage::MerkleTree { .. } => MERKLE_TREE.to_owned(),
-        Storage::HistoricMerkleTree { .. } => format!("{{ live: {MERKLE_TREE}; history: Array<{MERKLE_TREE}> }}"),
+        Storage::HistoricMerkleTree { .. } => {
+            format!("{{ live: {MERKLE_TREE}; history: Array<{MERKLE_TREE}> }}")
+        }
     }
 }
 
@@ -180,7 +190,9 @@ fn ts(d: &TypeDescriptor, flow: Flow) -> String {
         TypeDescriptor::Boolean => "boolean".to_owned(),
         TypeDescriptor::Uint { maxval, .. } => match flow {
             Flow::In => "number | bigint".to_owned(),
-            Flow::Out if maxval.as_u128().is_some_and(|max| max <= MAX_SAFE_INTEGER) => "number".to_owned(),
+            Flow::Out if maxval.as_u128().is_some_and(|max| max <= MAX_SAFE_INTEGER) => {
+                "number".to_owned()
+            }
             Flow::Out => "bigint".to_owned(),
         },
         TypeDescriptor::Counter => match flow {
@@ -205,7 +217,9 @@ fn ts(d: &TypeDescriptor, flow: Flow) -> String {
             Flow::In => "{ bytes: Uint8Array } | Contract<any, any>".to_owned(),
             Flow::Out => "{ bytes: Uint8Array }".to_owned(),
         },
-        TypeDescriptor::JubjubPoint | TypeDescriptor::Curve25519Point => "{ x: Uint8Array; y: Uint8Array }".to_owned(),
+        TypeDescriptor::JubjubPoint | TypeDescriptor::Curve25519Point => {
+            "{ x: Uint8Array; y: Uint8Array }".to_owned()
+        }
         TypeDescriptor::Secp256k1Point | TypeDescriptor::Secp256r1Point => {
             "{ x: Uint8Array; y: Uint8Array; identity: boolean }".to_owned()
         }
@@ -218,7 +232,11 @@ fn ts(d: &TypeDescriptor, flow: Flow) -> String {
         TypeDescriptor::Vector { elt_type, .. } => format!("Array<{}>", ts(elt_type, flow)),
         TypeDescriptor::Tuple { types } => format!(
             "[{}]",
-            types.iter().map(|t| ts(t, flow)).collect::<Vec<_>>().join(", ")
+            types
+                .iter()
+                .map(|t| ts(t, flow))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
         TypeDescriptor::Struct { elements, .. } => {
             let fields = elements
@@ -228,13 +246,19 @@ fn ts(d: &TypeDescriptor, flow: Flow) -> String {
                 .join("; ");
             format!("{{ {fields} }}")
         }
-        TypeDescriptor::Enum { elements, .. } => {
-            elements.iter().map(|v| key(v)).collect::<Vec<_>>().join(" | ")
-        }
+        TypeDescriptor::Enum { elements, .. } => elements
+            .iter()
+            .map(|v| key(v))
+            .collect::<Vec<_>>()
+            .join(" | "),
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => ts(of, flow),
         TypeDescriptor::Map { value, .. } => format!("Record<string, {}>", ts(value, flow)),
-        TypeDescriptor::Set { of } | TypeDescriptor::List { of } => format!("Array<{}>", ts(of, flow)),
-        TypeDescriptor::MerkleTree { .. } | TypeDescriptor::HistoricMerkleTree { .. } => MERKLE_TREE.to_owned(),
+        TypeDescriptor::Set { of } | TypeDescriptor::List { of } => {
+            format!("Array<{}>", ts(of, flow))
+        }
+        TypeDescriptor::MerkleTree { .. } | TypeDescriptor::HistoricMerkleTree { .. } => {
+            MERKLE_TREE.to_owned()
+        }
         TypeDescriptor::Unknown => "unknown".to_owned(),
     }
 }
@@ -247,11 +271,52 @@ fn key(name: &str) -> String {
 /// A parameter name that is not a reserved word.
 fn param(name: &str) -> String {
     const RESERVED: &[&str] = &[
-        "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else",
-        "enum", "export", "extends", "false", "finally", "for", "function", "if", "import", "in", "instanceof",
-        "new", "null", "return", "super", "switch", "this", "throw", "true", "try", "typeof", "var", "void",
-        "while", "with", "yield", "let", "static", "implements", "interface", "package", "private",
-        "protected", "public", "await",
+        "break",
+        "case",
+        "catch",
+        "class",
+        "const",
+        "continue",
+        "debugger",
+        "default",
+        "delete",
+        "do",
+        "else",
+        "enum",
+        "export",
+        "extends",
+        "false",
+        "finally",
+        "for",
+        "function",
+        "if",
+        "import",
+        "in",
+        "instanceof",
+        "new",
+        "null",
+        "return",
+        "super",
+        "switch",
+        "this",
+        "throw",
+        "true",
+        "try",
+        "typeof",
+        "var",
+        "void",
+        "while",
+        "with",
+        "yield",
+        "let",
+        "static",
+        "implements",
+        "interface",
+        "package",
+        "private",
+        "protected",
+        "public",
+        "await",
     ];
     if RESERVED.contains(&name) {
         format!("{name}_")
@@ -285,10 +350,19 @@ mod tests {
     fn a_contract_declares_its_circuits_ledger_and_witnesses() {
         let (root, config) = fixtures_project();
         let declared = contracts(&root, &config).unwrap();
-        assert!(declared.contains(r#""incrementBy": (amount: number | bigint) => bigint;"#), "{declared}");
+        assert!(
+            declared.contains(r#""incrementBy": (amount: number | bigint) => bigint;"#),
+            "{declared}"
+        );
         assert!(declared.contains(r#""round": bigint;"#), "{declared}");
-        assert!(declared.contains(r#""localCount": { args: []; result: number | bigint };"#), "{declared}");
-        assert!(declared.contains("constructorArgs: undefined;"), "{declared}");
+        assert!(
+            declared.contains(r#""localCount": { args: []; result: number | bigint };"#),
+            "{declared}"
+        );
+        assert!(
+            declared.contains("constructorArgs: undefined;"),
+            "{declared}"
+        );
     }
 
     #[test]
@@ -313,7 +387,13 @@ mod tests {
         let written = write(&root, &config, dir.path(), Some(module.path())).unwrap();
         let names: Vec<_> = written
             .iter()
-            .map(|p| p.strip_prefix(dir.path()).unwrap().to_str().unwrap().to_owned())
+            .map(|p| {
+                p.strip_prefix(dir.path())
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .to_owned()
+            })
             .collect();
         assert_eq!(
             names,
@@ -336,7 +416,10 @@ mod tests {
         write(&root, &config, dir.path(), Some(module.path())).unwrap();
         let written = write(&root, &config, dir.path(), None).unwrap();
         assert_eq!(written, [dir.path().join("contracts.d.ts")]);
-        assert!(!dir.path().join("moonproof").exists(), "an earlier addon's declarations stay behind");
+        assert!(
+            !dir.path().join("moonproof").exists(),
+            "an earlier addon's declarations stay behind"
+        );
     }
 
     #[test]

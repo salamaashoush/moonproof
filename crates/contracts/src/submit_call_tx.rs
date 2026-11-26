@@ -24,9 +24,6 @@ use std::sync::Arc;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime::ir_executable::IrExecutable;
 use crate::providers::{PrivateStateProvider, Providers};
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
 use crate::transaction::{DeferredSubmission, TransactionContextImpl};
@@ -36,14 +33,16 @@ use crate::types::PrivateStateId;
 use crate::unproven_call_tx::{
     create_unproven_call_tx, create_unproven_call_tx_in_scope, BuildCallOptions,
 };
+use moonproof_runtime::ir::witnesses::Witnesses;
+use moonproof_runtime::ir_executable::IrExecutable;
+use moonproof_runtime_ir::RuntimeValue;
 
 /// Serializer closure type — takes a reference to the circuit's
 /// next-private-state (always [`RuntimeValue`] at the host layer) and
 /// produces the bytes the provider stores. Boxed so
 /// [`BuildCallOptions`] stays `Send` without imposing generic closure
 /// types on every call site.
-pub type PrivateStateSerializer =
-    Box<dyn Fn(&RuntimeValue) -> Result<Vec<u8>> + Send + Sync>;
+pub type PrivateStateSerializer = Box<dyn Fn(&RuntimeValue) -> Result<Vec<u8>> + Send + Sync>;
 
 /// Pre-submit hook — called with the unproven, unbalanced transaction
 /// bytes after [`create_unproven_call_tx`] returns and before the
@@ -232,8 +231,9 @@ mod tests {
         };
     }
 
-    async fn counter_initial_state(
-    ) -> moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::storage::db::InMemoryDB> {
+    async fn counter_initial_state() -> moonproof_ledger::onchain_runtime::state::ContractState<
+        moonproof_ledger::storage::db::InMemoryDB,
+    > {
         let executable = counter_ir_executable().await;
         let ctor = moonproof_runtime::executable::ConstructorContext {
             initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
@@ -241,9 +241,8 @@ mod tests {
                 crate::types::CoinPublicKey([0u8; 32]),
             ),
             coin_public_key: crate::types::CoinPublicKey([0u8; 32]),
-            signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x10u8; 32])
-                .unwrap(),
-                time: None,
+            signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x10u8; 32]).unwrap(),
+            time: None,
         };
         executable
             .initialize(ctor, moonproof_runtime_ir::RuntimeValue::Null)

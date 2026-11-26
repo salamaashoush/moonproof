@@ -306,8 +306,7 @@ pub struct DeepLinkOutcome {
 /// `callback_url` so the dApp always gets a structured reply.
 #[frb]
 pub async fn dapp_handle_deep_link(url: String) -> anyhow::Result<DeepLinkOutcome> {
-    let parsed = parse_deep_link(&url)
-        .map_err(|e| anyhow::anyhow!("malformed deep link: {e}"))?;
+    let parsed = parse_deep_link(&url).map_err(|e| anyhow::anyhow!("malformed deep link: {e}"))?;
 
     let cell = state().await;
     let rt = cell.lock().await;
@@ -339,9 +338,7 @@ pub async fn dapp_handle_deep_link(url: String) -> anyhow::Result<DeepLinkOutcom
             // the same modal as loopback. We can't surface
             // `pending_id` until the queue mints it — peek the
             // broadcast to grab it (best-effort).
-            let response = approvals
-                .enqueue(origin.clone(), method, params)
-                .await;
+            let response = approvals.enqueue(origin.clone(), method, params).await;
             match response {
                 Err(err) => Err(err),
                 Ok(DappResponse::Reject { reason }) => {
@@ -372,8 +369,8 @@ pub async fn dapp_handle_deep_link(url: String) -> anyhow::Result<DeepLinkOutcom
     let callback_url = match callback {
         None => String::new(),
         Some(base) => {
-            let mut url = url::Url::parse(&base)
-                .map_err(|e| anyhow::anyhow!("invalid callback URL: {e}"))?;
+            let mut url =
+                url::Url::parse(&base).map_err(|e| anyhow::anyhow!("invalid callback URL: {e}"))?;
             url.query_pairs_mut().append_pair("id", &id);
             match result_value {
                 Ok(value) => {
@@ -381,9 +378,7 @@ pub async fn dapp_handle_deep_link(url: String) -> anyhow::Result<DeepLinkOutcom
                     url.query_pairs_mut().append_pair("result", &payload);
                 }
                 Err(err) => {
-                    let payload = B64URL.encode(
-                        serde_json::to_vec(&err).unwrap_or_default(),
-                    );
+                    let payload = B64URL.encode(serde_json::to_vec(&err).unwrap_or_default());
                     url.query_pairs_mut().append_pair("error", &payload);
                 }
             }
@@ -414,7 +409,10 @@ struct ParsedDeepLink {
 fn parse_deep_link(input: &str) -> Result<ParsedDeepLink, String> {
     let url = url::Url::parse(input).map_err(|e| format!("parse url: {e}"))?;
     if url.scheme() != "moonproof" {
-        return Err(format!("expected scheme `moonproof`, got `{}`", url.scheme()));
+        return Err(format!(
+            "expected scheme `moonproof`, got `{}`",
+            url.scheme()
+        ));
     }
     if url.host_str() != Some("rpc") {
         return Err(format!(
@@ -454,18 +452,28 @@ fn parse_deep_link(input: &str) -> Result<ParsedDeepLink, String> {
     let params: Value = match params_b64 {
         None => Value::Object(Default::default()),
         Some(s) => {
-            let bytes = B64URL.decode(s.as_bytes()).map_err(|e| format!("params b64: {e}"))?;
+            let bytes = B64URL
+                .decode(s.as_bytes())
+                .map_err(|e| format!("params b64: {e}"))?;
             serde_json::from_slice(&bytes).map_err(|e| format!("params json: {e}"))?
         }
     };
     let callback = match callback_b64 {
         None => None,
         Some(s) => {
-            let bytes = B64URL.decode(s.as_bytes()).map_err(|e| format!("callback b64: {e}"))?;
+            let bytes = B64URL
+                .decode(s.as_bytes())
+                .map_err(|e| format!("callback b64: {e}"))?;
             Some(String::from_utf8(bytes).map_err(|e| format!("callback utf8: {e}"))?)
         }
     };
-    Ok(ParsedDeepLink { id, method, params, origin, callback })
+    Ok(ParsedDeepLink {
+        id,
+        method,
+        params,
+        origin,
+        callback,
+    })
 }
 
 async fn invoke_method_via_bridge(
@@ -501,8 +509,14 @@ async fn invoke_method_via_bridge(
         Method::GetUnshieldedAddress => session.unshielded_address().await,
         Method::GetDustAddress => session.dust_address().await,
         Method::GetTxHistory => {
-            let page = params.get("pageNumber").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            let page_size = params.get("pageSize").and_then(|v| v.as_u64()).unwrap_or(50) as u32;
+            let page = params
+                .get("pageNumber")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u32;
+            let page_size = params
+                .get("pageSize")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(50) as u32;
             session.tx_history(page, page_size).await
         }
         Method::MakeTransfer => session.make_transfer(params).await,
@@ -914,11 +928,13 @@ fn decode_optional_proving_key_material(
             let ir_bytes = B64
                 .decode(ir)
                 .map_err(|e| RpcError::invalid_params(format!("zkir base64: {e}")))?;
-            Ok(Some(moonproof_ledger::transient_crypto::proofs::ProvingKeyMaterial {
-                prover_key: pk_bytes,
-                verifier_key: vk_bytes,
-                ir_source: ir_bytes,
-            }))
+            Ok(Some(
+                moonproof_ledger::transient_crypto::proofs::ProvingKeyMaterial {
+                    prover_key: pk_bytes,
+                    verifier_key: vk_bytes,
+                    ir_source: ir_bytes,
+                },
+            ))
         }
         _ => Err(RpcError::invalid_params(
             "if any of `proverKey` / `verifierKey` / `zkir` is supplied, all three are required",
@@ -929,9 +945,7 @@ fn decode_optional_proving_key_material(
 fn decode_optional_fr_le_hex(
     params: &Value,
 ) -> Result<Option<moonproof_ledger::transient_crypto::curve::Fr>, RpcError> {
-    let hex_s = params
-        .get("overwriteBindingInput")
-        .and_then(|v| v.as_str());
+    let hex_s = params.get("overwriteBindingInput").and_then(|v| v.as_str());
     let Some(hex_s) = hex_s else {
         return Ok(None);
     };
@@ -945,7 +959,6 @@ fn decode_optional_fr_le_hex(
             )
         })
 }
-
 
 /// `balanceUnsealedTransaction`: close the token imbalances of a
 /// proven, unbound transaction (`Transaction<SignatureEnabled, Proof,

@@ -86,8 +86,14 @@ mod tests {
         let data = [9, 9, 0x78, 0x56, 0x34, 0x12, 9];
         assert_eq!(exposes(&data, &Secret::Integer(0x1234_5678)), Ok(true));
         assert_eq!(exposes(&data, &Secret::Integer(0x1234_5679)), Ok(false));
-        assert_eq!(exposes(b"say hello!", &Secret::Text("hello".to_owned())), Ok(true));
+        assert_eq!(
+            exposes(b"say hello!", &Secret::Text("hello".to_owned())),
+            Ok(true)
+        );
         assert!(exposes(&data, &Secret::Integer(7)).is_err());
-        assert_eq!(exposes(&[1, 2, 3, 4], &Secret::Bytes(vec![1, 2, 3, 4, 0, 0])), Ok(true));
+        assert_eq!(
+            exposes(&[1, 2, 3, 4], &Secret::Bytes(vec![1, 2, 3, 4, 0, 0])),
+            Ok(true)
+        );
     }
 }

@@ -27,12 +27,12 @@
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime::ir_executable::IrExecutable;
 use crate::providers::{PrivateStateProvider, Providers};
 use crate::submit_tx::{submit_tx, SubmitTxOptions};
 use crate::tx_model::{FinalizedDeployTxData, FinalizedDeployTxPublicData};
 use crate::unproven_deploy_tx::{create_unproven_deploy_tx, DeployOptions};
+use moonproof_runtime::ir::witnesses::Witnesses;
+use moonproof_runtime::ir_executable::IrExecutable;
 
 /// Build, submit, and finalize a contract deploy transaction. On
 /// `SucceedEntirely`, the initial private state (if supplied via
@@ -114,8 +114,8 @@ mod tests {
     use super::*;
     use crate::test_helpers::counter_ir_executable;
     use crate::types::{PrivateStateId, TxStatus};
-    use moonproof_ledger::signatures::SigningKey;
     use moonproof_ledger::base_crypto::time::Timestamp;
+    use moonproof_ledger::signatures::SigningKey;
     use moonproof_runtime_ir::RuntimeValue as Value;
     use rand::SeedableRng;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -129,7 +129,8 @@ mod tests {
     struct RecordingPrivateState {
         contract_address_count: AtomicUsize,
         recorded_states: Mutex<Vec<(PrivateStateId, Vec<u8>)>>,
-        recorded_signing_keys: Mutex<Vec<moonproof_ledger::coin_structure::contract::ContractAddress>>,
+        recorded_signing_keys:
+            Mutex<Vec<moonproof_ledger::coin_structure::contract::ContractAddress>>,
     }
 
     #[async_trait::async_trait]
@@ -138,8 +139,7 @@ mod tests {
             &self,
             _address: &moonproof_ledger::coin_structure::contract::ContractAddress,
         ) -> Result<()> {
-            self.contract_address_count
-                .fetch_add(1, Ordering::Relaxed);
+            self.contract_address_count.fetch_add(1, Ordering::Relaxed);
             Ok(())
         }
         async fn set(&self, private_state_id: &PrivateStateId, state: Vec<u8>) -> Result<()> {
@@ -235,7 +235,9 @@ mod tests {
         DeployOptions {
             constructor_args: Value::Null,
             initial_private_state: Value::Null,
-            signing_key: Some(moonproof_ledger::signatures::schnorr_signing_key(&[0x55u8; 32]).unwrap()),
+            signing_key: Some(
+                moonproof_ledger::signatures::schnorr_signing_key(&[0x55u8; 32]).unwrap(),
+            ),
             additional_coin_enc_public_key_mappings: None,
             current_time: Timestamp::from_secs(0),
             network_id: "local-test".to_owned(),

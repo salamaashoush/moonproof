@@ -9,15 +9,17 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use moonproof_ledger::base_crypto::data_provider::MidnightDataProvider;
-use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::ledger::structure::{
     ProofMarker, ProofPreimageMarker, Transaction, INITIAL_TRANSACTION_COST_MODEL,
 };
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use moonproof_ledger::transient_crypto::curve::Fr;
-use moonproof_ledger::transient_crypto::proofs::{KeyLocation, ProofPreimage, ProvingKeyMaterial, Resolver};
+use moonproof_ledger::transient_crypto::proofs::{
+    KeyLocation, ProofPreimage, ProvingKeyMaterial, Resolver,
+};
 use tracing::{debug, info};
 
 use crate::error::ProverError;
@@ -27,11 +29,10 @@ use crate::versioned_ir::{parse_zkir_json, prove as versioned_prove, VersionedIr
 
 /// Tagged-binary input/output type for `/prove-tx`. Mirrors upstream
 /// `midnight-ledger/proof-server`'s `TransactionProvePayload`.
-pub type ProveTxInput =
-    (
-        Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>,
-        HashMap<String, ProvingKeyMaterial>,
-    );
+pub type ProveTxInput = (
+    Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>,
+    HashMap<String, ProvingKeyMaterial>,
+);
 pub type ProveTxOutput = Transaction<Signature, ProofMarker, PedersenRandomness, InMemoryDB>;
 
 /// Result of a proof generation.
@@ -81,7 +82,10 @@ impl std::fmt::Debug for ProverEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ProverEngine")
             .field("params_dir", &self.params.dir)
-            .field("max_concurrent_proofs", &self.proving_semaphore.available_permits())
+            .field(
+                "max_concurrent_proofs",
+                &self.proving_semaphore.available_permits(),
+            )
             .finish()
     }
 }
@@ -95,8 +99,18 @@ pub fn params_dir() -> Option<std::path::PathBuf> {
     use std::path::PathBuf;
     std::env::var_os("MIDNIGHT_PP")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(|p| PathBuf::from(p).join("midnight").join("zk-params")))
-        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".cache").join("midnight").join("zk-params")))
+        .or_else(|| {
+            std::env::var_os("XDG_CACHE_HOME")
+                .map(|p| PathBuf::from(p).join("midnight").join("zk-params"))
+        })
+        .or_else(|| {
+            std::env::var_os("HOME").map(|p| {
+                PathBuf::from(p)
+                    .join(".cache")
+                    .join("midnight")
+                    .join("zk-params")
+            })
+        })
 }
 
 impl ProverEngine {
@@ -280,9 +294,8 @@ impl ProverEngine {
             .await?;
         let proof_versioned = crate::versioned::ProofVersioned::V2(Proof(result.proof));
         let mut out = Vec::with_capacity(8192);
-        tagged_serialize(&proof_versioned, &mut out).map_err(|e| {
-            ProverError::Proving(format!("serialize ProofVersioned: {e}"))
-        })?;
+        tagged_serialize(&proof_versioned, &mut out)
+            .map_err(|e| ProverError::Proving(format!("serialize ProofVersioned: {e}")))?;
         Ok(out)
     }
 
@@ -363,18 +376,16 @@ impl ProverEngine {
     ) -> Result<Vec<u8>, ProverError> {
         use moonproof_ledger::transient_crypto::proofs::Proof;
 
-        let ppi_versioned: crate::versioned::ProofPreimageVersioned =
-            tagged_deserialize(body)
-                .map_err(|e| ProverError::Proving(format!("parse preimage: {e}")))?;
+        let ppi_versioned: crate::versioned::ProofPreimageVersioned = tagged_deserialize(body)
+            .map_err(|e| ProverError::Proving(format!("parse preimage: {e}")))?;
         let preimage = ppi_versioned.inner().clone();
         let result = self
             .prove_preimage(&preimage, key_material, binding_input)
             .await?;
         let proof_versioned = crate::versioned::ProofVersioned::V2(Proof(result.proof));
         let mut out = Vec::with_capacity(8192);
-        tagged_serialize(&proof_versioned, &mut out).map_err(|e| {
-            ProverError::Proving(format!("serialize ProofVersioned: {e}"))
-        })?;
+        tagged_serialize(&proof_versioned, &mut out)
+            .map_err(|e| ProverError::Proving(format!("serialize ProofVersioned: {e}")))?;
         Ok(out)
     }
 
@@ -387,9 +398,8 @@ impl ProverEngine {
         body: &[u8],
         key_material: Option<ProvingKeyMaterial>,
     ) -> Result<Vec<Option<String>>, ProverError> {
-        let ppi_versioned: crate::versioned::ProofPreimageVersioned =
-            tagged_deserialize(body)
-                .map_err(|e| ProverError::Proving(format!("parse preimage: {e}")))?;
+        let ppi_versioned: crate::versioned::ProofPreimageVersioned = tagged_deserialize(body)
+            .map_err(|e| ProverError::Proving(format!("parse preimage: {e}")))?;
         let preimage = ppi_versioned.inner().clone();
 
         let ir = if let Some(km) = &key_material {
@@ -398,7 +408,10 @@ impl ProverEngine {
             Self::builtin_ir(&preimage).await?
         };
         let inputs = Self::check_preimage(&ir, &preimage)?;
-        Ok(inputs.into_iter().map(|opt| opt.map(|n| n.to_string())).collect())
+        Ok(inputs
+            .into_iter()
+            .map(|opt| opt.map(|n| n.to_string()))
+            .collect())
     }
 
     /// Convenience: parse ZKIR JSON, compute k, and check the circuit.
@@ -456,9 +469,8 @@ impl ProverEngine {
     /// On the wire this matches the upstream proof-server `/prove-tx`
     /// endpoint byte-for-byte.
     pub async fn prove_tx_bytes(self: &Arc<Self>, payload: &[u8]) -> Result<Vec<u8>, ProverError> {
-        let (tx, contract_keys): ProveTxInput = tagged_deserialize(payload).map_err(|e| {
-            ProverError::Deserialization(format!("decode prove-tx payload: {e}"))
-        })?;
+        let (tx, contract_keys): ProveTxInput = tagged_deserialize(payload)
+            .map_err(|e| ProverError::Deserialization(format!("decode prove-tx payload: {e}")))?;
         let proven = self.prove_tx(tx, contract_keys).await?;
         let mut out = Vec::new();
         tagged_serialize(&proven, &mut out)

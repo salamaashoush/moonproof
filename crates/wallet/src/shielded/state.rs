@@ -22,7 +22,9 @@
 use std::borrow::Cow;
 use std::fmt;
 
-use moonproof_ledger::coin_structure::coin::{Commitment, Info as CoinInfo, Nonce, Nullifier, PublicKey};
+use moonproof_ledger::coin_structure::coin::{
+    Commitment, Info as CoinInfo, Nonce, Nullifier, PublicKey,
+};
 use moonproof_ledger::coin_structure::transfer::{Recipient, SenderEvidence};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
@@ -120,7 +122,9 @@ impl ShieldedState {
 
     #[inline]
     #[must_use]
-    pub fn encryption_public_key(&self) -> moonproof_ledger::transient_crypto::encryption::PublicKey {
+    pub fn encryption_public_key(
+        &self,
+    ) -> moonproof_ledger::transient_crypto::encryption::PublicKey {
         self.encryption_public_key
     }
 

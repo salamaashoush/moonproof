@@ -504,7 +504,9 @@ pub fn own_shielded_address(state: &ShieldedState) -> Result<ShieldedAddress> {
 mod tests {
     use super::*;
     use crate::abstractions::NetworkId;
-    use moonproof_ledger::coin_structure::coin::{Nonce, PublicKey as CoinPublicKey, ShieldedTokenType};
+    use moonproof_ledger::coin_structure::coin::{
+        Nonce, PublicKey as CoinPublicKey, ShieldedTokenType,
+    };
     use moonproof_ledger::serialize::Serializable;
     use moonproof_ledger::transient_crypto::hash::HashOutput;
     use moonproof_ledger::zswap::keys::Seed as ZswapSeed;
@@ -537,7 +539,9 @@ mod tests {
     ) -> ShieldedState {
         // Build a ZswapLocalState with each coin inserted. Each
         // insert_coin advances first_free and updates the Merkle tree.
-        let mut local = moonproof_ledger::zswap::local::State::<moonproof_ledger::storage::db::InMemoryDB>::new();
+        let mut local = moonproof_ledger::zswap::local::State::<
+            moonproof_ledger::storage::db::InMemoryDB,
+        >::new();
         for (value, type_) in coins {
             let info = CoinInfo {
                 nonce: Nonce(HashOutput({

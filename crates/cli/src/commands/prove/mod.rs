@@ -74,8 +74,7 @@ async fn prove_preimage(args: ProvePreimageArgs) -> Result<()> {
     // separate `--in` / `--keys` / `--binding-input` flags. The two
     // paths produce identical engine-input shape.
     let (preimage, key_material, binding) = if let Some(wire_path) = args.wire.as_deref() {
-        let body = read_input(wire_path)
-            .with_context(|| format!("read --wire {wire_path}"))?;
+        let body = read_input(wire_path).with_context(|| format!("read --wire {wire_path}"))?;
         let tuple: (
             ProofPreimageVersioned,
             Option<ProvingKeyMaterial>,
@@ -84,9 +83,11 @@ async fn prove_preimage(args: ProvePreimageArgs) -> Result<()> {
             .map_err(|e| anyhow!("decode wire-format prove tuple: {e}"))?;
         tuple
     } else {
-        let in_path = args.input.as_deref().expect("clap ArgGroup ensures one of --in/--wire");
-        let preimage_bytes = read_input(in_path)
-            .with_context(|| format!("read --in {in_path}"))?;
+        let in_path = args
+            .input
+            .as_deref()
+            .expect("clap ArgGroup ensures one of --in/--wire");
+        let preimage_bytes = read_input(in_path).with_context(|| format!("read --in {in_path}"))?;
         let preimage: ProofPreimageVersioned = tagged_deserialize(&preimage_bytes[..])
             .map_err(|e| anyhow!("decode ProofPreimageVersioned from --in: {e}"))?;
 
@@ -157,7 +158,10 @@ async fn check(args: ProveCheckArgs) -> Result<()> {
     let body = if let Some(wire_path) = args.wire.as_deref() {
         read_input(wire_path).with_context(|| format!("read --wire {wire_path}"))?
     } else {
-        let in_path = args.input.as_deref().expect("clap ArgGroup ensures one of --in/--wire");
+        let in_path = args
+            .input
+            .as_deref()
+            .expect("clap ArgGroup ensures one of --in/--wire");
         let preimage_bytes = read_input(in_path).with_context(|| format!("read --in {in_path}"))?;
         let preimage: ProofPreimageVersioned = tagged_deserialize(&preimage_bytes[..])
             .map_err(|e| anyhow!("decode ProofPreimageVersioned from --in: {e}"))?;
@@ -198,8 +202,7 @@ fn extract_k(args: &ProveKArgs) -> Result<()> {
     // payload, output is the circuit `k`. Despite the CLI's `--in`
     // hint, the wire format here is the IR, not a preimage.
     let bytes = read_input(&args.input).with_context(|| format!("read --in {}", args.input))?;
-    let ir = parse_zkir_tagged(&bytes[..])
-        .map_err(|e| anyhow!("parse_zkir_tagged: {e}"))?;
+    let ir = parse_zkir_tagged(&bytes[..]).map_err(|e| anyhow!("parse_zkir_tagged: {e}"))?;
     println!("{}", ir.k());
     Ok(())
 }
@@ -219,8 +222,8 @@ async fn fetch_params(args: ProveFetchParamsArgs) -> Result<()> {
 // ---------------- circuit-info --------------------------------------------
 
 fn circuit_info(args: &ProveCircuitInfoArgs) -> Result<()> {
-    let json = std::fs::read_to_string(&args.ir)
-        .with_context(|| format!("read --ir {}", args.ir))?;
+    let json =
+        std::fs::read_to_string(&args.ir).with_context(|| format!("read --ir {}", args.ir))?;
     let ir = ProverEngine::parse_zkir(&json)
         .map_err(|e| anyhow!("parse ZKIR JSON from --ir {}: {e}", args.ir))?;
     let k = ProverEngine::circuit_k(&ir);
@@ -271,8 +274,7 @@ fn write_binary_output(path: &str, bytes: &[u8]) -> Result<()> {
     }
     if let Some(parent) = Path::new(path).parent() {
         if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)
-                .with_context(|| format!("create parent of {path}"))?;
+            std::fs::create_dir_all(parent).with_context(|| format!("create parent of {path}"))?;
         }
     }
     std::fs::write(Path::new(path), bytes).with_context(|| format!("write {path}"))?;

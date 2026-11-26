@@ -8,7 +8,9 @@
 //! the bytes from the indexer or synthesise them via the wallet
 //! bindings (sdk-ffi).
 
-use moonproof_ledger::coin_structure::coin::{Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo};
+use moonproof_ledger::coin_structure::coin::{
+    Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo,
+};
 use moonproof_ledger::coin_structure::transfer::Recipient;
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::types::CoinPublicKey as RtCoinPublicKey;

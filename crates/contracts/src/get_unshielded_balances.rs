@@ -10,8 +10,8 @@ use moonproof_ledger::coin_structure::contract::ContractAddress;
 
 use crate::error::{ContractRuntimeError, Result};
 use crate::providers::PublicDataProvider;
-use moonproof_runtime::state::contract_address_to_hex;
 use crate::types::UnshieldedBalances;
+use moonproof_runtime::state::contract_address_to_hex;
 
 /// Fetch the unshielded balances for `contract_address`. Port of TS
 /// `getUnshieldedBalances`.
@@ -119,7 +119,9 @@ mod tests {
     }
 
     fn dummy_address() -> ContractAddress {
-        ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput([0x01u8; 32]))
+        ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(
+            [0x01u8; 32],
+        ))
     }
 
     /// ports: `get-unshielded-balances.test.ts::should return unshielded balances when data exists`
@@ -151,7 +153,9 @@ mod tests {
         // found at contract address \'<addr>\'')`. We do the same so
         // diagnostic logs name the offending address.
         assert!(
-            msg.contains(&moonproof_runtime::state::contract_address_to_hex(&dummy_address())),
+            msg.contains(&moonproof_runtime::state::contract_address_to_hex(
+                &dummy_address()
+            )),
             "{msg}",
         );
     }

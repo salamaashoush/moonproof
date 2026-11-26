@@ -35,11 +35,19 @@ use crate::cli::DepMode;
 /// codegen-emitted contract code expands `::moonproof_runtime::*`
 /// paths and needs the crate name on the rust scaffold's classpath.
 const SCAFFOLD_CRATES: &[CrateInfo] = &[
-    CrateInfo { directory: "runtime" },
+    CrateInfo {
+        directory: "runtime",
+    },
     CrateInfo { directory: "dapp" },
-    CrateInfo { directory: "codegen-build" },
-    CrateInfo { directory: "simulator" },
-    CrateInfo { directory: "harness" },
+    CrateInfo {
+        directory: "codegen-build",
+    },
+    CrateInfo {
+        directory: "simulator",
+    },
+    CrateInfo {
+        directory: "harness",
+    },
     // moonproof-test is added twice into the rendered `Cargo.toml`:
     // once under `[dependencies]` (bare spec — the codegen-emitted
     // `Contract` impl + `impl_calls!`-emitted methods on `Deployed`
@@ -142,11 +150,7 @@ impl DepRenderer {
     /// case, which becomes a table when extras are present). Used by
     /// the `[dev-dependencies]` `moonproof-test = { ..., features =
     /// [\"sandbox\"] }` spec.
-    fn render_with_extras(
-        &self,
-        c: &CrateInfo,
-        extras: &[(&str, &str)],
-    ) -> Result<String> {
+    fn render_with_extras(&self, c: &CrateInfo, extras: &[(&str, &str)]) -> Result<String> {
         let extra_str = if extras.is_empty() {
             String::new()
         } else {
@@ -176,11 +180,7 @@ impl DepRenderer {
                         workspace.display(),
                     );
                 }
-                Ok(format!(
-                    "{{ path = \"{}\"{} }}",
-                    path_str(&dir),
-                    extra_str
-                ))
+                Ok(format!("{{ path = \"{}\"{} }}", path_str(&dir), extra_str))
             }
             Self::CratesIo { version } => {
                 if extras.is_empty() {
@@ -201,7 +201,10 @@ pub fn source_checkout() -> Option<PathBuf> {
     if !cfg!(debug_assertions) {
         return None;
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent()?.parent()?.to_path_buf();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()?
+        .parent()?
+        .to_path_buf();
     verify_workspace_layout(&root).ok().map(|()| root)
 }
 
@@ -401,7 +404,10 @@ mod tests {
             None,
         )
         .unwrap();
-        assert_eq!(deps.runtime, "{ git = \"https://github.com/example/repo\" }");
+        assert_eq!(
+            deps.runtime,
+            "{ git = \"https://github.com/example/repo\" }"
+        );
     }
 
     #[test]
@@ -433,8 +439,7 @@ mod tests {
             .join("..")
             .canonicalize()
             .unwrap();
-        let deps =
-            compute(DepMode::LocalPaths, "x", "main", Some(&workspace), None).unwrap();
+        let deps = compute(DepMode::LocalPaths, "x", "main", Some(&workspace), None).unwrap();
         assert!(deps.runtime.starts_with("{ path = \""));
         assert!(deps.runtime.contains("crates/runtime"), "{}", deps.runtime);
         assert!(deps.harness.contains("crates/harness"));
@@ -442,8 +447,7 @@ mod tests {
 
     #[test]
     fn compute_crates_io_emits_bare_version_string() {
-        let deps =
-            compute(DepMode::CratesIo, "x", "main", None, Some("0.2.0")).unwrap();
+        let deps = compute(DepMode::CratesIo, "x", "main", None, Some("0.2.0")).unwrap();
         assert_eq!(deps.runtime, "\"0.2.0\"");
         assert_eq!(deps.harness, "\"0.2.0\"");
     }
@@ -456,8 +460,7 @@ mod tests {
 
     #[test]
     fn compute_crates_io_rejects_blank_version() {
-        let err = compute(DepMode::CratesIo, "x", "main", None, Some("   "))
-            .unwrap_err();
+        let err = compute(DepMode::CratesIo, "x", "main", None, Some("   ")).unwrap_err();
         assert!(err.to_string().contains("must not be empty"), "{err}");
     }
 }

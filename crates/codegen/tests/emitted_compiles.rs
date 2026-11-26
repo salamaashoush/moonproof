@@ -75,8 +75,11 @@ serde_json = "1"
 
     let runtime_ir_filename = out.runtime_ir_filename.clone();
     if !out.runtime_ir_cbor.is_empty() {
-        std::fs::write(crate_dir.join("src").join(&runtime_ir_filename), &out.runtime_ir_cbor)
-            .unwrap();
+        std::fs::write(
+            crate_dir.join("src").join(&runtime_ir_filename),
+            &out.runtime_ir_cbor,
+        )
+        .unwrap();
     }
     let lib_rs = "#![allow(unused, clippy::all, clippy::pedantic)]\n\npub mod contract;\n";
     std::fs::write(crate_dir.join("src/lib.rs"), lib_rs).unwrap();

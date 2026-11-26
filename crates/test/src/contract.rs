@@ -4,8 +4,8 @@
 
 use std::sync::Arc;
 
-use moonproof_runtime::IrExecutable;
 use moonproof_runtime::witnesses::Witnesses as RuntimeWitnesses;
+use moonproof_runtime::IrExecutable;
 
 use crate::types::{ContractState, InMemoryDB, RuntimeValue};
 

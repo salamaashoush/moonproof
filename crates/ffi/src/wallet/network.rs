@@ -15,9 +15,7 @@
 //! every URL change lives in `crates/wallet/src/session/presets.rs`,
 //! not duplicated here.
 
-use moonproof_wallet::session::{
-    self as wallet_session, NetworkConfig as RustNetworkConfig,
-};
+use moonproof_wallet::session::{self as wallet_session, NetworkConfig as RustNetworkConfig};
 
 use super::abstractions::NetworkId;
 
@@ -70,7 +68,10 @@ impl From<NetworkConfig> for RustNetworkConfig {
 #[uniffi::export]
 #[must_use]
 pub fn list_network_presets() -> Vec<NetworkConfig> {
-    wallet_session::all_presets().into_iter().map(Into::into).collect()
+    wallet_session::all_presets()
+        .into_iter()
+        .map(Into::into)
+        .collect()
 }
 
 /// Look up a single preset by name. Accepts canonical `NetworkId`

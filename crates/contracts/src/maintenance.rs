@@ -28,13 +28,13 @@
 //! the current port slice because no moonproof contract fixture
 //! exercises the multi-party case.
 
-use moonproof_ledger::signatures::{Signature, SigningKey};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::{
     MaintenanceUpdate, ProofPreimageMarker, SignaturesValue, SingleUpdate, Transaction,
 };
 use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::signatures::{Signature, SigningKey};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::Array as StorageArray;
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
@@ -42,8 +42,8 @@ use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, Result};
 use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
-use moonproof_runtime::state::contract_address_to_hex;
 use crate::utils::ledger_utils::ttl_one_hour;
+use moonproof_runtime::state::contract_address_to_hex;
 
 /// Options for [`build_unproven_maintenance_tx`].
 pub struct MaintenanceTxOptions<'a> {
@@ -100,12 +100,12 @@ where
         signing_key,
     )
     .ok_or_else(|| ContractRuntimeError::Provider {
-            provider: "maintenance",
-            message: format!(
-                "caller's verifying key is not in the on-chain committee for contract {}",
-                contract_address_to_hex(&contract_address),
-            ),
-        })?;
+        provider: "maintenance",
+        message: format!(
+            "caller's verifying key is not in the on-chain committee for contract {}",
+            contract_address_to_hex(&contract_address),
+        ),
+    })?;
     let idx = u32::try_from(caller_index).map_err(|_| ContractRuntimeError::Provider {
         provider: "maintenance",
         message: format!("committee index {caller_index} out of u32 range"),
@@ -204,7 +204,9 @@ mod tests {
         let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x55u8; 32]).unwrap();
         let other = moonproof_ledger::signatures::schnorr_signing_key(&[0x66u8; 32]).unwrap();
         let state = contract_state_with_committee(
-            vec![moonproof_ledger::signatures::maintenance_verifying_key(&other)],
+            vec![moonproof_ledger::signatures::maintenance_verifying_key(
+                &other,
+            )],
             0,
         );
         let updates = vec![SingleUpdate::VerifierKeyRemove(
@@ -235,9 +237,12 @@ mod tests {
     #[test]
     fn build_unproven_maintenance_tx_with_replace_authority_update() {
         let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x01u8; 32]).unwrap();
-        let new_signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x02u8; 32]).unwrap();
+        let new_signing_key =
+            moonproof_ledger::signatures::schnorr_signing_key(&[0x02u8; 32]).unwrap();
         let state = contract_state_with_committee(
-            vec![moonproof_ledger::signatures::maintenance_verifying_key(&signing_key)],
+            vec![moonproof_ledger::signatures::maintenance_verifying_key(
+                &signing_key,
+            )],
             0,
         );
         let replacement = ContractMaintenanceAuthority {

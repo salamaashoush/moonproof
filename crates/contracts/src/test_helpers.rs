@@ -17,11 +17,11 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use moonproof_ledger::base_crypto::hash::HashOutput;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::state::{
     ContractMaintenanceAuthority, ContractOperation, ContractState, EntryPointBuf, StateValue,
 };
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 
@@ -66,7 +66,9 @@ pub fn contract_state_with_committee(
         StateValue::Null,
         ops,
         ContractMaintenanceAuthority {
-            committee: vec![moonproof_ledger::signatures::maintenance_verifying_key(signing_key)],
+            committee: vec![moonproof_ledger::signatures::maintenance_verifying_key(
+                signing_key,
+            )],
             threshold: 1,
             counter: 0,
         },
@@ -274,7 +276,10 @@ impl moonproof_ledger::transient_crypto::proofs::ProvingProvider for NoopProver 
         _: &moonproof_ledger::transient_crypto::proofs::ProofPreimage,
         _: Option<moonproof_ledger::transient_crypto::curve::Fr>,
     ) -> impl std::future::Future<
-        Output = std::result::Result<moonproof_ledger::transient_crypto::proofs::Proof, anyhow::Error>,
+        Output = std::result::Result<
+            moonproof_ledger::transient_crypto::proofs::Proof,
+            anyhow::Error,
+        >,
     > {
         std::future::ready(Err(anyhow::anyhow!(
             "NoopProver::prove called — the test transaction unexpectedly contains a proof preimage"

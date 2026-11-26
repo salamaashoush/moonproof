@@ -68,8 +68,7 @@ pub fn run(root: &Path) -> Result<()> {
             continue;
         }
 
-        let text = fs::read_to_string(root.join(&rel))
-            .with_context(|| format!("reading {rel}"))?;
+        let text = fs::read_to_string(root.join(&rel)).with_context(|| format!("reading {rel}"))?;
         for (i, line) in text.lines().enumerate() {
             if let Some(hit) = offending(line, is_manifest) {
                 violations.push(Violation {
@@ -205,7 +204,11 @@ mod tests {
 
     #[test]
     fn facade_path_is_fine() {
-        assert!(offending("use moonproof_ledger::ledger::structure::Transaction;", false).is_none());
+        assert!(offending(
+            "use moonproof_ledger::ledger::structure::Transaction;",
+            false
+        )
+        .is_none());
     }
 
     #[test]

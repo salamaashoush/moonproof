@@ -80,7 +80,8 @@ fn ctor_ctx() -> ConstructorContext {
         initial_private_state: Value::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(caller_zswap_pk()),
         coin_public_key: caller_zswap_pk(),
-        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse"),
+        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
+            .expect("32 bytes parse"),
         time: None,
     }
 }
@@ -166,17 +167,13 @@ async fn ir_executable_register_identity_advances_state() {
         tblock: Timestamp::from_secs(0),
     };
     let result = exec
-        .execute_circuit(
-            "registerIdentity",
-            call_ctx,
-            {
-                let mut obj = std::collections::BTreeMap::new();
-                obj.insert("didHash".to_string(), Value::Bytes(vec![0xaau8; 32]));
-                obj.insert("commitment".to_string(), Value::Bytes(vec![0xbbu8; 32]));
-                obj.insert("issuerKeyHash".to_string(), Value::Bytes(vec![0xccu8; 32]));
-                Value::Object(obj)
-            },
-        )
+        .execute_circuit("registerIdentity", call_ctx, {
+            let mut obj = std::collections::BTreeMap::new();
+            obj.insert("didHash".to_string(), Value::Bytes(vec![0xaau8; 32]));
+            obj.insert("commitment".to_string(), Value::Bytes(vec![0xbbu8; 32]));
+            obj.insert("issuerKeyHash".to_string(), Value::Bytes(vec![0xccu8; 32]));
+            Value::Object(obj)
+        })
         .await
         .expect("registerIdentity succeeds");
 

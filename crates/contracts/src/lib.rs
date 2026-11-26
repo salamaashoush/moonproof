@@ -8,11 +8,11 @@
 //! environment.
 
 pub mod call;
+pub mod chain_state;
 pub mod contract;
 pub mod cross_contract;
 pub mod deploy;
 pub mod error;
-pub mod chain_state;
 pub mod fee_balancing;
 pub mod get_unshielded_balances;
 pub mod incremental_deploy;
@@ -45,9 +45,10 @@ pub mod utils;
 pub use error::{ContractRuntimeError, ContractsError, Result, ScopedTxIdentity};
 
 pub use types::{
-    CallResult, CallResultPrivate, CallResultPublic, ContractStateQueryAt, ContractStateStreamStart,
-    Fees, FinalizedTxData, PartitionedTranscript, PartitionedTranscriptWire, SegmentStatus,
-    TxStatus, UnshieldedBalance, UnshieldedBalances, UnshieldedUtxo, UnshieldedUtxos,
+    CallResult, CallResultPrivate, CallResultPublic, ContractStateQueryAt,
+    ContractStateStreamStart, Fees, FinalizedTxData, PartitionedTranscript,
+    PartitionedTranscriptWire, SegmentStatus, TxStatus, UnshieldedBalance, UnshieldedBalances,
+    UnshieldedUtxo, UnshieldedUtxos,
 };
 
 pub use fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
@@ -59,9 +60,8 @@ pub use providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, HasContractModules,
     HasLogger, HasMidnight, HasPrivateState, HasProof, HasPublicData, HasWallet, HasZkConfig,
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
-    LoggerProvider, MidnightProvider, NodeClientMidnightProvider,
-    PrivateStateProvider, ProofProvider, ProveTxConfig, Providers, PublicDataProvider,
-    WalletProvider, ZkConfigProvider,
+    LoggerProvider, MidnightProvider, NodeClientMidnightProvider, PrivateStateProvider,
+    ProofProvider, ProveTxConfig, Providers, PublicDataProvider, WalletProvider, ZkConfigProvider,
 };
 
 pub use state_fold::fold_contract_actions;
@@ -79,13 +79,13 @@ pub use maintenance::build_unproven_maintenance_tx;
 pub use incremental_deploy::{
     deploy_contract_incremental, measure_deploy_tx, measure_tx, plan_deploy,
     plan_incremental_deploy, CircuitWeight, CostVector, DeployPlan, IncrementalDeployOptions,
-    IncrementalDeployOutcome, MaintenancePassResult, PackBudget, PassFee, PassFees,
-    PlannedCircuit, TransactionBudget, TxMeasure, DEFAULT_MAX_TX_BYTES, LEDGER_TX_BYTE_LIMIT,
+    IncrementalDeployOutcome, MaintenancePassResult, PackBudget, PassFee, PassFees, PlannedCircuit,
+    TransactionBudget, TxMeasure, DEFAULT_MAX_TX_BYTES, LEDGER_TX_BYTE_LIMIT,
     NORMAL_TRANSACTION_SHARE_PPM,
 };
 
 pub use tx_interfaces::{
-    CallOptions, ContractCalls, CircuitMaintenanceTx, CircuitMaintenanceTxInterfaces,
+    CallOptions, CircuitMaintenanceTx, CircuitMaintenanceTxInterfaces, ContractCalls,
     ContractMaintenanceTx, MaintenanceOptions,
 };
 pub use tx_model::{
@@ -94,9 +94,7 @@ pub use tx_model::{
     UnsubmittedDeployTxPublicData, UnsubmittedTxData,
 };
 
-pub use submit_call_tx::{
-    submit_call_tx, CallTxOutcome, PreSubmitTxHook, PrivateStateSerializer,
-};
+pub use submit_call_tx::{submit_call_tx, CallTxOutcome, PreSubmitTxHook, PrivateStateSerializer};
 pub use submit_deploy_tx::submit_deploy_tx;
 pub use submit_insert_vk_tx::{
     submit_insert_verifier_key_tx, submit_insert_verifier_keys_tx,
@@ -127,9 +125,9 @@ pub use utils::zswap_utils::{
     assert_receives_match_claims, create_encryption_public_key_resolver, create_zswap_output,
     encryption_public_key_resolver_for_zswap_state, zswap_calls_to_segmented_offer,
     zswap_state_to_new_coins, zswap_state_to_offer, ContractInputContext,
-    EncryptionPublicKeyResolver, PartitionedTranscriptRef, SegmentedOffers,
-    ZswapCallContribution, BURN_ENCRYPTION_PUBLIC_KEY, DEFAULT_SEGMENT_NUMBER,
-    GUARANTEED_SEGMENT_NUMBER, SHIELDED_BURN_COIN_PUBLIC_KEY,
+    EncryptionPublicKeyResolver, PartitionedTranscriptRef, SegmentedOffers, ZswapCallContribution,
+    BURN_ENCRYPTION_PUBLIC_KEY, DEFAULT_SEGMENT_NUMBER, GUARANTEED_SEGMENT_NUMBER,
+    SHIELDED_BURN_COIN_PUBLIC_KEY,
 };
 
 pub use chain_state::{

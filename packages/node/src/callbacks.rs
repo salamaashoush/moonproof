@@ -17,11 +17,8 @@
 
 use std::sync::Arc;
 
-use moonproof_ledger::signatures::SigningKey;
-use moonproof_ledger::coin_structure::contract::ContractAddress;
-use moonproof_ledger::onchain_runtime::state::ContractState;
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
-use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_contracts::ContractRuntimeError;
+use moonproof_contracts::Result as RtResult;
 use moonproof_contracts::providers as rt;
 use moonproof_contracts::providers::public_data::ZSwapAndContractState as RtZSwapAndContractState;
 use moonproof_contracts::types::{
@@ -32,8 +29,11 @@ use moonproof_contracts::types::{
     UnshieldedBalance as RtUnshieldedBalance, UnshieldedBalances as RtUnshieldedBalances,
     VerifierKey as RtVerifierKey, Zkir as RtZkir,
 };
-use moonproof_contracts::ContractRuntimeError;
-use moonproof_contracts::Result as RtResult;
+use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
+use moonproof_ledger::signatures::SigningKey;
+use moonproof_ledger::storage::db::InMemoryDB;
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::ThreadsafeFunction;
 use napi_derive::napi;
@@ -345,9 +345,7 @@ impl ProofProvider {
                 let reference = class.into_reference(ctx.env)?;
                 Ok(FnArgs::from((reference, ttl)))
             })?;
-        let adapter = ProofAdapter {
-            cb: Arc::new(tsfn),
-        };
+        let adapter = ProofAdapter { cb: Arc::new(tsfn) };
         Ok(Self {
             inner: Arc::new(adapter),
         })
@@ -557,11 +555,7 @@ impl std::fmt::Debug for WalletAdapter {
 
 #[async_trait::async_trait]
 impl rt::wallet::WalletProvider for WalletAdapter {
-    async fn balance_tx(
-        &self,
-        tx: RtProvenTx,
-        ttl_ms: Option<i64>,
-    ) -> RtResult<RtFinalizedTx> {
+    async fn balance_tx(&self, tx: RtProvenTx, ttl_ms: Option<i64>) -> RtResult<RtFinalizedTx> {
         let payload: BalanceTxData = (Arc::new(tx), ttl_ms);
         let promise = self
             .cb
@@ -592,15 +586,8 @@ impl rt::wallet::WalletProvider for WalletAdapter {
 type SubmitTxData = Arc<RtFinalizedTx>;
 type SubmitTxJsArgs = Reference<FinalizedTx>;
 
-type TsfnSubmitTx = ThreadsafeFunction<
-    SubmitTxData,
-    Promise<String>,
-    SubmitTxJsArgs,
-    Status,
-    false,
-    true,
-    0,
->;
+type TsfnSubmitTx =
+    ThreadsafeFunction<SubmitTxData, Promise<String>, SubmitTxJsArgs, Status, false, true, 0>;
 
 /// Midnight node tx-submission provider.
 #[napi]
@@ -612,7 +599,10 @@ pub struct MidnightProvider {
 impl MidnightProvider {
     /// Wrap a host-implemented async `(finalizedTx) =>
     /// Promise<txIdString>` callback.
-    #[napi(factory, ts_args_type = "delegate: (tx: FinalizedTx) => Promise<string>")]
+    #[napi(
+        factory,
+        ts_args_type = "delegate: (tx: FinalizedTx) => Promise<string>"
+    )]
     pub fn from_delegate(
         #[expect(
             clippy::needless_pass_by_value,
@@ -629,9 +619,7 @@ impl MidnightProvider {
                 let class = FinalizedTx { inner: ctx.value };
                 class.into_reference(ctx.env)
             })?;
-        let adapter = MidnightAdapter {
-            cb: Arc::new(tsfn),
-        };
+        let adapter = MidnightAdapter { cb: Arc::new(tsfn) };
         Ok(Self {
             inner: Arc::new(adapter),
         })
@@ -670,7 +658,7 @@ impl MidnightProvider {
             other => {
                 return Err(Error::from_reason(format!(
                     "unknown stage `{other}` (expected Submitted / InBlock / Finalized)"
-                )))
+                )));
             }
         };
         let client = PolkadotNodeClient::connect(Config::new(parsed))
@@ -864,9 +852,7 @@ impl LoggerProvider {
             .weak::<true>()
             .max_queue_size::<0>()
             .build()?;
-        let adapter = LoggerAdapter {
-            cb: Arc::new(tsfn),
-        };
+        let adapter = LoggerAdapter { cb: Arc::new(tsfn) };
         Ok(Self {
             inner: Arc::new(adapter),
         })
@@ -1679,7 +1665,7 @@ fn finalized_from_json(s: &str) -> RtResult<RtFinalizedTxData> {
             return Err(rt_provider_err(
                 "PublicDataProvider",
                 format!("FinalizedTxData.status: unknown `{other}`"),
-            ))
+            ));
         }
     };
     let segment_status_map = match dto.segment_status_map {
@@ -1700,7 +1686,7 @@ fn finalized_from_json(s: &str) -> RtResult<RtFinalizedTxData> {
                         return Err(rt_provider_err(
                             "PublicDataProvider",
                             format!("FinalizedTxData.segment_status_map: unknown `{other}`"),
-                        ))
+                        ));
                     }
                 };
                 out.insert(id, status);
@@ -1745,7 +1731,9 @@ fn finalized_from_json(s: &str) -> RtResult<RtFinalizedTxData> {
     })
 }
 
-fn decode_utxo_json(u: &UnshieldedUtxoJson) -> RtResult<moonproof_contracts::types::UnshieldedUtxo> {
+fn decode_utxo_json(
+    u: &UnshieldedUtxoJson,
+) -> RtResult<moonproof_contracts::types::UnshieldedUtxo> {
     let owner_bytes = hex::decode(&u.owner_hex)
         .map_err(|e| rt_provider_err("PublicDataProvider.unshielded.owner_hex", e))?;
     let owner: ContractAddress = rt_de(&owner_bytes, "ContractAddress")?;
@@ -2016,8 +2004,7 @@ struct PublicDataAdapter {
 
 impl std::fmt::Debug for PublicDataAdapter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PublicDataAdapter")
-            .finish_non_exhaustive()
+        f.debug_struct("PublicDataAdapter").finish_non_exhaustive()
     }
 }
 

@@ -346,10 +346,7 @@ source = "contracts/counter.compact"
         assert_eq!(c.default_network.as_deref(), Some("preview"));
         c.normalize();
         assert!(c.default_network.is_none());
-        assert_eq!(
-            c.dev.unwrap().default_network.as_deref(),
-            Some("preview")
-        );
+        assert_eq!(c.dev.unwrap().default_network.as_deref(), Some("preview"));
     }
 
     #[test]
@@ -362,10 +359,7 @@ default_network = "localdev"
 "#;
         let mut c: Config = toml::from_str(raw).unwrap();
         c.normalize();
-        assert_eq!(
-            c.dev.unwrap().default_network.as_deref(),
-            Some("localdev")
-        );
+        assert_eq!(c.dev.unwrap().default_network.as_deref(), Some("localdev"));
     }
 
     #[test]

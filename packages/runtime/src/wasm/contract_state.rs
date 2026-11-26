@@ -19,8 +19,8 @@ use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ir_executable::LedgerFieldSchema;
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
-use moonproof_runtime_ir::ir::TypeDescriptor;
 use moonproof_runtime_ir::RuntimeValue;
+use moonproof_runtime_ir::ir::TypeDescriptor;
 use wasm_bindgen::prelude::*;
 
 use crate::wasm::runtime_value;
@@ -151,7 +151,11 @@ impl ContractStateHandle {
             };
             let obj = js_sys::Object::new();
             js_sys::Reflect::set(&obj, &JsValue::from_str("key"), &runtime_value::to_js(&k)?)?;
-            js_sys::Reflect::set(&obj, &JsValue::from_str("value"), &runtime_value::to_js(&v)?)?;
+            js_sys::Reflect::set(
+                &obj,
+                &JsValue::from_str("value"),
+                &runtime_value::to_js(&v)?,
+            )?;
             arr.push(&obj);
         }
         Ok(arr.into())
@@ -263,11 +267,7 @@ impl ContractStateHandle {
         })
     }
 
-    fn cell_descriptor(
-        &self,
-        index: u32,
-        what: &'static str,
-    ) -> Result<&TypeDescriptor, JsValue> {
+    fn cell_descriptor(&self, index: u32, what: &'static str) -> Result<&TypeDescriptor, JsValue> {
         match self.schema_at(index, what)? {
             LedgerFieldSchema::Cell { of } => Ok(of),
             other => Err(JsValue::from_str(&format!(
@@ -353,4 +353,3 @@ fn merkle_snapshot_to_js(snap: &rt_ledger::MerkleTreeSnapshot) -> Result<JsValue
     )?;
     Ok(obj.into())
 }
-

@@ -8,7 +8,6 @@
 //! the IR driver produces an executable that walks runtime-ir.cbor
 //! and threads through to moonproof's `ContractExecutable` trait.
 
-
 macro_rules! rv {
     ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
 }
@@ -74,7 +73,8 @@ async fn ir_executable_initialize_produces_well_formed_state() {
         initial_private_state: moonproof_runtime_ir::RuntimeValue::Int(i128::from(0u64)),
         initial_zswap_local_state: CompactZswapLocalState::empty(midnight_zswap_coin_public_key()),
         coin_public_key: midnight_zswap_coin_public_key(),
-        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse"),
+        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
+            .expect("32 bytes parse"),
         time: None,
     };
     let init = exec
@@ -105,7 +105,8 @@ async fn ir_executable_increment_by_advances_state_and_rotates_private_state() {
         initial_private_state: moonproof_runtime_ir::RuntimeValue::Int(i128::from(7u64)),
         initial_zswap_local_state: CompactZswapLocalState::empty(midnight_zswap_coin_public_key()),
         coin_public_key: midnight_zswap_coin_public_key(),
-        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).expect("32 bytes parse"),
+        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
+            .expect("32 bytes parse"),
         time: None,
     };
     let init = exec

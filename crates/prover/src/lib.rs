@@ -20,11 +20,11 @@
 //! - Proof generation uses `ProofPreimage` (matches the official
 //!   proof-server protocol)
 
-mod key_resolver;
-mod offthread;
 mod engine;
 mod error;
 mod http_provider;
+mod key_resolver;
+mod offthread;
 mod provider;
 mod resolver;
 mod versioned;
@@ -49,7 +49,7 @@ pub use moonproof_ledger::transient_crypto::proofs::{
 // can import these directly; otherwise use `VersionedIr` and let the
 // dispatcher decide.
 pub use key_resolver::ContractKeyResolver;
-pub use offthread::prove_offthread;
 pub use moonproof_ledger::zkir::IrSource as IrSourceV2;
 #[cfg(not(feature = "ledger8"))]
 pub use moonproof_ledger::zkir_v3::IrSource as IrSourceV3;
+pub use offthread::prove_offthread;

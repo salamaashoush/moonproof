@@ -159,9 +159,9 @@ impl Bridge {
             let listener = TcpListener::bind(addr).await?;
             info!(target: "moonproof_dapp_bridge", "loopback v4 listening on {addr}");
             let app = app.clone();
-            handle.v4 = Some(tokio::spawn(async move {
-                axum::serve(listener, app).await
-            }));
+            handle.v4 = Some(tokio::spawn(
+                async move { axum::serve(listener, app).await },
+            ));
         }
 
         if let Some(port) = cfg.bind_v6 {
@@ -170,9 +170,9 @@ impl Bridge {
                 Ok(listener) => {
                     info!(target: "moonproof_dapp_bridge", "loopback v6 listening on {addr}");
                     let app = app.clone();
-                    handle.v6 = Some(tokio::spawn(async move {
-                        axum::serve(listener, app).await
-                    }));
+                    handle.v6 = Some(tokio::spawn(
+                        async move { axum::serve(listener, app).await },
+                    ));
                 }
                 Err(err) => {
                     // Some hosts disable IPv6; v4 is enough — log + skip.
@@ -307,11 +307,7 @@ async fn hint_usage(state: &BridgeState, origin: &str, params: Value) -> Result<
     Ok(Value::Null)
 }
 
-async fn route_via_approval(
-    state: &BridgeState,
-    origin: &str,
-    env: RpcEnvelope,
-) -> RpcReply {
+async fn route_via_approval(state: &BridgeState, origin: &str, env: RpcEnvelope) -> RpcReply {
     let id = env.id.clone();
     let method = env.method;
     let response = state

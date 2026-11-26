@@ -16,13 +16,13 @@
 //! parameter; the IR's own descriptors are the typing.
 
 use moonproof_ledger::base_crypto::fab::AlignedValue;
-use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::ledger::structure::LedgerParameters;
 use moonproof_ledger::onchain_runtime::ops::Op;
 use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
 use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime_ir::RuntimeValue as Value;
 

@@ -27,7 +27,6 @@
 
 use std::convert::TryFrom;
 
-use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::coin::{UnshieldedTokenType, UserAddress, NIGHT};
 use moonproof_ledger::ledger::error::TransactionProvingError;
@@ -37,6 +36,7 @@ use moonproof_ledger::ledger::structure::{
 };
 use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
 use moonproof_ledger::serialize::tagged_serialize;
+use moonproof_ledger::signatures::{Signature, SigningKey, VerifyingKey};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
 use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};

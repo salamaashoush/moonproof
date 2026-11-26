@@ -26,14 +26,14 @@ use moonproof_ledger::ledger::structure::{LedgerState, Transaction};
 use moonproof_ledger::ledger::test_utilities::test_intents;
 use moonproof_ledger::ledger::verify::WellFormedStrictness;
 use moonproof_ledger::storage::db::InMemoryDB;
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
-use moonproof_runtime_ir::RuntimeValue as Value;
 
-use moonproof_runtime::executable::ConstructorContext;
 use moonproof_contracts::providers::{FileSystemZkConfigProvider, ZkConfigProvider};
-use moonproof_runtime::types::{CircuitId, CoinPublicKey};
 use moonproof_contracts::utils::ledger_utils::build_contract_deploy;
+use moonproof_runtime::executable::ConstructorContext;
+use moonproof_runtime::types::{CircuitId, CoinPublicKey};
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 
 fn counter_fixture_root() -> PathBuf {
@@ -168,8 +168,10 @@ async fn deterministic_rng_produces_deterministic_deploy_address() {
 
     let mut a = Vec::new();
     let mut b = Vec::new();
-    moonproof_ledger::serialize::tagged_serialize(&first_init.initial_contract_state, &mut a).unwrap();
-    moonproof_ledger::serialize::tagged_serialize(&second_init.initial_contract_state, &mut b).unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&first_init.initial_contract_state, &mut a)
+        .unwrap();
+    moonproof_ledger::serialize::tagged_serialize(&second_init.initial_contract_state, &mut b)
+        .unwrap();
     assert_eq!(a, b, "constructor must be deterministic");
 
     let mut rng_a = StdRng::seed_from_u64(0xDEAD_BEEF);

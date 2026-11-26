@@ -322,10 +322,13 @@ impl<S: TransactionHistoryStorage> WatchedTransactionHistoryStorage<S> {
 }
 
 #[async_trait]
-impl<S: TransactionHistoryStorage> TransactionHistoryStorage for WatchedTransactionHistoryStorage<S> {
+impl<S: TransactionHistoryStorage> TransactionHistoryStorage
+    for WatchedTransactionHistoryStorage<S>
+{
     async fn upsert(&self, entry: TransactionHistoryEntry) -> Result<()> {
         self.inner.upsert(entry.clone()).await?;
-        self.events.publish(TxHistoryEvent::Upserted(Box::new(entry)));
+        self.events
+            .publish(TxHistoryEvent::Upserted(Box::new(entry)));
         Ok(())
     }
 
@@ -339,7 +342,8 @@ impl<S: TransactionHistoryStorage> TransactionHistoryStorage for WatchedTransact
 
     async fn remove(&self, hash: &str) -> Result<()> {
         self.inner.remove(hash).await?;
-        self.events.publish(TxHistoryEvent::Removed(hash.to_owned()));
+        self.events
+            .publish(TxHistoryEvent::Removed(hash.to_owned()));
         Ok(())
     }
 
@@ -404,7 +408,8 @@ mod tests {
 
     #[tokio::test]
     async fn watched_storage_broadcasts_upsert() {
-        let watched = WatchedTransactionHistoryStorage::new(InMemoryTransactionHistoryStorage::new());
+        let watched =
+            WatchedTransactionHistoryStorage::new(InMemoryTransactionHistoryStorage::new());
         let mut rx = watched.subscribe();
         watched
             .upsert(entry("aa", TransactionHistoryStatus::Success))
@@ -416,7 +421,8 @@ mod tests {
 
     #[tokio::test]
     async fn watched_storage_broadcasts_remove_and_clear() {
-        let watched = WatchedTransactionHistoryStorage::new(InMemoryTransactionHistoryStorage::new());
+        let watched =
+            WatchedTransactionHistoryStorage::new(InMemoryTransactionHistoryStorage::new());
         watched
             .upsert(entry("aa", TransactionHistoryStatus::Success))
             .await
@@ -432,7 +438,8 @@ mod tests {
 
     #[tokio::test]
     async fn watched_storage_get_all_passes_through() {
-        let watched = WatchedTransactionHistoryStorage::new(InMemoryTransactionHistoryStorage::new());
+        let watched =
+            WatchedTransactionHistoryStorage::new(InMemoryTransactionHistoryStorage::new());
         watched
             .upsert(entry("aa", TransactionHistoryStatus::Success))
             .await
@@ -447,7 +454,8 @@ mod tests {
 
     #[tokio::test]
     async fn watched_storage_subscriber_count_tracks_receivers() {
-        let watched = WatchedTransactionHistoryStorage::new(InMemoryTransactionHistoryStorage::new());
+        let watched =
+            WatchedTransactionHistoryStorage::new(InMemoryTransactionHistoryStorage::new());
         assert_eq!(watched.subscriber_count(), 0);
         let _rx1 = watched.subscribe();
         let _rx2 = watched.subscribe();

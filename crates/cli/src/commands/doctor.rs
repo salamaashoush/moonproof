@@ -5,9 +5,9 @@ use serde::Serialize;
 
 use crate::cli::{DoctorArea, DoctorArgs};
 use crate::config::resolver;
-use moonproof_harness::{orchestrator, spec};
 use crate::toolchain::paths as toolchain_paths;
 use crate::wallet::paths as wallet_paths;
+use moonproof_harness::{orchestrator, spec};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -270,11 +270,17 @@ fn check_languages() -> Vec<CheckResult> {
     toolchains
         .iter()
         .map(|(name, commands)| {
-            let found = commands.iter().find_map(|cmd| tool_version(cmd).map(|v| (*cmd, v)));
+            let found = commands
+                .iter()
+                .find_map(|cmd| tool_version(cmd).map(|v| (*cmd, v)));
             CheckResult {
                 area: "languages".to_owned(),
                 name: (*name).to_owned(),
-                status: if found.is_some() { Status::Ok } else { Status::Warn },
+                status: if found.is_some() {
+                    Status::Ok
+                } else {
+                    Status::Warn
+                },
                 detail: match found {
                     Some((cmd, version)) => format!("{cmd}: {version}"),
                     None => format!("{} not found on PATH", commands.join(" or ")),
@@ -286,12 +292,22 @@ fn check_languages() -> Vec<CheckResult> {
 
 /// The first line `<cmd> --version` prints, if the command runs.
 fn tool_version(cmd: &str) -> Option<String> {
-    let out = std::process::Command::new(cmd).arg("--version").output().ok()?;
+    let out = std::process::Command::new(cmd)
+        .arg("--version")
+        .output()
+        .ok()?;
     if !out.status.success() {
         return None;
     }
-    let text = if out.stdout.is_empty() { out.stderr } else { out.stdout };
-    String::from_utf8_lossy(&text).lines().find(|l| !l.trim().is_empty()).map(|l| l.trim().to_owned())
+    let text = if out.stdout.is_empty() {
+        out.stderr
+    } else {
+        out.stdout
+    };
+    String::from_utf8_lossy(&text)
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .map(|l| l.trim().to_owned())
 }
 
 fn fail(area: &str, name: &str, detail: String) -> CheckResult {

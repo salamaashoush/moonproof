@@ -119,9 +119,8 @@ impl RuntimeIrHandle {
         )]
         bytes: Vec<u8>,
     ) -> Result<Arc<Self>, RuntimeError> {
-        let ir = from_cbor_slice(&bytes).map_err(|e| {
-            RuntimeError::runtime(format!("RuntimeIrHandle.from_cbor: {e:?}"))
-        })?;
+        let ir = from_cbor_slice(&bytes)
+            .map_err(|e| RuntimeError::runtime(format!("RuntimeIrHandle.from_cbor: {e:?}")))?;
         Ok(Arc::new(Self {
             inner: Arc::new(ir),
         }))
@@ -373,8 +372,7 @@ fn json<T: serde::Serialize + ?Sized>(
     value: &T,
     context: &'static str,
 ) -> Result<String, RuntimeError> {
-    serde_json::to_string(value)
-        .map_err(|e| RuntimeError::runtime(format!("{context}: {e}")))
+    serde_json::to_string(value).map_err(|e| RuntimeError::runtime(format!("{context}: {e}")))
 }
 
 fn argument_to_ffi(arg: &RustArgument) -> Result<ArgumentSignature, RuntimeError> {

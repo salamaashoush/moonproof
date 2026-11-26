@@ -449,7 +449,9 @@ pub fn decode_state_value(value: &Value, scope: &EvalScope<'_>) -> Result<StateV
                     ));
                 }
             }
-            Ok(StateValue::Map(moonproof_ledger::storage::storage::HashMap::new()))
+            Ok(StateValue::Map(
+                moonproof_ledger::storage::storage::HashMap::new(),
+            ))
         }
         "array" => {
             // `state-value: array` carries a list of nested

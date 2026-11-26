@@ -17,15 +17,10 @@ use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
+use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use moonproof_runtime_ir::RuntimeValue as Value;
 
-use moonproof_indexer_client::{
-    subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
-};
-use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
-use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_contracts::contract::{deploy_contract, Contract, DeployOptions};
 use moonproof_contracts::error::ContractRuntimeError;
 use moonproof_contracts::fee_balancing::FeeBalancingConfig;
@@ -43,14 +38,19 @@ use moonproof_contracts::submit_remove_vk_tx::{
 use moonproof_contracts::submit_replace_authority_tx::{
     submit_replace_authority_tx, SubmitReplaceAuthorityTxOptions,
 };
-use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_contracts::TxStatus;
+use moonproof_indexer_client::{
+    subscribe_dust_ledger_events, subscribe_unshielded_transactions, UnshieldedTxRaw,
+};
+use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
+use moonproof_prover::{EngineProvingProvider, ProverEngine};
+use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::{IrExecutable, NoWitnesses};
 use moonproof_test_fixtures::{require_local_dev, LocalDevEndpoints};
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
     abstractions::NetworkId, fetch_chain_parameters, fold_dust_events, fold_unshielded_ticks,
-    DustState, FacadeState, Wallet, UnshieldedState,
+    DustState, FacadeState, UnshieldedState, Wallet,
 };
 use rand::RngCore;
 use url::Url;
@@ -106,8 +106,8 @@ impl Harness {
     }
 
     async fn try_build(endpoints: &LocalDevEndpoints) -> std::result::Result<Self, &'static str> {
-        let sender = Wallet::genesis(NetworkId::Undeployed)
-            .expect("derive genesis wallet from hex seed");
+        let sender =
+            Wallet::genesis(NetworkId::Undeployed).expect("derive genesis wallet from hex seed");
         let indexer_http = endpoints.indexer_graphql_url();
         let params = fetch_chain_parameters(&indexer_http)
             .await
@@ -119,7 +119,11 @@ impl Harness {
         let facade = FacadeState::new(
             ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
             UnshieldedState::empty(),
-            DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+            DustState::init_empty(
+                params.ledger_parameters.dust,
+                &dust_sk,
+                NetworkId::Undeployed,
+            ),
             NetworkId::Undeployed,
         );
         let unshielded_ticks = drain_unshielded(&indexer_http, &sender.bech32_address).await;
@@ -166,7 +170,13 @@ impl Harness {
         );
 
         let ttl = block_ts + Duration::from_secs(3_600);
-        let fee_balancing = FeeBalancingConfig::new(facade.dust.clone(), dust_sk, block_ts, ttl, params.ledger_parameters.clone());
+        let fee_balancing = FeeBalancingConfig::new(
+            facade.dust.clone(),
+            dust_sk,
+            block_ts,
+            ttl,
+            params.ledger_parameters.clone(),
+        );
 
         let seed: u64 = rand::thread_rng().r#gen();
         Ok(Self {
@@ -198,7 +208,11 @@ impl Harness {
         let facade = FacadeState::new(
             ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
             UnshieldedState::empty(),
-            DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+            DustState::init_empty(
+                params.ledger_parameters.dust,
+                &dust_sk,
+                NetworkId::Undeployed,
+            ),
             NetworkId::Undeployed,
         );
 
@@ -237,14 +251,13 @@ impl Harness {
         self.facade = facade;
         self.block_ts = block_ts;
         let ttl = self.block_ts + Duration::from_secs(3_600);
-        self.fee_balancing =
-            FeeBalancingConfig::new(
-                self.facade.dust.clone(),
-                dust_sk,
-                self.block_ts,
-                ttl,
-                params.ledger_parameters.clone(),
-            );
+        self.fee_balancing = FeeBalancingConfig::new(
+            self.facade.dust.clone(),
+            dust_sk,
+            self.block_ts,
+            ttl,
+            params.ledger_parameters.clone(),
+        );
     }
 
     fn rng(&self) -> StdRng {
@@ -276,12 +289,14 @@ impl Harness {
                 self.providers.clone(),
                 opts,
             ))
-            .await {
+            .await
+            {
                 Ok(d) => return d,
                 Err(ContractRuntimeError::Wallet(
                     moonproof_wallet::WalletError::InsufficientFunds { token },
                 )) if token == "dust" => {
-                    assert!(attempt != MAX_DEPLOY_ATTEMPTS, 
+                    assert!(
+                        attempt != MAX_DEPLOY_ATTEMPTS,
                         "deploy_contract: InsufficientFunds(dust) persisted across \
                          {MAX_DEPLOY_ATTEMPTS} attempts"
                     );
@@ -330,11 +345,8 @@ async fn insert_verifier_key_reaches_in_block() {
         "[insert_vk/1/4] deploying counter (rng seed {:#x})",
         harness.seed
     );
-    let deployed = Box::pin(
-        harness
-            .deploy_counter_with_dust_retry(&mut rng, counter.clone()),
-    )
-    .await;
+    let deployed =
+        Box::pin(harness.deploy_counter_with_dust_retry(&mut rng, counter.clone())).await;
     let contract_address = *deployed.contract_address();
     assert_eq!(
         deployed.finalized_deploy_tx().status,
@@ -392,11 +404,8 @@ async fn remove_verifier_key_reaches_in_block() {
         .expect("counter verifier key");
     let counter = build_counter_executable(counter_vk);
 
-    let deployed = Box::pin(
-        harness
-            .deploy_counter_with_dust_retry(&mut rng, counter.clone()),
-    )
-    .await;
+    let deployed =
+        Box::pin(harness.deploy_counter_with_dust_retry(&mut rng, counter.clone())).await;
     let contract_address = *deployed.contract_address();
     assert_eq!(
         deployed.finalized_deploy_tx().status,
@@ -450,11 +459,8 @@ async fn replace_authority_reaches_in_block() {
         .expect("counter verifier key");
     let counter = build_counter_executable(counter_vk);
 
-    let deployed = Box::pin(
-        harness
-            .deploy_counter_with_dust_retry(&mut rng, counter.clone()),
-    )
-    .await;
+    let deployed =
+        Box::pin(harness.deploy_counter_with_dust_retry(&mut rng, counter.clone())).await;
     let contract_address = *deployed.contract_address();
     let original_authority =
         moonproof_ledger::signatures::maintenance_verifying_key(deployed.signing_key());
@@ -467,7 +473,8 @@ async fn replace_authority_reaches_in_block() {
     let mut fresh_rng = rand::thread_rng();
     let mut new_sk_bytes = [0u8; 32];
     fresh_rng.fill_bytes(&mut new_sk_bytes);
-    let new_sk = moonproof_ledger::signatures::schnorr_signing_key(&new_sk_bytes).expect("32 bytes parse");
+    let new_sk =
+        moonproof_ledger::signatures::schnorr_signing_key(&new_sk_bytes).expect("32 bytes parse");
     let new_vk = moonproof_ledger::signatures::maintenance_verifying_key(&new_sk);
     assert_ne!(new_vk, original_authority);
 

@@ -122,7 +122,11 @@ async fn sync_genesis_fees(
     let facade = FacadeState::new(
         ShieldedState::init_empty(&zswap_keys, NetworkId::Undeployed),
         UnshieldedState::empty(),
-        DustState::init_empty(params.ledger_parameters.dust, &dust_sk, NetworkId::Undeployed),
+        DustState::init_empty(
+            params.ledger_parameters.dust,
+            &dust_sk,
+            NetworkId::Undeployed,
+        ),
         NetworkId::Undeployed,
     );
     let unshielded_ticks = try_drain_unshielded(indexer_http, &sender.bech32_address).await?;
@@ -136,7 +140,13 @@ async fn sync_genesis_fees(
         .map_err(|e| format!("fold dust: {e}"))?;
 
     let ttl = block_ts + Duration::from_secs(3_600);
-    let fee = FeeBalancingConfig::new(facade.dust.clone(), dust_sk, block_ts, ttl, params.ledger_parameters.clone());
+    let fee = FeeBalancingConfig::new(
+        facade.dust.clone(),
+        dust_sk,
+        block_ts,
+        ttl,
+        params.ledger_parameters.clone(),
+    );
     Ok((sender, block_ts, fee))
 }
 
@@ -149,13 +159,12 @@ struct GenesisPassFees {
 #[async_trait::async_trait]
 impl PassFees for GenesisPassFees {
     async fn next_pass(&self) -> ContractResult<PassFee> {
-        let (_, block_ts, fee) =
-            sync_genesis_fees(&self.indexer_http)
-                .await
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "incremental-deploy-test",
-                    message: format!("re-sync for maintenance pass: {e}"),
-                })?;
+        let (_, block_ts, fee) = sync_genesis_fees(&self.indexer_http).await.map_err(|e| {
+            ContractRuntimeError::Provider {
+                provider: "incremental-deploy-test",
+                message: format!("re-sync for maintenance pass: {e}"),
+            }
+        })?;
         Ok(PassFee {
             fee_balancing: fee,
             current_time: block_ts,
@@ -180,7 +189,9 @@ async fn incremental_deploy_lands_all_circuits_across_passes() {
             match sync_genesis_fees(&indexer_http).await {
                 Ok(v) => break v,
                 Err(e) if attempt < 6 => {
-                    eprintln!("WARN: genesis fee sync attempt {attempt}/6 not ready ({e}); retry in 10s");
+                    eprintln!(
+                        "WARN: genesis fee sync attempt {attempt}/6 not ready ({e}); retry in 10s"
+                    );
                     tokio::time::sleep(StdDuration::from_secs(10)).await;
                 }
                 Err(e) => panic!("genesis fee sync never ready: {e}"),
@@ -314,7 +325,10 @@ async fn incremental_deploy_lands_all_circuits_across_passes() {
             "circuit `{name}` missing from on-chain operations after incremental deploy"
         );
     }
-    eprintln!("[incremental] all {} circuits present on-chain ✓", CIRCUITS.len());
+    eprintln!(
+        "[incremental] all {} circuits present on-chain ✓",
+        CIRCUITS.len()
+    );
 }
 
 fn foreign_curves_root() -> PathBuf {

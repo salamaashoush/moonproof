@@ -24,6 +24,7 @@
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::coin_structure::coin::PublicKey as CoinPublicKey;
 use moonproof_ledger::coin_structure::coin::{
     Info as CoinInfo, Nonce, ShieldedTokenType, UnshieldedTokenType, UserAddress,
 };
@@ -32,10 +33,9 @@ use moonproof_ledger::ledger::structure::{
     Transaction, UtxoOutput,
 };
 use moonproof_ledger::onchain_runtime::context::BlockContext;
+use moonproof_ledger::storage::arena::Sp;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
-use moonproof_ledger::storage::arena::Sp;
-use moonproof_ledger::coin_structure::coin::PublicKey as CoinPublicKey;
 use moonproof_ledger::transient_crypto::encryption::PublicKey as EncryptionPublicKey;
 use moonproof_ledger::zswap::{Delta, Offer as ZswapOffer, Output as ZswapOutput};
 use rand::{CryptoRng, Rng};
@@ -310,8 +310,10 @@ impl Simulator {
         block_time: Timestamp,
     ) -> Result<()>
     where
-        S: moonproof_ledger::ledger::structure::SignatureKind<InMemoryDB> + moonproof_ledger::serialize::Tagged,
-        P: moonproof_ledger::ledger::structure::ProofKind<InMemoryDB> + moonproof_ledger::storage::Storable<InMemoryDB>,
+        S: moonproof_ledger::ledger::structure::SignatureKind<InMemoryDB>
+            + moonproof_ledger::serialize::Tagged,
+        P: moonproof_ledger::ledger::structure::ProofKind<InMemoryDB>
+            + moonproof_ledger::storage::Storable<InMemoryDB>,
         B: moonproof_ledger::storage::Storable<InMemoryDB>
             + moonproof_ledger::serialize::Serializable
             + moonproof_ledger::ledger::structure::PedersenDowngradeable<InMemoryDB>
@@ -370,7 +372,8 @@ mod tests {
             recipient,
             amount: 100_000_000,
         }];
-        sim.apply_genesis_mints(&mints, &mut rng, [0u8; 32]).unwrap();
+        sim.apply_genesis_mints(&mints, &mut rng, [0u8; 32])
+            .unwrap();
         // Mint goes to unclaimed_block_rewards — the recipient must
         // submit a ClaimRewardsTransaction to convert it into a
         // spendable UTXO. The simulator parks the reward here so
@@ -404,7 +407,10 @@ mod tests {
             .iter()
             .filter(|kv| kv.0.owner == recipient && kv.0.type_ == token)
             .count();
-        assert!(utxo_count >= 1, "expected ≥1 custom-token UTXO for recipient");
+        assert!(
+            utxo_count >= 1,
+            "expected ≥1 custom-token UTXO for recipient"
+        );
     }
 
     #[test]
@@ -443,7 +449,8 @@ mod tests {
             })
             .collect();
         let mut rng = deterministic_rng();
-        sim.apply_genesis_mints(&mints, &mut rng, [0xabu8; 32]).unwrap();
+        sim.apply_genesis_mints(&mints, &mut rng, [0xabu8; 32])
+            .unwrap();
         let bal = unclaimed_balance(&sim, recipient);
         assert!(
             bal >= per_mint * 3,

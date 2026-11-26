@@ -20,7 +20,9 @@ pub struct Account {
 
 impl std::fmt::Debug for Account {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Account").field("name", &self.name).finish_non_exhaustive()
+        f.debug_struct("Account")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
     }
 }
 
@@ -38,7 +40,9 @@ impl Account {
     /// When the project's mnemonic for `name` is invalid or its
     /// environment variable is unset.
     pub fn named(config: Option<&moonproof_config::Config>, name: &str) -> Result<Self> {
-        let declared = config.and_then(|c| c.dev.as_ref()).and_then(|dev| dev.accounts.get(name));
+        let declared = config
+            .and_then(|c| c.dev.as_ref())
+            .and_then(|dev| dev.accounts.get(name));
         let phrase = match declared {
             Some(section) => match (&section.mnemonic, &section.mnemonic_env) {
                 (Some(phrase), _) => Some(phrase.clone()),
@@ -50,20 +54,25 @@ impl Account {
             },
             None => None,
         };
-        let wallet = match phrase {
-            Some(phrase) => {
-                let seed = moonproof_keystore::seed::seed_from_mnemonic(phrase.trim()).map_err(|e| Error::Account {
-                    name: name.to_owned(),
-                    message: e.to_string(),
-                })?;
-                seed.expose(|s| Wallet::from_seed(&s.0, NetworkId::Undeployed))
-            },
-            None => Wallet::from_seed(&Sha256::digest(format!("moonproof testkit account {name}")), NetworkId::Undeployed),
-        }
-        .map_err(|e| Error::Account {
-            name: name.to_owned(),
-            message: e.to_string(),
-        })?;
+        let wallet =
+            match phrase {
+                Some(phrase) => {
+                    let seed = moonproof_keystore::seed::seed_from_mnemonic(phrase.trim())
+                        .map_err(|e| Error::Account {
+                            name: name.to_owned(),
+                            message: e.to_string(),
+                        })?;
+                    seed.expose(|s| Wallet::from_seed(&s.0, NetworkId::Undeployed))
+                }
+                None => Wallet::from_seed(
+                    &Sha256::digest(format!("moonproof testkit account {name}")),
+                    NetworkId::Undeployed,
+                ),
+            }
+            .map_err(|e| Error::Account {
+                name: name.to_owned(),
+                message: e.to_string(),
+            })?;
         Ok(Self {
             name: Arc::from(name),
             wallet: Arc::new(wallet),
@@ -84,7 +93,7 @@ impl Account {
     /// pays with `right(address)` and what holds its balances.
     #[must_use]
     pub fn user_address(&self) -> [u8; 32] {
-        self.wallet.user_address.0.0
+        self.wallet.user_address.0 .0
     }
 
     #[must_use]
@@ -95,7 +104,7 @@ impl Account {
     /// The key a circuit's `ownPublicKey()` returns for this account.
     #[must_use]
     pub fn coin_public_key(&self) -> CoinPublicKey {
-        CoinPublicKey(self.wallet.zswap_secret_keys().coin_public_key().0.0)
+        CoinPublicKey(self.wallet.zswap_secret_keys().coin_public_key().0 .0)
     }
 
     /// The account's unshielded address, bech32m-encoded.
@@ -120,16 +129,22 @@ mod tests {
     fn a_declared_account_uses_the_projects_mnemonic() {
         let mut config = moonproof_config::Config::default();
         let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-        config.dev.get_or_insert_with(Default::default).accounts.insert(
-            "alice".into(),
-            moonproof_config::AccountSection {
-                mnemonic: Some(phrase.into()),
-                ..Default::default()
-            },
-        );
+        config
+            .dev
+            .get_or_insert_with(Default::default)
+            .accounts
+            .insert(
+                "alice".into(),
+                moonproof_config::AccountSection {
+                    mnemonic: Some(phrase.into()),
+                    ..Default::default()
+                },
+            );
         let declared = Account::named(Some(&config), "alice").unwrap();
         let seed = moonproof_keystore::seed::seed_from_mnemonic(phrase).unwrap();
-        let wallet = seed.expose(|s| Wallet::from_seed(&s.0, NetworkId::Undeployed)).unwrap();
+        let wallet = seed
+            .expose(|s| Wallet::from_seed(&s.0, NetworkId::Undeployed))
+            .unwrap();
         assert_eq!(declared.address(), wallet.bech32_address);
         assert_ne!(declared, Account::named(None, "alice").unwrap());
     }

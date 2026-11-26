@@ -5,9 +5,9 @@
 //! seed constant matches the protocol-level value `midnight-node`
 //! mints NIGHT to at genesis on the `undeployed` harness.
 
-use moonproof_ledger::serialize::{tagged_serialize, Serializable, Tagged};
+use moonproof_ledger::serialize::{Serializable, Tagged, tagged_serialize};
 use moonproof_wallet::testing::{
-    Wallet as RustWallet, GENESIS_MINT_WALLET_SEED_HEX as RUST_GENESIS_HEX,
+    GENESIS_MINT_WALLET_SEED_HEX as RUST_GENESIS_HEX, Wallet as RustWallet,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;

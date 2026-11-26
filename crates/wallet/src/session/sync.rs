@@ -14,13 +14,13 @@ use std::time::Duration as StdDuration;
 
 use anyhow::{anyhow, Context, Result};
 use futures::StreamExt;
-use moonproof_ledger::base_crypto::time::Timestamp;
-use moonproof_ledger::ledger::structure::LedgerParameters;
 use moonproof_indexer_client::{
     subscribe_dust_ledger_events, subscribe_shielded_transactions,
     subscribe_unshielded_transactions, HttpIndexerClient, PublicDataProvider, ShieldedTxRaw,
     UnshieldedTxRaw,
 };
+use moonproof_ledger::base_crypto::time::Timestamp;
+use moonproof_ledger::ledger::structure::LedgerParameters;
 
 use crate::abstractions::ProtocolVersion;
 use crate::facade::{

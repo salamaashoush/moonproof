@@ -155,8 +155,7 @@ async fn contract_full_surface_against_live_harness() {
         return;
     }
 
-    let password =
-        std::env::var("MOONPROOF_WALLET_PASSWORD").unwrap_or_else(|_| "devpass".into());
+    let password = std::env::var("MOONPROOF_WALLET_PASSWORD").unwrap_or_else(|_| "devpass".into());
 
     // Step 1: contract list (must succeed, possibly with empty cache).
     let (out, debug) = run(Command::new(moonproof_bin())
