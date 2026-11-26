@@ -13,7 +13,7 @@ Rust workspace with multiple crates + npm packages:
 - `crates/keystore` — Argon2id + AES-256-GCM keystore format + OS-keychain bridges (macOS / Linux / Windows)
 - `crates/indexer-client`, `crates/node-client` — GraphQL/RPC clients to the Midnight indexer + node
 - `crates/app` — `moonproof-app`: Dioxus desktop/web GUI
-- `packages/node` — `@moonproof/node`: the one NAPI-RS v3 addon for Node and Bun (chains and contracts, session, wallet, prover, indexer, `moonproof/test` fixtures); native + wasm32-wasip1-threads
+- `packages/node` — `@moonproof/node`: the one NAPI-RS v3 addon for Node and Bun (chains and contracts, session, wallet, prover, indexer, `moonproof/test` fixtures); native only, since the ledger's HTTP client cannot target WASI preview 1
 - `packages/runtime` — `@moonproof/runtime`: the contract runtime generated code imports, and nothing else; NAPI + wasm-bindgen
 - `packages/sdk` — `@moonproof/sdk`: TypeScript SDK, drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` (midnight-js 5)
 
@@ -49,7 +49,6 @@ cargo build -p moonproof-cli                       # CLI binary
 cargo build -p moonproof-backend --features local  # With local prover
 cargo run -p moonproof-server                      # HTTP proof server
 cd packages/node && bun run build                # NAPI addon
-cd packages/node && bun run build:wasm           # WASM build (wasm32-wasip1-threads)
 cd packages/sdk && bun run build                   # TypeScript SDK
 cargo bench -p moonproof-cli --bench cli_perf      # Performance budget benches
 ```

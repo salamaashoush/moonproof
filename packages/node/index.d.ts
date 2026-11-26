@@ -1598,10 +1598,7 @@ export interface ImportSigningKeyArgs {
   options: ImportOptions
 }
 
-/**
- * Initialize tracing/logging. Call once at startup.
- * No-op on WASM targets.
- */
+/** Initialize tracing/logging. Call once at startup. */
 export declare function initTracing(level?: string | undefined | null): void
 
 /**

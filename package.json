@@ -17,7 +17,6 @@
     "build:runtime": "cd packages/runtime && bun run build",
     "build:runtime:wasm": "cd packages/runtime && bun run build:wasm",
     "build:node": "cd packages/node && bun run build",
-    "build:node:wasm": "cd packages/node && bun run build:wasm",
     "build:sdk": "cd packages/sdk && bun run build",
     "test": "bun run test:runtime && bun run test:node && bun run test:sdk",
     "test:runtime": "cd packages/runtime && bun test",

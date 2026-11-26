@@ -6,9 +6,9 @@ name: Publish npm packages
 #   - @moonproof/runtime, the contract runtime generated code imports;
 #   - @moonproof/sdk, over @moonproof/node.
 #
-# Each addon ships one `.node` per platform under `npm/<platform>/`
-# and a wasm32-wasip1-threads build for browsers and WASI hosts, with
-# the parent package pinning each through optionalDependencies.
+# Each addon ships one `.node` per platform under `npm/<platform>/`,
+# pinned by the parent package's optionalDependencies;
+# @moonproof/runtime also ships its wasm-bindgen build for browsers.
 
 on:
   push:
@@ -95,7 +95,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [node, runtime]
+        # @moonproof/node has no browser build: napi-rs targets browsers
+        # through wasm32-wasip1-threads, and the ledger's reqwest needs
+        # socket2, which has no WASI preview 1 support.
+        package: [runtime]
     steps:
       - uses: actions/checkout@v4
 
@@ -104,32 +107,23 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: wasm32-wasip1-threads, wasm32-unknown-unknown
+          targets: wasm32-unknown-unknown
 
-      - name: Install napi-rs CLI, binaryen and wasm-pack
-        run: bun install -g @napi-rs/cli@3 binaryen wasm-pack
+      - name: Install wasm-pack
+        run: bun install -g wasm-pack
 
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile
 
-      # @moonproof/node builds for wasm32-wasip1-threads through napi;
-      # @moonproof/runtime through wasm-bindgen (wasm-pack).
       - name: Build WASM
         working-directory: packages/${{ matrix.package }}
-        run: |
-          bun run build:wasm
-          if [ -d npm/wasm32-wasi ]; then napi artifacts -o . --npm-dir npm; fi
+        run: bun run build:wasm
 
       - name: Upload WASM artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.package }}-bindings-wasm
-          path: |
-            packages/${{ matrix.package }}/npm/wasm32-wasi/
-            packages/${{ matrix.package }}/wasm/
-            packages/${{ matrix.package }}/*.js
-            packages/${{ matrix.package }}/*.mjs
-            packages/${{ matrix.package }}/*.cjs
+          path: packages/${{ matrix.package }}/wasm/
           if-no-files-found: error
 
   publish:
@@ -171,12 +165,9 @@ jobs:
           cp ../../artifacts/$PKG-bindings-aarch64-apple-darwin/*.node npm/darwin-arm64/
           cp ../../artifacts/$PKG-bindings-x86_64-pc-windows-msvc/*.node npm/win32-x64-msvc/
           cp ../../artifacts/$PKG-bindings-aarch64-pc-windows-msvc/*.node npm/win32-arm64-msvc/
-          W=../../artifacts/$PKG-bindings-wasm
-          if [ -d $W/npm/wasm32-wasi ]; then cp $W/npm/wasm32-wasi/* npm/wasm32-wasi/; fi
-          if [ -d $W/wasm ]; then cp -R $W/wasm .; fi
-          cp $W/*.js . 2>/dev/null || true
-          cp $W/*.mjs . 2>/dev/null || true
-          cp $W/*.cjs . 2>/dev/null || true
+          if [ -d ../../artifacts/$PKG-bindings-wasm ]; then
+            mkdir -p wasm && cp -R ../../artifacts/$PKG-bindings-wasm/. wasm/
+          fi
 
       - name: Publish ${{ matrix.package }}
         working-directory: packages/${{ matrix.package }}

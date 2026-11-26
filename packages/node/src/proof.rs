@@ -10,7 +10,6 @@ use moonproof_prover::{
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
-#[cfg(not(target_arch = "wasm32"))]
 use tracing_subscriber::EnvFilter;
 
 // ============================================================================
@@ -35,18 +34,12 @@ where
 // ============================================================================
 
 /// Initialize tracing/logging. Call once at startup.
-/// No-op on WASM targets.
 #[napi]
 pub fn init_tracing(level: Option<String>) {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let filter = level.unwrap_or_else(|| "info".to_string());
-        let _ = tracing_subscriber::fmt()
-            .with_env_filter(EnvFilter::new(filter))
-            .try_init();
-    }
-    #[cfg(target_arch = "wasm32")]
-    let _ = level;
+    let filter = level.unwrap_or_else(|| "info".to_string());
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::new(filter))
+        .try_init();
 }
 
 // ============================================================================
