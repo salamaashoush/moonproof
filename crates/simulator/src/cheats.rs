@@ -35,6 +35,8 @@
 //! }).await?;
 //! ```
 
+use std::fmt::Write as _;
+
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::state::ContractState;
@@ -374,19 +376,20 @@ impl Coverage {
     #[must_use]
     pub fn lcov(&self, source_file: &str) -> String {
         let mut out = String::new();
-        out.push_str(&format!("TN:\nSF:{source_file}\n"));
+        let _ = write!(out, "TN:\nSF:{source_file}\n");
         let per = self.per_circuit();
         for (circuit, stats) in &per {
             // Line numbers are unknown from the IR alone; emit 0 as
             // a sentinel and rely on the function name for diffing.
-            out.push_str(&format!("FN:0,{circuit}\n"));
-            out.push_str(&format!("FNDA:{},{}\n", stats.calls, circuit));
+            let _ = writeln!(out, "FN:0,{circuit}");
+            let _ = writeln!(out, "FNDA:{},{}", stats.calls, circuit);
         }
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             "FNF:{}\nFNH:{}\nend_of_record\n",
             per.len(),
             per.iter().filter(|(_, s)| s.calls > 0).count()
-        ));
+        );
         out
     }
 
@@ -403,10 +406,11 @@ impl Coverage {
             per.len()
         );
         for (name, stats) in &per {
-            s.push_str(&format!(
-                "  {name:30}  calls={:<3} ok={:<3} fail={}\n",
+            let _ = writeln!(
+                s,
+                "  {name:30}  calls={:<3} ok={:<3} fail={}",
                 stats.calls, stats.successes, stats.failures
-            ));
+            );
         }
         s
     }
@@ -440,6 +444,10 @@ pub struct RosterReport {
 impl RosterReport {
     /// Coverage ratio in `[0.0, 1.0]`.
     #[must_use]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a ratio is approximate; rounding a count past 2^52 moves it by under 1e-15"
+    )]
     pub fn ratio(&self) -> f64 {
         if self.total_declared == 0 {
             return 1.0;

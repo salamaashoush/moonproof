@@ -10,10 +10,9 @@ use crate::state::SimulatorState;
 #[must_use]
 pub fn advance_time(mut state: SimulatorState, seconds: i64) -> SimulatorState {
     let prev_secs = state.current_time.to_secs();
-    let new_secs = if seconds >= 0 {
-        prev_secs.saturating_add(seconds as u64)
-    } else {
-        prev_secs.saturating_sub(seconds.unsigned_abs())
+    let new_secs = match u64::try_from(seconds) {
+        Ok(forward) => prev_secs.saturating_add(forward),
+        Err(_) => prev_secs.saturating_sub(seconds.unsigned_abs()),
     };
     state.current_time = Timestamp::from_secs(new_secs);
     state

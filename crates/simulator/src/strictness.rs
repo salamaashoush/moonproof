@@ -14,6 +14,10 @@ use moonproof_ledger::ledger::verify::WellFormedStrictness;
 /// to `false` for testing flexibility — call [`StrictnessConfig::default_post_genesis`]
 /// or [`StrictnessConfig::genesis`] for the realistic presets.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "mirrors the ledger's WellFormedStrictness flags, each an independent toggle"
+)]
 pub struct StrictnessConfig {
     pub enforce_balancing: bool,
     pub verify_native_proofs: bool,

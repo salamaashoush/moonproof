@@ -255,8 +255,7 @@ async fn fuzz_records_failures_with_seed_for_repro() {
     assert!(
         f.error
             .as_deref()
-            .map(|e| e.contains("definitely_not_a_real_circuit"))
-            .unwrap_or(false),
+            .is_some_and(|e| e.contains("definitely_not_a_real_circuit")),
         "failure should carry the underlying error: {:?}",
         f.error
     );

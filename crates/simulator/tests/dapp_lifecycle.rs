@@ -16,8 +16,8 @@
 //!   the deployed contract at the expected address.
 //!
 //! The call-tx + state-readback half belongs in a follow-up — it needs
-//! the full runtime provider stack (zk_config, public_data, wallet,
-//! private_state) and is best authored against a live harness rather
+//! the full runtime provider stack (`zk_config`, `public_data`, wallet,
+//! `private_state`) and is best authored against a live harness rather
 //! than the simulator.
 
 use std::collections::HashMap;
@@ -87,7 +87,7 @@ async fn counter_deploy_lands_in_simulator_ledger() {
         .with_verifier_keys(keys);
 
     // 2. Run the constructor → contract state.
-    let mut rng = StdRng::seed_from_u64(0xDEADBEEF);
+    let mut rng = StdRng::seed_from_u64(0xDEAD_BEEF);
     let init = exec
         .initialize(deploy_constructor_ctx(), Value::Null)
         .await

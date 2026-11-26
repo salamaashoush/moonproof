@@ -141,7 +141,9 @@ impl Simulator {
     ) -> Result<()> {
         for (i, mint) in mints.iter().enumerate() {
             let mut nonce = nonce_seed;
-            let i_bytes = (i as u32).to_le_bytes();
+            let i_bytes = u32::try_from(i)
+                .map_err(|_| SimulatorError::Genesis(format!("genesis mint {i} exceeds u32")))?
+                .to_le_bytes();
             for (n, b) in nonce[..4].iter_mut().zip(i_bytes.iter()) {
                 *n ^= b;
             }
@@ -241,6 +243,9 @@ impl Simulator {
         token: ShieldedTokenType,
         amount: u128,
     ) -> Result<()> {
+        let delta = i128::try_from(amount).map_err(|_| {
+            SimulatorError::Genesis(format!("shielded mint of {amount} exceeds i128"))
+        })?;
         let coin = CoinInfo {
             nonce: rng.r#gen(),
             value: amount,
@@ -260,7 +265,7 @@ impl Simulator {
             transient: vec![].into(),
             deltas: vec![Delta {
                 token_type: token,
-                value: -(amount as i128),
+                value: -delta,
             }]
             .into(),
         };
