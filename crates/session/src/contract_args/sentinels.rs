@@ -144,8 +144,8 @@ impl SentinelContext for CallSentinels {
             "contract" => self.resolve_contract(raw, descriptor, tail),
             "now" => self.resolve_now(raw, descriptor),
             "nonce" => Ok(ResolvedSentinel(Value::Bytes(random_nonce().to_vec()))),
-            "hex32" => self.resolve_hex32(raw, tail),
-            "domain" => self.resolve_domain(raw, tail),
+            "hex32" => Self::resolve_hex32(raw, tail),
+            "domain" => Self::resolve_domain(raw, tail),
             "bech32" => Err(SentinelError::Unsupported(
                 raw.to_owned(),
                 "bech32 sentinel resolves only against ZswapCoinPublicKey-shaped args; \
@@ -232,7 +232,6 @@ impl CallSentinels {
     }
 
     fn resolve_hex32(
-        &self,
         raw: &str,
         tail: &str,
     ) -> std::result::Result<ResolvedSentinel, SentinelError> {
@@ -255,7 +254,6 @@ impl CallSentinels {
     }
 
     fn resolve_domain(
-        &self,
         raw: &str,
         tail: &str,
     ) -> std::result::Result<ResolvedSentinel, SentinelError> {
@@ -287,10 +285,10 @@ fn wrap_pubkey_for_descriptor(
     match descriptor {
         TypeDescriptor::Bytes { length: 32 } => Ok(Value::Bytes(keys.coin_pk.to_vec())),
         TypeDescriptor::Struct { name, elements } if elements.len() == 1 => {
-            let pk = match name.as_str() {
-                "EncPublicKey" => keys.enc_pk,
-                "ZswapCoinPublicKey" | "CoinPublicKey" | "ContractAddress" => keys.coin_pk,
-                _ => keys.coin_pk,
+            let pk = if name == "EncPublicKey" {
+                keys.enc_pk
+            } else {
+                keys.coin_pk
             };
             let mut obj = std::collections::BTreeMap::new();
             obj.insert(elements[0].name.clone(), Value::Bytes(pk.to_vec()));
@@ -315,14 +313,15 @@ fn wrap_address_for_descriptor(
     address: &[u8; 32],
 ) -> std::result::Result<Value, SentinelError> {
     match descriptor {
-        TypeDescriptor::Bytes { length: 32 } => Ok(Value::Bytes(address.to_vec())),
+        TypeDescriptor::Bytes { length: 32 } | TypeDescriptor::Contract { .. } => {
+            Ok(Value::Bytes(address.to_vec()))
+        }
         TypeDescriptor::Struct { name, elements } if elements.len() == 1 => {
             let _ = name; // any single-`bytes`-field struct is acceptable
             let mut obj = std::collections::BTreeMap::new();
             obj.insert(elements[0].name.clone(), Value::Bytes(address.to_vec()));
             Ok(Value::Object(obj))
         }
-        TypeDescriptor::Contract { .. } => Ok(Value::Bytes(address.to_vec())),
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
             wrap_address_for_descriptor(raw, of, address)
         }

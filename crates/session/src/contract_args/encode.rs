@@ -370,8 +370,7 @@ fn parse_curve_point(literal: &str, descriptor: &TypeDescriptor) -> Result<Value
             .ok_or_else(|| arg_err(descriptor, format!("missing '{key}'")))?;
         let text = raw
             .as_str()
-            .map(str::to_owned)
-            .unwrap_or_else(|| raw.to_string());
+            .map_or_else(|| raw.to_string(), str::to_owned);
         out.insert(key.to_owned(), parse_field(&text, descriptor)?);
     }
     if matches!(
@@ -402,7 +401,7 @@ fn parse_vector(
         ));
     }
     parts
-        .into_iter()
+        .iter()
         .map(|p| coerce_element(elt_type, p, sentinels))
         .collect::<Result<Vec<_>>>()
         .map(Value::Array)
@@ -426,7 +425,7 @@ fn parse_tuple(
         ));
     }
     let mut out = Vec::with_capacity(types.len());
-    for (t, p) in types.iter().zip(parts) {
+    for (t, p) in types.iter().zip(&parts) {
         out.push(coerce_element(t, p, sentinels)?);
     }
     Ok(Value::Array(out))
@@ -519,10 +518,10 @@ fn parse_array_or_csv(literal: &str, descriptor: &TypeDescriptor) -> Result<Vec<
 /// Coerce a CLI string element into a JSON value typed as `descriptor`.
 fn coerce_element(
     descriptor: &TypeDescriptor,
-    literal: String,
+    literal: &str,
     sentinels: &dyn SentinelContext,
 ) -> Result<Value> {
-    encode_argument(descriptor, &literal, sentinels)
+    encode_argument(descriptor, literal, sentinels)
 }
 
 /// Coerce a JSON value (already parsed from a struct/tuple literal)
@@ -592,7 +591,7 @@ fn descend_json(
             Ok(Value::Array(out))
         }
         (TypeDescriptor::Vector { elt_type, length }, Value::Array(arr)) => {
-            if arr.len() as u32 != *length {
+            if u32::try_from(arr.len()).ok() != Some(*length) {
                 return Err(arg_err(
                     descriptor,
                     format!("Vector<{length}> got {} elements", arr.len()),
@@ -717,8 +716,9 @@ fn parse_amount_literal(s: &str) -> std::result::Result<u128, String> {
             .checked_mul(factor)
             .ok_or_else(|| "overflow".to_owned())?;
         if !frac.is_empty() {
-            let scale = 10u128
-                .checked_pow(frac.len() as u32)
+            let scale = u32::try_from(frac.len())
+                .ok()
+                .and_then(|digits| 10u128.checked_pow(digits))
                 .ok_or_else(|| "fractional overflow".to_owned())?;
             let frac_n: u128 = frac
                 .parse()
@@ -759,7 +759,9 @@ pub fn render_signature(circuit_name: &str, descriptors: &[Argument]) -> String 
         if i > 0 {
             s.push_str(", ");
         }
-        s.push_str(&format!("{}: {}", arg.name, render_type(&arg.arg_type)));
+        s.push_str(&arg.name);
+        s.push_str(": ");
+        s.push_str(&render_type(&arg.arg_type));
     }
     s.push(')');
     s
@@ -790,9 +792,9 @@ pub fn render_type(d: &TypeDescriptor) -> String {
             let inner: Vec<String> = types.iter().map(render_type).collect();
             format!("[{}]", inner.join(", "))
         }
-        TypeDescriptor::Struct { name, .. } => name.clone(),
-        TypeDescriptor::Enum { name, .. } => name.clone(),
-        TypeDescriptor::Alias { name, .. } => name.clone(),
+        TypeDescriptor::Struct { name, .. }
+        | TypeDescriptor::Enum { name, .. }
+        | TypeDescriptor::Alias { name, .. } => name.clone(),
         TypeDescriptor::Cell { of } => format!("Cell<{}>", render_type(of)),
         TypeDescriptor::Counter => "Counter".into(),
         TypeDescriptor::Map { key, value } => {

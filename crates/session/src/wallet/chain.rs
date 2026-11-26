@@ -147,50 +147,7 @@ pub async fn sync_wallet_persisted(
     // snapshot, key material change) reverts to fresh-sync — never
     // block a balance / transfer / deploy on a bad cache.
     let prior_facade = match store.load().await {
-        Ok(Some(snap)) => {
-            let snapshot_chain_mismatch = match (&snap.chain_id, &current_chain_id) {
-                (Some(stored), Some(current)) => stored != current,
-                // Legacy snapshot with no chain identity but the node
-                // can tell us the current one: unverifiable, so replay
-                // once — the re-save below stamps it for good.
-                (None, Some(_)) => true,
-                _ => false,
-            };
-            if snapshot_chain_mismatch {
-                eprintln!(
-                    "note: wallet snapshot can't be verified against this chain instance \
-                     (stored genesis {} vs current {}); replaying from genesis",
-                    snap.chain_id.as_deref().unwrap_or("unrecorded"),
-                    current_chain_id.as_deref().unwrap_or("?")
-                );
-                None
-            } else {
-                let zswap = session.wallet.zswap_secret_keys();
-                let dust_sk = session.wallet.dust_secret_key();
-                // Need DustParameters for the restore call. Pull them
-                // from chain params — same source as fresh sync.
-                match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http)
-                    .await
-                {
-                    Ok(params) => match snap.restore(&zswap, &dust_sk, params.ledger_parameters.dust) {
-                        Ok(facade) => Some(facade),
-                        Err(e) => {
-                            tracing::warn!(
-                                "restore wallet snapshot failed: {e}; falling back to fresh sync"
-                            );
-                            None
-                        }
-                    },
-                    Err(e) => {
-                        tracing::warn!(
-                            "fetch chain parameters for snapshot restore failed: {e}; \
-                             falling back to fresh sync"
-                        );
-                        None
-                    }
-                }
-            }
-        }
+        Ok(Some(snap)) => restore_snapshot(session, snap, current_chain_id.as_deref()).await,
         Ok(None) => None,
         Err(e) => {
             tracing::warn!("load wallet snapshot failed: {e}; falling back to fresh sync");
@@ -244,7 +201,7 @@ pub async fn sync_wallet_persisted(
         session,
         project_root,
         private_state_cfg,
-        synced.chain_tip_ts().to_secs() as i64,
+        i64::try_from(synced.chain_tip_ts().to_secs()).unwrap_or(i64::MAX),
     )
     .await
     {
@@ -252,6 +209,55 @@ pub async fn sync_wallet_persisted(
     }
 
     Ok(synced)
+}
+
+async fn restore_snapshot(
+    session: &WalletSession,
+    snap: moonproof_wallet::WalletSnapshot,
+    current_chain_id: Option<&str>,
+) -> Option<FacadeState> {
+    let snapshot_chain_mismatch = match (snap.chain_id.as_deref(), current_chain_id) {
+        (Some(stored), Some(current)) => stored != current,
+        // Legacy snapshot with no chain identity but the node
+        // can tell us the current one: unverifiable, so replay
+        // once — the re-save after the sync stamps it for good.
+        (None, Some(_)) => true,
+        _ => false,
+    };
+    if snapshot_chain_mismatch {
+        eprintln!(
+            "note: wallet snapshot can't be verified against this chain instance \
+             (stored genesis {} vs current {}); replaying from genesis",
+            snap.chain_id.as_deref().unwrap_or("unrecorded"),
+            current_chain_id.unwrap_or("?")
+        );
+        None
+    } else {
+        let zswap = session.wallet.zswap_secret_keys();
+        let dust_sk = session.wallet.dust_secret_key();
+        // Need DustParameters for the restore call. Pull them
+        // from chain params — same source as fresh sync.
+        match moonproof_wallet::fetch_chain_parameters(&session.network.indexer_http)
+            .await
+        {
+            Ok(params) => match snap.restore(&zswap, &dust_sk, params.ledger_parameters.dust) {
+                Ok(facade) => Some(facade),
+                Err(e) => {
+                    tracing::warn!(
+                        "restore wallet snapshot failed: {e}; falling back to fresh sync"
+                    );
+                    None
+                }
+            },
+            Err(e) => {
+                tracing::warn!(
+                    "fetch chain parameters for snapshot restore failed: {e}; \
+                     falling back to fresh sync"
+                );
+                None
+            }
+        }
+    }
 }
 
 /// Resolve still-pending entries in the disk pending-tx store:
@@ -484,6 +490,48 @@ pub async fn submit_signed_recipe(
     Ok(outcome.event)
 }
 
+struct SubmissionStore {
+    db_path: std::path::PathBuf,
+    account_id: String,
+    password: std::sync::Arc<dyn moonproof_contracts::providers::PrivateStoragePassword>,
+}
+
+fn submission_store(session: &WalletSession) -> Result<Option<SubmissionStore>> {
+    let cfg = match resolver::resolve() {
+        Ok(c) => c,
+        Err(e) => {
+            return Err(anyhow!("resolve config: {e}"));
+        }
+    };
+    let private_state_cfg = cfg.merged.private_state.clone();
+    if private_state_cfg
+        .as_ref()
+        .and_then(|c| c.disabled)
+        .unwrap_or(false)
+    {
+        return Ok(None);
+    }
+    let project_root = cfg
+        .project_path
+        .as_ref()
+        .and_then(|p| p.parent().map(std::path::Path::to_path_buf)).map_or_else(|| std::env::current_dir().context("resolving current directory"), Ok)?;
+    let account_id = private_state_cfg
+        .as_ref()
+        .and_then(|c| c.account_id.clone())
+        .unwrap_or_else(|| crate::wallet::private_state::default_account_id(session));
+    let db_path = crate::wallet::private_state::resolve_wallet_disk_path(
+        &project_root,
+        private_state_cfg.as_ref(),
+        &account_id,
+    );
+    let password = crate::wallet::private_state::session_password(session)?;
+    Ok(Some(SubmissionStore {
+        db_path,
+        account_id,
+        password,
+    }))
+}
+
 /// Record `event` into the wallet's pending-tx + tx-history stores
 /// (when the disk private-state config is enabled). Best-effort: any
 /// failure to open the store, encrypt, or write is logged by the
@@ -505,38 +553,18 @@ async fn record_submission(
         TransactionHistoryEntry, TransactionHistoryStatus, TransactionHistoryStorage,
     };
 
-    let cfg = match resolver::resolve() {
-        Ok(c) => c,
-        Err(e) => {
-            return Err(anyhow!("resolve config: {e}"));
-        }
-    };
-    let private_state_cfg = cfg.merged.private_state.clone();
-    if private_state_cfg
-        .as_ref()
-        .and_then(|c| c.disabled)
-        .unwrap_or(false)
-    {
+    let Some(SubmissionStore {
+        db_path,
+        account_id,
+        password,
+    }) = submission_store(session)?
+    else {
         return Ok(());
-    }
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(std::path::Path::to_path_buf)).map_or_else(|| std::env::current_dir().context("resolving current directory"), Ok)?;
-    let account_id = private_state_cfg
-        .as_ref()
-        .and_then(|c| c.account_id.clone())
-        .unwrap_or_else(|| crate::wallet::private_state::default_account_id(session));
-    let db_path = crate::wallet::private_state::resolve_wallet_disk_path(
-        &project_root,
-        private_state_cfg.as_ref(),
-        &account_id,
-    );
-    let password = crate::wallet::private_state::session_password(session)?;
+    };
 
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64);
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
     let tx_hash = event.tx_hash().to_owned();
     let stage = event.stage();
     let block = event.block().map(|(h, n)| (h.to_owned(), n));
@@ -554,7 +582,7 @@ async fn record_submission(
         hash: tx_hash.clone(),
         creation_time_ms: now_ms,
         segment_ids: Vec::new(),
-        ttl_secs: Some(TRANSACTION_TTL_SECS as i64),
+        ttl_secs: i64::try_from(TRANSACTION_TTL_SECS).ok(),
         raw_tx_hex: Some(hex::encode(tx_bytes)),
         result: match stage {
             SubmissionStage::Submitted => None,

@@ -5,7 +5,7 @@
 use moonproof_runtime::ir::descriptor::encode_literal;
 use moonproof_runtime_ir::ir::{Argument, IntLit, StructField, TypeDescriptor};
 
-/// Test-local helper: build a RuntimeValue via JSON literal syntax.
+/// Test-local helper: build a `RuntimeValue` via JSON literal syntax.
 macro_rules! rv {
     ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
 }
@@ -145,7 +145,7 @@ fn field_accepts_hex_and_decimal() {
     assert_eq!(hex_v, ::moonproof_runtime_ir::RuntimeValue::Bytes(expect));
     let dec = encode_argument(&d, "1234567890", &n).unwrap();
     let mut le = vec![0u8; 32];
-    le[..16].copy_from_slice(&1234567890u128.to_le_bytes());
+    le[..16].copy_from_slice(&1_234_567_890_u128.to_le_bytes());
     assert_eq!(dec, ::moonproof_runtime_ir::RuntimeValue::Bytes(le));
 }
 
