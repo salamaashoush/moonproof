@@ -22,7 +22,7 @@ use std::sync::Mutex;
 use ferrijs::rquickjs::{self, Ctx, Function, Object, Promise, Value};
 use ferrijs::{Extension, ModuleRegistry, NativeModule, ObjectModule};
 
-use crate::session::ReplSession;
+use crate::session::Session;
 
 mod address;
 mod contracts;
@@ -42,11 +42,11 @@ pub(crate) struct MoonproofExtension {
     /// its only long-lived owner. The session holds the witness
     /// callbacks of every deployed contract, and those must be released
     /// while the engine they belong to is torn down, not after it.
-    session: Mutex<Option<ReplSession>>,
+    session: Mutex<Option<Session>>,
 }
 
 impl MoonproofExtension {
-    pub(crate) fn new(session: ReplSession) -> Self {
+    pub(crate) fn new(session: Session) -> Self {
         Self {
             session: Mutex::new(Some(session)),
         }
@@ -138,8 +138,8 @@ fn install_node_globals(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
 }
 
 /// The session the extension installed into this realm.
-pub(crate) fn session(ctx: &Ctx<'_>) -> rquickjs::Result<ReplSession> {
-    ferrijs::host::get::<ReplSession>(ctx).ok_or_else(|| {
+pub(crate) fn session(ctx: &Ctx<'_>) -> rquickjs::Result<Session> {
+    ferrijs::host::get::<Session>(ctx).ok_or_else(|| {
         throw(
             ctx,
             anyhow::anyhow!("no moonproof session is installed in this realm"),

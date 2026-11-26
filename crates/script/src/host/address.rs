@@ -12,7 +12,7 @@ use ferrijs::rquickjs::{self, function::Opt, Ctx, Function, Object};
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::address::{ShieldedAddress, UnshieldedAddress};
 
-use crate::session::ReplSession;
+use crate::session::Session;
 
 use super::{install_namespace, throw};
 
@@ -83,7 +83,7 @@ pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
     )
 }
 
-fn resolve_network(session: &ReplSession, override_label: Option<&str>) -> Result<NetworkId> {
+fn resolve_network(session: &Session, override_label: Option<&str>) -> Result<NetworkId> {
     if let Some(label) = override_label {
         return Ok(NetworkId::from_label(label));
     }

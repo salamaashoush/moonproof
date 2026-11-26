@@ -5,61 +5,21 @@ authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "moonproof console — embedded JS REPL (QuickJS) for Compact contract dev. Loads runtime IR, deploys, and calls circuits as JS expressions."
+description = "moonproof console: an interactive JavaScript prompt in a moonproof-script realm"
 
 [dependencies]
-moonproof-runtime = { workspace = true }
-moonproof-testkit = { workspace = true, features = ["network"] }
-moonproof-contracts = { workspace = true }
-moonproof-runtime-ir = { workspace = true }
-# Lift stock compactc output (`contract/index.js`) into runtime-ir.cbor
-# so the REPL works with the upstream toolchain, not just the fork.
-moonproof-compact-lift = { workspace = true }
-moonproof-codegen-core = { workspace = true }
-moonproof-config = { workspace = true }
-moonproof-utils = { workspace = true }
-chrono = { workspace = true }
-moonproof-session = { workspace = true }
-moonproof-wallet = { workspace = true }
-
-moonproof-ledger = { workspace = true }
-moonproof-indexer-client = { workspace = true }
-moonproof-node-client = { workspace = true }
-moonproof-prover = { workspace = true }
-rand = { workspace = true }
-sha2 = { workspace = true }
-base64 = { workspace = true }
+moonproof-script = { workspace = true }
+anyhow = { workspace = true }
+dirs = { workspace = true }
 bech32 = { workspace = true }
-toml = { workspace = true }
-url = { workspace = true }
 
-# Embedded JS runtime. One realm per session, the Node/web standard
-# library under a permission policy, and the host-module API the
-# console's own surface is registered through.
-ferrijs = { workspace = true }
-rquickjs = { workspace = true }
-ferrijs-bundle = { workspace = true }
-ferrijs-test = { workspace = true }
-ferrijs-testjs = { workspace = true }
-
-# The realm's event loop and every async host fn run on this runtime.
-tokio = { workspace = true }
-
-# Line editor with persistent history file. Tab completion gets a
-# rustyline `Helper` impl wired in once the JS surface stabilises.
+# Line editor with persistent history file and tab completion.
 rustyline = "19"
 
 # Syntax highlighting for the line being typed. Pure-Rust regex
 # (`regex-fancy`) avoids dragging in Oniguruma's C build. Default
 # syntax + theme bundles cover JavaScript out of the box.
 syntect = { version = "5.3", default-features = false, features = ["default-fancy"] }
-
-anyhow = { workspace = true }
-serde = { workspace = true }
-serde_json = { workspace = true }
-tracing = { workspace = true }
-dirs = { workspace = true }
-hex = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

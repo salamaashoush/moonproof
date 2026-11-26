@@ -1,5 +1,5 @@
 //! Interactive REPL loop: rustyline for line editing + persistent
-//! history, [`crate::engine::Engine`] for evaluation.
+//! history, a [`moonproof_script::Engine`] realm for evaluation.
 //!
 //! The line editor is wired with a [`ConsoleHelper`] that drives
 //! tab completion against both the static REPL globals and the live
@@ -22,7 +22,8 @@ use syntect::highlighting::{Theme, ThemeSet};
 use syntect::parsing::{SyntaxReference, SyntaxSet};
 use syntect::util::as_24_bit_terminal_escaped;
 
-use crate::engine::Engine;
+use moonproof_script::{Engine, ScriptOptions};
+
 use crate::ConsoleArgs;
 
 const PROMPT: &str = "moonproof> ";
@@ -83,21 +84,12 @@ fn history_path(args: &ConsoleArgs) -> Result<PathBuf> {
     Ok(cfg.join("moonproof").join("repl_history"))
 }
 
-/// Non-interactive entry point: build the same engine the REPL uses and
-/// run the file once ([`Engine::run_file`]), printing a plain script's
-/// last value (when not `undefined`). Errors
-/// surface as `Err(_)` so the CLI translates them into a non-zero
-/// process exit code. No history loading, no banner — pipeline-mode.
-pub fn exec_file(args: ConsoleArgs, path: &std::path::Path) -> Result<()> {
-    let engine = Engine::new(args)?;
-    if let Some(rendered) = engine.run_file(path)? {
-        println!("{rendered}");
-    }
-    Ok(())
-}
-
 pub fn run(args: ConsoleArgs) -> Result<()> {
-    let engine = Arc::new(Engine::new(args.clone())?);
+    let engine = Arc::new(Engine::new(ScriptOptions {
+        network: args.network.clone(),
+        wallet: args.wallet.clone(),
+        argv: Vec::new(),
+    })?);
     let helper = ConsoleHelper {
         engine: engine.clone(),
     };
@@ -177,7 +169,7 @@ pub fn run(args: ConsoleArgs) -> Result<()> {
     }
 
     if let Err(e) = editor.save_history(&history) {
-        tracing::warn!(target: "moonproof::console", "failed to save history at {}: {e}", history.display());
+        eprintln!("could not save the history at {}: {e}", history.display());
     }
     Ok(())
 }
@@ -738,7 +730,7 @@ mod tests {
 
     #[test]
     fn highlight_emits_ansi_escapes() {
-        let engine = Arc::new(Engine::new(ConsoleArgs::default()).unwrap());
+        let engine = Arc::new(Engine::new(ScriptOptions::default()).unwrap());
         let helper = ConsoleHelper { engine };
         let out = helper.highlight("const x = 1;", 0);
         assert!(out.contains("\x1b["), "expected ANSI escape, got `{out}`");
@@ -747,7 +739,7 @@ mod tests {
 
     #[test]
     fn highlight_passes_through_empty_line() {
-        let engine = Arc::new(Engine::new(ConsoleArgs::default()).unwrap());
+        let engine = Arc::new(Engine::new(ScriptOptions::default()).unwrap());
         let helper = ConsoleHelper { engine };
         let out = helper.highlight("", 0);
         assert_eq!(out, "");
@@ -755,7 +747,7 @@ mod tests {
 
     #[test]
     fn highlight_hint_dims_text() {
-        let engine = Arc::new(Engine::new(ConsoleArgs::default()).unwrap());
+        let engine = Arc::new(Engine::new(ScriptOptions::default()).unwrap());
         let helper = ConsoleHelper { engine };
         let out = helper.highlight_hint("(path)");
         assert!(out.contains("\x1b[2m") && out.contains("(path)"));
@@ -763,7 +755,7 @@ mod tests {
 
     #[test]
     fn hinter_returns_signature_for_known_root_fn() {
-        let engine = Arc::new(Engine::new(ConsoleArgs::default()).unwrap());
+        let engine = Arc::new(Engine::new(ScriptOptions::default()).unwrap());
         let helper = ConsoleHelper { engine };
         let history = rustyline::history::DefaultHistory::new();
         let ctx = rustyline::Context::new(&history);
@@ -773,7 +765,7 @@ mod tests {
 
     #[test]
     fn hinter_returns_signature_for_dotted_fn() {
-        let engine = Arc::new(Engine::new(ConsoleArgs::default()).unwrap());
+        let engine = Arc::new(Engine::new(ScriptOptions::default()).unwrap());
         let helper = ConsoleHelper { engine };
         let history = rustyline::history::DefaultHistory::new();
         let ctx = rustyline::Context::new(&history);
@@ -785,7 +777,7 @@ mod tests {
     fn hinter_picks_longest_match() {
         // `tx` and `tx.wait` are both registered; for a line that
         // ends with `tx.wait`, the longer match must win.
-        let engine = Arc::new(Engine::new(ConsoleArgs::default()).unwrap());
+        let engine = Arc::new(Engine::new(ScriptOptions::default()).unwrap());
         let helper = ConsoleHelper { engine };
         let history = rustyline::history::DefaultHistory::new();
         let ctx = rustyline::Context::new(&history);
@@ -795,7 +787,7 @@ mod tests {
 
     #[test]
     fn hinter_silent_when_cursor_mid_line() {
-        let engine = Arc::new(Engine::new(ConsoleArgs::default()).unwrap());
+        let engine = Arc::new(Engine::new(ScriptOptions::default()).unwrap());
         let helper = ConsoleHelper { engine };
         let history = rustyline::history::DefaultHistory::new();
         let ctx = rustyline::Context::new(&history);
@@ -806,7 +798,7 @@ mod tests {
 
     #[test]
     fn hinter_silent_after_open_paren() {
-        let engine = Arc::new(Engine::new(ConsoleArgs::default()).unwrap());
+        let engine = Arc::new(Engine::new(ScriptOptions::default()).unwrap());
         let helper = ConsoleHelper { engine };
         let history = rustyline::history::DefaultHistory::new();
         let ctx = rustyline::Context::new(&history);
@@ -826,20 +818,4 @@ mod tests {
         assert!(body.contains("let y = x + 1"));
     }
 
-    #[test]
-    fn exec_file_evaluates_and_returns_ok() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("script.js");
-        std::fs::write(&path, "let x = 2; x * 21").unwrap();
-        exec_file(ConsoleArgs::default(), &path).unwrap();
-    }
-
-    #[test]
-    fn exec_file_propagates_runtime_error() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("script.js");
-        std::fs::write(&path, "no_such_global_xyz").unwrap();
-        let err = exec_file(ConsoleArgs::default(), &path).unwrap_err();
-        assert!(format!("{err:#}").contains("no_such_global_xyz"));
-    }
 }

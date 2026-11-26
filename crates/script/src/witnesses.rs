@@ -185,7 +185,7 @@ mod tests {
     use moonproof_runtime::witnesses::Witnesses;
 
     use crate::engine::Engine;
-    use crate::ConsoleArgs;
+    use crate::ScriptOptions;
 
     /// Test-local helper: build a RuntimeValue via JSON literal syntax.
     macro_rules! rv {
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn js_witness_round_trips_observed_and_next() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let witnesses = build_witnesses(
             &engine,
             "({ localCount: (ps, args) => ({observed: (ps ?? 0) + 1, next: (ps ?? 0) + 1}) })",
@@ -222,7 +222,7 @@ mod tests {
         // intermediate), so a JS BigInt survives as a typed
         // [`RuntimeValue::Int`] rather than the old string fallback
         // that JSON.stringify forced.
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let witnesses = build_witnesses(
             &engine,
             "({ big: (_ps, _a) => ({observed: 1234567890123456789n, next: null}) })",
@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn missing_witness_callback_surfaces_clear_error() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let witnesses = build_witnesses(&engine, "({ existing: () => ({observed: 1, next: null}) })");
         engine.with_ctx(move |ctx| {
             let err =
@@ -251,7 +251,7 @@ mod tests {
 
     #[test]
     fn witness_throw_is_surfaced() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let witnesses = build_witnesses(
             &engine,
             "({ boom: () => { throw new Error('kaboom') } })",
@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn current_ctx_clears_when_the_host_call_returns() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         engine.with_ctx(move |ctx| {
             assert!(host::with_current(|_| ()).is_none());
             host::enter(ctx, || {

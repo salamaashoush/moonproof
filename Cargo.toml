@@ -20,6 +20,8 @@ members = [
     "crates/compactc-runner",
     "crates/compact-lift",
     "crates/console",
+    "crates/script",
+    "crates/test-runner",
     "crates/session",
     "crates/test-fixtures",
     "crates/keystore",
@@ -71,6 +73,8 @@ moonproof-codegen = { path = "crates/codegen" }
 moonproof-compactc-runner = { path = "crates/compactc-runner" }
 moonproof-compact-lift = { path = "crates/compact-lift" }
 moonproof-console = { path = "crates/console" }
+moonproof-script = { path = "crates/script" }
+moonproof-test-runner = { path = "crates/test-runner" }
 moonproof-session = { path = "crates/session" }
 moonproof-witness-adapters = { path = "crates/witness-adapters" }
 moonproof-dapp-bridge = { path = "crates/dapp-bridge" }

@@ -805,17 +805,6 @@ pub struct ConsoleArgs {
     /// `<config_dir>/moonproof/repl_history`.
     #[arg(long)]
     pub history_path: Option<PathBuf>,
-    /// Run a file and exit instead of entering the interactive loop, as
-    /// `moonproof run` does. A plain script's last value is printed
-    /// unless it is `undefined`.
-    #[arg(long, value_name = "FILE")]
-    pub exec: Option<PathBuf>,
-    /// Positional arguments forwarded to the script as
-    /// `process.argv` (with the script path as `argv[0]`). Use `--`
-    /// before the script args to stop clap from interpreting flags
-    /// (e.g. `moonproof console --exec script.js -- --foo bar`).
-    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
-    pub script_args: Vec<String>,
 }
 
 #[derive(Debug, Args)]

@@ -1,5 +1,5 @@
-//! End-to-end test that drives the embedded engine the same way a
-//! REPL session does, against the running local-dev harness.
+//! End-to-end test that drives a script realm the way the console and
+//! `moonproof run` do, against the running local-dev harness.
 //!
 //! Marked `#[ignore]` because the test needs:
 //!
@@ -15,7 +15,7 @@
 //!   MOONPROOF_WALLET_PASSWORD=consoletest123 \
 //!     moonproof faucet --wallet console-e2e --no-keychain
 //!   MOONPROOF_WALLET_PASSWORD=consoletest123 \
-//!     cargo test -p moonproof-console --test console_e2e -- --ignored
+//!     cargo test -p moonproof-script --test network_e2e -- --ignored
 //!
 //! `moonproof faucet` funds from the genesis mint wallet, which only
 //! exists on the local chain, so the active network has to be the
@@ -27,7 +27,7 @@
 
 use std::path::PathBuf;
 
-use moonproof_console::{ConsoleArgs, Engine};
+use moonproof_script::{Engine, ScriptOptions};
 
 fn counter_dir() -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -38,7 +38,7 @@ fn counter_dir() -> PathBuf {
 
 #[test]
 #[ignore]
-fn console_load_deploy_increment_round_trip() {
+fn load_deploy_increment_round_trip() {
     let wallet = std::env::var("MOONPROOF_CONSOLE_E2E_WALLET")
         .unwrap_or_else(|_| "console-e2e".to_owned());
     assert!(
@@ -56,43 +56,40 @@ fn console_load_deploy_increment_round_trip() {
     // `default_network` from the user's `~/.config/moonproof/config.toml`,
     // so whoever last ran `moonproof network use preview` sends this
     // test at a public network where the keystore has no dust.
-    let args = ConsoleArgs {
+    let options = ScriptOptions {
         network: Some(
             std::env::var("MOONPROOF_CONSOLE_E2E_NETWORK").unwrap_or_else(|_| "localdev".into()),
         ),
         wallet: Some(wallet),
-        history_path: Some(std::env::temp_dir().join("moonproof-console-e2e-history")),
-        ..ConsoleArgs::default()
+        argv: Vec::new(),
     };
-    let engine = Engine::new(args).expect("engine constructs");
+    let engine = Engine::new(options).expect("engine constructs");
 
-    // Drive the e2e gate from the RFC, step-by-step. Pin handles to
-    // `globalThis.__irHandle` / `__c` so each `engine.eval` call is
-    // self-contained — separate calls don't share local-let scope.
+    // Each input is its own run, so the handles live on `globalThis`.
     let ir_setup = format!(
-        r#"globalThis.__irHandle = load("{}")"#,
+        r#"globalThis.artifact = load("{}")"#,
         counter.display().to_string().replace('\\', "/")
     );
     engine.eval(&ir_setup).expect("load");
     engine
-        .eval("globalThis.__c = await deploy(__irHandle)")
+        .eval("globalThis.counter = await deploy(artifact)")
         .expect("deploy");
 
-    // First increment; round should be 1.
-    engine.eval("await __c.increment()").expect("increment 1");
+    // A Counter reads as a bigint; one increment makes it 1n.
+    engine.eval("await counter.increment()").expect("increment 1");
     let round_after_first = engine
-        .eval("await __c.ledger.round()")
+        .eval("await counter.ledger.round()")
         .expect("read round after first increment");
-    assert_eq!(round_after_first.as_deref(), Some("1"));
+    assert_eq!(round_after_first.as_deref(), Some("1n"));
 
-    // Five more increments; round should be 6.
+    // Five more make it 6n.
     for i in 0..5 {
         engine
-            .eval("await __c.increment()")
+            .eval("await counter.increment()")
             .unwrap_or_else(|e| panic!("increment {}: {e:#}", i + 2));
     }
     let round_after_six = engine
-        .eval("await __c.ledger.round()")
+        .eval("await counter.ledger.round()")
         .expect("read round after sixth increment");
-    assert_eq!(round_after_six.as_deref(), Some("6"));
+    assert_eq!(round_after_six.as_deref(), Some("6n"));
 }

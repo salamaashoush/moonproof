@@ -6704,9 +6704,11 @@ dependencies = [
  "moonproof-prover",
  "moonproof-runtime",
  "moonproof-runtime-ir",
+ "moonproof-script",
  "moonproof-server",
  "moonproof-session",
  "moonproof-test-fixtures",
+ "moonproof-test-runner",
  "moonproof-utils",
  "moonproof-wallet",
  "moonproof-wallet-server",
@@ -6844,41 +6846,12 @@ name = "moonproof-console"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64 0.23.1",
  "bech32",
- "chrono",
  "dirs",
- "ferrijs",
- "ferrijs-bundle",
- "ferrijs-test",
- "ferrijs-testjs",
- "hex",
- "moonproof-codegen-core",
- "moonproof-compact-lift",
- "moonproof-config",
- "moonproof-contracts",
- "moonproof-indexer-client",
- "moonproof-ledger",
- "moonproof-node-client",
- "moonproof-prover",
- "moonproof-runtime",
- "moonproof-runtime-ir",
- "moonproof-session",
- "moonproof-testkit",
- "moonproof-utils",
- "moonproof-wallet",
- "rand 0.8.8",
- "rquickjs",
+ "moonproof-script",
  "rustyline",
- "serde",
- "serde_json",
- "sha2 0.11.1",
  "syntect",
  "tempfile",
- "tokio",
- "toml",
- "tracing",
- "url",
 ]
 
 [[package]]
@@ -7247,6 +7220,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "moonproof-script"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "bech32",
+ "chrono",
+ "dirs",
+ "ferrijs",
+ "ferrijs-bundle",
+ "hex",
+ "moonproof-codegen-core",
+ "moonproof-compact-lift",
+ "moonproof-config",
+ "moonproof-contracts",
+ "moonproof-indexer-client",
+ "moonproof-ledger",
+ "moonproof-node-client",
+ "moonproof-prover",
+ "moonproof-runtime",
+ "moonproof-runtime-ir",
+ "moonproof-session",
+ "moonproof-testkit",
+ "moonproof-utils",
+ "moonproof-wallet",
+ "rand 0.8.8",
+ "rquickjs",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "tokio",
+ "toml",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "moonproof-server"
 version = "0.1.0"
 dependencies = [
@@ -7361,6 +7372,23 @@ dependencies = [
  "proc-macro2",
  "quote 1.0.47",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "moonproof-test-runner"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ferrijs-bundle",
+ "ferrijs-test",
+ "ferrijs-testjs",
+ "moonproof-config",
+ "moonproof-runtime-ir",
+ "moonproof-script",
+ "moonproof-testkit",
+ "serde_json",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]

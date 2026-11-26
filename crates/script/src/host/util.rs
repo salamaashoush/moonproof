@@ -230,7 +230,7 @@ fn assert_eq<'js>(
 
 /// `value` as the REPL shows it: strings quoted, bigints with `n`, arrays
 /// and objects one line, a pending promise named as one.
-pub(crate) fn format_value<'js>(ctx: &Ctx<'js>, value: &Value<'js>) -> rquickjs::Result<String> {
+pub fn format_value<'js>(ctx: &Ctx<'js>, value: &Value<'js>) -> rquickjs::Result<String> {
     if value.is_null() {
         return Ok("null".to_owned());
     }

@@ -1,9 +1,10 @@
-//! The console's JavaScript realm: one ferrijs [`Runtime`] carrying
-//! moonproof's host surface, its policy, and the tokio runtime its
-//! event loop and every async host fn run on.
+//! A realm a person drives: the console's prompt and `moonproof run`.
+//! One ferrijs [`Runtime`] built by [`crate::realm`], printing to the
+//! terminal, and the tokio runtime its event loop and every async host
+//! fn run on.
 //!
-//! Every REPL input is one run of the realm. `globalThis` state, and
-//! the lexical declarations of earlier inputs, persist between runs.
+//! Every input is one run of the realm. `globalThis` state, and the
+//! lexical declarations of earlier inputs, persist between runs.
 
 use std::io::IsTerminal as _;
 use std::path::Path;
@@ -12,15 +13,9 @@ use std::sync::Arc;
 use anyhow::{anyhow, Context as _, Result};
 use ferrijs::rquickjs::{self, CatchResultExt as _, CaughtError, Ctx, Value};
 use ferrijs_bundle::{Bundler, BundlerOptions, BytecodeCache};
-use ferrijs::{
-    ConsoleEntry, ConsoleLevel, ConsoleOptions, ConsoleSink, Identity, Limits, Permissions,
-    ProcessOptions, RunOptions, Runtime, ScriptError,
-};
+use ferrijs::{ConsoleEntry, ConsoleLevel, ConsoleOptions, ConsoleSink, ProcessOptions, RunOptions, Runtime, ScriptError};
 
-use crate::host::testing::TestingExtension;
-use crate::host::MoonproofExtension;
-use crate::session::ReplSession;
-use crate::ConsoleArgs;
+use crate::{ProjectSource, ScriptOptions};
 
 /// One realm plus the tokio runtime that drives it. The realm is
 /// declared first so it is dropped first, while the runtime that owns
@@ -31,17 +26,21 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Build a fresh engine. `args` carries the network / wallet
-    /// hints from the CLI; the embedded session resolves them lazily
-    /// when a host fn first needs them.
-    pub fn new(args: ConsoleArgs) -> Result<Self> {
+    /// Build a fresh engine. `options` carries the network and wallet
+    /// hints; the session resolves them lazily when a host fn first
+    /// needs them.
+    ///
+    /// # Errors
+    ///
+    /// When the tokio runtime or the realm does not build.
+    pub fn new(options: ScriptOptions) -> Result<Self> {
         let tokio = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
-            .thread_name("moonproof-console")
+            .thread_name("moonproof-script")
             .build()
             .context("building tokio runtime")?;
         let realm = tokio
-            .block_on(build_realm(args))
+            .block_on(build_realm(options))
             .map_err(|e| anyhow!("building the JavaScript realm: {}", e.message))?;
         Ok(Self { realm, tokio })
     }
@@ -150,51 +149,27 @@ impl Engine {
     }
 }
 
-/// The realm the console runs in. The grants reproduce what the
-/// console's scripts could always reach: the whole filesystem for read
-/// and write, the whole environment, and (new with `fetch`) any host.
-/// Nothing else: no `child_process`, no `os` facts.
-async fn build_realm(args: ConsoleArgs) -> Result<Runtime, ScriptError> {
-    let permissions = Permissions::none()
-        .allow_all_read()
-        .allow_all_write()
-        .allow_all_env()
-        .allow_all_net();
-    let mut argv = Vec::new();
-    if let Some(exec) = &args.exec {
-        argv.push(exec.display().to_string());
-        argv.extend(args.script_args.iter().cloned());
-    }
-    let session = ReplSession::new(args);
-    Runtime::builder()
-        .permissions(permissions)
-        // A REPL input that deploys a contract or waits on `until(...)`
-        // runs as long as the network takes, so no run has a deadline.
-        .limits(Limits {
-            timeout: None,
-            ..Limits::default()
-        })
-        .identity(Identity::new("moonproof", env!("CARGO_PKG_VERSION")))
+/// The realm, printing to the terminal and ending the process on
+/// `process.exit`.
+async fn build_realm(options: ScriptOptions) -> Result<Runtime, ScriptError> {
+    crate::realm(&options, ProjectSource::WorkingDirectory)
         .process(ProcessOptions {
-            argv,
+            argv: options.argv.clone(),
             ..ProcessOptions::default()
         })
         .console(ConsoleOptions {
             sink: Some(Arc::new(TerminalConsole)),
             ..ConsoleOptions::default()
         })
-        .fs_global(true)
         .on_uncaught(|error| eprintln!("uncaught {}", error.message))
         .on_exit(exit_process)
-        .extension(TestingExtension::from_working_directory())
-        .extension(MoonproofExtension::new(session))
         .build()
         .await
 }
 
-/// `process.exit(code)` ends the console process, as it does under
-/// Node: the console is the process the script was started as, and
-/// `--exec` scripts use it to set their exit status.
+/// `process.exit(code)` ends the process, as it does under Node: it is
+/// the process the script was started as, and scripts use it to set
+/// their exit status.
 fn exit_process(code: i32) {
     use std::io::Write as _;
     let _ = std::io::stdout().flush();
@@ -284,39 +259,39 @@ mod tests {
 
     #[test]
     fn evaluates_arithmetic() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         assert_eq!(engine.eval("1 + 1").unwrap().as_deref(), Some("2"));
     }
 
     #[test]
     fn returns_none_for_undefined() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         assert_eq!(engine.eval("let x = 5").unwrap(), None);
     }
 
     #[test]
     fn formats_bigint_with_n_suffix() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         assert_eq!(engine.eval("42n + 1n").unwrap().as_deref(), Some("43n"));
     }
 
     #[test]
     fn formats_array() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let out = engine.eval("[1, 2, 3]").unwrap().unwrap();
         assert!(out.contains('1') && out.contains('3'));
     }
 
     #[test]
     fn surfaces_runtime_error() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let err = engine.eval("never_defined_xyz").unwrap_err();
         assert!(format!("{err:#}").contains("never_defined_xyz"));
     }
 
     #[test]
     fn state_persists_across_eval_calls() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         engine.eval("globalThis.counter = 0").unwrap();
         engine.eval("counter += 7").unwrap();
         assert_eq!(engine.eval("counter").unwrap().as_deref(), Some("7"));
@@ -324,20 +299,20 @@ mod tests {
 
     #[test]
     fn assert_passes_on_truthy() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         engine.eval("assert(1 + 1 === 2)").unwrap();
     }
 
     #[test]
     fn assert_throws_on_falsy() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let err = engine.eval("assert(false, 'nope')").unwrap_err();
         assert!(format!("{err:#}").contains("nope"));
     }
 
     #[test]
     fn assert_eq_handles_bigint() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         engine.eval("assertEq(42n, 42n)").unwrap();
         let err = engine.eval("assertEq(1n, 2n)").unwrap_err();
         assert!(format!("{err:#}").contains("assertEq failed"));
@@ -345,7 +320,7 @@ mod tests {
 
     #[test]
     fn bytes_utf8_round_trips() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let out = engine
             .eval("bytes.utf8Decode(bytes.utf8Encode('héllo'))")
             .unwrap();
@@ -354,7 +329,7 @@ mod tests {
 
     #[test]
     fn bytes_sha256_known_vector() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let out = engine
             .eval("hex.encode(bytes.sha256(bytes.utf8Encode('abc')))")
             .unwrap();
@@ -366,7 +341,7 @@ mod tests {
 
     #[test]
     fn bytes_base64_round_trips() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let out = engine
             .eval("bytes.base64Encode(bytes.utf8Encode('hello'))")
             .unwrap();
@@ -375,7 +350,7 @@ mod tests {
 
     #[test]
     fn path_join_and_basename() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let out = engine.eval("path.basename('/a/b/c.txt')").unwrap();
         assert_eq!(out.as_deref(), Some("\"c.txt\""));
         let joined = engine.eval("path.join('a', 'b', 'c')").unwrap();
@@ -387,7 +362,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("hello.txt");
         let path_str = path.to_str().unwrap().replace('\\', "/");
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         engine
             .eval(&format!("fs.writeFileSync({:?}, 'hi')", path_str))
             .unwrap();
@@ -399,7 +374,7 @@ mod tests {
 
     #[test]
     fn time_sleep_returns_after_delay() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let start = std::time::Instant::now();
         engine.eval("await time.sleep(40)").unwrap();
         assert!(start.elapsed() >= std::time::Duration::from_millis(35));
@@ -407,7 +382,7 @@ mod tests {
 
     #[test]
     fn until_resolves_when_predicate_becomes_true() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let out = engine
             .eval(
                 "(() => { let i = 0; \
@@ -420,7 +395,7 @@ mod tests {
 
     #[test]
     fn until_rejects_on_timeout() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let err = engine
             .eval("await until(() => false, { intervalMs: 5, timeoutMs: 30 })")
             .unwrap_err();
@@ -429,14 +404,14 @@ mod tests {
 
     #[test]
     fn process_argv_starts_empty_in_repl_mode() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let out = engine.eval("process.argv.slice(2).length").unwrap();
         assert_eq!(out.as_deref(), Some("0"));
     }
 
     #[test]
     fn process_env_returns_undefined_for_missing() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let out = engine
             .eval("process.env.THIS_DOES_NOT_EXIST_XYZ")
             .unwrap();
@@ -445,7 +420,7 @@ mod tests {
 
     #[test]
     fn prove_namespace_methods_are_bound() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let out = engine
             .eval(
                 "[typeof prove.k, typeof prove.fetchParams, typeof prove.preimage, \
@@ -460,7 +435,7 @@ mod tests {
 
     #[test]
     fn contracts_namespace_exposes_inspect_and_verify() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let out = engine
             .eval("[typeof contracts.inspect, typeof contracts.verify].join(',')")
             .unwrap();
@@ -469,7 +444,7 @@ mod tests {
 
     #[test]
     fn rng_seed_then_bytes_is_deterministic() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         engine.eval("rng.seed(1234n)").unwrap();
         let a = engine
             .eval("hex.encode(rng.bytes(8))")
@@ -485,7 +460,7 @@ mod tests {
 
     #[test]
     fn rng_reset_returns_to_entropy_mode() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         assert_eq!(engine.eval("rng.seeded()").unwrap().as_deref(), Some("false"));
         engine.eval("rng.seed(42n)").unwrap();
         assert_eq!(engine.eval("rng.seeded()").unwrap().as_deref(), Some("true"));
@@ -495,7 +470,7 @@ mod tests {
 
     #[test]
     fn rng_seed_accepts_number_bigint_and_string() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         // number
         engine.eval("rng.seed(7)").unwrap();
         // bigint
@@ -506,14 +481,14 @@ mod tests {
 
     #[test]
     fn scoped_tx_global_is_a_function() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let out = engine.eval("typeof scopedTx").unwrap();
         assert_eq!(out.as_deref(), Some("\"function\""));
     }
 
     #[test]
     fn surface_is_native_classes_without_hidden_globals() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let hidden = engine
             .eval("Object.getOwnPropertyNames(globalThis).filter((k) => k.startsWith('__')).join(',')")
             .unwrap();
@@ -531,7 +506,7 @@ mod tests {
 
     #[test]
     fn tx_wait_attached_to_tx_fn() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let out = engine
             .eval("typeof tx + '/' + typeof tx.wait")
             .unwrap();

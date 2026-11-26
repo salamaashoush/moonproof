@@ -15,7 +15,7 @@ use moonproof_codegen_core::load_typed_contract_ir;
 use moonproof_contracts::providers::{FileSystemZkConfigProvider, IndexerPublicDataProvider};
 use moonproof_contracts::types::CircuitId;
 
-use crate::session::ReplSession;
+use crate::session::Session;
 
 use super::testing::{on_session_chain, ArtifactJs};
 use super::{install_namespace, throw};
@@ -372,7 +372,7 @@ fn verify<'js>(
 }
 
 async fn verify_deployment(
-    session: &ReplSession,
+    session: &Session,
     name: String,
     address_override: Option<String>,
 ) -> Result<VerifyReport> {

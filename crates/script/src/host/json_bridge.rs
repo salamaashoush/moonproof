@@ -182,7 +182,7 @@ mod tests {
 
     use super::*;
     use crate::engine::Engine;
-    use crate::ConsoleArgs;
+    use crate::ScriptOptions;
 
     fn uint(max: u128) -> TypeDescriptor {
         TypeDescriptor::Uint {
@@ -193,7 +193,7 @@ mod tests {
 
     /// `typeof` and `String()` of `value` converted as `descriptor`.
     fn shape(value: RuntimeValue, descriptor: TypeDescriptor) -> String {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         engine.with_ctx(move |ctx| {
             let js = typed_to_js(ctx, &value, &descriptor).unwrap();
             let describe: rquickjs::Function = ctx
@@ -250,7 +250,7 @@ mod tests {
             }],
         };
         let value = RuntimeValue::Object([("x".to_owned(), RuntimeValue::Int(3))].into_iter().collect());
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let kind: String = engine.with_ctx(move |ctx| {
             let js = typed_to_js(ctx, &value, &point).unwrap();
             let read: rquickjs::Function = ctx.eval("(v) => typeof v.x").unwrap();
@@ -261,7 +261,7 @@ mod tests {
 
     #[test]
     fn a_value_not_of_its_declared_shape_is_refused() {
-        let engine = Engine::new(ConsoleArgs::default()).unwrap();
+        let engine = Engine::new(ScriptOptions::default()).unwrap();
         let refused = engine.with_ctx(|ctx| {
             typed_to_js(ctx, &RuntimeValue::Bool(true), &TypeDescriptor::Tuple { types: vec![uint(1)] }).is_err()
         });

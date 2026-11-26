@@ -513,7 +513,7 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
     }
     let (config, overrides) = builtin_config(args, cfg, project_root)?;
     let pass_with_no_tests = config.pass_with_no_tests;
-    let mut project = moonproof_console::test_runner::Project::new(project_root.to_path_buf(), cfg.merged.clone());
+    let mut project = moonproof_test_runner::Project::new(project_root.to_path_buf(), cfg.merged.clone());
     if args.coverage {
         project = project.with_coverage(std::sync::Arc::default());
     }
@@ -521,7 +521,7 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
         .enable_all()
         .build()
         .context("starting the test runtime")?;
-    match runtime.block_on(moonproof_console::test_runner::run(project, config, overrides, args.wallet.clone()))? {
+    match runtime.block_on(moonproof_test_runner::run(project, config, overrides, args.wallet.clone()))? {
         None if pass_with_no_tests => Ok(()),
         None => bail!("no test files found (looked for *.test.ts, *.spec.ts, *.test.js and *.spec.js)"),
         Some(0) => Ok(()),

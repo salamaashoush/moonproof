@@ -1,15 +1,15 @@
-//! `moonproof test` for TypeScript and JavaScript: test files run on the
-//! `ferrijs-test` runner, in realms that carry the contract environment
-//! and the `moonproof/test` module.
+//! Test files run on the `ferrijs-test` runner, each worker in a
+//! `moonproof-script` realm for the project, with the `moonproof/test`
+//! module bundled in.
 
 use std::sync::Arc;
 
-use ferrijs::{Identity, Limits, Permissions, Runtime};
 use ferrijs_bundle::BundlerOptions;
 use ferrijs_test::config::{CliOverrides, TestConfig};
 use ferrijs_test::runner::TestRunner;
 use ferrijs_testjs::JsFrontend;
 
+use moonproof_script::{ProjectSource, ScriptOptions};
 pub use moonproof_testkit::{Coverage, Project};
 
 /// The `moonproof/test` module's source, bundled into every test run.
@@ -38,30 +38,12 @@ pub async fn run(
         .to_path_buf();
     let coverage = project.coverage().cloned();
     let project = Arc::new(project);
-    let realm = move || {
-        Runtime::builder()
-            .permissions(
-                Permissions::none()
-                    .allow_all_read()
-                    .allow_all_write()
-                    .allow_all_env()
-                    .allow_all_net(),
-            )
-            // The runner arms each test's own deadline on the realm.
-            .limits(Limits {
-                timeout: None,
-                ..Limits::default()
-            })
-            .identity(Identity::new("moonproof", env!("CARGO_PKG_VERSION")))
-            .fs_global(true)
-            .extension(crate::host::testing::TestingExtension::new(Arc::clone(&project)))
-            .extension(crate::host::MoonproofExtension::new(crate::session::ReplSession::new(
-                crate::ConsoleArgs {
-                    wallet: wallet.clone(),
-                    ..crate::ConsoleArgs::default()
-                },
-            )))
+    let options = ScriptOptions {
+        wallet,
+        ..ScriptOptions::default()
     };
+    // The runner arms each test's own deadline on the realm.
+    let realm = move || moonproof_script::realm(&options, ProjectSource::Given(Arc::clone(&project)));
     let frontend = JsFrontend::new(Arc::new(realm), "moonproof")
         .with_bundler_options(BundlerOptions::default().virtual_module(TEST_MODULE_SPECIFIER, TEST_MODULE));
     let Some((plan, sessions)) = frontend.plan(&config, &root).await? else {

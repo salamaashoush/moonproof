@@ -9,7 +9,7 @@ use anyhow::{anyhow, Context as _, Result};
 use ferrijs::rquickjs::{self, function::Opt, Ctx, Function, Object, Promise, Value};
 use moonproof_wallet::TokenType;
 
-use crate::session::ReplSession;
+use crate::session::Session;
 
 use super::{install_namespace, throw, u128_to_bigint};
 
@@ -317,7 +317,7 @@ fn value_to_u128(v: &rquickjs::Value<'_>) -> Result<u128> {
 }
 
 async fn submit_transfer(
-    session: &ReplSession,
+    session: &Session,
     addr: &str,
     amount: u128,
     token_label: &str,
@@ -363,7 +363,7 @@ async fn submit_transfer(
 }
 
 async fn submit_faucet(
-    session: &ReplSession,
+    session: &Session,
     amount: u128,
 ) -> Result<moonproof_node_client::SubmissionEvent> {
     use moonproof_session::wallet::chain;
@@ -424,7 +424,7 @@ async fn submit_faucet(
 }
 
 async fn submit_register_dust(
-    session: &ReplSession,
+    session: &Session,
 ) -> Result<moonproof_node_client::SubmissionEvent> {
     use moonproof_session::wallet::chain;
 

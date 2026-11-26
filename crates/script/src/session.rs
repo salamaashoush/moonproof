@@ -1,4 +1,4 @@
-//! Per-REPL session state.
+//! A realm's session state.
 //!
 //! Holds the network preset, unlocked keystore, derived wallet, and
 //! the most recently synced [`FacadeState`]. Each is initialised
@@ -23,16 +23,17 @@ use moonproof_session::wallet::{
     chain::{self, FacadeState, NetworkConfig, WalletSession},
     unlock::{self as ks_unlock, UnlockedKeystore},
 };
-use crate::ConsoleArgs;
+use crate::ScriptOptions;
 
 /// State shared between host fns. Cheap to clone (`Arc`).
 #[derive(Clone)]
-pub struct ReplSession {
+pub struct Session {
     inner: Arc<Inner>,
 }
 
 struct Inner {
-    args: ConsoleArgs,
+    network: Option<String>,
+    wallet: Option<String>,
     state: Mutex<SessionState>,
     wallet_init: tokio::sync::Mutex<()>,
     /// Session RNG strategy. `Entropy` (the default) draws fresh
@@ -47,7 +48,7 @@ struct Inner {
 
 
 /// Session-level RNG strategy. Switched at runtime via
-/// [`ReplSession::seed_rng`] / [`ReplSession::reset_rng`]. Mutex
+/// [`Session::seed_rng`] / [`Session::reset_rng`]. Mutex
 /// because both branches advance internal state (the seeded RNG
 /// produces a new u64 per branch; entropy mode reads `OsRng`).
 pub enum RngMode {
@@ -63,7 +64,7 @@ struct SessionState {
     synced: Option<FacadeState>,
 }
 
-impl ReplSession {
+impl Session {
     /// This session's wallet's turn to build and submit a transaction.
     pub async fn signing_turn(&self) -> Result<tokio::sync::OwnedMutexGuard<()>> {
         let network = self.ensure_network()?;
@@ -77,10 +78,11 @@ impl ReplSession {
     }
 
     #[must_use]
-    pub fn new(args: ConsoleArgs) -> Self {
+    pub fn new(options: &ScriptOptions) -> Self {
         Self {
             inner: Arc::new(Inner {
-                args,
+                network: options.network.clone(),
+                wallet: options.wallet.clone(),
                 state: Mutex::new(SessionState::default()),
                 wallet_init: tokio::sync::Mutex::new(()),
                 rng: Mutex::new(RngMode::Entropy),
@@ -139,7 +141,7 @@ impl ReplSession {
         if let Some(net) = st.network.clone() {
             return Ok(net);
         }
-        let net = chain::resolve_network(self.inner.args.network.as_deref())
+        let net = chain::resolve_network(self.inner.network.as_deref())
             .context("resolving network preset")?;
         // Console is interactive — host every irreversible op behind
         // the standard mainnet confirmation. The console wraps a long-
@@ -159,7 +161,7 @@ impl ReplSession {
     /// The wallet the session signs with: `--wallet`, else the
     /// configuration's `[wallet] default_wallet`.
     pub fn wallet_name(&self) -> Result<String> {
-        if let Some(name) = &self.inner.args.wallet {
+        if let Some(name) = &self.inner.wallet {
             return Ok(name.clone());
         }
         moonproof_config::resolver::resolve()

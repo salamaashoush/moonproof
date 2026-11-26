@@ -14,7 +14,7 @@ use moonproof_indexer_client::{
     HttpIndexerClient, PublicDataProvider, Transaction, TransactionOffset,
 };
 
-use crate::session::ReplSession;
+use crate::session::Session;
 
 pub fn install(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
     let tx = Function::new(ctx.clone(), tx)?.with_name("tx")?;
@@ -72,7 +72,7 @@ fn tx(
     )
 }
 
-async fn fetch_tx(session: &ReplSession, hash: &str) -> Result<Transaction> {
+async fn fetch_tx(session: &Session, hash: &str) -> Result<Transaction> {
     let net = session.ensure_network()?;
     let client = HttpIndexerClient::new(&net.indexer_http)
         .map_err(|e| anyhow!("build indexer client: {e}"))?;

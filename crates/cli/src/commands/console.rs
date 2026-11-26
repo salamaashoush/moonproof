@@ -1,6 +1,5 @@
-//! `moonproof console` and `moonproof run` — thin glue from CLI args to
-//! the embedded REPL crate. All session, eval, host-fn wiring lives in
-//! [`moonproof_console`].
+//! `moonproof console` and `moonproof run`: CLI arguments to the prompt
+//! in [`moonproof_console`] and to a script run in [`moonproof_script`].
 
 use anyhow::Result;
 
@@ -11,17 +10,18 @@ pub fn run(args: ConsoleArgs) -> Result<()> {
         network: args.network,
         wallet: args.wallet,
         history_path: args.history_path,
-        exec: args.exec,
-        script_args: args.script_args,
     })
 }
 
 pub fn run_file(args: RunArgs) -> Result<()> {
-    moonproof_console::run(moonproof_console::ConsoleArgs {
-        network: args.network,
-        wallet: args.wallet,
-        history_path: None,
-        exec: Some(args.file),
-        script_args: args.args,
-    })
+    let mut argv = vec![args.file.display().to_string()];
+    argv.extend(args.args);
+    moonproof_script::run_file(
+        moonproof_script::ScriptOptions {
+            network: args.network,
+            wallet: args.wallet,
+            argv,
+        },
+        &args.file,
+    )
 }
