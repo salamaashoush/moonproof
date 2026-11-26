@@ -1,7 +1,7 @@
-//! Built-in key resolvers for ZSwap and Dust circuits.
+//! Built-in key resolvers for `ZSwap` and Dust circuits.
 //!
 //! Matches the official proof server's key resolution behavior:
-//! - ZSwap keys: `midnight/zswap/spend`, `midnight/zswap/output`, `midnight/zswap/sign`
+//! - `ZSwap` keys: `midnight/zswap/spend`, `midnight/zswap/output`, `midnight/zswap/sign`
 //! - Dust keys: `midnight/dust/spend`
 //!
 //! Key files are loaded from `MidnightDataProvider` (downloaded from S3 on demand).
@@ -16,7 +16,7 @@ use moonproof_ledger::transient_crypto::proofs::{KeyLocation, ProvingKeyMaterial
 use moonproof_ledger::zswap::ZSWAP_EXPECTED_FILES;
 use tracing::debug;
 
-/// Resolver that handles built-in ZSwap and Dust key locations.
+/// Resolver that handles built-in `ZSwap` and Dust key locations.
 ///
 /// Creates dedicated `MidnightDataProvider` instances with the correct
 /// expected file registrations, matching the official proof server setup.

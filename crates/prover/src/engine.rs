@@ -55,13 +55,13 @@ pub struct ProofResult {
 /// sniff the IR version baked into the resolved key material, then
 /// route through `ProofPreimage::prove::<v2|v3::IrSource>`.
 ///
-/// Includes built-in key resolution for ZSwap and Dust circuits,
+/// Includes built-in key resolution for `ZSwap` and Dust circuits,
 /// matching the official Midnight proof server behavior.
 ///
 /// # Concurrency model
 ///
 /// Proof generation is CPU-bound. Per Tokio team guidance
-/// (https://ryhl.io/blog/async-what-is-blocking/), CPU work belongs on
+/// (<https://ryhl.io/blog/async-what-is-blocking/>), CPU work belongs on
 /// a thread pool sized to the number of cores, not Tokio's blocking
 /// pool (~512 threads — fine for I/O, ruinous for CPU). Internally
 /// every proof entry point dispatches via [`rayon::spawn`] + a
@@ -72,7 +72,7 @@ pub struct ProofResult {
 /// `ProverEngine` is `Send + Sync` and cheap to clone via `Arc`.
 pub struct ProverEngine {
     params: Arc<MidnightDataProvider>,
-    /// Backpressure for in-flight proof jobs. Permits = num_cpus.
+    /// Backpressure for in-flight proof jobs. Permits = `num_cpus`.
     /// Prevents thread blowup under concurrent prove load.
     proving_semaphore: Arc<tokio::sync::Semaphore>,
 }
@@ -167,7 +167,7 @@ impl ProverEngine {
     ///
     /// This matches the official midnight-ledger proof-server behavior:
     /// - Client-provided key material takes priority
-    /// - Built-in keys (ZSwap spend/output/sign, Dust spend) are resolved
+    /// - Built-in keys (`ZSwap` spend/output/sign, Dust spend) are resolved
     ///   from `MidnightDataProvider` when no key material is provided
     ///
     /// CPU-heavy work (the actual proof gen) runs on the rayon pool
@@ -235,7 +235,7 @@ impl ProverEngine {
         )
         .await?;
 
-        let duration_ms = start.elapsed().as_millis() as u64;
+        let duration_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         let k = 0;
 
         info!(duration_ms, proof_size = proof.0.len(), "Proof generated");
@@ -353,7 +353,7 @@ impl ProverEngine {
     ///
     /// `body` carries only the tagged-serialized
     /// `ProofPreimageVersioned`. When `key_material` is `None`, the
-    /// wallet falls back to its `BuiltinResolver` (ZSwap / Dust
+    /// wallet falls back to its `BuiltinResolver` (`ZSwap` / Dust
     /// circuits).
     pub async fn prove_with_optional_keys(
         self: &Arc<Self>,
@@ -472,8 +472,8 @@ impl ProverEngine {
     /// non-blocked.
     ///
     /// Pattern matches the recommendation in
-    /// https://ryhl.io/blog/async-what-is-blocking/ (rayon::spawn +
-    /// tokio::sync::oneshot for CPU-bound async work). The closure
+    /// <https://ryhl.io/blog/async-what-is-blocking/> (`rayon::spawn` +
+    /// `tokio::sync::oneshot` for CPU-bound async work). The closure
     /// returns a `Future` because midnight-ledger's `prove` API is
     /// async (it drives the SRS/key resolver internally); we drive
     /// that future via `Handle::block_on` *inside* the rayon thread,

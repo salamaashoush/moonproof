@@ -1,7 +1,7 @@
 //! The resolver a proving provider owns.
 //!
 //! Caller-supplied contract-circuit keys first, then the built-in
-//! ZSwap / Dust keys. Ledger 9 added `ProvingProvider::resolver`, which
+//! `ZSwap` / Dust keys. Ledger 9 added `ProvingProvider::resolver`, which
 //! hands the resolver back by reference, so a provider has to *own* one
 //! rather than build it per call — which also stops us re-creating a
 //! [`BuiltinResolver`] (and its two `MidnightDataProvider`s) on every

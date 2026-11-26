@@ -13,7 +13,7 @@
 //! ```
 //!
 //! Our [`ProverEngine`] already does the heavy lifting (built-in key
-//! resolution for ZSwap and Dust circuits, `IrSource`-based proving). All
+//! resolution for `ZSwap` and Dust circuits, `IrSource`-based proving). All
 //! we need is the trait wrapping. [`EngineProvingProvider`] is that
 //! wrapper — cheap to clone (the engine is `Arc`-backed internally) and
 //! safe for `split` because each clone shares the same data provider.

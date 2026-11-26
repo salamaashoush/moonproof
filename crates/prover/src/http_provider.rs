@@ -8,7 +8,7 @@
 //! - `POST /prove` — body: tagged `(ProofPreimageVersioned, Option<ProvingKeyMaterial>, Option<Fr>)`,
 //!   response: tagged `ProofVersioned`.
 //!
-//! Built-in ZSwap / Dust circuits use server-side key resolution
+//! Built-in `ZSwap` / Dust circuits use server-side key resolution
 //! (we send `None` for the proving-key material; the proof-server's
 //! `BuiltinResolver` fills it in). Contract circuits attach their
 //! key material via [`HttpProvingProvider::with_contract_keys`] —
@@ -38,7 +38,7 @@ impl std::fmt::Debug for HttpProvingProvider {
         f.debug_struct("HttpProvingProvider")
             .field("base_url", &self.base_url)
             .field("contract_keys_count", &self.contract_keys.len())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -57,7 +57,7 @@ impl HttpProvingProvider {
     }
 
     /// Attach contract proving-key material so circuit calls (not
-    /// just built-in ZSwap / Dust) can be proved through the
+    /// just built-in `ZSwap` / Dust) can be proved through the
     /// remote server. Same map shape `EngineProvingProvider`
     /// accepts.
     #[must_use]
@@ -115,10 +115,11 @@ impl ProvingProvider for HttpProvingProvider {
         }
         let pi_skips: Vec<Option<u64>> = tagged_deserialize(&bytes[..])
             .map_err(|e| anyhow::anyhow!("deserialize check response: {e}"))?;
-        Ok(pi_skips
+        pi_skips
             .into_iter()
-            .map(|opt| opt.map(|n| n as usize))
-            .collect())
+            .map(|opt| opt.map(usize::try_from).transpose())
+            .collect::<Result<_, _>>()
+            .map_err(|e| anyhow::anyhow!("check response skip does not fit in usize: {e}"))
     }
 
     async fn prove(
