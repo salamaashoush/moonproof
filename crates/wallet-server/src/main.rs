@@ -74,8 +74,7 @@ async fn main() -> Result<()> {
         |_| {
             let stem = keystore_path
                 .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "wallet".to_owned());
+                .map_or_else(|| "wallet".to_owned(), |s| s.to_string_lossy().into_owned());
             keystore_path
                 .parent()
                 .unwrap_or_else(|| std::path::Path::new("."))

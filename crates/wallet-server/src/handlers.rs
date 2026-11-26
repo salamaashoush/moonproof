@@ -31,7 +31,7 @@ impl ApiError {
         }
     }
 
-    fn internal(err: anyhow::Error) -> Self {
+    fn internal(err: &anyhow::Error) -> Self {
         let message = format!("{err:#}");
         // Chain rejections and balance problems are caller errors,
         // not host faults — surface them as 422 so clients can
@@ -131,20 +131,20 @@ pub async fn wallet_info(
     let synced = state.host.runtime.current().await;
     let coin_pk = synced.shielded.coin_public_key();
     let enc_pk = synced.shielded.encryption_public_key();
-    let enc_pk_hex = serialize_to_hex(&enc_pk).map_err(ApiError::internal)?;
+    let enc_pk_hex = serialize_to_hex(&enc_pk).map_err(|e| ApiError::internal(&e))?;
     let enc_pk_bytes: [u8; 32] = hex::decode(&enc_pk_hex)
         .ok()
         .and_then(|b| b.try_into().ok())
-        .ok_or_else(|| ApiError::internal(anyhow::anyhow!("encryption pk is not 32 bytes")))?;
+        .ok_or_else(|| ApiError::internal(&anyhow::anyhow!("encryption pk is not 32 bytes")))?;
     let shielded_address = moonproof_wallet::ShieldedAddress::new(
         moonproof_wallet::ShieldedCoinPublicKey(coin_pk.0 .0),
         moonproof_wallet::ShieldedEncryptionPublicKey(enc_pk_bytes),
     )
     .encode(&network.network_id)
     .and_then(|enc| enc.to_string())
-    .map_err(|e| ApiError::internal(anyhow::anyhow!("encode shielded address: {e}")))?;
+    .map_err(|e| ApiError::internal(&anyhow::anyhow!("encode shielded address: {e}")))?;
     let verifying_key_hex =
-        serialize_to_hex(&wallet.verifying_key).map_err(ApiError::internal)?;
+        serialize_to_hex(&wallet.verifying_key).map_err(|e| ApiError::internal(&e))?;
 
     Ok(Json(json!({
         "network": network.name,
@@ -267,13 +267,15 @@ pub async fn transfer(
     if amount == 0 {
         return Err(ApiError::bad_request("amount must be greater than zero"));
     }
-    let stage = parse_stage(req.wait.as_deref())?;
+    let submission_stage = parse_stage(req.wait.as_deref())?;
     let token = req.token.as_deref().unwrap_or("NIGHT");
-    let event = state
-        .host
-        .transfer(&req.to, amount, token, stage)
-        .await
-        .map_err(ApiError::internal)?;
+    let event = Box::pin(
+        state
+            .host
+            .transfer(&req.to, amount, token, submission_stage),
+    )
+    .await
+    .map_err(|e| ApiError::internal(&e))?;
     Ok(Json(event_json(&event)))
 }
 
@@ -287,13 +289,11 @@ pub async fn register_dust(
     State(state): State<AppState>,
     body: Option<Json<RegisterDustRequest>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let req = body.map(|Json(r)| r).unwrap_or_default();
-    let stage = parse_stage(req.wait.as_deref())?;
-    let event = state
-        .host
-        .register_dust(stage)
+    let req = body.map_or_default(|Json(r)| r);
+    let submission_stage = parse_stage(req.wait.as_deref())?;
+    let event = Box::pin(state.host.register_dust(submission_stage))
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(|e| ApiError::internal(&e))?;
     Ok(Json(event_json(&event)))
 }
 
@@ -318,11 +318,9 @@ pub async fn balance_tx(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let proven = hex::decode(req.proven_tx_hex.trim_start_matches("0x"))
         .map_err(|e| ApiError::bad_request(format!("invalid proven_tx_hex: {e}")))?;
-    let balanced = state
-        .host
-        .balance_tx(&proven, req.ttl_ms)
+    let balanced = Box::pin(state.host.balance_tx(&proven, req.ttl_ms))
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(|e| ApiError::internal(&e))?;
     Ok(Json(json!({ "balanced_tx_hex": hex::encode(balanced) })))
 }
 
@@ -340,14 +338,14 @@ pub async fn submit_tx(
     State(state): State<AppState>,
     Json(req): Json<SubmitTxRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let stage = parse_stage(req.wait.as_deref())?;
+    let submission_stage = parse_stage(req.wait.as_deref())?;
     let bytes = hex::decode(req.finalized_tx_hex.trim_start_matches("0x"))
         .map_err(|e| ApiError::bad_request(format!("invalid finalized_tx_hex: {e}")))?;
     let event = state
         .host
-        .submit_finalized_tx(bytes, stage)
+        .submit_finalized_tx(bytes, submission_stage)
         .await
-        .map_err(ApiError::internal)?;
+        .map_err(|e| ApiError::internal(&e))?;
     Ok(Json(event_json(&event)))
 }
 
@@ -399,7 +397,7 @@ pub async fn sign(
     let payload = decode_payload(&req)?;
     let session = state.host.session().await;
     let out = moonproof_wallet::sign_data(&session.wallet.signing_key, &payload)
-        .map_err(|e| ApiError::internal(anyhow::anyhow!("sign: {e}")))?;
+        .map_err(|e| ApiError::internal(&anyhow::anyhow!("sign: {e}")))?;
     Ok(Json(json!({
         "data_hex": out.data_hex,
         "signature_hex": out.signature_hex,
@@ -554,7 +552,7 @@ mod tests {
 
     #[test]
     fn chain_rejection_maps_to_bad_gateway() {
-        let err = ApiError::internal(anyhow::anyhow!(
+        let err = ApiError::internal(&anyhow::anyhow!(
             "submission to localdev failed: transaction rejected as invalid by node"
         ));
         assert_eq!(err.status, StatusCode::BAD_GATEWAY);
@@ -562,7 +560,7 @@ mod tests {
 
     #[test]
     fn insufficient_funds_maps_to_unprocessable() {
-        let err = ApiError::internal(anyhow::anyhow!(
+        let err = ApiError::internal(&anyhow::anyhow!(
             "build transfer: insufficient funds: could not balance token `native`"
         ));
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);

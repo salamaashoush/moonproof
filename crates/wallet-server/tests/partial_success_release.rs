@@ -200,8 +200,7 @@ async fn a_transfer_through_the_host_lands_and_keeps_its_change_booked() {
     .await
     .expect("bootstrap the host");
 
-    let event = host
-        .transfer(&recipient, 1_000, "NIGHT", SubmissionStage::InBlock)
+    let event = Box::pin(host.transfer(&recipient, 1_000, "NIGHT", SubmissionStage::InBlock))
         .await
         .expect("the transfer lands");
     assert_eq!(event.stage(), SubmissionStage::InBlock);

@@ -137,14 +137,7 @@ impl WalletHost {
                         (_, None) => true,
                         (None, Some(_)) => false,
                     };
-                    if !verified {
-                        tracing::warn!(
-                            stored = snap.chain_id.as_deref().unwrap_or("unrecorded"),
-                            current = chain_id.as_deref().unwrap_or("?"),
-                            "snapshot belongs to a different chain instance; replaying from genesis"
-                        );
-                        None
-                    } else {
+                    if verified {
                         let zswap = session.wallet.zswap_secret_keys();
                         let dust_sk = session.wallet.dust_secret_key();
                         let params = moonproof_wallet::fetch_chain_parameters(
@@ -159,6 +152,13 @@ impl WalletHost {
                                 None
                             }
                         }
+                    } else {
+                        tracing::warn!(
+                            stored = snap.chain_id.as_deref().unwrap_or("unrecorded"),
+                            current = chain_id.as_deref().unwrap_or("?"),
+                            "snapshot belongs to a different chain instance; replaying from genesis"
+                        );
+                        None
                     }
                 }
                 Ok(None) => None,
@@ -344,7 +344,7 @@ impl WalletHost {
     ) -> Result<SubmissionEvent> {
         let _guard = self.submit_lock.lock().await;
         let session = self.session().await;
-        let state = self.runtime.current().await;
+        let facade = self.runtime.current().await;
 
         let outputs = build_combined_outputs(recipient, amount, token)
             .map_err(|e| anyhow!("invalid transfer request: {e}"))?;
@@ -357,7 +357,7 @@ impl WalletHost {
             night_verifying_key: &session.wallet.verifying_key,
             sender_owner: session.wallet.owner_bytes(),
         };
-        let block_ts = state.chain_tip_ts();
+        let block_ts = facade.chain_tip_ts();
         let options = TransferOptions {
             ttl: ttl_from(block_ts),
             current_time: block_ts,
@@ -365,10 +365,10 @@ impl WalletHost {
         };
         let mut rng = rand::rngs::OsRng;
         let (recipe, post_spend) =
-            build_facade_transfer_recipe(&mut rng, state, &outputs, &keys, &options)
+            build_facade_transfer_recipe(&mut rng, facade, &outputs, &keys, &options)
                 .map_err(|e| anyhow!("build transfer: {e}"))?;
 
-        self.submit_built(&session, recipe, post_spend, stage).await
+        Box::pin(self.submit_built(&session, recipe, post_spend, stage)).await
     }
 
     /// Register every unregistered NIGHT UTXO for dust generation.
@@ -378,9 +378,9 @@ impl WalletHost {
     ) -> Result<SubmissionEvent> {
         let _guard = self.submit_lock.lock().await;
         let session = self.session().await;
-        let state = self.runtime.current().await;
+        let facade = self.runtime.current().await;
 
-        let candidates: Vec<_> = state
+        let candidates: Vec<_> = facade
             .unshielded
             .available()
             .filter(|u| !u.meta.registered_for_dust_generation)
@@ -389,9 +389,9 @@ impl WalletHost {
         if candidates.is_empty() {
             return Err(anyhow!("no unregistered NIGHT UTXOs to register"));
         }
-        let dust_sk = session.wallet.dust_secret_key();
-        let dust_pk = moonproof_ledger::ledger::dust::DustPublicKey::from(dust_sk);
-        let block_ts = state.chain_tip_ts();
+        let dust_secret = session.wallet.dust_secret_key();
+        let dust_pk = moonproof_ledger::ledger::dust::DustPublicKey::from(dust_secret);
+        let block_ts = facade.chain_tip_ts();
         let params = RegistrationParams {
             night_signing_key: &session.wallet.signing_key,
             night_verifying_key: &session.wallet.verifying_key,
@@ -401,11 +401,10 @@ impl WalletHost {
         };
         let mut rng = rand::rngs::OsRng;
         let (signed, post) =
-            build_registration_recipe(&mut rng, state, &candidates, dust_pk, &params)
+            build_registration_recipe(&mut rng, facade, &candidates, dust_pk, &params)
                 .map_err(|e| anyhow!("build dust registration: {e}"))?;
 
-        self.submit_built(&session, signed.recipe, post, stage)
-            .await
+        Box::pin(self.submit_built(&session, signed.recipe, post, stage)).await
     }
 
     /// Prove and submit a recipe built from the live facade under
@@ -483,12 +482,13 @@ impl WalletHost {
             sender_owner: session.wallet.owner_bytes(),
         };
         let block_ts = state.chain_tip_ts();
-        let ttl = match ttl_ms {
-            Some(ms) if ms > 0 => {
-                moonproof_ledger::base_crypto::time::Timestamp::from_secs((ms / 1000) as u64)
-            }
-            _ => ttl_from(block_ts),
-        };
+        let ttl = ttl_ms
+            .and_then(|ms| u64::try_from(ms).ok())
+            .filter(|&ms| ms > 0)
+            .map_or_else(
+                || ttl_from(block_ts),
+                |ms| moonproof_ledger::base_crypto::time::Timestamp::from_secs(ms / 1000),
+            );
         let options = moonproof_wallet::TransferOptions {
             ttl,
             current_time: block_ts,
@@ -588,9 +588,10 @@ impl WalletHost {
                 return;
             }
         };
-        match ended_transaction_result(&indexer, &tx, end, FOLLOW_LIMIT).await {
-            Some(result) => self.release_ended(&tx, &result).await,
-            None => tracing::warn!("no result for a submitted transaction; leaving its bookings"),
+        if let Some(result) = ended_transaction_result(&indexer, &tx, end, FOLLOW_LIMIT).await {
+            self.release_ended(&tx, &result).await;
+        } else {
+            tracing::warn!("no result for a submitted transaction; leaving its bookings");
         }
     }
 
