@@ -2,6 +2,7 @@
 //! `unset`. Wraps [`toml_edit::DocumentMut`] so user comments and
 //! whitespace survive a round-trip.
 
+use std::io::Write as _;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -43,7 +44,6 @@ fn write_atomic(path: &Path, doc: &DocumentMut) -> Result<()> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir)
         .with_context(|| format!("opening tempfile in {}", dir.display()))?;
-    use std::io::Write;
     tmp.write_all(doc.to_string().as_bytes())?;
     tmp.flush()?;
     tmp.persist(path).map_err(|e| anyhow::anyhow!(e.error))?;
@@ -87,9 +87,8 @@ pub fn unset(path: &Path, key: &str) -> Result<()> {
     let (leaf, parents) = parts
         .split_last()
         .ok_or_else(|| anyhow::anyhow!("empty config key"))?;
-    let table = match find_table(&mut doc, parents) {
-        Some(t) => t,
-        None => return Ok(()),
+    let Some(table) = find_table(&mut doc, parents) else {
+        return Ok(());
     };
     table.remove(leaf);
     write_atomic(path, &doc)

@@ -154,7 +154,9 @@ mod tests {
 
     #[test]
     fn remaining_returns_zero_after_deadline() {
-        let started = Instant::now() - Duration::from_secs(10);
+        let started = Instant::now()
+            .checked_sub(Duration::from_secs(10))
+            .expect("monotonic clock is at least 10s past its epoch");
         let r = remaining(started, Duration::from_secs(5));
         assert_eq!(r, Duration::ZERO);
     }

@@ -45,6 +45,11 @@ impl TestContext {
     /// Acquire a context for `layer`. The backend is constructed
     /// lazily — the docker harness only spins up on the first
     /// sandbox-layer deploy/call.
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "public constructor the `#[moonproof_test::test]` expansion awaits; it stays async so a backend that connects eagerly needs no API break"
+    )]
     pub async fn for_layer(layer: Layer) -> Result<Self> {
         match layer {
             #[cfg(feature = "simulator")]

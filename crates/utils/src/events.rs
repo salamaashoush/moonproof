@@ -101,10 +101,10 @@ mod tests {
     fn subscriber_count_tracks_receivers() {
         let bus: EventBus<u32> = EventBus::new();
         assert_eq!(bus.subscriber_count(), 0);
-        let _a = bus.subscribe();
-        let _b = bus.subscribe();
+        let first = bus.subscribe();
+        let _second = bus.subscribe();
         assert_eq!(bus.subscriber_count(), 2);
-        drop(_a);
+        drop(first);
         assert_eq!(bus.subscriber_count(), 1);
     }
 

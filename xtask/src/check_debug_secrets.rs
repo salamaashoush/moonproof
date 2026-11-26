@@ -162,8 +162,7 @@ fn find_type_body(lines: &[&str], start_idx: usize) -> Option<(String, usize, us
         }
         let head = line.split_whitespace().collect::<Vec<_>>();
         let (head_kind_idx, head_name_idx) = match head.first().copied() {
-            Some("pub") => (1, 2),
-            Some("pub(crate)" | "pub(super)") => (1, 2),
+            Some("pub" | "pub(crate)" | "pub(super)") => (1, 2),
             _ => (0, 1),
         };
         match head.get(head_kind_idx).copied() {

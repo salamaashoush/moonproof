@@ -140,6 +140,6 @@ impl<C: TestContract> ErasedHandle for SimulatorHandle<C> {
 fn coin_pk_for_signer(signer: &Signer) -> moonproof_contracts::types::CoinPublicKey {
     let idx = signer.derivation_index();
     let mut bytes = [0u8; 32];
-    bytes[0] = 0xa0u8.saturating_add(idx as u8);
+    bytes[0] = 0xa0u8.saturating_add(idx.to_le_bytes()[0]);
     moonproof_contracts::types::CoinPublicKey(bytes)
 }

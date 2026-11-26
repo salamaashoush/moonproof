@@ -54,7 +54,7 @@ pub fn run(root: &Path) -> Result<()> {
             continue;
         }
         let is_manifest = rel.ends_with("Cargo.toml");
-        let is_rust = rel.ends_with(".rs");
+        let is_rust = Path::new(&rel).extension().is_some_and(|ext| ext == "rs");
         if !is_manifest && !is_rust {
             continue;
         }

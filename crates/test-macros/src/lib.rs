@@ -42,12 +42,12 @@ use syn::{
 pub fn test(attr: TokenStream, item: TokenStream) -> TokenStream {
     let args = parse_macro_input!(attr as TestArgs);
     let item = parse_macro_input!(item as ItemFn);
-    expand(args, item)
+    expand(&args, &item)
         .unwrap_or_else(|e| e.to_compile_error())
         .into()
 }
 
-fn expand(args: TestArgs, item: ItemFn) -> syn::Result<TokenStream2> {
+fn expand(args: &TestArgs, item: &ItemFn) -> syn::Result<TokenStream2> {
     if item.sig.asyncness.is_none() {
         return Err(syn::Error::new_spanned(
             item.sig.fn_token,

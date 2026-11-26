@@ -140,11 +140,11 @@ fn main() -> Result<()> {
         Cmd::AuditSurface => print_audit_surface(),
         Cmd::AuditSurfaceList => audit_surface::run(&workspace_root()?),
         Cmd::BuildPythonWheel => build_python_wheel(),
-        Cmd::ReleaseBindings { args } => release_bindings(args),
+        Cmd::ReleaseBindings { args } => release_bindings(&args),
     }
 }
 
-fn release_bindings(args: Vec<String>) -> Result<()> {
+fn release_bindings(args: &[String]) -> Result<()> {
     let root = workspace_root()?;
     let script = root.join("scripts/release-bindings.sh");
     if !script.exists() {
@@ -152,11 +152,11 @@ fn release_bindings(args: Vec<String>) -> Result<()> {
     }
     let status = Command::new("bash")
         .arg(&script)
-        .args(&args)
+        .args(args)
         .current_dir(&root)
         .status()
         .with_context(|| format!("failed to spawn bash {}", script.display()))?;
-    require_success(&status, "scripts/release-bindings.sh")
+    require_success(status, "scripts/release-bindings.sh")
 }
 
 fn build_python_wheel() -> Result<()> {
@@ -173,7 +173,7 @@ fn build_python_wheel() -> Result<()> {
             "failed to spawn `python3 -m build` — install with \
              `python3 -m pip install --user build setuptools wheel`",
         )?;
-    require_success(&status, "python3 -m build --wheel")?;
+    require_success(status, "python3 -m build --wheel")?;
     println!("ok: wheel under {}", bindings_dir.join("dist").display());
     Ok(())
 }
@@ -203,7 +203,7 @@ fn run_script(rel_path: &str, args: &[String]) -> Result<()> {
         .current_dir(&root)
         .status()
         .with_context(|| format!("failed to spawn bash {}", script.display()))?;
-    require_success(&status, rel_path)
+    require_success(status, rel_path)
 }
 
 fn cargo_test_workspace() -> Result<()> {
@@ -213,10 +213,10 @@ fn cargo_test_workspace() -> Result<()> {
         .current_dir(&root)
         .status()
         .context("failed to spawn cargo test")?;
-    require_success(&status, "cargo test --workspace --lib")
+    require_success(status, "cargo test --workspace --lib")
 }
 
-fn require_success(status: &ExitStatus, what: &str) -> Result<()> {
+fn require_success(status: ExitStatus, what: &str) -> Result<()> {
     if status.success() {
         Ok(())
     } else {

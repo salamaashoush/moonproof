@@ -38,6 +38,7 @@ pub struct ImageOverride {
 }
 
 impl ImagePin {
+    #[must_use]
     pub fn with_override(mut self, ov: &ImageOverride) -> Self {
         if let Some(v) = ov.container_name.clone() {
             self.container_name = v;
@@ -49,7 +50,7 @@ impl ImagePin {
             self.tag = v;
         }
         if ov.digest.is_some() {
-            self.digest = ov.digest.clone();
+            self.digest.clone_from(&ov.digest);
         }
         self
     }
@@ -278,116 +279,126 @@ pub fn default_spec_with_overrides(overrides: &SpecOverrides) -> HarnessSpec {
         network_id: CHAIN_NETWORK_ID.to_owned(),
         docker_network: DOCKER_NETWORK_NAME.to_owned(),
         services: vec![
-            HarnessService {
-                key: "node",
-                container_name: node_pin.container_name.clone(),
-                image_ref: node_pin.image_ref(),
-                digest: node_pin.digest.clone(),
-                command: vec![],
-                ports: vec![PortMapping {
-                    host: 9944,
-                    container: 9944,
-                }],
-                env: {
-                    let mut e = vec![
-                        ("CFG_PRESET".to_owned(), "dev".to_owned()),
-                        (
-                            "SIDECHAIN_BLOCK_BENEFICIARY".to_owned(),
-                            "04bcf7ad3be7a5c790460be82a713af570f22e0f801f6659ab8e84a52be6969e"
-                                .to_owned(),
-                        ),
-                    ];
-                    e.extend(overrides.extra_env.node.iter().cloned());
-                    e
-                },
-                depends_on: vec![],
-                readiness: ReadinessSignal::SubstrateBlock {
-                    rpc_url: "http://127.0.0.1:9944".to_owned(),
-                    height: 1,
-                },
-            },
-            HarnessService {
-                key: "indexer",
-                container_name: indexer_pin.container_name.clone(),
-                image_ref: indexer_pin.image_ref(),
-                digest: indexer_pin.digest.clone(),
-                command: vec![],
-                ports: vec![PortMapping {
-                    host: 8088,
-                    container: 8088,
-                }],
-                env: {
-                    let mut e = vec![
-                        (
-                            "APP__APPLICATION__NETWORK_ID".to_owned(),
-                            "undeployed".to_owned(),
-                        ),
-                        (
-                            "APP__INFRA__NODE__URL".to_owned(),
-                            "ws://node:9944".to_owned(),
-                        ),
-                        (
-                            "APP__INFRA__STORAGE__PASSWORD".to_owned(),
-                            "indexer".to_owned(),
-                        ),
-                        (
-                            "APP__INFRA__PUB_SUB__PASSWORD".to_owned(),
-                            "indexer".to_owned(),
-                        ),
-                        (
-                            "APP__INFRA__LEDGER_STATE_STORAGE__PASSWORD".to_owned(),
-                            "indexer".to_owned(),
-                        ),
-                        (
-                            "APP__INFRA__SECRET".to_owned(),
-                            "303132333435363738393031323334353637383930313233343536373839303132"
-                                .to_owned(),
-                        ),
-                        // Required since indexer 4.3.2. On a local stack the
-                        // SPO node is the same node and the Blockfrost id is
-                        // never dereferenced.
-                        (
-                            "APP__INFRA__SPO_NODE__URL".to_owned(),
-                            "ws://node:9944".to_owned(),
-                        ),
-                        (
-                            "APP__INFRA__SPO_NODE__BLOCKFROST_ID".to_owned(),
-                            "e2e-test-dummy-id".to_owned(),
-                        ),
-                        (
-                            "RUST_LOG".to_owned(),
-                            "indexer=info,chain_indexer=info,indexer_api=info,wallet_indexer=info,\
-                             indexer_common=info,fastrace_opentelemetry=off,info"
-                                .to_owned(),
-                        ),
-                    ];
-                    e.extend(overrides.extra_env.indexer.iter().cloned());
-                    e
-                },
-                depends_on: vec!["node"],
-                readiness: ReadinessSignal::LogPattern("starting indexing".to_owned()),
-            },
-            HarnessService {
-                key: "proof-server",
-                container_name: proof_pin.container_name.clone(),
-                image_ref: proof_pin.image_ref(),
-                digest: proof_pin.digest.clone(),
-                command: vec!["midnight-proof-server -v".to_owned()],
-                ports: vec![PortMapping {
-                    host: 6300,
-                    container: 6300,
-                }],
-                env: {
-                    let mut e = vec![("RUST_BACKTRACE".to_owned(), "full".to_owned())];
-                    e.extend(overrides.extra_env.proof_server.iter().cloned());
-                    e
-                },
-                depends_on: vec![],
-                readiness: ReadinessSignal::LogPattern(
-                    "Actix runtime found; starting in Actix runtime".to_owned(),
-                ),
-            },
+            node_service(&node_pin, &overrides.extra_env.node),
+            indexer_service(&indexer_pin, &overrides.extra_env.indexer),
+            proof_server_service(&proof_pin, &overrides.extra_env.proof_server),
         ],
+    }
+}
+
+fn node_service(node_pin: &ImagePin, extra_env: &[(String, String)]) -> HarnessService {
+    HarnessService {
+        key: "node",
+        container_name: node_pin.container_name.clone(),
+        image_ref: node_pin.image_ref(),
+        digest: node_pin.digest.clone(),
+        command: vec![],
+        ports: vec![PortMapping {
+            host: 9944,
+            container: 9944,
+        }],
+        env: {
+            let mut e = vec![
+                ("CFG_PRESET".to_owned(), "dev".to_owned()),
+                (
+                    "SIDECHAIN_BLOCK_BENEFICIARY".to_owned(),
+                    "04bcf7ad3be7a5c790460be82a713af570f22e0f801f6659ab8e84a52be6969e".to_owned(),
+                ),
+            ];
+            e.extend(extra_env.iter().cloned());
+            e
+        },
+        depends_on: vec![],
+        readiness: ReadinessSignal::SubstrateBlock {
+            rpc_url: "http://127.0.0.1:9944".to_owned(),
+            height: 1,
+        },
+    }
+}
+
+fn indexer_service(indexer_pin: &ImagePin, extra_env: &[(String, String)]) -> HarnessService {
+    HarnessService {
+        key: "indexer",
+        container_name: indexer_pin.container_name.clone(),
+        image_ref: indexer_pin.image_ref(),
+        digest: indexer_pin.digest.clone(),
+        command: vec![],
+        ports: vec![PortMapping {
+            host: 8088,
+            container: 8088,
+        }],
+        env: {
+            let mut e = vec![
+                (
+                    "APP__APPLICATION__NETWORK_ID".to_owned(),
+                    "undeployed".to_owned(),
+                ),
+                (
+                    "APP__INFRA__NODE__URL".to_owned(),
+                    "ws://node:9944".to_owned(),
+                ),
+                (
+                    "APP__INFRA__STORAGE__PASSWORD".to_owned(),
+                    "indexer".to_owned(),
+                ),
+                (
+                    "APP__INFRA__PUB_SUB__PASSWORD".to_owned(),
+                    "indexer".to_owned(),
+                ),
+                (
+                    "APP__INFRA__LEDGER_STATE_STORAGE__PASSWORD".to_owned(),
+                    "indexer".to_owned(),
+                ),
+                (
+                    "APP__INFRA__SECRET".to_owned(),
+                    "303132333435363738393031323334353637383930313233343536373839303132".to_owned(),
+                ),
+                // Required since indexer 4.3.2. On a local stack the
+                // SPO node is the same node and the Blockfrost id is
+                // never dereferenced.
+                (
+                    "APP__INFRA__SPO_NODE__URL".to_owned(),
+                    "ws://node:9944".to_owned(),
+                ),
+                (
+                    "APP__INFRA__SPO_NODE__BLOCKFROST_ID".to_owned(),
+                    "e2e-test-dummy-id".to_owned(),
+                ),
+                (
+                    "RUST_LOG".to_owned(),
+                    "indexer=info,chain_indexer=info,indexer_api=info,wallet_indexer=info,\
+                     indexer_common=info,fastrace_opentelemetry=off,info"
+                        .to_owned(),
+                ),
+            ];
+            e.extend(extra_env.iter().cloned());
+            e
+        },
+        depends_on: vec!["node"],
+        readiness: ReadinessSignal::LogPattern("starting indexing".to_owned()),
+    }
+}
+
+fn proof_server_service(proof_pin: &ImagePin, extra_env: &[(String, String)]) -> HarnessService {
+    HarnessService {
+        key: "proof-server",
+        container_name: proof_pin.container_name.clone(),
+        image_ref: proof_pin.image_ref(),
+        digest: proof_pin.digest.clone(),
+        command: vec!["midnight-proof-server -v".to_owned()],
+        ports: vec![PortMapping {
+            host: 6300,
+            container: 6300,
+        }],
+        env: {
+            let mut e = vec![("RUST_BACKTRACE".to_owned(), "full".to_owned())];
+            e.extend(extra_env.iter().cloned());
+            e
+        },
+        depends_on: vec![],
+        readiness: ReadinessSignal::LogPattern(
+            "Actix runtime found; starting in Actix runtime".to_owned(),
+        ),
     }
 }
 
@@ -447,8 +458,11 @@ mod tests {
     fn indexer_depends_on_node() {
         let spec = default_spec();
         assert_eq!(spec.service("indexer").unwrap().depends_on, vec!["node"]);
-        assert!(spec.service("node").unwrap().depends_on.is_empty());
-        assert!(spec.service("proof-server").unwrap().depends_on.is_empty());
+        assert_eq!(spec.service("node").unwrap().depends_on, Vec::<&str>::new());
+        assert_eq!(
+            spec.service("proof-server").unwrap().depends_on,
+            Vec::<&str>::new()
+        );
     }
 
     #[test]

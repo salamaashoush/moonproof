@@ -31,6 +31,7 @@ use bollard::query_parameters::{
 };
 use bollard::Docker;
 use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
 
 use crate::spec::HarnessSpec;
 
@@ -83,11 +84,12 @@ pub fn derive_cache_key(spec: &HarnessSpec, marker: &str) -> String {
     h.update(b"marker=");
     h.update(marker.as_bytes());
     let digest = h.finalize();
-    let mut out = String::with_capacity(12);
-    for b in &digest[..6] {
-        out.push_str(&format!("{b:02x}"));
-    }
-    out
+    digest[..6]
+        .iter()
+        .fold(String::with_capacity(12), |mut out, b| {
+            let _ = write!(out, "{b:02x}");
+            out
+        })
 }
 
 /// True iff every service in [`WARM_SERVICE_KEYS`] has a warm-tagged
@@ -147,11 +149,11 @@ pub async fn commit_warm_images(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::spec::default_spec_with_overrides;
+    use crate::spec::{default_spec_with_overrides, ImageOverride, SpecOverrides};
 
     #[test]
     fn derive_cache_key_is_deterministic_per_marker() {
-        let spec = default_spec_with_overrides(&Default::default());
+        let spec = default_spec_with_overrides(&SpecOverrides::default());
         let a = derive_cache_key(&spec, "marker");
         let b = derive_cache_key(&spec, "marker");
         assert_eq!(a, b);
@@ -160,7 +162,7 @@ mod tests {
 
     #[test]
     fn derive_cache_key_differs_across_markers() {
-        let spec = default_spec_with_overrides(&Default::default());
+        let spec = default_spec_with_overrides(&SpecOverrides::default());
         assert_ne!(
             derive_cache_key(&spec, "marker-a"),
             derive_cache_key(&spec, "marker-b"),
@@ -169,9 +171,8 @@ mod tests {
 
     #[test]
     fn derive_cache_key_invalidates_on_image_bump() {
-        use crate::spec::{ImageOverride, SpecOverrides};
         let stock = derive_cache_key(
-            &default_spec_with_overrides(&Default::default()),
+            &default_spec_with_overrides(&SpecOverrides::default()),
             "marker",
         );
         let bumped = derive_cache_key(

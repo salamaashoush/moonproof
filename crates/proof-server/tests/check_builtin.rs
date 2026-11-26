@@ -53,5 +53,5 @@ async fn a_builtin_circuit_checks_without_its_ir() {
         String::from_utf8_lossy(&bytes)
     );
     let pi_skips: Vec<Option<u64>> = tagged_deserialize(&bytes[..]).unwrap();
-    assert!(!pi_skips.is_empty());
+    assert_ne!(pi_skips, Vec::new());
 }
