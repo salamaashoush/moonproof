@@ -153,7 +153,7 @@ pub struct ContractEventFilter {
     pub contract_address: String,
     /// Non-empty when given.
     pub types: Option<Vec<ContractEventType>>,
-    /// `(field, hex prefix)` pairs, ANDed; field is one of `nullifier`,
+    /// `(field, hex prefix)` pairs, combined with AND; field is one of `nullifier`,
     /// `commitment`, `ciphertext`, `domainSep`, `tokenType`, `sender`,
     /// `recipient`. Standard events only.
     pub field_prefixes: Vec<(String, String)>,
@@ -338,7 +338,7 @@ mod tests {
     fn base(typename: &str) -> Value {
         json!({
             "__typename": typename, "id": 7, "maxId": 9, "raw": "ab", "version": 1,
-            "protocolVersion": 2001100, "contractAddress": "cc", "transactionId": 3,
+            "protocolVersion": 2_001_100, "contractAddress": "cc", "transactionId": 3,
         })
     }
 
@@ -351,7 +351,7 @@ mod tests {
         v["amount"] = json!("340282366920938463463374607431768211455");
         let e = parse_contract_event(&v).unwrap();
         assert_eq!(e.id, 7);
-        assert_eq!(e.protocol_version, 2001100);
+        assert_eq!(e.protocol_version, 2_001_100);
         assert_eq!(
             e.kind,
             ContractEventKind::UnshieldedReceive {

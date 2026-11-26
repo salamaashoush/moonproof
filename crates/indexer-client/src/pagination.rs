@@ -58,7 +58,7 @@ where
                 yield item;
             }
             // Short page → no more data.
-            if (len as i64) < page_size {
+            if i64::try_from(len).is_ok_and(|len| len < page_size) {
                 break;
             }
             offset += page_size;
@@ -112,7 +112,7 @@ mod tests {
         })
         .await
         .unwrap();
-        assert_eq!(out.len(), total as usize);
+        assert_eq!(out.len(), usize::try_from(total).unwrap());
         assert_eq!(out.first().copied(), Some(0));
         assert_eq!(out.last().copied(), Some(total - 1));
         // 1234 / 100 = 13 full + 1 short = 13 calls (last short page

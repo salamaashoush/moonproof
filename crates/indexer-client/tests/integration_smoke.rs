@@ -294,7 +294,7 @@ async fn contract_actions_subscription_handshake_succeeds() {
         Ok(Some(Ok(a))) => {
             // Extremely unlikely on a dummy address, but parse it if it
             // does come through.
-            assert!(!a.address.is_empty());
+            assert_ne!(a.address, "");
         }
         Ok(Some(Err(e))) => panic!("contractActions subscription error: {e}"),
     }
@@ -355,7 +355,7 @@ async fn dust_nullifier_transactions_subscription_handshake_succeeds() {
         Err(_) => eprintln!("  no matches within 5s (expected for dummy prefix)"),
         Ok(None) => eprintln!("  stream ended cleanly"),
         Ok(Some(Ok(m))) => {
-            assert!(!m.nullifier_le_bytes.is_empty());
+            assert_ne!(m.nullifier_le_bytes, "");
         }
         Ok(Some(Err(e))) => panic!("dustNullifierTransactions subscription error: {e}"),
     }
@@ -378,7 +378,7 @@ async fn shielded_nullifier_transactions_subscription_handshake_succeeds() {
         Err(_) => eprintln!("  no matches within 5s (expected for dummy prefix)"),
         Ok(None) => eprintln!("  stream ended cleanly"),
         Ok(Some(Ok(m))) => {
-            assert!(!m.nullifier.is_empty());
+            assert_ne!(m.nullifier, "");
         }
         Ok(Some(Err(e))) => panic!("shieldedNullifierTransactions subscription error: {e}"),
     }
@@ -424,8 +424,7 @@ async fn an_idle_subscription_survives_keepalive() {
     .expect("open an idle subscription");
     let next = tokio::time::timeout(StdDuration::from_secs(35), stream.next()).await;
     match next {
-        Err(_) => {}
-        Ok(Some(Ok(_))) => {}
+        Err(_) | Ok(Some(Ok(_))) => {}
         Ok(other) => panic!("idle subscription ended: {other:?}"),
     }
 }
