@@ -210,6 +210,273 @@ fn exact_f64(n: u128) -> f64 {
     f64::from(high) * 4_294_967_296.0 + f64::from(low)
 }
 
+/// `value` as a host shows it, for any result a binding hands out: fields
+/// in declaration order, an `Option` absent as null, bytes as bytes, an
+/// integer up to 64 bits by magnitude, and a 128-bit one (every amount)
+/// always a big integer.
+///
+/// # Errors
+///
+/// When a map key is not a string or an integer.
+pub fn to_presented<T: serde::Serialize + ?Sized>(value: &T) -> Result<Presented, ShapeError> {
+    value.serialize(Shower)
+}
+
+impl serde::ser::Error for ShapeError {
+    fn custom<T: std::fmt::Display>(msg: T) -> Self {
+        Self(msg.to_string())
+    }
+}
+
+/// Serializes into a [`Presented`].
+struct Shower;
+
+/// A sequence or a map being built.
+struct Collect {
+    items: Vec<Presented>,
+    fields: Vec<(String, Presented)>,
+    key: Option<String>,
+    /// The variant an enum's tuple or struct variant is wrapped in.
+    variant: Option<&'static str>,
+}
+
+impl Collect {
+    fn new(variant: Option<&'static str>) -> Self {
+        Self {
+            items: Vec::new(),
+            fields: Vec::new(),
+            key: None,
+            variant,
+        }
+    }
+
+    fn wrap(&self, inner: Presented) -> Presented {
+        match self.variant {
+            Some(variant) => Presented::Object(vec![(variant.to_owned(), inner)]),
+            None => inner,
+        }
+    }
+}
+
+fn signed64(n: i64) -> Presented {
+    signed_whole(i128::from(n))
+}
+
+impl serde::Serializer for Shower {
+    type Ok = Presented;
+    type Error = ShapeError;
+    type SerializeSeq = Collect;
+    type SerializeTuple = Collect;
+    type SerializeTupleStruct = Collect;
+    type SerializeTupleVariant = Collect;
+    type SerializeMap = Collect;
+    type SerializeStruct = Collect;
+    type SerializeStructVariant = Collect;
+
+    fn serialize_bool(self, v: bool) -> Result<Presented, ShapeError> {
+        Ok(Presented::Bool(v))
+    }
+    fn serialize_i8(self, v: i8) -> Result<Presented, ShapeError> {
+        Ok(signed64(i64::from(v)))
+    }
+    fn serialize_i16(self, v: i16) -> Result<Presented, ShapeError> {
+        Ok(signed64(i64::from(v)))
+    }
+    fn serialize_i32(self, v: i32) -> Result<Presented, ShapeError> {
+        Ok(signed64(i64::from(v)))
+    }
+    fn serialize_i64(self, v: i64) -> Result<Presented, ShapeError> {
+        Ok(signed64(v))
+    }
+    fn serialize_i128(self, v: i128) -> Result<Presented, ShapeError> {
+        Ok(Presented::signed_big(v))
+    }
+    fn serialize_u8(self, v: u8) -> Result<Presented, ShapeError> {
+        Ok(Presented::whole(u128::from(v)))
+    }
+    fn serialize_u16(self, v: u16) -> Result<Presented, ShapeError> {
+        Ok(Presented::whole(u128::from(v)))
+    }
+    fn serialize_u32(self, v: u32) -> Result<Presented, ShapeError> {
+        Ok(Presented::whole(u128::from(v)))
+    }
+    fn serialize_u64(self, v: u64) -> Result<Presented, ShapeError> {
+        Ok(Presented::whole(u128::from(v)))
+    }
+    fn serialize_u128(self, v: u128) -> Result<Presented, ShapeError> {
+        Ok(Presented::big(v))
+    }
+    fn serialize_f32(self, v: f32) -> Result<Presented, ShapeError> {
+        Ok(Presented::Number(f64::from(v)))
+    }
+    fn serialize_f64(self, v: f64) -> Result<Presented, ShapeError> {
+        Ok(Presented::Number(v))
+    }
+    fn serialize_char(self, v: char) -> Result<Presented, ShapeError> {
+        Ok(Presented::String(v.to_string()))
+    }
+    fn serialize_str(self, v: &str) -> Result<Presented, ShapeError> {
+        Ok(Presented::String(v.to_owned()))
+    }
+    fn serialize_bytes(self, v: &[u8]) -> Result<Presented, ShapeError> {
+        Ok(Presented::Bytes(v.to_vec()))
+    }
+    fn serialize_none(self) -> Result<Presented, ShapeError> {
+        Ok(Presented::Null)
+    }
+    fn serialize_some<T: serde::Serialize + ?Sized>(self, value: &T) -> Result<Presented, ShapeError> {
+        value.serialize(self)
+    }
+    fn serialize_unit(self) -> Result<Presented, ShapeError> {
+        Ok(Presented::Undefined)
+    }
+    fn serialize_unit_struct(self, _name: &'static str) -> Result<Presented, ShapeError> {
+        Ok(Presented::Null)
+    }
+    fn serialize_unit_variant(self, _name: &'static str, _index: u32, variant: &'static str) -> Result<Presented, ShapeError> {
+        Ok(Presented::String(variant.to_owned()))
+    }
+    fn serialize_newtype_struct<T: serde::Serialize + ?Sized>(self, _name: &'static str, value: &T) -> Result<Presented, ShapeError> {
+        value.serialize(self)
+    }
+    fn serialize_newtype_variant<T: serde::Serialize + ?Sized>(
+        self,
+        _name: &'static str,
+        _index: u32,
+        variant: &'static str,
+        value: &T,
+    ) -> Result<Presented, ShapeError> {
+        Ok(Presented::Object(vec![(variant.to_owned(), value.serialize(self)?)]))
+    }
+    fn serialize_seq(self, _len: Option<usize>) -> Result<Collect, ShapeError> {
+        Ok(Collect::new(None))
+    }
+    fn serialize_tuple(self, _len: usize) -> Result<Collect, ShapeError> {
+        Ok(Collect::new(None))
+    }
+    fn serialize_tuple_struct(self, _name: &'static str, _len: usize) -> Result<Collect, ShapeError> {
+        Ok(Collect::new(None))
+    }
+    fn serialize_tuple_variant(
+        self,
+        _name: &'static str,
+        _index: u32,
+        variant: &'static str,
+        _len: usize,
+    ) -> Result<Collect, ShapeError> {
+        Ok(Collect::new(Some(variant)))
+    }
+    fn serialize_map(self, _len: Option<usize>) -> Result<Collect, ShapeError> {
+        Ok(Collect::new(None))
+    }
+    fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<Collect, ShapeError> {
+        Ok(Collect::new(None))
+    }
+    fn serialize_struct_variant(
+        self,
+        _name: &'static str,
+        _index: u32,
+        variant: &'static str,
+        _len: usize,
+    ) -> Result<Collect, ShapeError> {
+        Ok(Collect::new(Some(variant)))
+    }
+}
+
+impl serde::ser::SerializeSeq for Collect {
+    type Ok = Presented;
+    type Error = ShapeError;
+    fn serialize_element<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ShapeError> {
+        self.items.push(value.serialize(Shower)?);
+        Ok(())
+    }
+    fn end(self) -> Result<Presented, ShapeError> {
+        Ok(Presented::Array(self.items))
+    }
+}
+
+impl serde::ser::SerializeTuple for Collect {
+    type Ok = Presented;
+    type Error = ShapeError;
+    fn serialize_element<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ShapeError> {
+        serde::ser::SerializeSeq::serialize_element(self, value)
+    }
+    fn end(self) -> Result<Presented, ShapeError> {
+        serde::ser::SerializeSeq::end(self)
+    }
+}
+
+impl serde::ser::SerializeTupleStruct for Collect {
+    type Ok = Presented;
+    type Error = ShapeError;
+    fn serialize_field<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ShapeError> {
+        serde::ser::SerializeSeq::serialize_element(self, value)
+    }
+    fn end(self) -> Result<Presented, ShapeError> {
+        serde::ser::SerializeSeq::end(self)
+    }
+}
+
+impl serde::ser::SerializeTupleVariant for Collect {
+    type Ok = Presented;
+    type Error = ShapeError;
+    fn serialize_field<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ShapeError> {
+        self.items.push(value.serialize(Shower)?);
+        Ok(())
+    }
+    fn end(self) -> Result<Presented, ShapeError> {
+        let inner = Presented::Array(self.items.clone());
+        Ok(self.wrap(inner))
+    }
+}
+
+impl serde::ser::SerializeMap for Collect {
+    type Ok = Presented;
+    type Error = ShapeError;
+    fn serialize_key<T: serde::Serialize + ?Sized>(&mut self, key: &T) -> Result<(), ShapeError> {
+        self.key = Some(match key.serialize(Shower)? {
+            Presented::String(s) => s,
+            Presented::Number(n) => format!("{n}"),
+            Presented::BigInt { negative, magnitude } => format!("{}{magnitude}", if negative { "-" } else { "" }),
+            other => return Err(ShapeError(format!("a map key is a string or an integer, not {other:?}"))),
+        });
+        Ok(())
+    }
+    fn serialize_value<T: serde::Serialize + ?Sized>(&mut self, value: &T) -> Result<(), ShapeError> {
+        let key = self.key.take().ok_or_else(|| ShapeError("a map value without its key".to_owned()))?;
+        self.fields.push((key, value.serialize(Shower)?));
+        Ok(())
+    }
+    fn end(self) -> Result<Presented, ShapeError> {
+        Ok(Presented::Object(self.fields))
+    }
+}
+
+impl serde::ser::SerializeStruct for Collect {
+    type Ok = Presented;
+    type Error = ShapeError;
+    fn serialize_field<T: serde::Serialize + ?Sized>(&mut self, key: &'static str, value: &T) -> Result<(), ShapeError> {
+        self.fields.push((key.to_owned(), value.serialize(Shower)?));
+        Ok(())
+    }
+    fn end(self) -> Result<Presented, ShapeError> {
+        Ok(Presented::Object(self.fields))
+    }
+}
+
+impl serde::ser::SerializeStructVariant for Collect {
+    type Ok = Presented;
+    type Error = ShapeError;
+    fn serialize_field<T: serde::Serialize + ?Sized>(&mut self, key: &'static str, value: &T) -> Result<(), ShapeError> {
+        self.fields.push((key.to_owned(), value.serialize(Shower)?));
+        Ok(())
+    }
+    fn end(self) -> Result<Presented, ShapeError> {
+        let inner = Presented::Object(self.fields.clone());
+        Ok(self.wrap(inner))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,4 +531,44 @@ mod tests {
             Ok(Presented::object([("a", Presented::Number(1.0)), ("b", Presented::Null)]))
         );
     }
+
+    #[test]
+    fn a_result_struct_shows_its_fields_in_order_with_amounts_big() {
+        #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Balance {
+            address: String,
+            night_available: u128,
+            height: u64,
+            memo: Option<String>,
+            raw: serde_bytes_like::Bytes,
+        }
+        mod serde_bytes_like {
+            pub struct Bytes(pub Vec<u8>);
+            impl serde::Serialize for Bytes {
+                fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                    s.serialize_bytes(&self.0)
+                }
+            }
+        }
+        let shown = to_presented(&Balance {
+            address: "addr".to_owned(),
+            night_available: 5,
+            height: 7,
+            memo: None,
+            raw: serde_bytes_like::Bytes(vec![1, 2]),
+        })
+        .unwrap();
+        assert_eq!(
+            shown,
+            Presented::object([
+                ("address", Presented::String("addr".to_owned())),
+                ("nightAvailable", Presented::big(5)),
+                ("height", Presented::Number(7.0)),
+                ("memo", Presented::Null),
+                ("raw", Presented::Bytes(vec![1, 2])),
+            ])
+        );
+    }
+
 }
