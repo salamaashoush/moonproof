@@ -25,7 +25,7 @@ mod network;
 pub use account::Account;
 pub use artifact::Artifact;
 pub use coverage::{CircuitCoverage, Coverage, Outcome};
-pub use chain::{CallOutcome, CalleeOutcome, Chain, ContractId, Snapshot, Submitted, Witnesses};
+pub use chain::{Batch, CallOutcome, CalleeOutcome, Chain, ContractId, Snapshot, Submitted, Witnesses};
 pub use contract_chain::ContractChain;
 #[cfg(feature = "network")]
 pub use network::NetworkChain;

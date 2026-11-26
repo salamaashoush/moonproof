@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -11,6 +12,7 @@ use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, InProcessProofProvider,
     InMemoryPrivateStateProvider, IndexerPublicDataProvider, NodeClientMidnightProvider,
 };
+use moonproof_contracts::transaction::{ScopedTransactionOptions, TransactionContextImpl};
 use moonproof_contracts::tx_interfaces::{
     CallOptions, CircuitMaintenanceTx, ContractMaintenanceTx, MaintenanceOptions,
 };
@@ -30,7 +32,7 @@ use tokio::sync::Mutex;
 
 use crate::account::Account;
 use crate::artifact::Artifact;
-use crate::chain::{CallOutcome, ContractId, HostWitnesses, Snapshot, Submitted, Witnesses};
+use crate::chain::{Batch, CallOutcome, ContractId, HostWitnesses, Snapshot, Submitted, Witnesses};
 use crate::contract_chain::ContractChain;
 use crate::effects::{CallEffects, Holder, Token};
 use crate::error::{Error, Result};
@@ -44,12 +46,23 @@ struct Deployed {
     private_state: RuntimeValue,
 }
 
+/// An open batch: the signer's turn, held until it lands; the scope its
+/// calls merge into, opened by the first; and the private state each
+/// contract's calls leave, kept until the transaction succeeds.
+struct Batching {
+    _turn: tokio::sync::OwnedMutexGuard<()>,
+    scope: Option<Arc<TransactionContextImpl>>,
+    private: HashMap<usize, RuntimeValue>,
+}
+
 /// A network, signing with one unlocked wallet.
 pub struct NetworkChain {
     signer: Arc<Signer>,
     account: Account,
     providers: Mutex<HashMap<PathBuf, Arc<ErasedProviders>>>,
     contracts: Mutex<Vec<Deployed>>,
+    batches: Mutex<HashMap<u64, Batching>>,
+    next_batch: AtomicU64,
 }
 
 impl std::fmt::Debug for NetworkChain {
@@ -69,6 +82,8 @@ impl NetworkChain {
             account,
             providers: Mutex::new(HashMap::new()),
             contracts: Mutex::new(Vec::new()),
+            batches: Mutex::new(HashMap::new()),
+            next_batch: AtomicU64::new(1),
         }
     }
 
@@ -288,74 +303,84 @@ impl ContractChain for NetworkChain {
     }
 
     async fn call(&self, id: ContractId, circuit: &str, args: RuntimeValue, caller: &Account) -> Result<CallOutcome> {
-        self.check_signer(caller)?;
-        let mut contracts = self.contracts.lock().await;
-        let deployed = contracts
-            .get_mut(id.index())
-            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
-        deployed.artifact.circuit(circuit)?;
-        let name = deployed.artifact.name().to_owned();
-        let fail = |message: String| Error::Call {
-            contract: name.clone(),
-            circuit: circuit.to_owned(),
-            message,
-        };
-        let _turn = self.signer.turn().await;
-        let context = self.signer.submit_context().await.map_err(|e| fail(format!("{e:#}")))?;
-        let options = CallOptions {
-            current_time: context.current_time,
-            network_id: context.network_id,
-            fee_balancing: Some(context.fee_balancing),
-            initial_private_state: Some(deployed.private_state.clone()),
-            ..CallOptions::default()
-        };
-        let mut rng = rand::rngs::StdRng::from_entropy();
-        let called = deployed
-            .contract
-            .calls()
-            .call_with_optional_scope(&mut rng, CircuitId::new(circuit.to_owned()), args, options, None)
-            .await;
-        self.signer.forget_sync().await;
-        let outcome = called.map_err(|e| match e {
-            ContractRuntimeError::AssertionFailed(reason) => Error::Reverted {
-                contract: name.clone(),
-                circuit: circuit.to_owned(),
-                reason,
+        Box::pin(self.call_with(None, id, circuit, args, caller)).await
+    }
+
+    async fn begin_batch(&self) -> Result<Batch> {
+        let turn = self.signer.turn().await;
+        let id = self.next_batch.fetch_add(1, Ordering::Relaxed);
+        self.batches.lock().await.insert(
+            id,
+            Batching {
+                _turn: turn,
+                scope: None,
+                private: HashMap::new(),
             },
-            other => fail(other.to_string()),
-        })?;
-        let result = &outcome.unsubmitted.result;
-        deployed.private_state = result.private.next_private_state.clone();
-        let public_data = transcript_bytes(&result.public.partitioned_transcript)
-            .map_err(|e| fail(format!("serializing the transcript: {e}")))?;
-        Ok(CallOutcome {
-            result: result.private.result.clone(),
-            effects: transcript_effects(&result.public.partitioned_transcript),
-            events: result.public.events.iter().map(|e| Event::from_runtime(&e.event)).collect(),
-            calls: Vec::new(),
-            balance_changes: Vec::new(),
-            public_data,
-            submitted: outcome.finalized.as_ref().map(|f| Submitted {
-                tx_hash: f.finalized.tx_hash.as_str().to_owned(),
-                block_height: f.finalized.block_height,
-            }),
-        })
+        );
+        Ok(Batch::from_id(id))
+    }
+
+    async fn call_in(
+        &self,
+        batch: &Batch,
+        id: ContractId,
+        circuit: &str,
+        args: RuntimeValue,
+        caller: &Account,
+    ) -> Result<CallOutcome> {
+        Box::pin(self.call_with(Some(batch), id, circuit, args, caller)).await
+    }
+
+    async fn commit_batch(&self, batch: Batch) -> Result<Option<Submitted>> {
+        let batching = self
+            .batches
+            .lock()
+            .await
+            .remove(&batch.id())
+            .ok_or(Error::UnknownBatch(batch.id()))?;
+        let Some(scope) = &batching.scope else {
+            return Ok(None);
+        };
+        let submitted = scope.submit().await;
+        self.signer.forget_sync().await;
+        let finalized = submitted.map_err(|e| Error::Batch(e.to_string()))?;
+        let mut contracts = self.contracts.lock().await;
+        for (i, private_state) in batching.private {
+            if let Some(deployed) = contracts.get_mut(i) {
+                deployed.private_state = private_state;
+            }
+        }
+        Ok(Some(Submitted {
+            tx_hash: finalized.finalized.tx_hash.as_str().to_owned(),
+            block_height: finalized.finalized.block_height,
+        }))
+    }
+
+    async fn abort_batch(&self, batch: Batch) -> Result<()> {
+        self.batches
+            .lock()
+            .await
+            .remove(&batch.id())
+            .map(drop)
+            .ok_or(Error::UnknownBatch(batch.id()))
     }
 
     async fn remove_verifier_key(&self, id: ContractId, circuit: &str) -> Result<Option<Submitted>> {
         let (name, providers, address) = self.maintained(id, Some(circuit)).await?;
         let tx = CircuitMaintenanceTx::new(providers, address, CircuitId::new(circuit.to_owned()));
-        self.maintenance(&name, |options, mut rng| async move { tx.remove_verifier_key(&mut rng, options).await })
-            .await
+        Box::pin(self.maintenance(&name, |options, mut rng| async move {
+            Box::pin(tx.remove_verifier_key(&mut rng, options)).await
+        }))
+        .await
     }
 
     async fn insert_verifier_key(&self, id: ContractId, circuit: &str, key: &[u8]) -> Result<Option<Submitted>> {
         let (name, providers, address) = self.maintained(id, Some(circuit)).await?;
         let tx = CircuitMaintenanceTx::new(providers, address, CircuitId::new(circuit.to_owned()));
         let key = moonproof_contracts::types::VerifierKey::new(key.to_vec());
-        self.maintenance(&name, |options, mut rng| async move {
-            tx.insert_verifier_key(&mut rng, key, options).await
-        })
+        Box::pin(self.maintenance(&name, |options, mut rng| async move {
+            Box::pin(tx.insert_verifier_key(&mut rng, key, options)).await
+        }))
         .await
     }
 
@@ -366,8 +391,10 @@ impl ContractChain for NetworkChain {
             message: format!("not a signing key: {e}"),
         })?;
         let tx = ContractMaintenanceTx::new(providers, address);
-        self.maintenance(&name, |options, mut rng| async move { tx.replace_authority(&mut rng, key, options).await })
-            .await
+        Box::pin(self.maintenance(&name, |options, mut rng| async move {
+            Box::pin(tx.replace_authority(&mut rng, key, options)).await
+        }))
+        .await
     }
 
     async fn artifact(&self, id: ContractId) -> Result<Artifact> {
@@ -502,6 +529,104 @@ impl ContractChain for NetworkChain {
 }
 
 impl NetworkChain {
+    /// Call `circuit` of contract `id`: submitted on its own, or merged
+    /// into `batch`'s transaction.
+    async fn call_with(
+        &self,
+        batch: Option<&Batch>,
+        id: ContractId,
+        circuit: &str,
+        args: RuntimeValue,
+        caller: &Account,
+    ) -> Result<CallOutcome> {
+        self.check_signer(caller)?;
+        let mut contracts = self.contracts.lock().await;
+        let deployed = contracts
+            .get_mut(id.index())
+            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        deployed.artifact.circuit(circuit)?;
+        let name = deployed.artifact.name().to_owned();
+        let fail = |message: String| Error::Call {
+            contract: name.clone(),
+            circuit: circuit.to_owned(),
+            message,
+        };
+        let (scope, private_state) = match batch {
+            Some(batch) => {
+                let mut batches = self.batches.lock().await;
+                let batching = batches.get_mut(&batch.id()).ok_or(Error::UnknownBatch(batch.id()))?;
+                let scope = Arc::clone(batching.scope.get_or_insert_with(|| {
+                    Arc::new(TransactionContextImpl::new(
+                        Arc::clone(&deployed.providers),
+                        ScopedTransactionOptions::default(),
+                    ))
+                }));
+                let private_state = batching
+                    .private
+                    .get(&id.index())
+                    .cloned()
+                    .unwrap_or_else(|| deployed.private_state.clone());
+                (Some(scope), private_state)
+            },
+            None => (None, deployed.private_state.clone()),
+        };
+        // A batch holds the turn until it lands.
+        let _turn = match scope {
+            Some(_) => None,
+            None => Some(self.signer.turn().await),
+        };
+        let context = self.signer.submit_context().await.map_err(|e| fail(format!("{e:#}")))?;
+        let options = CallOptions {
+            current_time: context.current_time,
+            network_id: context.network_id,
+            fee_balancing: Some(context.fee_balancing),
+            initial_private_state: Some(private_state),
+            ..CallOptions::default()
+        };
+        let mut rng = rand::rngs::StdRng::from_entropy();
+        let called = deployed
+            .contract
+            .calls()
+            .call_with_optional_scope(&mut rng, CircuitId::new(circuit.to_owned()), args, options, scope.as_ref())
+            .await;
+        if scope.is_none() {
+            self.signer.forget_sync().await;
+        }
+        let outcome = called.map_err(|e| match e {
+            ContractRuntimeError::AssertionFailed(reason) => Error::Reverted {
+                contract: name.clone(),
+                circuit: circuit.to_owned(),
+                reason,
+            },
+            other => fail(other.to_string()),
+        })?;
+        let result = &outcome.unsubmitted.result;
+        let next_private = result.private.next_private_state.clone();
+        match batch {
+            Some(batch) => {
+                if let Some(batching) = self.batches.lock().await.get_mut(&batch.id()) {
+                    batching.private.insert(id.index(), next_private);
+                }
+            },
+            None => deployed.private_state = next_private,
+        }
+        let public_data = transcript_bytes(&result.public.partitioned_transcript)
+            .map_err(|e| fail(format!("serializing the transcript: {e}")))?;
+        Ok(CallOutcome {
+            result: result.private.result.clone(),
+            effects: transcript_effects(&result.public.partitioned_transcript),
+            events: result.public.events.iter().map(|e| Event::from_runtime(&e.event)).collect(),
+            calls: Vec::new(),
+            balance_changes: Vec::new(),
+            public_data,
+            submitted: outcome.finalized.as_ref().map(|f| Submitted {
+                tx_hash: f.finalized.tx_hash.as_str().to_owned(),
+                block_height: f.finalized.block_height,
+            }),
+        })
+    }
+
+
     /// What maintaining contract `id` needs: its name, providers and
     /// address, with `circuit` checked against its artifact.
     async fn maintained(

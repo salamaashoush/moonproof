@@ -32,6 +32,10 @@ pub enum Error {
     Ledger { contract: String, field: String, message: String },
     #[error("no contract {0} on this chain")]
     UnknownContractId(String),
+    #[error("no batch {0} is open on this chain")]
+    UnknownBatch(u64),
+    #[error("committing the batch: {0}")]
+    Batch(String),
     #[error("no snapshot {0} on this chain")]
     UnknownSnapshot(u64),
     /// The chain cannot do this: a network has no clock to move, no

@@ -7,7 +7,7 @@ use async_trait::async_trait;
 
 use crate::account::Account;
 use crate::artifact::Artifact;
-use crate::chain::{CallOutcome, ContractId, Snapshot, Submitted, Witnesses};
+use crate::chain::{Batch, CallOutcome, ContractId, Snapshot, Submitted, Witnesses};
 use crate::effects::{Holder, Token};
 use crate::error::Result;
 use crate::RuntimeValue;
@@ -46,6 +46,30 @@ pub trait ContractChain: Send + Sync {
 
     /// Call `circuit` of contract `id` with `args` as `caller`.
     async fn call(&self, id: ContractId, circuit: &str, args: RuntimeValue, caller: &Account) -> Result<CallOutcome>;
+
+    /// Start a batch: calls made in it with [`Self::call_in`] see each
+    /// other's effects and land together when it is committed (on a
+    /// network, as one transaction), or not at all. Where one wallet
+    /// signs, the batch holds its turn until committed or aborted, so
+    /// every call it makes in the meantime goes through `call_in`.
+    async fn begin_batch(&self) -> Result<Batch>;
+
+    /// Call `circuit` of contract `id` within `batch`.
+    async fn call_in(
+        &self,
+        batch: &Batch,
+        id: ContractId,
+        circuit: &str,
+        args: RuntimeValue,
+        caller: &Account,
+    ) -> Result<CallOutcome>;
+
+    /// Land `batch`'s calls; `None` when it made none, or on a chain
+    /// without transactions.
+    async fn commit_batch(&self, batch: Batch) -> Result<Option<Submitted>>;
+
+    /// Drop `batch`: none of its calls land.
+    async fn abort_batch(&self, batch: Batch) -> Result<()>;
 
     async fn artifact(&self, id: ContractId) -> Result<Artifact>;
 
@@ -136,6 +160,29 @@ impl ContractChain for crate::Chain {
 
     async fn call(&self, id: ContractId, circuit: &str, args: RuntimeValue, caller: &Account) -> Result<CallOutcome> {
         Self::call(self, id, circuit, args, caller).await
+    }
+
+    async fn begin_batch(&self) -> Result<Batch> {
+        Ok(Self::begin_batch(self).await)
+    }
+
+    async fn call_in(
+        &self,
+        batch: &Batch,
+        id: ContractId,
+        circuit: &str,
+        args: RuntimeValue,
+        caller: &Account,
+    ) -> Result<CallOutcome> {
+        Self::call_in(self, batch, id, circuit, args, caller).await
+    }
+
+    async fn commit_batch(&self, batch: Batch) -> Result<Option<Submitted>> {
+        Self::commit_batch(self, batch).await.map(|()| None)
+    }
+
+    async fn abort_batch(&self, batch: Batch) -> Result<()> {
+        Self::abort_batch(self, batch).await
     }
 
     async fn artifact(&self, id: ContractId) -> Result<Artifact> {

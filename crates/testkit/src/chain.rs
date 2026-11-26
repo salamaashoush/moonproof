@@ -1,6 +1,6 @@
 //! The in-process chain: deployed contracts, one clock, and snapshots.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
@@ -48,6 +48,22 @@ impl moonproof_runtime::witnesses::Witnesses for HostWitnesses {
         private_state: &RuntimeValue,
     ) -> moonproof_runtime::ir::error::Result<WitnessResult> {
         self.0.invoke(witness_name, args, private_state)
+    }
+}
+
+/// Calls that land on a chain together, or not at all.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Batch(u64);
+
+impl Batch {
+    #[must_use]
+    pub fn id(&self) -> u64 {
+        self.0
+    }
+
+    #[must_use]
+    pub fn from_id(id: u64) -> Self {
+        Self(id)
     }
 }
 
@@ -161,12 +177,23 @@ struct Saved {
 /// Users' unshielded balances, by user address.
 type Balances = BTreeMap<[u8; 32], BTreeMap<Token, u128>>;
 
+/// A batch's view of the chain: every contract and user balance as its
+/// calls left them, and which of them those calls changed.
+struct Working {
+    contracts: Vec<moonproof_simulator::Snapshot>,
+    accounts: Balances,
+    touched: BTreeSet<usize>,
+    users: BTreeSet<[u8; 32]>,
+}
+
 struct State {
     now: Timestamp,
     contracts: Vec<Deployed>,
     accounts: Balances,
     snapshots: BTreeMap<u64, Saved>,
     next_snapshot: u64,
+    batches: BTreeMap<u64, Working>,
+    next_batch: u64,
 }
 
 /// An in-process chain: contracts execute their circuits directly
@@ -202,6 +229,8 @@ impl Chain {
                 accounts: BTreeMap::new(),
                 snapshots: BTreeMap::new(),
                 next_snapshot: 1,
+                batches: BTreeMap::new(),
+                next_batch: 1,
             }),
         }
     }
@@ -331,7 +360,117 @@ impl Chain {
     /// fails (an `assert` that does not hold); the contract's state is
     /// then unchanged.
     pub async fn call(&self, id: ContractId, circuit: &str, args: RuntimeValue, caller: &Account) -> Result<CallOutcome> {
-        let ran = self.call_tree(id, circuit, args, caller).await;
+        let mut state = self.state.lock().await;
+        let ran = call_tree(&mut state, id, circuit, args, caller).await;
+        self.record(circuit, ran)
+    }
+
+    /// Start a batch: calls made in it with [`Self::call_in`] see each
+    /// other's effects at once and land in the chain together when it is
+    /// committed, or not at all.
+    pub async fn begin_batch(&self) -> Batch {
+        let mut state = self.state.lock().await;
+        let id = state.next_batch;
+        state.next_batch += 1;
+        let working = Working {
+            contracts: state.contracts.iter().map(|d| d.sim.snapshot()).collect(),
+            accounts: state.accounts.clone(),
+            touched: BTreeSet::new(),
+            users: BTreeSet::new(),
+        };
+        state.batches.insert(id, working);
+        Batch(id)
+    }
+
+    /// Call `circuit` of contract `id` within `batch`: against the chain
+    /// as the batch's earlier calls left it, the chain itself unchanged
+    /// until the batch is committed.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::call`], and when `batch` is not open on this chain.
+    pub async fn call_in(
+        &self,
+        batch: &Batch,
+        id: ContractId,
+        circuit: &str,
+        args: RuntimeValue,
+        caller: &Account,
+    ) -> Result<CallOutcome> {
+        let mut state = self.state.lock().await;
+        let mut working = state.batches.remove(&batch.0).ok_or(Error::UnknownBatch(batch.0))?;
+        let live: Vec<moonproof_simulator::Snapshot> = state.contracts.iter().map(|d| d.sim.snapshot()).collect();
+        let live_accounts = std::mem::replace(&mut state.accounts, working.accounts.clone());
+        working.contracts.extend(live[working.contracts.len()..].iter().cloned());
+        for (deployed, snapshot) in state.contracts.iter_mut().zip(&working.contracts) {
+            deployed.sim.revert_to(snapshot.clone());
+        }
+        let ran = call_tree(&mut state, id, circuit, args, caller).await;
+        if let Ok((outcome, _)) = &ran {
+            working.touched.insert(id.0);
+            working.touched.insert(state.contracts[id.0].on);
+            let addresses = outcome.calls.iter().map(|c| c.contract).chain(
+                outcome.balance_changes.iter().filter_map(|change| match change.holder {
+                    Holder::Contract(address) => Some(address),
+                    Holder::User(_) => None,
+                }),
+            );
+            for address in addresses {
+                if let Some(i) = deployment_at(&state.contracts, address) {
+                    working.touched.insert(i);
+                }
+            }
+            working.users.extend(outcome.balance_changes.iter().filter_map(|change| match change.holder {
+                Holder::User(user) => Some(user),
+                Holder::Contract(_) => None,
+            }));
+            working.contracts = state.contracts.iter().map(|d| d.sim.snapshot()).collect();
+            working.accounts = state.accounts.clone();
+        }
+        for (deployed, snapshot) in state.contracts.iter_mut().zip(live) {
+            deployed.sim.revert_to(snapshot);
+        }
+        state.accounts = live_accounts;
+        state.batches.insert(batch.0, working);
+        drop(state);
+        self.record(circuit, ran)
+    }
+
+    /// Land `batch`'s calls in the chain: every contract and balance they
+    /// changed takes the state the batch left it in.
+    ///
+    /// # Errors
+    ///
+    /// When `batch` is not open on this chain.
+    pub async fn commit_batch(&self, batch: Batch) -> Result<()> {
+        let mut state = self.state.lock().await;
+        let working = state.batches.remove(&batch.0).ok_or(Error::UnknownBatch(batch.0))?;
+        for i in working.touched {
+            if let (Some(deployed), Some(snapshot)) = (state.contracts.get_mut(i), working.contracts.get(i)) {
+                deployed.sim.revert_to(snapshot.clone());
+            }
+        }
+        for user in working.users {
+            match working.accounts.get(&user) {
+                Some(tokens) => state.accounts.insert(user, tokens.clone()),
+                None => state.accounts.remove(&user),
+            };
+        }
+        Ok(())
+    }
+
+    /// Drop `batch`: none of its calls land.
+    ///
+    /// # Errors
+    ///
+    /// When `batch` is not open on this chain.
+    pub async fn abort_batch(&self, batch: Batch) -> Result<()> {
+        let mut state = self.state.lock().await;
+        state.batches.remove(&batch.0).ok_or(Error::UnknownBatch(batch.0))?;
+        Ok(())
+    }
+
+    fn record(&self, circuit: &str, ran: Result<(CallOutcome, CallNames)>) -> Result<CallOutcome> {
         if let Some(coverage) = &self.coverage {
             match &ran {
                 Ok((outcome, names)) => {
@@ -348,121 +487,116 @@ impl Chain {
         ran.map(|(outcome, _)| outcome)
     }
 
-    async fn call_tree(
-        &self,
-        id: ContractId,
-        circuit: &str,
-        args: RuntimeValue,
-        caller: &Account,
-    ) -> Result<(CallOutcome, CallNames)> {
-        let mut state = self.state.lock().await;
-        let State {
-            now, contracts, accounts, ..
-        } = &mut *state;
-        let on = contracts
-            .get(id.0)
-            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?
-            .on;
-        let name = contracts[id.0].artifact.name().to_owned();
-        contracts[id.0].artifact.circuit(circuit)?;
-        let fail = |message: String| Error::Call {
-            contract: name.clone(),
-            circuit: circuit.to_owned(),
-            message,
-        };
-        let entry: EntryPointBuf = circuit.as_bytes().into();
-        if contracts[on].sim.contract_state().operations.get(&entry).is_none() {
-            return Err(fail(format!(
-                "operation `{circuit}` has no verifier key on chain, so the ledger rejects the call"
-            )));
-        }
-        let callees = callees_of(contracts, on);
-        let before: Vec<moonproof_simulator::Snapshot> = contracts.iter().map(|d| d.sim.snapshot()).collect();
-        let restore = |contracts: &mut Vec<Deployed>| {
-            for (deployed, snapshot) in contracts.iter_mut().zip(&before) {
-                deployed.sim.revert_to(snapshot.clone());
-            }
-        };
+}
 
-        if on != id.0 {
-            let current = contracts[on].sim.contract_state().clone();
-            contracts[id.0].sim.set_contract_state(current);
+async fn call_tree(
+    state: &mut State,
+    id: ContractId,
+    circuit: &str,
+    args: RuntimeValue,
+    caller: &Account,
+) -> Result<(CallOutcome, CallNames)> {
+    let State {
+        now, contracts, accounts, ..
+    } = state;
+    let on = contracts
+        .get(id.0)
+        .ok_or_else(|| Error::UnknownContractId(id.to_string()))?
+        .on;
+    let name = contracts[id.0].artifact.name().to_owned();
+    contracts[id.0].artifact.circuit(circuit)?;
+    let fail = |message: String| Error::Call {
+        contract: name.clone(),
+        circuit: circuit.to_owned(),
+        message,
+    };
+    if !has_operation(contracts[on].sim.contract_state(), circuit) {
+        return Err(fail(format!(
+            "operation `{circuit}` has no verifier key on chain, so the ledger rejects the call"
+        )));
+    }
+    let callees = callees_of(contracts, on);
+    let before: Vec<moonproof_simulator::Snapshot> = contracts.iter().map(|d| d.sim.snapshot()).collect();
+    let restore = |contracts: &mut Vec<Deployed>| {
+        for (deployed, snapshot) in contracts.iter_mut().zip(&before) {
+            deployed.sim.revert_to(snapshot.clone());
         }
-        let deployed = &mut contracts[id.0];
-        deployed.sim.prank(caller.coin_public_key());
-        deployed.sim.warp(*now);
-        let tree = deployed
-            .sim
-            .call_tree(circuit, args, &|address| callees.get(address).map(|(_, c)| c.clone()))
-            .await
-            .map_err(|e| match e {
-                moonproof_simulator::SimulatorError::Reverted { reason, .. } => Error::Reverted {
-                    contract: name.clone(),
-                    circuit: circuit.to_owned(),
-                    reason,
-                },
-                other => fail(other.to_string()),
-            })?;
-        let root_address = *deployed.sim.contract_address();
-        if on != id.0 {
-            let next = contracts[id.0].sim.contract_state().clone();
-            contracts[on].sim.set_contract_state(next);
-        }
-        for call in &tree.callees {
-            if let Some((i, _)) = callees.get(&call.contract_address) {
-                contracts[*i].sim.set_contract_state(call.next_contract_state.clone());
-            }
-        }
+    };
 
-        let public_data = public_data(&tree).map_err(|e| fail(format!("serializing the transcript: {e}")))?;
-        let effects = CallEffects::from_ledger(&tree.root.effects);
-        let callee_effects: Vec<([u8; 32], CallEffects)> = tree
-            .callees
-            .iter()
-            .map(|call| (call.contract_address.0.0, CallEffects::from_ledger(&call.effects)))
-            .collect();
-        let mut all: Vec<([u8; 32], &CallEffects)> = vec![(root_address.0.0, &effects)];
-        all.extend(callee_effects.iter().map(|(address, e)| (*address, e)));
-        let balance_changes = match settle_tree(contracts, accounts, &all, caller.user_address()) {
-            Ok(changes) => changes,
-            Err(message) => {
-                restore(contracts);
-                return Err(fail(message));
+    sync_handle(contracts, id.0, on);
+    let deployed = &mut contracts[id.0];
+    deployed.sim.prank(caller.coin_public_key());
+    deployed.sim.warp(*now);
+    let tree = deployed
+        .sim
+        .call_tree(circuit, args, &|address| callees.get(address).map(|(_, c)| c.clone()))
+        .await
+        .map_err(|e| match e {
+            moonproof_simulator::SimulatorError::Reverted { reason, .. } => Error::Reverted {
+                contract: name.clone(),
+                circuit: circuit.to_owned(),
+                reason,
             },
-        };
-        let names = CallNames {
-            root: name.clone(),
-            callees: tree
-                .callees
-                .iter()
-                .map(|call| {
-                    callees
-                        .get(&call.contract_address)
-                        .map_or_else(String::new, |(i, _)| contracts[*i].artifact.name().to_owned())
-                })
-                .collect(),
-        };
-        let outcome = CallOutcome {
-            result: tree.root.result,
-            events: tree.root.emitted_events.iter().map(Event::from_runtime).collect(),
-            effects,
-            calls: tree
-                .callees
-                .iter()
-                .zip(callee_effects)
-                .map(|(call, (contract, effects))| CalleeOutcome {
-                    contract,
-                    circuit: call.circuit_id.clone(),
-                    effects,
-                })
-                .collect(),
-            balance_changes,
-            public_data,
-            submitted: None,
-        };
-        Ok((outcome, names))
+            other => fail(other.to_string()),
+        })?;
+    let root_address = *deployed.sim.contract_address();
+    sync_handle(contracts, on, id.0);
+    for call in &tree.callees {
+        if let Some((i, _)) = callees.get(&call.contract_address) {
+            contracts[*i].sim.set_contract_state(call.next_contract_state.clone());
+        }
     }
 
+    let public_data = public_data(&tree).map_err(|e| fail(format!("serializing the transcript: {e}")))?;
+    let effects = CallEffects::from_ledger(&tree.root.effects);
+    let callee_effects: Vec<([u8; 32], CallEffects)> = tree
+        .callees
+        .iter()
+        .map(|call| (call.contract_address.0.0, CallEffects::from_ledger(&call.effects)))
+        .collect();
+    let mut all: Vec<([u8; 32], &CallEffects)> = vec![(root_address.0.0, &effects)];
+    all.extend(callee_effects.iter().map(|(address, e)| (*address, e)));
+    let balance_changes = match settle_tree(contracts, accounts, &all, caller.user_address()) {
+        Ok(changes) => changes,
+        Err(message) => {
+            restore(contracts);
+            return Err(fail(message));
+        },
+    };
+    let names = CallNames {
+        root: name.clone(),
+        callees: tree
+            .callees
+            .iter()
+            .map(|call| {
+                callees
+                    .get(&call.contract_address)
+                    .map_or_else(String::new, |(i, _)| contracts[*i].artifact.name().to_owned())
+            })
+            .collect(),
+    };
+    let outcome = CallOutcome {
+        result: tree.root.result,
+        events: tree.root.emitted_events.iter().map(Event::from_runtime).collect(),
+        effects,
+        calls: tree
+            .callees
+            .iter()
+            .zip(callee_effects)
+            .map(|(call, (contract, effects))| CalleeOutcome {
+                contract,
+                circuit: call.circuit_id.clone(),
+                effects,
+            })
+            .collect(),
+        balance_changes,
+        public_data,
+        submitted: None,
+    };
+    Ok((outcome, names))
+}
+
+impl Chain {
     /// Remove the verifier key of contract `id`'s circuit `circuit`, as
     /// its maintenance authority: calls to it are rejected until a key is
     /// inserted again.
@@ -815,6 +949,30 @@ impl Chain {
         state.accounts = accounts;
         Ok(())
     }
+}
+
+/// Whether `state` has an operation for `circuit`, as the ledger requires
+/// of a call to it.
+fn has_operation(state: &ContractState<Db>, circuit: &str) -> bool {
+    let entry: EntryPointBuf = circuit.as_bytes().into();
+    state.operations.get(&entry).is_some()
+}
+
+/// Bring handle `to` up to the contract state handle `from` holds: a join
+/// before its call from its deployment, and the deployment after.
+fn sync_handle(contracts: &mut [Deployed], to: usize, from: usize) {
+    if to != from {
+        let current = contracts[from].sim.contract_state().clone();
+        contracts[to].sim.set_contract_state(current);
+    }
+}
+
+/// The index of the deployment at `address`.
+fn deployment_at(contracts: &[Deployed], address: [u8; 32]) -> Option<usize> {
+    contracts
+        .iter()
+        .enumerate()
+        .position(|(i, d)| d.on == i && d.sim.contract_address().0.0 == address)
 }
 
 /// The deployment handle `id` is on, which holds the contract's state.

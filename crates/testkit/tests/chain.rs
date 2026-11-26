@@ -469,3 +469,61 @@ async fn maintenance_names_an_unknown_circuit() {
     let err = chain.remove_verifier_key(id, "decrement").await.unwrap_err();
     assert!(matches!(&err, Error::UnknownCircuit { .. }), "{err}");
 }
+
+#[tokio::test]
+async fn a_batch_lands_its_calls_together_on_commit() {
+    let chain = Chain::simulator();
+    let id = chain
+        .deploy(&fixture("counter"), RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+    let batch = chain.begin_batch().await;
+    chain.call_in(&batch, id, "increment", RuntimeValue::Null, &alice()).await.unwrap();
+    chain.call_in(&batch, id, "increment", RuntimeValue::Null, &alice()).await.unwrap();
+    assert_eq!(chain.read(id, "round").await.unwrap(), RuntimeValue::Int(0), "nothing lands before commit");
+    chain.commit_batch(batch).await.unwrap();
+    assert_eq!(chain.read(id, "round").await.unwrap(), RuntimeValue::Int(2));
+}
+
+#[tokio::test]
+async fn an_aborted_batch_lands_nothing() {
+    let chain = Chain::simulator();
+    let id = chain
+        .deploy(&fixture("registry"), RuntimeValue::Null, Arc::new(LocalCount), RuntimeValue::Int(10), &alice())
+        .await
+        .unwrap();
+    let batch = chain.begin_batch().await;
+    let first = chain.call_in(&batch, id, "incrementBy", RuntimeValue::Int(5), &alice()).await.unwrap();
+    let second = chain.call_in(&batch, id, "incrementBy", RuntimeValue::Int(5), &alice()).await.unwrap();
+    assert_eq!((first.result, second.result), (RuntimeValue::Int(10), RuntimeValue::Int(11)));
+    let id_of = batch.id();
+    chain.abort_batch(batch).await.unwrap();
+    assert_eq!(chain.private_state(id).await.unwrap(), RuntimeValue::Int(10));
+    assert_eq!(chain.read(id, "round").await.unwrap(), RuntimeValue::Int(0));
+    let err = chain.commit_batch(moonproof_testkit::Batch::from_id(id_of)).await.unwrap_err();
+    assert!(matches!(err, Error::UnknownBatch(_)), "{err}");
+}
+
+#[tokio::test]
+async fn a_batch_moves_balances_only_when_committed() {
+    let chain = Chain::simulator();
+    let alice = alice();
+    let id = chain
+        .deploy(&fixture("unshielded_payout"), RuntimeValue::Null, Arc::new(NoWitnesses), RuntimeValue::Null, &alice)
+        .await
+        .unwrap();
+    let domain_sep = [7u8; 32];
+    let token = chain.minted_token(id, domain_sep).await.unwrap();
+    let Token::Unshielded(color) = token else { panic!("minted unshielded") };
+    let contract = chain.holder(id).await.unwrap();
+    let batch = chain.begin_batch().await;
+    let deposit = RuntimeValue::Array(vec![RuntimeValue::Bytes(domain_sep.to_vec()), RuntimeValue::Int(100)]);
+    chain.call_in(&batch, id, "deposit", deposit, &alice).await.unwrap();
+    let withdraw = RuntimeValue::Array(vec![RuntimeValue::Bytes(color.to_vec()), RuntimeValue::Int(30), user(&alice)]);
+    chain.call_in(&batch, id, "withdraw", withdraw, &alice).await.unwrap();
+    assert_eq!(chain.balance(contract, token).await, 0);
+    assert_eq!(chain.balance(Holder::User(alice.user_address()), token).await, 0);
+    chain.commit_batch(batch).await.unwrap();
+    assert_eq!(chain.balance(contract, token).await, 70);
+    assert_eq!(chain.balance(Holder::User(alice.user_address()), token).await, 30);
+}
