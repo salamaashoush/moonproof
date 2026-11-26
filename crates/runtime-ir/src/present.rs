@@ -105,6 +105,9 @@ pub fn typed(value: &RuntimeValue, descriptor: &TypeDescriptor) -> Result<Presen
         (TypeDescriptor::Counter, _) => unsigned(value, true),
         (TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of }, _) => typed(value, of),
         (TypeDescriptor::Tuple { types }, RuntimeValue::Null) if types.is_empty() => Ok(Presented::Undefined),
+        (TypeDescriptor::Tuple { types }, RuntimeValue::Array(items)) if types.is_empty() && items.is_empty() => {
+            Ok(Presented::Undefined)
+        },
         (TypeDescriptor::Tuple { types }, RuntimeValue::Array(items)) if types.len() == items.len() => items
             .iter()
             .zip(types)
@@ -232,6 +235,7 @@ mod tests {
     fn an_empty_tuple_is_undefined_and_a_mismatch_is_named() {
         let unit = TypeDescriptor::Tuple { types: Vec::new() };
         assert_eq!(typed(&RuntimeValue::Null, &unit), Ok(Presented::Undefined));
+        assert_eq!(typed(&RuntimeValue::Array(Vec::new()), &unit), Ok(Presented::Undefined));
         let pair = TypeDescriptor::Tuple {
             types: vec![TypeDescriptor::Boolean, TypeDescriptor::Boolean],
         };
