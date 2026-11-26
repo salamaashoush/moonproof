@@ -52,10 +52,50 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         .map_err(|e| RenderError::new(LANG, e.to_string()))?;
     let name = &model.meta.name;
     let cap = &model.meta.pascal;
-    let cbor_b64 = &model.meta.cbor_base64;
 
     let mut s = String::new();
 
+    write_preamble(&mut s, &model)?;
+    write_coercion_helpers(&mut s, &model)?;
+
+    // ----- nominal type emit (struct/enum/alias) -----
+    let mut decls = String::new();
+    for desc in &model.nominals {
+        render_nominal(desc, &mut decls);
+    }
+    if !decls.is_empty() {
+        s.push_str(&decls);
+        s.push('\n');
+    }
+
+    write_args_class(&mut s, &model, cap)?;
+    write_context_records(&mut s)?;
+    write_ledger_class(&mut s, &model, cap)?;
+    write_contract_class(&mut s, &model, name, cap)?;
+
+    // ----- _<Cap>Circuits dispatcher (private — accessed via Contract.circuits) -----
+    writeln!(s, "class _{cap}Circuits:").map_err(render_err)?;
+    writeln!(
+        s,
+        "    def __init__(self, executable: IrExecutable) -> None:\n        \
+             self._executable = executable\n"
+    )
+    .map_err(render_err)?;
+
+    for c in &model.circuits {
+        emit_circuit_dispatcher(&mut s, c)?;
+    }
+    writeln!(s).map_err(render_err)?;
+
+    Ok(EmittedContract {
+        source: s,
+        source_filename: format!("{name}.py"),
+        runtime_ir_cbor: Vec::new(),
+        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
+    })
+}
+
+fn write_preamble(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
     // ----- header -----
     writeln!(
         s,
@@ -104,8 +144,10 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
          {runtime_imports}\
          )\n"
     )
-    .map_err(render_err)?;
+    .map_err(render_err)
+}
 
+fn write_coercion_helpers(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
     // The runtime's curve-point records are dataclasses whose fields
     // uniffi-bindgen does not declare, so `fields()` sees none and the
     // dataclass branch below would lower a point to an empty object.
@@ -196,18 +238,14 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
                  return {{e.key: _from_runtime_value(e.value) for e in v.entries}}\n    \
              return v\n"
     )
-    .map_err(render_err)?;
+    .map_err(render_err)
+}
 
-    // ----- nominal type emit (struct/enum/alias) -----
-    let mut decls = String::new();
-    for desc in &model.nominals {
-        render_nominal(desc, &mut decls);
-    }
-    if !decls.is_empty() {
-        s.push_str(&decls);
-        s.push('\n');
-    }
-
+fn write_args_class(
+    s: &mut String,
+    model: &BindingModel<'_>,
+    cap: &str,
+) -> Result<(), RenderError> {
     // ----- <Cap>Args dataclass (prefixed so multi-contract imports don't collide) -----
     if model.constructor.arguments.is_empty() {
         writeln!(s, "@dataclass\nclass {cap}Args:\n    pass\n").map_err(render_err)?;
@@ -218,7 +256,10 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         }
         writeln!(s).map_err(render_err)?;
     }
+    Ok(())
+}
 
+fn write_context_records(s: &mut String) -> Result<(), RenderError> {
     // ----- generic context / result records (shared shapes) -----
     writeln!(
         s,
@@ -257,28 +298,39 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              initial_contract_state_bytes: bytes\n    \
              initial_private_state: Any\n"
     )
-    .map_err(render_err)?;
+    .map_err(render_err)
+}
 
+fn write_ledger_class(
+    s: &mut String,
+    model: &BindingModel<'_>,
+    cap: &str,
+) -> Result<(), RenderError> {
     // ----- <Cap>Ledger dataclass -----
     writeln!(s, "@dataclass\nclass {cap}Ledger:").map_err(render_err)?;
     if model.ledger.is_empty() {
         writeln!(s, "    pass\n").map_err(render_err)?;
     } else {
         for f in model.ledger {
-            let (ty, _) = ledger_field_py(&f.storage)?;
+            let ty = ledger_field_py(&f.storage);
             writeln!(s, "    {}: {ty}", f.name).map_err(render_err)?;
         }
         writeln!(s).map_err(render_err)?;
     }
+    Ok(())
+}
 
+fn write_contract_class(
+    s: &mut String,
+    model: &BindingModel<'_>,
+    name: &str,
+    cap: &str,
+) -> Result<(), RenderError> {
+    let cbor_b64 = &model.meta.cbor_base64;
     // ----- <Cap> contract class -----
-    let provable_names: Vec<&str> = model
+    let provable_list = model
         .meta
         .provable_circuits
-        .iter()
-        .map(String::as_str)
-        .collect();
-    let provable_list = provable_names
         .iter()
         .map(|n| format!("\"{n}\""))
         .collect::<Vec<_>>()
@@ -368,31 +420,11 @@ ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)"
     } else {
         writeln!(s, "        return {cap}Ledger(").map_err(render_err)?;
         for (idx, f) in model.ledger.iter().enumerate() {
-            emit_ledger_field_reader(&mut s, idx, f)?;
+            emit_ledger_field_reader(s, idx, f)?;
         }
         writeln!(s, "        )\n").map_err(render_err)?;
     }
-
-    // ----- _<Cap>Circuits dispatcher (private — accessed via Contract.circuits) -----
-    writeln!(s, "class _{cap}Circuits:").map_err(render_err)?;
-    writeln!(
-        s,
-        "    def __init__(self, executable: IrExecutable) -> None:\n        \
-             self._executable = executable\n"
-    )
-    .map_err(render_err)?;
-
-    for c in &model.circuits {
-        emit_circuit_dispatcher(&mut s, c)?;
-    }
-    writeln!(s).map_err(render_err)?;
-
-    Ok(EmittedContract {
-        source: s,
-        source_filename: format!("{name}.py"),
-        runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
-    })
+    Ok(())
 }
 
 // =====================================================================
@@ -487,9 +519,8 @@ fn emit_ledger_field_reader(
     writeln!(s, "{line}").map_err(render_err)
 }
 
-fn ledger_field_py(storage: &Storage) -> Result<(String, String), RenderError> {
-    let kind = storage.kind().to_owned();
-    let ty = match storage {
+fn ledger_field_py(storage: &Storage) -> String {
+    match storage {
         Storage::Counter => "int".to_owned(),
         Storage::Cell { of } => format!("RuntimeValue  # decoded shape: {}", descriptor_py(of)),
         Storage::Map { key, value } => format!(
@@ -497,12 +528,12 @@ fn ledger_field_py(storage: &Storage) -> Result<(String, String), RenderError> {
             descriptor_py(key),
             descriptor_py(value)
         ),
-        Storage::Set { of } => format!("List[RuntimeValue]  # decoded shape: {}", descriptor_py(of)),
-        Storage::List { of } => format!("List[RuntimeValue]  # decoded shape: {}", descriptor_py(of)),
+        Storage::Set { of } | Storage::List { of } => {
+            format!("List[RuntimeValue]  # decoded shape: {}", descriptor_py(of))
+        }
         Storage::MerkleTree { .. } => "MerkleTreeSnapshot".to_owned(),
         Storage::HistoricMerkleTree { .. } => "HistoricMerkleTreeSnapshot".to_owned(),
-    };
-    Ok((ty, kind))
+    }
 }
 
 pub(crate) fn descriptor_py(d: &TypeDescriptor) -> String {
@@ -548,9 +579,9 @@ pub(crate) fn descriptor_py(d: &TypeDescriptor) -> String {
                 )
             }
         }
-        TypeDescriptor::Struct { name, .. } => name.clone(),
-        TypeDescriptor::Enum { name, .. } => name.clone(),
-        TypeDescriptor::Alias { name, .. } => name.clone(),
+        TypeDescriptor::Struct { name, .. }
+        | TypeDescriptor::Enum { name, .. }
+        | TypeDescriptor::Alias { name, .. } => name.clone(),
         TypeDescriptor::Contract { .. } => leaves.contract.clone(),
         TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_py(of),

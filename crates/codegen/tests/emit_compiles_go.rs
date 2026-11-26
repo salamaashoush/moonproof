@@ -26,10 +26,10 @@ fn fixture_dir(name: &str) -> PathBuf {
     p
 }
 
-const GO_MOD: &str = r#"module emit_check
+const GO_MOD: &str = r"module emit_check
 
 go 1.21
-"#;
+";
 
 // Hand-rolled stub of moonproof-ffi's Go binding surface. The
 // real binding is produced by uniffi-bindgen-go from the cdylib; for

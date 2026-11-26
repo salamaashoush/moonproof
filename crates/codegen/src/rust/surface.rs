@@ -2,7 +2,7 @@
 //! private-state alias, deployed handle, ledger reader, per-circuit
 //! typed methods, and deploy/join free functions.
 
-use proc_macro2::{Literal, TokenStream};
+use proc_macro2::{Ident, Literal, TokenStream};
 use quote::quote;
 
 use moonproof_codegen_core::{BindingKind, RustBinding, TypedContractIR};
@@ -221,6 +221,8 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
         mock = typed.mock_witnesses_struct_name(),
         trait_name = typed.witnesses_trait_name(),
     );
+    let builder = mock_witnesses_builder(&mock_name);
+    let dispatch = mock_witnesses_dispatch(&mock_name);
     quote! {
         #[doc = #doc]
         pub struct #mock_name {
@@ -272,6 +274,13 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
             }
         }
 
+        #builder
+        #dispatch
+    }
+}
+
+fn mock_witnesses_builder(mock_name: &Ident) -> TokenStream {
+    quote! {
         impl #mock_name {
             #[doc = "Construct an empty mock — every witness invocation errors until scripted."]
             #[must_use]
@@ -337,7 +346,11 @@ pub fn emit_mock_witnesses(typed: &TypedContractIR) -> TokenStream {
                 self
             }
         }
+    }
+}
 
+fn mock_witnesses_dispatch(mock_name: &Ident) -> TokenStream {
+    quote! {
         impl RuntimeWitnesses for #mock_name {
             fn invoke(
                 &self,
@@ -687,6 +700,16 @@ pub fn emit_ledger_reader(typed: &TypedContractIR) -> Result<TokenStream> {
     })
 }
 
+struct LedgerFieldTokens {
+    name: Ident,
+    idx_lit: Literal,
+    field_lit: Literal,
+    doc: String,
+    wrap_decode_err: TokenStream,
+    wrap_proj_err: TokenStream,
+    wrap_field_err: TokenStream,
+}
+
 fn emit_one_ledger_field(
     index: usize,
     f: &LedgerField,
@@ -720,7 +743,25 @@ fn emit_one_ledger_field(
             message: format!("fetching ledger field `{}` (storage `{}`): {e}", #field_lit, #storage_lit),
         }
     };
+    let t = LedgerFieldTokens {
+        name,
+        idx_lit,
+        field_lit,
+        doc,
+        wrap_decode_err,
+        wrap_proj_err,
+        wrap_field_err,
+    };
 
+    let LedgerFieldTokens {
+        name,
+        idx_lit,
+        doc,
+        wrap_decode_err,
+        wrap_proj_err,
+        wrap_field_err,
+        ..
+    } = &t;
     match &f.storage {
         Storage::Counter => Ok(quote! {
             #[doc = #doc]
@@ -731,139 +772,12 @@ fn emit_one_ledger_field(
                 <u64 as ::std::convert::TryFrom<RuntimeValue>>::try_from(v).map_err(#wrap_proj_err)
             }
         }),
-        Storage::Cell { of: descriptor } => {
-            let ty = render_rust_type(descriptor)?;
-            let proj = project_call(descriptor)?;
-            Ok(quote! {
-                #[doc = #doc]
-                pub fn #name(&self) -> ::std::result::Result<#ty, ContractRuntimeError> {
-                    let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
-                    let buf = ledger::cell_atoms(&cell).map_err(#wrap_field_err)?;
-                    let __desc: &::moonproof_runtime::runtime_ir::ir::TypeDescriptor =
-                        match self.executable.ledger_schema(#idx_lit) {
-                            Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Cell { of }) => of,
-                            other => return Err(ContractRuntimeError::Provider {
-                                provider: "codegen-rust",
-                                message: format!("ledger field `{}` schema mismatch (expected Cell, got {other:?})", #field_lit),
-                            }),
-                        };
-                    let v: RuntimeValue = walker::walk_cell(__desc, &buf).map_err(#wrap_decode_err)?;
-                    let __out: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
-                        ::std::result::Result::Ok(#proj)
-                    })(v).map_err(#wrap_proj_err)?;
-                    Ok(__out)
-                }
-            })
-        }
+        Storage::Cell { of: descriptor } => emit_cell_ledger_field(&t, descriptor),
         Storage::Map { key: key_desc, value: val_desc } => {
-            let key_ty = render_rust_type(key_desc)?;
-            let key_proj = project_call(key_desc)?;
-            let val_ty = render_rust_type(val_desc)?;
-            let val_proj = project_call(val_desc)?;
-            Ok(quote! {
-                #[doc = #doc]
-                pub fn #name(
-                    &self,
-                ) -> ::std::result::Result<
-                    compact_rt::CompactMap<#key_ty, #val_ty>,
-                    ContractRuntimeError,
-                > {
-                    let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
-                    let entries = ledger::map_entries(&cell).map_err(#wrap_field_err)?;
-                    let (__key_desc, __val_desc): (&::moonproof_runtime::runtime_ir::ir::TypeDescriptor, &::moonproof_runtime::runtime_ir::ir::TypeDescriptor) =
-                        match self.executable.ledger_schema(#idx_lit) {
-                            Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Map { key, value }) => (key, value),
-                            other => return Err(ContractRuntimeError::Provider {
-                                provider: "codegen-rust",
-                                message: format!("ledger field `{}` schema mismatch (expected Map, got {other:?})", #field_lit),
-                            }),
-                        };
-                    let mut __map = ::std::collections::BTreeMap::new();
-                    for (k_buf, v_buf) in &entries {
-                        let v: RuntimeValue = walker::walk_cell(__key_desc, k_buf).map_err(#wrap_decode_err)?;
-                        let __key: #key_ty = (|v: RuntimeValue| -> ::std::result::Result<#key_ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
-                            ::std::result::Result::Ok(#key_proj)
-                        })(v).map_err(#wrap_proj_err)?;
-                        let v: RuntimeValue = if v_buf.atoms.is_empty() {
-                            RuntimeValue::Null
-                        } else {
-                            walker::walk_cell(__val_desc, v_buf).map_err(#wrap_decode_err)?
-                        };
-                        let __value: #val_ty = (|v: RuntimeValue| -> ::std::result::Result<#val_ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
-                            ::std::result::Result::Ok(#val_proj)
-                        })(v).map_err(#wrap_proj_err)?;
-                        __map.insert(__key, __value);
-                    }
-                    Ok(compact_rt::CompactMap::new(__map))
-                }
-            })
+            emit_map_ledger_field(&t, key_desc, val_desc)
         }
-        Storage::Set { of: descriptor } => {
-            let ty = render_rust_type(descriptor)?;
-            let proj = project_call(descriptor)?;
-            Ok(quote! {
-                #[doc = #doc]
-                pub fn #name(
-                    &self,
-                ) -> ::std::result::Result<
-                    compact_rt::CompactSet<#ty>,
-                    ContractRuntimeError,
-                > {
-                    let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
-                    let entries = ledger::set_entries(&cell).map_err(#wrap_field_err)?;
-                    let __desc: &::moonproof_runtime::runtime_ir::ir::TypeDescriptor =
-                        match self.executable.ledger_schema(#idx_lit) {
-                            Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Set { of }) => of,
-                            other => return Err(ContractRuntimeError::Provider {
-                                provider: "codegen-rust",
-                                message: format!("ledger field `{}` schema mismatch (expected Set, got {other:?})", #field_lit),
-                            }),
-                        };
-                    let mut __vec: ::std::vec::Vec<#ty> = ::std::vec::Vec::with_capacity(entries.len());
-                    for buf in &entries {
-                        let v: RuntimeValue = walker::walk_cell(__desc, buf).map_err(#wrap_decode_err)?;
-                        let __item: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
-                            ::std::result::Result::Ok(#proj)
-                        })(v).map_err(#wrap_proj_err)?;
-                        __vec.push(__item);
-                    }
-                    Ok(compact_rt::CompactSet::new(__vec))
-                }
-            })
-        }
-        Storage::List { of: descriptor } => {
-            let ty = render_rust_type(descriptor)?;
-            let proj = project_call(descriptor)?;
-            Ok(quote! {
-                #[doc = #doc]
-                pub fn #name(
-                    &self,
-                ) -> ::std::result::Result<
-                    compact_rt::CompactList<#ty>,
-                    ContractRuntimeError,
-                > {
-                    let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
-                    let entries = ledger::list_entries(&cell).map_err(#wrap_field_err)?;
-                    let __desc: &::moonproof_runtime::runtime_ir::ir::TypeDescriptor =
-                        match self.executable.ledger_schema(#idx_lit) {
-                            Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::List { of }) => of,
-                            other => return Err(ContractRuntimeError::Provider {
-                                provider: "codegen-rust",
-                                message: format!("ledger field `{}` schema mismatch (expected List, got {other:?})", #field_lit),
-                            }),
-                        };
-                    let mut __vec: ::std::vec::Vec<#ty> = ::std::vec::Vec::with_capacity(entries.len());
-                    for buf in &entries {
-                        let v: RuntimeValue = walker::walk_cell(__desc, buf).map_err(#wrap_decode_err)?;
-                        let __item: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
-                            ::std::result::Result::Ok(#proj)
-                        })(v).map_err(#wrap_proj_err)?;
-                        __vec.push(__item);
-                    }
-                    Ok(compact_rt::CompactList::new(__vec))
-                }
-            })
-        }
+        Storage::Set { of: descriptor } => emit_set_ledger_field(&t, descriptor),
+        Storage::List { of: descriptor } => emit_list_ledger_field(&t, descriptor),
         Storage::MerkleTree { .. } => Ok(quote! {
             #[doc = #doc]
             pub fn #name(
@@ -891,6 +805,183 @@ fn emit_one_ledger_field(
     }
 }
 
+fn emit_cell_ledger_field(t: &LedgerFieldTokens, descriptor: &TypeDescriptor) -> Result<TokenStream> {
+    let LedgerFieldTokens {
+        name,
+        idx_lit,
+        field_lit,
+        doc,
+        wrap_decode_err,
+        wrap_proj_err,
+        wrap_field_err,
+    } = t;
+    let ty = render_rust_type(descriptor)?;
+    let proj = project_call(descriptor)?;
+    Ok(quote! {
+        #[doc = #doc]
+        pub fn #name(&self) -> ::std::result::Result<#ty, ContractRuntimeError> {
+            let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
+            let buf = ledger::cell_atoms(&cell).map_err(#wrap_field_err)?;
+            let __desc: &::moonproof_runtime::runtime_ir::ir::TypeDescriptor =
+                match self.executable.ledger_schema(#idx_lit) {
+                    Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Cell { of }) => of,
+                    other => return Err(ContractRuntimeError::Provider {
+                        provider: "codegen-rust",
+                        message: format!("ledger field `{}` schema mismatch (expected Cell, got {other:?})", #field_lit),
+                    }),
+                };
+            let v: RuntimeValue = walker::walk_cell(__desc, &buf).map_err(#wrap_decode_err)?;
+            let __out: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
+                ::std::result::Result::Ok(#proj)
+            })(v).map_err(#wrap_proj_err)?;
+            Ok(__out)
+        }
+    })
+}
+
+fn emit_map_ledger_field(
+    t: &LedgerFieldTokens,
+    key_desc: &TypeDescriptor,
+    val_desc: &TypeDescriptor,
+) -> Result<TokenStream> {
+    let LedgerFieldTokens {
+        name,
+        idx_lit,
+        field_lit,
+        doc,
+        wrap_decode_err,
+        wrap_proj_err,
+        wrap_field_err,
+    } = t;
+    let key_ty = render_rust_type(key_desc)?;
+    let key_proj = project_call(key_desc)?;
+    let val_ty = render_rust_type(val_desc)?;
+    let val_proj = project_call(val_desc)?;
+    Ok(quote! {
+        #[doc = #doc]
+        pub fn #name(
+            &self,
+        ) -> ::std::result::Result<
+            compact_rt::CompactMap<#key_ty, #val_ty>,
+            ContractRuntimeError,
+        > {
+            let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
+            let entries = ledger::map_entries(&cell).map_err(#wrap_field_err)?;
+            let (__key_desc, __val_desc): (&::moonproof_runtime::runtime_ir::ir::TypeDescriptor, &::moonproof_runtime::runtime_ir::ir::TypeDescriptor) =
+                match self.executable.ledger_schema(#idx_lit) {
+                    Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Map { key, value }) => (key, value),
+                    other => return Err(ContractRuntimeError::Provider {
+                        provider: "codegen-rust",
+                        message: format!("ledger field `{}` schema mismatch (expected Map, got {other:?})", #field_lit),
+                    }),
+                };
+            let mut __map = ::std::collections::BTreeMap::new();
+            for (k_buf, v_buf) in &entries {
+                let v: RuntimeValue = walker::walk_cell(__key_desc, k_buf).map_err(#wrap_decode_err)?;
+                let __key: #key_ty = (|v: RuntimeValue| -> ::std::result::Result<#key_ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
+                    ::std::result::Result::Ok(#key_proj)
+                })(v).map_err(#wrap_proj_err)?;
+                let v: RuntimeValue = if v_buf.atoms.is_empty() {
+                    RuntimeValue::Null
+                } else {
+                    walker::walk_cell(__val_desc, v_buf).map_err(#wrap_decode_err)?
+                };
+                let __value: #val_ty = (|v: RuntimeValue| -> ::std::result::Result<#val_ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
+                    ::std::result::Result::Ok(#val_proj)
+                })(v).map_err(#wrap_proj_err)?;
+                __map.insert(__key, __value);
+            }
+            Ok(compact_rt::CompactMap::new(__map))
+        }
+    })
+}
+
+fn emit_set_ledger_field(t: &LedgerFieldTokens, descriptor: &TypeDescriptor) -> Result<TokenStream> {
+    let LedgerFieldTokens {
+        name,
+        idx_lit,
+        field_lit,
+        doc,
+        wrap_decode_err,
+        wrap_proj_err,
+        wrap_field_err,
+    } = t;
+    let ty = render_rust_type(descriptor)?;
+    let proj = project_call(descriptor)?;
+    Ok(quote! {
+        #[doc = #doc]
+        pub fn #name(
+            &self,
+        ) -> ::std::result::Result<
+            compact_rt::CompactSet<#ty>,
+            ContractRuntimeError,
+        > {
+            let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
+            let entries = ledger::set_entries(&cell).map_err(#wrap_field_err)?;
+            let __desc: &::moonproof_runtime::runtime_ir::ir::TypeDescriptor =
+                match self.executable.ledger_schema(#idx_lit) {
+                    Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::Set { of }) => of,
+                    other => return Err(ContractRuntimeError::Provider {
+                        provider: "codegen-rust",
+                        message: format!("ledger field `{}` schema mismatch (expected Set, got {other:?})", #field_lit),
+                    }),
+                };
+            let mut __vec: ::std::vec::Vec<#ty> = ::std::vec::Vec::with_capacity(entries.len());
+            for buf in &entries {
+                let v: RuntimeValue = walker::walk_cell(__desc, buf).map_err(#wrap_decode_err)?;
+                let __item: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
+                    ::std::result::Result::Ok(#proj)
+                })(v).map_err(#wrap_proj_err)?;
+                __vec.push(__item);
+            }
+            Ok(compact_rt::CompactSet::new(__vec))
+        }
+    })
+}
+
+fn emit_list_ledger_field(t: &LedgerFieldTokens, descriptor: &TypeDescriptor) -> Result<TokenStream> {
+    let LedgerFieldTokens {
+        name,
+        idx_lit,
+        field_lit,
+        doc,
+        wrap_decode_err,
+        wrap_proj_err,
+        wrap_field_err,
+    } = t;
+    let ty = render_rust_type(descriptor)?;
+    let proj = project_call(descriptor)?;
+    Ok(quote! {
+        #[doc = #doc]
+        pub fn #name(
+            &self,
+        ) -> ::std::result::Result<
+            compact_rt::CompactList<#ty>,
+            ContractRuntimeError,
+        > {
+            let cell = ledger::field_at(self.state, #idx_lit).map_err(#wrap_field_err)?;
+            let entries = ledger::list_entries(&cell).map_err(#wrap_field_err)?;
+            let __desc: &::moonproof_runtime::runtime_ir::ir::TypeDescriptor =
+                match self.executable.ledger_schema(#idx_lit) {
+                    Some(::moonproof_runtime::ir_executable::LedgerFieldSchema::List { of }) => of,
+                    other => return Err(ContractRuntimeError::Provider {
+                        provider: "codegen-rust",
+                        message: format!("ledger field `{}` schema mismatch (expected List, got {other:?})", #field_lit),
+                    }),
+                };
+            let mut __vec: ::std::vec::Vec<#ty> = ::std::vec::Vec::with_capacity(entries.len());
+            for buf in &entries {
+                let v: RuntimeValue = walker::walk_cell(__desc, buf).map_err(#wrap_decode_err)?;
+                let __item: #ty = (|v: RuntimeValue| -> ::std::result::Result<#ty, ::moonproof_runtime::runtime_ir::value::ValueProjectionError> {
+                    ::std::result::Result::Ok(#proj)
+                })(v).map_err(#wrap_proj_err)?;
+                __vec.push(__item);
+            }
+            Ok(compact_rt::CompactList::new(__vec))
+        }
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Type-name rendering for circuit argument signatures
 // ---------------------------------------------------------------------------
@@ -909,8 +1000,7 @@ fn render_arg_type(t: &TypeDescriptor, typed: &TypedContractIR) -> Result<String
 /// through unchanged.
 fn qualify_nominal(b: &RustBinding, _typed: &TypedContractIR) -> String {
     match &b.kind {
-        BindingKind::Struct(d) => format!("types::{}", d.canonical_name),
-        BindingKind::Enum(d) => format!("types::{}", d.canonical_name),
+        BindingKind::Struct(d) | BindingKind::Enum(d) => format!("types::{}", d.canonical_name),
         // Arrays / tuples may contain nominal references inside.  We
         // re-render by walking the rendered string and prefixing
         // any bare CamelCase identifier that matches a known nominal

@@ -44,12 +44,55 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         .map_err(|e| TsEmitError::Render(e.to_string()))?;
     let name = &model.meta.name;
     let cap = &model.meta.pascal;
-    // CBOR is inlined as base64 in the generated TS so a single file
-    // is enough to bootstrap the contract.
-    let cbor_b64 = &model.meta.cbor_base64;
 
     let mut s = String::new();
 
+    write_header(&mut s, &model)?;
+
+    // Metadata moves onto the per-contract class as `static readonly`
+    // fields (see below) so multiple contracts coexist in the same
+    // module graph without colliding on `CONTRACT_NAME` /
+    // `PROVABLE_CIRCUITS` / etc. — caller does `Counter.CONTRACT_NAME`.
+
+    // ----- nominal types (struct / enum) -----
+    let mut decls = String::new();
+    for desc in &model.nominals {
+        render_nominal(desc, &mut decls);
+    }
+    if !decls.is_empty() {
+        s.push_str(&decls);
+        s.push('\n');
+    }
+
+    write_args_interface(&mut s, &model, cap)?;
+    write_witnesses_alias(&mut s, &model)?;
+    write_ledger_alias(&mut s, &model)?;
+    write_context_interfaces(&mut s)?;
+    write_circuit_types(&mut s, &model)?;
+
+    write_class_fields(&mut s, &model)?;
+    write_class_constructor(&mut s, &model)?;
+    write_initial_state(&mut s, &model)?;
+    write_ledger_method(&mut s, &model)?;
+
+    // executable accessor (escape hatch for users wanting the underlying handle)
+    writeln!(
+        s,
+        "  get rawExecutable(): IrExecutable {{ return this.executable; }}\n}}\n"
+    )
+    .map_err(render_err)?;
+
+    write_module_trailer(&mut s)?;
+
+    Ok(EmittedContract {
+        source: s,
+        source_filename: format!("{name}.ts"),
+        runtime_ir_cbor: Vec::new(),
+        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
+    })
+}
+
+fn write_header(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
     // ----- header -----
     writeln!(
         s,
@@ -96,36 +139,10 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         s,
         "export type WitnessCallback = (args: WitnessInvokeArgs) => WitnessInvocation;\n"
     )
-    .map_err(render_err)?;
+    .map_err(render_err)
+}
 
-    // ----- module-level constants -----
-    let provable_names: Vec<&str> = model
-        .meta
-        .provable_circuits
-        .iter()
-        .map(String::as_str)
-        .collect();
-    let provable_list = provable_names
-        .iter()
-        .map(|n| format!("\"{n}\""))
-        .collect::<Vec<_>>()
-        .join(", ");
-
-    // Metadata moves onto the per-contract class as `static readonly`
-    // fields (see below) so multiple contracts coexist in the same
-    // module graph without colliding on `CONTRACT_NAME` /
-    // `PROVABLE_CIRCUITS` / etc. — caller does `Counter.CONTRACT_NAME`.
-
-    // ----- nominal types (struct / enum) -----
-    let mut decls = String::new();
-    for desc in &model.nominals {
-        render_nominal(desc, &mut decls);
-    }
-    if !decls.is_empty() {
-        s.push_str(&decls);
-        s.push('\n');
-    }
-
+fn write_args_interface(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Result<()> {
     // ----- args interface -----
     if model.constructor.arguments.is_empty() {
         writeln!(s, "export type {cap}Args = Record<string, never>;").map_err(render_err)?;
@@ -137,8 +154,10 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         }
         writeln!(s, "}}").map_err(render_err)?;
     }
-    writeln!(s).map_err(render_err)?;
+    writeln!(s).map_err(render_err)
+}
 
+fn write_witnesses_alias(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
     // ----- Witnesses<PS> alias -----
     // Upstream signature: `<witnessName>(privateState: PS, ...args): [PS, R]`
     if model.witnesses.is_empty() {
@@ -161,17 +180,21 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         }
         writeln!(s, "}};").map_err(render_err)?;
     }
-    writeln!(s).map_err(render_err)?;
+    writeln!(s).map_err(render_err)
+}
 
+fn write_ledger_alias(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
     // ----- Ledger alias -----
     writeln!(s, "export type Ledger = {{").map_err(render_err)?;
     for f in model.ledger {
-        let (ty, _) = ledger_field_ts(&f.storage)?;
+        let ty = ledger_field_ts(&f.storage);
         writeln!(s, "  readonly {n}: {ty};", n = f.name).map_err(render_err)?;
     }
     writeln!(s, "}};").map_err(render_err)?;
-    writeln!(s).map_err(render_err)?;
+    writeln!(s).map_err(render_err)
+}
 
+fn write_context_interfaces(s: &mut String) -> Result<()> {
     // ----- CircuitContext / CircuitResults / ConstructorContext / ConstructorResult -----
     writeln!(
         s,
@@ -216,10 +239,12 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
            initialPrivateState: PS;\n\
          }}\n"
     )
-    .map_err(render_err)?;
+    .map_err(render_err)
+}
 
+fn write_circuit_types(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
     // ----- ImpureCircuits / ProvableCircuits / Circuits / PureCircuits -----
-    if provable_names.is_empty() {
+    if model.meta.provable_circuits.is_empty() {
         writeln!(s, "export type ImpureCircuits<PS> = Record<string, never>;")
             .map_err(render_err)?;
     } else {
@@ -239,7 +264,22 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
 
     writeln!(s, "export type ProvableCircuits<PS> = ImpureCircuits<PS>;").map_err(render_err)?;
     writeln!(s, "export type Circuits<PS> = ImpureCircuits<PS>;").map_err(render_err)?;
-    writeln!(s, "export type PureCircuits = Record<string, never>;\n").map_err(render_err)?;
+    writeln!(s, "export type PureCircuits = Record<string, never>;\n").map_err(render_err)
+}
+
+fn write_class_fields(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
+    let name = &model.meta.name;
+    let cap = &model.meta.pascal;
+    // CBOR is inlined as base64 in the generated TS so a single file
+    // is enough to bootstrap the contract.
+    let cbor_b64 = &model.meta.cbor_base64;
+    let provable_list = model
+        .meta
+        .provable_circuits
+        .iter()
+        .map(|n| format!("\"{n}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
 
     // ----- per-contract class (`<Cap>`) -----
     let mut vk_lines = String::new();
@@ -268,8 +308,11 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
            private readonly executable: IrExecutable;\n  \
            private readonly ledgerSchemas: LedgerSchemas;\n"
     )
-    .map_err(render_err)?;
+    .map_err(render_err)
+}
 
+fn write_class_constructor(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
+    let cap = &model.meta.pascal;
     writeln!(s, "  constructor(witnesses: W) {{").map_err(render_err)?;
     writeln!(s, "    this.witnesses = witnesses;").map_err(render_err)?;
     writeln!(
@@ -313,13 +356,16 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     // circuits dispatcher
     writeln!(s, "    this.circuits = {{").map_err(render_err)?;
     for c in &model.circuits {
-        emit_circuit_dispatcher(&mut s, c)?;
+        emit_circuit_dispatcher(s, c)?;
     }
     writeln!(s, "    }};").map_err(render_err)?;
     writeln!(s, "    this.impureCircuits = this.circuits;").map_err(render_err)?;
     writeln!(s, "    this.provableCircuits = this.circuits;").map_err(render_err)?;
-    writeln!(s, "  }}\n").map_err(render_err)?;
+    writeln!(s, "  }}\n").map_err(render_err)
+}
 
+fn write_initial_state(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
+    let cap = &model.meta.pascal;
     // initialState
     writeln!(
         s,
@@ -355,8 +401,10 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
            initialPrivateState: result.initialPrivateState as unknown as PS,\n    \
          }};\n  }}\n"
     )
-    .map_err(render_err)?;
+    .map_err(render_err)
+}
 
+fn write_ledger_method(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
     // ledger() — closes over this.ledgerSchemas so every read uses
     // the parsed-once schemas (no descriptor JSON crosses the FFI).
     writeln!(
@@ -367,17 +415,12 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     )
     .map_err(render_err)?;
     for (idx, f) in model.ledger.iter().enumerate() {
-        emit_ledger_field_getter(&mut s, idx, f)?;
+        emit_ledger_field_getter(s, idx, f)?;
     }
-    writeln!(s, "    }};\n  }}\n").map_err(render_err)?;
+    writeln!(s, "    }};\n  }}\n").map_err(render_err)
+}
 
-    // executable accessor (escape hatch for users wanting the underlying handle)
-    writeln!(
-        s,
-        "  get rawExecutable(): IrExecutable {{ return this.executable; }}\n}}\n"
-    )
-    .map_err(render_err)?;
-
+fn write_module_trailer(s: &mut String) -> Result<()> {
     // ----- pureCircuits + contractReferenceLocations (upstream parity) -----
     writeln!(s, "export const pureCircuits: PureCircuits = {{}};\n").map_err(render_err)?;
     writeln!(
@@ -399,14 +442,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
            return out;\n\
          }}\n"
     )
-    .map_err(render_err)?;
-
-    Ok(EmittedContract {
-        source: s,
-        source_filename: format!("{name}.ts"),
-        runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
-    })
+    .map_err(render_err)
 }
 
 // =====================================================================
@@ -508,9 +544,8 @@ fn emit_ledger_field_getter(
     Ok(())
 }
 
-fn ledger_field_ts(storage: &Storage) -> Result<(String, String)> {
-    let kind = storage.kind().to_owned();
-    let ty = match storage {
+fn ledger_field_ts(storage: &Storage) -> String {
+    match storage {
         Storage::Counter => "bigint".to_owned(),
         Storage::Cell { of } => descriptor_ts(of),
         Storage::Map { key, value } => format!(
@@ -518,12 +553,10 @@ fn ledger_field_ts(storage: &Storage) -> Result<(String, String)> {
             descriptor_ts(key),
             descriptor_ts(value)
         ),
-        Storage::Set { of } => format!("Array<{}>", descriptor_ts(of)),
-        Storage::List { of } => format!("Array<{}>", descriptor_ts(of)),
+        Storage::Set { of } | Storage::List { of } => format!("Array<{}>", descriptor_ts(of)),
         Storage::MerkleTree { .. } => "{ root: Uint8Array; height: number }".to_owned(),
         Storage::HistoricMerkleTree { .. } => "{ live: { root: Uint8Array; height: number }; history: Array<{ root: Uint8Array; height: number }> }".to_owned(),
-    };
-    Ok((ty, kind))
+    }
 }
 
 pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
@@ -569,9 +602,9 @@ pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
                 )
             }
         }
-        TypeDescriptor::Struct { name, .. } => name.clone(),
-        TypeDescriptor::Enum { name, .. } => name.clone(),
-        TypeDescriptor::Alias { name, .. } => name.clone(),
+        TypeDescriptor::Struct { name, .. }
+        | TypeDescriptor::Enum { name, .. }
+        | TypeDescriptor::Alias { name, .. } => name.clone(),
         TypeDescriptor::Contract { .. } => leaves.contract.clone(),
         TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_ts(of),

@@ -41,7 +41,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         .map_err(|e| RenderError::new(LANG, e.to_string()))?;
     let name = &model.meta.name;
     let cap = &model.meta.pascal;
-    let cbor_b64 = &model.meta.cbor_base64;
 
     let mut s = String::new();
 
@@ -63,6 +62,37 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     // ---- module <Cap> opens here; all constants + classes nest inside ----
     writeln!(s, "module {cap}").map_err(render_err)?;
 
+    write_coercion_helpers(&mut s)?;
+    write_metadata(&mut s, &model, name)?;
+    write_records(&mut s, &model)?;
+    write_contract_class(&mut s, &model, cap)?;
+
+    writeln!(
+        s,
+        "\n  class Circuits\n    \
+             def initialize(executable)\n      @executable = executable\n    end"
+    )
+    .map_err(render_err)?;
+
+    for c in &model.circuits {
+        emit_circuit_dispatcher(&mut s, c, cap)?;
+    }
+    writeln!(s, "  end\n").map_err(render_err)?;
+
+    writeln!(s, "  PURE_CIRCUITS = {{}}.freeze").map_err(render_err)?;
+
+    // ---- close module <Cap> ----
+    writeln!(s, "end").map_err(render_err)?;
+
+    Ok(EmittedContract {
+        source: s,
+        source_filename: format!("{name}.rb"),
+        runtime_ir_cbor: Vec::new(),
+        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
+    })
+}
+
+fn write_coercion_helpers(s: &mut String) -> Result<(), RenderError> {
     // RuntimeValue <-> native coercion. Callers live in Ruby land; the
     // typed RuntimeValue classes are an FFI wire shape. Private state
     // crosses through these so hosts never construct RuntimeValue by
@@ -98,8 +128,11 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
              v\n  \
          end\n"
     )
-    .map_err(render_err)?;
+    .map_err(render_err)
+}
 
+fn write_metadata(s: &mut String, model: &BindingModel<'_>, name: &str) -> Result<(), RenderError> {
+    let cbor_b64 = &model.meta.cbor_base64;
     let provable_list = model
         .meta
         .provable_circuits
@@ -121,8 +154,10 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         s,
         "  # runtime-ir.cbor bytes, base64-encoded.\n  RUNTIME_IR_CBOR_BASE64 = '{cbor_b64}'\n"
     )
-    .map_err(render_err)?;
+    .map_err(render_err)
+}
 
+fn write_records(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
     if model.constructor.arguments.is_empty() {
         writeln!(s, "  Args = Struct.new(:_unused, keyword_init: true)\n").map_err(render_err)?;
     } else {
@@ -154,7 +189,14 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         writeln!(s, "{},", parts.join(",\n")).map_err(render_err)?;
         writeln!(s, "    keyword_init: true\n  )\n").map_err(render_err)?;
     }
+    Ok(())
+}
 
+fn write_contract_class(
+    s: &mut String,
+    model: &BindingModel<'_>,
+    cap: &str,
+) -> Result<(), RenderError> {
     let ctor_args_payload = payload_rb(&model.constructor.payload, &format!("{cap}."), "args.");
     let ctor_args_param = if model.constructor.arguments.is_empty() {
         ""
@@ -197,60 +239,41 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     } else {
         writeln!(s, "      Ledger.new(").map_err(render_err)?;
         for (idx, f) in model.ledger.iter().enumerate() {
-            let n = &f.name;
-            let line = match &f.storage {
-                Storage::Counter => format!(
-                    "        {n}: handle.read_counter_field({idx}).to_i,"
-                ),
-                Storage::Cell { .. } => {
-                    format!("        {n}: handle.read_cell_field({idx}),")
-                }
-                Storage::Map { .. } => {
-                    format!("        {n}: handle.read_map_field({idx}),")
-                }
-                Storage::Set { .. } => {
-                    format!("        {n}: handle.read_set_field({idx}),")
-                }
-                Storage::List { .. } => {
-                    format!("        {n}: handle.read_list_field({idx}),")
-                }
-                Storage::MerkleTree { .. } => {
-                    format!("        {n}: handle.read_merkle_tree_field({idx}),")
-                }
-                Storage::HistoricMerkleTree { .. } => {
-                    format!(
-                        "        {n}: handle.read_historic_merkle_tree_field({idx}),"
-                    )
-                }
-            };
+            let line = ledger_field_reader_rb(idx, f);
             writeln!(s, "{line}").map_err(render_err)?;
         }
         writeln!(s, "      )\n    end\n  end\n").map_err(render_err)?;
     }
+    Ok(())
+}
 
-    writeln!(
-        s,
-        "\n  class Circuits\n    \
-             def initialize(executable)\n      @executable = executable\n    end"
-    )
-    .map_err(render_err)?;
-
-    for c in &model.circuits {
-        emit_circuit_dispatcher(&mut s, c, cap)?;
+fn ledger_field_reader_rb(idx: usize, f: &moonproof_runtime_ir::ir::LedgerField) -> String {
+    let n = &f.name;
+    match &f.storage {
+        Storage::Counter => format!(
+            "        {n}: handle.read_counter_field({idx}).to_i,"
+        ),
+        Storage::Cell { .. } => {
+            format!("        {n}: handle.read_cell_field({idx}),")
+        }
+        Storage::Map { .. } => {
+            format!("        {n}: handle.read_map_field({idx}),")
+        }
+        Storage::Set { .. } => {
+            format!("        {n}: handle.read_set_field({idx}),")
+        }
+        Storage::List { .. } => {
+            format!("        {n}: handle.read_list_field({idx}),")
+        }
+        Storage::MerkleTree { .. } => {
+            format!("        {n}: handle.read_merkle_tree_field({idx}),")
+        }
+        Storage::HistoricMerkleTree { .. } => {
+            format!(
+                "        {n}: handle.read_historic_merkle_tree_field({idx}),"
+            )
+        }
     }
-    writeln!(s, "  end\n").map_err(render_err)?;
-
-    writeln!(s, "  PURE_CIRCUITS = {{}}.freeze").map_err(render_err)?;
-
-    // ---- close module <Cap> ----
-    writeln!(s, "end").map_err(render_err)?;
-
-    Ok(EmittedContract {
-        source: s,
-        source_filename: format!("{name}.rb"),
-        runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
-    })
 }
 
 fn emit_circuit_dispatcher(
