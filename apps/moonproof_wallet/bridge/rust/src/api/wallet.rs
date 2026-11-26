@@ -1444,7 +1444,7 @@ async fn submit_booking(
         };
         session.follow(finalized.transaction, watch, recorded).await;
     }
-    reached.map_err(|e| translate_submission_error(e, &session_view.network.name))
+    reached.map_err(|e| translate_submission_error(&e, &session_view.network.name))
 }
 
 /// A native NIGHT transfer as the Activity tab shows it.

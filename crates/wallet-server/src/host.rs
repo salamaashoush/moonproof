@@ -428,7 +428,7 @@ impl WalletHost {
         .await;
         if watch.settled() == Some(SubmissionEnd::Excluded) {
             return Err(match reached {
-                Ok(Err(e)) => translate_submission_error(e, &session.network.name),
+                Ok(Err(e)) => translate_submission_error(&e, &session.network.name),
                 _ => anyhow!("the node refused the transaction"),
             });
         }
@@ -439,7 +439,7 @@ impl WalletHost {
         self.sync_soon();
         match reached {
             Ok(Ok(event)) => Ok(event),
-            Ok(Err(e)) => Err(translate_submission_error(e, &session.network.name)),
+            Ok(Err(e)) => Err(translate_submission_error(&e, &session.network.name)),
             Err(_) => Err(anyhow!(
                 "transaction did not reach the requested stage within {TRANSACTION_TTL_SECS}s; \
                  it may still land — check /v1/sync and retry only after it resolves"
@@ -556,7 +556,7 @@ impl WalletHost {
             Ok(Ok(event)) => Ok(event),
             Ok(Err(e)) => Err(anyhow!(
                 "submitTx: {}",
-                translate_submission_error(e, &session.network.name)
+                translate_submission_error(&e, &session.network.name)
             )),
             Err(_) => Err(anyhow!(
                 "submitTx did not reach the requested stage in time"

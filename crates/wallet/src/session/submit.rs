@@ -159,7 +159,7 @@ pub async fn submit_signed_recipe_with_backend(
 
     let event = submit_finalized(session.node.as_ref(), bytes, SubmissionOptions { stage })
         .await
-        .map_err(|e| translate_submission_error(e, &session.network.name))?;
+        .map_err(|e| translate_submission_error(&e, &session.network.name))?;
     wait_until_indexed(&session.network.indexer_http, &event).await?;
 
     Ok(SubmissionOutcome {
@@ -228,11 +228,7 @@ pub async fn prove_signed_recipe(
 
 /// A submission error, with the name of the ledger error a node
 /// rejection carries as a bare number.
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "public signature shared with moonproof-wallet-server, whose callers hand over the error they just matched out"
-)]
-pub fn translate_submission_error(err: WalletError, network: &str) -> anyhow::Error {
+pub fn translate_submission_error(err: &WalletError, network: &str) -> anyhow::Error {
     let rendered = err.to_string();
     match extract_custom_error_code(&rendered).and_then(describe_node_error_code) {
         Some(name) => anyhow!("submission to {network} failed: {rendered} [{name}]"),
