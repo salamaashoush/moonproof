@@ -8,6 +8,21 @@ use moonproof_runtime_ir::present::{self, Presented};
 use moonproof_testkit::expect::{EventMatch, Secret};
 use moonproof_testkit::{Account, Artifact, CallOutcome, Submitted, Token};
 
+/// `n` as a whole number, when it is one JavaScript holds exactly.
+pub(crate) fn whole(n: f64) -> Result<i128, String> {
+    const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
+    if n.fract() != 0.0 || !(-MAX_SAFE..=MAX_SAFE).contains(&n) {
+        return Err(format!(
+            "{n} is not a whole number JavaScript holds exactly; pass a bigint"
+        ));
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "whole and within ±(2^53 - 1), checked above, so exact"
+    )]
+    Ok(n as i128)
+}
+
 /// An account as scripts see it.
 pub(crate) fn account(account: &Account, name: &str) -> Presented {
     Presented::object([

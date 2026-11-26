@@ -132,11 +132,19 @@ unsafe fn napi_to_runtime_value(env: sys::napi_env, napi_val: sys::napi_value) -
             bool::from_napi_value(env, napi_val)?
         })),
         ValueType::Number => {
-            // Compact has no float; Node-API truncates to i64. Callers
-            // that care should pass bigint, which routes through the
-            // BigInt arm below preserving every bit.
-            let n = unsafe { i64::from_napi_value(env, napi_val)? };
-            Ok(IrValue::Int(i128::from(n)))
+            const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
+            let n = unsafe { f64::from_napi_value(env, napi_val)? };
+            if n.fract() != 0.0 || !(-MAX_SAFE..=MAX_SAFE).contains(&n) {
+                return Err(Error::new(
+                    Status::InvalidArg,
+                    format!("{n} is not a whole number JavaScript holds exactly; pass a bigint"),
+                ));
+            }
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "whole and within ±(2^53 - 1), checked above, so exact"
+            )]
+            Ok(IrValue::Int(n as i128))
         }
         ValueType::BigInt => unsafe { bigint_to_i128(env, napi_val) }.map(IrValue::Int),
         ValueType::String => Ok(IrValue::String(unsafe {

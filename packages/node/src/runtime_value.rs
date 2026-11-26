@@ -139,11 +139,10 @@ unsafe fn napi_to_runtime_value(env: sys::napi_env, napi_val: sys::napi_value) -
             bool::from_napi_value(env, napi_val)?
         })),
         ValueType::Number => {
-            // Compact has no float; Node-API truncates to i64. Callers
-            // that care should pass bigint, which routes through the
-            // BigInt arm below preserving every bit.
-            let n = unsafe { i64::from_napi_value(env, napi_val)? };
-            Ok(IrValue::Int(i128::from(n)))
+            let n = unsafe { f64::from_napi_value(env, napi_val)? };
+            crate::shared::whole(n)
+                .map(IrValue::Int)
+                .map_err(|msg| Error::new(Status::InvalidArg, msg))
         }
         ValueType::BigInt => unsafe { bigint_to_i128(env, napi_val) }.map(IrValue::Int),
         ValueType::String => Ok(IrValue::String(unsafe {

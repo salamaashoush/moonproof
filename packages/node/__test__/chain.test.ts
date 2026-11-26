@@ -74,6 +74,14 @@ describe("on the simulator", () => {
     const c = await simulator().deploy(counter());
     await expect(c.call("decrement")).rejects.toThrow("no circuit `decrement`");
   });
+
+  test("fractional or unsafe JS numbers are rejected", async () => {
+    const chain = simulator();
+    const r = await chain.deploy(registry(), { privateState: 10, witnesses: { localCount } });
+    await expect(r.incrementBy(1.5)).rejects.toThrow("whole number");
+    await expect(r.incrementBy(Number.NaN)).rejects.toThrow("whole number");
+    await expect(r.incrementBy(2 ** 53)).rejects.toThrow("whole number");
+  });
 });
 
 describe.if(Boolean(process.env.MOONPROOF_LIVE))("on the local devnet", () => {

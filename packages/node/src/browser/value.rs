@@ -55,7 +55,7 @@ pub(crate) fn from_js(value: &JsValue) -> Result<IrValue, JsValue> {
         return Ok(IrValue::Bool(b));
     }
     if let Some(n) = value.as_f64() {
-        return whole(n).map(IrValue::Int);
+        return crate::shared::whole(n).map(IrValue::Int).map_err(error);
     }
     if value.is_bigint() {
         return i128::try_from(value.clone())
@@ -91,19 +91,4 @@ pub(crate) fn from_js(value: &JsValue) -> Result<IrValue, JsValue> {
         fields.insert(key, from_js(&field)?);
     }
     Ok(IrValue::Object(fields))
-}
-
-/// `n` as a whole number, when it is one JavaScript holds exactly.
-fn whole(n: f64) -> Result<i128, JsValue> {
-    const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
-    if n.fract() != 0.0 || !(-MAX_SAFE..=MAX_SAFE).contains(&n) {
-        return Err(error(format!(
-            "{n} is not a whole number JavaScript holds exactly; pass a bigint"
-        )));
-    }
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "whole and within ±(2^53 - 1), checked above, so exact"
-    )]
-    Ok(n as i128)
 }

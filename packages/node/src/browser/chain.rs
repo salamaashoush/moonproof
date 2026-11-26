@@ -469,19 +469,20 @@ impl ContractHandle {
             .artifact
             .circuit(&circuit)
             .map(|c| c.result_type.clone());
-        let mut values = args
+        let values = args
             .iter()
             .map(|arg| from_js(&arg))
-            .collect::<Result<Vec<_>, _>>()?;
-        let args = match values.len() {
-            0 => IrValue::Null,
-            1 => values.swap_remove(0),
-            _ => IrValue::Array(values),
-        };
+            .collect::<Result<Vec<_>, _>>();
         let batch = *self.open.lock().unwrap_or_else(PoisonError::into_inner);
         let (chain, id, account) = (Arc::clone(&self.chain), self.id, self.account.clone());
         Ok(future_to_promise(async move {
             let result_type = result_type.map_err(rejected)?;
+            let mut values = values?;
+            let args = match values.len() {
+                0 => IrValue::Null,
+                1 => values.swap_remove(0),
+                _ => IrValue::Array(values),
+            };
             let called = match batch {
                 Some(batch) => {
                     chain

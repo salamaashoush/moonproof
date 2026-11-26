@@ -932,7 +932,8 @@ fn transact(
     args: &[RawValue],
     receipt: bool,
 ) -> Result<RawValue> {
-    // An unknown circuit rejects, as a failed call does, rather than throw.
+    // Invalid arguments or an unknown circuit reject, as a failed call does,
+    // rather than throwing synchronously from a Promise-returning method.
     let result_type = handle
         .artifact
         .circuit(&circuit)
@@ -940,16 +941,17 @@ fn transact(
     let values = args
         .iter()
         .map(|arg| script_value(env, arg.0))
-        .collect::<Result<Vec<_>>>()?;
-    let args = match values.len() {
-        0 => IrValue::Null,
-        1 => values.into_iter().next().unwrap_or(IrValue::Null),
-        _ => IrValue::Array(values),
-    };
+        .collect::<Result<Vec<_>>>();
     let batch = *handle.open.lock().unwrap_or_else(PoisonError::into_inner);
     let handle = handle.clone();
     let work = async move {
         let result_type = result_type.map_err(reason)?;
+        let values = values?;
+        let args = match values.len() {
+            0 => IrValue::Null,
+            1 => values.into_iter().next().unwrap_or(IrValue::Null),
+            _ => IrValue::Array(values),
+        };
         let called = match batch {
             Some(batch) => {
                 let batch = Batch::from_id(batch);

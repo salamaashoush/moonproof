@@ -234,7 +234,7 @@ export declare class RuntimeIrHandle {
 
 /**
  * Opaque handle around an on-chain `StateValue` enum (Cell / Map /
- * Array / BoundedMerkleTree / Null). Callers obtain instances via
+ * Array / `BoundedMerkleTree` / Null). Callers obtain instances via
  * [`field_at`] from a [`ContractStateHandle`].
  */
 export declare class StateValueHandle {
@@ -246,27 +246,27 @@ export declare class StateValueHandle {
    */
   kind(): string
   /**
-   * Decode this StateValue as a `Counter` cell — fails if the
+   * Decode this `StateValue` as a `Counter` cell — fails if the
    * underlying shape isn't `StateValue::Cell`.
    */
   asCounterAtoms(): AtomBuffer
-  /** Decode this StateValue as a `Cell<T>` cell. */
+  /** Decode this `StateValue` as a `Cell<T>` cell. */
   asCellAtoms(): AtomBuffer
   /**
-   * Decode this StateValue as a `Map<K, V>` cell — one entry per
+   * Decode this `StateValue` as a `Map<K, V>` cell — one entry per
    * stored key.
    */
   asMapEntries(): Array<MapEntryAtoms>
   /**
-   * Decode this StateValue as a `Set<T>` cell — one entry per
+   * Decode this `StateValue` as a `Set<T>` cell — one entry per
    * element.
    */
   asSetEntries(): Array<AtomBuffer>
-  /** Decode this StateValue as a `List<T>` cell. */
+  /** Decode this `StateValue` as a `List<T>` cell. */
   asListEntries(): Array<AtomBuffer>
-  /** Decode this StateValue as a `MerkleTree<depth, T>` snapshot. */
+  /** Decode this `StateValue` as a `MerkleTree<depth, T>` snapshot. */
   asMerkleTreeSnapshot(): MerkleTreeSnapshot
-  /** Decode this StateValue as a `HistoricMerkleTree<depth, T>` snapshot. */
+  /** Decode this `StateValue` as a `HistoricMerkleTree<depth, T>` snapshot. */
   asHistoricMerkleTreeSnapshot(): HistoricMerkleTreeSnapshot
 }
 
@@ -589,6 +589,11 @@ export interface NapiConstructorContext {
   initialPrivateState: RuntimeValue
   coinPublicKeyBytes: Uint8Array
   signingKeyBytes?: Uint8Array
+  /**
+   * The block time the constructor sees, in seconds; the wall clock
+   * when absent.
+   */
+  currentTimeSecs?: number
 }
 
 /** Result of running a provable circuit off-chain. */
@@ -668,14 +673,14 @@ export interface TransactionId {
 }
 
 /**
- * Inspect a JSON-encoded TypeDescriptor and return its variant tag
+ * Inspect a JSON-encoded `TypeDescriptor` and return its variant tag
  * — useful for hosts that want to dispatch on the type kind without
  * parsing the entire descriptor tree.
  */
 export declare function typeDescriptorKind(typeJson: string): string
 
 /**
- * If the JSON-encoded TypeDescriptor is a named variant
+ * If the JSON-encoded `TypeDescriptor` is a named variant
  * (`Struct` / `Enum` / `Alias` / `Contract` / `Opaque`), return
  * its name; `null` otherwise.
  */
