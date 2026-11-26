@@ -19,9 +19,6 @@ members = [
     "crates/codegen-build",
     "crates/compactc-runner",
     "crates/compact-lift",
-    "crates/console",
-    "crates/script",
-    "crates/test-runner",
     "crates/session",
     "crates/test-fixtures",
     "crates/keystore",
@@ -72,9 +69,6 @@ moonproof-codegen-core = { path = "crates/codegen-core" }
 moonproof-codegen = { path = "crates/codegen" }
 moonproof-compactc-runner = { path = "crates/compactc-runner" }
 moonproof-compact-lift = { path = "crates/compact-lift" }
-moonproof-console = { path = "crates/console" }
-moonproof-script = { path = "crates/script" }
-moonproof-test-runner = { path = "crates/test-runner" }
 moonproof-session = { path = "crates/session" }
 moonproof-witness-adapters = { path = "crates/witness-adapters" }
 moonproof-dapp-bridge = { path = "crates/dapp-bridge" }
@@ -105,19 +99,6 @@ serde_json = "1"
 tokio = { version = "1", features = ["full"] }
 futures = "0.3"
 async-trait = "0.1"
-
-# Embedded JavaScript runtime for `moonproof console`: QuickJS with the
-# Node and web standard library, a permission model, and the host-module
-# API the console registers its own surface through.
-ferrijs = "0.10.1"
-# The QuickJS binding ferrijs is built on, at ferrijs's version so both
-# name one crate. Named directly for its `#[class]` / `#[methods]`
-# macros, which find `rquickjs` by crate name: the scripting surface is
-# native classes over the Rust core.
-rquickjs = { version = "0.14", features = ["macro", "futures"] }
-ferrijs-bundle = "0.10.1"
-ferrijs-test = "0.10.1"
-ferrijs-testjs = "0.10.1"
 
 # Typestate builder — compile-time required-field enforcement, field-order
 # independence, zero runtime cost. Drives the `ContractProviders::builder()`
@@ -323,20 +304,6 @@ midnight-zk-stdlib = ">=1.2"
 midnight-proofs = ">=0.7"
 midnight-curves = ">=0.2"
 midnight-circuits = ">=6.2"
-
-# The console builds on ferrijs's embedding API from the sibling
-# ferrijs checkout (branch embedding-gaps), which crates.io does not
-# carry yet.
-[patch.crates-io]
-ferrijs = { path = "../ferrijs/crates/ferrijs" }
-ferrijs-fetch = { path = "../ferrijs/crates/ferrijs-fetch" }
-ferrijs-permissions = { path = "../ferrijs/crates/ferrijs-permissions" }
-ferrijs-serde = { path = "../ferrijs/crates/ferrijs-serde" }
-ferrijs-std = { path = "../ferrijs/crates/ferrijs-std" }
-ferrijs-bundle = { path = "../ferrijs/crates/ferrijs-bundle" }
-ferrijs-expect = { path = "../ferrijs/crates/ferrijs-expect" }
-ferrijs-test = { path = "../ferrijs/crates/ferrijs-test" }
-ferrijs-testjs = { path = "../ferrijs/crates/ferrijs-testjs" }
 
 # =============================================================================
 # Release profile — size-optimized for distribution.

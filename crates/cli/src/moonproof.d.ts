@@ -1,8 +1,8 @@
 // Type declarations for the `moonproof` module scripts, the console and
-// tests share, and for `moonproof/test`, Playwright's test API with
-// Compact contract fixtures. `moonproof build` declares each project
-// contract in `Contracts`, which types `deploy` and the handle it
-// returns; until then any name deploys, untyped.
+// tests share on Bun and Node, and for `moonproof/test`, the contract
+// fixtures and matchers bound to bun:test or vitest. `moonproof build`
+// declares each project contract in `Contracts`, which types `deploy` and
+// the handle it returns; until then any name deploys, untyped.
 
 declare module "moonproof" {
   /**
@@ -36,7 +36,7 @@ declare module "moonproof" {
     contract: string;
     version: number;
     tag: number;
-    kind?: string;
+    kind: string | null;
     data: Uint8Array[];
   }
 
@@ -51,8 +51,14 @@ declare module "moonproof" {
     /** Everything the call puts on chain, serialized: what `toExpose` searches. */
     publicData: Uint8Array;
     /** Where the call's transaction landed, on a network; absent on the simulator and inside a batch. */
-    txHash?: string;
-    blockHeight?: number;
+    readonly txHash?: string;
+    readonly blockHeight?: number;
+    /** How much the call moved `who`'s balance of `token` (NIGHT by default). */
+    balanceChange(who: Account | Contract<any, any>, token?: Token | Uint8Array): bigint;
+    /** Whether the call emitted an event of that standard-library kind or tag. */
+    emitted(kindOrTag: string | number): boolean;
+    /** Whether `secret` (bytes, UTF-8 text or an integer) shows in what the call put on chain. */
+    exposes(secret: Uint8Array | string | bigint | number): boolean;
   }
 
   /** A named party: the keys a deploy or a call is made with. */
@@ -137,16 +143,16 @@ declare module "moonproof" {
     /**
      * The path to `leaf` in Merkle-tree ledger field `field`, as Compact's
      * `MerkleTreePath`, found by value or at `index`; `undefined` when the
-     * tree holds no such leaf. Simulator only.
+     * tree holds no such leaf.
      */
     merklePath(
       field: keyof S["ledger"] & string,
       leaf: unknown,
       index?: number,
     ): Promise<{ leaf: any; path: Array<{ sibling: { field: Uint8Array }; goes_left: boolean }> } | undefined>;
-    /** The contract's public state as the ledger holds it, serialized. Simulator only. */
+    /** The contract's public state as the ledger holds it, serialized. */
     publicState(): Promise<Uint8Array>;
-    /** The unshielded token this contract mints under `domainSep`. Simulator only. */
+    /** The unshielded token this contract mints under `domainSep`. */
     mintedToken(domainSep: Uint8Array): Promise<Token>;
     /** The contract's name in the project. */
     readonly name: string;
@@ -166,7 +172,9 @@ declare module "moonproof" {
     /** The private state its witnesses last left. */
     privateState(): Promise<PS>;
     /** The contract's address, hex-encoded. */
-    address(): Promise<string>;
+    readonly address: string;
+    /** Whether `secret` (bytes, UTF-8 text or an integer) shows in the contract's public state. */
+    exposes(secret: Uint8Array | string | bigint | number): Promise<boolean>;
     /**
      * Each provable circuit's verifier key, maintained as the contract's
      * maintenance authority: a call to a circuit whose key is removed is
@@ -175,11 +183,11 @@ declare module "moonproof" {
     readonly circuitMaintenanceTx: {
       [K in keyof S["circuits"]]: {
         removeVerifierKey(): Maintained;
-        insertVerifierKey(verifierKey: ByteInput): Maintained;
+        insertVerifierKey(verifierKey: Uint8Array): Maintained;
       };
     };
     /** Make the holder of a 32-byte signing key the contract's sole maintenance authority. */
-    readonly contractMaintenanceTx: { replaceAuthority(signingKey: ByteInput): Maintained };
+    readonly contractMaintenanceTx: { replaceAuthority(signingKey: Uint8Array): Maintained };
   };
 
   /** The class every deployed contract is an instance of; made by `chain.deploy`, not `new`. */
@@ -278,22 +286,6 @@ declare module "moonproof" {
    */
   export function connect(network?: string, wallet?: string): Promise<Chain>;
 
-  export const hex: {
-    encode(bytes: Uint8Array | ArrayLike<number>): string;
-    decode(hex: string): Uint8Array;
-  };
-  export const time: {
-    now(): number;
-    sleep(ms: number): Promise<void>;
-  };
-  /** Resolves with the predicate's first truthy answer; rejects on timeout. */
-  export function until<T>(
-    predicate: () => T | Promise<T>,
-    options?: { intervalMs?: number; timeoutMs?: number },
-  ): Promise<T>;
-  export function assert(condition: unknown, message?: string): asserts condition;
-  export function assertEq<T>(actual: T, expected: T, message?: string): void;
-
   // The network surface: the console's wallet, deployments and
   // transactions on the project's configured network.
 
@@ -324,22 +316,9 @@ declare module "moonproof" {
 
   /** Load a compiled contract: a `.compact` source, its output directory, or its `runtime-ir.cbor`. */
   export function load(path: string): Artifact;
-  /** `(await connect()).deploy(contract, { ...options, args })`. */
-  export function deploy<PS = unknown>(
-    contract: Artifact | string,
-    args?: unknown,
-    options?: Omit<DeployOptions<UntypedContract, PS>, "args">,
-  ): Promise<Contract<UntypedContract, PS>>;
-  /** `(await connect()).join(contract, address, options)`. */
-  export function join<PS = unknown>(
-    contract: Artifact | string,
-    address: string,
-    options?: JoinOptions<UntypedContract, PS>,
-  ): Promise<Contract<UntypedContract, PS>>;
-  /** `(await connect()).batch(body)`: every circuit call `body` makes lands in one transaction. */
-  export function scopedTx(body: () => unknown | Promise<unknown>): Promise<Landed | undefined>;
-
   export const wallet: {
+    /** Unlock the session's wallet now, so later calls need no prompt; `false` when none is configured. */
+    unlock(): Promise<boolean>;
     address(): Promise<string>;
     /** The unlocked wallet as an account: what a network chain signs with. */
     account(): Promise<Account>;
@@ -370,7 +349,7 @@ declare module "moonproof" {
       scheme?: string,
     ): boolean;
     history(): Promise<
-      Array<{ hash: string; status: "Success" | "Failure" | "PartialSuccess"; timestampMs?: number; fees?: bigint }>
+      Array<{ hash: string; status: string; timestampMs: number | null; fees: bigint | null }>
     >;
   };
 
@@ -379,36 +358,19 @@ declare module "moonproof" {
     chainKind: string;
     indexerHttp: string;
     nodeWs: string;
-    proofServerUrl: string;
+    proofServerUrl: string | null;
   }
 
   export const network: {
     current(): NetworkInfo;
-    list(): Array<{ name: string; indexerHttp?: string; nodeWs?: string; proofServerUrl?: string }>;
+    list(): Array<{ name: string; indexerHttp: string | null; nodeWs: string | null; proofServerUrl: string | null }>;
     use(name: string): NetworkInfo;
   };
 
   export const contracts: {
-    list(): Array<{ name: string; source?: string; outputDir?: string }>;
+    list(): Array<{ name: string; source: string | null; outputDir: string | null }>;
     /** The project's last deployment of `name` on the current network, or `null`. */
-    deployed(name: string): { name: string; network: string; address?: string; txHash?: string } | null;
-    inspect(name: string): {
-      name: string;
-      compactcVersion: string;
-      languageVersion: string;
-      runtimeVersion: string;
-      schemaVersion: number;
-      contractDir: string;
-      manifest: { verifierKeys: number; proverKeys: number; zkir: number };
-      circuits: Array<{ name: string; arguments: string[]; result: string }>;
-      ledger: Array<{ name: string; exported: boolean }>;
-      witnesses: Array<{ name: string; arguments: string[]; result: string }>;
-    };
-    /** Compare a deployment's verifier keys with the local build. */
-    verify(
-      name: string,
-      address?: string,
-    ): Promise<{ name: string; network: string; address: string; matched: string[]; mismatched: string[]; ok: boolean }>;
+    deployed(name: string): { name: string; network: string; address: string; txHash: string } | null;
   };
 
   /** A transaction as the indexer records it. */
@@ -426,20 +388,9 @@ declare module "moonproof" {
 
   /** A transaction from the indexer, by hash. */
   export const tx: {
-    (hash: string): Promise<IndexedTransaction>;
+    get(hash: string): Promise<IndexedTransaction>;
     /** Poll until the indexer has the transaction. */
     wait(hash: string, options?: { intervalMs?: number; timeoutMs?: number }): Promise<IndexedTransaction>;
-  };
-
-  export const prove: {
-    /** The circuit size of a ZKIR circuit. */
-    k(zkir: ByteInput): number;
-    /** Fetch the SRS for circuits of size `k`. */
-    fetchParams(k: number): Promise<true>;
-    circuitInfo(zkirJson: string): { k: number; version: string };
-    preimage(preimage: ByteInput): Promise<Uint8Array>;
-    tx(unproven: ByteInput): Promise<Uint8Array>;
-    check(preimage: ByteInput): Promise<Array<string | null>>;
   };
 
   export const address: {
@@ -450,26 +401,17 @@ declare module "moonproof" {
 
   /** The session's randomness: seed it for reproducible runs. */
   export const rng: {
-    seed(seed: number | bigint | string): number;
-    reset(): boolean;
+    seed(seed: bigint): void;
+    reset(): void;
     seeded(): boolean;
     bytes(n: number): Uint8Array;
   };
 
-  export const bytes: {
-    utf8Encode(text: string): Uint8Array;
-    utf8Decode(bytes: Uint8Array | ArrayLike<number>): string;
-    sha256(input: Uint8Array | string): Uint8Array;
-    base64Encode(input: Uint8Array | string): string;
-    base64Decode(base64: string): Uint8Array;
-  };
 }
 
 declare module "moonproof/test" {
-  import type { Expect, MatcherReturn, TestFixtures, TestType } from "ferrijs/test";
   import type { Account, Chain, Contract, Deploy, Receipt, Token } from "moonproof";
 
-  export { describe, mergeExpects, mergeTests } from "ferrijs/test";
   export type {
     Account,
     Chain,
@@ -480,22 +422,14 @@ declare module "moonproof/test" {
     DeployOptions,
     Effects,
     Receipt,
-    Simulator,
     Token,
     Witnesses,
   } from "moonproof";
   export { NIGHT } from "moonproof";
 
-  export interface MoonproofFixtures {
-    /**
-     * Which chain the tests run on: `"simulator"` or a network's name. Set
-     * per file or `describe` with `test.use({ chainKind })`, per project,
-     * or for the run with `--chain`.
-     */
-    chainKind: string;
-    /** A test's timeout on a network, in milliseconds. Ten minutes unless `use` says otherwise. */
-    networkTimeout: number;
-    /** The worker's chain; on the simulator every test starts from its state. */
+  /** What every test receives. */
+  export interface Fixtures {
+    /** The test's chain; on the simulator every test starts from the same state. */
     chain: Chain;
     alice: Account;
     bob: Account;
@@ -507,31 +441,67 @@ declare module "moonproof/test" {
     deploy: Deploy;
   }
 
-  export const test: TestType<TestFixtures & MoonproofFixtures>;
+  /** Options for the tests below in a block, set with `test.use`. */
+  export interface TestOptions {
+    /** `"simulator"` or a network's name; the run's `--chain` by default. */
+    chainKind?: string;
+    /** A test's timeout, in milliseconds. */
+    timeout?: number;
+  }
 
-  export const expect: Expect<{
+  type Body = (fixtures: Fixtures) => unknown | Promise<unknown>;
+
+  export interface Describe {
+    (name: string, body: () => void): void;
+    only(name: string, body: () => void): void;
+    skip(name: string, body: () => void): void;
+  }
+
+  export interface TestFunction {
+    (name: string, body: Body, timeout?: number): void;
+    only(name: string, body: Body, timeout?: number): void;
+    skip(name: string, body: Body, timeout?: number): void;
+    describe: Describe;
+    use(options: TestOptions): void;
+  }
+
+  export const test: TestFunction;
+  export const describe: Describe;
+  export function beforeAll(fn: () => unknown): void;
+  export function afterAll(fn: () => unknown): void;
+  export function beforeEach(fn: () => unknown): void;
+  export function afterEach(fn: () => unknown): void;
+  /** The run's chain: `--chain`, the simulator by default. */
+  export const chainKind: string;
+  /** How long a test may take on a network, where every call is proven. */
+  export const networkTimeout: number;
+
+  /** The contract matchers, beside the runner's own. */
+  export interface Expectation {
+    not: Expectation;
+    resolves: Expectation;
+    rejects: Expectation;
     /**
      * The call was rejected; with `reason`, its assertion message contains
      * the string or matches the RegExp. The rejection is an `Error` with
      * `reason`, `contract` and `circuit` when an `assert` failed.
      */
-    toRevert(received: Promise<unknown>, reason?: string | RegExp): Promise<MatcherReturn>;
-    /** The call (a receipt, from `contract.tx.<circuit>()`) moved `holder`'s balance of `token` by `delta`. */
-    toChangeBalance(
-      received: Receipt | Promise<Receipt>,
-      holder: Account | Contract<any, any>,
-      delta: number | bigint,
-      token?: Token | Uint8Array,
-    ): Promise<MatcherReturn>;
-    /**
-     * `expect(contract).not.toExpose(secret)`: no trace of `secret` in the
-     * contract's public state, or (on a receipt) in what the call puts on
-     * chain. A secret is a Uint8Array, a UTF-8 string or an integer.
-     */
-    toExpose(received: Contract<any, any> | Receipt | Promise<Receipt>, secret: Uint8Array | string | bigint | number): Promise<MatcherReturn>;
+    toRevert(reason?: string | RegExp): Promise<void>;
+    /** The call (a receipt from `contract.tx.<circuit>()`) moved `holder`'s balance of `token` by `delta`. */
+    toChangeBalance(holder: Account | Contract<any, any>, delta: number | bigint, token?: Token | Uint8Array): Promise<void>;
+    /** `secret` shows in the contract's public state, or (on a receipt) in what the call put on chain. */
+    toExpose(secret: Uint8Array | string | bigint | number): Promise<void>;
     /** The call (a receipt) emitted an event of that standard-library kind or tag. */
-    toEmit(received: Receipt | Promise<Receipt>, kindOrTag: string | number): Promise<MatcherReturn>;
-  }>;
+    toEmit(kindOrTag: string | number): Promise<void>;
+    [matcher: string]: any;
+  }
+
+  /** The runner's `expect` (bun:test or vitest) with the contract matchers, and its helpers (`expect.objectContaining`, ...). */
+  export interface ExpectStatic {
+    (value: unknown): Expectation;
+    [helper: string]: any;
+  }
+  export const expect: ExpectStatic;
 
   export default test;
 }

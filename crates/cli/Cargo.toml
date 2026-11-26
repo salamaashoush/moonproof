@@ -26,7 +26,6 @@ ledger8 = [
 ]
 
 [dependencies]
-ferrijs-test = { workspace = true }
 moonproof-keystore = { workspace = true }
 moonproof-wallet = { workspace = true }
 moonproof-prover = { workspace = true }
@@ -43,9 +42,6 @@ moonproof-compactc-runner = { workspace = true }
 moonproof-witness-adapters = { workspace = true }
 moonproof-harness = { workspace = true }
 moonproof-config = { workspace = true }
-moonproof-console = { workspace = true }
-moonproof-script = { workspace = true }
-moonproof-test-runner = { workspace = true }
 moonproof-testkit = { workspace = true }
 moonproof-session = { workspace = true }
 moonproof-utils = { workspace = true }

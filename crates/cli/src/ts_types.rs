@@ -1,7 +1,7 @@
-//! TypeScript declarations for tests and scripts: the `ferrijs/test` API,
-//! the `moonproof` and `moonproof/test` modules, and each project
-//! contract's shape, so an editor and `tsc` check a `deploy`, a circuit
-//! call or a ledger read against the contract it names.
+//! TypeScript declarations for tests and scripts: the `moonproof` and
+//! `moonproof/test` modules, and each project contract's shape, so an
+//! editor and `tsc` check a `deploy`, a circuit call or a ledger read
+//! against the contract it names.
 //!
 //! The shapes are the ones every binding hands out: a value read from a
 //! contract is typed as [`moonproof_runtime_ir::present::typed`] shows
@@ -14,6 +14,9 @@ use anyhow::Context as _;
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 use moonproof_runtime_ir::present::MAX_SAFE_INTEGER;
 use moonproof_testkit::Artifact;
+
+/// The `moonproof` and `moonproof/test` modules' declarations.
+const MODULE_TYPES: &str = include_str!("moonproof.d.ts");
 
 /// Which way a value crosses: into the contract, or out of it.
 #[derive(Clone, Copy)]
@@ -31,9 +34,16 @@ enum Flow {
 /// When `dir` cannot be written, or a compiled contract's IR does not load.
 pub fn write(root: &Path, config: &moonproof_config::Config, dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    // The directory is moonproof's: declarations an earlier version wrote
+    // and this one does not would still be read.
+    for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
+        let path = entry?.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("ts") {
+            std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
+        }
+    }
     let files = [
-        ("ferrijs-test.d.ts", ferrijs_testjs::TYPES.to_owned()),
-        ("moonproof.d.ts", moonproof_script::TYPES.to_owned()),
+        ("moonproof.d.ts", MODULE_TYPES.to_owned()),
         ("contracts.d.ts", contracts(root, config)?),
     ];
     let mut written = Vec::with_capacity(files.len());
@@ -272,7 +282,7 @@ mod tests {
         let (root, config) = fixtures_project();
         let written = write(&root, &config, dir.path()).unwrap();
         let names: Vec<_> = written.iter().filter_map(|p| p.file_name()?.to_str()).collect();
-        assert_eq!(names, ["ferrijs-test.d.ts", "moonproof.d.ts", "contracts.d.ts"]);
+        assert_eq!(names, ["moonproof.d.ts", "contracts.d.ts"]);
         assert!(written.iter().all(|p| p.is_file()));
     }
 

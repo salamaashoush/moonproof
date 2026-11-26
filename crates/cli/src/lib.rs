@@ -5,6 +5,7 @@
 pub mod cli;
 pub mod commands;
 pub mod js;
+pub mod ts_types;
 pub mod logging;
 pub mod toolchain;
 
