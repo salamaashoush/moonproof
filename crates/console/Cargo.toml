@@ -9,7 +9,7 @@ description = "moonproof console — embedded JS REPL (QuickJS) for Compact cont
 
 [dependencies]
 moonproof-runtime = { workspace = true }
-moonproof-testkit = { workspace = true }
+moonproof-testkit = { workspace = true, features = ["network"] }
 moonproof-contracts = { workspace = true }
 moonproof-runtime-ir = { workspace = true }
 # Lift stock compactc output (`contract/index.js`) into runtime-ir.cbor

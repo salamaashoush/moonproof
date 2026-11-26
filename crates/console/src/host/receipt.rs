@@ -42,6 +42,10 @@ pub(super) fn receipt_to_js<'js>(
     }
     obj.set("calls", calls)?;
     obj.set("publicData", TypedArray::<u8>::new(ctx.clone(), outcome.public_data.as_slice())?)?;
+    if let Some(submitted) = &outcome.submitted {
+        obj.set("txHash", submitted.tx_hash.as_str())?;
+        obj.set("blockHeight", super::to_js(ctx, &submitted.block_height)?)?;
+    }
     Ok(obj.into_value())
 }
 

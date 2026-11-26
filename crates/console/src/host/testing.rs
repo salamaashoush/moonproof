@@ -18,7 +18,7 @@ use ferrijs::Extension;
 use moonproof_runtime::witnesses::Witnesses;
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 use moonproof_runtime_ir::RuntimeValue;
-use moonproof_testkit::{Account, Artifact, CallOutcome, Chain, ContractId, Snapshot};
+use moonproof_testkit::{Account, Artifact, CallOutcome, Chain, ContractChain, ContractId, NetworkChain, Snapshot};
 
 use super::json_bridge::{js_to_runtime, ledger_to_js, runtime_to_js};
 use super::throw;
@@ -132,6 +132,7 @@ impl Extension for TestingExtension {
 
     fn install<'js>(&self, ctx: &Ctx<'js>) -> rquickjs::Result<()> {
         let testing = Object::new(ctx.clone())?;
+        let environment_for_connect = Arc::clone(&self.environment);
         let environment = Arc::clone(&self.environment);
         testing.set(
             "simulator",
@@ -140,8 +141,32 @@ impl Extension for TestingExtension {
                 if let Some(coverage) = environment.project().ok().and_then(|p| p.coverage.clone()) {
                     chain = chain.with_coverage(coverage);
                 }
-                chain_object(&ctx, Arc::clone(&environment), &Arc::new(chain))
+                let chain: Arc<dyn ContractChain> = Arc::new(chain);
+                chain_object(&ctx, Arc::clone(&environment), &chain)
             })?,
+        )?;
+        testing.set(
+            "connect",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, network: Opt<String>, wallet: Opt<String>| -> rquickjs::Result<Promise<'js>> {
+                    let wallet = match wallet.0 {
+                        Some(name) => name,
+                        None => super::session(&ctx)?.wallet_name().map_err(|e| throw(&ctx, e))?,
+                    };
+                    let network = moonproof_session::signer::Signer::resolve_network(network.0.as_deref())
+                        .map_err(|e| throw(&ctx, e))?;
+                    let work = async move {
+                        let signer = moonproof_session::signer::Signer::connect(network, &wallet).await?;
+                        Ok(NetworkChain::new(Arc::new(signer)))
+                    };
+                    let environment = Arc::clone(&environment_for_connect);
+                    super::promise(&ctx, work, move |ctx, chain: NetworkChain| {
+                        let chain: Arc<dyn ContractChain> = Arc::new(chain);
+                        Ok(chain_object(ctx, environment, &chain)?.into_value())
+                    })
+                },
+            )?,
         )?;
         let environment = Arc::clone(&self.environment);
         testing.set(
@@ -169,6 +194,16 @@ impl Extension for TestingExtension {
         )?;
         ctx.globals().set("__moonproofTesting", testing)?;
         ctx.eval::<(), _>(SIMULATOR)
+    }
+}
+
+/// The account `name` acts as on `chain`: where one wallet signs, that
+/// wallet (the script layer checked the name maps to it); otherwise the
+/// project's account of that name.
+fn signing_account(env: &Environment, chain: &dyn ContractChain, name: &str) -> anyhow::Result<Account> {
+    match chain.signer() {
+        Some(signer) => Ok(signer.clone()),
+        None => env.account(name),
     }
 }
 
@@ -232,7 +267,7 @@ fn value_or_null<'js>(ctx: &Ctx<'js>, value: Opt<Value<'js>>) -> rquickjs::Resul
 }
 
 /// A chain as a JS object of methods, each answering a promise.
-fn chain_object<'js>(ctx: &Ctx<'js>, environment: Arc<Environment>, chain: &Arc<Chain>) -> rquickjs::Result<Object<'js>> {
+fn chain_object<'js>(ctx: &Ctx<'js>, environment: Arc<Environment>, chain: &Arc<dyn ContractChain>) -> rquickjs::Result<Object<'js>> {
     let obj = Object::new(ctx.clone())?;
     install_deploy(ctx, &obj, Arc::clone(&environment), Arc::clone(chain))?;
     install_call(ctx, &obj, environment, Arc::clone(chain))?;
@@ -240,13 +275,16 @@ fn chain_object<'js>(ctx: &Ctx<'js>, environment: Arc<Environment>, chain: &Arc<
     install_time(ctx, &obj, chain)?;
     install_balances(ctx, &obj, chain)?;
     install_merkle(ctx, &obj, chain)?;
-    obj.set("kind", "simulator")?;
+    obj.set("kind", chain.kind())?;
+    if let Some(signer) = chain.signer() {
+        obj.set("signer", account_object(ctx, signer)?)?;
+    }
     Ok(obj)
 }
 
 /// `deploy(contract, args, witnesses, privateState, deployer)` answers the
 /// contract's id.
-fn install_deploy<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, env: Arc<Environment>, chain: Arc<Chain>) -> rquickjs::Result<()> {
+fn install_deploy<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, env: Arc<Environment>, chain: Arc<dyn ContractChain>) -> rquickjs::Result<()> {
     obj.set(
         "deploy",
         Function::new(
@@ -264,7 +302,7 @@ fn install_deploy<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, env: Arc<Environment>,
                 let private_state = value_or_null(&ctx, private_state)?;
                 let (env, chain) = (Arc::clone(&env), Arc::clone(&chain));
                 let work = ferrijs::host::scoped(&ctx, async move {
-                    let deployer = env.account(&deployer)?;
+                    let deployer = signing_account(&env, &*chain, &deployer)?;
                     Ok(chain.deploy(&artifact, args, witnesses, private_state, &deployer).await?)
                 });
                 super::promise(&ctx, work, |ctx, id: ContractId| contract_id_to_js(ctx, id))
@@ -274,7 +312,7 @@ fn install_deploy<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, env: Arc<Environment>,
 }
 
 /// `call(id, circuit, args, caller)` answers the circuit's return value.
-fn install_call<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, env: Arc<Environment>, chain: Arc<Chain>) -> rquickjs::Result<()> {
+fn install_call<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, env: Arc<Environment>, chain: Arc<dyn ContractChain>) -> rquickjs::Result<()> {
     obj.set(
         "call",
         Function::new(
@@ -283,7 +321,7 @@ fn install_call<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, env: Arc<Environment>, c
                 let args = value_or_null(&ctx, args)?;
                 let (env, chain) = (Arc::clone(&env), Arc::clone(&chain));
                 let work = ferrijs::host::scoped(&ctx, async move {
-                    let caller = env.account(&caller)?;
+                    let caller = signing_account(&env, &*chain, &caller)?;
                     let id = contract_id(id);
                     let outcome = match chain.call(id, &circuit, args, &caller).await {
                         Ok(outcome) => outcome,
@@ -333,7 +371,7 @@ impl Revert {
 }
 
 /// `read(id, field)`, `ledger(id)`, `privateState(id)` and `address(id)`.
-fn install_reads<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> rquickjs::Result<()> {
+fn install_reads<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<dyn ContractChain>) -> rquickjs::Result<()> {
     let ch = Arc::clone(chain);
     obj.set(
         "read",
@@ -397,7 +435,7 @@ fn install_reads<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> 
 
 /// `fund(kind, address, token, amount)`, `balance(kind, address, token)`,
 /// `holder(id)` and `mintedToken(id, domainSep)`.
-fn install_balances<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> rquickjs::Result<()> {
+fn install_balances<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<dyn ContractChain>) -> rquickjs::Result<()> {
     use super::receipt::{bigint, holder_from, holder_to_js, token_from, token_to_js};
     let ch = Arc::clone(chain);
     obj.set(
@@ -426,7 +464,7 @@ fn install_balances<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) 
                 let holder = holder_from(&kind, &address).map_err(|e| throw(&ctx, e))?;
                 let token = token_from(&ctx, &token).map_err(|e| throw(&ctx, e))?;
                 let ch = Arc::clone(&ch);
-                let work = async move { Ok(ch.balance(holder, token).await) };
+                let work = async move { Ok(ch.balance(holder, token).await?) };
                 super::promise(&ctx, work, |ctx, balance: u128| bigint(ctx, balance))
             },
         )?,
@@ -474,7 +512,7 @@ fn ledger_object<'js>(ctx: &Ctx<'js>, value: &RuntimeValue, artifact: &Artifact)
 
 /// `merklePath(id, field, leaf, index?)`: the `MerkleTreePath` to a leaf,
 /// or `undefined` when the tree holds none.
-fn install_merkle<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> rquickjs::Result<()> {
+fn install_merkle<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<dyn ContractChain>) -> rquickjs::Result<()> {
     let ch = Arc::clone(chain);
     obj.set(
         "merklePath",
@@ -503,13 +541,13 @@ fn install_merkle<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) ->
 /// `snapshot()`, `revert(snapshot)`, `advance(seconds)` and `now()`.
 /// Snapshot numbers and the clock, in seconds, cross as `u32`: both fit
 /// until 2106.
-fn install_time<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> rquickjs::Result<()> {
+fn install_time<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<dyn ContractChain>) -> rquickjs::Result<()> {
     let ch = Arc::clone(chain);
     obj.set(
         "snapshot",
         Function::new(ctx.clone(), move |ctx: Ctx<'js>| -> rquickjs::Result<Promise<'js>> {
             let ch = Arc::clone(&ch);
-            let work = async move { Ok(ch.snapshot().await) };
+            let work = async move { Ok(ch.snapshot().await?) };
             super::promise(&ctx, work, |ctx, snap: Snapshot| u32_to_js(ctx, snap.id()))
         })?,
     )?;
@@ -528,7 +566,7 @@ fn install_time<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> r
         Function::new(ctx.clone(), move |ctx: Ctx<'js>, seconds: u32| -> rquickjs::Result<Promise<'js>> {
             let ch = Arc::clone(&ch);
             let work = async move {
-                ch.advance(u64::from(seconds)).await;
+                ch.advance(u64::from(seconds)).await?;
                 Ok(())
             };
             super::promise(&ctx, work, |ctx, ()| Ok(Value::new_undefined(ctx.clone())))
@@ -539,7 +577,7 @@ fn install_time<'js>(ctx: &Ctx<'js>, obj: &Object<'js>, chain: &Arc<Chain>) -> r
         "now",
         Function::new(ctx.clone(), move |ctx: Ctx<'js>| -> rquickjs::Result<Promise<'js>> {
             let ch = Arc::clone(&ch);
-            let work = async move { Ok(ch.now().await) };
+            let work = async move { Ok(ch.now().await?) };
             super::promise(&ctx, work, |ctx, now: u64| u32_to_js(ctx, now))
         })?,
     )
