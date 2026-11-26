@@ -242,8 +242,16 @@ fn outputs_to_rust(
 /// At least one shielded or unshielded output is required.
 #[uniffi::export]
 pub fn build_transfer_recipe(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<FacadeState>,
     outputs: Vec<CombinedTokenTransfer>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     keys: TransferSigningKeys,
     options: TransferOptions,
 ) -> Result<UnprovenTransactionRecipe, WalletError> {
@@ -291,7 +299,15 @@ pub fn build_transfer_recipe(
 /// already-signed offers pass through untouched.
 #[uniffi::export]
 pub fn sign_transfer_recipe(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     recipe: UnprovenTransactionRecipe,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     night_signing_key_bytes: Vec<u8>,
 ) -> Result<UnprovenTransactionRecipe, WalletError> {
     let signing_key: SigningKey = de(&night_signing_key_bytes, "night_signing_key")?;
@@ -318,12 +334,32 @@ pub fn sign_transfer_recipe(
 /// Returns the merged unproven transaction bytes.
 #[uniffi::export]
 pub fn balance_dust_fee(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     dust_state: Arc<DustState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     dust_secret_key: Arc<DustSecretKey>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     base_tx_bytes: Vec<u8>,
     current_time_secs: u64,
     ttl_secs: u64,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     network_id: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     ledger_parameters_bytes: Vec<u8>,
 ) -> Result<Vec<u8>, WalletError> {
     let base_tx: UnprovenTransaction = de(&base_tx_bytes, "balance_dust_fee.base_tx")?;

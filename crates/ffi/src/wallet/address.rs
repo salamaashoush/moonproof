@@ -49,7 +49,13 @@ impl MidnightBech32m {
     /// Decode any Midnight-style Bech32m string. Use the getters to
     /// inspect the parsed `type_tag`, network, and payload bytes.
     #[uniffi::constructor]
-    pub fn from_string(encoded: String) -> Result<Arc<Self>, WalletError> {
+    pub fn from_string(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Arc<Self>, WalletError> {
         let inner = RustMidnightBech32m::parse(&encoded).map_err(WalletError::from)?;
         Ok(Arc::new(Self { inner }))
     }
@@ -83,21 +89,39 @@ pub struct ShieldedCoinPublicKey {
 #[uniffi::export]
 impl ShieldedCoinPublicKey {
     #[uniffi::constructor]
-    pub fn from_bytes(plaintext: Vec<u8>) -> Result<Arc<Self>, WalletError> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        plaintext: Vec<u8>,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: RustShieldedCoinPublicKey::from_bytes(&plaintext).map_err(WalletError::from)?,
         }))
     }
 
     #[uniffi::constructor]
-    pub fn from_hex(hex_str: String) -> Result<Arc<Self>, WalletError> {
+    pub fn from_hex(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        hex_str: String,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: RustShieldedCoinPublicKey::from_hex(&hex_str).map_err(WalletError::from)?,
         }))
     }
 
     #[uniffi::constructor]
-    pub fn parse(encoded: String) -> Result<Arc<Self>, WalletError> {
+    pub fn parse(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Arc<Self>, WalletError> {
         let bech = RustMidnightBech32m::parse(&encoded).map_err(WalletError::from)?;
         Ok(Arc::new(Self {
             inner: RustShieldedCoinPublicKey::decode(&bech).map_err(WalletError::from)?,
@@ -133,7 +157,13 @@ pub struct ShieldedEncryptionPublicKey {
 #[uniffi::export]
 impl ShieldedEncryptionPublicKey {
     #[uniffi::constructor]
-    pub fn from_bytes(plaintext: Vec<u8>) -> Result<Arc<Self>, WalletError> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        plaintext: Vec<u8>,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: RustShieldedEncryptionPublicKey::from_bytes(&plaintext)
                 .map_err(WalletError::from)?,
@@ -141,7 +171,13 @@ impl ShieldedEncryptionPublicKey {
     }
 
     #[uniffi::constructor]
-    pub fn from_hex(hex_str: String) -> Result<Arc<Self>, WalletError> {
+    pub fn from_hex(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        hex_str: String,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: RustShieldedEncryptionPublicKey::from_hex(&hex_str)
                 .map_err(WalletError::from)?,
@@ -177,7 +213,13 @@ pub struct ShieldedEncryptionSecretKey {
 #[uniffi::export]
 impl ShieldedEncryptionSecretKey {
     #[uniffi::constructor]
-    pub fn from_bytes(plaintext: Vec<u8>) -> Result<Arc<Self>, WalletError> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        plaintext: Vec<u8>,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: RustShieldedEncryptionSecretKey::from_bytes(&plaintext)
                 .map_err(WalletError::from)?,
@@ -185,7 +227,13 @@ impl ShieldedEncryptionSecretKey {
     }
 
     #[uniffi::constructor]
-    pub fn parse(encoded: String) -> Result<Arc<Self>, WalletError> {
+    pub fn parse(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: RustShieldedEncryptionSecretKey::parse(&encoded).map_err(WalletError::from)?,
         }))
@@ -230,7 +278,15 @@ impl ShieldedAddress {
 impl ShieldedAddress {
     #[uniffi::constructor]
     pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         coin_public_key: Arc<ShieldedCoinPublicKey>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         encryption_public_key: Arc<ShieldedEncryptionPublicKey>,
     ) -> Arc<Self> {
         Arc::new(Self {
@@ -242,7 +298,13 @@ impl ShieldedAddress {
     }
 
     #[uniffi::constructor]
-    pub fn parse(encoded: String) -> Result<Arc<Self>, WalletError> {
+    pub fn parse(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: RustShieldedAddress::parse(&encoded).map_err(WalletError::from)?,
         }))
@@ -281,21 +343,39 @@ pub struct UnshieldedAddress {
 #[uniffi::export]
 impl UnshieldedAddress {
     #[uniffi::constructor]
-    pub fn from_bytes(plaintext: Vec<u8>) -> Result<Arc<Self>, WalletError> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        plaintext: Vec<u8>,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: RustUnshieldedAddress::from_bytes(&plaintext).map_err(WalletError::from)?,
         }))
     }
 
     #[uniffi::constructor]
-    pub fn from_hex(hex_str: String) -> Result<Arc<Self>, WalletError> {
+    pub fn from_hex(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        hex_str: String,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: RustUnshieldedAddress::from_hex(&hex_str).map_err(WalletError::from)?,
         }))
     }
 
     #[uniffi::constructor]
-    pub fn parse(encoded: String) -> Result<Arc<Self>, WalletError> {
+    pub fn parse(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: RustUnshieldedAddress::parse(&encoded).map_err(WalletError::from)?,
         }))
@@ -332,7 +412,13 @@ impl DustAddress {
     /// Construct from a decimal-string representation of a big integer
     /// less than the BLS12-381 scalar modulus.
     #[uniffi::constructor]
-    pub fn from_decimal(decimal: String) -> Result<Arc<Self>, WalletError> {
+    pub fn from_decimal(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        decimal: String,
+    ) -> Result<Arc<Self>, WalletError> {
         let data = BigUint::from_str_radix(&decimal, 10).map_err(|e| WalletError::Bech32 {
             details: format!("invalid decimal: {e}"),
         })?;
@@ -342,7 +428,13 @@ impl DustAddress {
     }
 
     #[uniffi::constructor]
-    pub fn parse(encoded: String) -> Result<Arc<Self>, WalletError> {
+    pub fn parse(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        encoded: String,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: RustDustAddress::parse(&encoded).map_err(WalletError::from)?,
         }))

@@ -116,6 +116,10 @@ impl StateValueHandle {
 /// [`StateValueHandle`] for downstream walking.
 #[uniffi::export]
 pub fn field_at(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<ContractStateHandle>,
     index: u32,
 ) -> Result<Arc<StateValueHandle>, RuntimeError> {
@@ -129,6 +133,10 @@ pub fn field_at(
 /// purposes.
 #[uniffi::export]
 pub fn project_atoms_as_json(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     descriptor_json: String,
     buf: AtomBuffer,
 ) -> Result<RuntimeValue, RuntimeError> {

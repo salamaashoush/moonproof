@@ -72,6 +72,10 @@ pub fn walk_counter(buf: AtomBuffer) -> Result<RuntimeValue, RuntimeError> {
 /// Walk a `Cell<T>` snapshot — typed by the inline descriptor.
 #[uniffi::export]
 pub fn walk_cell(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     descriptor_json: String,
     buf: AtomBuffer,
 ) -> Result<RuntimeValue, RuntimeError> {
@@ -84,7 +88,15 @@ pub fn walk_cell(
 /// `Set<T>` = `Map<T, Null>` pattern) decodes as `Null`.
 #[uniffi::export]
 pub fn walk_map(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     key_descriptor_json: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     value_descriptor_json: String,
     entries: Vec<MapEntryAtoms>,
 ) -> Result<Vec<MapEntry>, RuntimeError> {
@@ -110,6 +122,10 @@ pub fn walk_map(
 /// Walk a `Set<T>` snapshot.
 #[uniffi::export]
 pub fn walk_set(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     descriptor_json: String,
     entries: Vec<AtomBuffer>,
 ) -> Result<Vec<RuntimeValue>, RuntimeError> {
@@ -125,6 +141,10 @@ pub fn walk_set(
 /// Walk a `List<T>` snapshot.
 #[uniffi::export]
 pub fn walk_list(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     descriptor_json: String,
     entries: Vec<AtomBuffer>,
 ) -> Result<Vec<RuntimeValue>, RuntimeError> {
@@ -164,6 +184,10 @@ pub fn walk_historic_merkle_tree(snap: HistoricMerkleTreeSnapshot) -> RuntimeVal
 /// bytes.
 #[uniffi::export]
 pub fn encode_literal(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     descriptor_json: String,
     value: RuntimeValue,
 ) -> Result<Vec<u8>, RuntimeError> {
@@ -177,7 +201,13 @@ pub fn encode_literal(
 
 /// Encode the IR's "default value" for the descriptor.
 #[uniffi::export]
-pub fn encode_default(descriptor_json: String) -> Result<Vec<u8>, RuntimeError> {
+pub fn encode_default(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    descriptor_json: String,
+) -> Result<Vec<u8>, RuntimeError> {
     let d = parse_descriptor(&descriptor_json, "default")?;
     let av = rt_walker::encode_default(&d)?;
     ser_aligned(&av)
@@ -188,6 +218,10 @@ pub fn encode_default(descriptor_json: String) -> Result<Vec<u8>, RuntimeError> 
 /// upper bound (e.g. `"65535"` for a `Uint<0..65535>`).
 #[uniffi::export]
 pub fn encode_uint(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     maxval_decimal: String,
     value: RuntimeValue,
 ) -> Result<Vec<u8>, RuntimeError> {
@@ -236,7 +270,15 @@ pub fn encode_bool(value: RuntimeValue) -> Result<Vec<u8>, RuntimeError> {
 /// [`RuntimeValue`] under the typed descriptor.
 #[uniffi::export]
 pub fn decode_aligned_value_full(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     descriptor_json: String,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     aligned_value_bytes: Vec<u8>,
 ) -> Result<RuntimeValue, RuntimeError> {
     let d = parse_descriptor(&descriptor_json, "decode_aligned_value_full")?;
@@ -250,6 +292,10 @@ pub fn decode_aligned_value_full(
 /// tagged-serialize bytes.
 #[uniffi::export]
 pub fn atom_buffer_to_aligned(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     descriptor_json: String,
     buf: AtomBuffer,
 ) -> Result<Vec<u8>, RuntimeError> {
@@ -292,7 +338,7 @@ fn ser_aligned(av: &AlignedValue) -> Result<Vec<u8>, RuntimeError> {
 fn ffi_merkle_to_rust(snap: MerkleTreeSnapshot) -> rt_ledger::MerkleTreeSnapshot {
     rt_ledger::MerkleTreeSnapshot {
         root: snap.root,
-        height: snap.height as u8,
+        height: u8::try_from(snap.height).unwrap_or(u8::MAX),
     }
 }
 

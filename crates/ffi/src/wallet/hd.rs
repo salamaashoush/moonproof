@@ -102,7 +102,13 @@ impl HDWallet {
     /// Build a wallet from a BIP32 master seed (16..=64 bytes, typically
     /// 64).
     #[uniffi::constructor]
-    pub fn from_seed(seed: Vec<u8>) -> Result<Arc<Self>, WalletError> {
+    pub fn from_seed(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        seed: Vec<u8>,
+    ) -> Result<Arc<Self>, WalletError> {
         let inner = RustHDWallet::from_seed(&seed).map_err(WalletError::from)?;
         Ok(Arc::new(Self {
             inner: Mutex::new(inner),
@@ -113,7 +119,18 @@ impl HDWallet {
     /// against the English wordlist and `passphrase` is applied per
     /// BIP39.
     #[uniffi::constructor]
-    pub fn from_mnemonic(phrase: String, passphrase: String) -> Result<Arc<Self>, WalletError> {
+    pub fn from_mnemonic(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        phrase: String,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        passphrase: String,
+    ) -> Result<Arc<Self>, WalletError> {
         let inner = RustHDWallet::from_mnemonic(&phrase, &passphrase).map_err(WalletError::from)?;
         Ok(Arc::new(Self {
             inner: Mutex::new(inner),
@@ -143,6 +160,10 @@ impl HDWallet {
     pub fn derive_composite(
         &self,
         account: u32,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         roles: Vec<Role>,
         index: u32,
     ) -> Result<Vec<RoleSecretKey>, WalletError> {

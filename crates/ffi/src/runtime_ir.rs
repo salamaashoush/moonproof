@@ -112,7 +112,13 @@ pub struct RuntimeIrHandle {
 impl RuntimeIrHandle {
     /// Parse a runtime-ir CBOR byte buffer.
     #[uniffi::constructor]
-    pub fn from_cbor(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
+    pub fn from_cbor(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        bytes: Vec<u8>,
+    ) -> Result<Arc<Self>, RuntimeError> {
         let ir = from_cbor_slice(&bytes).map_err(|e| {
             RuntimeError::runtime(format!("RuntimeIrHandle.from_cbor: {e:?}"))
         })?;
@@ -123,7 +129,13 @@ impl RuntimeIrHandle {
 
     /// Parse a runtime-ir.cbor file from disk.
     #[uniffi::constructor]
-    pub fn from_path(path: String) -> Result<Arc<Self>, RuntimeError> {
+    pub fn from_path(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        path: String,
+    ) -> Result<Arc<Self>, RuntimeError> {
         let ir = from_path(&path).map_err(|e| {
             RuntimeError::runtime(format!("RuntimeIrHandle.from_path({path}): {e:?}"))
         })?;
@@ -242,6 +254,10 @@ impl RuntimeIrHandle {
     /// Look up a named descriptor by name.
     pub fn descriptor_by_name(
         &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         name: String,
     ) -> Result<Option<String>, RuntimeError> {
         match self.inner.descriptors.get(&name) {
@@ -282,7 +298,13 @@ impl RuntimeIrHandle {
 /// `"Counter"`, `"Map"`, `"Set"`, `"List"`, `"MerkleTree"`,
 /// `"HistoricMerkleTree"`.
 #[uniffi::export]
-pub fn type_descriptor_kind(type_json: String) -> Result<String, RuntimeError> {
+pub fn type_descriptor_kind(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    type_json: String,
+) -> Result<String, RuntimeError> {
     let descriptor: RustTypeDescriptor = serde_json::from_str(&type_json)
         .map_err(|e| RuntimeError::runtime(format!("type_descriptor_kind parse: {e}")))?;
     Ok(match descriptor {
@@ -324,7 +346,13 @@ pub fn type_descriptor_kind(type_json: String) -> Result<String, RuntimeError> {
 /// `Alias`, `Contract`, `Opaque`'s `tsType`). `None` for unnamed
 /// kinds.
 #[uniffi::export]
-pub fn type_descriptor_name(type_json: String) -> Result<Option<String>, RuntimeError> {
+pub fn type_descriptor_name(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    type_json: String,
+) -> Result<Option<String>, RuntimeError> {
     let descriptor: RustTypeDescriptor = serde_json::from_str(&type_json)
         .map_err(|e| RuntimeError::runtime(format!("type_descriptor_name parse: {e}")))?;
     Ok(match descriptor {

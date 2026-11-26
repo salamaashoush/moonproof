@@ -69,7 +69,13 @@ pub struct ZswapSecretKeys {
 impl ZswapSecretKeys {
     /// Derive both coin + encryption secret keys from a 32-byte seed.
     #[uniffi::constructor]
-    pub fn from_seed(seed: Vec<u8>) -> Result<Arc<Self>, WalletError> {
+    pub fn from_seed(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        seed: Vec<u8>,
+    ) -> Result<Arc<Self>, WalletError> {
         let arr = <[u8; 32]>::try_from(seed.as_slice()).map_err(|_| WalletError::InvalidSeed {
             details: format!("expected 32 bytes, got {}", seed.len()),
         })?;
@@ -94,7 +100,13 @@ pub struct DustSecretKey {
 impl DustSecretKey {
     /// Derive a dust secret key from a 32-byte seed.
     #[uniffi::constructor]
-    pub fn derive(seed: Vec<u8>) -> Result<Arc<Self>, WalletError> {
+    pub fn derive(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        seed: Vec<u8>,
+    ) -> Result<Arc<Self>, WalletError> {
         let arr = <[u8; 32]>::try_from(seed.as_slice()).map_err(|_| WalletError::InvalidSeed {
             details: format!("expected 32 bytes, got {}", seed.len()),
         })?;
@@ -119,7 +131,13 @@ pub struct DustPublicKey {
 #[uniffi::export]
 impl DustPublicKey {
     #[uniffi::constructor]
-    pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, WalletError> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        bytes: Vec<u8>,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: de::<RustDustPublicKey>(&bytes)?,
         }))
@@ -164,7 +182,13 @@ impl DustParameters {
     }
 
     #[uniffi::constructor]
-    pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, WalletError> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        bytes: Vec<u8>,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: de::<RustDustParameters>(&bytes)?,
         }))

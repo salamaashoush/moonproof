@@ -110,7 +110,13 @@ impl ContractStateHandle {
     /// Schema-less — call `from_hex_with_schemas` to bind ledger
     /// schemas needed by `read_cell_field` / `read_map_field` / etc.
     #[uniffi::constructor]
-    pub fn from_hex(hex_str: String) -> Result<Arc<Self>, RuntimeError> {
+    pub fn from_hex(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        hex_str: String,
+    ) -> Result<Arc<Self>, RuntimeError> {
         let bytes = hex::decode(&hex_str)
             .map_err(|e| RuntimeError::runtime(format!("ContractStateHandle.from_hex: {e}")))?;
         Self::from_bytes(bytes)
@@ -118,7 +124,13 @@ impl ContractStateHandle {
 
     /// Construct from tagged-serialized bytes. Schema-less.
     #[uniffi::constructor]
-    pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        bytes: Vec<u8>,
+    ) -> Result<Arc<Self>, RuntimeError> {
         let state: ContractState<InMemoryDB> = tagged_deserialize(&mut bytes.as_slice())
             .map_err(|e| RuntimeError::runtime(format!("ContractStateHandle.from_bytes: {e}")))?;
         Ok(Arc::new(Self {
@@ -133,7 +145,15 @@ impl ContractStateHandle {
     /// `read_list_field` dispatch.
     #[uniffi::constructor]
     pub fn from_bytes_with_schemas(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         bytes: Vec<u8>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         schemas: Arc<LedgerSchemasHandle>,
     ) -> Result<Arc<Self>, RuntimeError> {
         let state: ContractState<InMemoryDB> = tagged_deserialize(&mut bytes.as_slice())
@@ -151,6 +171,10 @@ impl ContractStateHandle {
     /// Hex-encoded variant of [`from_bytes_with_schemas`].
     #[uniffi::constructor]
     pub fn from_hex_with_schemas(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         hex_str: String,
         schemas: Arc<LedgerSchemasHandle>,
     ) -> Result<Arc<Self>, RuntimeError> {
@@ -295,6 +319,10 @@ impl ContractStateHandle {
     pub fn project_field_as_runtime_value(
         &self,
         index: u32,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         descriptor_json: String,
     ) -> Result<RuntimeValue, RuntimeError> {
         let descriptor: TypeDescriptor = serde_json::from_str(&descriptor_json).map_err(|e| {
@@ -311,6 +339,7 @@ impl ContractStateHandle {
 // Schema lookup helpers
 // =====================================================================
 
+#[derive(Clone, Copy)]
 enum SchemaKind {
     Set,
     List,
@@ -368,7 +397,7 @@ impl ContractStateHandle {
         kind: SchemaKind,
     ) -> Result<&TypeDescriptor, RuntimeError> {
         let s = self.schema_at(index, what)?;
-        match (s, &kind) {
+        match (s, kind) {
             (LedgerFieldSchema::Set { of }, SchemaKind::Set)
             | (LedgerFieldSchema::List { of }, SchemaKind::List) => Ok(of),
             (other, _) => {

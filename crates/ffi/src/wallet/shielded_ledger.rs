@@ -44,8 +44,20 @@ pub struct ShieldedOfferBuild {
 /// `None` when the recipe is empty.
 #[uniffi::export]
 pub fn build_shielded_offer(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<ShieldedState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     secret_keys: Arc<ZswapSecretKeys>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     recipe: Arc<ShieldedTransferRecipe>,
     segment: u16,
 ) -> Result<Option<ShieldedOfferBuild>, WalletError> {
@@ -80,6 +92,10 @@ pub fn build_shielded_offer(
 /// the proven form.
 #[uniffi::export]
 pub fn build_shielded_transaction(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     offer_bytes: Vec<u8>,
     network_id: String,
 ) -> Result<Vec<u8>, WalletError> {
@@ -112,7 +128,13 @@ pub fn build_shielded_transaction(
 /// This helper validates parses + re-serializes — useful as a sanity
 /// check before submission.
 #[uniffi::export]
-pub fn serialize_finalized_shielded_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>, WalletError> {
+pub fn serialize_finalized_shielded_transaction(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    tx_bytes: Vec<u8>,
+) -> Result<Vec<u8>, WalletError> {
     let tx: rust::ShieldedFinalizedTransaction =
         moonproof_ledger::serialize::tagged_deserialize(&mut tx_bytes.as_slice()).map_err(|e| {
             WalletError::Serialization {

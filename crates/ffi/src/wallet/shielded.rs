@@ -80,7 +80,14 @@ impl ShieldedState {
 impl ShieldedState {
     /// Empty state bound to the given secret keys + network.
     #[uniffi::constructor]
-    pub fn init_empty(secret_keys: Arc<ZswapSecretKeys>, network_id: NetworkId) -> Arc<Self> {
+    pub fn init_empty(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        secret_keys: Arc<ZswapSecretKeys>,
+        network_id: NetworkId,
+    ) -> Arc<Self> {
         let st = RustShieldedState::init_empty(&secret_keys.inner, network_id.into());
         Arc::new(Self {
             inner: Mutex::new(st),
@@ -154,7 +161,14 @@ impl ShieldedState {
 
     /// True if `nullifier_bytes` (a tagged-serialized `Nullifier`) is
     /// in the local pending-spends set.
-    pub fn is_pending_spend(&self, nullifier_bytes: Vec<u8>) -> Result<bool, WalletError> {
+    pub fn is_pending_spend(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        nullifier_bytes: Vec<u8>,
+    ) -> Result<bool, WalletError> {
         let n = de_tagged::<moonproof_ledger::coin_structure::coin::Nullifier>(
             &nullifier_bytes,
             "is_pending_spend(nullifier)",
@@ -165,7 +179,14 @@ impl ShieldedState {
     /// Compute the commitment for a coin (`coin_bytes` is a
     /// tagged-serialized `Info`) under this wallet's coin public key.
     /// Returns the tagged-serialized `Commitment`.
-    pub fn commitment_for(&self, coin_bytes: Vec<u8>) -> Result<Vec<u8>, WalletError> {
+    pub fn commitment_for(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        coin_bytes: Vec<u8>,
+    ) -> Result<Vec<u8>, WalletError> {
         let coin =
             de_tagged::<moonproof_ledger::coin_structure::coin::Info>(&coin_bytes, "commitment_for(coin)")?;
         let c = self.read(|s| s.commitment_for(&coin));
@@ -186,7 +207,14 @@ impl ShieldedState {
     /// Apply a collapsed Merkle-tree update.
     /// `update_bytes` is a tagged-serialized
     /// `moonproof_ledger::transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate`.
-    pub fn apply_collapsed_update(&self, update_bytes: Vec<u8>) -> Result<(), WalletError> {
+    pub fn apply_collapsed_update(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        update_bytes: Vec<u8>,
+    ) -> Result<(), WalletError> {
         let update = de_tagged::<moonproof_ledger::transient_crypto::merkle_tree::MerkleTreeCollapsedUpdate>(
             &update_bytes,
             "apply_collapsed_update(update)",
@@ -208,7 +236,15 @@ impl ShieldedState {
     /// or extracted from a finalized transaction.
     pub fn apply_offer(
         &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         secret_keys: Arc<ZswapSecretKeys>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         offer_bytes: Vec<u8>,
     ) -> Result<(), WalletError> {
         let offer = de_tagged::<
@@ -230,7 +266,14 @@ impl ShieldedState {
 
     /// Roll back a chain-rejected offer — drops local pending spends
     /// and pending outputs that show up in the offer.
-    pub fn apply_failed_offer(&self, offer_bytes: Vec<u8>) -> Result<(), WalletError> {
+    pub fn apply_failed_offer(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        offer_bytes: Vec<u8>,
+    ) -> Result<(), WalletError> {
         let offer = de_tagged::<
             moonproof_ledger::zswap::Offer<
                 moonproof_ledger::transient_crypto::proofs::Proof,
@@ -246,7 +289,14 @@ impl ShieldedState {
     /// Track a future output we expect to receive (e.g. a change coin
     /// we're emitting to ourselves). `coin_bytes` is a tagged-
     /// serialized `Info`.
-    pub fn watch_for(&self, coin_bytes: Vec<u8>) -> Result<(), WalletError> {
+    pub fn watch_for(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        coin_bytes: Vec<u8>,
+    ) -> Result<(), WalletError> {
         let coin =
             de_tagged::<moonproof_ledger::coin_structure::coin::Info>(&coin_bytes, "watch_for(coin)")?;
         self.mutate(|s| s.watch_for(&coin));
@@ -259,7 +309,15 @@ impl ShieldedState {
 /// bytes are a tagged-serialized `Nullifier`.
 #[uniffi::export]
 pub fn shielded_nullifier_for(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     coin_bytes: Vec<u8>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     secret_keys: Arc<ZswapSecretKeys>,
 ) -> Result<Vec<u8>, WalletError> {
     let coin = de_tagged::<moonproof_ledger::coin_structure::coin::Info>(
@@ -396,7 +454,15 @@ impl ShieldedTransferRecipe {
 /// must run their own assemblers in Rust.
 #[uniffi::export]
 pub fn build_shielded_transfer_recipe(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<ShieldedState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     secret_keys: Arc<ZswapSecretKeys>,
     transfers: Vec<ShieldedTransfer>,
 ) -> Result<Arc<ShieldedTransferRecipe>, WalletError> {

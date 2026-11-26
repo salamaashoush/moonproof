@@ -423,15 +423,36 @@ impl UnshieldedState {
         self.map(|s| s.pending_len() as u64)
     }
 
-    pub fn available_balance(&self, token: Arc<TokenType>) -> String {
+    pub fn available_balance(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        token: Arc<TokenType>,
+    ) -> String {
         self.map(|s| s.available_balance(&token.rust()).to_string())
     }
 
-    pub fn pending_balance(&self, token: Arc<TokenType>) -> String {
+    pub fn pending_balance(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        token: Arc<TokenType>,
+    ) -> String {
         self.map(|s| s.pending_balance(&token.rust()).to_string())
     }
 
-    pub fn balance_for(&self, token: Arc<TokenType>) -> BalanceSummary {
+    pub fn balance_for(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        token: Arc<TokenType>,
+    ) -> BalanceSummary {
         self.map(|s| s.balance_for(&token.rust()).into())
     }
 
@@ -485,9 +506,21 @@ impl UnshieldedState {
 /// outputs, and change — without producing a ledger Intent.
 #[uniffi::export]
 pub fn build_unshielded_transfer_recipe(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<UnshieldedState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     sender_address: Vec<u8>,
     transfers: Vec<UnshieldedTransfer>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     fee_token: Arc<TokenType>,
     cost_model: TransactionCostModel,
 ) -> Result<TransferRecipe, WalletError> {

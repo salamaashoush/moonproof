@@ -72,6 +72,10 @@ impl ContractProvidersBuilder {
     /// via any of its static factories.
     pub fn with_private_state(
         self: Arc<Self>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         provider: Arc<PrivateStateProvider>,
     ) -> Arc<Self> {
         self.state
@@ -84,6 +88,10 @@ impl ContractProvidersBuilder {
     /// Set the public-data slot.
     pub fn with_public_data(
         self: Arc<Self>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         provider: Arc<PublicDataProvider>,
     ) -> Arc<Self> {
         self.state
@@ -94,35 +102,70 @@ impl ContractProvidersBuilder {
     }
 
     /// Set the ZK-config slot.
-    pub fn with_zk_config(self: Arc<Self>, provider: Arc<ZkConfigProvider>) -> Arc<Self> {
+    pub fn with_zk_config(
+        self: Arc<Self>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        provider: Arc<ZkConfigProvider>,
+    ) -> Arc<Self> {
         self.state.lock().expect("builder mutex poisoned").zk_config =
             Some(provider.inner.clone());
         self
     }
 
     /// Set the proof slot.
-    pub fn with_proof(self: Arc<Self>, provider: Arc<ProofProvider>) -> Arc<Self> {
+    pub fn with_proof(
+        self: Arc<Self>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        provider: Arc<ProofProvider>,
+    ) -> Arc<Self> {
         self.state.lock().expect("builder mutex poisoned").proof =
             Some(provider.inner.clone());
         self
     }
 
     /// Set the wallet slot.
-    pub fn with_wallet(self: Arc<Self>, provider: Arc<WalletProvider>) -> Arc<Self> {
+    pub fn with_wallet(
+        self: Arc<Self>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        provider: Arc<WalletProvider>,
+    ) -> Arc<Self> {
         self.state.lock().expect("builder mutex poisoned").wallet =
             Some(provider.inner.clone());
         self
     }
 
     /// Set the midnight (tx-submission) slot.
-    pub fn with_midnight(self: Arc<Self>, provider: Arc<MidnightProvider>) -> Arc<Self> {
+    pub fn with_midnight(
+        self: Arc<Self>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        provider: Arc<MidnightProvider>,
+    ) -> Arc<Self> {
         self.state.lock().expect("builder mutex poisoned").midnight =
             Some(provider.inner.clone());
         self
     }
 
     /// Set the optional logger slot.
-    pub fn with_logger(self: Arc<Self>, provider: Arc<LoggerProvider>) -> Arc<Self> {
+    pub fn with_logger(
+        self: Arc<Self>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        provider: Arc<LoggerProvider>,
+    ) -> Arc<Self> {
         self.state.lock().expect("builder mutex poisoned").logger =
             Some(provider.inner.clone());
         self
@@ -133,6 +176,10 @@ impl ContractProvidersBuilder {
     /// call tree and carry every call in one transaction.
     pub fn with_contract_modules(
         self: Arc<Self>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         provider: Arc<ContractModuleProvider>,
     ) -> Arc<Self> {
         self.state

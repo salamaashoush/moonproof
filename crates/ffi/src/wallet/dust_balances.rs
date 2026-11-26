@@ -123,6 +123,10 @@ pub struct SplitNightUtxos {
 /// state's local sync time if `time_secs` is `None`.
 #[uniffi::export]
 pub fn dust_available_coins(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<DustState>,
     time_secs: Option<u64>,
 ) -> Result<Vec<DustFullInfo>, WalletError> {
@@ -137,6 +141,10 @@ pub fn dust_available_coins(
 /// Pending dust coins — submitted but not yet chain-confirmed.
 #[uniffi::export]
 pub fn dust_pending_coins(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<DustState>,
     time_secs: Option<u64>,
 ) -> Result<Vec<DustFullInfo>, WalletError> {
@@ -152,6 +160,10 @@ pub fn dust_pending_coins(
 /// then [`dust_pending_coins`]).
 #[uniffi::export]
 pub fn dust_total_coins(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<DustState>,
     time_secs: Option<u64>,
 ) -> Result<Vec<DustFullInfo>, WalletError> {
@@ -174,6 +186,10 @@ pub struct DustCoinWithGenerated {
 
 #[uniffi::export]
 pub fn dust_available_coins_with_generated_dust(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<DustState>,
     time_secs: u64,
 ) -> Result<Vec<DustCoinWithGenerated>, WalletError> {
@@ -195,7 +211,15 @@ pub fn dust_available_coins_with_generated_dust(
 /// `QualifiedDustOutput` from [`dust_available_coins`] or similar.
 #[uniffi::export]
 pub fn dust_generation_info(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<DustState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     coin_bytes: Vec<u8>,
 ) -> Result<Option<Vec<u8>>, WalletError> {
     let coin: moonproof_ledger::ledger::dust::QualifiedDustOutput =
@@ -217,6 +241,10 @@ pub fn dust_generation_info(
 /// callers to pre-compute fee headroom.
 #[uniffi::export]
 pub fn dust_estimate_dust_generation(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<DustState>,
     night_utxos: Vec<NightUtxoForDust>,
     current_time_secs: u64,

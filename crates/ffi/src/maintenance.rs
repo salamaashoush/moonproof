@@ -64,10 +64,22 @@ impl MaintenanceFeeBalancingConfig {
     /// `current_time_secs` if `None`.
     #[uniffi::constructor]
     pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         dust_state: Arc<DustState>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         dust_secret_key: Arc<DustSecretKey>,
         current_time_secs: u64,
         ttl_secs: Option<u64>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         ledger_parameters_bytes: Vec<u8>,
     ) -> Result<Arc<Self>, RuntimeError> {
         let ledger_parameters = moonproof_ledger::serialize::tagged_deserialize(
@@ -234,7 +246,13 @@ pub fn ttl_one_hour_secs(current_time_secs: u64) -> u64 {
 /// [`moonproof_runtime::contract_address_to_hex`] but takes the FFI
 /// byte-wrapper shape.
 #[uniffi::export]
-pub fn contract_address_to_hex(address: ContractAddressBytes) -> Result<String, RuntimeError> {
+pub fn contract_address_to_hex(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    address: ContractAddressBytes,
+) -> Result<String, RuntimeError> {
     let addr = address.into_rust().map_err(RuntimeError::from)?;
     Ok(moonproof_runtime::contract_address_to_hex(&addr))
 }
@@ -242,7 +260,13 @@ pub fn contract_address_to_hex(address: ContractAddressBytes) -> Result<String, 
 /// Parse a 64-hex-char address into the raw 32 bytes. Inverse of
 /// [`contract_address_to_hex`].
 #[uniffi::export]
-pub fn decode_contract_address(hex_str: String) -> Result<Vec<u8>, RuntimeError> {
+pub fn decode_contract_address(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    hex_str: String,
+) -> Result<Vec<u8>, RuntimeError> {
     let bytes = hex::decode(&hex_str)
         .map_err(|e| RuntimeError::runtime(format!("decode_contract_address: {e}")))?;
     if bytes.len() != 32 {

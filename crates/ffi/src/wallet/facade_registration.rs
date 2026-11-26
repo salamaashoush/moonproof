@@ -114,9 +114,21 @@ pub struct RegistrationParams {
 /// [`WalletError::Dust`].
 #[uniffi::export]
 pub fn build_registration_recipe(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<FacadeState>,
     night_utxos: Vec<UtxoWithMeta>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     dust_receiver: Arc<DustPublicKey>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     params: RegistrationParams,
 ) -> Result<SignedRegistrationRecipe, WalletError> {
     let utxos = night_utxos
@@ -173,8 +185,16 @@ pub fn build_registration_recipe(
 /// on-chain effect).
 #[uniffi::export]
 pub fn build_deregistration_recipe(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<FacadeState>,
     night_utxos: Vec<UtxoWithMeta>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     params: RegistrationParams,
 ) -> Result<SignedRegistrationRecipe, WalletError> {
     let utxos = night_utxos

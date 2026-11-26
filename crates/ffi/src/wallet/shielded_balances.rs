@@ -101,7 +101,15 @@ fn pending_coin_to_ffi(c: &rust::PendingCoin) -> Result<ShieldedPendingCoin, Wal
 /// was initialized with.
 #[uniffi::export]
 pub fn shielded_available_coins(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<ShieldedState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     secret_keys: Arc<ZswapSecretKeys>,
 ) -> Result<Vec<ShieldedAvailableCoin>, WalletError> {
     let snap = state.snapshot();
@@ -115,6 +123,10 @@ pub fn shielded_available_coins(
 /// confirmed on-chain.
 #[uniffi::export]
 pub fn shielded_pending_coins(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<ShieldedState>,
 ) -> Result<Vec<ShieldedPendingCoin>, WalletError> {
     let snap = state.snapshot();
@@ -127,7 +139,15 @@ pub fn shielded_pending_coins(
 /// Available + pending coins, in that order.
 #[uniffi::export]
 pub fn shielded_total_coins(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<ShieldedState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     secret_keys: Arc<ZswapSecretKeys>,
 ) -> Result<ShieldedCoinTotals, WalletError> {
     let snap = state.snapshot();
@@ -147,7 +167,15 @@ pub fn shielded_total_coins(
 /// observed coins do not appear.
 #[uniffi::export]
 pub fn shielded_wallet_balance(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<ShieldedState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     secret_keys: Arc<ZswapSecretKeys>,
 ) -> Vec<ShieldedBalanceEntry> {
     let snap = state.snapshot();
@@ -168,7 +196,13 @@ pub fn shielded_wallet_balance(
 /// hosts can't add decimal strings without their own bignum.
 #[uniffi::export]
 #[must_use]
-pub fn shielded_balance_summary_total(summary: ShieldedBalanceSummary) -> String {
+pub fn shielded_balance_summary_total(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    summary: ShieldedBalanceSummary,
+) -> String {
     let av = summary.available.parse::<u128>().unwrap_or(0);
     let pd = summary.pending.parse::<u128>().unwrap_or(0);
     av.saturating_add(pd).to_string()

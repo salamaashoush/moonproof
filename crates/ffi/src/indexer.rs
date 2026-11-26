@@ -323,7 +323,13 @@ impl IndexerClient {
 #[uniffi::export(async_runtime = "tokio")]
 impl IndexerClient {
     #[uniffi::constructor]
-    pub fn new(base_url: String) -> Result<Arc<Self>, IndexerError> {
+    pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        base_url: String,
+    ) -> Result<Arc<Self>, IndexerError> {
         let inner = RustHttpIndexerClient::new(&base_url).map_err(IndexerError::from)?;
         Ok(Arc::new(Self {
             inner: Arc::new(inner),

@@ -248,8 +248,16 @@ impl DustBalancingRecipe {
 /// (no NIGHT inputs, just one `DustActions::registrations` entry).
 #[uniffi::export]
 pub fn build_dust_generation_recipe(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<DustState>,
     night_utxos: Vec<UtxoWithMeta>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     dust_receiver: Option<Arc<DustPublicKey>>,
     current_time_secs: u64,
 ) -> Result<DustGenerationRecipe, WalletError> {
@@ -298,9 +306,21 @@ pub trait DustFeeEstimator: Send + Sync {
 /// when the existing set is already balanced apart from the dust deficit.
 #[uniffi::export]
 pub fn compute_fee_balancing_recipe(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<DustState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     initial_fee: String,
     current_time_secs: u64,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     estimator: std::sync::Arc<dyn DustFeeEstimator>,
 ) -> Result<DustBalancingRecipe, WalletError> {
     let snap = state.snapshot();

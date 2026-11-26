@@ -74,7 +74,13 @@ impl UnprovenTx {
     /// Reconstruct from tagged-serialised bytes — the on-disk / on-wire
     /// shape compactc / proof-server already speak.
     #[uniffi::constructor]
-    pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        bytes: Vec<u8>,
+    ) -> Result<Arc<Self>, RuntimeError> {
         let inner = moonproof_contracts::tx_phase::UnprovenTx::from_tagged_bytes(&bytes)
             .map_err(RuntimeError::from)?;
         Ok(Arc::new(Self { inner }))
@@ -112,7 +118,13 @@ pub struct ProvenTx {
 impl ProvenTx {
     /// Reconstruct from tagged-serialised bytes.
     #[uniffi::constructor]
-    pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        bytes: Vec<u8>,
+    ) -> Result<Arc<Self>, RuntimeError> {
         let inner = moonproof_contracts::tx_phase::ProvenTx::from_tagged_bytes(&bytes)
             .map_err(RuntimeError::from)?;
         Ok(Arc::new(Self { inner }))
@@ -149,7 +161,13 @@ pub struct FinalizedTx {
 impl FinalizedTx {
     /// Reconstruct from tagged-serialised bytes.
     #[uniffi::constructor]
-    pub fn from_bytes(bytes: Vec<u8>) -> Result<Arc<Self>, RuntimeError> {
+    pub fn from_bytes(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        bytes: Vec<u8>,
+    ) -> Result<Arc<Self>, RuntimeError> {
         let inner = moonproof_contracts::tx_phase::FinalizedTx::from_tagged_bytes(&bytes)
             .map_err(RuntimeError::from)?;
         Ok(Arc::new(Self { inner }))
@@ -190,6 +208,17 @@ impl From<RuntimeError> for ContractRuntimeError {
             },
         }
     }
+}
+
+fn saturating_usize(n: u64) -> usize {
+    usize::try_from(n).unwrap_or(usize::MAX)
+}
+
+fn count_to_usize(n: u64, field: &'static str) -> RuntimeResult<usize> {
+    usize::try_from(n).map_err(|_| ContractRuntimeError::Provider {
+        provider: "PrivateStateProviderDelegate",
+        message: format!("{field}: {n} does not fit in usize"),
+    })
 }
 
 fn ser<T: moonproof_ledger::serialize::Serializable + moonproof_ledger::serialize::Tagged>(
@@ -425,7 +454,7 @@ impl From<ExportPrivateStatesOptions> for RustExportPrivateStatesOptions {
     fn from(v: ExportPrivateStatesOptions) -> Self {
         Self {
             password: v.password,
-            max_states: v.max_states.map(|n| n as usize),
+            max_states: v.max_states.map(saturating_usize),
         }
     }
 }
@@ -441,8 +470,8 @@ impl From<ImportPrivateStatesOptions> for RustImportPrivateStatesOptions {
     fn from(v: ImportPrivateStatesOptions) -> Self {
         Self {
             password: v.password,
-            conflict_strategy: v.conflict_strategy.map(Into::into).unwrap_or_default(),
-            max_states: v.max_states.map(|n| n as usize),
+            conflict_strategy: v.conflict_strategy.map_or_else(Default::default, Into::into),
+            max_states: v.max_states.map(saturating_usize),
         }
     }
 }
@@ -876,9 +905,9 @@ impl moonproof_contracts::providers::PrivateStateProvider for PrivateStateProvid
         };
         let res = into_runtime(self.inner.import_private_states(exp, opts).await)?;
         Ok(RustImportPrivateStatesResult {
-            imported: res.imported as usize,
-            skipped: res.skipped as usize,
-            overwritten: res.overwritten as usize,
+            imported: count_to_usize(res.imported, "ImportPrivateStatesResult.imported")?,
+            skipped: count_to_usize(res.skipped, "ImportPrivateStatesResult.skipped")?,
+            overwritten: count_to_usize(res.overwritten, "ImportPrivateStatesResult.overwritten")?,
         })
     }
 
@@ -908,9 +937,12 @@ impl moonproof_contracts::providers::PrivateStateProvider for PrivateStateProvid
         let res = into_runtime(self.inner.import_signing_keys(exp, opts).await)?;
         Ok(
             moonproof_contracts::providers::private_state::ImportSigningKeysResult {
-                imported: res.imported as usize,
-                skipped: res.skipped as usize,
-                overwritten: res.overwritten as usize,
+                imported: count_to_usize(res.imported, "ImportPrivateStatesResult.imported")?,
+                skipped: count_to_usize(res.skipped, "ImportPrivateStatesResult.skipped")?,
+                overwritten: count_to_usize(
+                    res.overwritten,
+                    "ImportPrivateStatesResult.overwritten",
+                )?,
             },
         )
     }
@@ -1265,7 +1297,13 @@ impl ProofProvider {
     /// resolution needed). For call-tx flows attach a
     /// [`ZkConfigProvider`] via [`Self::in_process_with_zk_config`].
     #[uniffi::constructor]
-    pub fn in_process(prover: Arc<Prover>) -> Arc<Self> {
+    pub fn in_process(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        prover: Arc<Prover>,
+    ) -> Arc<Self> {
         let engine = moonproof_prover::EngineProvingProvider::new(prover.engine());
         Arc::new(Self {
             inner: Arc::new(rt::in_process_proof::InProcessProofProvider::new(engine)),
@@ -1276,7 +1314,15 @@ impl ProofProvider {
     /// contract-circuit key resolution. Required for call-tx proving.
     #[uniffi::constructor]
     pub fn in_process_with_zk_config(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         prover: Arc<Prover>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         zk_config: Arc<ZkConfigProvider>,
     ) -> Arc<Self> {
         let engine = moonproof_prover::EngineProvingProvider::new(prover.engine());
@@ -1368,7 +1414,13 @@ impl MidnightProvider {
     /// Submit txs via the given [`NodeClient`] (Polkadot transport).
     /// Default lifecycle wait stage is [`SubmissionStage::InBlock`].
     #[uniffi::constructor]
-    pub fn node_client(client: Arc<NodeClient>) -> Arc<Self> {
+    pub fn node_client(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        client: Arc<NodeClient>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(rt::node_client_midnight::NodeClientMidnightProvider::new(
                 client.inner(),
@@ -1381,6 +1433,10 @@ impl MidnightProvider {
     /// `Finalized` for stronger finality.
     #[uniffi::constructor]
     pub fn node_client_with_wait(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         client: Arc<NodeClient>,
         stage: SubmissionStage,
     ) -> Arc<Self> {
@@ -1412,7 +1468,13 @@ impl PublicDataProvider {
     /// Midnight-indexer-backed provider. `base_url` is `http://host:port`
     /// (auto-suffixed with `/api/v4/graphql`) or a full GraphQL URL.
     #[uniffi::constructor]
-    pub fn indexer(base_url: String) -> Result<Arc<Self>, IndexerError> {
+    pub fn indexer(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        base_url: String,
+    ) -> Result<Arc<Self>, IndexerError> {
         let provider =
             rt::indexer_public_data::IndexerPublicDataProvider::new(&base_url).map_err(|e| {
                 IndexerError::Http {
@@ -1428,6 +1490,10 @@ impl PublicDataProvider {
     /// interval. Default is one second; tests typically tighten this.
     #[uniffi::constructor]
     pub fn indexer_with_poll_interval_ms(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         base_url: String,
         interval_ms: u64,
     ) -> Result<Arc<Self>, IndexerError> {

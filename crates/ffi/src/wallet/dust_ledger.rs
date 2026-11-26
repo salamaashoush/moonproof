@@ -78,6 +78,10 @@ fn de_signing_key(bytes: &[u8], slot: &str) -> Result<SigningKey, WalletError> {
 #[uniffi::export]
 pub fn build_dust_generation_intent(
     recipe: DustGenerationRecipe,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     spender_verifying_key_bytes: Vec<u8>,
     ttl_secs: u64,
 ) -> Result<Option<Vec<u8>>, WalletError> {
@@ -107,6 +111,10 @@ pub fn build_dust_generation_intent(
 #[uniffi::export]
 pub fn build_dust_balancing_intent(
     recipe: DustBalancingRecipe,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     spends_bytes: Vec<Vec<u8>>,
     ctime_secs: u64,
     ttl_secs: u64,
@@ -144,8 +152,16 @@ pub fn build_dust_balancing_intent(
 /// [`crate::wallet::testing::Wallet::signing_key_bytes`].
 #[uniffi::export]
 pub fn sign_dust_intent(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     intent_bytes: Vec<u8>,
     segment_id: u16,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     night_signing_key_bytes: Vec<u8>,
 ) -> Result<Vec<u8>, WalletError> {
     let intent: DustIntent = de(&intent_bytes, "DustIntent")?;
@@ -162,10 +178,26 @@ pub fn sign_dust_intent(
 /// [`sign_dust_intent`].
 #[uniffi::export]
 pub fn sign_dust_intent_multi(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     intent_bytes: Vec<u8>,
     segment_id: u16,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     guaranteed_signing_keys: Vec<Vec<u8>>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     fallible_signing_keys: Vec<Vec<u8>>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     dust_registration_signing_keys: Vec<Vec<u8>>,
 ) -> Result<Vec<u8>, WalletError> {
     let intent: DustIntent = de(&intent_bytes, "DustIntent")?;
@@ -205,6 +237,10 @@ pub fn sign_dust_intent_multi(
 /// as part of the facade composition pipeline.
 #[uniffi::export]
 pub fn build_dust_transaction(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     intent_bytes: Vec<u8>,
     segment_id: u16,
     network_id: String,
@@ -222,7 +258,13 @@ pub fn build_dust_transaction(
 /// as a sanity check that the bytes parse cleanly into the
 /// pre-prove/pre-bind shape before sending to a proof server.
 #[uniffi::export]
-pub fn serialize_signed_dust_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>, WalletError> {
+pub fn serialize_signed_dust_transaction(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    tx_bytes: Vec<u8>,
+) -> Result<Vec<u8>, WalletError> {
     let tx: SignedDustTransaction = de(&tx_bytes, "SignedDustTransaction")?;
     rust::serialize_signed_dust_transaction(&tx).map_err(WalletError::from)
 }
@@ -241,7 +283,13 @@ pub fn serialize_signed_dust_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>, W
 /// [`crate::wallet::proving::finalize_unproven_transaction`] with a
 /// real prover.
 #[uniffi::export]
-pub fn finalize_dust_only_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>, WalletError> {
+pub fn finalize_dust_only_transaction(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    tx_bytes: Vec<u8>,
+) -> Result<Vec<u8>, WalletError> {
     let tx: SignedDustTransaction = de(&tx_bytes, "SignedDustTransaction")?;
     let finalized = rust::finalize_dust_only_transaction(&tx).map_err(WalletError::from)?;
     ser(&finalized, "finalize_dust_only_transaction")
@@ -255,7 +303,13 @@ pub fn finalize_dust_only_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>, Wall
 /// `pallet_midnight.send_mn_transaction` accepts. Round-trip helper —
 /// the wire form is what every other "`serialize_finalized`_*" returns.
 #[uniffi::export]
-pub fn serialize_finalized_dust_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>, WalletError> {
+pub fn serialize_finalized_dust_transaction(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    tx_bytes: Vec<u8>,
+) -> Result<Vec<u8>, WalletError> {
     let tx: FinalizedDustTransaction = de(&tx_bytes, "FinalizedDustTransaction")?;
     rust::serialize_finalized_dust_transaction(&tx).map_err(WalletError::from)
 }
@@ -270,7 +324,13 @@ pub fn serialize_finalized_dust_transaction(tx_bytes: Vec<u8>) -> Result<Vec<u8>
 /// picking the slot for a balancing intent that's about to be merged
 /// in.
 #[uniffi::export]
-pub fn dust_used_segment_ids(tx_bytes: Vec<u8>) -> Result<Vec<u16>, WalletError> {
+pub fn dust_used_segment_ids(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    tx_bytes: Vec<u8>,
+) -> Result<Vec<u16>, WalletError> {
     let tx: SignedDustTransaction = de(&tx_bytes, "SignedDustTransaction")?;
     let used: BTreeSet<u16> = rust::used_segment_ids(&tx);
     Ok(used.into_iter().collect())

@@ -44,7 +44,18 @@ pub struct ContractModule {
 #[uniffi::export]
 impl ContractModule {
     #[uniffi::constructor]
-    pub fn new(ir: Arc<RuntimeIrHandle>, zk_config: Arc<ZkConfigProvider>) -> Arc<Self> {
+    pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        ir: Arc<RuntimeIrHandle>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        zk_config: Arc<ZkConfigProvider>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             inner: RustContractModule {
                 ir: ir.inner.clone(),
@@ -73,7 +84,15 @@ impl ContractModuleRegistry {
     /// bytes).
     pub fn insert(
         &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         contract_address: Vec<u8>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         module: Arc<ContractModule>,
     ) -> Result<(), RuntimeError> {
         let address = address_of(&contract_address)?;
@@ -109,7 +128,13 @@ pub struct ContractModuleProvider {
 impl ContractModuleProvider {
     /// The modules `registry` holds now; later inserts are not seen.
     #[uniffi::constructor]
-    pub fn registry(registry: Arc<ContractModuleRegistry>) -> Arc<Self> {
+    pub fn registry(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        registry: Arc<ContractModuleRegistry>,
+    ) -> Arc<Self> {
         let snapshot = registry
             .inner
             .lock()

@@ -188,6 +188,10 @@ pub struct CompiledContract {
 impl CompiledContract {
     #[uniffi::constructor]
     pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         runtime_ir_cbor_bytes: Vec<u8>,
         witnesses: Arc<dyn Witnesses>,
     ) -> Result<Arc<Self>, RuntimeError> {
@@ -298,7 +302,7 @@ pub struct ContractCalls {
 }
 
 impl ContractCalls {
-    fn host_call_options(&self, opts: CallOptions) -> Result<host::CallOptions, RuntimeError> {
+    fn host_call_options(opts: CallOptions) -> Result<host::CallOptions, RuntimeError> {
         Ok(host::CallOptions {
             current_time: timestamp_secs(opts.current_time_secs),
             network_id: opts.network_id,
@@ -323,13 +327,12 @@ impl ContractCalls {
         args: RuntimeValue,
         options: CallOptions,
     ) -> Result<FinalizedCallTxData, RuntimeError> {
-        let call_opts = self.host_call_options(options)?;
+        let call_opts = Self::host_call_options(options)?;
         let args_value = lower_value(args, "ContractCalls.call args")?;
         let id = host::types::CircuitId::new(circuit_id.value);
         let inner = self.inner.clone();
         let mut rng = OsRng;
-        let finalized = inner
-            .call(&mut rng, id, args_value, call_opts)
+        let finalized = Box::pin(inner.call(&mut rng, id, args_value, call_opts))
             .await
             .map_err(|e| RuntimeError::Runtime {
                 details: format!("ContractCalls.call: {e}"),
@@ -344,13 +347,12 @@ impl ContractCalls {
         args: RuntimeValue,
         options: CallOptions,
     ) -> Result<UnsubmittedCallTxData, RuntimeError> {
-        let call_opts = self.host_call_options(options)?;
+        let call_opts = Self::host_call_options(options)?;
         let args_value = lower_value(args, "ContractCalls.build_unproven args")?;
         let id = host::types::CircuitId::new(circuit_id.value);
         let inner = self.inner.clone();
         let mut rng = OsRng;
-        let unsubmitted = inner
-            .build_unproven(&mut rng, id, args_value, call_opts)
+        let unsubmitted = Box::pin(inner.build_unproven(&mut rng, id, args_value, call_opts))
             .await
             .map_err(|e| RuntimeError::Runtime {
                 details: format!("ContractCalls.build_unproven: {e}"),
@@ -482,7 +484,7 @@ pub async fn deploy_contract(
     };
     let providers_arc = providers.inner.clone();
     let mut rng = OsRng;
-    let deployed = host::deploy_contract(&mut rng, executable, providers_arc, host_opts)
+    let deployed = Box::pin(host::deploy_contract(&mut rng, executable, providers_arc, host_opts))
         .await
         .map_err(|e| RuntimeError::Runtime {
             details: format!("deploy_contract: {e}"),

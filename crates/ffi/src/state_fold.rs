@@ -45,7 +45,15 @@ impl ContractRuntimeState {
     /// to install at.
     #[uniffi::constructor]
     pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         address: ContractAddressBytes,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         initial_state: ContractStateBytes,
     ) -> Result<Arc<Self>, RuntimeError> {
         let addr = address.into_rust().map_err(RuntimeError::from)?;
@@ -60,6 +68,10 @@ impl ContractRuntimeState {
     /// The expected address must match what the tick reports.
     #[uniffi::constructor]
     pub fn from_observed(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         expected_address: ContractAddressBytes,
         tick: ContractActionTickRaw,
     ) -> Result<Arc<Self>, RuntimeError> {
@@ -128,6 +140,10 @@ impl ContractRuntimeState {
     /// alternative is [`fold_contract_actions`].
     pub fn apply_observed(
         &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         new_state: Arc<crate::contract_state::ContractStateHandle>,
         tx_id: i64,
         block_height: i64,
@@ -187,6 +203,10 @@ fn ffi_tick_to_rust(tick: ContractActionTickRaw) -> RustTick {
 /// the guard is preserved for defense-in-depth.
 #[uniffi::export]
 pub fn fold_contract_actions(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<ContractRuntimeState>,
     ticks: Vec<ContractActionTickRaw>,
 ) -> Result<Arc<ContractRuntimeState>, RuntimeError> {
@@ -202,15 +222,21 @@ pub fn fold_contract_actions(
 /// Decode a hex-encoded tagged `ContractState` blob (as the indexer's
 /// `contractAction.state` carries) into [`ContractStateBytes`].
 #[uniffi::export]
-pub fn decode_contract_state_hex(hex_str: String) -> Result<ContractStateBytes, RuntimeError> {
+pub fn decode_contract_state_hex(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    hex_str: String,
+) -> Result<ContractStateBytes, RuntimeError> {
+    use moonproof_ledger::onchain_runtime::state::ContractState;
+    use moonproof_ledger::storage::db::InMemoryDB;
     let bytes = hex::decode(&hex_str).map_err(|e| RuntimeError::Runtime {
         details: format!("decode_contract_state_hex: hex: {e}"),
     })?;
     // Validate the bytes parse as a ContractState before returning,
     // so callers get a clean error here rather than later in the
     // pipeline.
-    use moonproof_ledger::onchain_runtime::state::ContractState;
-    use moonproof_ledger::storage::db::InMemoryDB;
     let _: ContractState<InMemoryDB> =
         tagged_deserialize(&mut bytes.as_slice()).map_err(|e| RuntimeError::Runtime {
             details: format!("decode_contract_state_hex: deserialize: {e}"),
@@ -230,7 +256,13 @@ pub fn encode_contract_state_hex(state: ContractStateBytes) -> String {
 /// but lives here too since the runtime crate exports it as
 /// `state::contract_address_to_hex`.
 #[uniffi::export]
-pub fn address_to_hex(address: ContractAddressBytes) -> Result<String, RuntimeError> {
+pub fn address_to_hex(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    address: ContractAddressBytes,
+) -> Result<String, RuntimeError> {
     let addr = address.into_rust().map_err(RuntimeError::from)?;
     Ok(rust_contract_address_to_hex(&addr))
 }

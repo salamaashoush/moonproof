@@ -47,7 +47,7 @@ use crate::indexer::{
     TransactionKind,
 };
 
-fn sub_err_to_indexer(e: SubscriptionError) -> IndexerError {
+fn sub_err_to_indexer(e: &SubscriptionError) -> IndexerError {
     IndexerError::InvalidResponse {
         details: format!("subscription: {e}"),
     }
@@ -458,7 +458,7 @@ macro_rules! stream_object {
                 let mut guard = self.inner.lock().await;
                 match guard.next().await {
                     Some(Ok(item)) => Ok(Some(item.into())),
-                    Some(Err(e)) => Err(sub_err_to_indexer(e)),
+                    Some(Err(e)) => Err(sub_err_to_indexer(&e)),
                     None => Ok(None),
                 }
             }
@@ -529,7 +529,7 @@ pub async fn open_dust_ledger_event_subscription(
 ) -> Result<Arc<DustLedgerEventStream>, IndexerError> {
     let stream = subscribe_dust_ledger_events(&indexer_http_url, start_id)
         .await
-        .map_err(sub_err_to_indexer)?;
+        .map_err(|e| sub_err_to_indexer(&e))?;
     Ok(Arc::new(DustLedgerEventStream {
         inner: AsyncMutex::new(stream),
     }))
@@ -545,7 +545,7 @@ pub async fn open_unshielded_tx_subscription(
 ) -> Result<Arc<UnshieldedTxStream>, IndexerError> {
     let stream = subscribe_unshielded_transactions(&indexer_http_url, &address, start_id)
         .await
-        .map_err(sub_err_to_indexer)?;
+        .map_err(|e| sub_err_to_indexer(&e))?;
     Ok(Arc::new(UnshieldedTxStream {
         inner: AsyncMutex::new(stream),
     }))
@@ -561,7 +561,7 @@ pub async fn open_shielded_tx_subscription(
 ) -> Result<Arc<ShieldedTxStream>, IndexerError> {
     let stream = subscribe_shielded_transactions(&indexer_http_url, &session_id, start_index)
         .await
-        .map_err(sub_err_to_indexer)?;
+        .map_err(|e| sub_err_to_indexer(&e))?;
     Ok(Arc::new(ShieldedTxStream {
         inner: AsyncMutex::new(stream),
     }))
@@ -589,7 +589,7 @@ pub async fn open_block_subscription(
     };
     let stream = subscribe_blocks(&indexer_http_url, offset)
         .await
-        .map_err(sub_err_to_indexer)?;
+        .map_err(|e| sub_err_to_indexer(&e))?;
     Ok(Arc::new(BlockStream {
         inner: AsyncMutex::new(stream),
     }))
@@ -621,7 +621,7 @@ pub async fn open_contract_action_subscription(
     };
     let stream = subscribe_contract_actions(&indexer_http_url, &address, offset)
         .await
-        .map_err(sub_err_to_indexer)?;
+        .map_err(|e| sub_err_to_indexer(&e))?;
     Ok(Arc::new(ContractActionStream {
         inner: AsyncMutex::new(stream),
     }))
@@ -635,7 +635,7 @@ pub async fn open_zswap_ledger_event_subscription(
 ) -> Result<Arc<ZswapLedgerEventStream>, IndexerError> {
     let stream = subscribe_zswap_ledger_events(&indexer_http_url, start_id)
         .await
-        .map_err(sub_err_to_indexer)?;
+        .map_err(|e| sub_err_to_indexer(&e))?;
     Ok(Arc::new(ZswapLedgerEventStream {
         inner: AsyncMutex::new(stream),
     }))
@@ -657,7 +657,7 @@ pub async fn open_dust_generations_subscription(
         dtime_cutoff_height,
     )
     .await
-    .map_err(sub_err_to_indexer)?;
+    .map_err(|e| sub_err_to_indexer(&e))?;
     Ok(Arc::new(DustGenerationsStream {
         inner: AsyncMutex::new(stream),
     }))
@@ -678,7 +678,7 @@ pub async fn open_dust_nullifier_subscription(
         to_block,
     )
     .await
-    .map_err(sub_err_to_indexer)?;
+    .map_err(|e| sub_err_to_indexer(&e))?;
     Ok(Arc::new(DustNullifierStream {
         inner: AsyncMutex::new(stream),
     }))
@@ -700,7 +700,7 @@ pub async fn open_shielded_nullifier_subscription(
         to_block,
     )
     .await
-    .map_err(sub_err_to_indexer)?;
+    .map_err(|e| sub_err_to_indexer(&e))?;
     Ok(Arc::new(ShieldedNullifierStream {
         inner: AsyncMutex::new(stream),
     }))

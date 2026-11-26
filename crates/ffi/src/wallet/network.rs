@@ -78,7 +78,13 @@ pub fn list_network_presets() -> Vec<NetworkConfig> {
 /// `None` for unknown names.
 #[uniffi::export]
 #[must_use]
-pub fn network_preset(name: String) -> Option<NetworkConfig> {
+pub fn network_preset(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    name: String,
+) -> Option<NetworkConfig> {
     wallet_session::preset_by_name(&name).map(Into::into)
 }
 
@@ -86,7 +92,13 @@ pub fn network_preset(name: String) -> Option<NetworkConfig> {
 /// preprod, and localdev have no faucet.
 #[uniffi::export]
 #[must_use]
-pub fn network_faucet_url(network_name: String) -> Option<String> {
+pub fn network_faucet_url(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    network_name: String,
+) -> Option<String> {
     wallet_session::faucet_url(&network_name)
 }
 

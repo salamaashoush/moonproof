@@ -62,7 +62,15 @@ fn bytes32(name: &str, v: &[u8]) -> Result<[u8; 32], WalletError> {
 /// address bytes used to filter relevant outputs.
 #[uniffi::export]
 pub fn fold_unshielded_ticks(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<FacadeState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     owner_bytes: Vec<u8>,
     ticks: Vec<UnshieldedTxRaw>,
 ) -> Result<(), WalletError> {
@@ -85,7 +93,15 @@ pub fn fold_unshielded_ticks(
 /// crate's `fold_shielded_ticks` and flips `is_connected = true`.
 #[uniffi::export]
 pub fn fold_shielded_ticks(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<FacadeState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     secret_keys: Arc<ZswapSecretKeys>,
     ticks: Vec<ShieldedTxRaw>,
 ) -> Result<(), WalletError> {
@@ -125,8 +141,20 @@ pub struct DustStateChangesBytes {
 /// `decode_dust_event` helper consumes.
 #[uniffi::export]
 pub fn fold_dust_events(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<FacadeState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     secret_key: Arc<DustSecretKey>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     event_hex_blobs: Vec<String>,
     current_time_secs: u64,
 ) -> Result<Vec<DustStateChangesBytes>, WalletError> {

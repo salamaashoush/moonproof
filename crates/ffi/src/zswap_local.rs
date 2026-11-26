@@ -29,7 +29,7 @@ pub struct CompactZswapOutput {
 }
 
 impl CompactZswapOutput {
-    pub fn from_rust(o: rt_zswap::CompactZswapOutput) -> Result<Self, RuntimeError> {
+    pub fn from_rust(o: &rt_zswap::CompactZswapOutput) -> Result<Self, RuntimeError> {
         Ok(Self {
             coin_info_bytes: ser(&o.coin_info, "CoinInfo")?,
             recipient_bytes: ser(&o.recipient, "Recipient")?,
@@ -56,13 +56,13 @@ pub struct CompactZswapLocalState {
 }
 
 impl CompactZswapLocalState {
-    pub fn from_rust(s: rt_zswap::CompactZswapLocalState) -> Result<Self, RuntimeError> {
+    pub fn from_rust(s: &rt_zswap::CompactZswapLocalState) -> Result<Self, RuntimeError> {
         let mut inputs_bytes = Vec::with_capacity(s.inputs.len());
         for input in &s.inputs {
             inputs_bytes.push(ser(input, "QualifiedCoinInfo")?);
         }
         let mut outputs = Vec::with_capacity(s.outputs.len());
-        for output in s.outputs {
+        for output in &s.outputs {
             outputs.push(CompactZswapOutput::from_rust(output)?);
         }
         Ok(Self {
@@ -108,6 +108,10 @@ impl CompactZswapLocalState {
 /// bytes). Mirrors `CompactZswapLocalState::empty(coin_public_key)`.
 #[uniffi::export]
 pub fn empty_compact_zswap_local_state(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     coin_public_key_bytes: Vec<u8>,
 ) -> Result<CompactZswapLocalState, RuntimeError> {
     if coin_public_key_bytes.len() != 32 {
@@ -119,7 +123,7 @@ pub fn empty_compact_zswap_local_state(
     let mut cpk = [0u8; 32];
     cpk.copy_from_slice(&coin_public_key_bytes);
     let rs = rt_zswap::CompactZswapLocalState::empty(RtCoinPublicKey(cpk));
-    CompactZswapLocalState::from_rust(rs)
+    CompactZswapLocalState::from_rust(&rs)
 }
 
 // =====================================================================

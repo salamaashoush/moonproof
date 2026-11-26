@@ -122,6 +122,10 @@ pub fn submission_options_default() -> SubmissionOptions {
 /// before submission.
 #[uniffi::export]
 pub fn serialize_finalized_transaction(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     recipe: FinalizedTransactionRecipe,
 ) -> Result<Vec<u8>, WalletError> {
     let tx: FinalizedTransaction = de(&recipe.transaction_bytes, "FinalizedTransactionRecipe")?;

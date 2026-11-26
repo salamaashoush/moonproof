@@ -53,7 +53,13 @@ fn ser<T: Serializable + Tagged>(value: &T, context: &'static str) -> Result<Vec
 /// helper that lets hosts validate a single event payload without
 /// committing to a state mutation.
 #[uniffi::export]
-pub fn decode_dust_event(hex_event: String) -> Result<Vec<u8>, WalletError> {
+pub fn decode_dust_event(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    hex_event: String,
+) -> Result<Vec<u8>, WalletError> {
     let event: Event<Db> = rust::decode_dust_event(&hex_event).map_err(WalletError::from)?;
     ser(&event, "decode_dust_event")
 }
@@ -97,8 +103,20 @@ fn changes_to_bytes(
 /// for source-shape parity with the Rust API.
 #[uniffi::export]
 pub fn dust_state_apply_events_with_changes(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<DustState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     secret_key: Arc<DustSecretKey>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     hex_events: Vec<String>,
     current_time_secs: u64,
 ) -> Result<Vec<DustStateChangesBytes>, WalletError> {
@@ -146,7 +164,15 @@ pub fn replay_hex_dust_events(
 /// finalized transaction bytes.
 #[uniffi::export]
 pub fn dust_state_spend_coins(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<DustState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     secret_key: Arc<DustSecretKey>,
     coins: Vec<CoinWithFee>,
     current_time_secs: u64,

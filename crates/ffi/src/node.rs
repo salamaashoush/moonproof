@@ -105,7 +105,13 @@ impl From<RustSubmissionEvent> for SubmissionEvent {
 /// `SubmissionEvent`.
 #[uniffi::export]
 #[must_use]
-pub fn submission_event_stage(event: SubmissionEvent) -> SubmissionStage {
+pub fn submission_event_stage(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    event: SubmissionEvent,
+) -> SubmissionStage {
     match event {
         SubmissionEvent::Submitted { .. } => SubmissionStage::Submitted,
         SubmissionEvent::InBlock { .. } => SubmissionStage::InBlock,

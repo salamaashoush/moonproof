@@ -121,9 +121,17 @@ pub struct SwapSigningKeys {
 /// `options.pay_fees = true`.
 #[uniffi::export]
 pub fn build_init_swap_recipe(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<FacadeState>,
     shielded_leg_bytes: Option<Vec<u8>>,
     unshielded_leg_bytes: Option<Vec<u8>>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     keys: SwapSigningKeys,
     options: SwapOptions,
 ) -> Result<UnprovenTransactionRecipe, WalletError> {

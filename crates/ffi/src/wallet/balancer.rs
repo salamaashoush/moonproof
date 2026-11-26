@@ -73,7 +73,18 @@ impl Imbalances {
 
     /// Build from a single `(token, decimal-amount)` pair.
     #[uniffi::constructor]
-    pub fn from_entry(token: Arc<TokenType>, value: String) -> Result<Arc<Self>, WalletError> {
+    pub fn from_entry(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        token: Arc<TokenType>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        value: String,
+    ) -> Result<Arc<Self>, WalletError> {
         let amount = super::types::parse_decimal(&value)?;
         Ok(Arc::new(Self {
             inner: Mutex::new(RustImbalances::from_entry(token.rust(), amount)),
@@ -99,7 +110,14 @@ impl Imbalances {
     /// Read the current imbalance for `token` (decimal string,
     /// defaults to "0").
     #[must_use]
-    pub fn get(&self, token: Arc<TokenType>) -> String {
+    pub fn get(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        token: Arc<TokenType>,
+    ) -> String {
         self.inner
             .lock()
             .expect("Imbalances mutex poisoned")
@@ -108,7 +126,19 @@ impl Imbalances {
     }
 
     /// Replace the imbalance for `token` with `value` (decimal string).
-    pub fn set(&self, token: Arc<TokenType>, value: String) -> Result<(), WalletError> {
+    pub fn set(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        token: Arc<TokenType>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        value: String,
+    ) -> Result<(), WalletError> {
         let amount = super::types::parse_decimal(&value)?;
         self.inner
             .lock()
@@ -150,7 +180,14 @@ impl Imbalances {
     /// Sum the imbalances from `other` into `self`. Tokens present
     /// only in `other` are inserted; shared tokens are added; resulting
     /// zeros are pruned.
-    pub fn merge_in(&self, other: Arc<Imbalances>) {
+    pub fn merge_in(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        other: Arc<Imbalances>,
+    ) {
         let snapshot = other
             .inner
             .lock()
@@ -195,9 +232,21 @@ pub struct BalanceRecipeSimple {
 #[uniffi::export]
 pub fn balance_simple_coins(
     coins: Vec<SimpleCoin>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     initial_imbalances: Arc<Imbalances>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     target_imbalances: Arc<Imbalances>,
     cost_model: TransactionCostModel,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     fee_token: Arc<TokenType>,
 ) -> Result<BalanceRecipeSimple, WalletError> {
     let coins: Vec<RustSimpleCoin> = coins

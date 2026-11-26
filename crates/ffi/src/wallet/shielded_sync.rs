@@ -24,7 +24,13 @@ use crate::wallet::shielded::ShieldedState;
 /// Returns the tagged-serialized event bytes — hosts treat them as
 /// opaque blobs.
 #[uniffi::export]
-pub fn decode_zswap_event(hex_event: String) -> Result<Vec<u8>, WalletError> {
+pub fn decode_zswap_event(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    hex_event: String,
+) -> Result<Vec<u8>, WalletError> {
     let event = rust_decode_zswap_event(&hex_event).map_err(WalletError::from)?;
     let mut buf = Vec::with_capacity(256);
     moonproof_ledger::serialize::tagged_serialize(&event, &mut buf).map_err(|e| {
@@ -43,8 +49,20 @@ pub fn decode_zswap_event(hex_event: String) -> Result<Vec<u8>, WalletError> {
 /// `tagged_serialize`d `Event<InMemoryDB>`.
 #[uniffi::export]
 pub fn replay_hex_zswap_events(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     state: Arc<ShieldedState>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     secret_keys: Arc<ZswapSecretKeys>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     hex_events: Vec<String>,
 ) -> Result<Arc<ShieldedState>, WalletError> {
     let snap = state.snapshot();

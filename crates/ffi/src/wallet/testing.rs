@@ -61,7 +61,14 @@ impl Wallet {
     /// Derive a wallet from a hex-encoded 32-byte seed. Accepts an
     /// optional `0x` prefix.
     #[uniffi::constructor]
-    pub fn from_hex_seed(hex_seed: String, network: NetworkId) -> Result<Arc<Self>, WalletError> {
+    pub fn from_hex_seed(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        hex_seed: String,
+        network: NetworkId,
+    ) -> Result<Arc<Self>, WalletError> {
         let inner = RustWallet::from_hex_seed(&hex_seed, network.into())
             .map_err(WalletError::from)?;
         Ok(Arc::new(Self { inner }))

@@ -89,6 +89,10 @@ impl IrExecutable {
     /// witnesses dispatcher.
     #[uniffi::constructor]
     pub fn from_cbor_slice(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         cbor: Vec<u8>,
         witnesses: Arc<dyn Witnesses>,
     ) -> Result<Arc<Self>, RuntimeError> {
@@ -104,6 +108,10 @@ impl IrExecutable {
     /// fetched buffer.)
     #[uniffi::constructor]
     pub fn from_path(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         path: String,
         witnesses: Arc<dyn Witnesses>,
     ) -> Result<Arc<Self>, RuntimeError> {
@@ -221,7 +229,7 @@ impl IrExecutable {
             private_state,
             ledger_parameters,
             coin_public_key: coin_pk,
-            tblock: Timestamp::from_secs(ctx.current_time_secs.max(0) as u64),
+            tblock: Timestamp::from_secs(u64::try_from(ctx.current_time_secs).unwrap_or(0)),
         };
         let inner = Arc::clone(&self.inner);
         let res = inner.execute_circuit(&circuit_name, rt_ctx, args_value).await?;
@@ -268,7 +276,15 @@ fn blocking_runtime() -> &'static tokio::runtime::Runtime {
 /// methods; this is a free fn that consumes a fresh Arc and returns a
 /// new one with the keys attached.
 #[uniffi::export]
+#[expect(
+    clippy::implicit_hasher,
+    reason = "UniFFI cannot export a function generic over the hasher"
+)]
 pub fn ir_executable_with_verifier_keys(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     executable: Arc<IrExecutable>,
     keys: HashMap<String, Vec<u8>>,
 ) -> Result<Arc<IrExecutable>, RuntimeError> {

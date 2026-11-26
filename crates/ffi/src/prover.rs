@@ -80,14 +80,28 @@ impl Prover {
     /// Parse ZKIR JSON into an opaque `IrSource` handle. Useful when a
     /// host wants to repeatedly check / prove against the same circuit
     /// without re-parsing.
-    pub fn parse_zkir(&self, zkir_json: String) -> Result<Arc<IrSource>, ProverError> {
+    pub fn parse_zkir(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        zkir_json: String,
+    ) -> Result<Arc<IrSource>, ProverError> {
         let inner = ProverEngine::parse_zkir(&zkir_json).map_err(ProverError::from)?;
         Ok(Arc::new(IrSource { inner }))
     }
 
     /// Parse ZKIR JSON and return its `k` (circuit-size parameter).
     /// Mirrors `POST /k` on the proof-server.
-    pub fn circuit_k(&self, zkir_json: String) -> Result<u8, ProverError> {
+    pub fn circuit_k(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        zkir_json: String,
+    ) -> Result<u8, ProverError> {
         let ir = ProverEngine::parse_zkir(&zkir_json).map_err(ProverError::from)?;
         Ok(ProverEngine::circuit_k(&ir))
     }
@@ -106,7 +120,15 @@ impl Prover {
     /// circuit.
     pub fn check_preimage(
         &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         zkir_json: String,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         preimage: Vec<u8>,
     ) -> Result<Vec<Option<u32>>, ProverError> {
         let ir = ProverEngine::parse_zkir(&zkir_json).map_err(ProverError::from)?;

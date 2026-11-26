@@ -36,8 +36,20 @@ fn user_address_from_bytes(owner: &[u8]) -> Result<UserAddress, WalletError> {
 /// Mirrors `moonproof_wallet::unshielded::sync::decode_and_extract_for_owner`.
 #[uniffi::export]
 pub fn unshielded_decode_and_extract_for_owner(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     tx_bytes: Vec<u8>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     owner: Vec<u8>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     token_type_filter: Option<Arc<TokenType>>,
 ) -> Result<Vec<UnshieldedUtxo>, WalletError> {
     let owner = user_address_from_bytes(&owner)?;
@@ -58,7 +70,15 @@ pub fn unshielded_decode_and_extract_for_owner(
 /// before the indexer has caught up.
 #[uniffi::export]
 pub fn unshielded_synthesize_claim_rewards_utxo(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     tx_bytes: Vec<u8>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     target_owner: Vec<u8>,
 ) -> Result<Option<UnshieldedUtxo>, WalletError> {
     let target = user_address_from_bytes(&target_owner)?;

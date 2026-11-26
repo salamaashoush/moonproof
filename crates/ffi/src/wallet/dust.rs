@@ -62,7 +62,15 @@ impl DustState {
     /// secret key + network id.
     #[uniffi::constructor]
     pub fn init_empty(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         parameters: Arc<DustParameters>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         secret_key: Arc<DustSecretKey>,
         network_id: NetworkId,
     ) -> Arc<Self> {
@@ -154,7 +162,14 @@ impl DustState {
 
     /// True if `nullifier_bytes` (a tagged-serialized `DustNullifier`)
     /// is in the local pending-spends set.
-    pub fn is_pending(&self, nullifier_bytes: Vec<u8>) -> Result<bool, WalletError> {
+    pub fn is_pending(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        nullifier_bytes: Vec<u8>,
+    ) -> Result<bool, WalletError> {
         let n: moonproof_ledger::ledger::dust::DustNullifier = moonproof_ledger::serialize::tagged_deserialize(
             &mut nullifier_bytes.as_slice(),
         )
@@ -170,7 +185,14 @@ impl DustState {
     /// `moonproof_ledger::ledger::structure::Transaction<Signature, ProofMarker,
     ///  PureGeneratorPedersen, InMemoryDB>` — the wire form returned by
     /// the facade's submission pipeline.
-    pub fn apply_failed(&self, tx_bytes: Vec<u8>) -> Result<(), WalletError> {
+    pub fn apply_failed(
+        &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        tx_bytes: Vec<u8>,
+    ) -> Result<(), WalletError> {
         use moonproof_ledger::signatures::Signature;
         use moonproof_ledger::ledger::structure::{ProofMarker, Transaction};
         use moonproof_ledger::storage::db::InMemoryDB;
@@ -207,7 +229,15 @@ pub struct PendingDustSpend {
 #[uniffi::export]
 #[allow(clippy::too_many_arguments)] // FFI surface — the binding mirrors the wallet API shape
 pub fn dust_state_restore(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     local_bytes: Vec<u8>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
     public_key: Arc<DustPublicKey>,
     pending_dust: Vec<PendingDustSpend>,
     applied_index: u64,
@@ -270,7 +300,14 @@ pub fn dust_state_restore(
 /// Dust wallet balance projected at `time_secs` (seconds since the
 /// UNIX epoch). Available coins only — pending spends are excluded.
 #[uniffi::export]
-pub fn dust_wallet_balance(state: Arc<DustState>, time_secs: i64) -> Result<String, WalletError> {
+pub fn dust_wallet_balance(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    state: Arc<DustState>,
+    time_secs: i64,
+) -> Result<String, WalletError> {
     let snap = state.snapshot();
     let secs = u64::try_from(time_secs).map_err(|_| WalletError::InvalidAmount {
         details: format!("dust_wallet_balance: time_secs must be non-negative, got {time_secs}"),

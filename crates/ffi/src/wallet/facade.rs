@@ -41,7 +41,13 @@ impl From<RustFacadeSyncProgress> for FacadeSyncProgress {
 /// Aggregate connectivity — true iff every sub-wallet is connected.
 #[uniffi::export]
 #[must_use]
-pub fn facade_progress_is_connected(progress: FacadeSyncProgress) -> bool {
+pub fn facade_progress_is_connected(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    progress: FacadeSyncProgress,
+) -> bool {
     use moonproof_wallet::SyncProgress as RustSyncProgress;
     let p = RustFacadeSyncProgress {
         shielded: RustSyncProgress::from(progress.shielded),
@@ -53,7 +59,13 @@ pub fn facade_progress_is_connected(progress: FacadeSyncProgress) -> bool {
 
 #[uniffi::export]
 #[must_use]
-pub fn facade_progress_is_strictly_complete(progress: FacadeSyncProgress) -> bool {
+pub fn facade_progress_is_strictly_complete(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    progress: FacadeSyncProgress,
+) -> bool {
     use moonproof_wallet::SyncProgress as RustSyncProgress;
     let p = RustFacadeSyncProgress {
         shielded: RustSyncProgress::from(progress.shielded),
@@ -65,7 +77,14 @@ pub fn facade_progress_is_strictly_complete(progress: FacadeSyncProgress) -> boo
 
 #[uniffi::export]
 #[must_use]
-pub fn facade_progress_is_complete_within(progress: FacadeSyncProgress, max_gap: u64) -> bool {
+pub fn facade_progress_is_complete_within(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    progress: FacadeSyncProgress,
+    max_gap: u64,
+) -> bool {
     use moonproof_wallet::SyncProgress as RustSyncProgress;
     let p = RustFacadeSyncProgress {
         shielded: RustSyncProgress::from(progress.shielded),
@@ -77,7 +96,13 @@ pub fn facade_progress_is_complete_within(progress: FacadeSyncProgress, max_gap:
 
 #[uniffi::export]
 #[must_use]
-pub fn facade_progress_min_applied_index(progress: FacadeSyncProgress) -> u64 {
+pub fn facade_progress_min_applied_index(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    progress: FacadeSyncProgress,
+) -> u64 {
     use moonproof_wallet::SyncProgress as RustSyncProgress;
     let p = RustFacadeSyncProgress {
         shielded: RustSyncProgress::from(progress.shielded),
@@ -89,7 +114,13 @@ pub fn facade_progress_min_applied_index(progress: FacadeSyncProgress) -> u64 {
 
 #[uniffi::export]
 #[must_use]
-pub fn facade_progress_max_highest_index(progress: FacadeSyncProgress) -> u64 {
+pub fn facade_progress_max_highest_index(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    progress: FacadeSyncProgress,
+) -> u64 {
     use moonproof_wallet::SyncProgress as RustSyncProgress;
     let p = RustFacadeSyncProgress {
         shielded: RustSyncProgress::from(progress.shielded),
@@ -148,8 +179,20 @@ impl FacadeState {
     /// mutations to the original handles will not be reflected here.
     #[uniffi::constructor]
     pub fn new(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         shielded: Arc<ShieldedState>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         unshielded: Arc<UnshieldedState>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         dust: Arc<DustState>,
         network_id: NetworkId,
     ) -> Arc<Self> {
@@ -192,11 +235,15 @@ impl FacadeState {
         self.mutate(|s| s.with_unshielded_progress(progress.into()));
     }
 
-    /// Release the coins, UTxOs and Dust a transaction booked, after the
+    /// Release the coins, `UTxOs` and Dust a transaction booked, after the
     /// chain rejected it or it was abandoned before submission. Takes
     /// the tagged bytes of an unproven, proven or finalized transaction.
     pub fn revert_transaction(
         &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         transaction_bytes: Vec<u8>,
     ) -> Result<(), crate::error::WalletError> {
         self.transform_with(|s| Ok(((), s.revert_serialized_transaction(&transaction_bytes)?)))
@@ -209,7 +256,15 @@ impl FacadeState {
     /// tagged bytes of an unproven, proven or finalized transaction.
     pub fn revert_failed_segments(
         &self,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         transaction_bytes: Vec<u8>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
         failed_segments: Vec<u16>,
     ) -> Result<(), crate::error::WalletError> {
         self.transform_with(|s| {

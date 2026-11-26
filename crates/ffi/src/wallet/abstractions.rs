@@ -69,7 +69,13 @@ pub fn network_id_label(id: NetworkId) -> String {
 /// `NetworkId::Custom`.
 #[uniffi::export]
 #[must_use]
-pub fn network_id_from_label(label: String) -> NetworkId {
+pub fn network_id_from_label(
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes exported arguments by value"
+    )]
+    label: String,
+) -> NetworkId {
     RustNetworkId::from_label(&label).into()
 }
 
@@ -191,7 +197,13 @@ impl WalletSeed {
     /// Construct from a hex string. Returns `WalletError::InvalidSeed`
     /// on bad hex.
     #[uniffi::constructor]
-    pub fn from_hex(hex_str: String) -> Result<Arc<Self>, WalletError> {
+    pub fn from_hex(
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "UniFFI passes exported arguments by value"
+        )]
+        hex_str: String,
+    ) -> Result<Arc<Self>, WalletError> {
         Ok(Arc::new(Self {
             inner: RustWalletSeed::from_hex(&hex_str).map_err(|e| WalletError::InvalidSeed {
                 details: e.to_string(),
