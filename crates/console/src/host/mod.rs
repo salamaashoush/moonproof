@@ -189,12 +189,9 @@ where
     })
 }
 
-/// `u128` as a JS `bigint`. Wallet amounts routinely exceed
-/// `Number.MAX_SAFE_INTEGER`, and `BigInt::from_*` only takes 64 bits,
-/// so the full range goes through the `BigInt(decimal)` constructor.
+/// `u128` as a JS `bigint`, as every amount is shown.
 pub(crate) fn u128_to_bigint<'js>(ctx: &Ctx<'js>, n: u128) -> rquickjs::Result<Value<'js>> {
-    let ctor: Function<'js> = ctx.globals().get("BigInt")?;
-    ctor.call((n.to_string(),))
+    json_bridge::presented_to_js(ctx, &moonproof_runtime_ir::present::Presented::big(n))
 }
 
 /// A `Serialize` value handed to script through ferrijs-serde.

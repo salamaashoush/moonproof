@@ -39,6 +39,50 @@ impl Token {
     }
 }
 
+/// A token's string form: an unshielded type as 64 hex digits (NIGHT is
+/// all zeros), `shielded:` and 64 hex digits for a shielded one, `dust`
+/// for Dust.
+impl std::fmt::Display for Token {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unshielded(t) => f.write_str(&hex(t)),
+            Self::Shielded(t) => write!(f, "shielded:{}", hex(t)),
+            Self::Dust => f.write_str("dust"),
+        }
+    }
+}
+
+impl std::str::FromStr for Token {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        Ok(match text {
+            "dust" => Self::Dust,
+            other => match other.strip_prefix("shielded:") {
+                Some(hex) => Self::Shielded(bytes32(hex)?),
+                None => Self::Unshielded(bytes32(other)?),
+            },
+        })
+    }
+}
+
+/// 32 bytes from hex, with or without `0x`.
+///
+/// # Errors
+///
+/// When `text` is not hex or not 32 bytes of it.
+pub fn bytes32(text: &str) -> Result<[u8; 32], String> {
+    let text = text.strip_prefix("0x").unwrap_or(text);
+    if text.len() != 64 {
+        return Err(format!("expected 64 hex digits, got `{text}`"));
+    }
+    let mut out = [0u8; 32];
+    for (i, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).map_err(|e| format!("`{text}` is not hex: {e}"))?;
+    }
+    Ok(out)
+}
+
 /// Who holds a balance: a user by their 32-byte address, or a contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Holder {

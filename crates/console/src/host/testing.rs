@@ -33,7 +33,9 @@ use rquickjs::class::Trace;
 use rquickjs::JsLifetime;
 
 use super::json_bridge::{js_to_runtime, ledger_to_js, runtime_to_js, typed_to_js};
-use super::receipt::{bigint, holder_from, receipt_to_js, token_from, token_to_js};
+use super::json_bridge::presented_to_js;
+use super::receipt::{holder_from, receipt_to_js, token_from};
+use moonproof_runtime_ir::present::Presented;
 use super::throw;
 use crate::witnesses::{collect_js_witnesses, JsWitnesses};
 
@@ -483,7 +485,7 @@ impl ChainJs {
         let token = token_or_night(&ctx, token)?;
         let chain = Arc::clone(&self.chain);
         let work = async move { Ok(chain.balance(holder, token).await?) };
-        super::promise(&ctx, work, |ctx, balance: u128| bigint(ctx, balance))
+        super::promise(&ctx, work, |ctx, balance: u128| presented_to_js(ctx, &Presented::big(balance)))
     }
 
     /// The unshielded token `contract` mints under `domainSep`.
@@ -511,7 +513,7 @@ impl ChainJs {
     ) -> rquickjs::Result<Promise<'js>> {
         let chain = Arc::clone(&self.chain);
         let work = async move { Ok(chain.now().await?) };
-        super::promise(&ctx, work, |ctx, now: u64| whole_number(ctx, now))
+        super::promise(&ctx, work, |ctx, now: u64| presented_to_js(ctx, &Presented::whole(u128::from(now))))
     }
 
     /// Move the clock `seconds` forward.
@@ -535,7 +537,9 @@ impl ChainJs {
     ) -> rquickjs::Result<Promise<'js>> {
         let chain = Arc::clone(&self.chain);
         let work = async move { Ok(chain.snapshot().await?) };
-        super::promise(&ctx, work, |ctx, snapshot: Snapshot| whole_number(ctx, snapshot.id()))
+        super::promise(&ctx, work, |ctx, snapshot: Snapshot| {
+            presented_to_js(ctx, &Presented::whole(u128::from(snapshot.id())))
+        })
     }
 
     pub fn revert<'js>(
@@ -736,7 +740,7 @@ impl ContractJs {
         let handle = self.handle.clone();
         let work = async move { Ok(handle.chain.minted_token(handle.id, domain_sep).await?) };
         super::promise(&ctx, work, |ctx, token: Token| {
-            Ok(rquickjs::String::from_str(ctx.clone(), &token_to_js(token))?.into_value())
+            presented_to_js(ctx, &moonproof_testkit::present::token(token))
         })
     }
 }
@@ -852,13 +856,10 @@ fn circuit_maintenance<'js>(ctx: &Ctx<'js>, handle: &Handle) -> rquickjs::Result
 /// `{ txHash, blockHeight }` for a landed transaction; `undefined` where
 /// none was submitted.
 fn submitted_to_js<'js>(ctx: &Ctx<'js>, submitted: Option<&Submitted>) -> rquickjs::Result<Value<'js>> {
-    let Some(submitted) = submitted else {
-        return Ok(Value::new_undefined(ctx.clone()));
-    };
-    let obj = Object::new(ctx.clone())?;
-    obj.set("txHash", submitted.tx_hash.as_str())?;
-    obj.set("blockHeight", whole_number(ctx, submitted.block_height)?)?;
-    Ok(obj.into_value())
+    match submitted {
+        Some(submitted) => presented_to_js(ctx, &moonproof_testkit::present::submitted(submitted)),
+        None => Ok(Value::new_undefined(ctx.clone())),
+    }
 }
 
 /// The batches open in the realm, by the chain they batch: realm state
@@ -1258,19 +1259,6 @@ impl Revert {
         }
         thrown
     }
-}
-
-/// A whole number for JS: exact up to 2^53, past which it cannot be one.
-fn whole_number<'js>(
-    ctx: &Ctx<'js>,
-    n: u64,
-) -> rquickjs::Result<Value<'js>> {
-    let high = u32::try_from(n >> 32)
-        .ok()
-        .filter(|high| *high < (1 << 21))
-        .ok_or_else(|| throw(ctx, anyhow!("{n} is past what a JS number holds exactly")))?;
-    let low = u32::try_from(n & 0xffff_ffff).unwrap_or(0);
-    Ok(Value::new_number(ctx.clone(), f64::from(high) * 4_294_967_296.0 + f64::from(low)))
 }
 
 /// A whole, non-negative number from JS.

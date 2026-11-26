@@ -17,6 +17,7 @@ pub mod de;
 pub mod error;
 pub mod ir;
 pub mod loader;
+pub mod present;
 pub mod value;
 
 pub use de::{from_runtime_value, FromValueError};

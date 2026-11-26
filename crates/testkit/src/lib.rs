@@ -21,6 +21,7 @@ mod events;
 mod ledger;
 #[cfg(feature = "network")]
 mod network;
+pub mod present;
 
 pub use account::Account;
 pub use artifact::Artifact;
@@ -29,7 +30,7 @@ pub use chain::{Batch, CallOutcome, CalleeOutcome, Chain, ContractId, Snapshot, 
 pub use contract_chain::ContractChain;
 #[cfg(feature = "network")]
 pub use network::{NetworkChain, RngSource};
-pub use effects::{BalanceChange, CallEffects, ClaimedCall, Holder, Token};
+pub use effects::{bytes32, BalanceChange, CallEffects, ClaimedCall, Holder, Token};
 pub use events::Event;
 pub use error::{Error, Result};
 pub use ledger::read as read_ledger_field;

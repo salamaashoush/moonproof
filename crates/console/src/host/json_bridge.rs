@@ -20,11 +20,9 @@
 //! churn on the host-fn import sites; the bridge itself no longer
 //! uses serde_json.
 //!
-//! Into JS, ferrijs-serde builds every value. `RuntimeValue`'s own
-//! `Serialize` is not handed to it as is: that writes `Bytes` as hex to
-//! a human-readable serializer, which ferrijs-serde's reports itself to
-//! be, so [`ScriptValue`] restates the mapping with `Bytes` always as
-//! bytes.
+//! Into JS, every value goes through [`Presented`], the one policy each
+//! binding shares for how a value shows; this turns it into QuickJS
+//! values.
 //!
 //! Out of JS stays a walk of the value. `RuntimeValue`'s `Deserialize`
 //! asks for whatever the value is, and asked that way ferrijs-serde
@@ -35,172 +33,81 @@
 use anyhow::{anyhow, Context as _, Result};
 use ferrijs::rquickjs::{self, Array, CatchResultExt as _, Ctx, TypedArray};
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
+use moonproof_runtime_ir::present::{self, Presented};
 use moonproof_runtime_ir::RuntimeValue;
-use serde::{Serialize, Serializer};
 
 pub(crate) fn runtime_to_js<'js>(
     ctx: &Ctx<'js>,
     value: &RuntimeValue,
 ) -> rquickjs::Result<rquickjs::Value<'js>> {
-    ferrijs::value::serde_to_js(ctx, &ScriptValue(value))
+    presented_to_js(ctx, &present::plain(value))
 }
 
-/// The largest integer a JS number holds exactly.
-const MAX_SAFE_INTEGER: u128 = (1 << 53) - 1;
-
-/// `value` as JS, shaped by the type it was declared with rather than by
-/// its magnitude: a `Uint` whose bound fits a JS number is always a
-/// number, a wider one and a `Counter` are always a `bigint`, so code
-/// reading a value sees one JS type for it whatever it holds. A circuit
-/// returning `[]` answers `undefined`.
+/// `value` as JS, shaped by the type it was declared with; see
+/// [`present::typed`].
 pub(crate) fn typed_to_js<'js>(
     ctx: &Ctx<'js>,
     value: &RuntimeValue,
     descriptor: &TypeDescriptor,
 ) -> rquickjs::Result<rquickjs::Value<'js>> {
-    match (descriptor, value) {
-        (TypeDescriptor::Uint { maxval, .. }, _) => {
-            let fits = maxval.as_u128().is_some_and(|max| max <= MAX_SAFE_INTEGER);
-            integer_to_js(ctx, value, !fits)
-        }
-        (TypeDescriptor::Counter, _) => integer_to_js(ctx, value, true),
-        (TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of }, _) => typed_to_js(ctx, value, of),
-        (TypeDescriptor::Tuple { types }, RuntimeValue::Null) if types.is_empty() => {
-            Ok(rquickjs::Value::new_undefined(ctx.clone()))
-        }
-        (TypeDescriptor::Tuple { types }, RuntimeValue::Array(items)) if types.len() == items.len() => {
-            let out = Array::new(ctx.clone())?;
-            for (i, (item, ty)) in items.iter().zip(types).enumerate() {
-                out.set(i, typed_to_js(ctx, item, ty)?)?;
-            }
-            Ok(out.into_value())
-        }
-        (
-            TypeDescriptor::Vector { elt_type, .. }
-            | TypeDescriptor::List { of: elt_type }
-            | TypeDescriptor::Set { of: elt_type },
-            RuntimeValue::Array(items),
-        ) => {
-            typed_array(ctx, items, elt_type)
-        }
-        (TypeDescriptor::Struct { elements, .. }, RuntimeValue::Object(fields)) => {
-            let out = rquickjs::Object::new(ctx.clone())?;
-            for element in elements {
-                let field = fields.get(&element.name).unwrap_or(&RuntimeValue::Null);
-                out.set(element.name.as_str(), typed_to_js(ctx, field, &element.field_type)?)?;
-            }
-            Ok(out.into_value())
-        }
-        (TypeDescriptor::Map { value: of, .. }, RuntimeValue::Object(entries)) => typed_record(ctx, entries, of),
-        (
-            TypeDescriptor::Tuple { .. }
-            | TypeDescriptor::Vector { .. }
-            | TypeDescriptor::List { .. }
-            | TypeDescriptor::Set { .. }
-            | TypeDescriptor::Struct { .. }
-            | TypeDescriptor::Map { .. },
-            _,
-        ) => Err(shape_mismatch(ctx, value, descriptor)),
-        _ => runtime_to_js(ctx, value),
-    }
+    let shown = present::typed(value, descriptor).map_err(|e| type_error(ctx, &e))?;
+    presented_to_js(ctx, &shown)
 }
 
-/// A ledger field's value as JS, shaped by its declared storage: a
-/// `Map` is an object keyed by each key's string form, a `Set` or a
-/// `List` an array, a Merkle tree its root and height.
+/// A ledger field's value as JS, shaped by its declared storage; see
+/// [`present::stored`].
 pub(crate) fn ledger_to_js<'js>(
     ctx: &Ctx<'js>,
     value: &RuntimeValue,
     storage: &Storage,
 ) -> rquickjs::Result<rquickjs::Value<'js>> {
-    match (storage, value) {
-        (Storage::Counter, _) => integer_to_js(ctx, value, true),
-        (Storage::Cell { of }, _) => typed_to_js(ctx, value, of),
-        (Storage::Map { value: of, .. }, RuntimeValue::Object(entries)) => typed_record(ctx, entries, of),
-        (Storage::Set { of } | Storage::List { of }, RuntimeValue::Array(items)) => typed_array(ctx, items, of),
-        (Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. }, _) => runtime_to_js(ctx, value),
-        (Storage::Map { .. } | Storage::Set { .. } | Storage::List { .. }, _) => Err(ferrijs::value::throw_error(
-            ctx,
-            "TypeError",
-            None,
-            &format!("a ledger collection decoded to {value}, which is not its declared shape"),
-        )),
-    }
+    let shown = present::stored(value, storage).map_err(|e| type_error(ctx, &e))?;
+    presented_to_js(ctx, &shown)
 }
 
-fn typed_array<'js>(ctx: &Ctx<'js>, items: &[RuntimeValue], of: &TypeDescriptor) -> rquickjs::Result<rquickjs::Value<'js>> {
-    let out = Array::new(ctx.clone())?;
-    for (i, item) in items.iter().enumerate() {
-        out.set(i, typed_to_js(ctx, item, of)?)?;
-    }
-    Ok(out.into_value())
+fn type_error(ctx: &Ctx<'_>, error: &present::ShapeError) -> rquickjs::Error {
+    type_error_text(ctx, &error.to_string())
 }
 
-/// A map's entries as an object; an entry with no value (a set's
-/// encoding) stays `null`.
-fn typed_record<'js>(
-    ctx: &Ctx<'js>,
-    entries: &std::collections::BTreeMap<String, RuntimeValue>,
-    of: &TypeDescriptor,
-) -> rquickjs::Result<rquickjs::Value<'js>> {
-    let out = rquickjs::Object::new(ctx.clone())?;
-    for (key, entry) in entries {
-        let js = match entry {
-            RuntimeValue::Null => rquickjs::Value::new_null(ctx.clone()),
-            other => typed_to_js(ctx, other, of)?,
-        };
-        out.set(key.as_str(), js)?;
-    }
-    Ok(out.into_value())
+fn type_error_text(ctx: &Ctx<'_>, message: &str) -> rquickjs::Error {
+    ferrijs::value::throw_error(ctx, "TypeError", None, message)
 }
 
-/// An unsigned integer, which the decoder answers as `Int` up to `u64`
-/// and as its decimal string past it.
-fn integer_to_js<'js>(ctx: &Ctx<'js>, value: &RuntimeValue, bigint: bool) -> rquickjs::Result<rquickjs::Value<'js>> {
-    let n: u128 = match value {
-        RuntimeValue::Int(i) => u128::try_from(*i).ok(),
-        RuntimeValue::String(s) => s.parse().ok(),
-        _ => None,
-    }
-    .ok_or_else(|| {
-        ferrijs::value::throw_error(ctx, "TypeError", None, &format!("{value} is not an unsigned integer"))
-    })?;
-    if !bigint && n <= MAX_SAFE_INTEGER {
-        let (high, low) = (u32::try_from(n >> 32).unwrap_or(0), u32::try_from(n & 0xffff_ffff).unwrap_or(0));
-        let number = f64::from(high) * 4_294_967_296.0 + f64::from(low);
-        return Ok(rquickjs::Value::new_number(ctx.clone(), number));
-    }
-    match u64::try_from(n) {
-        Ok(small) => Ok(rquickjs::BigInt::from_u64(ctx.clone(), small)?.into_value()),
-        Err(_) => ferrijs::value::serde_to_js(ctx, &n),
-    }
-}
-
-fn shape_mismatch(ctx: &Ctx<'_>, value: &RuntimeValue, descriptor: &TypeDescriptor) -> rquickjs::Error {
-    ferrijs::value::throw_error(
-        ctx,
-        "TypeError",
-        None,
-        &format!("{value} does not have the shape of its declared type {descriptor:?}"),
-    )
-}
-
-struct ScriptValue<'a>(&'a RuntimeValue);
-
-impl Serialize for ScriptValue<'_> {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self.0 {
-            RuntimeValue::Null => serializer.serialize_unit(),
-            RuntimeValue::Bool(b) => serializer.serialize_bool(*b),
-            RuntimeValue::Int(i) => serializer.serialize_i128(*i),
-            RuntimeValue::Bytes(b) => serializer.serialize_bytes(b),
-            RuntimeValue::String(s) => serializer.serialize_str(s),
-            RuntimeValue::Array(items) => serializer.collect_seq(items.iter().map(ScriptValue)),
-            RuntimeValue::Object(map) => {
-                serializer.collect_map(map.iter().map(|(k, v)| (k, ScriptValue(v))))
+/// A presented value as the JS value it describes.
+pub(crate) fn presented_to_js<'js>(ctx: &Ctx<'js>, shown: &Presented) -> rquickjs::Result<rquickjs::Value<'js>> {
+    Ok(match shown {
+        Presented::Undefined => rquickjs::Value::new_undefined(ctx.clone()),
+        Presented::Null => rquickjs::Value::new_null(ctx.clone()),
+        Presented::Bool(b) => rquickjs::Value::new_bool(ctx.clone(), *b),
+        Presented::Number(n) => rquickjs::Value::new_number(ctx.clone(), *n),
+        Presented::BigInt { negative, magnitude } => {
+            let small = i64::try_from(*magnitude).ok().map(|m| if *negative { -m } else { m });
+            match small {
+                Some(n) => rquickjs::BigInt::from_i64(ctx.clone(), n)?.into_value(),
+                None if *negative => match 0i128.checked_sub_unsigned(*magnitude) {
+                    Some(n) => ferrijs::value::serde_to_js(ctx, &n)?,
+                    None => return Err(type_error_text(ctx, &format!("-{magnitude} is past a 128-bit integer"))),
+                },
+                None => ferrijs::value::serde_to_js(ctx, magnitude)?,
             }
-        }
-    }
+        },
+        Presented::Bytes(bytes) => TypedArray::<u8>::new(ctx.clone(), bytes.as_slice())?.into_value(),
+        Presented::String(s) => rquickjs::String::from_str(ctx.clone(), s)?.into_value(),
+        Presented::Array(items) => {
+            let out = Array::new(ctx.clone())?;
+            for (i, item) in items.iter().enumerate() {
+                out.set(i, presented_to_js(ctx, item)?)?;
+            }
+            out.into_value()
+        },
+        Presented::Object(fields) => {
+            let out = rquickjs::Object::new(ctx.clone())?;
+            for (key, item) in fields {
+                out.set(key.as_str(), presented_to_js(ctx, item)?)?;
+            }
+            out.into_value()
+        },
+    })
 }
 
 /// Inverse of [`runtime_to_js`]. Walks the JS value structurally —
