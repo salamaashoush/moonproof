@@ -59,12 +59,12 @@ export declare class Chain {
   /** Join the contract deployed at `address` as `contract`. */
   join(contract: string | Artifact, address: string, options?: { witnesses?: Record<string, (privateState: any, ...args: any[]) => { observed: unknown; next: unknown }>; privateState?: unknown }): Promise<Contract>
   /** An account's or a contract's balance of `token` (NIGHT by default). */
-  balance(who: { userAddress: string } | Contract, token?: string): Promise<bigint>
+  balance(who: { userAddress: string } | Contract, token?: string | Uint8Array): Promise<bigint>
   /**
    * Add `amount` of `token` (NIGHT by default) to a balance. Simulator
    * only.
    */
-  fund(who: { userAddress: string } | Contract, amount: bigint | number, token?: string): Promise<void>
+  fund(who: { userAddress: string } | Contract, amount: bigint | number, token?: string | Uint8Array): Promise<void>
   /** Block time, in seconds since the Unix epoch. */
   now(): Promise<number>
   /** Move the clock `seconds` forward. Simulator only. */
@@ -128,6 +128,21 @@ export declare class Contract {
   as(account: { name: string }): Contract
   /** Every ledger field, keyed by name. */
   state(): Promise<Record<string, unknown>>
+  /**
+   * The path to `leaf` in Merkle-tree ledger field `field`, as Compact's
+   * `MerkleTreePath`, found by value or at `index`; `undefined` when the
+   * tree holds no such leaf.
+   */
+  merklePath(field: string, leaf: unknown, index?: number | bigint): Promise<unknown>
+  /** The contract's public state as the ledger holds it, serialized. */
+  publicState(): Promise<Uint8Array>
+  /** The unshielded token this contract mints under `domainSep`. */
+  mintedToken(domainSep: Uint8Array): Promise<string>
+  /**
+   * Whether `secret` (bytes, UTF-8 text or an integer) shows in the
+   * contract's public state.
+   */
+  exposes(secret: Uint8Array | string | bigint | number): Promise<boolean>
   /** The private state its witnesses last left. */
   privateState(): Promise<unknown>
 }
@@ -455,6 +470,38 @@ export declare class PublicDataProvider {
    * interval. Default is one second; tests typically tighten this.
    */
   static indexerWithPollIntervalMs(baseUrl: string, intervalMs: number): PublicDataProvider
+}
+
+/** What a circuit call returned and did. */
+export declare class Receipt {
+  /** The circuit's return value, shaped by its declared type. */
+  get result(): unknown
+  /** What it claimed and moved, as the ledger checks it. */
+  get effects(): Record<string, unknown>
+  get events(): Array<{ contract: string; version: number; tag: number; kind: string | null; data: Uint8Array[] }>
+  get balanceChanges(): Array<{ holder: { user: string } | { contract: string }; token: string; delta: bigint }>
+  /** Each call it made to another contract, in order. */
+  get calls(): Array<{ contract: string; circuit: string; effects: Record<string, unknown> }>
+  /** Everything the call puts on chain, serialized. */
+  get publicData(): Uint8Array
+  /** The transaction that carried the call, on a network. */
+  get txHash(): string | null
+  get blockHeight(): number | undefined
+  /**
+   * How much the call moved `who`'s balance of `token` (NIGHT by
+   * default).
+   */
+  balanceChange(who: { userAddress: string } | Contract, token?: string | Uint8Array): bigint
+  /**
+   * Whether the call emitted an event of kind (`"UnshieldedMint"`) or
+   * numeric tag `event`.
+   */
+  emitted(event: string | number): boolean
+  /**
+   * Whether `secret` (bytes, UTF-8 text or an integer) shows in what
+   * the call put on chain.
+   */
+  exposes(secret: Uint8Array | string | bigint | number): boolean
 }
 
 /**
@@ -1015,6 +1062,12 @@ export interface WitnessInvokeArgs {
   args: RuntimeValue
   privateState: RuntimeValue
 }
+
+/**
+ * Write the process's circuit coverage into `MOONPROOF_COVERAGE_DIR`, for
+ * the run to merge; nothing when the run does not count coverage.
+ */
+export declare function writeCoverage(): void
 
 export interface ZkConfig {
   circuitId: CircuitId

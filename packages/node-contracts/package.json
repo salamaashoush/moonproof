@@ -10,6 +10,11 @@
       "import": "./index.mjs",
       "require": "./index.js",
       "default": "./index.js"
+    },
+    "./test": {
+      "types": "./test.d.ts",
+      "bun": "./test-bun.mjs",
+      "default": "./test-node.mjs"
     }
   },
   "license": "MIT",
@@ -26,6 +31,10 @@
     "index.d.ts",
     "index.js",
     "index.mjs",
+    "test-core.mjs",
+    "test-bun.mjs",
+    "test-node.mjs",
+    "test.d.ts",
     "dts-header.d.ts"
   ],
   "napi": {
