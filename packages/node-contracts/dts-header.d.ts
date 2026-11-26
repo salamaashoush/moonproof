@@ -20,3 +20,8 @@ export type RuntimeValue =
   | Uint8Array
   | Array<RuntimeValue>
   | { [key: string]: RuntimeValue };
+
+/** Where a submitted transaction stands. */
+export type Submission =
+  | { stage: "submitted"; txHash: string }
+  | { stage: "in-block" | "finalized"; txHash: string; blockHash: string; blockHeight: number };

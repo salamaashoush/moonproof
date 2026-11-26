@@ -7080,6 +7080,7 @@ dependencies = [
  "moonproof-prover",
  "moonproof-runtime",
  "moonproof-runtime-ir",
+ "moonproof-session",
  "moonproof-testkit",
  "moonproof-wallet",
  "napi",

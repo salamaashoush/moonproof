@@ -24,6 +24,7 @@ moonproof-runtime-ir = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-wallet = { workspace = true }
 moonproof-testkit = { workspace = true, features = ["network"] }
+moonproof-session = { workspace = true }
 
 async-trait = "0.1"
 moonproof-ledger = { workspace = true }

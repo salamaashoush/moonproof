@@ -21,6 +21,11 @@ export type RuntimeValue =
   | Array<RuntimeValue>
   | { [key: string]: RuntimeValue };
 
+/** Where a submitted transaction stands. */
+export type Submission =
+  | { stage: "submitted"; txHash: string }
+  | { stage: "in-block" | "finalized"; txHash: string; blockHash: string; blockHeight: number };
+
 /**
  * Which binding artifact the generated loader actually loaded: `'native'` for
  * a native addon, otherwise the `platformArchABI` of the WASI flavor. Every
@@ -714,14 +719,20 @@ export interface ImportSigningKeyArgs {
   options: ImportOptions
 }
 
-/** `load(dir)`: the compiled contract in output directory `dir`. */
-export declare function load(dir: string): ContractArtifact
+/**
+ * `load(path)`: the compiled contract at `path`: a `.compact` source
+ * (compiled on demand), its output directory, or its `runtime-ir.cbor`.
+ */
+export declare function load(path: string): ContractArtifact
 
 export interface LogEvent {
   /** Level name: "Trace" / "Debug" / "Info" / "Warn" / "Error". */
   level: string
   message: string
 }
+
+/** NIGHT, the native unshielded token: its type is all zeros. */
+export declare const NIGHT: string
 
 /**
  * Initial private-state slot persisted on successful deploy. The
@@ -974,6 +985,11 @@ export interface VerifierKey {
  */
 export declare function version(): string
 
+export interface WaitOptions {
+  intervalMs?: number
+  timeoutMs?: number
+}
+
 /**
  * What a witness answers: the value the circuit sees, and the private
  * state that follows.
@@ -1020,4 +1036,80 @@ export interface ZSwapAndContractState {
   zswapChainStateBytes: Buffer
   contractStateBytes: Buffer
   ledgerParametersBytes: Buffer
+}
+
+export declare namespace address {
+  /**
+   * The unshielded address with bytes `hex`, for network id `network` (the
+   * session's when omitted).
+   */
+  export function formatUnshielded(hex: string, network?: string | undefined | null): string
+  export function parseShielded(address: string): { kind: 'shielded'; coinPublicKeyHex: string; encryptionPublicKeyHex: string }
+  export function parseUnshielded(address: string): { kind: 'unshielded'; hex: string }
+}
+
+export declare namespace contracts {
+  /**
+   * Where the project last deployed contract `name` on the session's
+   * network; `null` when it has not.
+   */
+  export function deployed(name: string): { name: string; network: string; address: string; txHash: string } | null
+  /** Every contract the project declares. */
+  export function list(): Array<{ name: string; source: string | null; outputDir: string | null }>
+}
+
+export declare namespace network {
+  /** The network the session talks to. */
+  export function current(): { name: string; chainKind: string; indexerHttp: string; nodeWs: string; proofServerUrl: string | null }
+  export function list(): Array<{ name: string; indexerHttp: string | null; nodeWs: string | null; proofServerUrl: string | null }>
+  /** Switch the session to network `name`. */
+  export function use(name: string): { name: string; chainKind: string; indexerHttp: string; nodeWs: string; proofServerUrl: string | null }
+}
+
+export declare namespace rng {
+  export function bytes(count: number): Uint8Array
+  export function reset(): void
+  /**
+   * Derive every transaction's randomness from `seed`, so a script's
+   * transactions are reproducible.
+   */
+  export function seed(seed: bigint): void
+  export function seeded(): boolean
+}
+
+export declare namespace tx {
+  /** The finalized transaction at `hash`. */
+  export function get(hash: string): Promise<unknown>
+  /**
+   * The transaction at `hash`, polled until it appears (every 500 ms, for
+   * up to 60 s, unless told otherwise).
+   */
+  export function wait(hash: string, options?: WaitOptions | undefined | null): Promise<unknown>
+}
+
+export declare namespace wallet {
+  /** The signing wallet as an account. */
+  export function account(): Promise<{ name: string; address: string; coinPublicKey: string }>
+  /** The wallet's unshielded address, bech32m-encoded. */
+  export function address(): Promise<string>
+  export function balance(): Promise<{ address: string; network: string; nightAvailable: bigint; nightPending: bigint; dustAvailable: bigint; shielded: Record<string, { available: bigint; pending: bigint }> }>
+  export function coins(): Promise<Array<{ color: string; value: bigint; nonce: string; mtIndex: number }>>
+  /**
+   * NIGHT from the local chain's genesis wallet: 50 000 when no amount is
+   * given.
+   */
+  export function faucet(amount?: bigint | number | string): Promise<Submission>
+  export function history(): Promise<Array<{ hash: string; status: string; timestampMs: number | null; fees: bigint | null }>>
+  /** Register the wallet's NIGHT to generate DUST. */
+  export function registerDust(): Promise<Submission>
+  /**
+   * Sign `message` (`text`, `hex`, `base64` or `file`) with the wallet's
+   * signing key.
+   */
+  export function sign(message: string, encoding?: string | undefined | null): Promise<{ dataHex: string; signatureHex: string; verifyingKeyHex: string; scheme: string }>
+  /** Sync the wallet with the indexer now. */
+  export function sync(): Promise<boolean>
+  /** Send `amount` of `token` (NIGHT by default) to `address`. */
+  export function transfer(address: string, amount: bigint | number | string, token?: string): Promise<Submission>
+  export function verify(message: string, signatureHex: string, verifyingKeyHex: string, encoding?: string | undefined | null, scheme?: string | undefined | null): boolean
 }

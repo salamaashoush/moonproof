@@ -34,6 +34,7 @@ pub mod contract;
 pub mod contract_modules;
 pub mod maintenance;
 pub mod presented;
+pub mod session;
 pub mod providers;
 pub mod runtime_value;
 pub mod types;

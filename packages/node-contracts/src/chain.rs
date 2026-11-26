@@ -84,18 +84,19 @@ pub fn simulator() -> Result<Chain> {
 #[napi]
 pub async fn connect(network: Option<String>, wallet: Option<String>) -> Result<Chain> {
     let project = project()?;
-    let chain = project.connect(network.as_deref(), wallet.as_deref(), None).await.map_err(reason)?;
+    // The session's seed, when a script sets one, makes the chain's
+    // transactions reproducible.
+    let session = crate::session::session();
+    let rng: moonproof_testkit::RngSource = Arc::new(move || session.next_rng());
+    let chain = project.connect(network.as_deref(), wallet.as_deref(), Some(rng)).await.map_err(reason)?;
     Ok(Chain::over(chain, project))
 }
 
-/// `load(dir)`: the compiled contract in output directory `dir`.
+/// `load(path)`: the compiled contract at `path`: a `.compact` source
+/// (compiled on demand), its output directory, or its `runtime-ir.cbor`.
 #[napi]
-pub fn load(dir: String) -> Result<ContractArtifact> {
-    let path = std::path::Path::new(&dir);
-    let name = path
-        .file_name()
-        .map_or_else(|| "contract".to_owned(), |n| n.to_string_lossy().into_owned());
-    let artifact = Artifact::from_dir(&name, path).map_err(reason)?;
+pub fn load(path: String) -> Result<ContractArtifact> {
+    let artifact = Artifact::load(std::path::Path::new(&path)).map_err(reason)?;
     Ok(ContractArtifact { artifact })
 }
 
@@ -792,3 +793,7 @@ impl RtWitnesses for NodeWitnesses {
         })
     }
 }
+
+/// NIGHT, the native unshielded token: its type is all zeros.
+#[napi]
+pub const NIGHT: &str = "0000000000000000000000000000000000000000000000000000000000000000";

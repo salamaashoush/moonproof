@@ -818,6 +818,10 @@ pub struct RunArgs {
     /// Wallet name to unlock when the script first needs one.
     #[arg(long)]
     pub wallet: Option<String>,
+    /// The JavaScript runtime: `bun` or `node`. Defaults to
+    /// `MOONPROOF_JS_RUNTIME`, else Bun when installed, else Node.
+    #[arg(long)]
+    pub runtime: Option<String>,
     /// Arguments for the script, as `process.argv` after the file.
     #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
     pub args: Vec<String>,
