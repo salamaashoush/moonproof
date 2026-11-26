@@ -282,10 +282,11 @@ impl ContractChain for NetworkChain {
             message,
         };
         let providers = self.providers_for(artifact).await?;
-        let executable =
-            IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
-                .map_err(|e| fail(e.to_string()))?
-                .with_verifier_keys(artifact.verifier_keys().clone());
+        let executable = IrExecutable::new(
+            Arc::clone(artifact.ir()),
+            Arc::new(HostWitnesses(witnesses)),
+        )
+        .with_verifier_keys(artifact.verifier_keys().clone());
         let _turn = self.signer.turn().await;
         let context = self
             .signer
@@ -353,10 +354,11 @@ impl ContractChain for NetworkChain {
             message,
         };
         let providers = self.providers_for(artifact).await?;
-        let executable =
-            IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
-                .map_err(|e| fail(e.to_string()))?
-                .with_verifier_keys(artifact.verifier_keys().clone());
+        let executable = IrExecutable::new(
+            Arc::clone(artifact.ir()),
+            Arc::new(HostWitnesses(witnesses)),
+        )
+        .with_verifier_keys(artifact.verifier_keys().clone());
         let mut rng = self.rng();
         let contract = find_deployed_contract(
             &mut rng,

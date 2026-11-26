@@ -121,6 +121,44 @@ impl Artifact {
         })
     }
 
+    /// The contract `name` from its runtime IR (`runtime-ir.cbor`) and
+    /// the verifier key of each of its circuits, held in memory: what a
+    /// browser has after fetching a compiled contract.
+    ///
+    /// # Errors
+    ///
+    /// When the IR does not decode or a type in it does not resolve.
+    pub fn from_bytes(
+        name: &str,
+        runtime_ir: &[u8],
+        verifier_keys: HashMap<String, Vec<u8>>,
+    ) -> Result<Self> {
+        let load = |message: String| Error::Load {
+            name: name.to_owned(),
+            message,
+        };
+        let ir =
+            moonproof_runtime_ir::from_cbor_slice(runtime_ir).map_err(|e| load(e.to_string()))?;
+        let manifest =
+            moonproof_codegen_core::manifest::ContentAddressedManifest::from_verifier_keys(
+                verifier_keys
+                    .iter()
+                    .map(|(circuit, bytes)| (circuit.as_str(), bytes.as_slice())),
+            );
+        let typed = moonproof_codegen_core::load::typed_contract_ir(name, ir, manifest)
+            .map_err(|e| load(e.to_string()))?;
+        let verifier_keys = verifier_keys
+            .into_iter()
+            .map(|(circuit, bytes)| (circuit, VerifierKey::new(bytes)))
+            .collect();
+        Ok(Self {
+            name: name.to_owned(),
+            dir: PathBuf::new(),
+            typed: Arc::new(typed),
+            verifier_keys: Arc::new(verifier_keys),
+        })
+    }
+
     /// The project contract `name`, from `[contracts.<name>]` in the
     /// project at `root`: its `output_dir` when set, else
     /// `managed/<name>/`.

@@ -155,6 +155,28 @@ impl ContentAddressedManifest {
         Ok(m)
     }
 
+    /// The manifest of verifier keys held in memory, keyed by circuit;
+    /// a contract fetched by a browser carries no prover keys or ZKIR
+    /// until it proves.
+    pub fn from_verifier_keys<'a>(keys: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Self {
+        let verifier_keys = keys
+            .into_iter()
+            .map(|(circuit, bytes)| {
+                (
+                    circuit.to_owned(),
+                    ManifestEntry {
+                        path: relative(Path::new(""), "keys", &format!("{circuit}.verifier")),
+                        sha256: hex::encode(Sha256::digest(bytes)),
+                    },
+                )
+            })
+            .collect();
+        ContentAddressedManifest {
+            verifier_keys,
+            ..Default::default()
+        }
+    }
+
     /// Render the manifest as TOML.  Path separators are unified to
     /// forward slash so the file is portable across platforms.
     pub fn to_toml_string(&self) -> Result<String> {

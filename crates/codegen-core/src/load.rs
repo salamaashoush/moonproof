@@ -59,13 +59,27 @@ pub fn load_typed_contract_ir_from_bytes(
     runtime_ir_cbor: &[u8],
 ) -> Result<TypedContractIR> {
     let runtime_ir = moonproof_runtime_ir::from_cbor_slice(runtime_ir_cbor)?;
-    let table = TypesTable::load();
-    let mut resolver = Resolver::new(&table);
-    let descriptor_bindings = resolver.resolve_descriptor_table(&runtime_ir.descriptors)?;
     let manifest = ContentAddressedManifest::load_or_compute(
         contract_dir,
         &runtime_ir.constructor.register_operations,
     )?;
+    typed_contract_ir(contract_name, runtime_ir, manifest)
+}
+
+/// The typed view of a decoded runtime IR, with the manifest its keys
+/// came with.
+///
+/// # Errors
+///
+/// When a type descriptor in the IR does not resolve.
+pub fn typed_contract_ir(
+    contract_name: &str,
+    runtime_ir: moonproof_runtime_ir::RuntimeIr,
+    manifest: ContentAddressedManifest,
+) -> Result<TypedContractIR> {
+    let table = TypesTable::load();
+    let mut resolver = Resolver::new(&table);
+    let descriptor_bindings = resolver.resolve_descriptor_table(&runtime_ir.descriptors)?;
     Ok(TypedContractIR {
         contract_name: contract_name.to_owned(),
         project_name: String::new(),

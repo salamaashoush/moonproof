@@ -263,10 +263,11 @@ impl Chain {
             contract: artifact.name().to_owned(),
             message,
         };
-        let executable =
-            IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
-                .map_err(|e| fail(e.to_string()))?
-                .with_verifier_keys(artifact.verifier_keys().clone());
+        let executable = IrExecutable::new(
+            Arc::clone(artifact.ir()),
+            Arc::new(HostWitnesses(witnesses)),
+        )
+        .with_verifier_keys(artifact.verifier_keys().clone());
         let mut state = self.state.lock().await;
         let id = ContractId(state.contracts.len());
         let address = address_for(artifact.name(), id);
@@ -333,10 +334,11 @@ impl Chain {
             .ok_or_else(|| fail("no contract is deployed there on this chain".to_owned()))?;
         let deployed = &state.contracts[on];
         matches_artifact(artifact, deployed.sim.contract_state()).map_err(fail)?;
-        let executable =
-            IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
-                .map_err(|e| fail(e.to_string()))?
-                .with_verifier_keys(artifact.verifier_keys().clone());
+        let executable = IrExecutable::new(
+            Arc::clone(artifact.ir()),
+            Arc::new(HostWitnesses(witnesses)),
+        )
+        .with_verifier_keys(artifact.verifier_keys().clone());
         let sim = CircuitSimulator::from_state(
             Arc::new(executable),
             deployed.sim.contract_state().clone(),
