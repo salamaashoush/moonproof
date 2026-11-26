@@ -3,11 +3,9 @@
   "version": "0.1.0",
   "description": "NAPI bindings for moonproof's contract orchestration \u2014 providers, callbacks, deploy/call/maintenance lifecycle, submission. Browser path lives in @moonproof/runtime.",
   "main": "index.js",
-  "module": "index.mjs",
   "types": "index.d.ts",
   "exports": {
     ".": {
-      "import": "./index.mjs",
       "require": "./index.js",
       "default": "./index.js"
     },
@@ -30,7 +28,6 @@
   "files": [
     "index.d.ts",
     "index.js",
-    "index.mjs",
     "test-core.mjs",
     "test-bun.mjs",
     "test-node.mjs",

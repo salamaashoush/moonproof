@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "description": "Wasm + NAPI bindings for moonproof-runtime \u2014 IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state. Browser via wasm-bindgen, Node via NAPI.",
   "main": "index.js",
-  "module": "index.mjs",
   "types": "index.d.ts",
   "browser": "browser.js",
   "exports": {
@@ -13,7 +12,6 @@
         "types": "./index.d.ts",
         "default": "./browser.js"
       },
-      "import": "./index.mjs",
       "require": "./index.js",
       "default": "./index.js"
     },
@@ -37,7 +35,6 @@
   "files": [
     "index.d.ts",
     "index.js",
-    "index.mjs",
     "browser.js",
     "dts-header.d.ts",
     "wasm/"

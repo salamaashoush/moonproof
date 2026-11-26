@@ -3,13 +3,11 @@
   "version": "0.1.0",
   "description": "Native NAPI-RS bindings for moonproof-indexer-client \u2014 Midnight indexer GraphQL queries",
   "main": "index.js",
-  "module": "index.mjs",
   "types": "index.d.ts",
   "browser": "browser.js",
   "exports": {
     ".": {
       "browser": "./browser.js",
-      "import": "./index.mjs",
       "require": "./index.js",
       "default": "./index.js"
     }
@@ -25,7 +23,6 @@
   "files": [
     "index.d.ts",
     "index.js",
-    "index.mjs",
     "browser.js",
     "moonproof-node-indexer.wasi-browser.js",
     "moonproof-node-indexer.wasi.cjs",

@@ -3,13 +3,11 @@
   "version": "0.1.0",
   "description": "Native NAPI-RS bindings for moonproof-wallet \u2014 HD derivation, addresses, sub-wallet state machines",
   "main": "index.js",
-  "module": "index.mjs",
   "types": "index.d.ts",
   "browser": "browser.js",
   "exports": {
     ".": {
       "browser": "./browser.js",
-      "import": "./index.mjs",
       "require": "./index.js",
       "default": "./index.js"
     }
@@ -29,7 +27,6 @@
   "files": [
     "index.d.ts",
     "index.js",
-    "index.mjs",
     "browser.js",
     "moonproof-node-wallet.wasi-browser.js",
     "moonproof-node-wallet.wasi.cjs",
