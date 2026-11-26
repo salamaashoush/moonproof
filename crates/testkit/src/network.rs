@@ -279,9 +279,10 @@ impl ContractChain for NetworkChain {
             register_circuits: None,
         };
         let mut rng = self.rng();
-        let deployed = deploy_contract(&mut rng, Arc::new(executable), Arc::clone(&providers), options).await;
+        let deploy_result =
+            Box::pin(deploy_contract(&mut rng, Arc::new(executable), Arc::clone(&providers), options)).await;
         self.signer.forget_sync().await;
-        let contract = deployed.map_err(|e| fail(e.to_string()))?;
+        let contract = deploy_result.map_err(|e| fail(e.to_string()))?;
         if let Some(root) = &self.records_in {
             let address = moonproof_runtime::contract_address_to_hex(contract.contract_address());
             let record = moonproof_session::deployments::Deployed {
@@ -628,15 +629,18 @@ impl NetworkChain {
             ..CallOptions::default()
         };
         let mut rng = self.rng();
-        let called = deployed
-            .contract
-            .calls()
-            .call_with_optional_scope(&mut rng, CircuitId::new(circuit.to_owned()), args, options, scope.as_ref())
-            .await;
+        let call_result = Box::pin(deployed.contract.calls().call_with_optional_scope(
+            &mut rng,
+            CircuitId::new(circuit.to_owned()),
+            args,
+            options,
+            scope.as_ref(),
+        ))
+        .await;
         if scope.is_none() {
             self.signer.forget_sync().await;
         }
-        let outcome = called.map_err(|e| match e {
+        let outcome = call_result.map_err(|e| match e {
             ContractRuntimeError::AssertionFailed(reason) => Error::Reverted {
                 contract: name.clone(),
                 circuit: circuit.to_owned(),
