@@ -50,7 +50,7 @@ struct Deployed {
 /// calls merge into, opened by the first; and the private state each
 /// contract's calls leave, kept until the transaction succeeds.
 struct Batching {
-    _turn: tokio::sync::OwnedMutexGuard<()>,
+    _turn: moonproof_session::signer::Turn,
     scope: Option<Arc<TransactionContextImpl>>,
     private: HashMap<usize, RuntimeValue>,
 }

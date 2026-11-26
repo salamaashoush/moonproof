@@ -82,19 +82,61 @@ pub async fn unlock_once(network: &NetworkConfig, wallet_name: &str) -> Result<U
     Ok(fresh)
 }
 
-async fn turn(signer: String) -> tokio::sync::OwnedMutexGuard<()> {
-    let lock = Arc::clone(TURNS.lock().unwrap_or_else(PoisonError::into_inner).entry(signer).or_default());
-    lock.lock_owned().await
+/// A signer's turn: held in this process and, through a lock file, against
+/// every other process signing with the same wallet (a test run's workers,
+/// a script beside the console), until dropped.
+#[derive(Debug)]
+pub struct Turn {
+    _process: tokio::sync::OwnedMutexGuard<()>,
+    _file: Option<std::fs::File>,
+}
+
+async fn turn(signer: String) -> Turn {
+    let lock = Arc::clone(TURNS.lock().unwrap_or_else(PoisonError::into_inner).entry(signer.clone()).or_default());
+    let process = lock.lock_owned().await;
+    let file = match lock_file(&signer) {
+        Ok(path) => tokio::task::spawn_blocking(move || -> std::io::Result<std::fs::File> {
+            let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path)?;
+            file.lock()?;
+            Ok(file)
+        })
+        .await
+        .map_err(std::io::Error::other)
+        .and_then(|locked| locked),
+        Err(e) => Err(e),
+    };
+    let file = match file {
+        Ok(file) => Some(file),
+        Err(e) => {
+            tracing::warn!(signer, error = %e, "no cross-process signing lock; another process signing with this wallet may conflict");
+            None
+        },
+    };
+    Turn {
+        _process: process,
+        _file: file,
+    }
+}
+
+/// The lock file guarding signer `signer` (`<network>/<wallet>`).
+fn lock_file(signer: &str) -> std::io::Result<std::path::PathBuf> {
+    let dir = dirs::cache_dir()
+        .ok_or_else(|| std::io::Error::other("no cache directory"))?
+        .join("moonproof")
+        .join("signing");
+    std::fs::create_dir_all(&dir)?;
+    let name: String = signer.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
+    Ok(dir.join(format!("{name}.lock")))
 }
 
 /// Wallet `wallet_name`'s turn to build and submit a transaction on
 /// `network`, held until the returned guard drops.
-pub async fn signing_turn(network: &str, wallet_name: &str) -> tokio::sync::OwnedMutexGuard<()> {
+pub async fn signing_turn(network: &str, wallet_name: &str) -> Turn {
     turn(format!("{network}/{wallet_name}")).await
 }
 
 /// The genesis wallet's turn on `network`, for a faucet transfer out of it.
-pub async fn genesis_turn(network: &str) -> tokio::sync::OwnedMutexGuard<()> {
+pub async fn genesis_turn(network: &str) -> Turn {
     turn(format!("{network}/genesis")).await
 }
 
@@ -209,7 +251,7 @@ impl Signer {
     }
 
     /// This wallet's turn to build and submit a transaction.
-    pub async fn turn(&self) -> tokio::sync::OwnedMutexGuard<()> {
+    pub async fn turn(&self) -> Turn {
         signing_turn(&self.session.network.name, &self.wallet_name).await
     }
 
