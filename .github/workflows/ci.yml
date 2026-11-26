@@ -24,9 +24,14 @@ jobs:
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Cache cargo registry + target
         uses: Swatinem/rust-cache@v2
+
+      - name: cargo fmt
+        run: cargo fmt --all --check
 
       # The Secret<T> Debug-derive gate. Cheap; runs first so a lint
       # failure aborts before we burn time on the heavier test phase.

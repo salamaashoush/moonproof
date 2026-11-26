@@ -30,16 +30,10 @@ use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::zswap::ledger::State as ZswapChainState;
 use rand::{CryptoRng, Rng};
 
-use crate::error::{ContractRuntimeError, ContractsError, Result};
-use moonproof_runtime::executable::{CircuitCallContext, ExecuteCircuitResult};
-use moonproof_runtime::ir::interp::EmittedEvent;
-use moonproof_runtime::zswap_local::CompactZswapLocalState;
-use moonproof_runtime_ir::RuntimeValue;
-use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 use crate::chain_state::{query_public_at, query_with_private_state_at};
 use crate::cross_contract::{CalleeResolver, ChainCallees};
-use moonproof_runtime::ir::witnesses::Witnesses;
-use moonproof_runtime::ir_executable::IrExecutable;
+use crate::error::{ContractRuntimeError, ContractsError, Result};
+use crate::fee_balancing::{apply_fee_balancing, FeeBalancingConfig};
 use crate::providers::{
     HasContractModules, HasPrivateState, HasPublicData, HasWallet, PrivateStateProvider,
     PublicDataProvider, WalletProvider,
@@ -54,8 +48,14 @@ use crate::utils::ledger_utils::{
     build_contract_call_prototypes, create_unproven_ledger_call_tx, ttl_one_hour, AssembledCall,
     ContractCallParts,
 };
-use moonproof_runtime::CalleeCall;
 use crate::utils::zswap_utils::{create_encryption_public_key_resolver, zswap_state_to_new_coins};
+use moonproof_runtime::executable::{CircuitCallContext, ExecuteCircuitResult};
+use moonproof_runtime::ir::interp::EmittedEvent;
+use moonproof_runtime::ir::witnesses::Witnesses;
+use moonproof_runtime::ir_executable::IrExecutable;
+use moonproof_runtime::zswap_local::CompactZswapLocalState;
+use moonproof_runtime::CalleeCall;
+use moonproof_runtime_ir::RuntimeValue;
 
 /// Configuration for [`submit_call_tx`](crate::submit_call_tx) and
 /// the lower-level [`create_unproven_call_tx`] /
@@ -111,8 +111,7 @@ pub struct BuildCallOptions {
     /// (matches "only persist when both id and provider are present").
     /// Consumed by the submit pipeline; ignored at the unproven-tx
     /// build stage.
-    pub serialize_next_private_state:
-        Option<crate::submit_call_tx::PrivateStateSerializer>,
+    pub serialize_next_private_state: Option<crate::submit_call_tx::PrivateStateSerializer>,
     /// Optional pre-submit hook — typically populated with the
     /// wallet-side shielded balancer
     /// (`moonproof_wallet::shielded::balance_contract_call_tx`) that
@@ -247,49 +246,24 @@ where
         )
     });
 
-    // (3) Each call's coins are anchored, when it spends a coin settled
-    // on chain, in its own contract's view of the commitment tree: the
-    // root's from the input state, a callee's from the state read beside
-    // its contract state.
-    let resolver = create_encryption_public_key_resolver(
-        coin_public_key,
-        encryption_public_key,
-        options.additional_coin_enc_public_key_mappings.clone(),
-    );
-    let root_chain_state = chain_state_for_inputs(
-        &exec.next_zswap_local_state,
-        &initial.zswap_chain_state_bytes,
-        "unproven_call_tx::tagged_deserialize(ZswapChainState)",
-    )?;
-    let callee_chain_state = callee_chain_states_for_inputs(&callee_calls, &callee_chain_states)?;
-
-    // (4) Assemble the transaction from every call in the tree. It is
-    // intentionally **unbalanced** when the contract emitted an
-    // `Output(Contract(self))` without a matching input (e.g. Compact's
-    // `receiveShielded(coin)`): the wallet-side balancer picks coins,
-    // builds a balancing offer, and merges it in (midnight-wallet's
-    // `Transacting.ts::balanceTransaction`).
-    let assembled = assemble_calls(
-        prototypes,
-        &callee_calls,
-        &callee_chain_state,
-        &exec.next_zswap_local_state,
-        root_chain_state.as_ref(),
-    )?;
-    let network_id = options.network_id.clone();
-    let tx = create_unproven_ledger_call_tx(
+    let tx = assemble_unproven_tx(
         rng,
-        assembled,
-        &resolver,
-        &network_id,
-        ttl_one_hour(options.current_time),
+        prototypes,
+        CallTreeParts {
+            callee_calls: &callee_calls,
+            callee_chain_states: &callee_chain_states,
+            root_zswap_local_state: &exec.next_zswap_local_state,
+            root_chain_state_bytes: &initial.zswap_chain_state_bytes,
+        },
+        TxSettings {
+            coin_public_key,
+            encryption_public_key,
+            additional_keys: options.additional_coin_enc_public_key_mappings.clone(),
+            network_id: &options.network_id,
+            current_time: options.current_time,
+            fee_balancing: options.fee_balancing.as_ref(),
+        },
     )?;
-
-    // Optional dust-fee balancing — see docstring on
-    // [`BuildCallOptions::fee_balancing`] for why this happens
-    // before serialization (and before `prove_tx`). `None` skips
-    // balancing; live-harness callers supply a config.
-    let tx = balance_if_configured(rng, tx, options.fee_balancing.as_ref(), &network_id)?;
     let unproven_tx = crate::tx_phase::UnprovenTx::new(tx);
 
     // (5) `new_coins`: the subset of the circuit's emitted outputs
@@ -297,7 +271,11 @@ where
     // The wallet uses this list to start watching for the produced
     // coins on the next sync — the indexer's
     // `shieldedTransactions` stream surfaces them once the tx lands.
-    let new_coins = new_coins_for(&coin_public_key, &exec.next_zswap_local_state, &callee_calls);
+    let new_coins = new_coins_for(
+        &coin_public_key,
+        &exec.next_zswap_local_state,
+        &callee_calls,
+    );
 
     Ok(UnsubmittedCallTxData {
         result: CallResult {
@@ -322,6 +300,72 @@ where
             new_coins,
         },
     })
+}
+
+/// What [`assemble_unproven_tx`] reads of a run call tree.
+#[derive(Clone, Copy)]
+struct CallTreeParts<'a> {
+    callee_calls: &'a [CalleeCall],
+    callee_chain_states: &'a HashMap<ContractAddress, Vec<u8>>,
+    root_zswap_local_state: &'a CompactZswapLocalState,
+    root_chain_state_bytes: &'a [u8],
+}
+
+/// How [`assemble_unproven_tx`] keys, dates and balances the transaction.
+struct TxSettings<'a> {
+    coin_public_key: CoinPublicKey,
+    encryption_public_key: EncPublicKey,
+    additional_keys: Option<HashMap<CoinPublicKey, EncPublicKey>>,
+    network_id: &'a str,
+    current_time: Timestamp,
+    fee_balancing: Option<&'a FeeBalancingConfig>,
+}
+
+/// The unproven transaction for every call in the tree.
+///
+/// Each call's coins are anchored, when it spends a coin settled on
+/// chain, in its own contract's view of the commitment tree: the root's
+/// from the input state, a callee's from the state read beside its
+/// contract state. The transaction is intentionally **unbalanced** when
+/// the contract emitted an `Output(Contract(self))` without a matching
+/// input (e.g. Compact's `receiveShielded(coin)`): the wallet-side
+/// balancer picks coins, builds a balancing offer, and merges it in
+/// (midnight-wallet's `Transacting.ts::balanceTransaction`). Dust fees
+/// are balanced here, before serialization and proving, when
+/// [`BuildCallOptions::fee_balancing`] asks for it.
+fn assemble_unproven_tx<R: Rng + CryptoRng>(
+    rng: &mut R,
+    prototypes: Vec<ContractCallPrototype<InMemoryDB>>,
+    tree: CallTreeParts<'_>,
+    settings: TxSettings<'_>,
+) -> Result<moonproof_wallet::UnprovenTransaction> {
+    let resolver = create_encryption_public_key_resolver(
+        settings.coin_public_key,
+        settings.encryption_public_key,
+        settings.additional_keys,
+    );
+    let root_chain_state = chain_state_for_inputs(
+        tree.root_zswap_local_state,
+        tree.root_chain_state_bytes,
+        "unproven_call_tx::tagged_deserialize(ZswapChainState)",
+    )?;
+    let callee_chain_state =
+        callee_chain_states_for_inputs(tree.callee_calls, tree.callee_chain_states)?;
+    let assembled = assemble_calls(
+        prototypes,
+        tree.callee_calls,
+        &callee_chain_state,
+        tree.root_zswap_local_state,
+        root_chain_state.as_ref(),
+    )?;
+    let tx = create_unproven_ledger_call_tx(
+        rng,
+        assembled,
+        &resolver,
+        settings.network_id,
+        ttl_one_hour(settings.current_time),
+    )?;
+    balance_if_configured(rng, tx, settings.fee_balancing, settings.network_id)
 }
 
 fn ensure_circuit_declared<W: Witnesses + 'static>(
@@ -488,7 +532,10 @@ fn new_coins_for(
 ) -> Vec<CoinInfo> {
     let mut new_coins = zswap_state_to_new_coins(coin_public_key, root_zswap_local_state);
     for call in latest_call_per_callee(callee_calls) {
-        new_coins.extend(zswap_state_to_new_coins(coin_public_key, &call.zswap_local_state));
+        new_coins.extend(zswap_state_to_new_coins(
+            coin_public_key,
+            &call.zswap_local_state,
+        ));
     }
     new_coins
 }
@@ -752,10 +799,10 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_helpers::counter_ir_executable;
     use moonproof_ledger::ledger::structure::Transaction;
     use moonproof_runtime::ir::witnesses::NoWitnesses;
     use moonproof_runtime::ir_executable::IrExecutable;
-    use crate::test_helpers::counter_ir_executable;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -770,9 +817,8 @@ mod tests {
                 CoinPublicKey([0u8; 32]),
             ),
             coin_public_key: CoinPublicKey([0u8; 32]),
-            signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x11u8; 32])
-                .unwrap(),
-                time: None,
+            signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x11u8; 32]).unwrap(),
+            time: None,
         };
         let init = executable
             .initialize(ctor, moonproof_runtime_ir::RuntimeValue::Null)
@@ -782,9 +828,9 @@ mod tests {
     }
 
     fn dummy_address() -> moonproof_ledger::coin_structure::contract::ContractAddress {
-        moonproof_ledger::coin_structure::contract::ContractAddress(moonproof_ledger::base_crypto::hash::HashOutput(
-            [0x33u8; 32],
-        ))
+        moonproof_ledger::coin_structure::contract::ContractAddress(
+            moonproof_ledger::base_crypto::hash::HashOutput([0x33u8; 32]),
+        )
     }
 
     /// A call built without its block's ledger parameters is refused
@@ -853,7 +899,10 @@ mod tests {
 
         let bytes = data.tx.unproven_tx.to_tagged_bytes().unwrap();
         assert_ne!(bytes, [] as [u8; 0]);
-        assert_eq!(data.tx.new_coins, [] as [moonproof_ledger::coin_structure::coin::Info; 0]);
+        assert_eq!(
+            data.tx.new_coins,
+            [] as [moonproof_ledger::coin_structure::coin::Info; 0]
+        );
         let mut next_bytes = Vec::new();
         moonproof_ledger::serialize::tagged_serialize(
             &data.result.public.next_contract_state,

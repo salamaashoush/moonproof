@@ -3,22 +3,24 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use moonproof_contracts::types::ContractAddress;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
-use moonproof_ledger::onchain_runtime::state::{ContractMaintenanceAuthority, ContractState, EntryPointBuf};
+use moonproof_ledger::onchain_runtime::state::{
+    ContractMaintenanceAuthority, ContractState, EntryPointBuf,
+};
 use moonproof_ledger::signatures::{self, SigningKey};
 use moonproof_ledger::Db;
-use moonproof_contracts::types::ContractAddress;
-use moonproof_runtime::{CalleeContract, IrExecutable};
 use moonproof_runtime::witnesses::WitnessResult;
+use moonproof_runtime::{CalleeContract, IrExecutable};
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_simulator::CircuitSimulator;
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 
 use crate::account::Account;
-use crate::coverage::{Coverage, Outcome};
 use crate::artifact::Artifact;
+use crate::coverage::{Coverage, Outcome};
 use crate::effects::{self, BalanceChange, CallEffects, Holder, Token};
 use crate::error::{Error, Result};
 use crate::events::Event;
@@ -261,9 +263,10 @@ impl Chain {
             contract: artifact.name().to_owned(),
             message,
         };
-        let executable = IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
-            .map_err(|e| fail(e.to_string()))?
-            .with_verifier_keys(artifact.verifier_keys().clone());
+        let executable =
+            IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
+                .map_err(|e| fail(e.to_string()))?
+                .with_verifier_keys(artifact.verifier_keys().clone());
         let mut state = self.state.lock().await;
         let id = ContractId(state.contracts.len());
         let address = address_for(artifact.name(), id);
@@ -326,13 +329,14 @@ impl Chain {
             .contracts
             .iter()
             .enumerate()
-            .position(|(i, d)| d.on == i && d.sim.contract_address().0.0 == address)
+            .position(|(i, d)| d.on == i && d.sim.contract_address().0 .0 == address)
             .ok_or_else(|| fail("no contract is deployed there on this chain".to_owned()))?;
         let deployed = &state.contracts[on];
         matches_artifact(artifact, deployed.sim.contract_state()).map_err(fail)?;
-        let executable = IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
-            .map_err(|e| fail(e.to_string()))?
-            .with_verifier_keys(artifact.verifier_keys().clone());
+        let executable =
+            IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
+                .map_err(|e| fail(e.to_string()))?
+                .with_verifier_keys(artifact.verifier_keys().clone());
         let sim = CircuitSimulator::from_state(
             Arc::new(executable),
             deployed.sim.contract_state().clone(),
@@ -359,7 +363,13 @@ impl Chain {
     /// When the contract has no such circuit, or the circuit's execution
     /// fails (an `assert` that does not hold); the contract's state is
     /// then unchanged.
-    pub async fn call(&self, id: ContractId, circuit: &str, args: RuntimeValue, caller: &Account) -> Result<CallOutcome> {
+    pub async fn call(
+        &self,
+        id: ContractId,
+        circuit: &str,
+        args: RuntimeValue,
+        caller: &Account,
+    ) -> Result<CallOutcome> {
         let mut state = self.state.lock().await;
         let ran = call_tree(&mut state, id, circuit, args, caller).await;
         self.record(circuit, ran)
@@ -398,10 +408,16 @@ impl Chain {
         caller: &Account,
     ) -> Result<CallOutcome> {
         let mut state = self.state.lock().await;
-        let mut working = state.batches.remove(&batch.0).ok_or(Error::UnknownBatch(batch.0))?;
-        let live: Vec<moonproof_simulator::Snapshot> = state.contracts.iter().map(|d| d.sim.snapshot()).collect();
+        let mut working = state
+            .batches
+            .remove(&batch.0)
+            .ok_or(Error::UnknownBatch(batch.0))?;
+        let live: Vec<moonproof_simulator::Snapshot> =
+            state.contracts.iter().map(|d| d.sim.snapshot()).collect();
         let live_accounts = std::mem::replace(&mut state.accounts, working.accounts.clone());
-        working.contracts.extend(live[working.contracts.len()..].iter().cloned());
+        working
+            .contracts
+            .extend(live[working.contracts.len()..].iter().cloned());
         for (deployed, snapshot) in state.contracts.iter_mut().zip(&working.contracts) {
             deployed.sim.revert_to(snapshot.clone());
         }
@@ -410,20 +426,30 @@ impl Chain {
             working.touched.insert(id.0);
             working.touched.insert(state.contracts[id.0].on);
             let addresses = outcome.calls.iter().map(|c| c.contract).chain(
-                outcome.balance_changes.iter().filter_map(|change| match change.holder {
-                    Holder::Contract(address) => Some(address),
-                    Holder::User(_) => None,
-                }),
+                outcome
+                    .balance_changes
+                    .iter()
+                    .filter_map(|change| match change.holder {
+                        Holder::Contract(address) => Some(address),
+                        Holder::User(_) => None,
+                    }),
             );
             for address in addresses {
                 if let Some(i) = deployment_at(&state.contracts, address) {
                     working.touched.insert(i);
                 }
             }
-            working.users.extend(outcome.balance_changes.iter().filter_map(|change| match change.holder {
-                Holder::User(user) => Some(user),
-                Holder::Contract(_) => None,
-            }));
+            working
+                .users
+                .extend(
+                    outcome
+                        .balance_changes
+                        .iter()
+                        .filter_map(|change| match change.holder {
+                            Holder::User(user) => Some(user),
+                            Holder::Contract(_) => None,
+                        }),
+                );
             working.contracts = state.contracts.iter().map(|d| d.sim.snapshot()).collect();
             working.accounts = state.accounts.clone();
         }
@@ -444,9 +470,14 @@ impl Chain {
     /// When `batch` is not open on this chain.
     pub async fn commit_batch(&self, batch: Batch) -> Result<()> {
         let mut state = self.state.lock().await;
-        let working = state.batches.remove(&batch.0).ok_or(Error::UnknownBatch(batch.0))?;
+        let working = state
+            .batches
+            .remove(&batch.0)
+            .ok_or(Error::UnknownBatch(batch.0))?;
         for i in working.touched {
-            if let (Some(deployed), Some(snapshot)) = (state.contracts.get_mut(i), working.contracts.get(i)) {
+            if let (Some(deployed), Some(snapshot)) =
+                (state.contracts.get_mut(i), working.contracts.get(i))
+            {
                 deployed.sim.revert_to(snapshot.clone());
             }
         }
@@ -466,7 +497,10 @@ impl Chain {
     /// When `batch` is not open on this chain.
     pub async fn abort_batch(&self, batch: Batch) -> Result<()> {
         let mut state = self.state.lock().await;
-        state.batches.remove(&batch.0).ok_or(Error::UnknownBatch(batch.0))?;
+        state
+            .batches
+            .remove(&batch.0)
+            .ok_or(Error::UnknownBatch(batch.0))?;
         Ok(())
     }
 
@@ -478,15 +512,18 @@ impl Chain {
                     for (call, name) in outcome.calls.iter().zip(&names.callees) {
                         coverage.record(name, &call.circuit, Outcome::Succeeded);
                     }
-                },
-                Err(Error::Reverted { contract, .. }) => coverage.record(contract, circuit, Outcome::Reverted),
-                Err(Error::Call { contract, .. }) => coverage.record(contract, circuit, Outcome::Failed),
-                Err(_) => {},
+                }
+                Err(Error::Reverted { contract, .. }) => {
+                    coverage.record(contract, circuit, Outcome::Reverted);
+                }
+                Err(Error::Call { contract, .. }) => {
+                    coverage.record(contract, circuit, Outcome::Failed);
+                }
+                Err(_) => {}
             }
         }
         ran.map(|(outcome, _)| outcome)
     }
-
 }
 
 async fn call_tree(
@@ -497,7 +534,10 @@ async fn call_tree(
     caller: &Account,
 ) -> Result<(CallOutcome, CallNames)> {
     let State {
-        now, contracts, accounts, ..
+        now,
+        contracts,
+        accounts,
+        ..
     } = state;
     let on = contracts
         .get(id.0)
@@ -516,7 +556,8 @@ async fn call_tree(
         )));
     }
     let callees = callees_of(contracts, on);
-    let before: Vec<moonproof_simulator::Snapshot> = contracts.iter().map(|d| d.sim.snapshot()).collect();
+    let before: Vec<moonproof_simulator::Snapshot> =
+        contracts.iter().map(|d| d.sim.snapshot()).collect();
     let restore = |contracts: &mut Vec<Deployed>| {
         for (deployed, snapshot) in contracts.iter_mut().zip(&before) {
             deployed.sim.revert_to(snapshot.clone());
@@ -529,7 +570,9 @@ async fn call_tree(
     deployed.sim.warp(*now);
     let tree = deployed
         .sim
-        .call_tree(circuit, args, &|address| callees.get(address).map(|(_, c)| c.clone()))
+        .call_tree(circuit, args, &|address| {
+            callees.get(address).map(|(_, c)| c.clone())
+        })
         .await
         .map_err(|e| match e {
             moonproof_simulator::SimulatorError::Reverted { reason, .. } => Error::Reverted {
@@ -543,25 +586,33 @@ async fn call_tree(
     sync_handle(contracts, on, id.0);
     for call in &tree.callees {
         if let Some((i, _)) = callees.get(&call.contract_address) {
-            contracts[*i].sim.set_contract_state(call.next_contract_state.clone());
+            contracts[*i]
+                .sim
+                .set_contract_state(call.next_contract_state.clone());
         }
     }
 
-    let public_data = public_data(&tree).map_err(|e| fail(format!("serializing the transcript: {e}")))?;
+    let public_data =
+        public_data(&tree).map_err(|e| fail(format!("serializing the transcript: {e}")))?;
     let effects = CallEffects::from_ledger(&tree.root.effects);
     let callee_effects: Vec<([u8; 32], CallEffects)> = tree
         .callees
         .iter()
-        .map(|call| (call.contract_address.0.0, CallEffects::from_ledger(&call.effects)))
+        .map(|call| {
+            (
+                call.contract_address.0 .0,
+                CallEffects::from_ledger(&call.effects),
+            )
+        })
         .collect();
-    let mut all: Vec<([u8; 32], &CallEffects)> = vec![(root_address.0.0, &effects)];
+    let mut all: Vec<([u8; 32], &CallEffects)> = vec![(root_address.0 .0, &effects)];
     all.extend(callee_effects.iter().map(|(address, e)| (*address, e)));
     let balance_changes = match settle_tree(contracts, accounts, &all, caller.user_address()) {
         Ok(changes) => changes,
         Err(message) => {
             restore(contracts);
             return Err(fail(message));
-        },
+        }
     };
     let names = CallNames {
         root: name.clone(),
@@ -571,13 +622,32 @@ async fn call_tree(
             .map(|call| {
                 callees
                     .get(&call.contract_address)
-                    .map_or_else(String::new, |(i, _)| contracts[*i].artifact.name().to_owned())
+                    .map_or_else(String::new, |(i, _)| {
+                        contracts[*i].artifact.name().to_owned()
+                    })
             })
             .collect(),
     };
-    let outcome = CallOutcome {
+    let outcome = outcome_of(tree, effects, callee_effects, balance_changes, public_data);
+    Ok((outcome, names))
+}
+
+/// What a call tree did, as the call's receipt reports it.
+fn outcome_of(
+    tree: moonproof_runtime::CallTreeResult,
+    effects: CallEffects,
+    callee_effects: Vec<([u8; 32], CallEffects)>,
+    balance_changes: Vec<BalanceChange>,
+    public_data: Vec<u8>,
+) -> CallOutcome {
+    CallOutcome {
         result: tree.root.result,
-        events: tree.root.emitted_events.iter().map(Event::from_runtime).collect(),
+        events: tree
+            .root
+            .emitted_events
+            .iter()
+            .map(Event::from_runtime)
+            .collect(),
         effects,
         calls: tree
             .callees
@@ -592,8 +662,7 @@ async fn call_tree(
         balance_changes,
         public_data,
         submitted: None,
-    };
-    Ok((outcome, names))
+    }
 }
 
 impl Chain {
@@ -630,18 +699,25 @@ impl Chain {
     ///
     /// When the circuit already has a key, `key` does not decode, or this
     /// chain does not hold the contract's authority key.
-    pub async fn insert_verifier_key(&self, id: ContractId, circuit: &str, key: &[u8]) -> Result<()> {
+    pub async fn insert_verifier_key(
+        &self,
+        id: ContractId,
+        circuit: &str,
+        key: &[u8],
+    ) -> Result<()> {
         self.maintain(id, Some(circuit), |state, _| {
             let parsed: moonproof_ledger::transient_crypto::proofs::VerifierKey =
                 moonproof_ledger::serialize::tagged_deserialize(&mut &key[..])
                     .map_err(|e| format!("the verifier key does not decode: {e}"))?;
             let entry: EntryPointBuf = circuit.as_bytes().into();
-            let op = state
-                .operations
-                .get(&entry)
-                .map_or_else(|| moonproof_ledger::contract_operation(None), |op| (*op).clone());
+            let op = state.operations.get(&entry).map_or_else(
+                || moonproof_ledger::contract_operation(None),
+                |op| (*op).clone(),
+            );
             if moonproof_ledger::has_installed_verifier_key(&op) {
-                return Err(format!("the verifier key for `{circuit}` was already present"));
+                return Err(format!(
+                    "the verifier key for `{circuit}` was already present"
+                ));
             }
             let next = moonproof_ledger::with_installed_verifier_key(&op, Some(parsed));
             state.operations = state.operations.insert(entry, next);
@@ -659,7 +735,8 @@ impl Chain {
     /// hold the contract's current authority key.
     pub async fn replace_authority(&self, id: ContractId, signing_key: [u8; 32]) -> Result<()> {
         self.maintain(id, None, |state, authority| {
-            let next = signatures::schnorr_signing_key(&signing_key).map_err(|e| format!("not a signing key: {e}"))?;
+            let next = signatures::schnorr_signing_key(&signing_key)
+                .map_err(|e| format!("not a signing key: {e}"))?;
             state.maintenance_authority = ContractMaintenanceAuthority {
                 committee: vec![signatures::maintenance_verifying_key(&next)],
                 threshold: 1,
@@ -681,7 +758,10 @@ impl Chain {
         update: impl FnOnce(&mut ContractState<Db>, &mut SigningKey) -> std::result::Result<(), String>,
     ) -> Result<()> {
         let mut state = self.state.lock().await;
-        let handle = state.contracts.get(id.0).ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+        let handle = state
+            .contracts
+            .get(id.0)
+            .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
         if let Some(circuit) = circuit {
             handle.artifact.circuit(circuit)?;
         }
@@ -698,7 +778,9 @@ impl Chain {
             .ok_or_else(|| fail("this chain holds no maintenance key for it".to_owned()))?;
         let committee = &next.maintenance_authority.committee;
         if signatures::committee_position(committee, &authority).is_none() {
-            return Err(fail("this chain's key is not in its maintenance committee".to_owned()));
+            return Err(fail(
+                "this chain's key is not in its maintenance committee".to_owned(),
+            ));
         }
         if next.maintenance_authority.threshold > 1 {
             return Err(fail(format!(
@@ -723,13 +805,15 @@ impl Chain {
         let state = self.state.lock().await;
         let deployed = deployment(&state.contracts, id)?;
         let mut out = Vec::new();
-        moonproof_ledger::serialize::tagged_serialize(&deployed.sim.contract_state().data, &mut out).map_err(
-            |e| Error::Ledger {
-                contract: deployed.artifact.name().to_owned(),
-                field: "<state>".to_owned(),
-                message: e.to_string(),
-            },
-        )?;
+        moonproof_ledger::serialize::tagged_serialize(
+            &deployed.sim.contract_state().data,
+            &mut out,
+        )
+        .map_err(|e| Error::Ledger {
+            contract: deployed.artifact.name().to_owned(),
+            field: "<state>".to_owned(),
+            message: e.to_string(),
+        })?;
         Ok(out)
     }
 
@@ -745,17 +829,17 @@ impl Chain {
             Holder::User(user) => {
                 let next = user_balance(&state.accounts, user, token).saturating_add(amount);
                 set_user_balance(&mut state.accounts, user, token, next);
-            },
+            }
             Holder::Contract(address) => {
                 let deployed = state
                     .contracts
                     .iter_mut()
-                    .find(|d| d.sim.contract_address().0.0 == address)
+                    .find(|d| d.sim.contract_address().0 .0 == address)
                     .ok_or_else(|| Error::UnknownContractId(effects::hex(&address)))?;
                 let token = token.to_ledger();
                 let next = deployed.sim.balance(token).saturating_add(amount);
                 deployed.sim.set_balance(token, next);
-            },
+            }
         }
         Ok(())
     }
@@ -768,7 +852,7 @@ impl Chain {
             Holder::Contract(address) => state
                 .contracts
                 .iter()
-                .find(|d| d.sim.contract_address().0.0 == address)
+                .find(|d| d.sim.contract_address().0 .0 == address)
                 .map_or(0, |d| d.sim.balance(token.to_ledger())),
         }
     }
@@ -781,7 +865,7 @@ impl Chain {
     pub async fn holder(&self, id: ContractId) -> Result<Holder> {
         let state = self.state.lock().await;
         let deployed = deployment(&state.contracts, id)?;
-        Ok(Holder::Contract(deployed.sim.contract_address().0.0))
+        Ok(Holder::Contract(deployed.sim.contract_address().0 .0))
     }
 
     /// The unshielded token contract `id` mints under `domain_sep`.
@@ -793,7 +877,12 @@ impl Chain {
         let state = self.state.lock().await;
         let deployed = deployment(&state.contracts, id)?;
         let address = *deployed.sim.contract_address();
-        Ok(Token::Unshielded(address.custom_unshielded_token_type(HashOutput(domain_sep)).0.0))
+        Ok(Token::Unshielded(
+            address
+                .custom_unshielded_token_type(HashOutput(domain_sep))
+                .0
+                 .0,
+        ))
     }
 
     /// Contract `id`'s ledger field `field`, decoded by its declared type.
@@ -805,10 +894,12 @@ impl Chain {
         let state = self.state.lock().await;
         let deployed = deployment(&state.contracts, id)?;
         let descriptor = deployed.artifact.ledger_field(field)?;
-        crate::ledger::read(deployed.sim.contract_state(), descriptor).map_err(|message| Error::Ledger {
-            contract: deployed.artifact.name().to_owned(),
-            field: field.to_owned(),
-            message,
+        crate::ledger::read(deployed.sim.contract_state(), descriptor).map_err(|message| {
+            Error::Ledger {
+                contract: deployed.artifact.name().to_owned(),
+                field: field.to_owned(),
+                message,
+            }
         })
     }
 
@@ -831,13 +922,13 @@ impl Chain {
         let state = self.state.lock().await;
         let deployed = deployment(&state.contracts, id)?;
         let descriptor = deployed.artifact.ledger_field(field)?;
-        crate::ledger::merkle_path(deployed.sim.contract_state(), descriptor, leaf, index).map_err(|message| {
-            Error::Ledger {
+        crate::ledger::merkle_path(deployed.sim.contract_state(), descriptor, leaf, index).map_err(
+            |message| Error::Ledger {
                 contract: deployed.artifact.name().to_owned(),
                 field: field.to_owned(),
                 message,
-            }
-        })
+            },
+        )
     }
 
     /// Every ledger field of contract `id`, keyed by name.
@@ -850,11 +941,13 @@ impl Chain {
         let deployed = deployment(&state.contracts, id)?;
         let mut fields = BTreeMap::new();
         for descriptor in deployed.artifact.ledger_fields() {
-            let value = crate::ledger::read(deployed.sim.contract_state(), descriptor).map_err(|message| Error::Ledger {
-                contract: deployed.artifact.name().to_owned(),
-                field: descriptor.name.clone(),
-                message,
-            })?;
+            let value = crate::ledger::read(deployed.sim.contract_state(), descriptor).map_err(
+                |message| Error::Ledger {
+                    contract: deployed.artifact.name().to_owned(),
+                    field: descriptor.name.clone(),
+                    message,
+                },
+            )?;
             fields.insert(descriptor.name.clone(), value);
         }
         Ok(RuntimeValue::Object(fields))
@@ -896,7 +989,9 @@ impl Chain {
     pub async fn address(&self, id: ContractId) -> Result<String> {
         let state = self.state.lock().await;
         let deployed = deployment(&state.contracts, id)?;
-        Ok(moonproof_runtime::contract_address_to_hex(deployed.sim.contract_address()))
+        Ok(moonproof_runtime::contract_address_to_hex(
+            deployed.sim.contract_address(),
+        ))
     }
 
     /// The chain's block time, in seconds since the Unix epoch.
@@ -917,7 +1012,11 @@ impl Chain {
         state.next_snapshot += 1;
         let saved = Saved {
             now: state.now,
-            contracts: state.contracts.iter().map(|d| (d.sim.snapshot(), d.authority.clone())).collect(),
+            contracts: state
+                .contracts
+                .iter()
+                .map(|d| (d.sim.snapshot(), d.authority.clone()))
+                .collect(),
             accounts: state.accounts.clone(),
         };
         state.snapshots.insert(id, saved);
@@ -972,23 +1071,33 @@ fn deployment_at(contracts: &[Deployed], address: [u8; 32]) -> Option<usize> {
     contracts
         .iter()
         .enumerate()
-        .position(|(i, d)| d.on == i && d.sim.contract_address().0.0 == address)
+        .position(|(i, d)| d.on == i && d.sim.contract_address().0 .0 == address)
 }
 
 /// The deployment handle `id` is on, which holds the contract's state.
 fn deployment(contracts: &[Deployed], id: ContractId) -> Result<&Deployed> {
-    let handle = contracts.get(id.0).ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+    let handle = contracts
+        .get(id.0)
+        .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
     Ok(&contracts[handle.on])
 }
 
 /// Whether `state` holds the circuits `artifact` declares: each with the
 /// artifact's verifier key, where it has one, as joining on a network
 /// checks.
-fn matches_artifact(artifact: &Artifact, state: &moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::Db>) -> std::result::Result<(), String> {
+fn matches_artifact(
+    artifact: &Artifact,
+    state: &moonproof_ledger::onchain_runtime::state::ContractState<moonproof_ledger::Db>,
+) -> std::result::Result<(), String> {
     let keys: Vec<_> = artifact
         .verifier_keys()
         .iter()
-        .map(|(circuit, key)| (moonproof_contracts::types::CircuitId::new(circuit.clone()), key.clone()))
+        .map(|(circuit, key)| {
+            (
+                moonproof_contracts::types::CircuitId::new(circuit.clone()),
+                key.clone(),
+            )
+        })
         .collect();
     moonproof_contracts::verify_contract_state(&keys, state).map_err(|e| e.to_string())?;
     let missing: Vec<&str> = artifact
@@ -996,7 +1105,8 @@ fn matches_artifact(artifact: &Artifact, state: &moonproof_ledger::onchain_runti
         .register_operations
         .iter()
         .filter(|circuit| {
-            let entry: moonproof_ledger::onchain_runtime::state::EntryPointBuf = circuit.as_bytes().into();
+            let entry: moonproof_ledger::onchain_runtime::state::EntryPointBuf =
+                circuit.as_bytes().into();
             state.operations.get(&entry).is_none()
         })
         .map(String::as_str)
@@ -1004,13 +1114,19 @@ fn matches_artifact(artifact: &Artifact, state: &moonproof_ledger::onchain_runti
     if missing.is_empty() {
         Ok(())
     } else {
-        Err(format!("the deployed contract has no circuit {}", missing.join(", ")))
+        Err(format!(
+            "the deployed contract has no circuit {}",
+            missing.join(", ")
+        ))
     }
 }
 
 /// Every deployed contract but the one at `caller`, by address, as a
 /// callee a call may reach.
-fn callees_of(contracts: &[Deployed], caller: usize) -> HashMap<ContractAddress, (usize, CalleeContract)> {
+fn callees_of(
+    contracts: &[Deployed],
+    caller: usize,
+) -> HashMap<ContractAddress, (usize, CalleeContract)> {
     contracts
         .iter()
         .enumerate()
@@ -1042,7 +1158,7 @@ fn settle_tree(
                 ContractAddress(HashOutput(contract))
                     .custom_unshielded_token_type(HashOutput(domain_sep))
                     .0
-                    .0,
+                     .0,
             )
         },
         |holder, token| match holder {
@@ -1053,16 +1169,19 @@ fn settle_tree(
     for change in &changes {
         match change.holder {
             Holder::Contract(address) => {
-                if let Some(deployed) = contracts.iter_mut().find(|d| d.sim.contract_address().0.0 == address) {
+                if let Some(deployed) = contracts
+                    .iter_mut()
+                    .find(|d| d.sim.contract_address().0 .0 == address)
+                {
                     let token = change.token.to_ledger();
                     let next = apply(deployed.sim.balance(token), change.delta);
                     deployed.sim.set_balance(token, next);
                 }
-            },
+            }
             Holder::User(user) => {
                 let next = apply(user_balance(accounts, user, change.token), change.delta);
                 set_user_balance(accounts, user, change.token, next);
-            },
+            }
         }
     }
     Ok(changes)
@@ -1073,8 +1192,16 @@ fn settle_tree(
 fn public_data(tree: &moonproof_runtime::CallTreeResult) -> std::io::Result<Vec<u8>> {
     use moonproof_ledger::serialize::tagged_serialize;
     let mut out = Vec::new();
-    let calls = std::iter::once((&tree.root.public_transcript, &tree.root.popeq_read_results, &tree.root.effects))
-        .chain(tree.callees.iter().map(|c| (&c.public_transcript, &c.popeq_read_results, &c.effects)));
+    let calls = std::iter::once((
+        &tree.root.public_transcript,
+        &tree.root.popeq_read_results,
+        &tree.root.effects,
+    ))
+    .chain(
+        tree.callees
+            .iter()
+            .map(|c| (&c.public_transcript, &c.popeq_read_results, &c.effects)),
+    );
     for (transcript, reads, effects) in calls {
         for op in transcript {
             tagged_serialize(op, &mut out)?;
@@ -1090,12 +1217,16 @@ fn public_data(tree: &moonproof_runtime::CallTreeResult) -> std::io::Result<Vec<
 fn contract_balance(contracts: &[Deployed], address: [u8; 32], token: Token) -> u128 {
     contracts
         .iter()
-        .find(|d| d.sim.contract_address().0.0 == address)
+        .find(|d| d.sim.contract_address().0 .0 == address)
         .map_or(0, |d| d.sim.balance(token.to_ledger()))
 }
 
 fn user_balance(accounts: &Balances, user: [u8; 32], token: Token) -> u128 {
-    accounts.get(&user).and_then(|tokens| tokens.get(&token)).copied().unwrap_or(0)
+    accounts
+        .get(&user)
+        .and_then(|tokens| tokens.get(&token))
+        .copied()
+        .unwrap_or(0)
 }
 
 fn set_user_balance(accounts: &mut Balances, user: [u8; 32], token: Token, amount: u128) {
@@ -1120,13 +1251,20 @@ fn apply(balance: u128, delta: i128) -> u128 {
 /// The key this chain signs `address`'s maintenance with: fixed per
 /// address, so a test runs the same every time.
 fn authority_for(address: &ContractAddress) -> std::result::Result<SigningKey, String> {
-    let seed: [u8; 32] = Sha256::digest([b"moonproof testkit maintenance authority".as_slice(), &address.0.0].concat()).into();
+    let seed: [u8; 32] = Sha256::digest(
+        [
+            b"moonproof testkit maintenance authority".as_slice(),
+            &address.0 .0,
+        ]
+        .concat(),
+    )
+    .into();
     signatures::schnorr_signing_key(&seed).map_err(|e| format!("deriving the maintenance key: {e}"))
 }
 
 /// A distinct, stable address per contract on a chain.
 fn address_for(name: &str, id: ContractId) -> moonproof_contracts::types::ContractAddress {
-    let digest: [u8; 32] = Sha256::digest(format!("moonproof testkit contract {name} {}", id.0)).into();
+    let digest: [u8; 32] =
+        Sha256::digest(format!("moonproof testkit contract {name} {}", id.0)).into();
     moonproof_contracts::types::ContractAddress(HashOutput(digest))
 }
-

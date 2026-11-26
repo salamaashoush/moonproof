@@ -39,7 +39,11 @@ pub fn match_kernel(vm_ops: &[VmInstr], desc: &Descriptors) -> Option<KernelOp> 
     let sig: Vec<String> = vm_ops.iter().map(token).collect();
     let sig: Vec<&str> = sig.iter().map(String::as_str).collect();
     let (operation, op_class, result_type) = lookup(&sig, desc)?;
-    Some(KernelOp { operation, op_class, result_type })
+    Some(KernelOp {
+        operation,
+        op_class,
+        result_type,
+    })
 }
 
 /// Canonical structural token for one VM op — value-erased, structure-kept.
@@ -47,11 +51,19 @@ fn token(instr: &VmInstr) -> String {
     let op = instr.op().unwrap_or("");
     match op {
         "swap" | "dup" | "ins" | "concat" => {
-            let n = instr.0.get("n").and_then(RuntimeValue::as_i128).unwrap_or(0);
+            let n = instr
+                .0
+                .get("n")
+                .and_then(RuntimeValue::as_i128)
+                .unwrap_or(0);
             format!("{op}:{n}")
         }
         "branch" | "jmp" => {
-            let skip = instr.0.get("skip").and_then(RuntimeValue::as_i128).unwrap_or(0);
+            let skip = instr
+                .0
+                .get("skip")
+                .and_then(RuntimeValue::as_i128)
+                .unwrap_or(0);
             format!("{op}:{skip}")
         }
         "idx" => {
@@ -87,7 +99,9 @@ fn path_token(elt: &RuntimeValue) -> String {
     match elt.get("vm").and_then(RuntimeValue::as_str) {
         Some("align") => format!(
             "align{}",
-            elt.get("value").and_then(RuntimeValue::as_i128).unwrap_or(-1)
+            elt.get("value")
+                .and_then(RuntimeValue::as_i128)
+                .unwrap_or(-1)
         ),
         Some("ref") => "ref".to_owned(),
         _ => "?".to_owned(),
@@ -97,20 +111,25 @@ fn path_token(elt: &RuntimeValue) -> String {
 const VOID: fn() -> TypeDescriptor = || TypeDescriptor::Tuple { types: Vec::new() };
 
 fn uint128() -> TypeDescriptor {
-    TypeDescriptor::Uint { maxval: IntLit::from_u128(u128::MAX), alignment_bytes: None }
+    TypeDescriptor::Uint {
+        maxval: IntLit::from_u128(u128::MAX),
+        alignment_bytes: None,
+    }
 }
 
 /// The `ContractAddress` struct descriptor — pulled from the contract's
 /// own descriptor table (every contract using `kernel.self()` declares
 /// it), with a fixed fallback for the unusual case it is absent.
 fn contract_address(desc: &Descriptors) -> TypeDescriptor {
-    desc.find_struct("ContractAddress").cloned().unwrap_or_else(|| TypeDescriptor::Struct {
-        name: "ContractAddress".to_owned(),
-        elements: vec![moonproof_runtime_ir::ir::StructField {
-            name: "bytes".to_owned(),
-            field_type: TypeDescriptor::Bytes { length: 32 },
-        }],
-    })
+    desc.find_struct("ContractAddress")
+        .cloned()
+        .unwrap_or_else(|| TypeDescriptor::Struct {
+            name: "ContractAddress".to_owned(),
+            elements: vec![moonproof_runtime_ir::ir::StructField {
+                name: "bytes".to_owned(),
+                field_type: TypeDescriptor::Bytes { length: 32 },
+            }],
+        })
 }
 
 /// `Maybe<Either<ContractAddress, UserAddress>>`, what `kernel.caller`
@@ -118,7 +137,10 @@ fn contract_address(desc: &Descriptors) -> TypeDescriptor {
 /// instantiations of `Maybe` and `Either` under the same names.
 fn maybe_public_address(desc: &Descriptors) -> TypeDescriptor {
     use moonproof_runtime_ir::ir::StructField;
-    let field = |name: &str, field_type: TypeDescriptor| StructField { name: name.to_owned(), field_type };
+    let field = |name: &str, field_type: TypeDescriptor| StructField {
+        name: name.to_owned(),
+        field_type,
+    };
     let user_address = TypeDescriptor::Struct {
         name: "UserAddress".to_owned(),
         elements: vec![field("bytes", TypeDescriptor::Bytes { length: 32 })],
@@ -133,7 +155,10 @@ fn maybe_public_address(desc: &Descriptors) -> TypeDescriptor {
     };
     TypeDescriptor::Struct {
         name: "Maybe".to_owned(),
-        elements: vec![field("is_some", TypeDescriptor::Boolean), field("value", either)],
+        elements: vec![
+            field("is_some", TypeDescriptor::Boolean),
+            field("value", either),
+        ],
     }
 }
 
@@ -174,12 +199,137 @@ fn claim_shape(slot: i128) -> Vec<String> {
     ]
 }
 
+/// Kernel operations whose opcode shape is fixed: the shape, the
+/// operation's name and kind, and the type it reads.
+type FixedShape = (
+    &'static [&'static str],
+    &'static str,
+    &'static str,
+    fn(&Descriptors) -> TypeDescriptor,
+);
+
+const FIXED_SHAPES: &[FixedShape] = &[
+    (
+        &[
+            "swap:0",
+            "idx:align3",
+            "dup:0",
+            "size",
+            "push:cell",
+            "concat:160",
+            "push:null",
+            "ins:2",
+            "swap:0",
+        ],
+        "claimContractCall",
+        "update",
+        |_| VOID(),
+    ),
+    (&["ckpt"], "checkpoint", "update", |_| VOID()),
+    (
+        &["dup:2", "idx:align0", "popeq"],
+        "self",
+        "read",
+        contract_address,
+    ),
+    (
+        &[
+            "dup:2",
+            "idx:align5",
+            "dup:0",
+            "push:cell",
+            "member",
+            "branch:3",
+            "pop",
+            "push:cell",
+            "jmp:1",
+            "idx:ref",
+            "popeq",
+        ],
+        "balance",
+        "read",
+        |_| uint128(),
+    ),
+    (
+        &[
+            "dup:2",
+            "idx:align5",
+            "dup:0",
+            "push:cell",
+            "member",
+            "branch:3",
+            "pop",
+            "push:cell",
+            "jmp:1",
+            "idx:ref",
+            "push:cell",
+            "lt",
+            "popeq",
+        ],
+        "balanceLessThan",
+        "read",
+        |_| TypeDescriptor::Boolean,
+    ),
+    (
+        &[
+            "push:cell",
+            "dup:3",
+            "idx:align5",
+            "dup:0",
+            "push:cell",
+            "member",
+            "branch:3",
+            "pop",
+            "push:cell",
+            "jmp:1",
+            "idx:ref",
+            "lt",
+            "popeq",
+        ],
+        "balanceGreaterThan",
+        "read",
+        |_| TypeDescriptor::Boolean,
+    ),
+    (
+        &[
+            "dup:2",
+            "idx:align6",
+            "dup:0",
+            "type",
+            "push:cell",
+            "eq",
+            "branch:4",
+            "push:cell",
+            "swap:0",
+            "concat:0",
+            "jmp:2",
+            "pop",
+            "push:cell",
+            "popeq",
+        ],
+        "caller",
+        "read",
+        maybe_public_address,
+    ),
+    (
+        &["dup:2", "idx:align2", "push:cell", "lt", "popeq"],
+        "blockTimeLessThan",
+        "read",
+        |_| TypeDescriptor::Boolean,
+    ),
+    (
+        &["push:cell", "dup:3", "idx:align2", "lt", "popeq"],
+        "blockTimeGreaterThan",
+        "read",
+        |_| TypeDescriptor::Boolean,
+    ),
+];
+
 fn lookup(
     sig: &[&str],
     desc: &Descriptors,
 ) -> Option<(&'static str, &'static str, TypeDescriptor)> {
     let eq = |pat: &[String]| sig.len() == pat.len() && sig.iter().zip(pat).all(|(a, b)| *a == b);
-    let lit = |pat: &[&str]| sig == pat;
 
     // Coin / nullifier claims (slot fixes the operation).
     if eq(&claim_shape(0)) {
@@ -209,34 +359,8 @@ fn lookup(
         return Some(("claimUnshieldedCoinSpend", "update", VOID()));
     }
 
-    // Fixed-shape operations.
-    if lit(&["swap:0", "idx:align3", "dup:0", "size", "push:cell", "concat:160", "push:null", "ins:2", "swap:0"]) {
-        return Some(("claimContractCall", "update", VOID()));
-    }
-    if lit(&["ckpt"]) {
-        return Some(("checkpoint", "update", VOID()));
-    }
-    if lit(&["dup:2", "idx:align0", "popeq"]) {
-        return Some(("self", "read", contract_address(desc)));
-    }
-    if lit(&["dup:2", "idx:align5", "dup:0", "push:cell", "member", "branch:3", "pop", "push:cell", "jmp:1", "idx:ref", "popeq"]) {
-        return Some(("balance", "read", uint128()));
-    }
-    if lit(&["dup:2", "idx:align5", "dup:0", "push:cell", "member", "branch:3", "pop", "push:cell", "jmp:1", "idx:ref", "push:cell", "lt", "popeq"]) {
-        return Some(("balanceLessThan", "read", TypeDescriptor::Boolean));
-    }
-    if lit(&["push:cell", "dup:3", "idx:align5", "dup:0", "push:cell", "member", "branch:3", "pop", "push:cell", "jmp:1", "idx:ref", "lt", "popeq"]) {
-        return Some(("balanceGreaterThan", "read", TypeDescriptor::Boolean));
-    }
-    if lit(&["dup:2", "idx:align6", "dup:0", "type", "push:cell", "eq", "branch:4", "push:cell", "swap:0", "concat:0", "jmp:2", "pop", "push:cell", "popeq"]) {
-        return Some(("caller", "read", maybe_public_address(desc)));
-    }
-    if lit(&["dup:2", "idx:align2", "push:cell", "lt", "popeq"]) {
-        return Some(("blockTimeLessThan", "read", TypeDescriptor::Boolean));
-    }
-    if lit(&["push:cell", "dup:3", "idx:align2", "lt", "popeq"]) {
-        return Some(("blockTimeGreaterThan", "read", TypeDescriptor::Boolean));
-    }
-
-    None
+    FIXED_SHAPES
+        .iter()
+        .find(|(shape, ..)| sig == *shape)
+        .map(|(_, name, kind, ty)| (*name, *kind, ty(desc)))
 }

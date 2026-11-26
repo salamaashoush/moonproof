@@ -40,8 +40,15 @@ use crate::error::{LiftError, Result};
 use crate::value_encode::descriptor_to_value;
 
 /// Lift the op-array literal passed to `queryLedgerState`.
-pub fn lift_op_array(arr: &ArrayExpression<'_>, desc: &Descriptors, reset: bool) -> Result<Vec<VmInstr>> {
-    arr.elements.iter().map(|el| lift_op(el, desc, reset)).collect()
+pub fn lift_op_array(
+    arr: &ArrayExpression<'_>,
+    desc: &Descriptors,
+    reset: bool,
+) -> Result<Vec<VmInstr>> {
+    arr.elements
+        .iter()
+        .map(|el| lift_op(el, desc, reset))
+        .collect()
 }
 
 fn lift_op(el: &ArrayExpressionElement<'_>, desc: &Descriptors, reset: bool) -> Result<VmInstr> {
@@ -79,17 +86,22 @@ fn lift_op_object(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) -> 
     if props.next().is_some() {
         return Err(LiftError::shape("vm-op", "op object has more than one key"));
     }
-    let op_name = ast::key_name(&op.key).ok_or_else(|| LiftError::shape("vm-op", "computed op key"))?;
+    let op_name =
+        ast::key_name(&op.key).ok_or_else(|| LiftError::shape("vm-op", "computed op key"))?;
 
     let mut map = BTreeMap::new();
     map.insert("op".to_owned(), RuntimeValue::String(op_name.to_owned()));
 
     // Op args object (`{ n: 0 }`, `{ cached, pushPath, path }`, …).
-    let args = ast::as_object(&op.value)
-        .ok_or_else(|| LiftError::shape(format!("vm-op `{op_name}`"), "op argument is not an object"))?;
+    let args = ast::as_object(&op.value).ok_or_else(|| {
+        LiftError::shape(format!("vm-op `{op_name}`"), "op argument is not an object")
+    })?;
     for p in &args.properties {
         let ObjectPropertyKind::ObjectProperty(arg) = p else {
-            return Err(LiftError::shape(format!("vm-op `{op_name}`"), "spread in op args"));
+            return Err(LiftError::shape(
+                format!("vm-op `{op_name}`"),
+                "spread in op args",
+            ));
         };
         let key = ast::key_name(&arg.key)
             .ok_or_else(|| LiftError::shape(format!("vm-op `{op_name}`"), "computed arg key"))?;
@@ -128,11 +140,18 @@ fn lift_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Result<Run
             .ok_or_else(|| LiftError::lone_surrogate("vm-op value")),
         Expression::NullLiteral(_) => Ok(RuntimeValue::Null),
         Expression::Identifier(i) if i.name.as_str() == "undefined" => Ok(RuntimeValue::Null),
-        other => Err(LiftError::shape("vm-op value", format!("unsupported expression {other:?}"))),
+        other => Err(LiftError::shape(
+            "vm-op value",
+            format!("unsupported expression {other:?}"),
+        )),
     }
 }
 
-fn lift_element_value(el: &ArrayExpressionElement<'_>, desc: &Descriptors, reset: bool) -> Result<RuntimeValue> {
+fn lift_element_value(
+    el: &ArrayExpressionElement<'_>,
+    desc: &Descriptors,
+    reset: bool,
+) -> Result<RuntimeValue> {
     match el {
         ArrayExpressionElement::ObjectExpression(o) => lift_object_value(o, desc, reset),
         ArrayExpressionElement::NumericLiteral(n) => ast::number_as(n.value)
@@ -154,44 +173,57 @@ fn lift_element_value(el: &ArrayExpressionElement<'_>, desc: &Descriptors, reset
     }
 }
 
+/// `parseInt(__compactRuntime.valueToBigInt(<unit>.value))` → value->int.
+fn lift_value_to_int(
+    call: &oxc_ast::ast::CallExpression<'_>,
+    desc: &Descriptors,
+    reset: bool,
+) -> Result<RuntimeValue> {
+    let vtb_call = ast::as_call(call_arg(call, 0)?)
+        .ok_or_else(|| LiftError::shape("value->int", "parseInt arg not a call"))?;
+    let inner = call_arg(vtb_call, 0)?;
+    // strip the trailing `.value`.
+    let unit = match ast::as_static_member(inner) {
+        Some(m) if m.property.name.as_str() == "value" => &m.object,
+        _ => inner,
+    };
+    let mut map = BTreeMap::new();
+    map.insert(
+        "vm".to_owned(),
+        RuntimeValue::String("value->int".to_owned()),
+    );
+    map.insert("value".to_owned(), lift_value(unit, desc, reset)?);
+    Ok(RuntimeValue::Object(map))
+}
+
 /// Call / member shapes: `StateValue.newCell(...)`, `newNull()`,
 /// `leafHash(...)`, `parseInt(valueToBigInt(...))`, and the trailing
 /// `.encode()`.
 fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Result<RuntimeValue> {
-    // `parseInt(__compactRuntime.valueToBigInt(<unit>.value))` → value->int.
     if let Some(call) = ast::as_call(e)
-        && ast::as_ident(&call.callee) == Some("parseInt") {
-            let vtb = call_arg(call, 0)?;
-            let vtb_call = ast::as_call(vtb)
-                .ok_or_else(|| LiftError::shape("value->int", "parseInt arg not a call"))?;
-            // `__compactRuntime.valueToBigInt(<unit>.value)`.
-            let inner = call_arg(vtb_call, 0)?;
-            // strip the trailing `.value`.
-            let unit = match ast::as_static_member(inner) {
-                Some(m) if m.property.name.as_str() == "value" => &m.object,
-                _ => inner,
-            };
-            let mut map = BTreeMap::new();
-            map.insert("vm".to_owned(), RuntimeValue::String("value->int".to_owned()));
-            map.insert("value".to_owned(), lift_value(unit, desc, reset)?);
-            return Ok(RuntimeValue::Object(map));
-        }
+        && ast::as_ident(&call.callee) == Some("parseInt")
+    {
+        return lift_value_to_int(call, desc, reset);
+    }
 
     // `Number(__compactRuntime.maxAlignedSize(_descriptor_N.alignment()))`
     // → the largest encoding of that type, as `kernel.caller` sizes its
     // `concat`.
     if let Some(call) = ast::as_call(e)
-        && ast::as_ident(&call.callee) == Some("Number") {
-            return lift_max_sizeof(call, desc);
-        }
+        && ast::as_ident(&call.callee) == Some("Number")
+    {
+        return lift_max_sizeof(call, desc);
+    }
 
     // `<inner>.encode()` — strip.
     if let Some(member) = ast::as_static_member(e)
-        && member.property.name.as_str() == "encode" {
-            // The encode target is `newCell(...)` / `newNull(...)`.
-            return lift_value(&member.object, desc, reset);
-        }
-    let call = ast::as_call(e).ok_or_else(|| LiftError::shape("vm-op value", "unsupported member/call"))?;
+        && member.property.name.as_str() == "encode"
+    {
+        // The encode target is `newCell(...)` / `newNull(...)`.
+        return lift_value(&member.object, desc, reset);
+    }
+    let call = ast::as_call(e)
+        .ok_or_else(|| LiftError::shape("vm-op value", "unsupported member/call"))?;
 
     // `<callee>.encode()` / `<chain>.arrayPush(v)` — the callee's object
     // is itself a call (the StateValue ctor / array chain).
@@ -208,14 +240,17 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
         .ok_or_else(|| LiftError::shape("vm-op value", "call callee not a member chain"))?;
 
     match chain.as_slice() {
-        ["__compactRuntime", "StateValue", "newArray"] => Ok(state_value("array", [(
-            "values",
-            RuntimeValue::Array(Vec::new()),
-        )])),
+        ["__compactRuntime", "StateValue", "newArray"] => Ok(state_value(
+            "array",
+            [("values", RuntimeValue::Array(Vec::new()))],
+        )),
         // `newMap(new StateMap().insert(k, v)…)` → a state-value map.
         ["__compactRuntime", "StateValue", "newMap"] => {
             let entries = lift_map_entries(call_arg(call, 0)?, desc, reset)?;
-            Ok(state_value("map", [("entries", RuntimeValue::Array(entries))]))
+            Ok(state_value(
+                "map",
+                [("entries", RuntimeValue::Array(entries))],
+            ))
         }
         // `newBoundedMerkleTree(new StateBoundedMerkleTree(depth).update(k, v)…)`.
         ["__compactRuntime", "StateValue", "newBoundedMerkleTree"] => {
@@ -228,20 +263,11 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
                 ],
             ))
         }
-        ["__compactRuntime", "StateValue", "newCell"] => {
-            let inner = call_arg(call, 0)?;
-            let mut map = BTreeMap::new();
-            map.insert("vm".to_owned(), RuntimeValue::String("state-value".to_owned()));
-            map.insert("kind".to_owned(), RuntimeValue::String("cell".to_owned()));
-            map.insert("value".to_owned(), lift_value(inner, desc, reset)?);
-            Ok(RuntimeValue::Object(map))
-        }
-        ["__compactRuntime", "StateValue", "newNull"] => {
-            let mut map = BTreeMap::new();
-            map.insert("vm".to_owned(), RuntimeValue::String("state-value".to_owned()));
-            map.insert("kind".to_owned(), RuntimeValue::String("null".to_owned()));
-            Ok(RuntimeValue::Object(map))
-        }
+        ["__compactRuntime", "StateValue", "newCell"] => Ok(state_value(
+            "cell",
+            [("value", lift_value(call_arg(call, 0)?, desc, reset)?)],
+        )),
+        ["__compactRuntime", "StateValue", "newNull"] => Ok(state_value("null", [])),
         // `alignedConcat(a, b, …)` → one aligned value of the parts in
         // order, as a kernel op builds a compound key such as a claimed
         // unshielded spend's (token type, recipient).
@@ -250,14 +276,20 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
                 .map(|i| lift_value(call_arg(call, i)?, desc, reset))
                 .collect::<Result<Vec<_>>>()?;
             let mut map = BTreeMap::new();
-            map.insert("vm".to_owned(), RuntimeValue::String("aligned-concat".to_owned()));
+            map.insert(
+                "vm".to_owned(),
+                RuntimeValue::String("aligned-concat".to_owned()),
+            );
             map.insert("values".to_owned(), RuntimeValue::Array(values));
             Ok(RuntimeValue::Object(map))
         }
         ["__compactRuntime", "leafHash"] => {
             let inner = call_arg(call, 0)?;
             let mut map = BTreeMap::new();
-            map.insert("vm".to_owned(), RuntimeValue::String("leaf-hash".to_owned()));
+            map.insert(
+                "vm".to_owned(),
+                RuntimeValue::String("leaf-hash".to_owned()),
+            );
             map.insert("value".to_owned(), lift_value(inner, desc, reset)?);
             Ok(RuntimeValue::Object(map))
         }
@@ -272,7 +304,10 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
 /// `{ vm: "state-value", kind, …fields }`.
 fn state_value<const N: usize>(kind: &str, fields: [(&str, RuntimeValue); N]) -> RuntimeValue {
     let mut map = BTreeMap::new();
-    map.insert("vm".to_owned(), RuntimeValue::String("state-value".to_owned()));
+    map.insert(
+        "vm".to_owned(),
+        RuntimeValue::String("state-value".to_owned()),
+    );
     map.insert("kind".to_owned(), RuntimeValue::String(kind.to_owned()));
     for (k, v) in fields {
         map.insert(k.to_owned(), v);
@@ -307,7 +342,10 @@ fn lift_state_array(
         }
     }
     values.reverse();
-    Ok(state_value("array", [("values", RuntimeValue::Array(values))]))
+    Ok(state_value(
+        "array",
+        [("values", RuntimeValue::Array(values))],
+    ))
 }
 
 /// `new StateMap().insert(k, v)…` → the map entries (`[]` when empty).
@@ -335,7 +373,10 @@ fn lift_map_entries(
             ));
             Ok(entries)
         }
-        other => Err(LiftError::shape("state map", format!("unsupported {other:?}"))),
+        other => Err(LiftError::shape(
+            "state map",
+            format!("unsupported {other:?}"),
+        )),
     }
 }
 
@@ -371,29 +412,38 @@ fn lift_merkle_tree(
             ));
             Ok((depth, entries))
         }
-        other => Err(LiftError::shape("merkle tree", format!("unsupported {other:?}"))),
+        other => Err(LiftError::shape(
+            "merkle tree",
+            format!("unsupported {other:?}"),
+        )),
     }
 }
 
-fn lift_object_value(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) -> Result<RuntimeValue> {
+fn lift_object_value(
+    o: &ObjectExpression<'_>,
+    desc: &Descriptors,
+    reset: bool,
+) -> Result<RuntimeValue> {
     let keys = ast::key_set(o);
 
     // Path wrapper: `{ tag: 'value', value: <align/ref unit> }`.
     if keys == ["tag", "value"]
         && let Some(Expression::StringLiteral(tag)) = ast::prop(o, "tag").map(ast::unparen)
-            && tag.value.as_str() == Some("value") {
-                let inner = ast::prop(o, "value")
-                    .ok_or_else(|| LiftError::shape("path element", "missing `value`"))?;
-                return lift_value(inner, desc, reset);
-            }
+        && tag.value.as_str() == Some("value")
+    {
+        let inner = ast::prop(o, "value")
+            .ok_or_else(|| LiftError::shape("path element", "missing `value`"))?;
+        return lift_value(inner, desc, reset);
+    }
 
     // Runtime-stack path element: `{ tag: 'stack' }` → the `"@stack"`
     // marker the fork emits for a path index taken from the VM stack.
     if keys == ["tag"]
         && let Some(Expression::StringLiteral(tag)) = ast::prop(o, "tag").map(ast::unparen)
-            && tag.value.as_str() == Some("stack") {
-                return Ok(RuntimeValue::String("@stack".to_owned()));
-            }
+        && tag.value.as_str() == Some("stack")
+    {
+        return Ok(RuntimeValue::String("@stack".to_owned()));
+    }
 
     // Align / ref unit: `{ value: D.toValue(X), alignment: D.alignment() }`.
     if keys == ["alignment", "value"] {
@@ -416,7 +466,11 @@ fn lift_object_value(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) 
 /// `{ value: _descriptor_N.toValue(X), alignment: _descriptor_N.alignment() }`.
 /// A bigint-literal `X` is a navigation index → `align`; anything else
 /// is a runtime value → `ref` (descriptor type + value expression).
-fn lift_align_or_ref(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) -> Result<RuntimeValue> {
+fn lift_align_or_ref(
+    o: &ObjectExpression<'_>,
+    desc: &Descriptors,
+    reset: bool,
+) -> Result<RuntimeValue> {
     let value_call = ast::prop(o, "value")
         .and_then(ast::as_call)
         .ok_or_else(|| LiftError::shape("align/ref", "`value` is not a toValue call"))?;
@@ -429,7 +483,10 @@ fn lift_align_or_ref(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) 
     if chain.last() != Some(&"toValue") {
         return Err(LiftError::shape(
             "align/ref",
-            format!("expected `.toValue`, got `.{}`", chain.last().copied().unwrap_or("")),
+            format!(
+                "expected `.toValue`, got `.{}`",
+                chain.last().copied().unwrap_or("")
+            ),
         ));
     }
     let arg = value_call
@@ -450,7 +507,10 @@ fn lift_align_or_ref(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) 
         let literal = ast::bigint_to_i128(b.value.as_str())
             .ok_or_else(|| LiftError::shape("align", "index bigint out of range"))?;
         let bytes = desc.scalar_align(descriptor_id).ok_or_else(|| {
-            LiftError::shape("align", format!("_descriptor_{descriptor_id} has no scalar alignment"))
+            LiftError::shape(
+                "align",
+                format!("_descriptor_{descriptor_id} has no scalar alignment"),
+            )
         })?;
         let mut map = BTreeMap::new();
         map.insert("vm".to_owned(), RuntimeValue::String("align".to_owned()));
@@ -459,9 +519,9 @@ fn lift_align_or_ref(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) 
         return Ok(RuntimeValue::Object(map));
     }
 
-    let descriptor = desc
-        .get(descriptor_id)
-        .ok_or_else(|| LiftError::shape("ref", format!("unresolved _descriptor_{descriptor_id}")))?;
+    let descriptor = desc.get(descriptor_id).ok_or_else(|| {
+        LiftError::shape("ref", format!("unresolved _descriptor_{descriptor_id}"))
+    })?;
 
     // A value that equals its type's default lowers to a typed `vm:null`
     // rather than a `ref` materializing it: the field-reset write in the
@@ -538,11 +598,19 @@ fn lift_arg_expr_value(arg: &Argument<'_>) -> Result<RuntimeValue> {
     }
 }
 
-fn lift_max_sizeof(call: &oxc_ast::ast::CallExpression<'_>, desc: &Descriptors) -> Result<RuntimeValue> {
+fn lift_max_sizeof(
+    call: &oxc_ast::ast::CallExpression<'_>,
+    desc: &Descriptors,
+) -> Result<RuntimeValue> {
     let sized = ast::as_call(call_arg(call, 0)?)
         .ok_or_else(|| LiftError::shape("max-sizeof", "Number arg not a call"))?;
-    if ast::member_chain(&sized.callee).as_deref() != Some(&["__compactRuntime", "maxAlignedSize"][..]) {
-        return Err(LiftError::shape("max-sizeof", "Number arg is not maxAlignedSize"));
+    if ast::member_chain(&sized.callee).as_deref()
+        != Some(&["__compactRuntime", "maxAlignedSize"][..])
+    {
+        return Err(LiftError::shape(
+            "max-sizeof",
+            "Number arg is not maxAlignedSize",
+        ));
     }
     let alignment = ast::as_call(call_arg(sized, 0)?)
         .ok_or_else(|| LiftError::shape("max-sizeof", "maxAlignedSize arg not a call"))?;
@@ -555,8 +623,14 @@ fn lift_max_sizeof(call: &oxc_ast::ast::CallExpression<'_>, desc: &Descriptors) 
         .get(id)
         .ok_or_else(|| LiftError::shape("max-sizeof", format!("unknown _descriptor_{id}")))?;
     let mut map = BTreeMap::new();
-    map.insert("vm".to_owned(), RuntimeValue::String("max-sizeof".to_owned()));
-    map.insert("type".to_owned(), crate::value_encode::descriptor_to_value(ty)?);
+    map.insert(
+        "vm".to_owned(),
+        RuntimeValue::String("max-sizeof".to_owned()),
+    );
+    map.insert(
+        "type".to_owned(),
+        crate::value_encode::descriptor_to_value(ty)?,
+    );
     Ok(RuntimeValue::Object(map))
 }
 
@@ -639,9 +713,9 @@ fn is_zero_bytes(e: &Expression<'_>, length: u32) -> bool {
         Some(Argument::NumericLiteral(len)) => ast::number_as::<u32>(len.value) == Some(length),
         Some(Argument::ArrayExpression(arr)) => {
             arr.elements.len() == length as usize
-                && arr.elements.iter().all(|el| {
-                    matches!(el, ArrayExpressionElement::NumericLiteral(b) if b.value == 0.0)
-                })
+                && arr.elements.iter().all(
+                    |el| matches!(el, ArrayExpressionElement::NumericLiteral(b) if b.value == 0.0),
+                )
         }
         _ => false,
     }

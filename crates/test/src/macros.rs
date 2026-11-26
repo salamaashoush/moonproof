@@ -94,8 +94,12 @@ macro_rules! impl_calls {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __impl_calls_ret_ty {
-    () => { () };
-    ($t:ty) => { $t };
+    () => {
+        ()
+    };
+    ($t:ty) => {
+        $t
+    };
 }
 
 /// Encode `(arg1, arg2, ...)` into a `RuntimeValue` matching codegen's
@@ -128,20 +132,11 @@ macro_rules! __impl_calls_decode_ret {
         ::core::result::Result::Ok(())
     }};
     ($value:ident, $circuit:expr, $t:ty) => {{
-        match <$t as ::core::convert::TryFrom<
-            ::moonproof_runtime::runtime_ir::RuntimeValue,
-        >>::try_from($value) {
-            ::core::result::Result::Ok(v) => ::core::result::Result::Ok(v),
-            ::core::result::Result::Err(e) => {
-                ::core::result::Result::Err($crate::TestError::Call {
-                    contract: "<unknown>",
-                    circuit: $circuit.to_owned(),
-                    source: ::anyhow::anyhow!(
-                        "decode return value as `{}`: {e:?}",
-                        ::core::stringify!($t),
-                    ),
-                })
-            }
-        }
+        let decoded: ::core::result::Result<$t, _> = ::core::convert::TryFrom::try_from($value);
+        decoded.map_err(|e| $crate::TestError::Call {
+            contract: "<unknown>",
+            circuit: $circuit.to_owned(),
+            source: ::anyhow::anyhow!("decode return value as `{}`: {e:?}", ::core::stringify!($t)),
+        })
     }};
 }
