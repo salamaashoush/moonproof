@@ -18,6 +18,7 @@ mod coverage;
 mod effects;
 mod error;
 mod events;
+pub mod expect;
 mod ledger;
 #[cfg(feature = "network")]
 mod network;
