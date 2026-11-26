@@ -78,7 +78,7 @@ When upstream bumps these, refresh together: `scripts/sync-local-dev.sh && scrip
                   └────────────────────────┬────────────────────────┘
                                            │ NAPI-RS (native) + WASM (browser fallback)
                                            ▼
-   packages/sdk      ←── packages/node-proof, native-wallet (TBD), native-client (TBD)
+   packages/sdk      ←── packages/node
         │
         │ Rust callers (anyone using moonproof in pure Rust) ──┐
         ▼                                                       ▼

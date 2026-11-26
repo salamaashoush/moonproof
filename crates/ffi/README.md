@@ -459,7 +459,7 @@ Testing: `FundedTestWallet.genesis(network)` /
 | Ruby    | first-party | Generated, contract suite runs; foreign callback traits skip (uniffi-rs#3010) |
 | Go      | NordSecurity| Generated, smoke + concurrent-signing + contract suite pass |
 | .NET    | NordSecurity| Generated with the uniffi-0.31 fork of uniffi-bindgen-cs (`scripts/install-bindgens.sh`) |
-| Node.js | NAPI-RS     | Lives in `packages/node-proof` (separate package layout)   |
+| Node.js | NAPI-RS     | Lives in `packages/node` (separate package layout)         |
 
 ## Build + test
 
@@ -482,8 +482,8 @@ cargo xtask release-bindings --dry-run 0.2.0 # preview without committing
 package manifest, and pins every `optionalDependencies` to the same
 value. Pushing the resulting tag triggers every publish workflow:
 
-- `publish.yml`: npm `@moonproof/node-proof` + `@moonproof/sdk`
-- `publish-native.yml`: npm `@moonproof/native-{wallet,runtime,indexer}`
+- `publish-native.yml`: npm `@moonproof/node`, `@moonproof/runtime`
+  and `@moonproof/sdk`
 - `publish-ffi.yml`: this crate for five platforms, as PyPI wheels,
   a Maven Central JAR, a NuGet package, RubyGems platform gems, the
   `moonproof-go` module and the `moonproof-swift` package

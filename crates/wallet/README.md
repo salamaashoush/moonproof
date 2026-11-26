@@ -242,7 +242,7 @@ Key storage is the caller's concern (hardware wallet, KMS, encrypted local store
 
 ## Performance philosophy
 
-- **Native compile, no WASM.** Rust consumers use this directly; JS consumers get it through `@moonproof/node-wallet` (NAPI-RS).
+- **Native compile, no WASM.** Rust consumers use this directly; JS consumers get it through `@moonproof/node` (NAPI-RS).
 - **Stack over heap.** `i128` for value math, `Copy` where possible, no `Box` unless ownership requires it.
 - **Deterministic iteration.** `IndexMap` for the imbalance map — tx building is reproducible across runs.
 - **Zero-alloc hot paths.** `Iterator::min_by_key` in the selector; `Vec::swap_remove` for coin removal.

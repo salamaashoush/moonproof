@@ -36,14 +36,14 @@ const tx = await proofProvider.proveTx(unprovenTx);
 ```
 
 For the wallet half — HD derivation, addresses, signing — depend
-on `@moonproof/node-wallet`:
+on `@moonproof/node`:
 
 ```ts
-import { HdWallet } from "@moonproof/node-wallet";
+import { HdWallet, Role } from "@moonproof/node";
 
 const hd = HdWallet.fromMnemonic("abandon …");
-const account = hd.account(0);
-// Sign with `account.signingKey`, derive addresses, etc.
+const nightKey = hd.derive(0, Role.NightExternal, 0);
+// Sign with the derived key, derive addresses, etc.
 ```
 
 ### Swift / Kotlin / Python / Ruby / C# / Go

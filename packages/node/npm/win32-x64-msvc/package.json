@@ -1,0 +1,29 @@
+{
+  "name": "@moonproof/node-win32-x64-msvc",
+  "version": "0.1.0",
+  "cpu": [
+    "x64"
+  ],
+  "main": "moonproof-node.win32-x64-msvc.node",
+  "files": [
+    "moonproof-node.win32-x64-msvc.node"
+  ],
+  "description": "Node and Bun bindings for moonproof: contracts and chains, wallet, prover and indexer.",
+  "keywords": [
+    "napi-rs",
+    "midnight",
+    "moonproof",
+    "compact",
+    "smart-contract",
+    "wallet",
+    "zk",
+    "indexer"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">= 18"
+  },
+  "os": [
+    "win32"
+  ]
+}

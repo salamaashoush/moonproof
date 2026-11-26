@@ -183,7 +183,7 @@ export interface WalletProviderOptions {
    */
   deepLinkCallback?: string;
   /**
-   * A wallet to run in this process with `@moonproof/node-wallet`.
+   * A wallet to run in this process with `@moonproof/node`.
    * When set, `connectWallet` uses the in-process transport.
    */
   inProcess?: InProcessWalletOptions;
@@ -199,9 +199,9 @@ export interface WalletProviderOptions {
 export interface InProcessWalletOptions {
   /**
    * A preset name (`"localdev"`, `"preview"`, …) or a full
-   * `NetworkConfig` from `@moonproof/node-wallet`.
+   * `NetworkConfig` from `@moonproof/node`.
    */
-  network: string | import("@moonproof/node-wallet").NetworkConfig;
+  network: string | import("@moonproof/node").NetworkConfig;
   /** Hex master seed. Exactly one of `seedHex` and `mnemonic`. */
   seedHex?: string;
   mnemonic?: string;

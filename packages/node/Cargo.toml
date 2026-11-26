@@ -1,0 +1,43 @@
+[package]
+name = "moonproof-node"
+version = "0.1.0"
+authors = ["sashoush"]
+edition = "2024"
+description = "Node and Bun bindings for moonproof: contracts and chains, wallet, prover and indexer."
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = { version = "3.16.3", default-features = false, features = ["napi3", "napi6", "tokio_rt", "async"] }
+napi-derive = { version = "3.7.2", default-features = false, features = ["type-def"] }
+
+moonproof-contracts = { workspace = true }
+moonproof-indexer-client = { workspace = true }
+moonproof-ledger = { workspace = true }
+moonproof-node-client = { workspace = true }
+moonproof-prover = { workspace = true }
+moonproof-runtime = { workspace = true }
+moonproof-runtime-ir = { workspace = true }
+moonproof-session = { workspace = true }
+moonproof-testkit = { workspace = true, features = ["network"] }
+moonproof-wallet = { workspace = true }
+
+async-trait = "0.1"
+futures = { workspace = true }
+hex = "0.4"
+rand = "0.8"
+serde = { workspace = true }
+serde_json = { workspace = true }
+url = "2"
+tokio = { version = "1", features = ["rt"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Witness calls block a worker on a JS answer (block_in_place), which
+# needs the multi-threaded runtime.
+tokio = { version = "1", features = ["rt-multi-thread"] }
+tracing-subscriber = { workspace = true }
+
+[build-dependencies]
+napi-build = "2"

@@ -1,7 +1,7 @@
 //! Chain-state query helpers — thin wrappers over the host crate's
 //! [`moonproof_contracts::query_full`], [`moonproof_contracts::query_public`],
 //! and [`moonproof_contracts::query_with_private_state`]. Mirrors
-//! `packages/node-contracts/src/chain_state.rs`.
+//! `packages/node/src/chain_state.rs`.
 //!
 //! `query_full` is the canonical "fetch the contract state once, decode
 //! many fields off it" entry point. The returned bytes are tagged-

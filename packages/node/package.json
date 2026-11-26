@@ -1,0 +1,95 @@
+{
+  "name": "@moonproof/node",
+  "version": "0.1.0",
+  "description": "Node and Bun bindings for moonproof: contracts and chains, wallet, prover and indexer.",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "browser": "browser.js",
+  "exports": {
+    ".": {
+      "browser": "./browser.js",
+      "require": "./index.js",
+      "default": "./index.js"
+    },
+    "./test": {
+      "types": "./test.d.ts",
+      "bun": "./test-bun.mjs",
+      "default": "./test-node.mjs"
+    }
+  },
+  "license": "MIT",
+  "keywords": [
+    "napi-rs",
+    "midnight",
+    "moonproof",
+    "compact",
+    "smart-contract",
+    "wallet",
+    "zk",
+    "indexer"
+  ],
+  "files": [
+    "index.d.ts",
+    "index.js",
+    "browser.js",
+    "moonproof-node.wasi-browser.js",
+    "moonproof-node.wasi.cjs",
+    "moonproof-node.wasm32-wasi.wasm",
+    "wasi-worker.mjs",
+    "wasi-worker-browser.mjs",
+    "test-core.mjs",
+    "test-bun.mjs",
+    "test-node.mjs",
+    "dts-header.d.ts"
+  ],
+  "napi": {
+    "binaryName": "moonproof-node",
+    "dtsHeaderFile": "dts-header.d.ts",
+    "targets": [
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu",
+      "aarch64-apple-darwin",
+      "x86_64-pc-windows-msvc",
+      "aarch64-pc-windows-msvc",
+      "wasm32-wasip1-threads"
+    ],
+    "wasm": {
+      "browser": {
+        "asyncInit": true,
+        "fs": false
+      }
+    }
+  },
+  "engines": {
+    "node": ">= 18"
+  },
+  "scripts": {
+    "build": "napi build --platform --profile release-napi",
+    "build:debug": "napi build --platform",
+    "build:wasm": "RUSTFLAGS='-C target-feature=-extended-const,-multivalue,-reference-types,-relaxed-simd,-tail-call,-wide-arithmetic' napi build --platform --target wasm32-wasip1-threads --profile release-napi",
+    "artifacts": "napi artifacts -d ../../artifacts",
+    "prepublishOnly": "napi prepublish -t npm",
+    "test": "bun test",
+    "version": "napi version",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@emnapi/core": "^1.11.3",
+    "@emnapi/runtime": "^1.11.3",
+    "@napi-rs/cli": "^3.11.1",
+    "@tybys/wasm-util": "^0.10.5",
+    "@types/node": "^26.6.7",
+    "typescript": "^7.0.2"
+  },
+  "optionalDependencies": {
+    "@moonproof/node-linux-x64-gnu": "0.1.0",
+    "@moonproof/node-linux-arm64-gnu": "0.1.0",
+    "@moonproof/node-darwin-arm64": "0.1.0",
+    "@moonproof/node-win32-x64-msvc": "0.1.0",
+    "@moonproof/node-win32-arm64-msvc": "0.1.0",
+    "@moonproof/node-wasm32-wasi": "0.1.0"
+  },
+  "dependencies": {
+    "@napi-rs/wasm-runtime": "^1.2.7"
+  }
+}

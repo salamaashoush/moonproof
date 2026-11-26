@@ -162,5 +162,5 @@ helpers are subsumed by `ContractStateHandle.read*Field` (typed
 decoders that run native-side) and by the wider
 `compact_types.*` records exposed from this package. Generated TS
 imports only `@moonproof/runtime`; lifecycle (`deploy` / `find` /
-`call` / `submit`) lives in `@moonproof/sdk` + `@moonproof/node-contracts`
+`call` / `submit`) lives in `@moonproof/sdk` + `@moonproof/node`
 and is invoked separately against `contract.rawExecutable`.

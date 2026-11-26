@@ -1,7 +1,7 @@
 //! Lifecycle entry points + `CompiledContract` / `DeployedContract` /
 //! `ContractCalls` staged pipeline.
 //!
-//! Mirrors `packages/node-contracts/src/contract.rs`. The host pattern:
+//! Mirrors `packages/node/src/contract.rs`. The host pattern:
 //!
 //! ```ignore
 //! let compiled = compile_contract(runtime_ir_cbor_bytes, witnesses)?;

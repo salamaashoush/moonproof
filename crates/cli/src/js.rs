@@ -188,7 +188,7 @@ pub fn module() -> Result<PathBuf> {
         .ok()
         .into_iter()
         .flat_map(|cwd| cwd.ancestors().map(Path::to_path_buf).collect::<Vec<_>>())
-        .map(|dir| dir.join("node_modules/@moonproof/node-contracts/index.js"));
+        .map(|dir| dir.join("node_modules/@moonproof/node/index.js"));
     let shipped = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().and_then(Path::parent).map(|prefix| prefix.join("lib/moonproof/node/index.js")));
@@ -197,7 +197,7 @@ pub fn module() -> Result<PathBuf> {
         .find(|candidate| candidate.is_file())
         .ok_or_else(|| {
             anyhow!(
-                "the moonproof module was not found: add @moonproof/node-contracts to the project, \
+                "the moonproof module was not found: add @moonproof/node to the project, \
                  or set MOONPROOF_NODE_MODULE to its index.js"
             )
         })

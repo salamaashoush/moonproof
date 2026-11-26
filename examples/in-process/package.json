@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "dApp that embeds @moonproof/sdk + @moonproof/node-wallet directly. Demonstrates HD derivation, signData, and local proving.",
+  "description": "dApp that embeds @moonproof/sdk + @moonproof/node directly. Demonstrates HD derivation, signData, and local proving.",
   "scripts": {
     "start": "bun run index.ts"
   },
   "dependencies": {
     "@moonproof/sdk": "workspace:*",
-    "@moonproof/node-wallet": "workspace:*"
+    "@moonproof/node": "workspace:*"
   }
 }

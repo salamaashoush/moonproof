@@ -1,7 +1,7 @@
 # In-process dApp on `@moonproof/sdk`
 
 Demonstrates the embed-the-wallet pattern: the dApp depends on
-`@moonproof/sdk` + `@moonproof/node-wallet` directly. No external
+`@moonproof/sdk` + `@moonproof/node` directly. No external
 wallet process, no IPC. Best fit for backend services, CLI tools,
 batch scripts.
 
@@ -17,7 +17,7 @@ bun run start
 
 1. HD derivation from a mnemonic (`HdWallet.fromMnemonic`).
 2. Deriving addresses + signing keys for a network
-   (`FundedTestWallet.fromHexSeed`).
+   (`Wallet.fromHexSeed`).
 3. `signData` — Schnorr signing of arbitrary bytes, matching
    `@midnight-ntwrk/dapp-connector-api`'s `signData` contract.
 4. Local prover initialization via `@moonproof/sdk`'s

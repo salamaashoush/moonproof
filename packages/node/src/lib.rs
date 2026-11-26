@@ -1,0 +1,39 @@
+#![deny(clippy::all)]
+
+//! `@moonproof/node`: one addon for Node and Bun over the moonproof core.
+//!
+//! - Contracts and chains: [`chain`] (the simulator and network chains,
+//!   contracts, receipts), [`session`] (wallet, network, transaction and
+//!   project operations), and the provider pipeline ([`callbacks`],
+//!   [`providers`], [`contract_modules`], [`maintenance`], [`types`]).
+//! - [`wallet`]: HD derivation, addresses, key material, sub-wallet state.
+//! - [`proof`]: the prover.
+//! - [`indexer`]: indexer queries and subscriptions.
+//!
+//! Generated contract code depends on `@moonproof/runtime` alone; this
+//! addon is the host side.
+
+pub mod callbacks;
+pub mod chain;
+pub mod chain_state;
+pub mod contract;
+pub mod contract_modules;
+pub mod indexer;
+pub mod maintenance;
+pub mod presented;
+pub mod proof;
+pub mod session;
+pub mod providers;
+pub mod runtime_value;
+pub mod types;
+pub mod wallet;
+pub mod witnesses;
+
+use napi_derive::napi;
+
+/// Returns the package version. Useful for wiring assertions in
+/// integration tests that pin against a known build.
+#[napi]
+pub fn version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}

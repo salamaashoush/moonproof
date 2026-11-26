@@ -16,7 +16,8 @@
 #
 # Pushing the resulting tag triggers every publish workflow that keys
 # off `tags: ['v*']`:
-#   - publish.yml             → npm @moonproof/native-proof + @moonproof/sdk
+#   - publish-native.yml      → npm @moonproof/node, @moonproof/runtime,
+#                               @moonproof/sdk
 #   - publish-ffi.yml         → PyPI moonproof, Maven Central io.moonproof:ffi,
 #                               NuGet Moonproof.RuntimeFfi, RubyGems moonproof,
 #                               the moonproof-go module and moonproof-swift package
@@ -102,7 +103,7 @@ fi
 # 2. Per-package Cargo.toml versions (NAPI-RS packages — they each
 #    declare their own version since they're separate crates).
 # ---------------------------------------------------------------------------
-for pkg in native-proof native-wallet native-runtime native-indexer; do
+for pkg in node runtime; do
   echo "==> packages/$pkg/Cargo.toml"
   if [[ "$DRY_RUN" -eq 1 ]]; then
     echo "  [dry-run] sed -i packages/$pkg/Cargo.toml version"
@@ -143,7 +144,7 @@ with open(path) as f:
 pkg['version'] = version
 opt = pkg.get('optionalDependencies', {})
 for k in list(opt.keys()):
-    # Pin every @moonproof/native-* sub-package to the same version.
+    # Pin every per-platform sub-package to the same version.
     opt[k] = version
 with open(path, 'w') as f:
     json.dump(pkg, f, indent=2)
@@ -151,7 +152,7 @@ with open(path, 'w') as f:
 PY
 }
 
-for pkg in native-proof native-wallet native-runtime native-indexer; do
+for pkg in node runtime; do
   echo "==> packages/$pkg/package.json"
   update_package_json "packages/$pkg/package.json"
 done
@@ -224,7 +225,7 @@ Release $TAG staged locally. To publish:
 
 That single tag push fans out to every binding's publish workflow:
 
-  npm:           publish.yml             (native-proof + sdk)
+  npm:           publish-native.yml      (node, runtime, sdk)
   FFI packages:  publish-ffi.yml         (PyPI, Maven Central, NuGet,
                                           RubyGems, moonproof-go,
                                           moonproof-swift)

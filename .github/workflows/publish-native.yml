@@ -1,19 +1,14 @@
-name: Publish native NAPI-RS packages
+name: Publish npm packages
 
-# Cross-platform NAPI-RS build matrix for the three node-side
-# moonproof packages: native-wallet, native-runtime, native-indexer.
+# Builds and publishes the two addons and the SDK on a version tag:
+#   - @moonproof/node, the Node and Bun addon (contracts and chains,
+#     wallet, prover, indexer);
+#   - @moonproof/runtime, the contract runtime generated code imports;
+#   - @moonproof/sdk, over @moonproof/node.
 #
-# Each package ships:
-#   - One `.node` binary per (target, os) combo under
-#     `npm/<platform>/`.
-#   - A wasm32-wasip1-threads variant for browser / WASI hosts.
-#   - The matching parent package on npm with optionalDependencies
-#     pinning each per-platform sub-package.
-#
-# native-proof has its own publish workflow (publish.yml) that
-# additionally ships the @moonproof/sdk TypeScript wrapper. The
-# three new packages don't have SDK wrappers yet — when one lands,
-# its publish step here can grow a sibling job.
+# Each addon ships one `.node` per platform under `npm/<platform>/`
+# and a wasm32-wasip1-threads build for browsers and WASI hosts, with
+# the parent package pinning each through optionalDependencies.
 
 on:
   push:
@@ -27,9 +22,8 @@ on:
         default: 'all'
         options:
           - all
-          - native-wallet
-          - native-runtime
-          - native-indexer
+          - node
+          - runtime
 
 permissions:
   contents: read
@@ -47,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [native-wallet, native-runtime, native-indexer]
+        package: [node, runtime]
         include:
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
@@ -82,7 +76,7 @@ jobs:
 
       - name: Build native
         working-directory: packages/${{ matrix.package }}
-        run: napi build --platform --release --target ${{ matrix.target }}
+        run: napi build --platform --profile release-napi --target ${{ matrix.target }}
         env:
           CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
           CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
@@ -101,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [native-wallet, native-runtime, native-indexer]
+        package: [node, runtime]
     steps:
       - uses: actions/checkout@v4
 
@@ -110,27 +104,29 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: wasm32-wasip1-threads
+          targets: wasm32-wasip1-threads, wasm32-unknown-unknown
 
-      - name: Install napi-rs CLI and binaryen
-        run: bun install -g @napi-rs/cli@3 binaryen
+      - name: Install napi-rs CLI, binaryen and wasm-pack
+        run: bun install -g @napi-rs/cli@3 binaryen wasm-pack
 
-      - name: Install emnapi dependencies
-        run: bun add --cwd packages/${{ matrix.package }} @emnapi/core @emnapi/runtime @tybys/wasm-util
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile
 
+      # @moonproof/node builds for wasm32-wasip1-threads through napi;
+      # @moonproof/runtime through wasm-bindgen (wasm-pack).
       - name: Build WASM
         working-directory: packages/${{ matrix.package }}
         run: |
-          RUSTFLAGS='-C target-feature=-extended-const,-multivalue,-reference-types,-relaxed-simd,-tail-call,-wide-arithmetic' \
-            napi build --platform --target wasm32-wasip1-threads --release
-          napi artifacts -o . --npm-dir npm
+          bun run build:wasm
+          if [ -d npm/wasm32-wasi ]; then napi artifacts -o . --npm-dir npm; fi
 
       - name: Upload WASM artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.package }}-bindings-wasm32-wasip1-threads
+          name: ${{ matrix.package }}-bindings-wasm
           path: |
             packages/${{ matrix.package }}/npm/wasm32-wasi/
+            packages/${{ matrix.package }}/wasm/
             packages/${{ matrix.package }}/*.js
             packages/${{ matrix.package }}/*.mjs
             packages/${{ matrix.package }}/*.cjs
@@ -143,7 +139,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [native-wallet, native-runtime, native-indexer]
+        package: [node, runtime]
 
     steps:
       - uses: actions/checkout@v4
@@ -175,13 +171,48 @@ jobs:
           cp ../../artifacts/$PKG-bindings-aarch64-apple-darwin/*.node npm/darwin-arm64/
           cp ../../artifacts/$PKG-bindings-x86_64-pc-windows-msvc/*.node npm/win32-x64-msvc/
           cp ../../artifacts/$PKG-bindings-aarch64-pc-windows-msvc/*.node npm/win32-arm64-msvc/
-          cp ../../artifacts/$PKG-bindings-wasm32-wasip1-threads/npm/wasm32-wasi/* npm/wasm32-wasi/
-          cp ../../artifacts/$PKG-bindings-wasm32-wasip1-threads/*.js . 2>/dev/null || true
-          cp ../../artifacts/$PKG-bindings-wasm32-wasip1-threads/*.mjs . 2>/dev/null || true
-          cp ../../artifacts/$PKG-bindings-wasm32-wasip1-threads/*.cjs . 2>/dev/null || true
+          W=../../artifacts/$PKG-bindings-wasm
+          if [ -d $W/npm/wasm32-wasi ]; then cp $W/npm/wasm32-wasi/* npm/wasm32-wasi/; fi
+          if [ -d $W/wasm ]; then cp -R $W/wasm .; fi
+          cp $W/*.js . 2>/dev/null || true
+          cp $W/*.mjs . 2>/dev/null || true
+          cp $W/*.cjs . 2>/dev/null || true
 
       - name: Publish ${{ matrix.package }}
         working-directory: packages/${{ matrix.package }}
         run: npm publish --access public
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-sdk:
+    name: Publish @moonproof/sdk to npm
+    runs-on: ubuntu-latest
+    needs: [publish]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Configure npm auth
+        run: echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > ~/.npmrc
+
+      - name: Pin @moonproof/node
+        working-directory: packages/sdk
+        run: |
+          VERSION=$(bun -e "console.log(require('../node/package.json').version)")
+          bun -e "
+            const pkg = require('./package.json');
+            pkg.dependencies['@moonproof/node'] = '^${VERSION}';
+            require('fs').writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+          "
+
+      - name: Build SDK
+        working-directory: packages/sdk
+        run: |
+          bun install --ignore-scripts
+          bunx tsc
+
+      - name: Publish @moonproof/sdk
+        working-directory: packages/sdk
+        run: npm publish --access public

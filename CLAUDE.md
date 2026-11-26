@@ -13,7 +13,8 @@ Rust workspace with multiple crates + npm packages:
 - `crates/keystore` — Argon2id + AES-256-GCM keystore format + OS-keychain bridges (macOS / Linux / Windows)
 - `crates/indexer-client`, `crates/node-client` — GraphQL/RPC clients to the Midnight indexer + node
 - `crates/app` — `moonproof-app`: Dioxus desktop/web GUI
-- `packages/node-proof` — `@moonproof/node-proof`: NAPI-RS v3 bindings (MoonproofProver class), supports native + WASM
+- `packages/node` — `@moonproof/node`: the one NAPI-RS v3 addon for Node and Bun (chains and contracts, session, wallet, prover, indexer, `moonproof/test` fixtures); native + wasm32-wasip1-threads
+- `packages/runtime` — `@moonproof/runtime`: the contract runtime generated code imports, and nothing else; NAPI + wasm-bindgen
 - `packages/sdk` — `@moonproof/sdk`: TypeScript SDK, drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` (midnight-js 5)
 
 ## CLI workflow
@@ -47,8 +48,8 @@ cargo build                                       # All Rust crates
 cargo build -p moonproof-cli                       # CLI binary
 cargo build -p moonproof-backend --features local  # With local prover
 cargo run -p moonproof-server                      # HTTP proof server
-cd packages/node-proof && bun run build          # NAPI native binary
-cd packages/node-proof && bun run build:wasm     # WASM build (wasm32-wasip1-threads)
+cd packages/node && bun run build                # NAPI addon
+cd packages/node && bun run build:wasm           # WASM build (wasm32-wasip1-threads)
 cd packages/sdk && bun run build                   # TypeScript SDK
 cargo bench -p moonproof-cli --bench cli_perf      # Performance budget benches
 ```
@@ -76,7 +77,7 @@ Key files are fetched on demand from the Midnight S3 bucket using `MidnightDataP
 
 Resolution order: client-provided key material (via `zkConfigProvider`) takes priority over built-in keys.
 
-This is shared between the proof server and native-proof — both use `ProverEngine::prove_preimage()`.
+This is shared between the proof server and `@moonproof/node`; both use `ProverEngine::prove_preimage()`.
 
 ## Proof Server Endpoints
 
@@ -155,6 +156,6 @@ ledger 9 as `not(feature = "ledger8")`.
 - Complete solutions only, no placeholders
 - Proper error handling throughout
 - Use workspace dependencies when available
-- Shared logic goes in `crates/prover`, not duplicated between server and native-proof
+- Shared logic goes in `crates/prover`, not duplicated between server and `packages/node`
 - **Never reference RFC numbers, phase numbers, or roadmap stage labels in code, comments, or doc-comments.** RFCs are planning artifacts; code should describe what the code DOES, not which planning bucket it landed in. Cross-reference belongs in PR descriptions and the RFC document itself, not in source files.
 - **Audit before deciding.** Before picking an approach for any non-trivial change, grep / read the existing code paths that solve the same or adjacent problem. Never reach for the first bridge that compiles. If the goal is `A → B`, do not bridge `A → C → B` when `A → B` is implementable directly. When the canonical type is named (e.g. `RuntimeValue` is *the* value type), construct it directly — do not route values through `serde_json::Value` or any other intermediate just because the conversion is "easier to type." If you can't articulate the alternatives you considered and why you rejected them, you haven't audited.

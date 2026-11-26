@@ -6322,27 +6322,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "moonproof-node-client"
+name = "moonproof-node"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures",
  "hex",
- "moonproof-test-fixtures",
- "subxt",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "moonproof-node-contracts-bindings"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "hex",
  "moonproof-contracts",
+ "moonproof-indexer-client",
  "moonproof-ledger",
  "moonproof-node-client",
  "moonproof-prover",
@@ -6358,53 +6345,22 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing-subscriber",
  "url",
 ]
 
 [[package]]
-name = "moonproof-node-indexer"
+name = "moonproof-node-client"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "futures",
- "moonproof-indexer-client",
- "napi",
- "napi-build",
- "napi-derive",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "moonproof-node-proof"
-version = "0.1.0"
-dependencies = [
- "moonproof-prover",
- "napi",
- "napi-build",
- "napi-derive",
+ "hex",
+ "moonproof-test-fixtures",
+ "subxt",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "moonproof-node-wallet"
-version = "0.1.0"
-dependencies = [
- "hex",
- "moonproof-indexer-client",
- "moonproof-ledger",
- "moonproof-node-client",
- "moonproof-prover",
- "moonproof-wallet",
- "napi",
- "napi-build",
- "napi-derive",
- "rand 0.8.8",
- "serde",
- "serde_json",
- "tokio",
  "url",
 ]
 

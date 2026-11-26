@@ -27,7 +27,7 @@ import { InProcessTransport } from "./transports/in-process.js";
  * Pick a transport and return it:
  *
  * 1. **in-process** — when `inProcess` names a wallet to run here with
- *    `@moonproof/node-wallet`.
+ *    `@moonproof/node`.
  * 2. **loopback** — `127.0.0.1:6301/healthz` reachable.
  * 3. **deep-link** — fallback when `deepLinkCallback` is provided.
  *

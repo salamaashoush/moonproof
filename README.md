@@ -21,7 +21,8 @@ Drop-in replacement for the official Midnight proof server and `@midnightntwrk/m
 | `crates/keystore` | Argon2id + AES-256-GCM keystore format with OS-keychain bridges (macOS Keychain Access / Linux Secret Service / Windows Credential Manager) |
 | `crates/test-fixtures` | Shared integration-test helpers (endpoint resolution + reachability gating) + vendored Compact contract fixtures (counter, mint, vault, registry) |
 | `crates/app` | Dioxus desktop GUI for the proof server (history, requests, settings) |
-| `packages/node-proof` | `@moonproof/node-proof` — NAPI-RS native bindings + WASM (wasm32-wasip1-threads) |
+| `packages/node` | `@moonproof/node` — the Node and Bun addon: chains and contracts, wallet, prover, indexer, test fixtures; native + WASM (wasm32-wasip1-threads) |
+| `packages/runtime` | `@moonproof/runtime` — the contract runtime generated code imports; NAPI + wasm-bindgen |
 | `packages/sdk` | `@moonproof/sdk` — TypeScript SDK, drop-in for `@midnightntwrk/midnight-js-http-client-proof-provider` |
 
 ## 60-second story
@@ -116,11 +117,11 @@ SRS parameters are downloaded automatically on demand — no manual setup requir
 # Build all Rust crates
 cargo build --release
 
-# Build native prover (NAPI binary)
-cd packages/node-proof && bun run build
+# Build the Node addon (NAPI binary)
+cd packages/node && bun run build
 
-# Build native prover (WASM)
-cd packages/node-proof && bun run build:wasm
+# Build the Node addon (WASM)
+cd packages/node && bun run build:wasm
 
 # Build TypeScript SDK
 cd packages/sdk && bun run build
@@ -164,8 +165,8 @@ All endpoints match the official Midnight proof-server protocol:
 # All Rust crates — no network required, always green
 cargo test --workspace
 
-# Native prover tests
-cd packages/node-proof && bun test
+# Node addon tests
+cd packages/node && bun test
 
 # SDK tests
 cd packages/sdk && bun test

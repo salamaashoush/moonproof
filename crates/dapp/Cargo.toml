@@ -5,7 +5,7 @@ authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Dapp-facing facade — single import surface for Rust dapps. Re-exports the contracts pipeline (deploy / find_deployed / ContractCalls / providers) plus high-level helpers for opening a moonproof CLI keystore as a wallet provider, reading the deployment cache, and resolving network presets from the project's moonproof.toml. Mirrors the surface that sdk-ffi / @moonproof/node-contracts expose for non-Rust hosts."
+description = "Dapp-facing facade — single import surface for Rust dapps. Re-exports the contracts pipeline (deploy / find_deployed / ContractCalls / providers) plus high-level helpers for opening a moonproof CLI keystore as a wallet provider, reading the deployment cache, and resolving network presets from the project's moonproof.toml. Mirrors the surface that moonproof-ffi / @moonproof/node expose for non-Rust hosts."
 
 [dependencies]
 # Underlying crates this facade re-exports + composes. Application

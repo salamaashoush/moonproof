@@ -14,7 +14,7 @@
  *   MOONPROOF_SEED=<hex> bun run start
  */
 
-import { FundedTestWallet, NetworkId } from "@moonproof/node-wallet";
+import { Wallet, networkIdUndeployed } from "@moonproof/node";
 import { localProvingProvider, MoonproofProver } from "@moonproof/sdk";
 
 async function main() {
@@ -25,10 +25,10 @@ async function main() {
   //    fall back to the network's genesis test wallet for demos.
   const seedHex = process.env.MOONPROOF_SEED;
   const wallet = seedHex
-    ? FundedTestWallet.fromHexSeed(seedHex, "undeployed" as NetworkId)
-    : FundedTestWallet.genesis("undeployed" as NetworkId);
+    ? Wallet.fromHexSeed(seedHex, networkIdUndeployed())
+    : Wallet.genesis(networkIdUndeployed());
   console.log(`unshielded address: ${wallet.bech32Address()}`);
-  console.log(`network:            ${wallet.network()}`);
+  console.log(`network:            ${wallet.network().label}`);
 
   // 2. Sign arbitrary data — mirrors @midnight-ntwrk/dapp-connector-api
   //    signData. dApps that embed pass the result downstream as

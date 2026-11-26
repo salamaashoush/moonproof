@@ -144,8 +144,8 @@ where
     M: MidnightProvider + 'static,
 {
     /// Erase the typed bundle into [`ErasedProviders`] — the concrete
-    /// `Arc<dyn FooProvider>` shape FFI surfaces (`sdk-ffi`,
-    /// `native-runtime`) consume. One vtable hop per call after this
+    /// `Arc<dyn FooProvider>` shape FFI surfaces (`moonproof-ffi`,
+    /// `@moonproof/node`) consume. One vtable hop per call after this
     /// point, but the FFI boundary already pays a process-call cost
     /// that dwarfs it.
     pub fn into_erased(self) -> ErasedProviders {

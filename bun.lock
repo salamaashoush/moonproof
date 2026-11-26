@@ -9,7 +9,7 @@
       "name": "moonproof-example-in-process",
       "version": "0.1.0",
       "dependencies": {
-        "@moonproof/node-wallet": "workspace:*",
+        "@moonproof/node": "workspace:*",
         "@moonproof/sdk": "workspace:*",
       },
     },
@@ -38,24 +38,8 @@
         "typescript": "^7.0.2",
       },
     },
-    "packages/node-contracts": {
-      "name": "@moonproof/node-contracts",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@napi-rs/cli": "^3.11.1",
-        "@types/node": "^26.6.7",
-        "typescript": "^7.0.2",
-      },
-      "optionalDependencies": {
-        "@moonproof/node-contracts-darwin-arm64": "0.1.0",
-        "@moonproof/node-contracts-linux-arm64-gnu": "0.1.0",
-        "@moonproof/node-contracts-linux-x64-gnu": "0.1.0",
-        "@moonproof/node-contracts-win32-arm64-msvc": "0.1.0",
-        "@moonproof/node-contracts-win32-x64-msvc": "0.1.0",
-      },
-    },
-    "packages/node-indexer": {
-      "name": "@moonproof/node-indexer",
+    "packages/node": {
+      "name": "@moonproof/node",
       "version": "0.1.0",
       "dependencies": {
         "@napi-rs/wasm-runtime": "^1.2.7",
@@ -66,64 +50,15 @@
         "@napi-rs/cli": "^3.11.1",
         "@tybys/wasm-util": "^0.10.5",
         "@types/node": "^26.6.7",
-        "binaryen": "^132.0.0",
         "typescript": "^7.0.2",
       },
       "optionalDependencies": {
-        "@moonproof/node-indexer-darwin-arm64": "0.1.0",
-        "@moonproof/node-indexer-linux-arm64-gnu": "0.1.0",
-        "@moonproof/node-indexer-linux-x64-gnu": "0.1.0",
-        "@moonproof/node-indexer-wasm32-wasi": "0.1.0",
-        "@moonproof/node-indexer-win32-arm64-msvc": "0.1.0",
-        "@moonproof/node-indexer-win32-x64-msvc": "0.1.0",
-      },
-    },
-    "packages/node-proof": {
-      "name": "@moonproof/node-proof",
-      "version": "0.1.1",
-      "dependencies": {
-        "@napi-rs/wasm-runtime": "^1.2.7",
-      },
-      "devDependencies": {
-        "@emnapi/core": "^1.11.3",
-        "@emnapi/runtime": "^1.11.3",
-        "@napi-rs/cli": "^3.11.1",
-        "@tybys/wasm-util": "^0.10.5",
-        "@types/node": "^26.6.7",
-        "binaryen": "^132.0.0",
-        "typescript": "^7.0.2",
-      },
-      "optionalDependencies": {
-        "@moonproof/node-proof-darwin-arm64": "0.1.0",
-        "@moonproof/node-proof-linux-arm64-gnu": "0.1.0",
-        "@moonproof/node-proof-linux-x64-gnu": "0.1.0",
-        "@moonproof/node-proof-wasm32-wasi": "0.1.0",
-        "@moonproof/node-proof-win32-arm64-msvc": "0.1.0",
-        "@moonproof/node-proof-win32-x64-msvc": "0.1.0",
-      },
-    },
-    "packages/node-wallet": {
-      "name": "@moonproof/node-wallet",
-      "version": "0.1.0",
-      "dependencies": {
-        "@napi-rs/wasm-runtime": "^1.2.7",
-      },
-      "devDependencies": {
-        "@emnapi/core": "^1.11.3",
-        "@emnapi/runtime": "^1.11.3",
-        "@napi-rs/cli": "^3.11.1",
-        "@tybys/wasm-util": "^0.10.5",
-        "@types/node": "^26.6.7",
-        "binaryen": "^132.0.0",
-        "typescript": "^7.0.2",
-      },
-      "optionalDependencies": {
-        "@moonproof/node-wallet-darwin-arm64": "0.1.0",
-        "@moonproof/node-wallet-linux-arm64-gnu": "0.1.0",
-        "@moonproof/node-wallet-linux-x64-gnu": "0.1.0",
-        "@moonproof/node-wallet-wasm32-wasi": "0.1.0",
-        "@moonproof/node-wallet-win32-arm64-msvc": "0.1.0",
-        "@moonproof/node-wallet-win32-x64-msvc": "0.1.0",
+        "@moonproof/node-darwin-arm64": "0.1.0",
+        "@moonproof/node-linux-arm64-gnu": "0.1.0",
+        "@moonproof/node-linux-x64-gnu": "0.1.0",
+        "@moonproof/node-wasm32-wasi": "0.1.0",
+        "@moonproof/node-win32-arm64-msvc": "0.1.0",
+        "@moonproof/node-win32-x64-msvc": "0.1.0",
       },
     },
     "packages/runtime": {
@@ -141,8 +76,7 @@
       "dependencies": {
         "@midnightntwrk/midnight-js-protocol": "5.0.3",
         "@midnightntwrk/midnight-js-types": "5.0.3",
-        "@moonproof/node-proof": "workspace:*",
-        "@moonproof/node-wallet": "workspace:*",
+        "@moonproof/node": "workspace:*",
       },
       "devDependencies": {
         "@midnightntwrk/midnight-js-node-zk-config-provider": "5.0.3",
@@ -218,13 +152,7 @@
 
     "@moonproof/midnight-js-provider": ["@moonproof/midnight-js-provider@workspace:packages/midnight-js-provider"],
 
-    "@moonproof/node-contracts": ["@moonproof/node-contracts@workspace:packages/node-contracts"],
-
-    "@moonproof/node-indexer": ["@moonproof/node-indexer@workspace:packages/node-indexer"],
-
-    "@moonproof/node-proof": ["@moonproof/node-proof@workspace:packages/node-proof"],
-
-    "@moonproof/node-wallet": ["@moonproof/node-wallet@workspace:packages/node-wallet"],
+    "@moonproof/node": ["@moonproof/node@workspace:packages/node"],
 
     "@moonproof/runtime": ["@moonproof/runtime@workspace:packages/runtime"],
 
@@ -437,8 +365,6 @@
     "atomic-sleep": ["atomic-sleep@1.0.0", "", {}, "sha512-kNOjDqAh7px0XWNI+4QbzoiR/nTkHAWNud2uvnJquD1/x5a7EQZMJT0AczqK0Qn67oY/TTQ1LbUKajZpp3I9tQ=="],
 
     "before-after-hook": ["before-after-hook@4.0.0", "", {}, "sha512-q6tR3RPqIB1pMiTRMFcZwuG5T8vwp+vUvEG0vuI6B+Rikh5BfPp2fQ82c925FOs+b0lcFQ8CFrL+KbilfZFhOQ=="],
-
-    "binaryen": ["binaryen@132.0.0", "", { "bin": { "wasm-as": "bin/wasm-as", "wasm2js": "bin/wasm2js", "wasm-dis": "bin/wasm-dis", "wasm-opt": "bin/wasm-opt", "wasm-merge": "bin/wasm-merge", "wasm-shell": "bin/wasm-shell", "wasm-reduce": "bin/wasm-reduce", "wasm-metadce": "bin/wasm-metadce", "wasm-ctor-eval": "bin/wasm-ctor-eval" } }, "sha512-4Usg7yEvwO3FMso3Oov6qkOOHSod1IEv+boKkh77kTljM+eNBouqCTbqWswGzbG+vDNO/b/v2C4gfEh1WgB9Lg=="],
 
     "chardet": ["chardet@2.2.0", "", {}, "sha512-rddelWYNPRrXq6PtNEN2S3f6t9ILzvqaN5pVgi4kqt9jHQaXIial9PznB5iSPVlQSLNaaH22ItWz3EJtQ10+OA=="],
 

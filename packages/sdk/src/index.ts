@@ -75,7 +75,7 @@ export { createProofProvider } from "./proof-provider.js";
 export { keyMaterialResolver } from "./key-material.js";
 
 // Re-export native prover for direct access
-export { MoonproofProver, initTracing } from "@moonproof/node-proof";
+export { MoonproofProver, initTracing } from "@moonproof/node";
 
 // dApp-facing wallet provider — auto-selects loopback / deep-link
 // transport so dApps don't branch on environment. Mirrors

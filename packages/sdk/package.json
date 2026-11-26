@@ -29,8 +29,7 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@moonproof/node-proof": "workspace:*",
-    "@moonproof/node-wallet": "workspace:*",
+    "@moonproof/node": "workspace:*",
     "@midnightntwrk/midnight-js-protocol": "5.0.3",
     "@midnightntwrk/midnight-js-types": "5.0.3"
   },

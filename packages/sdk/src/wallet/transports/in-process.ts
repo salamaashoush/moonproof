@@ -1,6 +1,6 @@
 /**
  * In-process transport — the wallet runs inside the dApp's own Node or
- * Bun process through `@moonproof/node-wallet`'s `ConnectedWallet`. No
+ * Bun process through `@moonproof/node`'s `ConnectedWallet`. No
  * wallet app, no approval prompts: the process holding the seed is
  * the one asking, so every call goes straight through.
  */
@@ -11,7 +11,7 @@ import type {
   ConnectedWallet,
   DappHistoryEntry,
   NetworkConfig,
-} from "@moonproof/node-wallet";
+} from "@moonproof/node";
 
 import { LocalProofProvider } from "../../local-provider.js";
 import type {
@@ -30,11 +30,11 @@ import type {
   WalletTransport,
 } from "../types.js";
 
-type NodeWallet = typeof import("@moonproof/node-wallet");
+type NodeWallet = typeof import("@moonproof/node");
 
-// `@moonproof/node-wallet` ships its N-API entry as CommonJS only.
+// `@moonproof/node` ships its N-API entry as CommonJS only.
 function nodeWallet(): NodeWallet {
-  return createRequire(import.meta.url)("@moonproof/node-wallet") as NodeWallet;
+  return createRequire(import.meta.url)("@moonproof/node") as NodeWallet;
 }
 
 export class InProcessTransport implements WalletTransport {

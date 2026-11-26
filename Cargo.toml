@@ -33,10 +33,7 @@ members = [
     "crates/testkit",
     "crates/config",
     "crates/utils",
-    "packages/node-proof",
-    "packages/node-wallet",
-    "packages/node-contracts",
-    "packages/node-indexer",
+    "packages/node",
     "packages/runtime",
     "xtask",
 ]

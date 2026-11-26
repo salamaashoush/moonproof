@@ -44,7 +44,7 @@ ALLOWED = {
     ("IrExecutable", "set_verifier_keys", "napi"): "uniffi uses ir_executable_with_verifier_keys free fn",
     # Indexer-layer constructor (takes a ContractActionTickRaw):
     # packages/runtime deliberately has no indexer types — JS hosts
-    # build from ticks via @moonproof/node-indexer + node-contracts.
+    # build from ticks via @moonproof/node.
     ("ContractRuntimeState", "from_observed", "uniffi"): "indexer-layer ctor; wrong layer for packages/runtime",
     # Byte-record accessors: napi reads bytes through
     # ContractStateHandle / addressBytes; uniffi additionally exposes
