@@ -140,10 +140,32 @@ pub(super) fn materialize_bundled() -> Result<PathBuf> {
     Ok(cache)
 }
 
+/// Keyed by what the bundle holds, not the crate version alone: two
+/// builds of one version can bundle different templates, and the second
+/// must not scaffold from the first's extraction.
 fn bundled_cache_dir() -> Result<PathBuf> {
     Ok(cache_root()?
         .join("bundled")
-        .join(env!("CARGO_PKG_VERSION")))
+        .join(format!("{}-{}", env!("CARGO_PKG_VERSION"), bundle_digest())))
+}
+
+fn bundle_digest() -> String {
+    use sha2::{Digest, Sha256};
+
+    fn visit(dir: &Dir<'_>, hasher: &mut Sha256) {
+        for file in dir.files() {
+            hasher.update(file.path().to_string_lossy().as_bytes());
+            hasher.update([0]);
+            hasher.update((file.contents().len() as u64).to_le_bytes());
+            hasher.update(file.contents());
+        }
+        for sub in dir.dirs() {
+            visit(sub, hasher);
+        }
+    }
+    let mut hasher = Sha256::new();
+    visit(&BUNDLED_TEMPLATES, &mut hasher);
+    hex::encode(&hasher.finalize()[..8])
 }
 
 fn marker_path(cache: &Path) -> PathBuf {
@@ -167,4 +189,23 @@ pub(super) fn cache_root() -> Result<PathBuf> {
 fn built_from_commit() -> Option<&'static str> {
     let sha = env!("VERGEN_GIT_SHA");
     (sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())).then_some(sha)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bundle_cache_is_keyed_by_its_contents() {
+        let dir = bundled_cache_dir().unwrap();
+        let name = dir.file_name().unwrap().to_str().unwrap().to_owned();
+        assert_eq!(name, format!("{}-{}", env!("CARGO_PKG_VERSION"), bundle_digest()));
+    }
+
+    #[test]
+    fn the_typescript_template_bundles_its_tests_and_scripts() {
+        for path in ["typescript/counter/tests/counter.test.ts", "typescript/counter/scripts/simulate.ts"] {
+            assert!(BUNDLED_TEMPLATES.get_file(path).is_some(), "{path} is not bundled");
+        }
+    }
 }
