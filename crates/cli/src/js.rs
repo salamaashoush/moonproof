@@ -64,6 +64,95 @@ impl Runtime {
         Ok(command)
     }
 
+    /// A command running the project's tests with the runtime's own
+    /// runner (`bun test`, or vitest under Node), `moonproof` and
+    /// `moonproof/test` bound, the run described by `run`.
+    ///
+    /// # Errors
+    ///
+    /// When the module is not found, or under Node when vitest is not
+    /// installed.
+    pub fn test(&self, run: &TestRun) -> Result<Command> {
+        let loader = Loader::write(&module()?)?;
+        let network = run.chain != "simulator";
+        let mut command = match self {
+            Self::Bun(bun) => {
+                let mut c = Command::new(bun);
+                c.arg("test").arg("--preload").arg(&loader.bun);
+                match (network, run.workers) {
+                    (true, _) | (false, Some(1)) => {},
+                    (false, Some(n)) => {
+                        c.arg(format!("--parallel={n}"));
+                    },
+                    (false, None) => {
+                        c.arg("--parallel");
+                    },
+                }
+                if let Some(pattern) = &run.name_pattern {
+                    c.arg("--test-name-pattern").arg(pattern);
+                }
+                if let Some(retries) = run.retries {
+                    c.arg(format!("--retry={retries}"));
+                }
+                if let Some(timeout) = run.timeout_ms {
+                    c.arg(format!("--timeout={timeout}"));
+                }
+                if let Some(shard) = &run.shard {
+                    c.arg(format!("--shard={shard}"));
+                }
+                if run.update_snapshots {
+                    c.arg("--update-snapshots");
+                }
+                c
+            },
+            Self::Node(_) => {
+                let vitest = std::env::current_dir()
+                    .ok()
+                    .into_iter()
+                    .flat_map(|cwd| cwd.ancestors().map(Path::to_path_buf).collect::<Vec<_>>())
+                    .map(|dir| dir.join("node_modules/.bin/vitest"))
+                    .find(|candidate| candidate.is_file())
+                    .ok_or_else(|| {
+                        anyhow!("testing on Node runs vitest: add it to the project (`npm i -D vitest`), or test on Bun")
+                    })?;
+                let mut c = Command::new(vitest);
+                // Vitest resolves test imports through Vite, not Node's
+                // loader hooks: its config binds the specifiers.
+                c.arg("run").arg("--config").arg(&loader.vitest);
+                if network || run.workers == Some(1) {
+                    c.arg("--no-file-parallelism");
+                } else if let Some(n) = run.workers {
+                    c.arg(format!("--maxWorkers={n}"));
+                }
+                if let Some(pattern) = &run.name_pattern {
+                    c.arg("--testNamePattern").arg(pattern);
+                }
+                if let Some(retries) = run.retries {
+                    c.arg(format!("--retry={retries}"));
+                }
+                if let Some(timeout) = run.timeout_ms {
+                    c.arg(format!("--testTimeout={timeout}"));
+                }
+                if let Some(shard) = &run.shard {
+                    c.arg(format!("--shard={shard}"));
+                }
+                if run.update_snapshots {
+                    c.arg("--update");
+                }
+                c
+            },
+        };
+        command.args(&run.passthrough).args(&run.paths);
+        command.env("MOONPROOF_TEST", "1").env("MOONPROOF_TEST_CHAIN", &run.chain);
+        if let Some(wallet) = &run.wallet {
+            command.env("MOONPROOF_WALLET", wallet);
+        }
+        if let Some(dir) = &run.coverage_dir {
+            command.env("MOONPROOF_COVERAGE_DIR", dir);
+        }
+        Ok(command)
+    }
+
     /// A command opening the console: a REPL with the `moonproof` module's
     /// exports as globals and its history kept in `history`. The wallet,
     /// when one is configured, is unlocked before the prompt takes the
@@ -119,6 +208,31 @@ struct Loader {
     bun: PathBuf,
     node: PathBuf,
     console: PathBuf,
+    vitest: PathBuf,
+}
+
+/// How a test run is asked to go: the options `moonproof test` passes to
+/// the runtime's own runner.
+#[derive(Debug, Default)]
+pub struct TestRun {
+    /// Where test files are found.
+    pub paths: Vec<PathBuf>,
+    /// Only tests whose name matches this regular expression.
+    pub name_pattern: Option<String>,
+    /// Worker processes; one when the chain is a network.
+    pub workers: Option<u32>,
+    pub retries: Option<u32>,
+    pub timeout_ms: Option<u64>,
+    /// `i/n`.
+    pub shard: Option<String>,
+    pub update_snapshots: bool,
+    /// The chain tests run on: `simulator` or a network name.
+    pub chain: String,
+    pub wallet: Option<String>,
+    /// Where each process writes its circuit coverage, when counted.
+    pub coverage_dir: Option<PathBuf>,
+    /// Extra arguments for the runner.
+    pub passthrough: Vec<String>,
 }
 
 impl Loader {
@@ -133,12 +247,17 @@ impl Loader {
             .join(env!("CARGO_PKG_VERSION"))
             .join(digest(&quoted));
         std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+        let package = module.parent().ok_or_else(|| anyhow!("{} has no directory", module.display()))?;
+        let test_bun = serde_json::to_string(&package.join("test-bun.mjs").display().to_string())?;
+        let test_node = serde_json::to_string(&package.join("test-node.mjs").display().to_string())?;
         let bun = dir.join("bun-preload.js");
         std::fs::write(
             &bun,
             format!(
-                "Bun.plugin({{ name: \"moonproof\", setup(build) {{ \
-                 build.module(\"moonproof\", () => ({{ exports: require({quoted}), loader: \"object\" }})); }} }});\n"
+                "Bun.plugin({{ name: \"moonproof\", setup(build) {{\n\
+                 \x20 build.module(\"moonproof\", () => ({{ exports: require({quoted}), loader: \"object\" }}));\n\
+                 \x20 build.module(\"moonproof/test\", () => ({{ exports: require({test_bun}), loader: \"object\" }}));\n\
+                 }} }});\n"
             ),
         )?;
         let hook = dir.join("node-hook.mjs");
@@ -146,9 +265,9 @@ impl Loader {
             &hook,
             format!(
                 "import {{ pathToFileURL }} from \"node:url\";\n\
-                 const target = pathToFileURL({quoted}).href;\n\
+                 const targets = {{ moonproof: pathToFileURL({quoted}).href, \"moonproof/test\": pathToFileURL({test_node}).href }};\n\
                  export async function resolve(specifier, context, next) {{\n\
-                 \x20 if (specifier === \"moonproof\") return {{ url: target, shortCircuit: true }};\n\
+                 \x20 if (Object.hasOwn(targets, specifier)) return {{ url: targets[specifier], shortCircuit: true }};\n\
                  \x20 return next(specifier, context);\n\
                  }}\n"
             ),
@@ -160,7 +279,20 @@ impl Loader {
         )?;
         let console = dir.join("console.mjs");
         std::fs::write(&console, CONSOLE)?;
-        Ok(Self { bun, node, console })
+        let vitest = dir.join("vitest.config.mjs");
+        std::fs::write(
+            &vitest,
+            format!(
+                "export default {{\n\
+                 \x20 root: process.cwd(),\n\
+                 \x20 resolve: {{ alias: [\n\
+                 \x20   {{ find: /^moonproof\\/test$/, replacement: {test_node} }},\n\
+                 \x20   {{ find: /^moonproof$/, replacement: {quoted} }},\n\
+                 \x20 ] }},\n\
+                 }};\n"
+            ),
+        )?;
+        Ok(Self { bun, node, console, vitest })
     }
 }
 

@@ -46,6 +46,7 @@ moonproof-config = { workspace = true }
 moonproof-console = { workspace = true }
 moonproof-script = { workspace = true }
 moonproof-test-runner = { workspace = true }
+moonproof-testkit = { workspace = true }
 moonproof-session = { workspace = true }
 moonproof-utils = { workspace = true }
 

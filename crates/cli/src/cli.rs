@@ -915,7 +915,7 @@ pub struct TestArgs {
     pub no_build: bool,
     /// Worker count for the built-in runner (TypeScript and JavaScript
     /// projects): a number or a percentage of logical cores.
-    #[arg(long, short = 'j', value_parser = ferrijs_test::config::parse_workers)]
+    #[arg(long, short = 'j')]
     pub workers: Option<u32>,
     /// Reporters for the built-in runner: `list`, `line`, `dot`, `json`,
     /// `junit`, `github`, `tap`, `progress`; `name=file` writes a
@@ -951,6 +951,11 @@ pub struct TestArgs {
     /// Defaults to `[wallet] default_wallet`.
     #[arg(long)]
     pub wallet: Option<String>,
+    /// The JavaScript runtime TypeScript tests run on: `bun` or `node`.
+    /// Defaults to `MOONPROOF_JS_RUNTIME`, else Bun when installed, else
+    /// Node (with vitest).
+    #[arg(long)]
+    pub runtime: Option<String>,
 }
 
 // ---------- codegen ----------

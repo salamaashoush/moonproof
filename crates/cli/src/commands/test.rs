@@ -460,71 +460,98 @@ fn wait_for_event(
     rx.recv_timeout(deadline - now).ok()
 }
 
-/// The runner's configuration: `[test]` from `moonproof.toml`, anchored
-/// at the project root, with the command line's overrides on top.
-fn builtin_config(
-    args: &TestArgs,
-    cfg: &ResolvedConfig,
-    project_root: &Path,
-) -> Result<(ferrijs_test::config::TestConfig, ferrijs_test::config::CliOverrides)> {
-    use ferrijs_test::config::{CliOverrides, ShardArg, TestConfig, UpdateSnapshotsMode};
-
-    let mut config: TestConfig = toml::Value::Table(cfg.merged.test.clone())
-        .try_into()
-        .context("reading [test] in moonproof.toml")?;
-    config.config_dir = Some(project_root.to_path_buf());
-    if !config.output_dir.is_absolute() {
-        config.output_dir = project_root.join(&config.output_dir);
-    }
-    let mut overrides = CliOverrides {
-        workers: args.workers,
-        retries: args.retries,
-        reporter: args.reporter.clone(),
-        grep: args.filter.clone(),
-        shard: args.shard.as_deref().map(ShardArg::parse).transpose().map_err(anyhow::Error::msg)?,
-        list_only: args.list,
-        project_filter: args.project.clone(),
-        update_snapshots: args
-            .update_snapshots
-            .as_deref()
-            .map(UpdateSnapshotsMode::parse)
-            .transpose()
-            .map_err(anyhow::Error::msg)?,
-        forbid_only: args.forbid_only,
-        ..CliOverrides::default()
-    };
-    if let Some(chain) = &args.chain {
-        overrides
-            .use_options
-            .insert("chainKind".into(), serde_json::Value::String(chain.clone()));
-    }
-    let config = ferrijs_test::config::resolve_config_from(config, &overrides);
-    Ok((config, overrides))
-}
-
-/// Run the project's `*.test.ts` / `*.spec.ts` files on moonproof's own
-/// runner.
+/// Run the project's TypeScript and JavaScript tests on the runtime's own
+/// runner (`bun test`, or vitest under Node) with `moonproof/test` bound,
+/// as `[test]` and the command line describe. With `--coverage`, each
+/// worker writes its circuit counts and the run reports their sum.
 fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Result<()> {
     if args.integration {
         bail!(
             "`--integration` drives an external test command; \
-             TypeScript tests choose their chain with `--chain` or `use.chainKind`"
+             TypeScript tests choose their chain with `--chain` or `[test] use.chainKind`"
         );
     }
-    let (config, overrides) = builtin_config(args, cfg, project_root)?;
-    let pass_with_no_tests = config.pass_with_no_tests;
-    let mut project = moonproof_test_runner::Project::new(project_root.to_path_buf(), cfg.merged.clone());
-    if args.coverage {
-        project = project.with_coverage(std::sync::Arc::default());
+    for (used, flag) in [
+        (args.list, "--list"),
+        (!args.project.is_empty(), "--project"),
+        (args.forbid_only, "--forbid-only"),
+    ] {
+        if used {
+            bail!("{flag} is not offered for TypeScript tests, which run on bun test or vitest");
+        }
     }
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .context("starting the test runtime")?;
-    match runtime.block_on(moonproof_test_runner::run(project, config, overrides, args.wallet.clone()))? {
-        None if pass_with_no_tests => Ok(()),
-        None => bail!("no test files found (looked for *.test.ts, *.spec.ts, *.test.js and *.spec.js)"),
+    let section = &cfg.merged.test;
+    let number = |key: &str| section.get(key).and_then(toml::Value::as_integer).and_then(|n| u64::try_from(n).ok());
+    let chain = args
+        .chain
+        .clone()
+        .or_else(|| {
+            section
+                .get("use")
+                .and_then(|u| u.get("chainKind"))
+                .and_then(toml::Value::as_str)
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "simulator".to_owned());
+    let output_dir = project_root.join(section.get("outputDir").and_then(toml::Value::as_str).unwrap_or("test-results"));
+    let coverage_dir = args.coverage.then(|| output_dir.join("coverage-parts"));
+    if let Some(dir) = coverage_dir.as_ref().filter(|d| d.exists()) {
+        std::fs::remove_dir_all(dir).with_context(|| format!("clearing {}", dir.display()))?;
+    }
+    let run = crate::js::TestRun {
+        // Files named after `--` replace the configured directory.
+        paths: if args.passthrough.iter().any(|a| !a.starts_with('-')) {
+            Vec::new()
+        } else {
+            section
+                .get("testDir")
+                .and_then(toml::Value::as_str)
+                .map_or_else(Vec::new, |dir| vec![project_root.join(dir)])
+        },
+        name_pattern: args.filter.clone(),
+        workers: args.workers.or_else(|| number("workers").and_then(|n| u32::try_from(n).ok())),
+        retries: args.retries.or_else(|| number("retries").and_then(|n| u32::try_from(n).ok())),
+        timeout_ms: number("timeout"),
+        shard: args.shard.clone(),
+        update_snapshots: args.update_snapshots.is_some(),
+        chain,
+        wallet: args.wallet.clone(),
+        coverage_dir: coverage_dir.clone(),
+        passthrough: args
+            .reporter
+            .iter()
+            .map(|r| format!("--reporter={r}"))
+            .chain(args.passthrough.iter().cloned())
+            .collect(),
+    };
+    let runtime = crate::js::Runtime::find(args.runtime.as_deref())?;
+    let status = runtime
+        .test(&run)?
+        .current_dir(project_root)
+        .status()
+        .context("starting the test runner")?;
+    if let Some(dir) = &coverage_dir {
+        report_coverage(dir, &output_dir)?;
+    }
+    match status.code() {
         Some(0) => Ok(()),
         Some(code) => bail!("tests failed (exit {code})"),
+        None => bail!("the test runner was ended by a signal"),
     }
+}
+
+/// Print the run's circuit coverage, summed over its workers' files in
+/// `parts`, and write it to `coverage.json` in `output_dir` for CI.
+fn report_coverage(parts: &Path, output_dir: &Path) -> Result<()> {
+    if !parts.is_dir() {
+        println!("\nCircuit coverage: no contract was called");
+        return Ok(());
+    }
+    let coverage = moonproof_testkit::Coverage::read_from(parts).context("reading the workers' coverage")?;
+    print!("\n{}", coverage.summary());
+    let path = output_dir.join("coverage.json");
+    std::fs::write(&path, serde_json::to_vec_pretty(&coverage.report())?)
+        .with_context(|| format!("writing {}", path.display()))?;
+    println!("  written to {}", path.display());
+    Ok(())
 }
