@@ -12,19 +12,12 @@
 //! passphrase and connects to the node, is serialised by its own async
 //! lock so two concurrent host fns cannot unlock twice.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use anyhow::{anyhow, Context as _, Result};
-use moonproof_ledger::coin_structure::contract::ContractAddress;
-use moonproof_contracts::providers::ErasedProviders;
-use moonproof_runtime::IrExecutable;
 use rand::rngs::{OsRng, StdRng};
 use rand::{RngCore, SeedableRng};
 
-use crate::witnesses::DynamicWitnesses;
-use moonproof_runtime_ir::ir::RuntimeIr;
 use moonproof_session::signer;
 use moonproof_session::wallet::{
     chain::{self, FacadeState, NetworkConfig, WalletSession},
@@ -52,7 +45,6 @@ struct Inner {
 }
 
 
-pub use moonproof_session::signer::SubmitContext;
 
 /// Session-level RNG strategy. Switched at runtime via
 /// [`ReplSession::seed_rng`] / [`ReplSession::reset_rng`]. Mutex
@@ -69,42 +61,6 @@ struct SessionState {
     unlocked: Option<Arc<UnlockedKeystore>>,
     wallet_session: Option<Arc<WalletSession>>,
     synced: Option<FacadeState>,
-    /// Loaded runtime IRs keyed by an opaque id the JS layer holds
-    /// onto. The id is what `load()` returns inside the JS handle
-    /// object; `deploy()` and `join()` look the IR up through the
-    /// session rather than serialising it across the JS boundary.
-    irs: HashMap<String, IrEntry>,
-    /// Deployed contracts keyed by address-derived id. Each entry
-    /// owns the cached executable + providers so repeat circuit
-    /// calls don't rebuild the provider stack.
-    deployed: HashMap<String, DeployedEntry>,
-    /// Monotonic counter for opaque handle ids.
-    next_id: u64,
-}
-
-/// Loaded IR plus the on-disk directory the verifier keys live in
-/// (`<dir>/keys/<circuit>.{prover,verifier}`).
-#[derive(Clone)]
-pub struct IrEntry {
-    pub ir: Arc<RuntimeIr>,
-    pub contract_dir: PathBuf,
-    pub name: String,
-}
-
-/// Deployed contract handle. The JS layer holds the id; every
-/// `c.<circuit>(...)` and `c.ledger.<field>` lookup re-enters Rust
-/// through the host fn that resolves this entry. The executable
-/// stores [`DynamicWitnesses`] so deploys with a JS-callback
-/// witnesses bundle and deploys without witnesses share one type.
-#[derive(Clone)]
-pub struct DeployedEntry {
-    pub address: ContractAddress,
-    pub ir_id: String,
-    pub executable: Arc<IrExecutable<DynamicWitnesses>>,
-    pub providers: Arc<ErasedProviders>,
-    /// What the contract's witnesses last left: each call starts from it
-    /// and stores the private state the call produced.
-    pub private_state: Arc<Mutex<moonproof_runtime_ir::RuntimeValue>>,
 }
 
 impl ReplSession {
@@ -174,17 +130,6 @@ impl ReplSession {
             RngMode::Seeded(rng) => rng.fill_bytes(&mut out),
         }
         out
-    }
-
-    /// Build the chain-time + network-id + dust fee-balancing tuple
-    /// every submit-pipeline (deploy / call / maintenance) needs.
-    /// Forces a fresh sync against the indexer so the chain-tip
-    /// timestamp + dust state are up-to-date. Centralized here so
-    /// host fns don't duplicate the build pattern.
-    pub async fn submit_context(&self) -> Result<SubmitContext> {
-        let session = self.ensure_wallet().await?;
-        let synced = self.refresh_sync().await?;
-        Ok(signer::submit_context(&session, &synced))
     }
 
     /// Resolve the network preset (lazy). Cached after the first
@@ -305,59 +250,5 @@ impl ReplSession {
         Ok(net)
     }
 
-    /// Register a freshly loaded IR. Returns the opaque id the JS
-    /// `load()` call surfaces to the caller.
-    pub fn register_ir(&self, name: String, contract_dir: PathBuf, ir: Arc<RuntimeIr>) -> String {
-        let mut st = self.inner.state.lock().unwrap();
-        let id = format!("ir-{}", next_id(&mut st.next_id));
-        st.irs.insert(
-            id.clone(),
-            IrEntry {
-                ir,
-                contract_dir,
-                name,
-            },
-        );
-        id
-    }
-
-    /// Look up a previously registered IR by id.
-    pub fn ir(&self, id: &str) -> Option<IrEntry> {
-        self.inner.state.lock().unwrap().irs.get(id).cloned()
-    }
-
-    /// Register a freshly deployed (or joined) contract. Returns
-    /// the opaque id the JS deployed-contract handle carries.
-    pub fn register_deployed(&self, entry: DeployedEntry) -> String {
-        let mut st = self.inner.state.lock().unwrap();
-        let id = format!("dc-{}", next_id(&mut st.next_id));
-        st.deployed.insert(id.clone(), entry);
-        id
-    }
-
-    /// Look up a deployed contract by id.
-    pub fn deployed(&self, id: &str) -> Option<DeployedEntry> {
-        self.inner.state.lock().unwrap().deployed.get(id).cloned()
-    }
-
-    /// Borrow any registered deployed contract. Used by `scopedTx`
-    /// to pluck a provider stack — every deployed entry shares the
-    /// same wallet/network bundle, so any one suffices for scope
-    /// merging.
-    pub fn any_deployed(&self) -> Option<DeployedEntry> {
-        self.inner
-            .state
-            .lock()
-            .unwrap()
-            .deployed
-            .values()
-            .next()
-            .cloned()
-    }
 }
 
-fn next_id(counter: &mut u64) -> u64 {
-    let id = *counter;
-    *counter = counter.checked_add(1).unwrap_or(0);
-    id
-}

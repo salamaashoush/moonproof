@@ -50,13 +50,9 @@ declare module "moonproof" {
     calls: Array<{ contract: string; circuit: string; effects: Effects }>;
     /** Everything the call puts on chain, serialized: what `toExpose` searches. */
     publicData: Uint8Array;
-  }
-
-  /** What a circuit call answered on a network. */
-  export interface NetworkReceipt<R = unknown> {
-    result: R;
-    txHash: string;
-    blockHeight: number;
+    /** Where the call's transaction landed, on a network; absent on the simulator and inside a batch. */
+    txHash?: string;
+    blockHeight?: number;
   }
 
   /** A named party: the keys a deploy or a call is made with. */
@@ -125,6 +121,15 @@ declare module "moonproof" {
       : never;
   };
 
+  /** Where a transaction landed. */
+  export interface Landed {
+    txHash: string;
+    blockHeight: number;
+  }
+
+  /** A maintenance transaction's answer: where it landed on a network; `undefined` on the simulator. */
+  type Maintained = Promise<Landed | undefined>;
+
   /** A deployed contract, calling its circuits as one account. */
   export type Contract<S extends ContractShape = UntypedContract, PS = unknown> = Circuits<S> & {
     /** Each circuit, answering the call's receipt rather than its value. */
@@ -162,10 +167,23 @@ declare module "moonproof" {
     privateState(): Promise<PS>;
     /** The contract's address, hex-encoded. */
     address(): Promise<string>;
+    /**
+     * Each provable circuit's verifier key, maintained as the contract's
+     * maintenance authority: a call to a circuit whose key is removed is
+     * rejected until one is inserted.
+     */
+    readonly circuitMaintenanceTx: {
+      [K in keyof S["circuits"]]: {
+        removeVerifierKey(): Maintained;
+        insertVerifierKey(verifierKey: ByteInput): Maintained;
+      };
+    };
+    /** Make the holder of a 32-byte signing key the contract's sole maintenance authority. */
+    readonly contractMaintenanceTx: { replaceAuthority(signingKey: ByteInput): Maintained };
   };
 
   /** The class every deployed contract is an instance of; made by `chain.deploy`, not `new`. */
-  export const Contract: { readonly prototype: Contract<any, any> };
+  export const Contract: abstract new () => Contract<any, any>;
 
   export interface DeployOptions<S extends ContractShape, PS> {
     /** Who deploys: the constructor's `ownPublicKey()`. Defaults to `alice` on the simulator, the wallet on a network. */
@@ -178,11 +196,22 @@ declare module "moonproof" {
     privateState?: PS;
   }
 
-  /** Deploy a project contract. */
-  export type Deploy = <K extends [keyof Contracts] extends [never] ? string : keyof Contracts & string, PS = unknown>(
-    contract: K,
-    options?: DeployOptions<ShapeOf<K>, PS>,
-  ) => Promise<Contract<ShapeOf<K>, PS>>;
+  /** The witnesses a joined contract's circuits call, and their starting private state. */
+  export type JoinOptions<S extends ContractShape, PS> = Pick<DeployOptions<S, PS>, "witnesses" | "privateState">;
+
+  type ContractName = [keyof Contracts] extends [never] ? string : keyof Contracts & string;
+
+  /** Deploy a project contract by name, or a loaded `Artifact`. */
+  export type Deploy = {
+    <K extends ContractName, PS = unknown>(
+      contract: K,
+      options?: DeployOptions<ShapeOf<K>, PS>,
+    ): Promise<Contract<ShapeOf<K>, PS>>;
+    <PS = unknown>(
+      contract: Artifact,
+      options?: DeployOptions<UntypedContract, PS>,
+    ): Promise<Contract<UntypedContract, PS>>;
+  };
 
   /**
    * A chain to deploy the project's contracts on: the in-process
@@ -192,6 +221,24 @@ declare module "moonproof" {
     /** `"simulator"`, or the network's name. */
     readonly kind: string;
     deploy: Deploy;
+    /** Join the contract deployed at `address`, as a project contract by name or a loaded `Artifact`. */
+    join<K extends ContractName, PS = unknown>(
+      contract: K,
+      address: string,
+      options?: JoinOptions<ShapeOf<K>, PS>,
+    ): Promise<Contract<ShapeOf<K>, PS>>;
+    join<PS = unknown>(
+      contract: Artifact,
+      address: string,
+      options?: JoinOptions<UntypedContract, PS>,
+    ): Promise<Contract<UntypedContract, PS>>;
+    /**
+     * Run `body`: every circuit call it makes on this chain lands
+     * together when it finishes (on a network, as one transaction), or
+     * none does when it throws. Resolves to where the transaction
+     * landed; `undefined` on the simulator or when `body` made no call.
+     */
+    batch(body: () => unknown | Promise<unknown>): Promise<Landed | undefined>;
     /**
      * An account by name. On the simulator any name has keys of its own;
      * on a network only names mapped to the unlocked wallet resolve.
@@ -211,7 +258,7 @@ declare module "moonproof" {
   }
 
   /** The class every chain is an instance of; made by `simulator()` or `connect()`, not `new`. */
-  export const Chain: { readonly prototype: Chain };
+  export const Chain: abstract new () => Chain;
 
   /**
    * The in-process chain: the project's contracts execute their circuits
@@ -226,7 +273,8 @@ declare module "moonproof" {
 
   /**
    * The configured network `network` (the session's when omitted),
-   * signing with wallet `wallet` (the session's when omitted).
+   * signing with wallet `wallet` (the session's when omitted): the same
+   * chain each time for the same network and wallet.
    */
   export function connect(network?: string, wallet?: string): Promise<Chain>;
 
@@ -257,69 +305,39 @@ declare module "moonproof" {
     | { stage: "submitted"; txHash: string }
     | { stage: "in-block" | "finalized"; txHash: string; blockHash: string; blockHeight: number };
 
-  export interface Finalized {
-    txHash: string;
-    blockHash: string;
-    blockHeight: number;
-  }
-
-  /** A compiled contract loaded into the session. */
-  export interface IrHandle {
-    readonly id: string;
+  /**
+   * A compiled contract: deploy or join it on any chain, as a project
+   * contract's name is.
+   */
+  export interface Artifact {
     readonly name: string;
+    /** The directory its IR and keys were loaded from. */
     readonly contractDir: string;
+    /** The exported circuits. */
     readonly circuits: string[];
     readonly ledger: string[];
     readonly witnesses: string[];
   }
 
   /** The class `load` answers instances of; not constructible. */
-  export const IrHandle: { readonly prototype: IrHandle };
-
-  /** What a circuit call on the network answered. */
-  export interface CircuitTx {
-    circuit: string;
-    address: string;
-    txHash: string;
-    blockHeight: number;
-    result: unknown;
-  }
-
-  /**
-   * A contract deployed or joined on the network. Each circuit is a
-   * method answering a `CircuitTx`; read it as `handle[name]`.
-   */
-  export interface DeployedHandle {
-    readonly id: string;
-    readonly name: string;
-    /** `0x`-prefixed hex. */
-    readonly address: string;
-    readonly circuits: string[];
-    readonly ledger: Record<string, () => Promise<unknown>>;
-    privateState(): unknown;
-    readonly circuitMaintenanceTx: Record<
-      string,
-      { removeVerifierKey(): Promise<Finalized>; insertVerifierKey(verifierKey: ByteInput): Promise<Finalized> }
-    >;
-    readonly contractMaintenanceTx: { replaceAuthority(signingKey: ByteInput): Promise<Finalized> };
-    readonly [circuit: string]: unknown;
-  }
-
-  /** The class `deploy` and `join` answer instances of; not constructible. */
-  export const DeployedHandle: { readonly prototype: DeployedHandle };
-
-  export interface DeployHandleOptions {
-    /** Each witness as `(privateState, args) => ({ observed, next })`. */
-    witnesses?: Record<string, (privateState: any, args: unknown[]) => { observed: unknown; next: unknown }>;
-    initialState?: unknown;
-  }
+  export const Artifact: abstract new () => Artifact;
 
   /** Load a compiled contract: a `.compact` source, its output directory, or its `runtime-ir.cbor`. */
-  export function load(path: string): IrHandle;
-  export function deploy(contract: IrHandle, args?: unknown, options?: DeployHandleOptions): Promise<DeployedHandle>;
-  export function join(contract: IrHandle, address: string, options?: DeployHandleOptions): Promise<DeployedHandle>;
-  /** Run `body`, merging every circuit call it makes into one transaction. */
-  export function scopedTx(body: () => unknown | Promise<unknown>, options?: { scopeName?: string }): Promise<Finalized>;
+  export function load(path: string): Artifact;
+  /** `(await connect()).deploy(contract, { ...options, args })`. */
+  export function deploy<PS = unknown>(
+    contract: Artifact | string,
+    args?: unknown,
+    options?: Omit<DeployOptions<UntypedContract, PS>, "args">,
+  ): Promise<Contract<UntypedContract, PS>>;
+  /** `(await connect()).join(contract, address, options)`. */
+  export function join<PS = unknown>(
+    contract: Artifact | string,
+    address: string,
+    options?: JoinOptions<UntypedContract, PS>,
+  ): Promise<Contract<UntypedContract, PS>>;
+  /** `(await connect()).batch(body)`: every circuit call `body` makes lands in one transaction. */
+  export function scopedTx(body: () => unknown | Promise<unknown>): Promise<Landed | undefined>;
 
   export const wallet: {
     address(): Promise<string>;

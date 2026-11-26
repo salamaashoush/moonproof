@@ -60,8 +60,7 @@ const ROOT_GLOBALS: &[&str] = &[
     "NIGHT",
     "Chain",
     "Contract",
-    "IrHandle",
-    "DeployedHandle",
+    "Artifact",
     "console",
     "globalThis",
     "JSON",
@@ -244,17 +243,19 @@ fn print_help() {
     println!(".exit                    quit the REPL (also Ctrl-D)");
     println!();
     println!("contract:");
-    println!("  load(path)               load runtime-ir.cbor or .compact (cached)");
-    println!("  await deploy(ir, args, {{witnesses?, initialState?}})  deploy + wait, returns Proxy");
-    println!("  await join(ir, addr, {{witnesses?}})                   attach to deployed address");
-    println!("  await c.<circuit>(...)                                invoke provable circuit");
-    println!("  await c.ledger.<f>()                                  read on-chain ledger field");
+    println!("  load(path)               an Artifact from runtime-ir.cbor or .compact (cached)");
+    println!("  await deploy(artifact, args?, {{witnesses?, privateState?}})  a Contract on the session's network");
+    println!("  await join(artifact, address, {{witnesses?, privateState?}})  a Contract already deployed");
+    println!("  await c.<circuit>(...)                                its return value");
+    println!("  await c.tx.<circuit>(...)                             its receipt (txHash, effects, events)");
+    println!("  await c.ledger.<f>()                                  read a ledger field");
     println!("  await c.circuitMaintenanceTx[<id>].removeVerifierKey()");
     println!("  await c.circuitMaintenanceTx[<id>].insertVerifierKey(vkBytes)");
     println!("  await c.contractMaintenanceTx.replaceAuthority(signingKeyBytes)");
-    println!("  await scopedTx(async (ctx) => {{ await c1.foo(); await c2.bar(); }}, {{scopeName?}})");
+    println!("  await scopedTx(async () => {{ await c1.foo(); await c2.bar(); }})  one transaction");
+    println!("  await connect(network?, wallet?) / simulator()       a Chain to deploy, join and batch on");
     println!();
-    println!("  witnesses option: {{ name: (privateState, args) => ({{observed, next}}) }}");
+    println!("  witnesses option: {{ name: (privateState, ...args) => ({{observed, next}}) }}");
     println!("  bigints round-trip via JSON.stringify replacer → decimal strings");
     println!();
     println!("wallet:");
@@ -460,9 +461,11 @@ impl Highlighter for ConsoleHelper {
 const HINTS: &[(&str, &str)] = &[
     ("load", "(path)"),
     ("compactc", "(source)"),
-    ("deploy", "(ir, args?, {witnesses?, initialState?})"),
-    ("join", "(ir, addr, {witnesses?})"),
-    ("scopedTx", "(async (ctx) => {...}, {scopeName?})"),
+    ("deploy", "(artifact, args?, {witnesses?, privateState?})"),
+    ("join", "(artifact, address, {witnesses?, privateState?})"),
+    ("scopedTx", "(async () => {...})"),
+    ("connect", "(network?, wallet?)"),
+    ("simulator", "()"),
     ("tx", "(hash)"),
     ("tx.wait", "(hash, {intervalMs?, timeoutMs?})"),
     ("until", "(predicate, {intervalMs?, timeoutMs?})"),

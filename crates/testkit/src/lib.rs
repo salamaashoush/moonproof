@@ -28,7 +28,7 @@ pub use coverage::{CircuitCoverage, Coverage, Outcome};
 pub use chain::{Batch, CallOutcome, CalleeOutcome, Chain, ContractId, Snapshot, Submitted, Witnesses};
 pub use contract_chain::ContractChain;
 #[cfg(feature = "network")]
-pub use network::NetworkChain;
+pub use network::{NetworkChain, RngSource};
 pub use effects::{BalanceChange, CallEffects, ClaimedCall, Holder, Token};
 pub use events::Event;
 pub use error::{Error, Result};

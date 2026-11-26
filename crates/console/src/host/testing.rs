@@ -2,10 +2,13 @@
 //! native classes over `moonproof-testkit`'s [`ContractChain`]:
 //!
 //! - `simulator()` answers a `Chain` running contracts in process;
-//!   `connect(network?, wallet?)` one on a configured network.
-//! - `Chain` deploys a project contract by name and moves balances and
-//!   the clock; `Contract` calls its circuits (each a method, its receipt
-//!   under `tx`), reads its ledger, and acts `as` another account.
+//!   `connect(network?, wallet?)` one on a configured network, the same
+//!   one each time for the same network and wallet.
+//! - `Chain` deploys a project contract by name or a loaded `Artifact`,
+//!   joins one already deployed, batches calls into one landing, and
+//!   moves balances and the clock; `Contract` calls its circuits (each a
+//!   method, its receipt under `tx`), reads its ledger, maintains its
+//!   verifier keys and authority, and acts `as` another account.
 //!
 //! Every native closure captures Rust handles only, never a JS value, so
 //! the collector sees each reference it must.
@@ -23,7 +26,8 @@ use moonproof_runtime::NoWitnesses;
 use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_testkit::{
-    Account, Artifact, CallOutcome, Chain, ContractChain, ContractId, Holder, NetworkChain, Snapshot, Token,
+    Account, Artifact, Batch, CallOutcome, Chain, ContractChain, ContractId, Holder, NetworkChain, RngSource,
+    Snapshot, Submitted, Token,
 };
 use rquickjs::class::Trace;
 use rquickjs::JsLifetime;
@@ -50,11 +54,16 @@ enum ProjectSource {
     WorkingDirectory(OnceLock<Result<Arc<TestProject>, String>>),
 }
 
-/// What one realm's chains share: the project, and the artifacts loaded
-/// from it so far.
+/// What one realm's chains share: the project, the artifacts loaded from
+/// it so far, and the network chains connected, one per network and
+/// wallet.
 struct Environment {
     project: ProjectSource,
     artifacts: Mutex<HashMap<String, Artifact>>,
+    networks: tokio::sync::Mutex<HashMap<(String, String), Arc<NetworkChain>>>,
+    /// Whether a network deploy is recorded in the project's deployment
+    /// cache: a script's or the console's is, a test's is not.
+    records_deployments: bool,
 }
 
 impl Environment {
@@ -82,6 +91,48 @@ impl Environment {
     fn account(&self, name: &str) -> anyhow::Result<Account> {
         let project = self.project().ok();
         Ok(Account::named(project.as_ref().map(|p| &p.config), name)?)
+    }
+
+    /// The chain on `network` signing with `wallet`: connected on first
+    /// use, the same chain after.
+    async fn network_chain(
+        &self,
+        network: moonproof_session::wallet::chain::NetworkConfig,
+        wallet: String,
+        rng: Option<RngSource>,
+    ) -> anyhow::Result<Arc<NetworkChain>> {
+        let mut networks = self.networks.lock().await;
+        let key = (network.name.clone(), wallet.clone());
+        if let Some(found) = networks.get(&key) {
+            return Ok(Arc::clone(found));
+        }
+        let signer = moonproof_session::signer::Signer::connect(network, &wallet).await?;
+        let mut chain = NetworkChain::new(Arc::new(signer));
+        if self.records_deployments {
+            if let Ok(project) = self.project() {
+                chain = chain.recording_deployments(project.root.clone());
+            }
+        }
+        if let Some(rng) = rng {
+            chain = chain.with_rng(rng);
+        }
+        let chain = Arc::new(chain);
+        networks.insert(key, Arc::clone(&chain));
+        Ok(chain)
+    }
+
+    /// The artifact `contract` names: a project contract by name, or a
+    /// loaded `Artifact`.
+    fn artifact_of<'js>(&self, ctx: &Ctx<'js>, contract: &Value<'js>) -> rquickjs::Result<Artifact> {
+        if let Ok(loaded) = Class::<ArtifactJs>::from_value(contract) {
+            return Ok(loaded.borrow().artifact.clone());
+        }
+        let name = contract
+            .as_string()
+            .map(rquickjs::String::to_string)
+            .transpose()?
+            .ok_or_else(|| throw(ctx, anyhow!("a contract is a project contract's name or a loaded Artifact")))?;
+        self.artifact(&name).map_err(|e| throw(ctx, e))
     }
 
     /// The wallet `[dev.accounts.<name>] wallet` maps account `name` to.
@@ -123,24 +174,28 @@ pub struct TestingExtension {
 }
 
 impl TestingExtension {
-    /// The surface for `project`.
+    /// The surface for a test run of `project`, whose network deploys are
+    /// not recorded as the project's.
     #[must_use]
     pub fn new(project: Arc<TestProject>) -> Self {
-        Self::with(ProjectSource::Given(project))
+        Self::with(ProjectSource::Given(project), false)
     }
 
     /// The surface for the project the working directory is in, found when
-    /// a script first deploys or names an account.
+    /// a script first deploys or names an account; its network deploys are
+    /// recorded in the project's deployment cache.
     #[must_use]
     pub fn from_working_directory() -> Self {
-        Self::with(ProjectSource::WorkingDirectory(OnceLock::new()))
+        Self::with(ProjectSource::WorkingDirectory(OnceLock::new()), true)
     }
 
-    fn with(project: ProjectSource) -> Self {
+    fn with(project: ProjectSource, records_deployments: bool) -> Self {
         Self {
             environment: Arc::new(Environment {
                 project,
                 artifacts: Mutex::new(HashMap::new()),
+                networks: tokio::sync::Mutex::new(HashMap::new()),
+                records_deployments,
             }),
         }
     }
@@ -162,6 +217,7 @@ impl Extension for TestingExtension {
         let globals = ctx.globals();
         Class::<ChainJs>::define(&globals)?;
         Class::<ContractJs>::define(&globals)?;
+        Class::<ArtifactJs>::define(&globals)?;
         globals.set("simulator", Function::new(ctx.clone(), simulator)?.with_name("simulator")?)?;
         globals.set("connect", Function::new(ctx.clone(), connect)?.with_name("connect")?)?;
         globals.set("NIGHT", NIGHT)
@@ -194,19 +250,26 @@ fn connect(
     };
     let network =
         moonproof_session::signer::Signer::resolve_network(network.as_deref()).map_err(|e| throw(&ctx, e))?;
-    let work = async move {
-        let signer = moonproof_session::signer::Signer::connect(network, &wallet).await?;
-        Ok(NetworkChain::new(Arc::new(signer)))
-    };
-    super::promise(&ctx, work, move |ctx, chain: NetworkChain| {
-        Ok(Class::instance(
-            ctx.clone(),
-            ChainJs {
-                chain: Arc::new(chain),
-                env,
-            },
-        )?
-        .into_value())
+    // The session's seed, when a script sets one, makes the chain's
+    // transactions reproducible.
+    let rng = super::session(&ctx).ok().map(|session| -> RngSource { Arc::new(move || session.next_rng()) });
+    let work_env = Arc::clone(&env);
+    let work = async move { work_env.network_chain(network, wallet, rng).await };
+    super::promise(&ctx, work, move |ctx, chain: Arc<NetworkChain>| {
+        Ok(Class::instance(ctx.clone(), ChainJs { chain, env })?.into_value())
+    })
+}
+
+/// `connect()`, then `then` on the chain it answers: how the console's
+/// `deploy`, `join` and `scopedTx` act on the session's network.
+pub(crate) fn on_session_chain<'js, F>(ctx: &Ctx<'js>, then: F) -> rquickjs::Result<Promise<'js>>
+where
+    F: FnOnce(&Ctx<'js>, &ChainJs) -> rquickjs::Result<Promise<'js>> + 'js,
+{
+    let connected = connect(ctx.clone(), Opt(None), Opt(None))?;
+    let work = async move { connected.into_future::<Class<'js, ChainJs>>().await.map_err(|e| anyhow!("{e}")) };
+    super::promise(ctx, work, move |ctx, chain: Class<'js, ChainJs>| {
+        Ok(then(ctx, &chain.borrow())?.into_value())
     })
 }
 
@@ -265,44 +328,22 @@ impl ChainJs {
             clippy::needless_pass_by_value,
             reason = "rquickjs extracts JS arguments by value; a `&T` parameter would mean a borrowed class instance"
         )]
-        contract: String,
+        contract: Value<'js>,
         options: Opt<Value<'js>>,
     ) -> rquickjs::Result<Promise<'js>> {
-        let options = match options.0.filter(|v| !v.is_undefined() && !v.is_null()) {
-            None => None,
-            Some(value) => Some(
-                value
-                    .into_object()
-                    .ok_or_else(|| throw(&ctx, anyhow!("deploy options are an object")))?,
-            ),
-        };
-        let option = |key: &str| -> rquickjs::Result<Option<Value<'js>>> {
-            match &options {
-                Some(obj) => obj
-                    .get::<_, Option<Value<'js>>>(key)
-                    .map(|v| v.filter(|v| !v.is_undefined())),
-                None => Ok(None),
-            }
-        };
         let env = Arc::clone(&self.env);
         let chain = Arc::clone(&self.chain);
-        let artifact = env.artifact(&contract).map_err(|e| throw(&ctx, e))?;
-        let deployer = match option("as")? {
+        let artifact = env.artifact_of(&ctx, &contract)?;
+        let options = Options::from(&ctx, options.0, "deploy")?;
+        let deployer = match options.get("as")? {
             Some(account) => account_of(&ctx, &env, &*chain, &account)?,
-            None => match chain.signer() {
-                Some(signer) => signer.clone(),
-                None => env.account("alice").map_err(|e| throw(&ctx, e))?,
-            },
+            None => default_account(&env, &*chain).map_err(|e| throw(&ctx, e))?,
         };
-        let args = match option("args")? {
+        let args = match options.get("args")? {
             Some(value) => script_value(&ctx, value)?,
             None => RuntimeValue::Null,
         };
-        let witnesses = witnesses_from(&ctx, option("witnesses")?, &artifact)?;
-        let private_state = match option("privateState")? {
-            Some(value) => js_to_runtime(&ctx, value).map_err(|e| throw(&ctx, e))?,
-            None => RuntimeValue::Null,
-        };
+        let (witnesses, private_state) = options.witnesses(&ctx, &artifact)?;
         let (work_chain, work_artifact, work_deployer) = (Arc::clone(&chain), artifact.clone(), deployer.clone());
         let work = ferrijs::host::scoped(&ctx, async move {
             let id = work_chain
@@ -324,6 +365,79 @@ impl ChainJs {
             };
             Ok(contract_instance(ctx, handle)?.into_inner().into_value())
         })
+    }
+
+    /// Join the contract deployed at `address` as `contract` (a project
+    /// contract's name or a loaded `Artifact`); `options` names its
+    /// `witnesses` and their starting `privateState`.
+    pub fn join<'js>(
+        &self,
+        #[expect(clippy::needless_pass_by_value, reason = "rquickjs hands a method its `Ctx` by value")]
+        ctx: Ctx<'js>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "rquickjs extracts JS arguments by value; a `&T` parameter would mean a borrowed class instance"
+        )]
+        contract: Value<'js>,
+        #[expect(
+            clippy::needless_pass_by_value,
+            reason = "rquickjs extracts JS arguments by value; a `&T` parameter would mean a borrowed class instance"
+        )]
+        address: String,
+        options: Opt<Value<'js>>,
+    ) -> rquickjs::Result<Promise<'js>> {
+        let env = Arc::clone(&self.env);
+        let chain = Arc::clone(&self.chain);
+        let artifact = env.artifact_of(&ctx, &contract)?;
+        let address = contract_address(&address).map_err(|e| throw(&ctx, e))?;
+        let options = Options::from(&ctx, options.0, "join")?;
+        let account = default_account(&env, &*chain).map_err(|e| throw(&ctx, e))?;
+        let (witnesses, private_state) = options.witnesses(&ctx, &artifact)?;
+        let (work_chain, work_artifact) = (Arc::clone(&chain), artifact.clone());
+        let work = ferrijs::host::scoped(&ctx, async move {
+            Ok(work_chain.join(&work_artifact, address, witnesses, private_state).await?)
+        });
+        super::promise(&ctx, work, move |ctx, id: ContractId| {
+            let handle = Handle {
+                chain,
+                env,
+                id,
+                artifact,
+                account,
+                address,
+            };
+            Ok(contract_instance(ctx, handle)?.into_inner().into_value())
+        })
+    }
+
+    /// Run `body`, every circuit call it makes on this chain landing
+    /// together when it finishes (on a network, as one transaction), or
+    /// none of them when it throws. Resolves to the transaction landed,
+    /// or `undefined` on the simulator or when `body` made no call.
+    pub fn batch<'js>(
+        &self,
+        #[expect(clippy::needless_pass_by_value, reason = "rquickjs hands a method its `Ctx` by value")]
+        ctx: Ctx<'js>,
+        body: Function<'js>,
+    ) -> rquickjs::Result<Promise<'js>> {
+        let chain = Arc::clone(&self.chain);
+        let body = ferrijs::host::Callback::save(&ctx, body);
+        let run_ctx = ctx.clone();
+        let work = ferrijs::host::scoped(&ctx, async move {
+            let batch = chain.begin_batch().await?;
+            let ran = {
+                let _open = OpenBatch::open(&run_ctx, &chain, batch.id());
+                body.call_async(&run_ctx, ()).await
+            };
+            match ran {
+                Ok(_) => Ok(chain.commit_batch(batch).await?),
+                Err(error) => {
+                    chain.abort_batch(batch).await?;
+                    Err(anyhow!("the batch threw, so none of its calls landed: {}", thrown_message(&run_ctx, error)))
+                },
+            }
+        });
+        super::promise(&ctx, work, |ctx, submitted: Option<Submitted>| submitted_to_js(ctx, submitted.as_ref()))
     }
 
     /// Add `amount` of `token` (NIGHT by default) to an account's or a
@@ -642,6 +756,8 @@ const RESERVED: &[&str] = &[
     "mintedToken",
     "ledger",
     "tx",
+    "circuitMaintenanceTx",
+    "contractMaintenanceTx",
     "constructor",
 ];
 
@@ -681,7 +797,227 @@ fn contract_instance<'js>(
         }
     }
     instance.set("tx", tx)?;
+    instance.set("circuitMaintenanceTx", circuit_maintenance(ctx, &handle)?)?;
+    let contract_maintenance = Object::new(ctx.clone())?;
+    let h = handle.clone();
+    contract_maintenance.set(
+        "replaceAuthority",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, key: Value<'js>| -> rquickjs::Result<Promise<'js>> {
+            let key: [u8; 32] = super::prove::value_to_bytes(&ctx, &key)?
+                .try_into()
+                .map_err(|bytes: Vec<u8>| throw(&ctx, anyhow!("a signing key is 32 bytes, not {}", bytes.len())))?;
+            let h = h.clone();
+            let work = async move { Ok(h.chain.replace_authority(h.id, key).await?) };
+            super::promise(&ctx, work, |ctx, submitted: Option<Submitted>| submitted_to_js(ctx, submitted.as_ref()))
+        })?,
+    )?;
+    instance.set("contractMaintenanceTx", contract_maintenance)?;
     Ok(instance)
+}
+
+/// `{ [circuit]: { removeVerifierKey(), insertVerifierKey(key) } }` for
+/// each provable circuit.
+fn circuit_maintenance<'js>(ctx: &Ctx<'js>, handle: &Handle) -> rquickjs::Result<Object<'js>> {
+    let all = Object::new(ctx.clone())?;
+    for circuit in handle.artifact.circuits().iter().filter(|c| c.exported && c.proof) {
+        let ops = Object::new(ctx.clone())?;
+        let (h, name) = (handle.clone(), circuit.name.clone());
+        ops.set(
+            "removeVerifierKey",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>| -> rquickjs::Result<Promise<'js>> {
+                let (h, name) = (h.clone(), name.clone());
+                let work = async move { Ok(h.chain.remove_verifier_key(h.id, &name).await?) };
+                super::promise(&ctx, work, |ctx, submitted: Option<Submitted>| {
+                    submitted_to_js(ctx, submitted.as_ref())
+                })
+            })?,
+        )?;
+        let (h, name) = (handle.clone(), circuit.name.clone());
+        ops.set(
+            "insertVerifierKey",
+            Function::new(ctx.clone(), move |ctx: Ctx<'js>, key: Value<'js>| -> rquickjs::Result<Promise<'js>> {
+                let key = super::prove::value_to_bytes(&ctx, &key)?;
+                let (h, name) = (h.clone(), name.clone());
+                let work = async move { Ok(h.chain.insert_verifier_key(h.id, &name, &key).await?) };
+                super::promise(&ctx, work, |ctx, submitted: Option<Submitted>| {
+                    submitted_to_js(ctx, submitted.as_ref())
+                })
+            })?,
+        )?;
+        all.set(circuit.name.as_str(), ops)?;
+    }
+    Ok(all)
+}
+
+/// `{ txHash, blockHeight }` for a landed transaction; `undefined` where
+/// none was submitted.
+fn submitted_to_js<'js>(ctx: &Ctx<'js>, submitted: Option<&Submitted>) -> rquickjs::Result<Value<'js>> {
+    let Some(submitted) = submitted else {
+        return Ok(Value::new_undefined(ctx.clone()));
+    };
+    let obj = Object::new(ctx.clone())?;
+    obj.set("txHash", submitted.tx_hash.as_str())?;
+    obj.set("blockHeight", whole_number(ctx, submitted.block_height)?)?;
+    Ok(obj.into_value())
+}
+
+/// The batches open in the realm, by the chain they batch: realm state
+/// rather than a task-local, since a batch body's calls are futures of
+/// their own on the event loop and only the realm is common to them.
+#[derive(Default)]
+struct OpenBatches(Vec<(usize, u64)>);
+
+fn chain_key(chain: &Arc<dyn ContractChain>) -> usize {
+    Arc::as_ptr(chain).cast::<()>() as usize
+}
+
+/// The batch open on `chain` when a script makes a call, if any.
+fn open_batch(ctx: &Ctx<'_>, chain: &Arc<dyn ContractChain>) -> Option<u64> {
+    let key = chain_key(chain);
+    ferrijs::host::with(ctx, |open: &mut OpenBatches| {
+        open.0.iter().rev().find(|(chain, _)| *chain == key).map(|(_, batch)| *batch)
+    })
+    .flatten()
+}
+
+/// Keeps a batch open for as long as it lives.
+struct OpenBatch<'js> {
+    ctx: Ctx<'js>,
+    entry: (usize, u64),
+}
+
+impl<'js> OpenBatch<'js> {
+    fn open(ctx: &Ctx<'js>, chain: &Arc<dyn ContractChain>, batch: u64) -> Self {
+        let entry = (chain_key(chain), batch);
+        ferrijs::host::with_or_default(ctx, |open: &mut OpenBatches| open.0.push(entry));
+        Self { ctx: ctx.clone(), entry }
+    }
+}
+
+impl Drop for OpenBatch<'_> {
+    fn drop(&mut self) {
+        // Two batches awaited together close in either order, so this
+        // removes its own entry rather than the last.
+        ferrijs::host::with(&self.ctx, |open: &mut OpenBatches| {
+            if let Some(at) = open.0.iter().rposition(|entry| *entry == self.entry) {
+                open.0.remove(at);
+            }
+        });
+    }
+}
+
+/// What a script function threw, as text.
+fn thrown_message(ctx: &Ctx<'_>, error: rquickjs::Error) -> String {
+    use ferrijs::JsResultExt as _;
+    Err::<(), _>(error).or_script_error(ctx).err().map_or_else(String::new, |e| e.message)
+}
+
+/// A compiled contract: loaded from its output with `load(path)`, or a
+/// project contract by name. Deploy or join it on any chain.
+#[derive(Trace, JsLifetime)]
+#[rquickjs::class(rename = "Artifact")]
+pub struct ArtifactJs {
+    #[qjs(skip_trace)]
+    artifact: Artifact,
+}
+
+impl ArtifactJs {
+    pub(crate) fn new(artifact: Artifact) -> Self {
+        Self { artifact }
+    }
+}
+
+#[rquickjs::methods(rename_all = "camelCase")]
+impl ArtifactJs {
+    /// An artifact comes from `load`, never `new`.
+    #[qjs(constructor)]
+    pub fn construct(
+        #[expect(clippy::needless_pass_by_value, reason = "rquickjs hands a constructor its `Ctx` by value")]
+        ctx: Ctx<'_>,
+    ) -> rquickjs::Result<Self> {
+        Err(throw(&ctx, anyhow!("an Artifact comes from load(path), not new Artifact()")))
+    }
+
+    #[qjs(get)]
+    pub fn name(&self) -> String {
+        self.artifact.name().to_owned()
+    }
+
+    /// The directory its IR and keys were loaded from.
+    #[qjs(get)]
+    pub fn contract_dir(&self) -> String {
+        self.artifact.dir().display().to_string()
+    }
+
+    /// The exported circuits.
+    #[qjs(get)]
+    pub fn circuits(&self) -> Vec<String> {
+        self.artifact.circuits().iter().filter(|c| c.exported).map(|c| c.name.clone()).collect()
+    }
+
+    /// The ledger fields.
+    #[qjs(get)]
+    pub fn ledger(&self) -> Vec<String> {
+        self.artifact.ledger_fields().iter().map(|f| f.name.clone()).collect()
+    }
+
+    /// The witnesses its circuits call.
+    #[qjs(get)]
+    pub fn witnesses(&self) -> Vec<String> {
+        self.artifact.witnesses().iter().map(|w| w.name.clone()).collect()
+    }
+}
+
+/// A deploy's or a join's options object, read a key at a time.
+struct Options<'js>(Option<Object<'js>>);
+
+impl<'js> Options<'js> {
+    fn from(ctx: &Ctx<'js>, value: Option<Value<'js>>, what: &str) -> rquickjs::Result<Self> {
+        match value.filter(|v| !v.is_undefined() && !v.is_null()) {
+            None => Ok(Self(None)),
+            Some(value) => value
+                .into_object()
+                .map(|obj| Self(Some(obj)))
+                .ok_or_else(|| throw(ctx, anyhow!("{what} options are an object"))),
+        }
+    }
+
+    fn get(&self, key: &str) -> rquickjs::Result<Option<Value<'js>>> {
+        match &self.0 {
+            Some(obj) => obj.get::<_, Option<Value<'js>>>(key).map(|v| v.filter(|v| !v.is_undefined())),
+            None => Ok(None),
+        }
+    }
+
+    /// The `witnesses` and their starting `privateState`.
+    fn witnesses(
+        &self,
+        ctx: &Ctx<'js>,
+        artifact: &Artifact,
+    ) -> rquickjs::Result<(Arc<dyn Witnesses>, RuntimeValue)> {
+        let witnesses = witnesses_from(ctx, self.get("witnesses")?, artifact)?;
+        let private_state = match self.get("privateState")? {
+            Some(value) => js_to_runtime(ctx, value).map_err(|e| throw(ctx, e))?,
+            None => RuntimeValue::Null,
+        };
+        Ok((witnesses, private_state))
+    }
+}
+
+/// Who acts when a script names no one: where one wallet signs, that
+/// wallet; on the simulator, `alice`.
+fn default_account(env: &Environment, chain: &dyn ContractChain) -> anyhow::Result<Account> {
+    match chain.signer() {
+        Some(signer) => Ok(signer.clone()),
+        None => env.account("alice"),
+    }
+}
+
+/// A contract address from hex, with or without `0x`.
+fn contract_address(text: &str) -> anyhow::Result<[u8; 32]> {
+    let trimmed = text.strip_prefix("0x").unwrap_or(text);
+    let bytes = hex::decode(trimmed).map_err(|e| anyhow!("`{text}` is not a hex address: {e}"))?;
+    <[u8; 32]>::try_from(bytes.as_slice()).map_err(|_| anyhow!("an address is 32 bytes, not {}", bytes.len()))
 }
 
 fn read_field<'js>(
@@ -707,10 +1043,18 @@ fn transact<'js>(
 ) -> rquickjs::Result<Promise<'js>> {
     let result_type = handle.artifact.circuit(&circuit).map(|c| c.result_type.clone());
     let args = circuit_args(ctx, args)?;
+    let batch = open_batch(ctx, &handle.chain);
     let handle = handle.clone();
     let work = ferrijs::host::scoped(ctx, async move {
         let result_type = result_type?;
-        match handle.chain.call(handle.id, &circuit, args, &handle.account).await {
+        let called = match batch {
+            Some(batch) => {
+                let batch = Batch::from_id(batch);
+                handle.chain.call_in(&batch, handle.id, &circuit, args, &handle.account).await
+            },
+            None => handle.chain.call(handle.id, &circuit, args, &handle.account).await,
+        };
+        match called {
             Ok(outcome) => Ok(Ok((outcome, result_type))),
             Err(moonproof_testkit::Error::Reverted { contract, circuit, reason }) => {
                 Ok(Err(Revert { contract, circuit, reason }))
@@ -861,11 +1205,7 @@ fn witnesses_from<'js>(
                 .iter()
                 .map(|w| (w.name.clone(), w.arguments.iter().map(|a| a.arg_type.clone()).collect()))
                 .collect();
-            Arc::new(
-                JsWitnesses::new(map)
-                    .with_argument_types(arguments)
-                    .with_spread_arguments(),
-            )
+            Arc::new(JsWitnesses::new(map).with_argument_types(arguments))
         },
         None => Arc::new(NoWitnesses),
     })

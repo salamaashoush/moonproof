@@ -65,7 +65,12 @@ pub struct NetworkChain {
     next_batch: AtomicU64,
     /// The project whose deployment cache records each deploy.
     records_in: Option<PathBuf>,
+    rng: Option<RngSource>,
 }
+
+/// Where each transaction's randomness comes from: a host seeds it to
+/// make a run's transactions reproducible.
+pub type RngSource = Arc<dyn Fn() -> rand::rngs::StdRng + Send + Sync>;
 
 impl std::fmt::Debug for NetworkChain {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -87,7 +92,20 @@ impl NetworkChain {
             batches: Mutex::new(HashMap::new()),
             next_batch: AtomicU64::new(1),
             records_in: None,
+            rng: None,
         }
+    }
+
+    /// The chain, drawing each transaction's randomness from `source`
+    /// rather than the operating system.
+    #[must_use]
+    pub fn with_rng(mut self, source: RngSource) -> Self {
+        self.rng = Some(source);
+        self
+    }
+
+    fn rng(&self) -> rand::rngs::StdRng {
+        self.rng.as_ref().map_or_else(rand::rngs::StdRng::from_entropy, |source| source())
     }
 
     /// The chain, recording each deploy in `project_root`'s deployment
@@ -260,7 +278,7 @@ impl ContractChain for NetworkChain {
             fee_balancing: Some(context.fee_balancing),
             register_circuits: None,
         };
-        let mut rng = rand::rngs::StdRng::from_entropy();
+        let mut rng = self.rng();
         let deployed = deploy_contract(&mut rng, Arc::new(executable), Arc::clone(&providers), options).await;
         self.signer.forget_sync().await;
         let contract = deployed.map_err(|e| fail(e.to_string()))?;
@@ -304,7 +322,7 @@ impl ContractChain for NetworkChain {
         let executable = IrExecutable::from_path(artifact.ir_path(), Arc::new(HostWitnesses(witnesses)))
             .map_err(|e| fail(e.to_string()))?
             .with_verifier_keys(artifact.verifier_keys().clone());
-        let mut rng = rand::rngs::StdRng::from_entropy();
+        let mut rng = self.rng();
         let contract = find_deployed_contract(
             &mut rng,
             Arc::new(executable),
@@ -609,7 +627,7 @@ impl NetworkChain {
             initial_private_state: Some(private_state),
             ..CallOptions::default()
         };
-        let mut rng = rand::rngs::StdRng::from_entropy();
+        let mut rng = self.rng();
         let called = deployed
             .contract
             .calls()
@@ -691,7 +709,7 @@ impl NetworkChain {
             network_id: context.network_id,
             fee_balancing: Some(context.fee_balancing),
         };
-        let submitted = submit(options, rand::rngs::StdRng::from_entropy()).await;
+        let submitted = submit(options, self.rng()).await;
         self.signer.forget_sync().await;
         let finalized = submitted.map_err(|e| fail(e.to_string()))?;
         Ok(Some(Submitted {

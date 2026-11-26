@@ -519,14 +519,14 @@ mod tests {
             .unwrap();
         assert_eq!(hidden.as_deref(), Some("\"\""));
         let classes = engine
-            .eval("[Chain, Contract, IrHandle, DeployedHandle].map((c) => typeof c).join(',')")
+            .eval("[Chain, Contract, Artifact].map((c) => typeof c).join(',')")
             .unwrap();
-        assert_eq!(classes.as_deref(), Some("\"function,function,function,function\""));
+        assert_eq!(classes.as_deref(), Some("\"function,function,function\""));
         let refused = engine
-            .eval("(() => { try { new DeployedHandle(); return 'built'; } catch (e) { return e.message; } })()")
+            .eval("(() => { try { new Contract(); return 'built'; } catch (e) { return e.message; } })()")
             .unwrap()
             .unwrap();
-        assert!(refused.contains("comes from deploy()"), "{refused}");
+        assert!(refused.contains("comes from chain.deploy()"), "{refused}");
     }
 
     #[test]

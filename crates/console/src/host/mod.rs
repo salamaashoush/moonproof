@@ -25,16 +25,12 @@ use ferrijs::{Extension, ModuleRegistry, NativeModule, ObjectModule};
 use crate::session::ReplSession;
 
 mod address;
-mod call;
 mod contracts;
-mod deployed;
 pub(crate) mod json_bridge;
-mod maintenance;
 mod network;
 pub(super) mod prove;
 mod receipt;
 mod rng;
-mod scoped;
 pub(crate) mod testing;
 mod tx;
 pub(crate) mod util;
@@ -86,7 +82,6 @@ impl Extension for MoonproofExtension {
         prove::install(ctx)?;
         address::install(ctx)?;
         rng::install(ctx)?;
-        scoped::install(ctx)?;
         util::install(ctx)?;
         install_node_globals(ctx)
     }
@@ -120,8 +115,7 @@ impl ObjectModule for MoonproofModule {
         "NIGHT",
         "Chain",
         "Contract",
-        "IrHandle",
-        "DeployedHandle",
+        "Artifact",
     ];
 
     fn build<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Object<'js>> {
@@ -201,25 +195,6 @@ where
 pub(crate) fn u128_to_bigint<'js>(ctx: &Ctx<'js>, n: u128) -> rquickjs::Result<Value<'js>> {
     let ctor: Function<'js> = ctx.globals().get("BigInt")?;
     ctor.call((n.to_string(),))
-}
-
-/// What a submitted transaction resolves to in script.
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct FinalizedView {
-    tx_hash: String,
-    block_hash: String,
-    block_height: u64,
-}
-
-impl From<&moonproof_contracts::types::FinalizedTxData> for FinalizedView {
-    fn from(data: &moonproof_contracts::types::FinalizedTxData) -> Self {
-        Self {
-            tx_hash: data.tx_hash.as_str().to_owned(),
-            block_hash: data.block_hash.as_str().to_owned(),
-            block_height: data.block_height,
-        }
-    }
 }
 
 /// A `Serialize` value handed to script through ferrijs-serde.
