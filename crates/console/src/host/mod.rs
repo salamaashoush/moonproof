@@ -2,8 +2,8 @@
 //! ferrijs [`Extension`].
 //!
 //! Each submodule installs one namespace (`wallet.*`, `network.*`, …)
-//! as a global, the preamble then adds the pure-JS helpers on top, and
-//! the `moonproof` native module re-exports the same objects so
+//! or class as a global, and the `moonproof` native module re-exports
+//! the same objects so
 //! `import { wallet } from 'moonproof'` and `require('moonproof')` see
 //! exactly what the globals are.
 //!
@@ -27,6 +27,7 @@ use crate::session::ReplSession;
 mod address;
 mod call;
 mod contracts;
+mod deployed;
 pub(crate) mod json_bridge;
 mod maintenance;
 mod network;
@@ -38,8 +39,6 @@ pub(crate) mod testing;
 mod tx;
 pub(crate) mod util;
 mod wallet;
-
-const PREAMBLE: &str = include_str!("../preamble.js");
 
 /// The console's host surface for one realm.
 pub(crate) struct MoonproofExtension {
@@ -83,21 +82,18 @@ impl Extension for MoonproofExtension {
         wallet::install(ctx)?;
         network::install(ctx)?;
         contracts::install(ctx)?;
-        call::install(ctx)?;
         tx::install(ctx)?;
         prove::install(ctx)?;
         address::install(ctx)?;
         rng::install(ctx)?;
-        maintenance::install(ctx)?;
         scoped::install(ctx)?;
         util::install(ctx)?;
-        install_node_globals(ctx)?;
-        ctx.eval::<(), _>(PREAMBLE)
+        install_node_globals(ctx)
     }
 }
 
-/// `import … from 'moonproof'`: the globals the extension and the
-/// preamble installed, read once when the module is first linked.
+/// `import … from 'moonproof'`: the globals the extension installed,
+/// read once when the module is first linked.
 struct MoonproofModule;
 
 impl ObjectModule for MoonproofModule {
@@ -124,6 +120,8 @@ impl ObjectModule for MoonproofModule {
         "NIGHT",
         "Chain",
         "Contract",
+        "IrHandle",
+        "DeployedHandle",
     ];
 
     fn build<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Object<'js>> {

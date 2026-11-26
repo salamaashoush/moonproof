@@ -1,22 +1,15 @@
-//! Circuit call + ledger read host fns.
-//!
-//! These two host functions are the dispatch targets the JS Proxy
-//! wrapping a `DeployedContract` calls into:
-//!
-//! - `__callCircuit(deployedId, circuitName, args)` — resolves once
-//!   `find_deployed_contract` + `CallTx::call` finish, with the
-//!   circuit's return value, the tx hash and the block height.
-//! - `__readLedger(deployedId, fieldName)` — resolves to a single
-//!   ledger field read from the indexer-backed contract state.
-//! - `__privateState(deployedId)` — what the contract's witnesses last
-//!   left.
+//! What a [`DeployedHandle`](super::deployed::DeployedHandle) does on
+//! the network: call a circuit (resolving once `find_deployed_contract`
+//! and the call finish, with the circuit's return value, the tx hash
+//! and the block height), read a ledger field from the indexer-backed
+//! contract state, and answer the private state its witnesses last
+//! left.
 //!
 //! Arguments arrive as JS values and results leave shaped by their
 //! declared types, as on the in-process chain.
 
 use anyhow::{anyhow, Context as _, Result};
-use ferrijs::rquickjs::function::Opt;
-use ferrijs::rquickjs::{self, Ctx, Function, Promise};
+use ferrijs::rquickjs::{self, Ctx, Promise, Value};
 use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_contracts::types::CircuitId;
 use moonproof_contracts::{find_deployed_contract, FindDeployedContractOptions};
@@ -28,44 +21,37 @@ use crate::session::ReplSession;
 use super::json_bridge::{js_to_runtime, ledger_to_js, runtime_to_js, typed_to_js};
 use super::scoped::{current_scope, ConsoleScopedCtx};
 
-pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
-    ctx.globals()
-        .set("__callCircuit", Function::new(ctx.clone(), call_circuit)?)?;
-    ctx.globals()
-        .set("__readLedger", Function::new(ctx.clone(), read_ledger)?)?;
-    ctx.globals().set(
-        "__privateState",
-        Function::new(ctx.clone(), |ctx: Ctx<'js>, deployed_id: String| -> rquickjs::Result<rquickjs::Value<'js>> {
-            let session = super::session(&ctx)?;
-            let deployed = session
-                .deployed(&deployed_id)
-                .ok_or_else(|| super::throw(&ctx, anyhow!("unknown deployed contract id `{deployed_id}`")))?;
-            let state = deployed
-                .private_state
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .clone();
-            runtime_to_js(&ctx, &state)
-        })?,
-    )
+/// What deployed contract `deployed_id`'s witnesses last left.
+pub(super) fn private_state<'js>(ctx: &Ctx<'js>, deployed_id: &str) -> rquickjs::Result<Value<'js>> {
+    let session = super::session(ctx)?;
+    let deployed = session
+        .deployed(deployed_id)
+        .ok_or_else(|| super::throw(ctx, anyhow!("unknown deployed contract id `{deployed_id}`")))?;
+    let state = deployed
+        .private_state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    runtime_to_js(ctx, &state)
 }
 
-fn call_circuit<'js>(
-    ctx: Ctx<'js>,
+/// Call `circuit_name` of deployed contract `deployed_id` with `args`.
+pub(super) fn call_circuit<'js>(
+    ctx: &Ctx<'js>,
     deployed_id: String,
     circuit_name: String,
-    args: Opt<rquickjs::Array<'js>>,
+    args: &[Value<'js>],
 ) -> rquickjs::Result<Promise<'js>> {
-    let args = circuit_args(&ctx, args.0)?;
-    let session = super::session(&ctx)?;
+    let args = circuit_args(ctx, args)?;
+    let session = super::session(ctx)?;
     // The scope is the one active when script made the call, not when
     // the future next runs: a `scopedTx` callback's later calls are
     // still made while its scope is open.
-    let scope = current_scope(&ctx);
-    let work = ferrijs::host::scoped(&ctx, async move {
+    let scope = current_scope(ctx);
+    let work = ferrijs::host::scoped(ctx, async move {
         Box::pin(invoke_circuit(&session, &deployed_id, &circuit_name, args, scope)).await
     });
-    super::promise(&ctx, work, |ctx, outcome: CircuitOutcome| {
+    super::promise(ctx, work, |ctx, outcome: CircuitOutcome| {
         let obj = rquickjs::Object::new(ctx.clone())?;
         obj.set("circuit", outcome.circuit.as_str())?;
         obj.set("address", outcome.address.as_str())?;
@@ -78,13 +64,10 @@ fn call_circuit<'js>(
 
 /// A circuit's positional arguments as the executor takes them: nothing,
 /// the one value, or the list.
-fn circuit_args<'js>(ctx: &Ctx<'js>, args: Option<rquickjs::Array<'js>>) -> rquickjs::Result<RuntimeValue> {
-    let Some(args) = args else {
-        return Ok(RuntimeValue::Null);
-    };
+fn circuit_args<'js>(ctx: &Ctx<'js>, args: &[Value<'js>]) -> rquickjs::Result<RuntimeValue> {
     let mut values = Vec::with_capacity(args.len());
-    for arg in args.iter::<rquickjs::Value<'js>>() {
-        values.push(js_to_runtime(ctx, arg?).map_err(|e| super::throw(ctx, e))?);
+    for arg in args {
+        values.push(js_to_runtime(ctx, arg.clone()).map_err(|e| super::throw(ctx, e))?);
     }
     Ok(match values.len() {
         0 => RuntimeValue::Null,
@@ -93,14 +76,11 @@ fn circuit_args<'js>(ctx: &Ctx<'js>, args: Option<rquickjs::Array<'js>>) -> rqui
     })
 }
 
-fn read_ledger<'js>(
-    ctx: Ctx<'js>,
-    deployed_id: String,
-    field: String,
-) -> rquickjs::Result<Promise<'js>> {
-    let session = super::session(&ctx)?;
+/// Read ledger field `field` of deployed contract `deployed_id`.
+pub(super) fn read_ledger<'js>(ctx: &Ctx<'js>, deployed_id: String, field: String) -> rquickjs::Result<Promise<'js>> {
+    let session = super::session(ctx)?;
     super::promise(
-        &ctx,
+        ctx,
         async move { read_ledger_field(&session, &deployed_id, &field).await },
         |ctx, (value, storage): (RuntimeValue, Storage)| ledger_to_js(ctx, &value, &storage),
     )

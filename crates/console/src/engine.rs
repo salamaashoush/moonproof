@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context as _, Result};
-use ferrijs::rquickjs::{self, CatchResultExt as _, CaughtError, Ctx, Function, Value};
+use ferrijs::rquickjs::{self, CatchResultExt as _, CaughtError, Ctx, Value};
 use ferrijs_bundle::{Bundler, BundlerOptions, BytecodeCache};
 use ferrijs::{
     ConsoleEntry, ConsoleLevel, ConsoleOptions, ConsoleSink, Identity, Limits, Permissions,
@@ -512,16 +512,21 @@ mod tests {
     }
 
     #[test]
-    fn maintenance_host_fns_bound() {
+    fn surface_is_native_classes_without_hidden_globals() {
         let engine = Engine::new(ConsoleArgs::default()).unwrap();
-        let out = engine
-            .eval(
-                "[typeof __circuitMaintenanceRemoveVk, \
-                  typeof __circuitMaintenanceInsertVk, \
-                  typeof __contractMaintenanceReplaceAuthority].join(',')",
-            )
+        let hidden = engine
+            .eval("Object.getOwnPropertyNames(globalThis).filter((k) => k.startsWith('__')).join(',')")
             .unwrap();
-        assert_eq!(out.as_deref(), Some("\"function,function,function\""));
+        assert_eq!(hidden.as_deref(), Some("\"\""));
+        let classes = engine
+            .eval("[Chain, Contract, IrHandle, DeployedHandle].map((c) => typeof c).join(',')")
+            .unwrap();
+        assert_eq!(classes.as_deref(), Some("\"function,function,function,function\""));
+        let refused = engine
+            .eval("(() => { try { new DeployedHandle(); return 'built'; } catch (e) { return e.message; } })()")
+            .unwrap()
+            .unwrap();
+        assert!(refused.contains("comes from deploy()"), "{refused}");
     }
 
     #[test]

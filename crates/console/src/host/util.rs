@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use super::throw;
 
 /// Install the helpers as globals.
-pub(crate) fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
+pub(crate) fn install(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
     let globals = ctx.globals();
     globals.set("hex", hex_namespace(ctx)?)?;
     globals.set("bytes", bytes_namespace(ctx)?)?;
@@ -131,9 +131,15 @@ fn duration_ms(ctx: &Ctx<'_>, ms: f64) -> rquickjs::Result<Duration> {
 /// with the first truthy answer of `predicate` (sync or async), checked
 /// once before the first wait; rejects on timeout or when the predicate
 /// throws.
-fn until<'js>(ctx: Ctx<'js>, predicate: Function<'js>, options: Opt<Object<'js>>) -> rquickjs::Result<Promise<'js>> {
+fn until<'js>(
+    #[expect(clippy::needless_pass_by_value, reason = "rquickjs hands a native function its `Ctx` by value")]
+    ctx: Ctx<'js>,
+    predicate: Function<'js>,
+    options: Opt<Object<'js>>,
+) -> rquickjs::Result<Promise<'js>> {
+    let options = options.0;
     let option = |key: &str, default: f64| -> rquickjs::Result<f64> {
-        match &options.0 {
+        match &options {
             Some(obj) => Ok(obj.get::<_, Option<f64>>(key)?.unwrap_or(default)),
             None => Ok(default),
         }
@@ -176,23 +182,46 @@ fn truthy(value: &Value<'_>) -> bool {
 }
 
 /// `assert(condition, message?)`: throws when `condition` is falsy.
-fn assert<'js>(ctx: Ctx<'js>, condition: Value<'js>, message: Opt<String>) -> rquickjs::Result<()> {
+fn assert<'js>(
+    #[expect(clippy::needless_pass_by_value, reason = "rquickjs hands a native function its `Ctx` by value")]
+    ctx: Ctx<'js>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "rquickjs extracts JS arguments by value; a `&T` parameter would mean a borrowed class instance"
+    )]
+    condition: Value<'js>,
+    message: Opt<String>,
+) -> rquickjs::Result<()> {
     if truthy(&condition) {
         return Ok(());
     }
-    let detail = message.0.map(|m| format!(": {m}")).unwrap_or_default();
+    let detail = message.0.map_or_else(String::new, |m| format!(": {m}"));
     Err(throw(&ctx, anyhow!("assertion failed{detail}")))
 }
 
 /// `assertEq(actual, expected, message?)`: throws unless the two are the
 /// same value (`Object.is`; bigints by value).
-fn assert_eq<'js>(ctx: Ctx<'js>, actual: Value<'js>, expected: Value<'js>, message: Opt<String>) -> rquickjs::Result<()> {
+fn assert_eq<'js>(
+    #[expect(clippy::needless_pass_by_value, reason = "rquickjs hands a native function its `Ctx` by value")]
+    ctx: Ctx<'js>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "rquickjs extracts JS arguments by value; a `&T` parameter would mean a borrowed class instance"
+    )]
+    actual: Value<'js>,
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "rquickjs extracts JS arguments by value; a `&T` parameter would mean a borrowed class instance"
+    )]
+    expected: Value<'js>,
+    message: Opt<String>,
+) -> rquickjs::Result<()> {
     let object: Object = ctx.globals().get("Object")?;
     let is: Function = object.get("is")?;
     if is.call::<_, bool>((actual.clone(), expected.clone()))? {
         return Ok(());
     }
-    let detail = message.0.map(|m| format!(" ({m})")).unwrap_or_default();
+    let detail = message.0.map_or_else(String::new, |m| format!(" ({m})"));
     Err(throw(
         &ctx,
         anyhow!("assertEq failed{detail}: {} !== {}", format_value(&ctx, &actual)?, format_value(&ctx, &expected)?),
@@ -215,7 +244,7 @@ pub(crate) fn format_value<'js>(ctx: &Ctx<'js>, value: &Value<'js>) -> rquickjs:
         return Ok(b.to_string());
     }
     if value.is_number() {
-        return Ok(ctx.globals().get::<_, Function>("String")?.call((value.clone(),))?);
+        return ctx.globals().get::<_, Function>("String")?.call((value.clone(),));
     }
     if value.is_big_int() {
         let text: String = ctx.globals().get::<_, Function>("String")?.call((value.clone(),))?;
@@ -252,5 +281,5 @@ pub(crate) fn format_value<'js>(ctx: &Ctx<'js>, value: &Value<'js>) -> rquickjs:
             _ => "[Object]".to_owned(),
         });
     }
-    Ok(ctx.globals().get::<_, Function>("String")?.call((value.clone(),))?)
+    ctx.globals().get::<_, Function>("String")?.call((value.clone(),))
 }

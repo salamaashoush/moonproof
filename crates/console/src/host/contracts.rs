@@ -3,14 +3,12 @@
 //!
 //! `load(path)` resolves a `runtime-ir.cbor` (or a contract output
 //! directory containing one), parses it, and stashes it under an
-//! opaque id in the session. The returned JS value is a metadata
-//! object the preamble wraps as an `IrHandle` proxy.
+//! opaque id in the session, answering an [`IrHandle`].
 //!
 //! `deploy(handle, args?)` looks the IR back up, builds the same
 //! provider stack the CLI's deploy path uses, attaches verifier
 //! keys, and submits — with the dust-accrual retry loop carried
-//! over from `commands::deploy`. The returned metadata object is
-//! the seed for the `DeployedContract` JS proxy.
+//! over from `commands::deploy`, answering a [`DeployedHandle`].
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -30,35 +28,38 @@ use moonproof_session::deployments::{
     self, DeploymentEntry, JournalEntry, JournalState,
 };
 
-use ferrijs::rquickjs::{self, function::Opt, Array, Ctx, Function, Object, Promise, Value};
+use ferrijs::rquickjs::{self, function::Opt, Array, Class, Ctx, Function, Object, Promise, Value};
 
 use crate::session::{DeployedEntry, ReplSession};
 use crate::witnesses::{collect_js_witnesses, DynamicWitnesses, JsWitnesses};
 
+use super::deployed::{deployed_instance, DeployedHandle, IrHandle};
 use super::{install_namespace, throw};
 
 pub fn install<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<()> {
     let globals = ctx.globals();
+    Class::<IrHandle>::define(&globals)?;
+    Class::<DeployedHandle>::define(&globals)?;
     globals.set("load", Function::new(ctx.clone(), load)?)?;
     globals.set("deploy", Function::new(ctx.clone(), deploy)?)?;
     globals.set("join", Function::new(ctx.clone(), join)?)?;
     install_contracts_namespace(ctx)
 }
 
-fn load<'js>(ctx: Ctx<'js>, path: String) -> rquickjs::Result<Object<'js>> {
+fn load<'js>(ctx: Ctx<'js>, path: String) -> rquickjs::Result<Class<'js, IrHandle>> {
     ferrijs::std::permissions::check_read(&ctx, Path::new(&path))?;
     let session = super::session(&ctx)?;
     let (id, entry) = resolve_and_load(&session, &path).map_err(|e| throw(&ctx, e))?;
-    ir_handle_object(ctx, &id, &entry)
+    Class::instance(ctx, IrHandle::new(&id, &entry))
 }
 
 fn deploy<'js>(
     ctx: Ctx<'js>,
-    handle: Object<'js>,
+    handle: Class<'js, IrHandle>,
     args: Opt<Value<'js>>,
     opts: Opt<Object<'js>>,
 ) -> rquickjs::Result<Promise<'js>> {
-    let id: String = handle.get("id")?;
+    let id = handle.borrow().session_id().to_owned();
     let constructor_args = match args.0 {
         Some(v) => crate::host::json_bridge::js_to_runtime(&ctx, v).map_err(|e| throw(&ctx, e))?,
         None => moonproof_runtime_ir::RuntimeValue::Null,
@@ -79,11 +80,11 @@ fn deploy<'js>(
 
 fn join<'js>(
     ctx: Ctx<'js>,
-    handle: Object<'js>,
+    handle: Class<'js, IrHandle>,
     addr: String,
     opts: Opt<Object<'js>>,
 ) -> rquickjs::Result<Promise<'js>> {
-    let id: String = handle.get("id")?;
+    let id = handle.borrow().session_id().to_owned();
     let session = super::session(&ctx)?;
     let witnesses = build_witnesses(&ctx, &session, &id, opts.0.as_ref())?
         .unwrap_or_else(|| Arc::new(DynamicWitnesses(Arc::new(NoWitnesses))));
@@ -97,14 +98,14 @@ fn join<'js>(
     super::promise(&ctx, work, wrap_deployed)
 }
 
-/// The deployed-contract handle, wrapped in the preamble's Proxy.
 fn wrap_deployed<'js>(
     ctx: &Ctx<'js>,
     (session, deployed_id, entry): (ReplSession, String, DeployedEntry),
 ) -> rquickjs::Result<Value<'js>> {
-    let raw = deployed_handle_object(ctx.clone(), &deployed_id, &entry, &session)?;
-    let wrapper: Function<'js> = ctx.globals().get("__wrapDeployed")?;
-    wrapper.call((raw,))
+    let ir = session
+        .ir(&entry.ir_id)
+        .ok_or_else(|| throw(ctx, anyhow!("deploy lost reference to IR `{}`", entry.ir_id)))?;
+    Ok(deployed_instance(ctx, &deployed_id, &entry, &ir)?.into_inner().into_value())
 }
 
 /// Pull `{initialState}` off the deploy/join options object. Returns
@@ -763,85 +764,6 @@ fn resolve_and_load(
         .ir(&id)
         .ok_or_else(|| anyhow!("freshly registered IR `{name}` vanished from session"))?;
     Ok((id, entry))
-}
-
-fn ir_handle_object<'js>(
-    ctx: Ctx<'js>,
-    id: &str,
-    entry: &crate::session::IrEntry,
-) -> rquickjs::Result<Object<'js>> {
-    let obj = Object::new(ctx.clone())?;
-    obj.set("id", id.to_owned())?;
-    obj.set("name", entry.name.clone())?;
-    obj.set("contractDir", entry.contract_dir.display().to_string())?;
-    obj.set("__handleKind", "ir")?;
-
-    let circuits = Array::new(ctx.clone())?;
-    let mut idx = 0;
-    for c in &entry.ir.circuits {
-        if c.exported && c.proof {
-            circuits.set(idx, c.name.clone())?;
-            idx += 1;
-        }
-    }
-    obj.set("circuits", circuits)?;
-
-    let ledger = Array::new(ctx.clone())?;
-    for (i, f) in entry.ir.ledger.iter().enumerate() {
-        if f.exported {
-            ledger.set(i, f.name.clone())?;
-        }
-    }
-    obj.set("ledger", ledger)?;
-
-    let witnesses = Array::new(ctx.clone())?;
-    for (i, w) in entry.ir.witnesses.iter().enumerate() {
-        witnesses.set(i, w.name.clone())?;
-    }
-    obj.set("witnesses", witnesses)?;
-
-    Ok(obj)
-}
-
-fn deployed_handle_object<'js>(
-    ctx: Ctx<'js>,
-    id: &str,
-    entry: &DeployedEntry,
-    session: &ReplSession,
-) -> rquickjs::Result<Object<'js>> {
-    let ir_entry = session
-        .ir(&entry.ir_id)
-        .ok_or_else(|| throw(&ctx, anyhow!("deploy lost reference to IR `{}`", entry.ir_id)))?;
-
-    let obj = Object::new(ctx.clone())?;
-    obj.set("id", id.to_owned())?;
-    obj.set("name", ir_entry.name.clone())?;
-    obj.set("address", hex_address(&entry.address))?;
-    obj.set("__handleKind", "deployed")?;
-
-    let circuits = Array::new(ctx.clone())?;
-    let mut idx = 0;
-    for c in &ir_entry.ir.circuits {
-        if c.exported && c.proof {
-            circuits.set(idx, c.name.clone())?;
-            idx += 1;
-        }
-    }
-    obj.set("circuits", circuits)?;
-
-    let ledger = Array::new(ctx.clone())?;
-    for (i, f) in ir_entry.ir.ledger.iter().enumerate() {
-        if f.exported {
-            ledger.set(i, f.name.clone())?;
-        }
-    }
-    obj.set("ledger", ledger)?;
-
-    Ok(obj)
-}
-
-fn hex_address(addr: &moonproof_ledger::coin_structure::contract::ContractAddress) -> String {
-    format!("0x{}", hex::encode(addr.0 .0))
 }
 
 async fn deploy_handle(

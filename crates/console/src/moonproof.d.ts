@@ -164,6 +164,9 @@ declare module "moonproof" {
     address(): Promise<string>;
   };
 
+  /** The class every deployed contract is an instance of; made by `chain.deploy`, not `new`. */
+  export const Contract: { readonly prototype: Contract<any, any> };
+
   export interface DeployOptions<S extends ContractShape, PS> {
     /** Who deploys: the constructor's `ownPublicKey()`. Defaults to `alice` on the simulator, the wallet on a network. */
     as?: Account;
@@ -207,6 +210,9 @@ declare module "moonproof" {
     revert(snapshot: number): Promise<void>;
   }
 
+  /** The class every chain is an instance of; made by `simulator()` or `connect()`, not `new`. */
+  export const Chain: { readonly prototype: Chain };
+
   /**
    * The in-process chain: the project's contracts execute their circuits
    * directly against their ledger state, without proofs, fees or a node.
@@ -218,8 +224,11 @@ declare module "moonproof" {
   /** A new simulator for the project the working directory is in. */
   export function simulator(): Simulator;
 
-  /** The configured network `network` (the session's when omitted). */
-  export function connect(network?: string): Promise<Chain>;
+  /**
+   * The configured network `network` (the session's when omitted),
+   * signing with wallet `wallet` (the session's when omitted).
+   */
+  export function connect(network?: string, wallet?: string): Promise<Chain>;
 
   export const hex: {
     encode(bytes: Uint8Array | ArrayLike<number>): string;
@@ -238,8 +247,7 @@ declare module "moonproof" {
   export function assertEq<T>(actual: T, expected: T, message?: string): void;
 
   // The network surface: the console's wallet, deployments and
-  // transactions on the project's configured network. `connect()` wraps
-  // `load`, `deploy` and `join` in the typed contract handles above.
+  // transactions on the project's configured network.
 
   /** Bytes as a `Uint8Array`, a hex string, or the path of a file holding them. */
   export type ByteInput = Uint8Array | string;
@@ -264,6 +272,9 @@ declare module "moonproof" {
     readonly ledger: string[];
     readonly witnesses: string[];
   }
+
+  /** The class `load` answers instances of; not constructible. */
+  export const IrHandle: { readonly prototype: IrHandle };
 
   /** What a circuit call on the network answered. */
   export interface CircuitTx {
@@ -293,6 +304,9 @@ declare module "moonproof" {
     readonly contractMaintenanceTx: { replaceAuthority(signingKey: ByteInput): Promise<Finalized> };
     readonly [circuit: string]: unknown;
   }
+
+  /** The class `deploy` and `join` answer instances of; not constructible. */
+  export const DeployedHandle: { readonly prototype: DeployedHandle };
 
   export interface DeployHandleOptions {
     /** Each witness as `(privateState, args) => ({ observed, next })`. */

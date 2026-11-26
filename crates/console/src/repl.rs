@@ -29,9 +29,7 @@ const PROMPT: &str = "moonproof> ";
 const CONTINUATION: &str = "       ... ";
 
 /// Top-level globals the completer offers when no `.` precedes the
-/// cursor. Internal `__*` globals (`__format`, `__callCircuit`,
-/// `__readLedger`, `__wrapDeployed`) are intentionally hidden — the
-/// preamble owns them and exposing them invites accidental misuse.
+/// cursor.
 const ROOT_GLOBALS: &[&str] = &[
     "load",
     "deploy",
@@ -57,6 +55,13 @@ const ROOT_GLOBALS: &[&str] = &[
     "until",
     "assert",
     "assertEq",
+    "simulator",
+    "connect",
+    "NIGHT",
+    "Chain",
+    "Contract",
+    "IrHandle",
+    "DeployedHandle",
     "console",
     "globalThis",
     "JSON",
@@ -297,13 +302,10 @@ fn print_help() {
     println!("  bytes.utf8Encode / utf8Decode / sha256 / base64Encode / base64Decode");
     println!("  hex.encode(bytes) / hex.decode(str)");
     println!("  rng.seed(n) / rng.reset() / rng.seeded() / rng.bytes(n)");
-    println!("  await time.sleep(ms)");
+    println!("  time.now() / await time.sleep(ms)");
     println!("  await until(pred, {{intervalMs?, timeoutMs?}})");
     println!("  assert(cond, msg?) / assertEq(a, b, msg?)");
     println!("  console.log/info/warn/error/dir/table");
-    println!();
-    println!("preamble:");
-    println!("  time.now()");
 }
 
 fn save_session(path: &str, session_source: &[String]) {

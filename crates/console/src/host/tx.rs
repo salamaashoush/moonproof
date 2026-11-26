@@ -25,9 +25,15 @@ pub fn install(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
 /// `tx.wait(hash, { intervalMs = 500, timeoutMs = 60000 })`: polls the
 /// indexer until it has the transaction at `hash`, resolving to it as
 /// `tx(hash)` does.
-fn wait<'js>(ctx: Ctx<'js>, hash: String, options: Opt<Object<'js>>) -> rquickjs::Result<Promise<'js>> {
+fn wait<'js>(
+    #[expect(clippy::needless_pass_by_value, reason = "rquickjs hands a native function its `Ctx` by value")]
+    ctx: Ctx<'js>,
+    hash: String,
+    options: Opt<Object<'js>>,
+) -> rquickjs::Result<Promise<'js>> {
+    let options = options.0;
     let option = |key: &str, default: f64| -> rquickjs::Result<f64> {
-        match &options.0 {
+        match &options {
             Some(obj) => Ok(obj.get::<_, Option<f64>>(key)?.unwrap_or(default)),
             None => Ok(default),
         }
@@ -53,7 +59,11 @@ fn wait<'js>(ctx: Ctx<'js>, hash: String, options: Opt<Object<'js>>) -> rquickjs
     super::promise(&ctx, work, |ctx, tx| super::to_js(ctx, &tx))
 }
 
-fn tx<'js>(ctx: Ctx<'js>, hash: String) -> rquickjs::Result<Promise<'js>> {
+fn tx(
+    #[expect(clippy::needless_pass_by_value, reason = "rquickjs hands a native function its `Ctx` by value")]
+    ctx: Ctx<'_>,
+    hash: String,
+) -> rquickjs::Result<Promise<'_>> {
     let session = super::session(&ctx)?;
     super::promise(
         &ctx,

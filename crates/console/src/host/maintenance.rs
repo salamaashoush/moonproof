@@ -1,19 +1,13 @@
-//! Maintenance host fns — `circuitMaintenanceTx[circuitId]` and
-//! `contractMaintenanceTx`.
-//!
-//! Bound under hidden `__*` globals; the JS preamble's
-//! `__wrapDeployed` exposes them through the deployed-contract Proxy
-//! at the upstream-mirroring paths
+//! A deployed contract's maintenance transactions, reached as
 //! `c.circuitMaintenanceTx[<id>].{removeVerifierKey, insertVerifierKey}`
-//! and `c.contractMaintenanceTx.replaceAuthority`. API names and
-//! shapes follow midnight-js
-//! (`packages/contracts/src/tx-interfaces.ts`) so a script written
-//! against upstream needs no rename when run against moonproof.
+//! and `c.contractMaintenanceTx.replaceAuthority`. The names and shapes
+//! follow midnight-js (`packages/contracts/src/tx-interfaces.ts`) so a
+//! script written against it needs no rename here.
 
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context as _, Result};
-use ferrijs::rquickjs::{self, Ctx, Function, Promise, Value};
+use ferrijs::rquickjs::{self, Ctx, Promise, Value};
 use moonproof_contracts::tx_interfaces::{
     CircuitMaintenanceTx, ContractMaintenanceTx, MaintenanceOptions,
 };
@@ -23,23 +17,7 @@ use crate::session::{ReplSession, SubmitContext};
 
 use super::FinalizedView;
 
-pub fn install(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
-    let globals = ctx.globals();
-    globals.set(
-        "__circuitMaintenanceRemoveVk",
-        Function::new(ctx.clone(), remove_vk)?,
-    )?;
-    globals.set(
-        "__circuitMaintenanceInsertVk",
-        Function::new(ctx.clone(), insert_vk)?,
-    )?;
-    globals.set(
-        "__contractMaintenanceReplaceAuthority",
-        Function::new(ctx.clone(), replace_authority)?,
-    )
-}
-
-fn remove_vk<'js>(
+pub(super) fn remove_vk<'js>(
     ctx: Ctx<'js>,
     deployed_id: String,
     circuit_name: String,
@@ -52,7 +30,7 @@ fn remove_vk<'js>(
     )
 }
 
-fn insert_vk<'js>(
+pub(super) fn insert_vk<'js>(
     ctx: Ctx<'js>,
     deployed_id: String,
     circuit_name: String,
@@ -67,7 +45,7 @@ fn insert_vk<'js>(
     )
 }
 
-fn replace_authority<'js>(
+pub(super) fn replace_authority<'js>(
     ctx: Ctx<'js>,
     deployed_id: String,
     key_input: Value<'js>,
