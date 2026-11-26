@@ -3,7 +3,7 @@
 //! network. A test, a script or a binding written against it runs on
 //! either.
 
-use async_trait::async_trait;
+use moonproof_macros::async_trait;
 
 use crate::account::Account;
 use crate::artifact::Artifact;

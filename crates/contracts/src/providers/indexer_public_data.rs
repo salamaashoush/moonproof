@@ -28,12 +28,11 @@
 //! `parse_unshielded_balances_from_json`, …). They're unit-tested with
 //! hand-crafted GraphQL responses and require no HTTP transport.
 
-use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use async_trait::async_trait;
-use futures::stream::{Stream, StreamExt};
+use futures::stream::StreamExt;
+use moonproof_macros::async_trait;
 use serde_json::{json, Value};
 
 use moonproof_indexer_client::{subscribe_contract_actions, BlockOffset, ContractActionTickRaw};
@@ -464,7 +463,7 @@ impl PublicDataProvider for IndexerPublicDataProvider {
                     }
                 }
             }
-            tokio::time::sleep(interval).await;
+            moonproof_utils::rt::sleep(interval).await;
         }
     }
 
@@ -496,7 +495,7 @@ impl PublicDataProvider for IndexerPublicDataProvider {
                     return parse_finalized_tx_from_json(tx_json, Some(tx_id));
                 }
             }
-            tokio::time::sleep(interval).await;
+            moonproof_utils::rt::sleep(interval).await;
         }
     }
 
@@ -517,7 +516,7 @@ impl PublicDataProvider for IndexerPublicDataProvider {
                 let state_hex = required_str(action, "state")?;
                 return Ok(decode_contract_state(&state_hex)?);
             }
-            tokio::time::sleep(interval).await;
+            moonproof_utils::rt::sleep(interval).await;
         }
     }
 
@@ -537,7 +536,7 @@ impl PublicDataProvider for IndexerPublicDataProvider {
             if let Some(action) = data.get("contractAction").filter(|v| !v.is_null()) {
                 return parse_unshielded_balances_from_action(action);
             }
-            tokio::time::sleep(interval).await;
+            moonproof_utils::rt::sleep(interval).await;
         }
     }
 
@@ -689,7 +688,7 @@ async fn open_contract_actions_stream(
     http_url: String,
     address_hex: String,
     offset: Option<BlockOffset>,
-) -> Result<Pin<Box<dyn Stream<Item = Result<ContractActionTickRaw>> + Send>>> {
+) -> Result<PublicDataStream<ContractActionTickRaw>> {
     let sub = subscribe_contract_actions(&http_url, &address_hex, offset)
         .await
         .map_err(|e| {

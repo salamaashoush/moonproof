@@ -15,7 +15,6 @@
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::state::{
@@ -24,6 +23,7 @@ use moonproof_ledger::onchain_runtime::state::{
 use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
+use moonproof_macros::async_trait;
 
 use crate::error::Result;
 use crate::providers::public_data::{PublicDataStream, ZSwapAndContractState};

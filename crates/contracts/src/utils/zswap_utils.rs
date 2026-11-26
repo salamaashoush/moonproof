@@ -303,8 +303,8 @@ pub fn zswap_state_to_offer<R: Rng + CryptoRng>(
         moonproof_ledger::zswap_post_block_update(
             c.zswap_chain_state,
             moonproof_ledger::base_crypto::time::Timestamp::from_secs(
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
+                moonproof_utils::rt::SystemTime::now()
+                    .duration_since(moonproof_utils::rt::UNIX_EPOCH)
                     .map_or(0, |d| d.as_secs()),
             ),
         )
@@ -713,8 +713,8 @@ impl OfferAssembly {
                 moonproof_ledger::zswap_post_block_update(
                     chain_state,
                     moonproof_ledger::base_crypto::time::Timestamp::from_secs(
-                        std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
+                        moonproof_utils::rt::SystemTime::now()
+                            .duration_since(moonproof_utils::rt::UNIX_EPOCH)
                             .map_or(0, |d| d.as_secs()),
                     ),
                 )

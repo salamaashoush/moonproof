@@ -6,7 +6,7 @@
 //! artifacts live (filesystem, HTTP, embedded in a binary, etc.); the
 //! runtime only sees the trait.
 
-use async_trait::async_trait;
+use moonproof_macros::async_trait;
 
 use crate::error::Result;
 use crate::types::{CircuitId, ProverKey, VerifierKey, ZkConfig, Zkir};

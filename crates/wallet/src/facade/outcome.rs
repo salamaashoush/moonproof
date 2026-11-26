@@ -235,7 +235,7 @@ pub async fn ended_transaction_result<P: PublicDataProvider + ?Sized>(
         return Some(failure());
     }
     let ttl = earliest_ttl(tx);
-    let deadline = tokio::time::Instant::now() + give_up_after;
+    let deadline = moonproof_utils::rt::Instant::now() + give_up_after;
     let mut backoff = ExponentialBackoff::new()
         .with_initial(Duration::from_secs(1))
         .with_max(Duration::from_secs(30));
@@ -245,10 +245,10 @@ pub async fn ended_transaction_result<P: PublicDataProvider + ?Sized>(
             Ok(None) => {}
             Err(e) => tracing::debug!(error = %e, "transaction result lookup failed; retrying"),
         }
-        if tokio::time::Instant::now() >= deadline {
+        if moonproof_utils::rt::Instant::now() >= deadline {
             return None;
         }
-        tokio::time::sleep(backoff.next_delay()).await;
+        moonproof_utils::rt::sleep(backoff.next_delay()).await;
     }
 }
 

@@ -673,7 +673,7 @@ mod tests {
             };
         }
 
-        #[async_trait::async_trait]
+        #[moonproof_macros::async_trait]
         impl PrivateStateProvider for Dummy {
             async fn set_contract_address(&self, _address: &ContractAddress) -> crate::Result<()> {
                 dummy_call!()
@@ -745,7 +745,7 @@ mod tests {
             }
         }
 
-        #[async_trait::async_trait]
+        #[moonproof_macros::async_trait]
         impl PublicDataProvider for Dummy {
             async fn query_contract_state(
                 &self,
@@ -839,7 +839,7 @@ mod tests {
             }
         }
 
-        #[async_trait::async_trait]
+        #[moonproof_macros::async_trait]
         impl ZkConfigProvider for Dummy {
             async fn get_zkir(&self, _circuit_id: &CircuitId) -> crate::Result<crate::types::Zkir> {
                 dummy_call!()
@@ -858,7 +858,7 @@ mod tests {
             }
         }
 
-        #[async_trait::async_trait]
+        #[moonproof_macros::async_trait]
         impl ProofProvider for Dummy {
             async fn prove_tx(
                 &self,
@@ -869,7 +869,7 @@ mod tests {
             }
         }
 
-        #[async_trait::async_trait]
+        #[moonproof_macros::async_trait]
         impl WalletProvider for Dummy {
             async fn balance_tx(
                 &self,
@@ -886,7 +886,7 @@ mod tests {
             }
         }
 
-        #[async_trait::async_trait]
+        #[moonproof_macros::async_trait]
         impl MidnightProvider for Dummy {
             async fn submit_tx(
                 &self,

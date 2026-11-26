@@ -5,8 +5,8 @@
 
 use std::collections::HashMap;
 
-use async_trait::async_trait;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_macros::async_trait;
 use moonproof_runtime::executable::CircuitCallContext;
 use moonproof_runtime::ir::witnesses::Witnesses;
 use moonproof_runtime::types::VerifierKey;

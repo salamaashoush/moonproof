@@ -18,6 +18,7 @@ mod provider;
 mod queries;
 pub mod subscription;
 mod types;
+mod ws;
 
 pub use client::HttpIndexerClient;
 pub use endpoint::{redact_project_id, IndexerEndpoint};

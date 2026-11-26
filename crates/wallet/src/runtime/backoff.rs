@@ -15,7 +15,7 @@
 //!         }
 //!         Err(_) => {
 //!             let wait = backoff.next_delay();
-//!             tokio::time::sleep(wait).await;
+//!             moonproof_utils::rt::sleep(wait).await;
 //!         }
 //!     }
 //! }
@@ -96,8 +96,8 @@ impl ExponentialBackoff {
             // Stdlib-only jitter source; cryptographic quality is
             // irrelevant here, spread is all that matters.
             let nanos = u64::try_from(self.current.as_nanos()).unwrap_or(u64::MAX);
-            let seed = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            let seed = moonproof_utils::rt::SystemTime::now()
+                .duration_since(moonproof_utils::rt::UNIX_EPOCH)
                 .map_or(0, |d| u64::from(d.subsec_nanos()));
             let jitter = nanos / 4;
             let extra = if jitter == 0 { 0 } else { seed % jitter };

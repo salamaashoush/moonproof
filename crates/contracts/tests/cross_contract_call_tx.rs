@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use moonproof_contracts::cross_contract::{CalleeResolver, ResolvedCallee};
 use moonproof_contracts::key_location::{hash_verifier_key, ContractKeyLocation};
 use moonproof_contracts::unproven_call_tx::{
@@ -24,6 +23,7 @@ use moonproof_ledger::ledger::verify::WellFormedStrictness;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
+use moonproof_macros::async_trait;
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey, VerifierKey};
 use moonproof_runtime::{CalleeContract, IrExecutable, NoWitnesses};

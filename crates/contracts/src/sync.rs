@@ -12,20 +12,20 @@
 //!
 //! - [`spawn`] returns a [`Watcher`] carrying:
 //!   - a `watch::Receiver<ContractRuntimeState>` for consumers, and
-//!   - a [`tokio::task::JoinHandle`] for the driver task.
+//!   - a [`moonproof_utils::rt::Task`] for the driver task.
 //! - The driver task runs until the subscription ends (server
 //!   `complete`, network error, or caller cancelling via
 //!   [`Watcher::abort`]).
 //! - Errors from the indexer subscription are surfaced via the
-//!   driver's `JoinHandle::await` result — consumers can either
+//!   driver's [`Watcher::join`] result — consumers can either
 //!   consult it or let the task run until it errors, whichever fits
 //!   their app.
 
 use futures::StreamExt;
 use moonproof_indexer_client::{subscribe_contract_actions, BlockOffset};
+use moonproof_utils::rt::{spawn_task, Task};
 use moonproof_utils::StateCell;
 use tokio::sync::watch;
-use tokio::task::JoinHandle;
 
 use crate::error::{ContractRuntimeError, Result};
 use crate::state_fold::fold_contract_actions;
@@ -37,11 +37,11 @@ use moonproof_runtime::state::{contract_address_to_hex, ContractRuntimeState};
 /// State storage + change broadcast are delegated to the shared
 /// [`moonproof_utils::StateCell`] primitive (same one
 /// [`moonproof_wallet::runtime::WalletRuntime`] uses for facade
-/// state). The runtime-specific addition is the [`JoinHandle`]
-/// driving the indexer subscription loop.
+/// state). The runtime-specific addition is the [`Task`] driving the
+/// indexer subscription loop.
 pub struct Watcher {
     state: StateCell<ContractRuntimeState>,
-    task: JoinHandle<Result<()>>,
+    task: Task<Result<()>>,
 }
 
 impl Watcher {
@@ -63,10 +63,10 @@ impl Watcher {
     ///
     /// # Errors
     ///
-    /// - Propagates [`tokio::task::JoinError`] if the task panicked
-    ///   or was cancelled (wrapped as [`ContractRuntimeError::Provider`]).
+    /// - [`ContractRuntimeError::Provider`] if the task was aborted.
     pub async fn join(self) -> Result<()> {
         self.task
+            .join()
             .await
             .map_err(|e| ContractRuntimeError::Provider {
                 provider: "sync::Watcher::join",
@@ -102,7 +102,7 @@ impl Watcher {
 ///   surfaced as [`ContractRuntimeError::Indexer`] from this
 ///   function.
 /// - Errors observed while the stream is running are propagated
-///   through the driver's [`JoinHandle`].
+///   through [`Watcher::join`].
 pub async fn spawn(
     indexer_http_url: impl Into<String>,
     initial_state: ContractRuntimeState,
@@ -124,7 +124,7 @@ pub async fn spawn(
 
     let cell = StateCell::new(initial_state);
     let driver_cell = cell.clone();
-    let task: JoinHandle<Result<()>> = tokio::spawn(async move {
+    let task: Task<Result<()>> = spawn_task(async move {
         let mut stream = subscription;
         while let Some(tick_res) = stream.next().await {
             let tick = tick_res.map_err(|e| {
@@ -144,8 +144,8 @@ pub async fn spawn(
 mod tests {
     use super::*;
 
-    #[test]
-    fn watcher_exposes_current_state_without_spawning_task() {
+    #[tokio::test]
+    async fn watcher_exposes_current_state_and_joins_its_task() {
         // Construct a watch channel locally to sanity-check the
         // Watcher's accessor shape. Full driver behaviour is covered
         // by the live-harness integration test — mocking the
@@ -167,15 +167,12 @@ mod tests {
         );
         let address = ContractAddress(HashOutput([0xabu8; 32]));
         let runtime_state = ContractRuntimeState::new(address, state);
-        // An inert `JoinHandle` — spawned task immediately exits.
-        let task = tokio::runtime::Handle::try_current()
-            .ok()
-            .map(|h| h.spawn(async { Ok(()) as Result<()> }));
-        if let Some(task) = task {
-            let cell = StateCell::new(runtime_state.clone());
-            let watcher = Watcher { state: cell, task };
-            let rx = watcher.watch();
-            assert_eq!(rx.borrow().address(), &address);
-        }
+        let task = spawn_task(async { Ok(()) as Result<()> });
+        let watcher = Watcher {
+            state: StateCell::new(runtime_state),
+            task,
+        };
+        assert_eq!(watcher.watch().borrow().address(), &address);
+        watcher.join().await.unwrap();
     }
 }

@@ -279,8 +279,8 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         // passes no `time`, which falls back to `Date.now()`.
         let constructor_time = match ctx.time {
             Some(time) => time,
-            None => std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            None => web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .map(|d| Timestamp::from_secs(d.as_secs()))
                 .map_err(|e| {
                     driver_to_runtime_err(IrDriverError::VmOp(format!(

@@ -406,7 +406,7 @@ mod proving {
         prover_keys: HashMap<String, Vec<u8>>,
     }
 
-    #[async_trait::async_trait]
+    #[moonproof_macros::async_trait]
     impl ZkConfigProvider for RegeneratedProverKeys {
         async fn get_zkir(&self, circuit_id: &CircuitId) -> ContractsResult<Zkir> {
             self.compiled.get_zkir(circuit_id).await

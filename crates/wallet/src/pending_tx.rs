@@ -21,8 +21,8 @@
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use indexmap::IndexMap;
+use moonproof_macros::async_trait;
 use moonproof_utils::EventBus;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, RwLock};

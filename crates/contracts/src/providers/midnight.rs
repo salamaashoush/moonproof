@@ -5,7 +5,7 @@
 //! returns its identifier. Concrete impls wrap the existing
 //! `moonproof-node-client` (Substrate WebSocket JSON-RPC submission).
 
-use async_trait::async_trait;
+use moonproof_macros::async_trait;
 
 use crate::error::Result;
 use crate::tx_phase::FinalizedTx;

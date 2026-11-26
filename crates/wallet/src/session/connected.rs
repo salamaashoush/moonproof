@@ -400,8 +400,8 @@ impl ConnectedWallet {
             }
             moonproof_ledger::ledger::structure::Transaction::ClaimRewards(_) => Vec::new(),
         };
-        let submitted_at_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let submitted_at_ms = moonproof_utils::rt::SystemTime::now()
+            .duration_since(moonproof_utils::rt::UNIX_EPOCH)
             .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
         let tx_hash = event.tx_hash().to_owned();
         self.pending
@@ -416,7 +416,7 @@ impl ConnectedWallet {
             .await?;
 
         let wallet = Arc::downgrade(self);
-        tokio::spawn(async move {
+        moonproof_utils::rt::spawn(async move {
             let end = watch.end().await;
             let Some(this) = wallet.upgrade() else {
                 return;

@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 use moonproof_ledger::base_crypto::data_provider::MidnightDataProvider;
 use moonproof_ledger::ledger::structure::{

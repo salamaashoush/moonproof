@@ -27,10 +27,10 @@
 //! statically-known path, the existing generic free functions are
 //! lighter. Reach for the trait when you need to compose at runtime.
 
-use async_trait::async_trait;
 use futures::stream::{FuturesUnordered, Stream};
 use futures::StreamExt;
 use moonproof_ledger::transient_crypto::proofs::ProvingProvider;
+use moonproof_macros::async_trait;
 use moonproof_node_client::{NodeClient, SubmissionEvent};
 
 use crate::error::{Result, WalletError};

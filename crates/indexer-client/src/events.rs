@@ -309,7 +309,9 @@ pub async fn subscribe_contract_events(
     filter: &ContractEventFilter,
     after_id: Option<u64>,
 ) -> Result<
-    impl futures_util::Stream<Item = Result<ContractEvent, SubscriptionError>> + Send + use<>,
+    impl futures_util::Stream<Item = Result<ContractEvent, SubscriptionError>>
+        + moonproof_utils::rt::MaybeSend
+        + use<>,
     SubscriptionError,
 > {
     let query = format!(

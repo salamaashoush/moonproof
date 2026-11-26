@@ -9,7 +9,6 @@
 //! default store on first call, then every subsequent operation
 //! routes through `keyring_core::Entry`.
 
-use std::collections::HashMap;
 use std::sync::Once;
 
 use chrono::{DateTime, Utc};
@@ -48,7 +47,7 @@ fn install_default_store() -> Result<()> {
 #[cfg(target_os = "macos")]
 fn install_platform_store() -> Result<()> {
     use apple_native_keyring_store::keychain::Store;
-    let cfg: HashMap<&str, &str> = HashMap::new();
+    let cfg = std::collections::HashMap::<&str, &str>::new();
     let store = Store::new_with_configuration(&cfg).map_err(|e| map_keyring_err(&e))?;
     keyring_core::set_default_store(store);
     Ok(())
@@ -57,7 +56,7 @@ fn install_platform_store() -> Result<()> {
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn install_platform_store() -> Result<()> {
     use dbus_secret_service_keyring_store::Store;
-    let cfg: HashMap<&str, &str> = HashMap::new();
+    let cfg = std::collections::HashMap::<&str, &str>::new();
     let store = Store::new_with_configuration(&cfg).map_err(|e| map_keyring_err(&e))?;
     keyring_core::set_default_store(store);
     Ok(())
@@ -66,7 +65,7 @@ fn install_platform_store() -> Result<()> {
 #[cfg(target_os = "windows")]
 fn install_platform_store() -> Result<()> {
     use windows_native_keyring_store::Store;
-    let cfg: HashMap<&str, &str> = HashMap::new();
+    let cfg = std::collections::HashMap::<&str, &str>::new();
     let store = Store::new_with_configuration(&cfg).map_err(|e| map_keyring_err(&e))?;
     keyring_core::set_default_store(store);
     Ok(())

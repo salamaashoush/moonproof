@@ -40,7 +40,9 @@
 //!   address and the maintenance passes read it back.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use moonproof_utils::rt::Instant;
 
 use moonproof_ledger::base_crypto::cost_model::{CostDuration, SyntheticCost};
 use moonproof_ledger::base_crypto::time::Timestamp;
@@ -258,7 +260,7 @@ pub struct PassFee {
 /// orchestrator calls [`PassFees::next_pass`] once before each
 /// maintenance transaction; the implementor (the CLI) re-syncs the
 /// wallet so each call returns unspent dust and a current chain tip.
-#[async_trait::async_trait]
+#[moonproof_macros::async_trait]
 pub trait PassFees: Send + Sync {
     async fn next_pass(&self) -> Result<PassFee>;
 }
@@ -813,7 +815,7 @@ async fn wait_for_contract_visible<C: Providers + ?Sized>(
                 ),
             });
         }
-        tokio::time::sleep(SYNC_POLL_INTERVAL).await;
+        moonproof_utils::rt::sleep(SYNC_POLL_INTERVAL).await;
     }
 }
 
@@ -853,7 +855,7 @@ async fn wait_for_circuits_present<C: Providers + ?Sized>(
                 ),
             });
         }
-        tokio::time::sleep(SYNC_POLL_INTERVAL).await;
+        moonproof_utils::rt::sleep(SYNC_POLL_INTERVAL).await;
     }
 }
 

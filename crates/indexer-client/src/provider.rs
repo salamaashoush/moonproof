@@ -4,7 +4,7 @@
 //! Consumers program against this trait so tests can use an in-memory fake and
 //! production code can use `HttpIndexerClient`.
 
-use async_trait::async_trait;
+use moonproof_macros::async_trait;
 
 use crate::{
     Block, BlockOffset, CommitteeMember, ConnectOptions, ContractAction, ContractActionOffset,

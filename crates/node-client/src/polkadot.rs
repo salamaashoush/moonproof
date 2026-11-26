@@ -22,8 +22,8 @@
 //! The alternative (leaving height as `Option`) would make the
 //! [`crate::SubmissionEvent`] shape lossy; correctness wins.
 
-use async_trait::async_trait;
 use futures::stream::{BoxStream, StreamExt, TryStreamExt};
+use moonproof_macros::async_trait;
 use subxt::config::substrate::H256;
 use subxt::{OnlineClient, SubstrateConfig};
 

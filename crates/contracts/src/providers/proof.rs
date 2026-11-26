@@ -11,7 +11,7 @@
 //! costModel)` is an implementation detail of the concrete impl;
 //! callers only see `prove_tx`.
 
-use async_trait::async_trait;
+use moonproof_macros::async_trait;
 
 use crate::error::Result;
 use crate::tx_phase::{ProvenTx, UnprovenTx};

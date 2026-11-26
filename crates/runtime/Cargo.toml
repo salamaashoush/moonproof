@@ -6,6 +6,7 @@ edition.workspace = true
 description = "Wasm-friendly Compact contract runtime core — IR walker, IR-driven circuit executor, contract state, runtime values"
 
 [dependencies]
+web-time.workspace = true
 # Async / errors (light)
 thiserror.workspace = true
 anyhow.workspace = true

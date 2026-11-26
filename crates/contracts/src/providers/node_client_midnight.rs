@@ -22,7 +22,7 @@
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
+use moonproof_macros::async_trait;
 use moonproof_node_client::{NodeClient, SubmissionStage};
 
 use crate::error::Result;

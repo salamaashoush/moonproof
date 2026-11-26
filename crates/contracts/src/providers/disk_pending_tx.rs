@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use async_trait::async_trait;
+use moonproof_macros::async_trait;
 use moonproof_wallet::pending_tx::{
     PendingTransactionEntry, PendingTransactionResult, PendingTransactionsStorage,
 };

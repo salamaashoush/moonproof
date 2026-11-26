@@ -133,7 +133,7 @@ mod tests {
             Mutex<Vec<moonproof_ledger::coin_structure::contract::ContractAddress>>,
     }
 
-    #[async_trait::async_trait]
+    #[moonproof_macros::async_trait]
     impl crate::providers::PrivateStateProvider for RecordingPrivateState {
         async fn set_contract_address(
             &self,

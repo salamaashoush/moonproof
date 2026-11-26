@@ -31,7 +31,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use async_trait::async_trait;
+use moonproof_macros::async_trait;
 
 use crate::error::{ContractRuntimeError, Result};
 use crate::providers::zk_manifest::{

@@ -156,7 +156,7 @@ struct GenesisPassFees {
     indexer_http: String,
 }
 
-#[async_trait::async_trait]
+#[moonproof_macros::async_trait]
 impl PassFees for GenesisPassFees {
     async fn next_pass(&self) -> ContractResult<PassFee> {
         let (_, block_ts, fee) = sync_genesis_fees(&self.indexer_http).await.map_err(|e| {

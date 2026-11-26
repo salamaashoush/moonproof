@@ -2646,6 +2646,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
+name = "finito"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2384245d85162258a14b43567a9ee3598f5ae746a1581fb5d3d2cb780f0dbf95"
+dependencies = [
+ "futures-timer",
+ "pin-project",
+]
+
+[[package]]
 name = "fixed-hash"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2892,6 +2902,10 @@ name = "futures-timer"
 version = "3.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "af43fadb8a98512d547e37b4e92e0ced13e205c061b87b4623eff01d918d6968"
+dependencies = [
+ "gloo-timers",
+ "send_wrapper",
+]
 
 [[package]]
 name = "futures-util"
@@ -3717,6 +3731,86 @@ name = "glob"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
+
+[[package]]
+name = "gloo-net"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c06f627b1a58ca3d42b45d6104bf1e1a03799df472df00988b6ba21accc10580"
+dependencies = [
+ "futures-channel",
+ "futures-core",
+ "futures-sink",
+ "gloo-utils 0.2.0",
+ "http",
+ "js-sys",
+ "pin-project",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "gloo-net"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ca0d014b3eb3645bf8e44000afb0ed0faf33b42bec5f463fa9d233b7da45feac"
+dependencies = [
+ "futures-channel",
+ "futures-core",
+ "futures-sink",
+ "gloo-utils 0.3.1",
+ "http",
+ "js-sys",
+ "pin-project",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "gloo-timers"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4460540da666acdb5722b2a62ac47d18f627fcfc0c728d04dc7226b3f6d40a7"
+dependencies = [
+ "futures-channel",
+ "futures-core",
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "gloo-utils"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b5555354113b18c547c1d3a98fbf7fb32a9ff4f6fa112ce823a21641a0ba3aa"
+dependencies = [
+ "js-sys",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "gloo-utils"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b49e445aecd7ad851e4a3704f370f53ae7b267ace62d17be3ec4fac5024eec0e"
+dependencies = [
+ "js-sys",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
 
 [[package]]
 name = "goblin"
@@ -4693,6 +4787,7 @@ dependencies = [
  "jsonrpsee-client-transport",
  "jsonrpsee-core",
  "jsonrpsee-types",
+ "jsonrpsee-wasm-client",
  "jsonrpsee-ws-client",
 ]
 
@@ -4703,7 +4798,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "112f94667ecbb991e8740d95648b5f59420dc265dbb078e56906bf629caa3e83"
 dependencies = [
  "base64 0.22.1",
+ "futures-channel",
  "futures-util",
+ "gloo-net 0.6.0",
  "http",
  "jsonrpsee-core",
  "pin-project",
@@ -4739,6 +4836,7 @@ dependencies = [
  "tokio-stream",
  "tower",
  "tracing",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]
@@ -4751,6 +4849,18 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "jsonrpsee-wasm-client"
+version = "0.26.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "79e2e59eb3784c5d5793319bf5c1e60fa43478c516b5c484d6827a464f1df79a"
+dependencies = [
+ "jsonrpsee-client-transport",
+ "jsonrpsee-core",
+ "jsonrpsee-types",
+ "tower",
 ]
 
 [[package]]
@@ -6138,6 +6248,7 @@ dependencies = [
  "indexmap",
  "moonproof-indexer-client",
  "moonproof-ledger",
+ "moonproof-macros",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
@@ -6259,9 +6370,12 @@ dependencies = [
  "async-trait",
  "flate2",
  "futures-util",
+ "gloo-net 0.8.0",
  "graphql_client",
  "moonproof-indexer-client",
+ "moonproof-macros",
  "moonproof-test-fixtures",
+ "moonproof-utils",
  "reqwest 0.13.5",
  "rustls",
  "serde",
@@ -6301,6 +6415,7 @@ dependencies = [
 name = "moonproof-ledger"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.4.3",
  "midnight-base-crypto",
  "midnight-circuits 7.3.0",
  "midnight-coin-structure 2.0.2",
@@ -6322,6 +6437,14 @@ dependencies = [
  "midnight-zswap 8.1.3",
  "midnight-zswap 9.0.1",
  "rand 0.8.8",
+]
+
+[[package]]
+name = "moonproof-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote 1.0.47",
 ]
 
 [[package]]
@@ -6359,6 +6482,7 @@ dependencies = [
  "async-trait",
  "futures",
  "hex",
+ "moonproof-macros",
  "moonproof-test-fixtures",
  "subxt",
  "thiserror 2.0.21",
@@ -6383,6 +6507,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "web-time",
 ]
 
 [[package]]
@@ -6408,6 +6533,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "web-time",
 ]
 
 [[package]]
@@ -6577,6 +6703,7 @@ dependencies = [
  "moonproof-contracts",
  "moonproof-keystore",
  "moonproof-ledger",
+ "moonproof-macros",
  "moonproof-prover",
  "moonproof-runtime",
  "moonproof-runtime-ir",
@@ -6595,11 +6722,15 @@ dependencies = [
 name = "moonproof-utils"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
+ "gloo-timers",
  "hex",
  "sha2 0.11.1",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "wasm-bindgen-futures",
+ "web-time",
 ]
 
 [[package]]
@@ -6621,6 +6752,7 @@ dependencies = [
  "moonproof-indexer-client",
  "moonproof-keystore",
  "moonproof-ledger",
+ "moonproof-macros",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-test-fixtures",
@@ -8764,6 +8896,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "send_wrapper"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cd0b0ec5f1c1ca621c432a25813d8d60c88abe6d3e08a3eb9cf37d97a0fe3d73"
+
+[[package]]
 name = "seq-macro"
 version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9488,6 +9626,7 @@ version = "0.51.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bc5097c4d828a7be2334ec1409b33e604a0b727acf224bcc14cd9a483a7a80f5"
 dependencies = [
+ "getrandom 0.2.17",
  "heck",
  "parity-scale-codec",
  "proc-macro2",
@@ -9506,14 +9645,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c39f681a30b19193f1055f16ce7f430033e0043d6480dc0a2f66ddf1f5f9210e"
 dependencies = [
  "futures",
+ "futures-timer",
  "futures-util",
+ "getrandom 0.2.17",
+ "js-sys",
+ "pin-project",
+ "send_wrapper",
  "serde",
  "serde_json",
+ "smoldot",
  "smoldot-light",
  "thiserror 2.0.21",
  "tokio",
  "tokio-stream",
  "tracing",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
 ]
 
 [[package]]
@@ -9557,8 +9706,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ef116c2b3f66398bc129dfcf994370bca103286f0a1ca01a21a939532f04c87"
 dependencies = [
  "derive-where",
+ "finito",
  "frame-metadata",
  "futures",
+ "getrandom 0.2.17",
  "hex",
  "impl-serde",
  "jsonrpsee",
@@ -9571,6 +9722,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

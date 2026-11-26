@@ -50,10 +50,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use async_trait::async_trait;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::serialize::{Deserializable, Serializable};
 use moonproof_ledger::signatures::SigningKey;
+use moonproof_macros::async_trait;
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

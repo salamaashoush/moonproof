@@ -20,7 +20,7 @@
 //! All trait methods that are `async` in TS are `async fn` in Rust.
 //! Where the TS surface uses `Promise<T>` directly, the Rust trait
 //! method returns a future. Dynamic dispatch (`dyn ProviderTrait`) is
-//! supported via `#[async_trait::async_trait]` on the traits that
+//! supported via `#[moonproof_macros::async_trait]` on the traits that
 //! need it for integration points.
 
 pub mod capability;

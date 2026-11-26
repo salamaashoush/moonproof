@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
@@ -25,6 +24,7 @@ use moonproof_contracts::{
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::Db;
+use moonproof_macros::async_trait;
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_runtime::IrExecutable;
 use moonproof_session::signer::Signer;

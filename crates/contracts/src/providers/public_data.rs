@@ -20,8 +20,8 @@
 
 use std::pin::Pin;
 
-use async_trait::async_trait;
 use futures::stream::Stream;
+use moonproof_macros::async_trait;
 
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::state::ContractState;
@@ -36,7 +36,12 @@ use crate::types::{
 /// Boxed `Stream` item alias used by the reactive methods of
 /// [`PublicDataProvider`]. Each tick is either a successful update or
 /// an error.
+#[cfg(not(target_arch = "wasm32"))]
 pub type PublicDataStream<T> = Pin<Box<dyn Stream<Item = Result<T>> + Send>>;
+
+/// A stream of public data; a browser's socket stays on its thread.
+#[cfg(target_arch = "wasm32")]
+pub type PublicDataStream<T> = Pin<Box<dyn Stream<Item = Result<T>>>>;
 
 /// Port of TS `[ZswapChainState, ContractState, LedgerParameters]` —
 /// the triple returned by `queryZSwapAndContractState`. The zswap

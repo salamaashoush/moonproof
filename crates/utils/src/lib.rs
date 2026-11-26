@@ -8,6 +8,7 @@
 pub mod events;
 pub mod hash;
 pub mod hex;
+pub mod rt;
 pub mod state;
 
 pub use events::{EventBus, DEFAULT_CAPACITY};

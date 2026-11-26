@@ -12,6 +12,7 @@ default = []
 ledger8 = ["moonproof-ledger/ledger8", "moonproof-prover/ledger8", "moonproof-wallet/ledger8"]
 
 [dependencies]
+moonproof-macros.workspace = true
 # Wasm-friendly runtime core (walker + IR executor + state struct + types).
 moonproof-runtime.workspace = true
 moonproof-runtime-ir.workspace = true

@@ -19,7 +19,7 @@
 //! (tagged, untagged, etc.) without the trait carrying heavy type
 //! parameters. Concrete impls live in a sibling module.
 
-use async_trait::async_trait;
+use moonproof_macros::async_trait;
 
 use crate::error::Result;
 use crate::tx_phase::{FinalizedTx, ProvenTx};

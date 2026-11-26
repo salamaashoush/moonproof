@@ -5,8 +5,8 @@
 //! `send_and_wait_for` helper. Mirrors the TS `NodeClient.Service` interface
 //! from `midnight-wallet/packages/node-client/src/effect/NodeClient.ts`.
 
-use async_trait::async_trait;
 use futures::stream::{BoxStream, StreamExt};
+use moonproof_macros::async_trait;
 
 use crate::error::NodeClientError;
 use crate::event::{SubmissionEvent, SubmissionStage};

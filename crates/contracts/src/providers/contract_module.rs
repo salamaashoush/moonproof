@@ -5,8 +5,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
+use moonproof_macros::async_trait;
 use moonproof_runtime_ir::ir::RuntimeIr;
 
 use crate::error::Result;

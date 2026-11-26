@@ -12,6 +12,7 @@ default = []
 ledger8 = ["moonproof-ledger/ledger8"]
 
 [dependencies]
+web-time.workspace = true
 moonproof-ledger = { workspace = true }
 rayon.workspace = true
 num_cpus.workspace = true

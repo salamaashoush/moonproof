@@ -22,12 +22,12 @@
 
 use std::time::Duration;
 
-use futures_util::{stream::Stream, SinkExt, StreamExt};
+use futures_util::{stream::Stream, StreamExt};
+use moonproof_utils::rt::timeout;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::http::HeaderValue;
-use tokio_tungstenite::tungstenite::protocol::Message;
+
+use crate::ws::{self, Incoming};
 
 /// `graphql-transport-ws` subprotocol name. Sent in the `Sec-WebSocket-Protocol`
 /// header during the WebSocket upgrade. The server (`async_graphql_axum`)
@@ -55,15 +55,12 @@ const CONNECTION_INIT_TIMEOUT: Duration = Duration::from_secs(10);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
 
 /// Errors that can surface while running a subscription.
-///
-/// `WebSocket` is boxed because `tungstenite::Error` is ~136 bytes and
-/// would balloon every `Result` returned from this module's hot paths
-/// (clippy `result_large_err`). All other variants are small, so we
-/// don't pay the indirection cost on the success path.
 #[derive(Debug, thiserror::Error)]
 pub enum SubscriptionError {
+    /// The socket failed: on a host, tungstenite's error; in a browser,
+    /// the `WebSocket`'s.
     #[error("websocket error: {0}")]
-    WebSocket(Box<tokio_tungstenite::tungstenite::Error>),
+    WebSocket(String),
 
     #[error("invalid subscription URL: {0}")]
     InvalidUrl(String),
@@ -87,12 +84,6 @@ pub enum SubscriptionError {
     KeepaliveTimeout(Duration),
 }
 
-impl From<tokio_tungstenite::tungstenite::Error> for SubscriptionError {
-    fn from(e: tokio_tungstenite::tungstenite::Error) -> Self {
-        SubscriptionError::WebSocket(Box::new(e))
-    }
-}
-
 /// One step from a running subscription.
 #[derive(Debug, Clone)]
 pub enum SubscriptionItem {
@@ -109,8 +100,14 @@ pub enum SubscriptionItem {
 /// Created by [`run_subscription`]. Each yielded item is a
 /// [`SubscriptionItem::Next`] payload (the GraphQL `data` field) or, on
 /// the final tick, [`SubscriptionItem::Complete`].
+#[cfg(not(target_arch = "wasm32"))]
 pub type SubscriptionStream =
     Box<dyn Stream<Item = Result<SubscriptionItem, SubscriptionError>> + Unpin + Send>;
+
+/// A live GraphQL subscription; a browser's socket stays on its thread.
+#[cfg(target_arch = "wasm32")]
+pub type SubscriptionStream =
+    Box<dyn Stream<Item = Result<SubscriptionItem, SubscriptionError>> + Unpin>;
 
 /// Open a WebSocket to `ws_url`, perform the `connection_init` handshake,
 /// send a `subscribe`, and return an async stream of subscription items.
@@ -133,54 +130,35 @@ async fn run_subscription_with_keepalive(
     variables: Value,
     keepalive: Duration,
 ) -> Result<SubscriptionStream, SubscriptionError> {
-    ensure_tls_provider();
-
-    let mut request = ws_url
-        .into_client_request()
-        .map_err(|e| SubscriptionError::InvalidUrl(format!("{e}")))?;
-    request.headers_mut().insert(
-        "Sec-WebSocket-Protocol",
-        HeaderValue::from_str(&format!("{WS_PROTOCOL_DEFLATE}, {WS_PROTOCOL}"))
-            .map_err(|e| SubscriptionError::InvalidUrl(format!("{e}")))?,
-    );
-
-    let (mut ws, resp) = tokio_tungstenite::connect_async(request).await?;
-    let deflate = resp
-        .headers()
-        .get("Sec-WebSocket-Protocol")
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|p| p.trim() == WS_PROTOCOL_DEFLATE);
+    let mut ws = ws::connect(ws_url, &[WS_PROTOCOL_DEFLATE, WS_PROTOCOL]).await?;
 
     // 1. Send connection_init.
-    ws.send(Message::Text(
-        json!({ "type": "connection_init", "payload": {} })
-            .to_string()
-            .into(),
-    ))
-    .await?;
+    ws.send_text(json!({ "type": "connection_init", "payload": {} }).to_string())
+        .await?;
 
     // 2. Wait for connection_ack (with bounded timeout so a buggy server
-    //    can't hang us forever).
-    let ack_msg = tokio::time::timeout(CONNECTION_INIT_TIMEOUT, ws.next())
+    //    can't hang us forever). The socket is open once it answers, so
+    //    the protocol it chose is known from here.
+    let ack_msg = timeout(CONNECTION_INIT_TIMEOUT, ws.next())
         .await
         .map_err(|_| SubscriptionError::ConnectionInitTimeout)?
         .ok_or_else(|| {
             SubscriptionError::UnexpectedFirstMessage("stream closed before ack".to_owned())
         })??;
+    let deflate = ws.protocol().as_deref() == Some(WS_PROTOCOL_DEFLATE);
     expect_connection_ack(&ack_msg, deflate)?;
 
     // 3. Send subscribe with a fixed id ("1") — single subscription per
     //    connection means we don't need to multiplex.
     let sub_id = "1";
-    ws.send(Message::Text(
+    ws.send_text(
         json!({
             "id": sub_id,
             "type": "subscribe",
             "payload": { "query": query, "variables": variables },
         })
-        .to_string()
-        .into(),
-    ))
+        .to_string(),
+    )
     .await?;
 
     // 4. Map the server message stream into SubscriptionItems.
@@ -197,30 +175,26 @@ async fn run_subscription_with_keepalive(
     Ok(pinned)
 }
 
-type SubscriptionSocket =
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
-
 async fn next_subscription_item(
-    mut ws: SubscriptionSocket,
+    mut ws: ws::Socket,
     keepalive: Duration,
     deflate: bool,
 ) -> Option<(
     Result<SubscriptionItem, SubscriptionError>,
-    Option<SubscriptionSocket>,
+    Option<ws::Socket>,
 )> {
     let mut pinged = false;
     loop {
-        let msg = match tokio::time::timeout(keepalive, ws.next()).await {
+        let msg = match timeout(keepalive, ws.next()).await {
             Ok(Some(Ok(m))) => m,
-            Ok(Some(Err(e))) => return Some((Err(SubscriptionError::from(e)), None)),
+            Ok(Some(Err(e))) => return Some((Err(e), None)),
             Ok(None) => return None, // server closed
             Err(_) if pinged => {
                 return Some((Err(SubscriptionError::KeepaliveTimeout(keepalive)), None));
             }
             Err(_) => {
-                let ping = Message::Text(json!({ "type": "ping" }).to_string().into());
-                if let Err(e) = ws.send(ping).await {
-                    return Some((Err(SubscriptionError::from(e)), None));
+                if let Err(e) = ws.send_text(json!({ "type": "ping" }).to_string()).await {
+                    return Some((Err(e), None));
                 }
                 pinged = true;
                 continue;
@@ -248,11 +222,8 @@ async fn next_subscription_item(
                 ));
             }
             Ok(ServerMessage::Ping) => {
-                if let Err(e) = ws
-                    .send(Message::Text(json!({ "type": "pong" }).to_string().into()))
-                    .await
-                {
-                    return Some((Err(SubscriptionError::from(e)), None));
+                if let Err(e) = ws.send_text(json!({ "type": "pong" }).to_string()).await {
+                    return Some((Err(e), None));
                 }
             }
             Ok(
@@ -271,38 +242,21 @@ async fn next_subscription_item(
     }
 }
 
-/// Install rustls' `ring` `CryptoProvider` as the process default, once.
-///
-/// `wss://` connects build a rustls `ClientConfig` from the process-level
-/// default provider. With both `aws-lc-rs` and `ring` linked in the
-/// workspace, rustls refuses to auto-pick one and panics, so we choose
-/// `ring` explicitly. Idempotent: `install_default` errors (and we ignore)
-/// if a host binary already installed a provider.
-fn ensure_tls_provider() {
-    use std::sync::Once;
-    static INSTALL: Once = Once::new();
-    INSTALL.call_once(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    });
-}
-
 /// What one WebSocket frame carries for the subscription.
 enum Frame {
     /// A `graphql-transport-ws` message, inflated if it came compressed.
     Text(String),
-    /// Ping/pong and raw frames; tungstenite answers pings itself.
+    /// Ping/pong and raw frames; the socket answers pings itself.
     Control,
     Closed,
 }
 
-fn frame_text(msg: Message, deflate: bool) -> Result<Frame, SubscriptionError> {
+fn frame_text(msg: Incoming, deflate: bool) -> Result<Frame, SubscriptionError> {
     match msg {
-        Message::Text(text) => Ok(Frame::Text(text.as_str().to_owned())),
-        Message::Binary(bytes) if deflate => inflate_message(&bytes).map(Frame::Text),
-        Message::Close(_) => Ok(Frame::Closed),
-        Message::Binary(_) | Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {
-            Ok(Frame::Control)
-        }
+        Incoming::Text(text) => Ok(Frame::Text(text)),
+        Incoming::Binary(bytes) if deflate => inflate_message(&bytes).map(Frame::Text),
+        Incoming::Closed => Ok(Frame::Closed),
+        Incoming::Binary(_) | Incoming::Control => Ok(Frame::Control),
     }
 }
 
@@ -324,7 +278,7 @@ fn inflate_message(compressed: &[u8]) -> Result<String, SubscriptionError> {
 }
 
 /// Inspect the first server message — must be `connection_ack`.
-fn expect_connection_ack(msg: &Message, deflate: bool) -> Result<(), SubscriptionError> {
+fn expect_connection_ack(msg: &Incoming, deflate: bool) -> Result<(), SubscriptionError> {
     let text = match frame_text(msg.clone(), deflate)? {
         Frame::Text(t) => t,
         Frame::Control | Frame::Closed => {
@@ -480,7 +434,7 @@ pub async fn first_dust_event_from(
     ";
     let mut stream =
         run_subscription(&graphql_ws_url(http_url), QUERY, json!({ "id": id })).await?;
-    let first = tokio::time::timeout(DUST_PROBE_TIMEOUT, stream.next())
+    let first = timeout(DUST_PROBE_TIMEOUT, stream.next())
         .await
         .map_err(|_| {
             SubscriptionError::MalformedMessage("no dust event within the probe timeout".into())
@@ -1928,8 +1882,12 @@ fn parse_dust_ledger_event(data: &Value) -> Result<crate::DustLedgerEventRaw, Su
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
+    use futures_util::SinkExt;
+    use tokio_tungstenite::tungstenite::http::HeaderValue;
+    use tokio_tungstenite::tungstenite::protocol::Message;
+
     use super::*;
 
     struct SelectsGraphqlTransportWs;
@@ -2092,7 +2050,7 @@ mod tests {
     #[test]
     fn a_binary_frame_inflates_under_deflate() {
         let json = r#"{"type":"next","id":"1","payload":{"data":{}}}"#;
-        let msg = Message::Binary(zlib(json.as_bytes()).into());
+        let msg = Incoming::Binary(zlib(json.as_bytes()));
         match frame_text(msg, true).unwrap() {
             Frame::Text(t) => assert_eq!(t, json),
             _ => panic!("expected a text message"),
@@ -2101,13 +2059,13 @@ mod tests {
 
     #[test]
     fn a_binary_frame_is_ignored_without_deflate() {
-        let msg = Message::Binary(zlib(b"{}").into());
+        let msg = Incoming::Binary(zlib(b"{}"));
         assert!(matches!(frame_text(msg, false).unwrap(), Frame::Control));
     }
 
     #[test]
     fn small_messages_stay_text_under_deflate() {
-        let msg = Message::Text(r#"{"type":"ping"}"#.into());
+        let msg = Incoming::Text(r#"{"type":"ping"}"#.to_owned());
         assert!(matches!(frame_text(msg, true).unwrap(), Frame::Text(_)));
     }
 

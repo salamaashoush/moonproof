@@ -101,7 +101,7 @@ where
     F: std::future::Future<Output = std::result::Result<T, E>>,
     E: std::fmt::Display,
 {
-    match tokio::time::timeout(SUBSCRIBE_OPEN_TIMEOUT, fut).await {
+    match moonproof_utils::rt::timeout(SUBSCRIBE_OPEN_TIMEOUT, fut).await {
         Ok(Ok(v)) => Ok(v),
         Ok(Err(e)) => Err(format!("{what}: {e}")),
         Err(_) => Err(format!(
@@ -124,7 +124,7 @@ pub async fn chain_instance_id(session: &WalletSession) -> Option<String> {
     use moonproof_indexer_client::BlockOffset;
     use moonproof_node_client::NodeClient;
     if let Ok(client) = HttpIndexerClient::new(&session.network.indexer_http) {
-        if let Ok(Ok(Some(block))) = tokio::time::timeout(
+        if let Ok(Ok(Some(block))) = moonproof_utils::rt::timeout(
             SUBSCRIBE_OPEN_TIMEOUT,
             client.block(Some(BlockOffset::Height(1))),
         )
@@ -180,7 +180,7 @@ async fn settle_at_rooted_block(
 ) -> Result<FacadeState> {
     use crate::dust::DustTreeRoots;
 
-    let deadline = std::time::Instant::now() + ROOTED_BLOCK_TIMEOUT;
+    let deadline = moonproof_utils::rt::Instant::now() + ROOTED_BLOCK_TIMEOUT;
     loop {
         let tip = fetch_chain_parameters(&session.network.indexer_http)
             .await
@@ -188,7 +188,7 @@ async fn settle_at_rooted_block(
         let local = DustTreeRoots::of(&facade.dust);
         match &tip.dust_roots {
             Some(reported) if *reported != local => {
-                if std::time::Instant::now() >= deadline {
+                if moonproof_utils::rt::Instant::now() >= deadline {
                     return Err(anyhow!(
                         "the wallet's dust trees hold roots (commitment {}, generation {}) that no \
                          block reports: block {} reports commitment {}, generation {} after {}s of \
@@ -205,7 +205,7 @@ async fn settle_at_rooted_block(
                     block = tip.block_height,
                     "sync: dust trees not at the tip's roots; draining again"
                 );
-                tokio::time::sleep(ROOTED_BLOCK_POLL).await;
+                moonproof_utils::rt::sleep(ROOTED_BLOCK_POLL).await;
                 let (start, drained) = Box::pin(drain_wallet_sync(session, Some(facade))).await?;
                 facade = drained.fold_into(start, &session.wallet)?;
             }
@@ -618,13 +618,13 @@ async fn drain_shielded_from(
                     delay_ms = wait.as_millis(),
                     "shielded subscription open failed: {e}; retrying after backoff"
                 );
-                tokio::time::sleep(wait).await;
+                moonproof_utils::rt::sleep(wait).await;
                 continue;
             }
         };
 
         loop {
-            match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, sub.next()).await {
+            match moonproof_utils::rt::timeout(DRAIN_IDLE_TIMEOUT, sub.next()).await {
                 Err(_) => {
                     if drain.caught_up() {
                         break 'outer;
@@ -669,7 +669,7 @@ async fn drain_shielded_from(
                         "shielded subscription dropped at cursor={cursor}: {reason}; \
                          reconnecting"
                     );
-                    tokio::time::sleep(wait).await;
+                    moonproof_utils::rt::sleep(wait).await;
                     continue 'outer;
                 }
             }
@@ -786,13 +786,13 @@ async fn drain_unshielded_from(
                     delay_ms = wait.as_millis(),
                     "unshielded subscription open failed: {e}; retrying after backoff"
                 );
-                tokio::time::sleep(wait).await;
+                moonproof_utils::rt::sleep(wait).await;
                 continue;
             }
         };
 
         loop {
-            match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, stream.next()).await {
+            match moonproof_utils::rt::timeout(DRAIN_IDLE_TIMEOUT, stream.next()).await {
                 Err(_) => {
                     if drain.caught_up() {
                         break 'outer;
@@ -835,7 +835,7 @@ async fn drain_unshielded_from(
                         "unshielded subscription dropped at last_applied={last_applied}: \
                          {reason}; reconnecting"
                     );
-                    tokio::time::sleep(wait).await;
+                    moonproof_utils::rt::sleep(wait).await;
                     continue 'outer;
                 }
             }
@@ -890,13 +890,13 @@ async fn drain_dust_from(
                     delay_ms = wait.as_millis(),
                     "dust subscription open failed: {e}; retrying after backoff"
                 );
-                tokio::time::sleep(wait).await;
+                moonproof_utils::rt::sleep(wait).await;
                 continue;
             }
         };
 
         loop {
-            match tokio::time::timeout(DRAIN_IDLE_TIMEOUT, stream.next()).await {
+            match moonproof_utils::rt::timeout(DRAIN_IDLE_TIMEOUT, stream.next()).await {
                 // The dust stream has no progress watermark when zero
                 // events exist past the cursor, so idle is the only
                 // available catch-up signal here.
@@ -914,7 +914,7 @@ async fn drain_dust_from(
                         delay_ms = wait.as_millis(),
                         "dust subscription dropped at max_id={max_id}; reconnecting"
                     );
-                    tokio::time::sleep(wait).await;
+                    moonproof_utils::rt::sleep(wait).await;
                     continue 'outer;
                 }
                 Ok(Some(Ok(ev))) => {

@@ -13,6 +13,7 @@ workspace = true
 network = ["dep:moonproof-session", "dep:moonproof-prover"]
 
 [dependencies]
+moonproof-macros.workspace = true
 async-trait.workspace = true
 moonproof-codegen-core = { workspace = true }
 moonproof-config = { workspace = true }

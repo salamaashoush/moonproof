@@ -25,7 +25,7 @@
 //!   InMemoryDB>` — the wire form the node's
 //!   `pallet_midnight.send_mn_transaction` extrinsic accepts.
 
-use async_trait::async_trait;
+use moonproof_macros::async_trait;
 use rand::rngs::OsRng;
 
 use crate::error::Result;

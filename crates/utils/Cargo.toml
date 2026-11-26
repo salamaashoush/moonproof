@@ -12,6 +12,15 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 sha2 = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }
+web-time = { workspace = true }
+futures-util = { workspace = true, features = ["channel"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { workspace = true, features = ["time", "rt"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+gloo-timers = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

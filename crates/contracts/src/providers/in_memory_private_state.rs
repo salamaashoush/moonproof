@@ -29,14 +29,14 @@
 //!   `PS`, but the runtime stores `Vec<u8>`, so a hex map is the
 //!   matching representation).
 
+use moonproof_utils::rt::{SystemTime, UNIX_EPOCH};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use async_trait::async_trait;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::serialize::{Deserializable, Serializable};
 use moonproof_ledger::signatures::SigningKey;
+use moonproof_macros::async_trait;
 use rand::{CryptoRng, RngCore};
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;

@@ -14,7 +14,7 @@
 //! storing it — moonproof doesn't tie the store to a specific
 //! serialisation format).
 
-use async_trait::async_trait;
+use moonproof_macros::async_trait;
 
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::signatures::SigningKey;

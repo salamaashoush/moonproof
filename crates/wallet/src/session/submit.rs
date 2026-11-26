@@ -191,7 +191,7 @@ pub async fn wait_until_indexed(indexer_http: &str, event: &SubmissionEvent) -> 
     };
     let indexer =
         HttpIndexerClient::new(indexer_http).map_err(|e| anyhow!("indexer URL parse: {e}"))?;
-    let deadline = std::time::Instant::now() + INDEXING_TIMEOUT;
+    let deadline = moonproof_utils::rt::Instant::now() + INDEXING_TIMEOUT;
     loop {
         match indexer
             .block(Some(BlockOffset::Hash(block_hash.clone())))
@@ -201,7 +201,7 @@ pub async fn wait_until_indexed(indexer_http: &str, event: &SubmissionEvent) -> 
             Ok(None) => {}
             Err(e) => tracing::debug!("indexer block lookup for {block_hash}: {e}"),
         }
-        if std::time::Instant::now() >= deadline {
+        if moonproof_utils::rt::Instant::now() >= deadline {
             return Err(anyhow!(
                 "transaction {} landed in block {block_hash}, but the indexer at {indexer_http} \
                  had not indexed that block after {}s",
@@ -209,7 +209,7 @@ pub async fn wait_until_indexed(indexer_http: &str, event: &SubmissionEvent) -> 
                 INDEXING_TIMEOUT.as_secs()
             ));
         }
-        tokio::time::sleep(StdDuration::from_millis(500)).await;
+        moonproof_utils::rt::sleep(StdDuration::from_millis(500)).await;
     }
 }
 
@@ -453,21 +453,21 @@ pub async fn wait_for_native_balance(
 ) -> Result<FacadeState> {
     let native = TokenType::new("native");
     let timeout = resolve_indexer_sync_timeout(&session.network);
-    let deadline = tokio::time::Instant::now() + timeout;
+    let deadline = moonproof_utils::rt::Instant::now() + timeout;
     let mut last = sync_wallet_fresh(session).await?;
     loop {
         let avail = last.unshielded.available_balance(&native);
         if avail >= min_amount {
             return Ok(last);
         }
-        if tokio::time::Instant::now() >= deadline {
+        if moonproof_utils::rt::Instant::now() >= deadline {
             anyhow::bail!(
                 "timed out after {}s waiting for {min_amount} NIGHT to land at {}",
                 timeout.as_secs(),
                 session.wallet.bech32_address
             );
         }
-        tokio::time::sleep(WAIT_POLL_INTERVAL).await;
+        moonproof_utils::rt::sleep(WAIT_POLL_INTERVAL).await;
         last = sync_wallet_resumable(session, Some(last)).await?;
     }
 }
@@ -480,21 +480,21 @@ pub async fn wait_for_dust_balance(
     min_amount: u128,
 ) -> Result<FacadeState> {
     let timeout = resolve_indexer_sync_timeout(&session.network);
-    let deadline = tokio::time::Instant::now() + timeout;
+    let deadline = moonproof_utils::rt::Instant::now() + timeout;
     let mut last = sync_wallet_fresh(session).await?;
     loop {
         let avail = crate::dust_wallet_balance(&last.dust, last.chain_tip_ts());
         if avail >= min_amount {
             return Ok(last);
         }
-        if tokio::time::Instant::now() >= deadline {
+        if moonproof_utils::rt::Instant::now() >= deadline {
             anyhow::bail!(
                 "timed out after {}s waiting for DUST to accrue at {}",
                 timeout.as_secs(),
                 session.wallet.bech32_address
             );
         }
-        tokio::time::sleep(WAIT_POLL_INTERVAL).await;
+        moonproof_utils::rt::sleep(WAIT_POLL_INTERVAL).await;
         last = sync_wallet_resumable(session, Some(last)).await?;
     }
 }

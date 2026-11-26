@@ -33,6 +33,7 @@ members = [
     "crates/testkit",
     "crates/config",
     "crates/utils",
+    "crates/macros",
     "packages/node",
     "packages/runtime",
     "xtask",
@@ -74,6 +75,7 @@ moonproof-harness = { path = "crates/harness" }
 moonproof-test-macros = { path = "crates/test-macros" }
 moonproof-config = { path = "crates/config" }
 moonproof-utils = { path = "crates/utils" }
+moonproof-macros = { path = "crates/macros" }
 
 # Filesystem watcher used by `moonproof codegen --watch` to re-run
 # emission on .compact / runtime-ir.cbor edits.
@@ -93,8 +95,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Async runtime
-tokio = { version = "1", features = ["full"] }
+tokio = "1"
 futures = "0.3"
+futures-util = "0.3"
+# Browser builds (wasm32-unknown-unknown): timers, WebSocket, clocks.
+gloo-net = { version = "0.8", default-features = false, features = ["websocket", "json"] }
+gloo-timers = { version = "0.4", features = ["futures"] }
+web-time = "1.1"
+wasm-bindgen-futures = "0.4"
 ts-rs = "12.0.1"
 async-trait = "0.1"
 

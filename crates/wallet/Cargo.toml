@@ -12,6 +12,7 @@ default = []
 ledger8 = ["moonproof-ledger/ledger8", "moonproof-prover/ledger8"]
 
 [dependencies]
+moonproof-macros.workspace = true
 # HD key derivation and mnemonic
 bip32.workspace = true
 bip39.workspace = true
