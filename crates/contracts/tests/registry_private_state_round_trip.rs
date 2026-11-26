@@ -151,7 +151,7 @@ async fn registry_two_calls_round_trip_private_state() {
     );
     let zk_config = Arc::new(FileSystemZkConfigProvider::new(registry_fixture_root()));
     let prover_engine =
-        Arc::new(ProverEngine::from_env().expect("init ProverEngine from MIDNIGHT_DATA_DIR"));
+        Arc::new(ProverEngine::from_env().expect("init ProverEngine (MIDNIGHT_PP)"));
     let proof = Arc::new(
         InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
             .with_zk_config(zk_config.clone()),

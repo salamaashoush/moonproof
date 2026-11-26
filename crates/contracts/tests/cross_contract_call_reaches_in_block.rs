@@ -154,7 +154,7 @@ async fn cross_contract_call_reaches_in_block() {
         IndexerPublicDataProvider::new(&indexer_http).expect("build IndexerPublicDataProvider"),
     );
     let prover_engine =
-        Arc::new(ProverEngine::from_env().expect("init ProverEngine from MIDNIGHT_DATA_DIR"));
+        Arc::new(ProverEngine::from_env().expect("init ProverEngine (MIDNIGHT_PP)"));
     let proof = Arc::new(
         InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
             .with_zk_config(caller_zk.clone())

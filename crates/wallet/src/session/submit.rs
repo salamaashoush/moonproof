@@ -90,7 +90,7 @@ pub fn default_submission_stage(network: &super::network::NetworkConfig) -> Subm
 /// fetch — mirrors the `mint_deploy` example and the genesis
 /// submission integration test.
 pub fn build_engine_provider() -> Result<EngineProvingProvider> {
-    let engine = ProverEngine::from_env().context("init ProverEngine (MIDNIGHT_DATA_DIR)")?;
+    let engine = ProverEngine::from_env().context("init ProverEngine (MIDNIGHT_PP)")?;
     Ok(EngineProvingProvider::new(Arc::new(engine)))
 }
 

@@ -6,7 +6,7 @@
 //! payload, the engine returns the tagged-serialized `ProofVersioned`.
 //!
 //! SRS files are fetched on demand from the Midnight S3 bucket and
-//! cached at `~/.midnight/` (or `MIDNIGHT_DATA_DIR`).
+//! cached in `moonproof_prover::params_dir()` (`$MIDNIGHT_PP` first).
 
 use std::path::PathBuf;
 use std::sync::Arc;

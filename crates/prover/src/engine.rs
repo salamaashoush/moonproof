@@ -86,6 +86,19 @@ impl std::fmt::Debug for ProverEngine {
     }
 }
 
+/// Where keys and SRS parameters are cached: `$MIDNIGHT_PP`, else
+/// `$XDG_CACHE_HOME/midnight/zk-params`, else
+/// `$HOME/.cache/midnight/zk-params`. `MidnightDataProvider` resolves the
+/// same way but keeps the result private.
+#[must_use]
+pub fn params_dir() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    std::env::var_os("MIDNIGHT_PP")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(|p| PathBuf::from(p).join("midnight").join("zk-params")))
+        .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".cache").join("midnight").join("zk-params")))
+}
+
 impl ProverEngine {
     /// Creates a new `ProverEngine` with the given data provider.
     /// Concurrent proof slots default to `num_cpus`.
@@ -109,7 +122,7 @@ impl ProverEngine {
     /// Creates a `ProverEngine` with default settings.
     ///
     /// SRS files are downloaded on demand and cached in the default
-    /// Midnight data directory (`~/.midnight/` or `MIDNIGHT_DATA_DIR`).
+    /// Keys and SRS parameters are cached in [`params_dir`].
     pub fn from_env() -> Result<Self, ProverError> {
         let provider = MidnightDataProvider::new(
             moonproof_ledger::base_crypto::data_provider::FetchMode::OnDemand,

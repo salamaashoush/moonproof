@@ -105,7 +105,7 @@ async fn sync_driver_observes_state_advance() {
     );
     let zk_config = Arc::new(FileSystemZkConfigProvider::new(counter_fixture_root()));
     let prover_engine =
-        Arc::new(ProverEngine::from_env().expect("init ProverEngine from MIDNIGHT_DATA_DIR"));
+        Arc::new(ProverEngine::from_env().expect("init ProverEngine (MIDNIGHT_PP)"));
     let proof = Arc::new(
         InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
             .with_zk_config(zk_config.clone()),

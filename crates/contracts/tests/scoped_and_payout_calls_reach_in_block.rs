@@ -124,7 +124,7 @@ async fn providers(
 ) -> (Arc<ErasedProviders>, Arc<FileSystemZkConfigProvider>) {
     let zk_config = Arc::new(FileSystemZkConfigProvider::new(zk_root));
     let prover_engine =
-        Arc::new(ProverEngine::from_env().expect("init ProverEngine from MIDNIGHT_DATA_DIR"));
+        Arc::new(ProverEngine::from_env().expect("init ProverEngine (MIDNIGHT_PP)"));
     let node_client = Arc::new(
         PolkadotNodeClient::connect(NodeClientConfig::new(
             Url::parse(&endpoints.node_ws_url()).expect("valid ws url"),

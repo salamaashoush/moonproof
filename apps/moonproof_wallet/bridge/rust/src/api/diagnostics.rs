@@ -3,7 +3,6 @@
 //! No secrets. Returns paths + sizes + version strings the user can
 //! show to a support channel without leaking key material.
 
-use std::path::PathBuf;
 
 use flutter_rust_bridge::frb;
 use moonproof_contracts::providers::wallet_disk;
@@ -61,11 +60,7 @@ pub fn read_diagnostics(data_dir: Option<String>) -> anyhow::Result<Diagnostics>
     let address_book = dir.join("address-book.json");
     let proving_backend = dir.join("proving-backend.json");
 
-    let midnight_dir = std::env::var("MIDNIGHT_DATA_DIR")
-        .ok()
-        .map(PathBuf::from)
-        .or_else(|| dirs::home_dir().map(|h| h.join(".midnight")))
-        .unwrap_or_else(|| PathBuf::from(".midnight"));
+    let midnight_dir = moonproof_prover::params_dir().unwrap_or_default();
 
     Ok(Diagnostics {
         sdk_version: env!("CARGO_PKG_VERSION").to_owned(),

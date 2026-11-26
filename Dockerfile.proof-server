@@ -1,79 +1,48 @@
-# Multi-stage build for the Moonproof Server
+# syntax=docker/dockerfile:1
 #
-# Midnight-compatible HTTP proof server using the Moonproof ProverEngine.
+# The Moonproof proof server: Midnight's HTTP proof-server protocol over
+# the Moonproof ProverEngine.
 #
-# Build:
 #   docker build -f Dockerfile.proof-server -t moonproof-server .
-#
-# Run:
 #   docker run -p 6300:6300 moonproof-server
 #
-# SRS parameters are downloaded on demand and cached in /data/moonproof/
+# SRS parameters and keys are fetched on demand and cached in
+# /data/moonproof; mount a volume there to keep them across containers.
 
-# ============================================================================
-# Build stage
-# ============================================================================
-FROM rust:1.83-bookworm AS builder
+FROM rust:1-bookworm AS builder
 
-# Install build dependencies
-RUN apt-get update && apt-get install -y \
-    pkg-config \
-    libssl-dev \
-    cmake \
-    git \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        pkg-config libssl-dev cmake clang \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
+COPY . .
 
-# Copy workspace files first for dependency caching
-COPY Cargo.toml Cargo.lock ./
-COPY crates/prover/Cargo.toml crates/prover/Cargo.toml
-COPY crates/proof-server/Cargo.toml crates/proof-server/Cargo.toml
-COPY crates/proof-backend/Cargo.toml crates/proof-backend/Cargo.toml
-COPY crates/app/Cargo.toml crates/app/Cargo.toml
-COPY packages/native-proof/Cargo.toml packages/native-proof/Cargo.toml
+# Cargo's registry and the target directory live in BuildKit caches, so a
+# rebuild compiles only what changed; the binary is copied out of the
+# cache because cache mounts are not part of the image.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/build/target \
+    cargo build --release --locked -p moonproof-server \
+    && cp target/release/moonproof-server /usr/local/bin/moonproof-server
 
-# Create dummy source files for dependency caching
-RUN mkdir -p crates/prover/src && echo "pub fn dummy() {}" > crates/prover/src/lib.rs && \
-    mkdir -p crates/proof-server/src && echo "fn main() {}" > crates/proof-server/src/main.rs && \
-    mkdir -p crates/proof-backend/src && echo "pub fn dummy() {}" > crates/proof-backend/src/lib.rs && \
-    mkdir -p crates/app/src && echo "fn main() {}" > crates/app/src/main.rs && \
-    mkdir -p packages/native-proof/src && echo "pub fn dummy() {}" > packages/native-proof/src/lib.rs
-
-# Build dependencies only (cached layer)
-RUN cargo build --release -p moonproof-server 2>/dev/null || true
-
-# Copy real source
-COPY crates/ crates/
-COPY packages/native-proof/src/ packages/native-proof/src/
-
-# Build the proof server
-RUN cargo build --release -p moonproof-server
-
-# ============================================================================
-# Runtime stage
-# ============================================================================
 FROM debian:bookworm-slim
 
-RUN apt-get update && apt-get install -y \
-    ca-certificates \
-    libssl3 \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates libssl3 curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /data/moonproof
 
-# Create data directory for SRS cache
-RUN mkdir -p /data/moonproof
+COPY --from=builder /usr/local/bin/moonproof-server /usr/local/bin/
 
-COPY --from=builder /build/target/release/moonproof-server /usr/local/bin/
-
-# Default port matching the Midnight proof-server protocol
-ENV PORT=6300
-ENV RUST_LOG=info
-ENV MOONPROOF_DATA_DIR=/data/moonproof
+ENV PORT=6300 \
+    RUST_LOG=info \
+    MIDNIGHT_PP=/data/moonproof
 
 EXPOSE 6300
 
 HEALTHCHECK --interval=10s --timeout=5s --retries=20 --start-period=10s \
-    CMD curl -f http://localhost:6300/version || exit 1
+    CMD curl -fsS http://localhost:6300/health || exit 1
 
 ENTRYPOINT ["moonproof-server"]

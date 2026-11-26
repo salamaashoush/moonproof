@@ -195,7 +195,7 @@ async fn incremental_deploy_lands_all_circuits_across_passes() {
         Arc::new(IndexerPublicDataProvider::new(&indexer_http).expect("public data provider"));
     let zk_config = Arc::new(FileSystemZkConfigProvider::new(fixture_root()));
     let prover_engine =
-        Arc::new(ProverEngine::from_env().expect("init ProverEngine from MIDNIGHT_DATA_DIR"));
+        Arc::new(ProverEngine::from_env().expect("init ProverEngine (MIDNIGHT_PP)"));
     let proof = Arc::new(
         InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
             .with_zk_config(zk_config.clone()),
@@ -355,7 +355,7 @@ async fn foreign_curves_deploy_lands_split_by_the_cost_limits() {
 
     let zk_config = Arc::new(FileSystemZkConfigProvider::new(foreign_curves_root()));
     let prover_engine =
-        Arc::new(ProverEngine::from_env().expect("init ProverEngine from MIDNIGHT_DATA_DIR"));
+        Arc::new(ProverEngine::from_env().expect("init ProverEngine (MIDNIGHT_PP)"));
     let node_url = Url::parse(&endpoints.node_ws_url()).expect("valid ws url");
     let node_client = Arc::new(
         PolkadotNodeClient::connect(NodeClientConfig::new(node_url))

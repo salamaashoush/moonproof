@@ -216,7 +216,7 @@ impl Session {
     /// - indexer-backed public-data provider against the session's
     ///   network;
     /// - filesystem ZK-config provider rooted at `contract_dir`;
-    /// - in-process proof provider built from `MIDNIGHT_DATA_DIR` (or
+    /// - in-process proof provider caching keys in `$MIDNIGHT_PP` (or
     ///   the default `~/.cache/midnight/zk-params`);
     /// - [`FacadeWalletProvider`] carrying the session's Zswap public
     ///   keys (no fee-balancing in this provider — fee balancing rides
@@ -232,7 +232,7 @@ impl Session {
         let zk_config = Arc::new(FileSystemZkConfigProvider::new(contract_dir.to_path_buf()));
         let prover = Arc::new(
             ProverEngine::from_env()
-                .context("init ProverEngine (set MIDNIGHT_DATA_DIR if cache lives elsewhere)")?,
+                .context("init ProverEngine (set MIDNIGHT_PP if the cache lives elsewhere)")?,
         );
         let proof = Arc::new(
             InProcessProofProvider::new(EngineProvingProvider::new(prover))
