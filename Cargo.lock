@@ -6277,9 +6277,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "futures-util",
  "hex",
  "moonproof-config",
  "moonproof-contracts",
+ "moonproof-indexer-client",
  "moonproof-keystore",
  "moonproof-ledger",
  "moonproof-node-client",
@@ -6287,11 +6289,14 @@ dependencies = [
  "moonproof-runtime",
  "moonproof-runtime-ir",
  "moonproof-session",
+ "moonproof-testkit",
  "moonproof-wallet",
  "rand 0.8.8",
+ "sha2 0.11.1",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "zeroize",
 ]
 
 [[package]]
@@ -6325,6 +6330,7 @@ dependencies = [
  "futures",
  "hex",
  "moonproof-contracts",
+ "moonproof-dapp",
  "moonproof-indexer-client",
  "moonproof-keystore",
  "moonproof-ledger",
@@ -6357,6 +6363,7 @@ dependencies = [
  "flutter_rust_bridge",
  "futures",
  "hex",
+ "moonproof-dapp",
  "moonproof-indexer-client",
  "moonproof-keystore",
  "moonproof-prover",

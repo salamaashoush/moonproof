@@ -553,9 +553,6 @@ fn build_cargo_cmd(args: &TestArgs, project_root: &Path, integration: bool) -> C
 ///   `--workspace`, `--features`, `--release`, etc.) go before `--`, and
 ///   remaining flags (e.g. `--nocapture`, `--test-threads`) go after `--`.
 fn split_cargo_passthrough(passthrough: &[String]) -> (Vec<String>, Vec<String>) {
-    if let Some(sep) = passthrough.iter().position(|a| a == "--") {
-        return (passthrough[..sep].to_vec(), passthrough[sep + 1..].to_vec());
-    }
     const TAKES_VALUE: &[&str] = &[
         "-p",
         "--package",
@@ -594,6 +591,10 @@ fn split_cargo_passthrough(passthrough: &[String]) -> (Vec<String>, Vec<String>)
         "--verbose",
         "-v",
     ];
+
+    if let Some(sep) = passthrough.iter().position(|a| a == "--") {
+        return (passthrough[..sep].to_vec(), passthrough[sep + 1..].to_vec());
+    }
 
     let mut cargo_args = Vec::new();
     let mut harness_args = Vec::new();
