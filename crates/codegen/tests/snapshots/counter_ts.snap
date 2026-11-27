@@ -49,6 +49,22 @@ export type Ledger = {
   readonly round: bigint;
 };
 
+/** Structural contract shape for `@moonproof/node` (`load<CounterShape>(...)`). */
+export type CounterShape = {
+  circuits: {
+    "increment": () => void;
+  };
+  ledger: {
+    "round": bigint;
+  };
+  witnesses: {
+  };
+  constructorArgs: undefined;
+};
+
+/** Witness map shape accepted by `chain.deploy` and `chain.join`. */
+export type CounterChainWitnesses<PS> = Record<string, never>;
+
 export interface CircuitContext<PS> {
   contractAddressBytes: Uint8Array;
   contractStateBytes: Uint8Array;
@@ -167,6 +183,23 @@ export class Counter<PS, W extends Witnesses<PS> = Witnesses<PS>> {
     return {
       get round() { return handle.readCounterField(0); },
     };
+  }
+
+  /**
+   * Load this contract's compiled artifact through `@moonproof/node`'s
+   * browser `load(url, name?)` while preserving `CounterShape` typing.
+   */
+  static loadArtifact<A extends { readonly name: string }>(
+    loader: (url: string | URL, name?: string) => Promise<A>,
+    url: string | URL,
+    name: string = Counter.CONTRACT_NAME,
+  ): Promise<A & { readonly __shape?: CounterShape }> {
+    return loader(url, name) as Promise<A & { readonly __shape?: CounterShape }>;
+  }
+
+  /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */
+  static adaptWitnesses<PS>(_witnesses: Witnesses<PS>): CounterChainWitnesses<PS> {
+    return {} as CounterChainWitnesses<PS>;
   }
 
   get rawExecutable(): IrExecutable { return this.executable; }

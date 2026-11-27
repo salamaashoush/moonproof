@@ -65,6 +65,21 @@ export type Witnesses<PS> = Record<string, never>;
 export type Ledger = {
 };
 
+/** Structural contract shape for `@moonproof/node` (`load<MintShape>(...)`). */
+export type MintShape = {
+  circuits: {
+    "mint": (domainSep: Uint8Array, value: number | bigint, nonce: Uint8Array, recipient: { "bytes": Uint8Array }) => void;
+  };
+  ledger: {
+  };
+  witnesses: {
+  };
+  constructorArgs: undefined;
+};
+
+/** Witness map shape accepted by `chain.deploy` and `chain.join`. */
+export type MintChainWitnesses<PS> = Record<string, never>;
+
 export interface CircuitContext<PS> {
   contractAddressBytes: Uint8Array;
   contractStateBytes: Uint8Array;
@@ -182,6 +197,23 @@ export class Mint<PS, W extends Witnesses<PS> = Witnesses<PS>> {
     const handle = state instanceof ContractStateHandle ? state : ContractStateHandle.fromBytesWithSchemas(state, this.ledgerSchemas);
     return {
     };
+  }
+
+  /**
+   * Load this contract's compiled artifact through `@moonproof/node`'s
+   * browser `load(url, name?)` while preserving `MintShape` typing.
+   */
+  static loadArtifact<A extends { readonly name: string }>(
+    loader: (url: string | URL, name?: string) => Promise<A>,
+    url: string | URL,
+    name: string = Mint.CONTRACT_NAME,
+  ): Promise<A & { readonly __shape?: MintShape }> {
+    return loader(url, name) as Promise<A & { readonly __shape?: MintShape }>;
+  }
+
+  /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */
+  static adaptWitnesses<PS>(_witnesses: Witnesses<PS>): MintChainWitnesses<PS> {
+    return {} as MintChainWitnesses<PS>;
   }
 
   get rawExecutable(): IrExecutable { return this.executable; }

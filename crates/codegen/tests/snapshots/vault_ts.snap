@@ -77,6 +77,22 @@ export type Witnesses<PS> = Record<string, never>;
 export type Ledger = {
 };
 
+/** Structural contract shape for `@moonproof/node` (`load<VaultShape>(...)`). */
+export type VaultShape = {
+  circuits: {
+    "deposit": (coin: { "nonce": Uint8Array; "color": Uint8Array; "value": number | bigint }) => void;
+    "withdraw": (qcoin: { "nonce": Uint8Array; "color": Uint8Array; "value": number | bigint; "mt_index": number | bigint }, recipient: { "bytes": Uint8Array }, value: number | bigint) => { "change": { "is_some": boolean; "value": { "nonce": Uint8Array; "color": Uint8Array; "value": bigint } }; "sent": { "nonce": Uint8Array; "color": Uint8Array; "value": bigint } };
+  };
+  ledger: {
+  };
+  witnesses: {
+  };
+  constructorArgs: undefined;
+};
+
+/** Witness map shape accepted by `chain.deploy` and `chain.join`. */
+export type VaultChainWitnesses<PS> = Record<string, never>;
+
 export interface CircuitContext<PS> {
   contractAddressBytes: Uint8Array;
   contractStateBytes: Uint8Array;
@@ -214,6 +230,23 @@ export class Vault<PS, W extends Witnesses<PS> = Witnesses<PS>> {
     const handle = state instanceof ContractStateHandle ? state : ContractStateHandle.fromBytesWithSchemas(state, this.ledgerSchemas);
     return {
     };
+  }
+
+  /**
+   * Load this contract's compiled artifact through `@moonproof/node`'s
+   * browser `load(url, name?)` while preserving `VaultShape` typing.
+   */
+  static loadArtifact<A extends { readonly name: string }>(
+    loader: (url: string | URL, name?: string) => Promise<A>,
+    url: string | URL,
+    name: string = Vault.CONTRACT_NAME,
+  ): Promise<A & { readonly __shape?: VaultShape }> {
+    return loader(url, name) as Promise<A & { readonly __shape?: VaultShape }>;
+  }
+
+  /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */
+  static adaptWitnesses<PS>(_witnesses: Witnesses<PS>): VaultChainWitnesses<PS> {
+    return {} as VaultChainWitnesses<PS>;
   }
 
   get rawExecutable(): IrExecutable { return this.executable; }

@@ -252,15 +252,16 @@ Identical to ADR-0001 §Security, with these additions:
 
 | Piece | Status | Crate / package |
 |-------|--------|-----------------|
-| Loopback HTTP transport | Done (13 tests) | `crates/dapp-bridge` |
+| Loopback HTTP transport | Done | `crates/dapp-bridge` |
 | ApprovalQueue + PermissionStore | Done (shared) | `crates/dapp-bridge` |
-| frb wiring + read methods on live session | Done | `apps/moonproof_wallet/bridge/rust/src/api/dapp.rs` |
-| Deep-link transport | Pending | same `api/dapp.rs` (extends with URL parser + `app_links` listener) |
-| `@moonproof/sdk` `WalletProvider` | Pending | `packages/sdk/src/provider/` |
-| `@moonproof/midnight-js-provider` | Pending | `packages/midnight-js-provider/` |
-| ApprovalView Flutter modal | Pending | `apps/moonproof_wallet/lib/views/approval_view.dart` |
-| Settings → Connected dApps tile | Pending | `apps/moonproof_wallet/lib/views/settings_view.dart` |
-| URL scheme registration | Pending | platform manifests |
+| frb wiring + read & privileged methods on live session | Done | `apps/moonproof_wallet/bridge/rust/src/api/dapp.rs` |
+| Deep-link transport (`moonproof://` + `app_links`) | Done | `apps/moonproof_wallet/bridge/rust/src/api/dapp.rs`, `apps/moonproof_wallet/lib/state/dapp_state.dart`, `apps/moonproof_wallet/lib/main.dart` |
+| `@moonproof/sdk` `WalletProvider` + transport auto-selection | Done | `packages/sdk/src/wallet/{provider,transports/*}.ts` |
+| `@moonproof/midnight-js-provider` (`InitialAPI` / `ConnectedAPI` shim) | Done | `packages/midnight-js-provider/src/index.ts` |
+| ApprovalView Flutter modal | Done | `apps/moonproof_wallet/lib/views/approval_view.dart` |
+| Settings → Connected dApps tile | Done | `apps/moonproof_wallet/lib/views/settings_view.dart` |
+| URL scheme registration (`moonproof://`) | Done (iOS, macOS, Android); Linux/Windows desktop pending | `apps/moonproof_wallet/{ios,macos,android}/...` |
+| Browser network chain (`connect(wallet, options?)`, HTTP proving & ZK key fetch) | Done | `packages/node/browser.js`, `packages/node/src/browser/network.rs`, `crates/contracts/src/providers/http_{proof,zk_config}.rs`, `crates/testkit/src/provider_chain.rs` |
 | Companion browser extension | v1.x follow-up | `packages/moonproof-bridge-extension` |
 
 ## Implementation plan (this branch)

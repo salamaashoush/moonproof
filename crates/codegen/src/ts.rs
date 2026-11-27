@@ -25,6 +25,7 @@ use std::fmt::Write as _;
 
 use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
 use moonproof_runtime_ir::ir::{RuntimeIr, Storage, TypeDescriptor};
+use moonproof_runtime_ir::present::MAX_SAFE_INTEGER;
 use thiserror::Error;
 
 use crate::EmittedContract;
@@ -66,6 +67,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     write_args_interface(&mut s, &model, cap)?;
     write_witnesses_alias(&mut s, &model)?;
     write_ledger_alias(&mut s, &model)?;
+    write_chain_shape(&mut s, typed, &model, cap)?;
     write_context_interfaces(&mut s)?;
     write_circuit_types(&mut s, &model)?;
 
@@ -73,6 +75,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     write_class_constructor(&mut s, &model)?;
     write_initial_state(&mut s, &model)?;
     write_ledger_method(&mut s, &model)?;
+    write_chain_helpers(&mut s, &model, cap)?;
 
     // executable accessor (escape hatch for users wanting the underlying handle)
     writeln!(
@@ -416,6 +419,361 @@ fn write_ledger_method(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
         emit_ledger_field_getter(s, idx, f)?;
     }
     writeln!(s, "    }};\n  }}\n").map_err(render_err)
+}
+
+#[derive(Clone, Copy)]
+enum ShapeFlow {
+    In,
+    Out,
+}
+
+fn write_chain_shape(
+    s: &mut String,
+    typed: &TypedContractIR,
+    model: &BindingModel<'_>,
+    cap: &str,
+) -> Result<()> {
+    writeln!(
+        s,
+        "/** Structural contract shape for `@moonproof/node` (`load<{cap}Shape>(...)`). */\n\
+         export type {cap}Shape = {{"
+    )
+    .map_err(render_err)?;
+
+    writeln!(s, "  circuits: {{").map_err(render_err)?;
+    for c in typed.runtime_ir.circuits.iter().filter(|c| c.exported) {
+        let params = c
+            .arguments
+            .iter()
+            .map(|a| {
+                format!(
+                    "{}: {}",
+                    ts_param(&a.name),
+                    shape_ts(&a.arg_type, ShapeFlow::In)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let ret = shape_result(&c.result_type);
+        writeln!(s, "    {}: ({params}) => {ret};", ts_key(&c.name)).map_err(render_err)?;
+    }
+    writeln!(s, "  }};").map_err(render_err)?;
+
+    writeln!(s, "  ledger: {{").map_err(render_err)?;
+    for f in model.ledger {
+        writeln!(s, "    {}: {};", ts_key(&f.name), shape_storage(&f.storage))
+            .map_err(render_err)?;
+    }
+    writeln!(s, "  }};").map_err(render_err)?;
+
+    writeln!(s, "  witnesses: {{").map_err(render_err)?;
+    for w in model.witnesses {
+        let args = w
+            .arguments
+            .iter()
+            .map(|a| {
+                format!(
+                    "{}: {}",
+                    ts_param(&a.name),
+                    shape_ts(&a.arg_type, ShapeFlow::Out)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let res = shape_ts(&w.result_type, ShapeFlow::In);
+        writeln!(
+            s,
+            "    {}: {{ args: [{args}]; result: {res} }};",
+            ts_key(&w.name)
+        )
+        .map_err(render_err)?;
+    }
+    writeln!(s, "  }};").map_err(render_err)?;
+
+    let ctor_args = match model.constructor.arguments {
+        [] => "undefined".to_owned(),
+        [only] => shape_ts(&only.arg_type, ShapeFlow::In),
+        many => format!(
+            "[{}]",
+            many.iter()
+                .map(|a| format!(
+                    "{}: {}",
+                    ts_param(&a.name),
+                    shape_ts(&a.arg_type, ShapeFlow::In)
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    };
+    writeln!(s, "  constructorArgs: {ctor_args};\n}};\n").map_err(render_err)?;
+    write_chain_witnesses_alias(s, model, cap)
+}
+
+fn write_chain_witnesses_alias(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Result<()> {
+    if model.witnesses.is_empty() {
+        writeln!(
+            s,
+            "/** Witness map shape accepted by `chain.deploy` and `chain.join`. */\n\
+             export type {cap}ChainWitnesses<PS> = Record<string, never>;\n"
+        )
+        .map_err(render_err)?;
+    } else {
+        writeln!(
+            s,
+            "/** Witness map shape accepted by `chain.deploy` and `chain.join`. */\n\
+             export type {cap}ChainWitnesses<PS> = {{"
+        )
+        .map_err(render_err)?;
+        for w in model.witnesses {
+            let mut params = vec!["privateState: PS".to_owned()];
+            for a in &w.arguments {
+                params.push(format!(
+                    "{}: {}",
+                    ts_param(&a.name),
+                    shape_ts(&a.arg_type, ShapeFlow::Out)
+                ));
+            }
+            let res = shape_ts(&w.result_type, ShapeFlow::In);
+            writeln!(
+                s,
+                "  {}({}): {{ observed: {res}; next: PS }};",
+                ts_key(&w.name),
+                params.join(", ")
+            )
+            .map_err(render_err)?;
+        }
+        writeln!(s, "}};\n").map_err(render_err)?;
+    }
+    Ok(())
+}
+
+fn write_chain_helpers(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Result<()> {
+    writeln!(
+        s,
+        "  /**\n   \
+         * Load this contract's compiled artifact through `@moonproof/node`'s\n   \
+         * browser `load(url, name?)` while preserving `{cap}Shape` typing.\n   \
+         */\n  \
+         static loadArtifact<A extends {{ readonly name: string }}>(\n    \
+           loader: (url: string | URL, name?: string) => Promise<A>,\n    \
+           url: string | URL,\n    \
+           name: string = {cap}.CONTRACT_NAME,\n  \
+         ): Promise<A & {{ readonly __shape?: {cap}Shape }}> {{\n    \
+           return loader(url, name) as Promise<A & {{ readonly __shape?: {cap}Shape }}>;\n  \
+         }}\n"
+    )
+    .map_err(render_err)?;
+
+    if model.witnesses.is_empty() {
+        writeln!(
+            s,
+            "  /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */\n  \
+             static adaptWitnesses<PS>(_witnesses: Witnesses<PS>): {cap}ChainWitnesses<PS> {{\n    \
+               return {{}} as {cap}ChainWitnesses<PS>;\n  \
+             }}\n"
+        )
+        .map_err(render_err)?;
+    } else {
+        writeln!(
+            s,
+            "  /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */\n  \
+             static adaptWitnesses<PS>(witnesses: Witnesses<PS>): {cap}ChainWitnesses<PS> {{\n    \
+               return {{"
+        )
+        .map_err(render_err)?;
+        for w in model.witnesses {
+            let arg_names: Vec<String> = w.arguments.iter().map(|a| ts_param(&a.name)).collect();
+            let typed_args = w.arguments.iter().fold(String::new(), |mut out, a| {
+                let _ = write!(
+                    out,
+                    ", {}: {}",
+                    ts_param(&a.name),
+                    shape_ts(&a.arg_type, ShapeFlow::Out)
+                );
+                out
+            });
+            let call_args = if arg_names.is_empty() {
+                String::new()
+            } else {
+                format!(", {}", arg_names.join(", "))
+            };
+            let res = shape_ts(&w.result_type, ShapeFlow::In);
+            writeln!(
+                s,
+                "      {n}: (privateState: PS{typed_args}) => {{\n        \
+                   const [next, observed] = (witnesses.{n} as unknown as (ps: PS, ...a: unknown[]) => [PS, {res}])(privateState{call_args});\n        \
+                   return {{ observed, next }};\n      \
+                 }},",
+                n = w.name,
+            )
+            .map_err(render_err)?;
+        }
+        writeln!(s, "    }};\n  }}\n").map_err(render_err)?;
+    }
+    Ok(())
+}
+
+fn shape_result(d: &TypeDescriptor) -> String {
+    match d {
+        TypeDescriptor::Tuple { types } if types.is_empty() => "void".to_owned(),
+        other => shape_ts(other, ShapeFlow::Out),
+    }
+}
+
+fn shape_storage(s: &Storage) -> String {
+    const MERKLE_TREE: &str = "{ root: Uint8Array; height: number }";
+    match s {
+        Storage::Counter => "bigint".to_owned(),
+        Storage::Cell { of } => shape_ts(of, ShapeFlow::Out),
+        Storage::Map { value, .. } => {
+            format!("Record<string, {}>", shape_ts(value, ShapeFlow::Out))
+        }
+        Storage::Set { of } | Storage::List { of } => {
+            format!("Array<{}>", shape_ts(of, ShapeFlow::Out))
+        }
+        Storage::MerkleTree { .. } => MERKLE_TREE.to_owned(),
+        Storage::HistoricMerkleTree { .. } => {
+            format!("{{ live: {MERKLE_TREE}; history: Array<{MERKLE_TREE}> }}")
+        }
+    }
+}
+
+fn shape_ts(d: &TypeDescriptor, flow: ShapeFlow) -> String {
+    const MERKLE_TREE: &str = "{ root: Uint8Array; height: number }";
+    match d {
+        TypeDescriptor::Boolean => "boolean".to_owned(),
+        TypeDescriptor::Uint { maxval, .. } => match flow {
+            ShapeFlow::In => "number | bigint".to_owned(),
+            ShapeFlow::Out if maxval.as_u128().is_some_and(|max| max <= MAX_SAFE_INTEGER) => {
+                "number".to_owned()
+            }
+            ShapeFlow::Out => "bigint".to_owned(),
+        },
+        TypeDescriptor::Counter => match flow {
+            ShapeFlow::In => "number | bigint".to_owned(),
+            ShapeFlow::Out => "bigint".to_owned(),
+        },
+        TypeDescriptor::Field => match flow {
+            ShapeFlow::In => "Uint8Array | number | bigint".to_owned(),
+            ShapeFlow::Out => "Uint8Array".to_owned(),
+        },
+        TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar
+        | TypeDescriptor::Bytes { .. } => "Uint8Array".to_owned(),
+        TypeDescriptor::Contract { .. } => "{ bytes: Uint8Array }".to_owned(),
+        TypeDescriptor::JubjubPoint | TypeDescriptor::Curve25519Point => {
+            "{ x: Uint8Array; y: Uint8Array }".to_owned()
+        }
+        TypeDescriptor::Secp256k1Point | TypeDescriptor::Secp256r1Point => {
+            "{ x: Uint8Array; y: Uint8Array; identity: boolean }".to_owned()
+        }
+        TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
+            "string" => "string".to_owned(),
+            "Uint8Array" => "Uint8Array".to_owned(),
+            "JubjubPoint" => "{ x: Uint8Array; y: Uint8Array }".to_owned(),
+            _ => "unknown".to_owned(),
+        },
+        TypeDescriptor::Vector { elt_type, .. } => {
+            format!("Array<{}>", shape_ts(elt_type, flow))
+        }
+        TypeDescriptor::Tuple { types } => format!(
+            "[{}]",
+            types
+                .iter()
+                .map(|t| shape_ts(t, flow))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        TypeDescriptor::Struct { elements, .. } => {
+            let fields = elements
+                .iter()
+                .map(|e| format!("{}: {}", ts_key(&e.name), shape_ts(&e.field_type, flow)))
+                .collect::<Vec<_>>()
+                .join("; ");
+            format!("{{ {fields} }}")
+        }
+        TypeDescriptor::Enum { elements, .. } => elements
+            .iter()
+            .map(|v| ts_key(v))
+            .collect::<Vec<_>>()
+            .join(" | "),
+        TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => shape_ts(of, flow),
+        TypeDescriptor::Map { value, .. } => {
+            format!("Record<string, {}>", shape_ts(value, flow))
+        }
+        TypeDescriptor::Set { of } | TypeDescriptor::List { of } => {
+            format!("Array<{}>", shape_ts(of, flow))
+        }
+        TypeDescriptor::MerkleTree { .. } | TypeDescriptor::HistoricMerkleTree { .. } => {
+            MERKLE_TREE.to_owned()
+        }
+        TypeDescriptor::Unknown => "unknown".to_owned(),
+    }
+}
+
+fn ts_key(name: &str) -> String {
+    serde_json::to_string(name).unwrap_or_else(|_| format!("\"{name}\""))
+}
+
+fn ts_param(name: &str) -> String {
+    const RESERVED: &[&str] = &[
+        "break",
+        "case",
+        "catch",
+        "class",
+        "const",
+        "continue",
+        "debugger",
+        "default",
+        "delete",
+        "do",
+        "else",
+        "enum",
+        "export",
+        "extends",
+        "false",
+        "finally",
+        "for",
+        "function",
+        "if",
+        "import",
+        "in",
+        "instanceof",
+        "new",
+        "null",
+        "return",
+        "super",
+        "switch",
+        "this",
+        "throw",
+        "true",
+        "try",
+        "typeof",
+        "var",
+        "void",
+        "while",
+        "with",
+        "yield",
+        "let",
+        "static",
+        "implements",
+        "interface",
+        "package",
+        "private",
+        "protected",
+        "public",
+        "await",
+    ];
+    if RESERVED.contains(&name) {
+        format!("{name}_")
+    } else {
+        name.to_owned()
+    }
 }
 
 fn write_module_trailer(s: &mut String) -> Result<()> {

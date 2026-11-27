@@ -66,6 +66,30 @@ export type Ledger = {
   readonly ed: Curve25519Point;
 };
 
+/** Structural contract shape for `@moonproof/node` (`load<CurvePointsShape>(...)`). */
+export type CurvePointsShape = {
+  circuits: {
+    "swapJubjub": (p: { x: Uint8Array; y: Uint8Array }) => { x: Uint8Array; y: Uint8Array };
+    "swapK1": (p: { x: Uint8Array; y: Uint8Array; identity: boolean }) => { x: Uint8Array; y: Uint8Array; identity: boolean };
+    "swapR1": (p: { x: Uint8Array; y: Uint8Array; identity: boolean }) => { x: Uint8Array; y: Uint8Array; identity: boolean };
+    "swapEd": (p: { x: Uint8Array; y: Uint8Array }) => { x: Uint8Array; y: Uint8Array };
+    "setEdFromSignature": (sig: { "r": { x: Uint8Array; y: Uint8Array }; "s": Uint8Array }) => void;
+    "setWeierstrass": (keys: { "jubjub": { x: Uint8Array; y: Uint8Array }; "k1": { x: Uint8Array; y: Uint8Array; identity: boolean } }) => void;
+  };
+  ledger: {
+    "jubjub": { x: Uint8Array; y: Uint8Array };
+    "k1": { x: Uint8Array; y: Uint8Array; identity: boolean };
+    "r1": { x: Uint8Array; y: Uint8Array; identity: boolean };
+    "ed": { x: Uint8Array; y: Uint8Array };
+  };
+  witnesses: {
+  };
+  constructorArgs: undefined;
+};
+
+/** Witness map shape accepted by `chain.deploy` and `chain.join`. */
+export type CurvePointsChainWitnesses<PS> = Record<string, never>;
+
 export interface CircuitContext<PS> {
   contractAddressBytes: Uint8Array;
   contractStateBytes: Uint8Array;
@@ -287,6 +311,23 @@ export class CurvePoints<PS, W extends Witnesses<PS> = Witnesses<PS>> {
       get r1() { return handle.readCellField(2) as unknown as Secp256r1Point; },
       get ed() { return handle.readCellField(3) as unknown as Curve25519Point; },
     };
+  }
+
+  /**
+   * Load this contract's compiled artifact through `@moonproof/node`'s
+   * browser `load(url, name?)` while preserving `CurvePointsShape` typing.
+   */
+  static loadArtifact<A extends { readonly name: string }>(
+    loader: (url: string | URL, name?: string) => Promise<A>,
+    url: string | URL,
+    name: string = CurvePoints.CONTRACT_NAME,
+  ): Promise<A & { readonly __shape?: CurvePointsShape }> {
+    return loader(url, name) as Promise<A & { readonly __shape?: CurvePointsShape }>;
+  }
+
+  /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */
+  static adaptWitnesses<PS>(_witnesses: Witnesses<PS>): CurvePointsChainWitnesses<PS> {
+    return {} as CurvePointsChainWitnesses<PS>;
   }
 
   get rawExecutable(): IrExecutable { return this.executable; }

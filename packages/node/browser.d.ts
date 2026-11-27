@@ -36,18 +36,19 @@ export type {
 export const NIGHT: Token;
 
 /** A compiled contract held in memory. */
-export class Artifact implements CompiledContract {
+export class Artifact<S extends ContractShape = UntypedContract> implements CompiledContract<S> {
   private constructor();
+  readonly __shape?: S;
   /**
    * The contract `name` from its `runtime-ir.cbor` and the verifier key
    * of each provable circuit.
    */
-  static fromBytes(
+  static fromBytes<S extends ContractShape = UntypedContract>(
     name: string,
     runtimeIr: Uint8Array,
     verifierKeys: Record<string, Uint8Array>,
     baseUrl?: string,
-  ): Artifact;
+  ): Artifact<S>;
   readonly name: string;
   /** The base URL this artifact was loaded from, when fetched over HTTP. */
   readonly url: string | undefined;
@@ -64,9 +65,14 @@ export class Artifact implements CompiledContract {
  * Load the compiled contract served at `url`: the directory
  * `moonproof build` writes, holding `compiler/runtime-ir.cbor` (or
  * `runtime-ir.cbor`) and `keys/<circuit>.verifier`. `name` defaults to
- * the URL's last path segment.
+ * the URL's last path segment. Pass a generated `<Contract>Shape` type
+ * parameter (e.g. `load<BboardShape>("/zk/bboard")`) to type subsequent
+ * `chain.deploy` and `chain.join` calls.
  */
-export function load(url: string | URL, name?: string): Promise<Artifact>;
+export function load<S extends ContractShape = UntypedContract>(
+  url: string | URL,
+  name?: string,
+): Promise<Artifact<S>>;
 
 /** A new in-page simulator: contracts run without proofs, fees or a node. */
 export function simulator(): Simulator;

@@ -208,10 +208,10 @@ export type Deploy = {
     contract: K,
     options?: DeployOptions<ShapeOf<K>, PS>,
   ): Promise<Contract<ShapeOf<K>, PS>>;
-  <PS = unknown>(
-    contract: CompiledContract,
-    options?: DeployOptions<UntypedContract, PS>,
-  ): Promise<Contract<UntypedContract, PS>>;
+  <S extends ContractShape = UntypedContract, PS = unknown>(
+    contract: CompiledContract<S>,
+    options?: DeployOptions<S, PS>,
+  ): Promise<Contract<S, PS>>;
 };
 
 /**
@@ -228,11 +228,11 @@ export interface Chain {
     address: string,
     options?: JoinOptions<ShapeOf<K>, PS>,
   ): Promise<Contract<ShapeOf<K>, PS>>;
-  join<PS = unknown>(
-    contract: CompiledContract,
+  join<S extends ContractShape = UntypedContract, PS = unknown>(
+    contract: CompiledContract<S>,
     address: string,
-    options?: JoinOptions<UntypedContract, PS>,
-  ): Promise<Contract<UntypedContract, PS>>;
+    options?: JoinOptions<S, PS>,
+  ): Promise<Contract<S, PS>>;
   /**
    * Run `body`: every circuit call it makes on this chain lands
    * together when it finishes (on a network, as one transaction), or
@@ -281,9 +281,12 @@ export function connect(network?: string, wallet?: string): Promise<Chain>;
 
 /**
  * A compiled contract, on Node or in a browser: deploy or join it on any
- * chain, as a project contract's name is.
+ * chain, as a project contract's name is. Parameterize with a generated
+ * `<Contract>Shape` type (e.g. `load<BboardShape>(...)`) for typed calls
+ * and ledger reads.
  */
-export interface CompiledContract {
+export interface CompiledContract<S extends ContractShape = UntypedContract> {
+  readonly __shape?: S;
   readonly name: string;
   /** The exported circuits. */
   readonly circuits: string[];
@@ -292,13 +295,13 @@ export interface CompiledContract {
 }
 
 /** A compiled contract loaded from disk. */
-export interface Artifact extends CompiledContract {
+export interface Artifact<S extends ContractShape = UntypedContract> extends CompiledContract<S> {
   /** The directory its IR and keys were loaded from. */
   readonly contractDir: string;
 }
 
 /** The class `load` answers instances of; not constructible. */
-export const Artifact: abstract new () => Artifact;
+export const Artifact: abstract new () => Artifact<any>;
 
 /** Load a compiled contract: a `.compact` source, its output directory, or its `runtime-ir.cbor`. */
-export function load(path: string): Artifact;
+export function load<S extends ContractShape = UntypedContract>(path: string): Artifact<S>;
