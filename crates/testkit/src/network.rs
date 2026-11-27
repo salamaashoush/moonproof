@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use moonproof_contracts::providers::{
-    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
+    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, HttpProofProvider,
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
-    NodeClientMidnightProvider,
+    NodeClientMidnightProvider, ProofProvider,
 };
 use moonproof_contracts::transaction::{ScopedTransactionOptions, TransactionContextImpl};
 use moonproof_contracts::tx_interfaces::{
@@ -164,11 +164,19 @@ impl NetworkChain {
         let zk_config = Arc::new(FileSystemZkConfigProvider::new(
             artifact.dir().to_path_buf(),
         ));
-        let engine = Arc::new(ProverEngine::from_env().map_err(|e| fail(format!("prover: {e}")))?);
-        let proof = Arc::new(
-            InProcessProofProvider::new(EngineProvingProvider::new(engine))
-                .with_zk_config(zk_config.clone()),
-        );
+        let proof: Arc<dyn ProofProvider> = match &session.network.proof_server_url {
+            Some(url) if !url.trim().is_empty() => {
+                Arc::new(HttpProofProvider::new(url.clone()).with_zk_config(zk_config.clone()))
+            }
+            _ => {
+                let engine =
+                    Arc::new(ProverEngine::from_env().map_err(|e| fail(format!("prover: {e}")))?);
+                Arc::new(
+                    InProcessProofProvider::new(EngineProvingProvider::new(engine))
+                        .with_zk_config(zk_config.clone()),
+                )
+            }
+        };
         let zswap = session.wallet.zswap_secret_keys();
         let mut enc = Vec::new();
         zswap
@@ -391,6 +399,57 @@ impl ContractChain for NetworkChain {
         caller: &Account,
     ) -> Result<CallOutcome> {
         Box::pin(self.call_with(None, id, circuit, args, caller)).await
+    }
+
+    async fn prove_unbalanced(
+        &self,
+        id: ContractId,
+        circuit: &str,
+        args: RuntimeValue,
+        caller: &Account,
+    ) -> Result<Vec<u8>> {
+        self.check_signer(caller)?;
+        let (contract_name, calls, private_state) = {
+            let contracts = self.contracts.lock().await;
+            let deployed = contracts
+                .get(id.index())
+                .ok_or_else(|| Error::UnknownContractId(id.to_string()))?;
+            let _ = deployed.artifact.circuit(circuit)?;
+            (
+                deployed.artifact.name().to_owned(),
+                deployed.contract.calls().clone(),
+                deployed.private_state.clone(),
+            )
+        };
+        let fail = |message: String| Error::Call {
+            contract: contract_name.clone(),
+            circuit: circuit.to_owned(),
+            message,
+        };
+        let synced = self
+            .signer
+            .synced()
+            .await
+            .map_err(|e| fail(format!("sync wallet: {e:#}")))?;
+        let mut rng = self.rng();
+        let options = CallOptions {
+            current_time: synced.chain_tip_ts(),
+            network_id: self.signer.network().network_id.to_string(),
+            fee_balancing: None,
+            initial_private_state: Some(private_state),
+            ..CallOptions::default()
+        };
+        let unproven = Box::pin(calls.build_unproven(&mut rng, circuit, args, options))
+            .await
+            .map_err(|e| fail(e.to_string()))?;
+        let proven = calls
+            .prove(unproven.tx.unproven_tx)
+            .await
+            .map_err(|e| fail(e.to_string()))?;
+        let mut bytes = Vec::new();
+        moonproof_ledger::serialize::tagged_serialize(proven.as_inner(), &mut bytes)
+            .map_err(|e| fail(format!("serialize proven tx: {e}")))?;
+        Ok(bytes)
     }
 
     async fn begin_batch(&self) -> Result<Batch> {

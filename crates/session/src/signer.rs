@@ -191,7 +191,7 @@ pub fn submit_context(session: &WalletSession, synced: &FacadeState) -> SubmitCo
 /// its next transaction is built from.
 pub struct Signer {
     wallet_name: String,
-    keystore: Arc<UnlockedKeystore>,
+    keystore: Option<Arc<UnlockedKeystore>>,
     session: Arc<WalletSession>,
     synced: tokio::sync::Mutex<Option<FacadeState>>,
 }
@@ -219,7 +219,36 @@ impl Signer {
             .context("connecting to node")?;
         Ok(Self {
             wallet_name: wallet_name.to_owned(),
-            keystore,
+            keystore: Some(keystore),
+            session: Arc::new(WalletSession {
+                network,
+                wallet,
+                node,
+            }),
+            synced: tokio::sync::Mutex::new(None),
+        })
+    }
+
+    /// Connect directly using a raw BIP39/wallet seed without requiring an
+    /// on-disk keystore or `moonproof.toml` (for mobile/desktop apps and
+    /// programmatic SDK consumers).
+    ///
+    /// # Errors
+    ///
+    /// When the wallet fails to derive or the node does not answer.
+    pub async fn connect_seed(
+        network: NetworkConfig,
+        wallet_name: &str,
+        seed_bytes: &[u8],
+    ) -> Result<Self> {
+        let wallet =
+            chain::derive_wallet(seed_bytes, &network).context("deriving wallet from seed")?;
+        let node = chain::connect_node(&network)
+            .await
+            .context("connecting to node")?;
+        Ok(Self {
+            wallet_name: wallet_name.to_owned(),
+            keystore: None,
             session: Arc::new(WalletSession {
                 network,
                 wallet,
@@ -245,8 +274,8 @@ impl Signer {
     }
 
     #[must_use]
-    pub fn keystore(&self) -> &Arc<UnlockedKeystore> {
-        &self.keystore
+    pub fn keystore(&self) -> Option<&Arc<UnlockedKeystore>> {
+        self.keystore.as_ref()
     }
 
     /// The wallet as the indexer has it now.

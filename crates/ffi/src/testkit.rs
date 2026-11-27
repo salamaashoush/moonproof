@@ -1123,6 +1123,21 @@ impl Contract {
         Ok(Arc::new(Receipt { inner: outcome }))
     }
 
+    /// Generate an unbalanced, ZK-proven transaction (`ProvenTx` tagged bytes)
+    /// for `circuit` without balancing DUST fees or submitting to the node.
+    pub async fn prove(
+        &self,
+        circuit: String,
+        args: Vec<RuntimeValue>,
+    ) -> Result<Vec<u8>, TestkitError> {
+        let ir_args = pack_args(args)?;
+        let bytes = self
+            .chain
+            .prove_unbalanced(self.id, &circuit, ir_args, &self.account)
+            .await?;
+        Ok(bytes)
+    }
+
     /// Call `circuit` within an open batch (`Chain::begin_batch`).
     pub async fn call_in_batch(
         &self,
@@ -1260,6 +1275,14 @@ impl Contract {
         args: Vec<RuntimeValue>,
     ) -> Result<Arc<Receipt>, TestkitError> {
         block_on(self.tx(circuit, args))
+    }
+
+    pub fn prove_sync(
+        &self,
+        circuit: String,
+        args: Vec<RuntimeValue>,
+    ) -> Result<Vec<u8>, TestkitError> {
+        block_on(self.prove(circuit, args))
     }
 
     pub fn call_in_batch_sync(
@@ -1401,6 +1424,83 @@ pub async fn connect_at(
         .connect(network.as_deref(), wallet.as_deref(), None)
         .await?;
     Ok(Arc::new(Chain { project, inner }))
+}
+
+/// Explicit Midnight network endpoints for programmatic connection without a
+/// `moonproof.toml` or on-disk CLI keystore (for mobile, desktop, and server apps).
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NetworkEndpointConfig {
+    /// GraphQL indexer HTTP URL (e.g. `http://127.0.0.1:8088/api/v4/graphql`).
+    pub indexer_uri: String,
+    /// Midnight node WebSocket URL (e.g. `ws://127.0.0.1:9944`).
+    pub node_ws_url: String,
+    /// Midnight network id (`undeployed`, `localdev`, `preview`, `preprod`, ...).
+    pub network_id: String,
+    /// Optional HTTP proof server URL (`None` proves in-process).
+    pub proof_server_url: Option<String>,
+    /// BIP39 wallet mnemonic phrase (mutually exclusive with `wallet_seed_hex`).
+    pub wallet_mnemonic: Option<String>,
+    /// Hex-encoded wallet seed (mutually exclusive with `wallet_mnemonic`).
+    pub wallet_seed_hex: Option<String>,
+}
+
+impl std::fmt::Debug for NetworkEndpointConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NetworkEndpointConfig")
+            .field("indexer_uri", &self.indexer_uri)
+            .field("node_ws_url", &self.node_ws_url)
+            .field("network_id", &self.network_id)
+            .field("proof_server_url", &self.proof_server_url)
+            .field(
+                "has_wallet",
+                &(self.wallet_mnemonic.is_some() || self.wallet_seed_hex.is_some()),
+            )
+            .finish()
+    }
+}
+
+/// Connect directly to an explicit Midnight network endpoint using a mnemonic
+/// or hex seed without requiring `moonproof.toml` or a local CLI keystore.
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn connect_endpoint(config: NetworkEndpointConfig) -> Result<Arc<Chain>, TestkitError> {
+    let seed = if let Some(phrase) = config
+        .wallet_mnemonic
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        moonproof_dapp::keystore::seed_from_mnemonic(phrase).map_err(|e| TestkitError::Config {
+            details: format!("invalid wallet mnemonic: {e}"),
+        })?
+    } else if let Some(seed_hex) = config
+        .wallet_seed_hex
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        moonproof_dapp::keystore::seed_from_hex(seed_hex).map_err(|e| TestkitError::Config {
+            details: format!("invalid wallet seed hex: {e}"),
+        })?
+    } else {
+        return Err(TestkitError::Config {
+            details: "wallet_mnemonic or wallet_seed_hex is required to connect".to_owned(),
+        });
+    };
+    let project = Arc::new(Project::standalone());
+    let inner: Arc<dyn ContractChain> = project
+        .connect_endpoint(
+            config.indexer_uri,
+            config.node_ws_url,
+            config.network_id,
+            config.proof_server_url,
+            &seed,
+        )
+        .await?;
+    Ok(Arc::new(Chain { project, inner }))
+}
+
+/// Synchronous [`connect_endpoint`] for Go, Ruby, and sync Python.
+#[uniffi::export]
+pub fn connect_endpoint_sync(config: NetworkEndpointConfig) -> Result<Arc<Chain>, TestkitError> {
+    block_on(connect_endpoint(config))
 }
 
 /// Open the chain configured for the current run asynchronously: honors

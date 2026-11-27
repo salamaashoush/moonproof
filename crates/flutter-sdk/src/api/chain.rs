@@ -551,6 +551,65 @@ pub async fn connect_at(
     Ok(Chain { project, inner })
 }
 
+/// Explicit Midnight network endpoints for programmatic connection without a
+/// `moonproof.toml` or local CLI keystore (for Flutter mobile/desktop apps).
+#[derive(Clone, PartialEq, Eq)]
+pub struct NetworkEndpointConfig {
+    pub indexer_uri: String,
+    pub node_ws_url: String,
+    pub network_id: String,
+    pub proof_server_url: Option<String>,
+    pub wallet_mnemonic: Option<String>,
+    pub wallet_seed_hex: Option<String>,
+}
+
+impl std::fmt::Debug for NetworkEndpointConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NetworkEndpointConfig")
+            .field("indexer_uri", &self.indexer_uri)
+            .field("node_ws_url", &self.node_ws_url)
+            .field("network_id", &self.network_id)
+            .field("proof_server_url", &self.proof_server_url)
+            .field(
+                "has_wallet",
+                &(self.wallet_mnemonic.is_some() || self.wallet_seed_hex.is_some()),
+            )
+            .finish()
+    }
+}
+
+/// Connect directly to an explicit Midnight network endpoint using a mnemonic
+/// or hex seed without requiring `moonproof.toml` or a local CLI keystore.
+#[frb]
+pub async fn connect_endpoint(config: NetworkEndpointConfig) -> anyhow::Result<Chain> {
+    let seed = if let Some(phrase) = config
+        .wallet_mnemonic
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        moonproof_dapp::keystore::seed_from_mnemonic(phrase)?
+    } else if let Some(seed_hex) = config
+        .wallet_seed_hex
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        moonproof_dapp::keystore::seed_from_hex(seed_hex)?
+    } else {
+        anyhow::bail!("wallet_mnemonic or wallet_seed_hex is required to connect");
+    };
+    let project = Arc::new(Project::standalone());
+    let inner: Arc<dyn ContractChain> = project
+        .connect_endpoint(
+            config.indexer_uri,
+            config.node_ws_url,
+            config.network_id,
+            config.proof_server_url,
+            &seed,
+        )
+        .await?;
+    Ok(Chain { project, inner })
+}
+
 /// Open the chain selected by `MOONPROOF_CHAIN` (`simulator` by default).
 #[frb]
 pub async fn chain_from_env() -> anyhow::Result<Chain> {
@@ -817,6 +876,17 @@ impl Contract {
             .call(self.id, &circuit, ir_args, &self.account)
             .await?;
         Ok(Receipt { outcome })
+    }
+
+    /// Generate an unbalanced, ZK-proven transaction (`ProvenTx` tagged bytes)
+    /// without balancing DUST fees or submitting to the node.
+    #[frb]
+    pub async fn prove(&self, circuit: String, args: Vec<RuntimeValue>) -> anyhow::Result<Vec<u8>> {
+        let ir_args = pack_args(args)?;
+        Ok(self
+            .chain
+            .prove_unbalanced(self.id, &circuit, ir_args, &self.account)
+            .await?)
     }
 
     #[frb]

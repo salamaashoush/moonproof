@@ -265,6 +265,10 @@ public extension Contract {
         try await tx(circuit: circuit, args: args)
     }
 
+    func prove(_ circuit: String, _ args: RuntimeValue...) async throws -> Data {
+        try await prove(circuit: circuit, args: args)
+    }
+
     func readInt64(_ field: String) async throws -> Int64 {
         let value = try await read(field: field)
         guard let n = value.int64Value else {

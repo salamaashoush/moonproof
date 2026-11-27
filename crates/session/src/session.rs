@@ -637,7 +637,10 @@ impl Session {
     pub async fn sign(&self, payload: &[u8]) -> Result<Signed> {
         use moonproof_wallet::signing::{sign_data, signing_key_from_seed};
         let signer = self.signer().await?;
-        let output = crate::wallet::unlock::with_seed_bytes(signer.keystore().as_ref(), |seed| {
+        let keystore = signer
+            .keystore()
+            .ok_or_else(|| anyhow!("signer has no unlocked keystore for arbitrary signing"))?;
+        let output = crate::wallet::unlock::with_seed_bytes(keystore.as_ref(), |seed| {
             let key = signing_key_from_seed(seed, 0, 0)
                 .map_err(|e| anyhow!("deriving the signing key: {e}"))?;
             sign_data(&key, payload).map_err(|e| anyhow!("signing: {e}"))

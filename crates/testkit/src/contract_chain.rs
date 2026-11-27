@@ -53,6 +53,22 @@ pub trait ContractChain: Send + Sync {
         caller: &Account,
     ) -> Result<CallOutcome>;
 
+    /// Generate an unbalanced, ZK-proven transaction (`ProvenTx` tagged bytes)
+    /// for `circuit` without fee balancing or submission. Supported on network
+    /// chains; simulator chains return [`crate::Error::Unsupported`].
+    async fn prove_unbalanced(
+        &self,
+        _id: ContractId,
+        _circuit: &str,
+        _args: RuntimeValue,
+        _caller: &Account,
+    ) -> Result<Vec<u8>> {
+        Err(crate::Error::Unsupported {
+            operation: "prove_unbalanced",
+            chain: self.kind().to_owned(),
+        })
+    }
+
     /// Start a batch: calls made in it with [`Self::call_in`] see each
     /// other's effects and land together when it is committed (on a
     /// network, as one transaction), or not at all. Where one wallet

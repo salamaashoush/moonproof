@@ -90,6 +90,13 @@ impl Project {
         Self::with(None, config)
     }
 
+    /// Standalone project with built-in defaults and no `moonproof.toml`
+    /// required (useful for mobile/desktop apps and programmatic SDK callers).
+    #[must_use]
+    pub fn standalone() -> Self {
+        Self::with(None, moonproof_config::schema::defaults())
+    }
+
     fn with(root: Option<PathBuf>, config: moonproof_config::Config) -> Self {
         Self {
             root,
@@ -290,5 +297,42 @@ impl Project {
         let chain = Arc::new(chain);
         networks.insert(key, Arc::clone(&chain));
         Ok(chain)
+    }
+
+    /// Connect directly to an explicit Midnight endpoint using raw wallet seed
+    /// bytes without requiring `moonproof.toml` or an on-disk CLI keystore.
+    ///
+    /// # Errors
+    ///
+    /// When the wallet fails to derive or the node does not answer.
+    #[cfg(feature = "network")]
+    pub async fn connect_endpoint(
+        &self,
+        indexer_uri: String,
+        node_ws_url: String,
+        network_id: String,
+        proof_server_url: Option<String>,
+        seed_bytes: &[u8],
+    ) -> Result<Arc<crate::NetworkChain>> {
+        let network = moonproof_session::wallet::chain::NetworkConfig {
+            name: network_id.clone(),
+            indexer_http: indexer_uri,
+            node_ws: node_ws_url,
+            proof_server_url: proof_server_url.filter(|u| !u.trim().is_empty()),
+            proof_server_remote_url: None,
+            network_id: moonproof_wallet::session::network_id_for_chain_kind(
+                &network_id,
+                &network_id,
+            ),
+            chain_kind: network_id.clone(),
+        };
+        let signer =
+            moonproof_session::signer::Signer::connect_seed(network, "endpoint", seed_bytes)
+                .await
+                .map_err(|e| Error::Network {
+                    network: network_id,
+                    message: format!("{e:#}"),
+                })?;
+        Ok(Arc::new(crate::NetworkChain::new(Arc::new(signer))))
     }
 }
