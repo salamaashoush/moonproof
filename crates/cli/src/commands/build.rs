@@ -105,16 +105,12 @@ fn run_codegen(
     lang: moonproof_codegen::Lang,
     json: bool,
 ) -> Result<Vec<serde_json::Value>> {
-    let out_dir = cfg
+    let explicit_out_dir = cfg
         .merged
         .codegen
         .as_ref()
         .and_then(|c| c.out_dir.clone())
-        .map_or_else(
-            || project_root.join("src/contracts"),
-            |d| project_root.join(d),
-        );
-    std::fs::create_dir_all(&out_dir).with_context(|| format!("creating {}", out_dir.display()))?;
+        .map(|d| project_root.join(d));
     let mut generated = Vec::new();
     for (name, section) in &cfg.merged.contracts {
         if let Some(want) = contract_filter {
@@ -122,6 +118,14 @@ fn run_codegen(
                 continue;
             }
         }
+        let out_dir = explicit_out_dir.clone().unwrap_or_else(|| match lang {
+            moonproof_codegen::Lang::Rust | moonproof_codegen::Lang::Ts => {
+                project_root.join("src/contracts")
+            }
+            _ => moonproof_config::paths::managed_contract_dir(project_root, name),
+        });
+        std::fs::create_dir_all(&out_dir)
+            .with_context(|| format!("creating {}", out_dir.display()))?;
         let contract_dir = section
             .output_dir
             .as_ref()
@@ -244,6 +248,7 @@ fn project_lang(cfg: &crate::config::resolver::ResolvedConfig) -> moonproof_code
         "csharp" | "c#" => moonproof_codegen::Lang::Csharp,
         "go" => moonproof_codegen::Lang::Go,
         "ruby" => moonproof_codegen::Lang::Ruby,
+        "dart" | "flutter" => moonproof_codegen::Lang::Dart,
         _ => moonproof_codegen::Lang::Rust,
     }
 }
@@ -258,5 +263,6 @@ fn lang_label(lang: moonproof_codegen::Lang) -> &'static str {
         moonproof_codegen::Lang::Csharp => "csharp",
         moonproof_codegen::Lang::Go => "go",
         moonproof_codegen::Lang::Ruby => "ruby",
+        moonproof_codegen::Lang::Dart => "dart",
     }
 }

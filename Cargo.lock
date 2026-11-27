@@ -6348,6 +6348,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "moonproof-flutter-sdk"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "dirs",
+ "flutter_rust_bridge",
+ "futures",
+ "hex",
+ "moonproof-indexer-client",
+ "moonproof-keystore",
+ "moonproof-prover",
+ "moonproof-runtime",
+ "moonproof-runtime-ir",
+ "moonproof-test-fixtures",
+ "moonproof-testkit",
+ "moonproof-wallet",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "moonproof-harness"
 version = "0.1.0"
 dependencies = [
@@ -6839,6 +6865,7 @@ dependencies = [
  "hex",
  "moonproof-contracts",
  "moonproof-dapp-bridge",
+ "moonproof-flutter-sdk",
  "moonproof-indexer-client",
  "moonproof-keystore",
  "moonproof-ledger",

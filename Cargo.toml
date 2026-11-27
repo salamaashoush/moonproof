@@ -24,6 +24,7 @@ members = [
     "crates/keystore",
     "crates/cli",
     "crates/ffi",
+    "crates/flutter-sdk",
     "apps/moonproof_wallet/bridge/rust",
     "crates/witness-adapters",
     "crates/simulator",
@@ -89,6 +90,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 moonproof-keystore = { path = "crates/keystore" }
 moonproof-test-fixtures = { path = "crates/test-fixtures" }
 moonproof-testkit = { path = "crates/testkit" }
+moonproof-flutter-sdk = { path = "crates/flutter-sdk" }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }

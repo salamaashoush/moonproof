@@ -138,6 +138,7 @@ const SWIFT_CBOR: &str = "RUNTIME_IR_CBOR_BASE64: String = \"";
 const CS_CBOR: &str = "RuntimeIrCborBase64 = \"";
 const GO_CBOR: &str = "RuntimeIrCborBase64 = \"";
 const RB_CBOR: &str = "RUNTIME_IR_CBOR_BASE64 = '";
+const DART_CBOR: &str = "runtimeIrCborBase64 = '";
 
 #[test]
 fn counter_py_snapshot() {
@@ -264,4 +265,25 @@ fn curve_points_go_snapshot() {
 #[test]
 fn curve_points_rb_snapshot() {
     host_snapshot("curve_points", Lang::Ruby, "rb", RB_CBOR);
+}
+
+#[test]
+fn counter_dart_snapshot() {
+    host_snapshot("counter", Lang::Dart, "dart", DART_CBOR);
+}
+#[test]
+fn mint_dart_snapshot() {
+    host_snapshot("mint", Lang::Dart, "dart", DART_CBOR);
+}
+#[test]
+fn vault_dart_snapshot() {
+    host_snapshot("vault", Lang::Dart, "dart", DART_CBOR);
+}
+#[test]
+fn registry_dart_snapshot() {
+    host_snapshot("registry", Lang::Dart, "dart", DART_CBOR);
+}
+#[test]
+fn curve_points_dart_snapshot() {
+    host_snapshot("curve_points", Lang::Dart, "dart", DART_CBOR);
 }

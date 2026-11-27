@@ -1,0 +1,4 @@
+rust_input: crate::api
+rust_root: .
+dart_output: lib/src/generated
+dart_entrypoint_class_name: MoonproofSdkBridge

@@ -248,6 +248,7 @@ fn emit_one(
         CodegenLang::Csharp => moonproof_codegen::Lang::Csharp,
         CodegenLang::Go => moonproof_codegen::Lang::Go,
         CodegenLang::Ruby => moonproof_codegen::Lang::Ruby,
+        CodegenLang::Dart => moonproof_codegen::Lang::Dart,
     };
     let emitted = moonproof_codegen::emit(&typed, lang)
         .with_context(|| format!("emitting `{}` source for `{name}`", args.lang.as_id()))?;

@@ -260,6 +260,8 @@ pub enum CodegenLang {
     Csharp,
     /// Ruby emitter targeting `moonproof-ffi`.
     Ruby,
+    /// Dart / Flutter emitter targeting `moonproof_sdk`.
+    Dart,
 }
 
 impl CodegenLang {
@@ -276,6 +278,7 @@ impl CodegenLang {
             Self::Go => "go",
             Self::Csharp => "csharp",
             Self::Ruby => "ruby",
+            Self::Dart => "dart",
         }
     }
 }

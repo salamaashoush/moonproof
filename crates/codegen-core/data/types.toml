@@ -142,3 +142,18 @@ opaque-bytes = "byte[]"
 [[host.csharp.uint_ladder]]
 max = "18446744073709551615"
 type = "ulong"
+
+[host.dart]
+boolean = "bool"
+field = "Uint8List"
+bytes = "Uint8List"
+uint = "BigInt"
+counter = "BigInt"
+contract = "Uint8List"
+unknown = "Object?"
+opaque-string = "String"
+opaque-bytes = "Uint8List"
+
+[[host.dart.uint_ladder]]
+max = "9007199254740991"
+type = "int"

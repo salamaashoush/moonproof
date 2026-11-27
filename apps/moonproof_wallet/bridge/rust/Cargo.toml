@@ -5,7 +5,7 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "flutter_rust_bridge surface used by the Moonproof reference wallet (apps/moonproof_wallet). Internal — a public Moonproof Flutter SDK is a separate, future carve-out."
+description = "flutter_rust_bridge surface used by the Moonproof reference wallet (apps/moonproof_wallet), layered on top of moonproof-flutter-sdk."
 
 [lib]
 crate-type = ["cdylib", "staticlib"]
@@ -18,6 +18,7 @@ chrono = { workspace = true }
 dirs = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
+moonproof-flutter-sdk = { workspace = true }
 moonproof-ledger = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-keystore = { workspace = true }

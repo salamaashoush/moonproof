@@ -93,6 +93,7 @@ enum ScriptKind {
     CSharp,
     Kotlin,
     Rust,
+    Dart,
 }
 
 fn detect_script_kind(path: &Path) -> Option<ScriptKind> {
@@ -105,6 +106,7 @@ fn detect_script_kind(path: &Path) -> Option<ScriptKind> {
         Some("cs" | "csproj") => Some(ScriptKind::CSharp),
         Some("kt" | "kts") => Some(ScriptKind::Kotlin),
         Some("rs") => Some(ScriptKind::Rust),
+        Some("dart") => Some(ScriptKind::Dart),
         _ => None,
     }
 }
@@ -240,6 +242,11 @@ fn build_script_command(
         }
         ScriptKind::Kotlin => build_kotlin_command(args, project_root),
         ScriptKind::Rust => build_rust_command(args),
+        ScriptKind::Dart => {
+            let mut cmd = Command::new("dart");
+            cmd.arg("run").arg(&args.file).args(&args.args);
+            (cmd, "Dart SDK")
+        }
     })
 }
 

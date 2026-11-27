@@ -55,6 +55,7 @@
 //! CLI's writer is language-agnostic.
 
 pub mod csharp;
+pub mod dart;
 pub mod go;
 pub mod kotlin;
 pub mod python;
@@ -91,6 +92,8 @@ pub enum Lang {
     Go,
     /// Ruby — `class Contract` against the `UniFFI` bindgen output.
     Ruby,
+    /// Dart / Flutter — typed `MoonproofChain` handle targeting `moonproof_sdk`.
+    Dart,
 }
 
 /// Bundle returned by every emitter.
@@ -221,6 +224,7 @@ pub fn emit(typed: &TypedContractIR, lang: Lang) -> Result<EmittedContract> {
         Lang::Csharp => csharp::emit(typed),
         Lang::Go => go::emit(typed),
         Lang::Ruby => ruby::emit(typed),
+        Lang::Dart => dart::emit(typed),
     }
 }
 

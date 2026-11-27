@@ -94,6 +94,8 @@ enum External {
     Dotnet,
     /// `rspec` or `ruby` Minitest (Ruby).
     Ruby,
+    /// `flutter test` or `dart test` (Dart / Flutter).
+    Dart,
 }
 
 impl External {
@@ -107,6 +109,7 @@ impl External {
             Self::Swift => "swift test",
             Self::Dotnet => "dotnet test",
             Self::Ruby => "ruby test",
+            Self::Dart => "dart test",
         }
     }
 }
@@ -131,6 +134,7 @@ fn pick_runner(cfg: &ResolvedConfig) -> Result<Runner> {
         "swift" => Ok(Runner::External(External::Swift)),
         "csharp" | "c#" | "cs" | "dotnet" => Ok(Runner::External(External::Dotnet)),
         "ruby" | "rb" => Ok(Runner::External(External::Ruby)),
+        "dart" | "flutter" => Ok(Runner::External(External::Dart)),
         other => bail!(
             "no built-in test runner for language `{other}`; \
              declare `[scripts.test]` in moonproof.toml to provide one"
@@ -230,7 +234,12 @@ fn run_coverage(
         }
         // Kotlin, Swift, C#, Ruby, and custom shell scripts all receive
         // `MOONPROOF_COVERAGE_OUT` and feed unified circuit coverage.
-        External::Gradle | External::Swift | External::Dotnet | External::Ruby | External::Shell(_) => {
+        External::Gradle
+        | External::Swift
+        | External::Dotnet
+        | External::Ruby
+        | External::Dart
+        | External::Shell(_) => {
             let cmd = build_runner_cmd(
                 runner,
                 args,
@@ -483,6 +492,45 @@ fn build_ruby_cmd(args: &TestArgs, project_root: &Path) -> Command {
     cmd
 }
 
+fn build_dotnet_cmd(args: &TestArgs, project_root: &Path) -> Command {
+    let mut cmd = Command::new("dotnet");
+    cmd.current_dir(project_root).arg("test");
+    let has_sln = std::fs::read_dir(project_root).is_ok_and(|entries| {
+        entries.flatten().any(|e| {
+            e.path()
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("sln") || ext.eq_ignore_ascii_case("slnx")
+                })
+        })
+    });
+    if !has_sln && project_root.join("tests").is_dir() {
+        cmd.arg("tests");
+    }
+    if let Some(filter) = &args.filter {
+        cmd.arg("--filter").arg(filter);
+    }
+    cmd.args(&args.passthrough);
+    cmd
+}
+
+fn build_dart_cmd(args: &TestArgs, project_root: &Path) -> Command {
+    let is_flutter = std::fs::read_to_string(project_root.join("pubspec.yaml"))
+        .is_ok_and(|s| s.contains("sdk: flutter"));
+    let mut cmd = if is_flutter && has_program("flutter") {
+        Command::new("flutter")
+    } else {
+        Command::new("dart")
+    };
+    cmd.current_dir(project_root).arg("test");
+    if let Some(filter) = &args.filter {
+        cmd.args(["--name", filter]);
+    }
+    cmd.args(&args.passthrough);
+    cmd
+}
+
 fn build_runner_cmd(
     runner: &External,
     args: &TestArgs,
@@ -580,16 +628,9 @@ fn build_runner_cmd(
             cmd.args(&args.passthrough);
             cmd
         }
-        External::Dotnet => {
-            let mut cmd = Command::new("dotnet");
-            cmd.current_dir(project_root).arg("test");
-            if let Some(filter) = &args.filter {
-                cmd.arg("--filter").arg(filter);
-            }
-            cmd.args(&args.passthrough);
-            cmd
-        }
+        External::Dotnet => build_dotnet_cmd(args, project_root),
         External::Ruby => build_ruby_cmd(args, project_root),
+        External::Dart => build_dart_cmd(args, project_root),
     };
     apply_common_env(&mut cmd, args, cfg, project_root, coverage_dir);
     cmd
