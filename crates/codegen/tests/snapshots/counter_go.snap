@@ -226,6 +226,10 @@ func (h *CounterHandle) IncrementTx() (*runtimeffi.Receipt, error) {
     return h.Contract.TxSync("increment", []runtimeffi.RuntimeValue{})
 }
 
+func (h *CounterHandle) ProveIncrement() ([]byte, error) {
+    return h.Contract.ProveSync("increment", []runtimeffi.RuntimeValue{})
+}
+
 func (h *CounterHandle) ReadRound() (uint64, error) {
     v, err := h.Contract.ReadSync("round")
     if err != nil { return 0, err }

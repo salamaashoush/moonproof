@@ -202,6 +202,10 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
       @contract.tx('increment')
     end
 
+    def prove_increment
+      @contract.prove('increment')
+    end
+
     def read_round
       @contract.read('round')
     end

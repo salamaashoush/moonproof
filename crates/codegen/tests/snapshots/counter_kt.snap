@@ -191,8 +191,9 @@ class CounterHandle(val contract: Contract) : AutoCloseable {
     suspend fun privateState(): Any? = contract.privateState()
     suspend fun publicState(): ByteArray = contract.publicState()
 
-    suspend fun increment(): Any? = contract.call("increment")
+    suspend fun increment(): Unit = run { contract.call("increment"); Unit }
     suspend fun incrementTx(): Receipt = contract.tx("increment")
+    suspend fun proveIncrement(): ByteArray = contract.prove("increment")
 
     suspend fun readRound(): Long = contract.readLong("round")
 

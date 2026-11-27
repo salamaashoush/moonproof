@@ -229,6 +229,10 @@ public final class RegistryHandle {
         try await contract.tx(circuit: "incrementBy", args: [RuntimeValue.int(value: String(amount))])
     }
 
+    public func proveIncrementBy(amount: UInt64) async throws -> Data {
+        try await contract.prove(circuit: "incrementBy", args: [RuntimeValue.int(value: String(amount))])
+    }
+
     public func readRound() async throws -> Int64 {
         try await contract.readInt64("round")
     }

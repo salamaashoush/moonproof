@@ -227,6 +227,10 @@ func (h *RegistryHandle) IncrementByTx(Amount uint64) (*runtimeffi.Receipt, erro
     return h.Contract.TxSync("incrementBy", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Amount)}})
 }
 
+func (h *RegistryHandle) ProveIncrementBy(Amount uint64) ([]byte, error) {
+    return h.Contract.ProveSync("incrementBy", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Amount)}})
+}
+
 func (h *RegistryHandle) ReadRound() (uint64, error) {
     v, err := h.Contract.ReadSync("round")
     if err != nil { return 0, err }

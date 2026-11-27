@@ -90,6 +90,12 @@ public sealed record Either(
             new RuntimeValueEntry("left", this.Left.ToRuntimeValue()),
             new RuntimeValueEntry("right", this.Right.ToRuntimeValue()),
         });
+
+    public static Either CoinPublicKey(byte[] bytes) =>
+        new(true, new ZswapCoinPublicKey(bytes), new ContractAddress(new byte[32]));
+
+    public static Either Contract(byte[] bytes) =>
+        new(false, new ZswapCoinPublicKey(new byte[32]), new ContractAddress(bytes));
 }
 
 public sealed record CoinPreimage(
@@ -263,11 +269,17 @@ public sealed class VaultHandle : IDisposable {
     public Task<Receipt> DepositTxAsync(ShieldedCoinInfo coin) =>
         Contract.Tx("deposit", new RuntimeValue[] { coin.ToRuntimeValue() });
 
+    public Task<byte[]> ProveDepositAsync(ShieldedCoinInfo coin) =>
+        Contract.Prove("deposit", new RuntimeValue[] { coin.ToRuntimeValue() });
+
     public Task<RuntimeValue> WithdrawAsync(QualifiedShieldedCoinInfo qcoin, ZswapCoinPublicKey recipient, System.Numerics.BigInteger value) =>
         Contract.Call("withdraw", new RuntimeValue[] { qcoin.ToRuntimeValue(), recipient.ToRuntimeValue(), new RuntimeValue.Int(value.ToString()) });
 
     public Task<Receipt> WithdrawTxAsync(QualifiedShieldedCoinInfo qcoin, ZswapCoinPublicKey recipient, System.Numerics.BigInteger value) =>
         Contract.Tx("withdraw", new RuntimeValue[] { qcoin.ToRuntimeValue(), recipient.ToRuntimeValue(), new RuntimeValue.Int(value.ToString()) });
+
+    public Task<byte[]> ProveWithdrawAsync(QualifiedShieldedCoinInfo qcoin, ZswapCoinPublicKey recipient, System.Numerics.BigInteger value) =>
+        Contract.Prove("withdraw", new RuntimeValue[] { qcoin.ToRuntimeValue(), recipient.ToRuntimeValue(), new RuntimeValue.Int(value.ToString()) });
 
     public void Dispose() => Contract.Dispose();
 }

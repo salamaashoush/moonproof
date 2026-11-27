@@ -520,11 +520,15 @@ fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), Re
         }
         let rv_arr = format!("[{}]", rv_items.join(", "));
         let (ret_sig, call_body) = emit_swift_return_decode(cap, c.name, c.result_type, &rv_arr);
+        let n_pas = crate::pascal_case(c.name);
         writeln!(
             s,
             "    public func {n}({args_decl}) async throws{ret_sig} {{\n{call_body}    }}\n\n    \
              public func {n}Tx({args_decl}) async throws -> Receipt {{\n        \
                  try await contract.tx(circuit: \"{n}\", args: {rv_arr})\n    \
+             }}\n\n    \
+             public func prove{n_pas}({args_decl}) async throws -> Data {{\n        \
+                 try await contract.prove(circuit: \"{n}\", args: {rv_arr})\n    \
              }}\n",
             n = c.name,
         )
@@ -813,30 +817,7 @@ fn emit_swift_oz_either_factories(
     cap: &str,
     out: &mut String,
 ) {
-    if name != "Either" || elements.len() != 3 {
-        return;
-    }
-    let is_left_ok =
-        elements[0].name == "is_left" && matches!(elements[0].field_type, TypeDescriptor::Boolean);
-    let left_ok = elements[1].name == "left"
-        && matches!(
-            &elements[1].field_type,
-            TypeDescriptor::Struct { name, elements }
-                if name == "ZswapCoinPublicKey"
-                    && elements.len() == 1
-                    && elements[0].name == "bytes"
-                    && matches!(elements[0].field_type, TypeDescriptor::Bytes { length: 32 })
-        );
-    let right_ok = elements[2].name == "right"
-        && matches!(
-            &elements[2].field_type,
-            TypeDescriptor::Struct { name, elements }
-                if name == "ContractAddress"
-                    && elements.len() == 1
-                    && elements[0].name == "bytes"
-                    && matches!(elements[0].field_type, TypeDescriptor::Bytes { length: 32 })
-        );
-    if !is_left_ok || !left_ok || !right_ok {
+    if !crate::is_oz_either_struct(name, elements) {
         return;
     }
     let _ = writeln!(

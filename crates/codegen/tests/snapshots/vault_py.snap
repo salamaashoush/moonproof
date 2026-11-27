@@ -110,6 +110,14 @@ class Either:
     left: ZswapCoinPublicKey
     right: ContractAddress
 
+    @classmethod
+    def coin_public_key(cls, key_bytes: bytes) -> Either:
+        return cls(is_left=True, left=ZswapCoinPublicKey(bytes=key_bytes), right=ContractAddress(bytes=bytes(32)))
+
+    @classmethod
+    def contract(cls, addr_bytes: bytes) -> Either:
+        return cls(is_left=False, left=ZswapCoinPublicKey(bytes=bytes(32)), right=ContractAddress(bytes=addr_bytes))
+
 @dataclass
 class CoinPreimage:
     domain_sep: bytes
@@ -190,17 +198,23 @@ class VaultHandle:
     def public_state(self) -> bytes:
         return self._contract.public_state()
 
-    def deposit(self, coin: ShieldedCoinInfo) -> Any:
-        return self._contract.call("deposit", _to_runtime_value(coin))
+    def deposit(self, coin: ShieldedCoinInfo) -> None:
+        self._contract.call("deposit", _to_runtime_value(coin))
 
     def deposit_tx(self, coin: ShieldedCoinInfo) -> Receipt:
         return self._contract.tx("deposit", _to_runtime_value(coin))
+
+    def prove_deposit(self, coin: ShieldedCoinInfo) -> bytes:
+        return self._contract.prove("deposit", _to_runtime_value(coin))
 
     def withdraw(self, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: int) -> Any:
         return self._contract.call("withdraw", _to_runtime_value(qcoin), _to_runtime_value(recipient), _to_runtime_value(value))
 
     def withdraw_tx(self, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: int) -> Receipt:
         return self._contract.tx("withdraw", _to_runtime_value(qcoin), _to_runtime_value(recipient), _to_runtime_value(value))
+
+    def prove_withdraw(self, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: int) -> bytes:
+        return self._contract.prove("withdraw", _to_runtime_value(qcoin), _to_runtime_value(recipient), _to_runtime_value(value))
 
 class Vault:
     """Pure-compute contract surface emitted from runtime-ir.cbor.

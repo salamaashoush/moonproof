@@ -191,8 +191,9 @@ class RegistryHandle(val contract: Contract) : AutoCloseable {
     suspend fun privateState(): Any? = contract.privateState()
     suspend fun publicState(): ByteArray = contract.publicState()
 
-    suspend fun incrementBy(amount: ULong): Any? = contract.call("incrementBy", RuntimeValue.Int(amount.toString()))
+    suspend fun incrementBy(amount: ULong): java.math.BigInteger = contract.call("incrementBy", RuntimeValue.Int(amount.toString())) as java.math.BigInteger
     suspend fun incrementByTx(amount: ULong): Receipt = contract.tx("incrementBy", RuntimeValue.Int(amount.toString()))
+    suspend fun proveIncrementBy(amount: ULong): ByteArray = contract.prove("incrementBy", RuntimeValue.Int(amount.toString()))
 
     suspend fun readRound(): Long = contract.readLong("round")
 

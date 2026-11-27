@@ -113,6 +113,22 @@ func (v Either) ToRuntimeValue() runtimeffi.RuntimeValue {
     }}
 }
 
+func EitherCoinPublicKey(bytes []byte) Either {
+    return Either{
+        IsLeft: true,
+        Left:   ZswapCoinPublicKey{Bytes: bytes},
+        Right:  ContractAddress{Bytes: make([]byte, 32)},
+    }
+}
+
+func EitherContract(bytes []byte) Either {
+    return Either{
+        IsLeft: false,
+        Left:   ZswapCoinPublicKey{Bytes: make([]byte, 32)},
+        Right:  ContractAddress{Bytes: bytes},
+    }
+}
+
 type CoinPreimage struct {
     DomainSep []byte
     Info ShieldedCoinInfo
@@ -308,10 +324,18 @@ func (h *VaultHandle) DepositTx(Coin ShieldedCoinInfo) (*runtimeffi.Receipt, err
     return h.Contract.TxSync("deposit", []runtimeffi.RuntimeValue{Coin.ToRuntimeValue()})
 }
 
+func (h *VaultHandle) ProveDeposit(Coin ShieldedCoinInfo) ([]byte, error) {
+    return h.Contract.ProveSync("deposit", []runtimeffi.RuntimeValue{Coin.ToRuntimeValue()})
+}
+
 func (h *VaultHandle) Withdraw(Qcoin QualifiedShieldedCoinInfo, Recipient ZswapCoinPublicKey, Value *big.Int) (runtimeffi.RuntimeValue, error) {
     return h.Contract.CallSync("withdraw", []runtimeffi.RuntimeValue{Qcoin.ToRuntimeValue(), Recipient.ToRuntimeValue(), runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Value)}})
 }
 
 func (h *VaultHandle) WithdrawTx(Qcoin QualifiedShieldedCoinInfo, Recipient ZswapCoinPublicKey, Value *big.Int) (*runtimeffi.Receipt, error) {
     return h.Contract.TxSync("withdraw", []runtimeffi.RuntimeValue{Qcoin.ToRuntimeValue(), Recipient.ToRuntimeValue(), runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Value)}})
+}
+
+func (h *VaultHandle) ProveWithdraw(Qcoin QualifiedShieldedCoinInfo, Recipient ZswapCoinPublicKey, Value *big.Int) ([]byte, error) {
+    return h.Contract.ProveSync("withdraw", []runtimeffi.RuntimeValue{Qcoin.ToRuntimeValue(), Recipient.ToRuntimeValue(), runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Value)}})
 }

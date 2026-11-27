@@ -255,10 +255,13 @@ fn write_handle_class(
         } else {
             format!("[{}]", rv_items.join(", "))
         };
+        let n_pas = pascal_case(c.name);
         writeln!(
             s,
             "  Future<MoonproofValue> {method}({args_decl}) =>\n      \
-                 contract.call('{n}', {rv_list});\n",
+                 contract.call('{n}', {rv_list});\n\n  \
+             Future<Uint8List> prove{n_pas}({args_decl}) =>\n      \
+                 contract.prove('{n}', {rv_list});\n",
             n = c.name,
         )
         .map_err(render_err)?;
@@ -266,6 +269,7 @@ fn write_handle_class(
 
     for (_, f) in model.exported_ledger() {
         let f_pas = pascal_case(&f.name);
+        let f_cam = camel(&f.name);
         match &f.storage {
             Storage::Counter => {
                 writeln!(
@@ -277,6 +281,16 @@ fn write_handle_class(
                              _ => throw StateError('Expected integer for ledger field `{n}`'),\n    \
                          }};\n  \
                      }}\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+            Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. } => {
+                writeln!(
+                    s,
+                    "  Future<MoonproofValue> read{f_pas}() => contract.read('{n}');\n\n  \
+                     Future<MoonproofValue?> {f_cam}MerklePath(Uint8List leaf, {{int? index}}) =>\n      \
+                         contract.merklePath('{n}', MoonproofBytes(leaf), index: index);\n",
                     n = f.name,
                 )
                 .map_err(render_err)?;
@@ -384,7 +398,23 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                 );
                 let _ = writeln!(out, "        '{}': {inner},", f.name);
             }
-            let _ = writeln!(out, "      }});\n}}\n");
+            let _ = writeln!(out, "      }});");
+            if crate::is_oz_either_struct(name, elements) {
+                let _ = writeln!(
+                    out,
+                    "\n  factory {name}.coinPublicKey(Uint8List bytes) => {name}(\n    \
+                         isLeft: true,\n    \
+                         left: ZswapCoinPublicKey(bytes: bytes),\n    \
+                         right: ContractAddress(bytes: Uint8List(32)),\n  \
+                     );\n\n  \
+                     factory {name}.contract(Uint8List bytes) => {name}(\n    \
+                         isLeft: false,\n    \
+                         left: ZswapCoinPublicKey(bytes: Uint8List(32)),\n    \
+                         right: ContractAddress(bytes: bytes),\n  \
+                     );"
+                );
+            }
+            let _ = writeln!(out, "}}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
             let _ = writeln!(out, "enum {name} {{");

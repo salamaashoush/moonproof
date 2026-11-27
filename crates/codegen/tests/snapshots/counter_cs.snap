@@ -187,6 +187,9 @@ public sealed class CounterHandle : IDisposable {
     public Task<Receipt> IncrementTxAsync() =>
         Contract.Tx("increment", System.Array.Empty<RuntimeValue>());
 
+    public Task<byte[]> ProveIncrementAsync() =>
+        Contract.Prove("increment", System.Array.Empty<RuntimeValue>());
+
     public async Task<ulong> ReadRoundAsync() =>
         ulong.Parse(((RuntimeValue.Int)(await Contract.Read("round"))).Value);
 

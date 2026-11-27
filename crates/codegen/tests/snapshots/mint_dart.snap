@@ -63,6 +63,18 @@ class Either {
         'left': left.toMoonproofValue(),
         'right': right.toMoonproofValue(),
       });
+
+  factory Either.coinPublicKey(Uint8List bytes) => Either(
+    isLeft: true,
+    left: ZswapCoinPublicKey(bytes: bytes),
+    right: ContractAddress(bytes: Uint8List(32)),
+  );
+
+  factory Either.contract(Uint8List bytes) => Either(
+    isLeft: false,
+    left: ZswapCoinPublicKey(bytes: Uint8List(32)),
+    right: ContractAddress(bytes: bytes),
+  );
 }
 
 class CoinPreimage {
@@ -167,5 +179,8 @@ class MintHandle {
 
   Future<MoonproofValue> mint(Uint8List domainSep, BigInt value, Uint8List nonce, ZswapCoinPublicKey recipient) =>
       contract.call('mint', [MoonproofBytes(domainSep), MoonproofInt(value.toString()), MoonproofBytes(nonce), recipient.toMoonproofValue()]);
+
+  Future<Uint8List> proveMint(Uint8List domainSep, BigInt value, Uint8List nonce, ZswapCoinPublicKey recipient) =>
+      contract.prove('mint', [MoonproofBytes(domainSep), MoonproofInt(value.toString()), MoonproofBytes(nonce), recipient.toMoonproofValue()]);
 
 }

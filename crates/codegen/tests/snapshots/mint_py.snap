@@ -93,6 +93,14 @@ class Either:
     left: ZswapCoinPublicKey
     right: ContractAddress
 
+    @classmethod
+    def coin_public_key(cls, key_bytes: bytes) -> Either:
+        return cls(is_left=True, left=ZswapCoinPublicKey(bytes=key_bytes), right=ContractAddress(bytes=bytes(32)))
+
+    @classmethod
+    def contract(cls, addr_bytes: bytes) -> Either:
+        return cls(is_left=False, left=ZswapCoinPublicKey(bytes=bytes(32)), right=ContractAddress(bytes=addr_bytes))
+
 @dataclass
 class CoinPreimage:
     domain_sep: bytes
@@ -178,11 +186,14 @@ class MintHandle:
     def public_state(self) -> bytes:
         return self._contract.public_state()
 
-    def mint(self, domainSep: bytes, value: int, nonce: bytes, recipient: ZswapCoinPublicKey) -> Any:
-        return self._contract.call("mint", _to_runtime_value(domainSep), _to_runtime_value(value), _to_runtime_value(nonce), _to_runtime_value(recipient))
+    def mint(self, domainSep: bytes, value: int, nonce: bytes, recipient: ZswapCoinPublicKey) -> None:
+        self._contract.call("mint", _to_runtime_value(domainSep), _to_runtime_value(value), _to_runtime_value(nonce), _to_runtime_value(recipient))
 
     def mint_tx(self, domainSep: bytes, value: int, nonce: bytes, recipient: ZswapCoinPublicKey) -> Receipt:
         return self._contract.tx("mint", _to_runtime_value(domainSep), _to_runtime_value(value), _to_runtime_value(nonce), _to_runtime_value(recipient))
+
+    def prove_mint(self, domainSep: bytes, value: int, nonce: bytes, recipient: ZswapCoinPublicKey) -> bytes:
+        return self._contract.prove("mint", _to_runtime_value(domainSep), _to_runtime_value(value), _to_runtime_value(nonce), _to_runtime_value(recipient))
 
 class Mint:
     """Pure-compute contract surface emitted from runtime-ir.cbor.

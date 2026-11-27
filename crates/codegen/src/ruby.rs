@@ -406,12 +406,23 @@ fn write_handle_class(
              end\n\n    \
              def {n}_tx{args_decl}\n      \
                  @contract.tx('{n}'{call_args})\n    \
+             end\n\n    \
+             def prove_{n}{args_decl}\n      \
+                 @contract.prove('{n}'{call_args})\n    \
              end",
             n = c.name,
         )
         .map_err(render_err)?;
     }
 
+    write_handle_ledger_methods(s, model)?;
+    writeln!(s, "  end").map_err(render_err)
+}
+
+fn write_handle_ledger_methods(
+    s: &mut String,
+    model: &BindingModel<'_>,
+) -> Result<(), RenderError> {
     for (_, f) in model.exported_ledger() {
         writeln!(
             s,
@@ -421,7 +432,19 @@ fn write_handle_class(
             n = f.name,
         )
         .map_err(render_err)?;
+        if matches!(
+            &f.storage,
+            Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. }
+        ) {
+            writeln!(
+                s,
+                "\n    def {n}_merkle_path(leaf, index: nil)\n      \
+                     @contract.merkle_path('{n}', leaf, index: index)\n    \
+                 end",
+                n = f.name,
+            )
+            .map_err(render_err)?;
+        }
     }
-
-    writeln!(s, "  end").map_err(render_err)
+    Ok(())
 }

@@ -352,12 +352,20 @@ public final class VaultHandle {
         try await contract.tx(circuit: "deposit", args: [coin.toRuntimeValue()])
     }
 
+    public func proveDeposit(coin: Vault.ShieldedCoinInfo) async throws -> Data {
+        try await contract.prove(circuit: "deposit", args: [coin.toRuntimeValue()])
+    }
+
     public func withdraw(qcoin: Vault.QualifiedShieldedCoinInfo, recipient: Vault.ZswapCoinPublicKey, value: UInt128) async throws -> RuntimeValue {
         try await contract.call(circuit: "withdraw", args: [qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.int(value: String(value))])
     }
 
     public func withdrawTx(qcoin: Vault.QualifiedShieldedCoinInfo, recipient: Vault.ZswapCoinPublicKey, value: UInt128) async throws -> Receipt {
         try await contract.tx(circuit: "withdraw", args: [qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.int(value: String(value))])
+    }
+
+    public func proveWithdraw(qcoin: Vault.QualifiedShieldedCoinInfo, recipient: Vault.ZswapCoinPublicKey, value: UInt128) async throws -> Data {
+        try await contract.prove(circuit: "withdraw", args: [qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.int(value: String(value))])
     }
 
 }

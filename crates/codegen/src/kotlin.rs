@@ -539,10 +539,13 @@ fn write_handle_class(
         } else {
             format!(", {}", rv_items.join(", "))
         };
+        let n_pas = pascal_case(c.name);
+        let (ret_ty, call_expr) = kt_return_decode(c.name, c.result_type, &call_args);
         writeln!(
             s,
-            "    suspend fun {n}({args_decl}): Any? = contract.call(\"{n}\"{call_args})\n    \
-             suspend fun {n}Tx({args_decl}): Receipt = contract.tx(\"{n}\"{call_args})\n",
+            "    suspend fun {n}({args_decl}): {ret_ty} = {call_expr}\n    \
+             suspend fun {n}Tx({args_decl}): Receipt = contract.tx(\"{n}\"{call_args})\n    \
+             suspend fun prove{n_pas}({args_decl}): ByteArray = contract.prove(\"{n}\"{call_args})\n",
             n = c.name,
         )
         .map_err(render_err)?;
@@ -559,6 +562,16 @@ fn write_handle_class(
                 )
                 .map_err(render_err)?;
             }
+            Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. } => {
+                writeln!(
+                    s,
+                    "    suspend fun read{f_pas}(): Any? = contract.read(\"{n}\")\n    \
+                     suspend fun {n}MerklePath(leaf: ByteArray, index: ULong? = null): RuntimeValue? =\n        \
+                         contract.merklePath(\"{n}\", leaf, index)",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
             _ => {
                 writeln!(
                     s,
@@ -571,6 +584,58 @@ fn write_handle_class(
     }
 
     writeln!(s, "\n    override fun close() = contract.close()\n}}\n").map_err(render_err)
+}
+
+fn kt_return_decode(
+    circuit_name: &str,
+    result_type: &TypeDescriptor,
+    call_args: &str,
+) -> (String, String) {
+    match result_type {
+        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
+            kt_return_decode(circuit_name, of, call_args)
+        }
+        TypeDescriptor::Tuple { types } if types.is_empty() => (
+            "Unit".to_owned(),
+            format!("run {{ contract.call(\"{circuit_name}\"{call_args}); Unit }}"),
+        ),
+        TypeDescriptor::Boolean => (
+            "Boolean".to_owned(),
+            format!("contract.call(\"{circuit_name}\"{call_args}) as Boolean"),
+        ),
+        TypeDescriptor::Bytes { .. }
+        | TypeDescriptor::Field
+        | TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar => (
+            "ByteArray".to_owned(),
+            format!("contract.call(\"{circuit_name}\"{call_args}) as ByteArray"),
+        ),
+        TypeDescriptor::Opaque { ts_type } if ts_type == "Uint8Array" => (
+            "ByteArray".to_owned(),
+            format!("contract.call(\"{circuit_name}\"{call_args}) as ByteArray"),
+        ),
+        TypeDescriptor::Opaque { ts_type } if ts_type == "string" => (
+            "String".to_owned(),
+            format!("contract.call(\"{circuit_name}\"{call_args}) as String"),
+        ),
+        TypeDescriptor::Counter | TypeDescriptor::Uint { .. } => (
+            "java.math.BigInteger".to_owned(),
+            format!("contract.call(\"{circuit_name}\"{call_args}) as java.math.BigInteger"),
+        ),
+        TypeDescriptor::Enum { name, .. } => (
+            name.clone(),
+            format!("{name}.valueOf(contract.call(\"{circuit_name}\"{call_args}) as String)"),
+        ),
+        _ => (
+            "Any?".to_owned(),
+            format!("contract.call(\"{circuit_name}\"{call_args})"),
+        ),
+    }
 }
 
 fn ledger_field_kt(storage: &Storage) -> String {
@@ -658,7 +723,24 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
             for f in elements {
                 let _ = writeln!(out, "    val {}: {},", f.name, descriptor_kt(&f.field_type));
             }
-            let _ = writeln!(out, ")\n");
+            if crate::is_oz_either_struct(name, elements) {
+                let _ = writeln!(
+                    out,
+                    ") {{\n    companion object {{\n        \
+                         fun coinPublicKey(bytes: ByteArray): {name} = {name}(\n            \
+                             is_left = true,\n            \
+                             left = ZswapCoinPublicKey(bytes),\n            \
+                             right = ContractAddress(ByteArray(32)),\n        \
+                         )\n\n        \
+                         fun contract(bytes: ByteArray): {name} = {name}(\n            \
+                             is_left = false,\n            \
+                             left = ZswapCoinPublicKey(ByteArray(32)),\n            \
+                             right = ContractAddress(bytes),\n        \
+                         )\n    }}\n}}\n"
+                );
+            } else {
+                let _ = writeln!(out, ")\n");
+            }
 
             // Lowering to the FFI's `RuntimeValue`. Emitted as an
             // extension so the data class stays a plain record.

@@ -198,5 +198,9 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
     def mint_tx(domainSep, value, nonce, recipient)
       @contract.tx('mint', Mint.to_runtime_value(domainSep), Mint.to_runtime_value(value), Mint.to_runtime_value(nonce), Mint.to_runtime_value(recipient))
     end
+
+    def prove_mint(domainSep, value, nonce, recipient)
+      @contract.prove('mint', Mint.to_runtime_value(domainSep), Mint.to_runtime_value(value), Mint.to_runtime_value(nonce), Mint.to_runtime_value(recipient))
+    end
   end
 end

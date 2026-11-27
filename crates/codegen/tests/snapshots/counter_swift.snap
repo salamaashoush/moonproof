@@ -225,6 +225,10 @@ public final class CounterHandle {
         try await contract.tx(circuit: "increment", args: [])
     }
 
+    public func proveIncrement() async throws -> Data {
+        try await contract.prove(circuit: "increment", args: [])
+    }
+
     public func readRound() async throws -> Int64 {
         try await contract.readInt64("round")
     }

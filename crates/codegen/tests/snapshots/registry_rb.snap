@@ -202,6 +202,10 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
       @contract.tx('incrementBy', Registry.to_runtime_value(amount))
     end
 
+    def prove_incrementBy(amount)
+      @contract.prove('incrementBy', Registry.to_runtime_value(amount))
+    end
+
     def read_round
       @contract.read('round')
     end

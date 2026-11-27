@@ -338,12 +338,20 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
       @contract.tx('swapJubjub', CurvePoints.to_runtime_value(p))
     end
 
+    def prove_swapJubjub(p)
+      @contract.prove('swapJubjub', CurvePoints.to_runtime_value(p))
+    end
+
     def swapK1(p)
       @contract.call('swapK1', CurvePoints.to_runtime_value(p))
     end
 
     def swapK1_tx(p)
       @contract.tx('swapK1', CurvePoints.to_runtime_value(p))
+    end
+
+    def prove_swapK1(p)
+      @contract.prove('swapK1', CurvePoints.to_runtime_value(p))
     end
 
     def swapR1(p)
@@ -354,12 +362,20 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
       @contract.tx('swapR1', CurvePoints.to_runtime_value(p))
     end
 
+    def prove_swapR1(p)
+      @contract.prove('swapR1', CurvePoints.to_runtime_value(p))
+    end
+
     def swapEd(p)
       @contract.call('swapEd', CurvePoints.to_runtime_value(p))
     end
 
     def swapEd_tx(p)
       @contract.tx('swapEd', CurvePoints.to_runtime_value(p))
+    end
+
+    def prove_swapEd(p)
+      @contract.prove('swapEd', CurvePoints.to_runtime_value(p))
     end
 
     def setEdFromSignature(sig)
@@ -370,12 +386,20 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
       @contract.tx('setEdFromSignature', CurvePoints.to_runtime_value(sig))
     end
 
+    def prove_setEdFromSignature(sig)
+      @contract.prove('setEdFromSignature', CurvePoints.to_runtime_value(sig))
+    end
+
     def setWeierstrass(keys)
       @contract.call('setWeierstrass', CurvePoints.to_runtime_value(keys))
     end
 
     def setWeierstrass_tx(keys)
       @contract.tx('setWeierstrass', CurvePoints.to_runtime_value(keys))
+    end
+
+    def prove_setWeierstrass(keys)
+      @contract.prove('setWeierstrass', CurvePoints.to_runtime_value(keys))
     end
 
     def read_jubjub

@@ -463,7 +463,9 @@ fn write_handle_class(
             "    public Task<RuntimeValue> {n_pas}Async({args_decl}) =>\n        \
                  Contract.Call(\"{n}\", {rv_arr});\n\n    \
              public Task<Receipt> {n_pas}TxAsync({args_decl}) =>\n        \
-                 Contract.Tx(\"{n}\", {rv_arr});\n",
+                 Contract.Tx(\"{n}\", {rv_arr});\n\n    \
+             public Task<byte[]> Prove{n_pas}Async({args_decl}) =>\n        \
+                 Contract.Prove(\"{n}\", {rv_arr});\n",
             n = c.name,
         )
         .map_err(render_err)?;
@@ -477,6 +479,17 @@ fn write_handle_class(
                     s,
                     "    public async Task<ulong> Read{f_pas}Async() =>\n        \
                          ulong.Parse(((RuntimeValue.Int)(await Contract.Read(\"{n}\"))).Value);\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+            Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. } => {
+                writeln!(
+                    s,
+                    "    public Task<RuntimeValue> Read{f_pas}Async() =>\n        \
+                         Contract.Read(\"{n}\");\n\n    \
+                     public Task<RuntimeValue?> {f_pas}MerklePathAsync(byte[] leaf, ulong? index = null) =>\n        \
+                         Contract.MerklePath(\"{n}\", new RuntimeValue.Bytes(leaf), index);\n",
                     n = f.name,
                 )
                 .map_err(render_err)?;
@@ -619,7 +632,17 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                     f.name
                 );
             }
-            let _ = writeln!(out, "        }});\n}}\n");
+            let _ = writeln!(out, "        }});");
+            if crate::is_oz_either_struct(name, elements) {
+                let _ = writeln!(
+                    out,
+                    "\n    public static {name} CoinPublicKey(byte[] bytes) =>\n        \
+                         new(true, new ZswapCoinPublicKey(bytes), new ContractAddress(new byte[32]));\n\n    \
+                     public static {name} Contract(byte[] bytes) =>\n        \
+                         new(false, new ZswapCoinPublicKey(new byte[32]), new ContractAddress(bytes));"
+                );
+            }
+            let _ = writeln!(out, "}}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
             let _ = writeln!(out, "public enum {name} {{");

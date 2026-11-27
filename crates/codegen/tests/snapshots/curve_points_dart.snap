@@ -179,20 +179,38 @@ class CurvePointsHandle {
   Future<MoonproofValue> swapJubjub(JubjubPoint p) =>
       contract.call('swapJubjub', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y)})]);
 
+  Future<Uint8List> proveSwapJubjub(JubjubPoint p) =>
+      contract.prove('swapJubjub', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y)})]);
+
   Future<MoonproofValue> swapK1(Secp256k1Point p) =>
       contract.call('swapK1', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y), 'identity': MoonproofBool(p.identity)})]);
+
+  Future<Uint8List> proveSwapK1(Secp256k1Point p) =>
+      contract.prove('swapK1', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y), 'identity': MoonproofBool(p.identity)})]);
 
   Future<MoonproofValue> swapR1(Secp256r1Point p) =>
       contract.call('swapR1', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y), 'identity': MoonproofBool(p.identity)})]);
 
+  Future<Uint8List> proveSwapR1(Secp256r1Point p) =>
+      contract.prove('swapR1', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y), 'identity': MoonproofBool(p.identity)})]);
+
   Future<MoonproofValue> swapEd(Curve25519Point p) =>
       contract.call('swapEd', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y)})]);
+
+  Future<Uint8List> proveSwapEd(Curve25519Point p) =>
+      contract.prove('swapEd', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y)})]);
 
   Future<MoonproofValue> setEdFromSignature(Ed25519Signature sig) =>
       contract.call('setEdFromSignature', [sig.toMoonproofValue()]);
 
+  Future<Uint8List> proveSetEdFromSignature(Ed25519Signature sig) =>
+      contract.prove('setEdFromSignature', [sig.toMoonproofValue()]);
+
   Future<MoonproofValue> setWeierstrass(WeierstrassKeys keys) =>
       contract.call('setWeierstrass', [keys.toMoonproofValue()]);
+
+  Future<Uint8List> proveSetWeierstrass(WeierstrassKeys keys) =>
+      contract.prove('setWeierstrass', [keys.toMoonproofValue()]);
 
   Future<MoonproofValue> readJubjub() => contract.read('jubjub');
 

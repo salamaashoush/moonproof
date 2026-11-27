@@ -295,11 +295,17 @@ public sealed class CurvePointsHandle : IDisposable {
     public Task<Receipt> SwapJubjubTxAsync(JubjubPoint p) =>
         Contract.Tx("swapJubjub", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)) }) });
 
+    public Task<byte[]> ProveSwapJubjubAsync(JubjubPoint p) =>
+        Contract.Prove("swapJubjub", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)) }) });
+
     public Task<RuntimeValue> SwapK1Async(Secp256k1Point p) =>
         Contract.Call("swapK1", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)), new RuntimeValueEntry("identity", new RuntimeValue.Bool(p.Identity)) }) });
 
     public Task<Receipt> SwapK1TxAsync(Secp256k1Point p) =>
         Contract.Tx("swapK1", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)), new RuntimeValueEntry("identity", new RuntimeValue.Bool(p.Identity)) }) });
+
+    public Task<byte[]> ProveSwapK1Async(Secp256k1Point p) =>
+        Contract.Prove("swapK1", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)), new RuntimeValueEntry("identity", new RuntimeValue.Bool(p.Identity)) }) });
 
     public Task<RuntimeValue> SwapR1Async(Secp256r1Point p) =>
         Contract.Call("swapR1", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)), new RuntimeValueEntry("identity", new RuntimeValue.Bool(p.Identity)) }) });
@@ -307,11 +313,17 @@ public sealed class CurvePointsHandle : IDisposable {
     public Task<Receipt> SwapR1TxAsync(Secp256r1Point p) =>
         Contract.Tx("swapR1", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)), new RuntimeValueEntry("identity", new RuntimeValue.Bool(p.Identity)) }) });
 
+    public Task<byte[]> ProveSwapR1Async(Secp256r1Point p) =>
+        Contract.Prove("swapR1", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)), new RuntimeValueEntry("identity", new RuntimeValue.Bool(p.Identity)) }) });
+
     public Task<RuntimeValue> SwapEdAsync(Curve25519Point p) =>
         Contract.Call("swapEd", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)) }) });
 
     public Task<Receipt> SwapEdTxAsync(Curve25519Point p) =>
         Contract.Tx("swapEd", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)) }) });
+
+    public Task<byte[]> ProveSwapEdAsync(Curve25519Point p) =>
+        Contract.Prove("swapEd", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)) }) });
 
     public Task<RuntimeValue> SetEdFromSignatureAsync(Ed25519Signature sig) =>
         Contract.Call("setEdFromSignature", new RuntimeValue[] { sig.ToRuntimeValue() });
@@ -319,11 +331,17 @@ public sealed class CurvePointsHandle : IDisposable {
     public Task<Receipt> SetEdFromSignatureTxAsync(Ed25519Signature sig) =>
         Contract.Tx("setEdFromSignature", new RuntimeValue[] { sig.ToRuntimeValue() });
 
+    public Task<byte[]> ProveSetEdFromSignatureAsync(Ed25519Signature sig) =>
+        Contract.Prove("setEdFromSignature", new RuntimeValue[] { sig.ToRuntimeValue() });
+
     public Task<RuntimeValue> SetWeierstrassAsync(WeierstrassKeys keys) =>
         Contract.Call("setWeierstrass", new RuntimeValue[] { keys.ToRuntimeValue() });
 
     public Task<Receipt> SetWeierstrassTxAsync(WeierstrassKeys keys) =>
         Contract.Tx("setWeierstrass", new RuntimeValue[] { keys.ToRuntimeValue() });
+
+    public Task<byte[]> ProveSetWeierstrassAsync(WeierstrassKeys keys) =>
+        Contract.Prove("setWeierstrass", new RuntimeValue[] { keys.ToRuntimeValue() });
 
     public Task<RuntimeValue> ReadJubjubAsync() =>
         Contract.Read("jubjub");

@@ -368,12 +368,20 @@ public final class CurvePointsHandle {
         try await contract.tx(circuit: "swapJubjub", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))])])
     }
 
+    public func proveSwapJubjub(p: JubjubPoint) async throws -> Data {
+        try await contract.prove(circuit: "swapJubjub", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))])])
+    }
+
     public func swapK1(p: Secp256k1Point) async throws -> RuntimeValue {
         try await contract.call(circuit: "swapK1", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))])])
     }
 
     public func swapK1Tx(p: Secp256k1Point) async throws -> Receipt {
         try await contract.tx(circuit: "swapK1", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))])])
+    }
+
+    public func proveSwapK1(p: Secp256k1Point) async throws -> Data {
+        try await contract.prove(circuit: "swapK1", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))])])
     }
 
     public func swapR1(p: Secp256r1Point) async throws -> RuntimeValue {
@@ -384,12 +392,20 @@ public final class CurvePointsHandle {
         try await contract.tx(circuit: "swapR1", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))])])
     }
 
+    public func proveSwapR1(p: Secp256r1Point) async throws -> Data {
+        try await contract.prove(circuit: "swapR1", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))])])
+    }
+
     public func swapEd(p: Curve25519Point) async throws -> RuntimeValue {
         try await contract.call(circuit: "swapEd", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))])])
     }
 
     public func swapEdTx(p: Curve25519Point) async throws -> Receipt {
         try await contract.tx(circuit: "swapEd", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))])])
+    }
+
+    public func proveSwapEd(p: Curve25519Point) async throws -> Data {
+        try await contract.prove(circuit: "swapEd", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))])])
     }
 
     public func setEdFromSignature(sig: CurvePoints.Ed25519Signature) async throws {
@@ -400,12 +416,20 @@ public final class CurvePointsHandle {
         try await contract.tx(circuit: "setEdFromSignature", args: [sig.toRuntimeValue()])
     }
 
+    public func proveSetEdFromSignature(sig: CurvePoints.Ed25519Signature) async throws -> Data {
+        try await contract.prove(circuit: "setEdFromSignature", args: [sig.toRuntimeValue()])
+    }
+
     public func setWeierstrass(keys: CurvePoints.WeierstrassKeys) async throws {
         _ = try await contract.call(circuit: "setWeierstrass", args: [keys.toRuntimeValue()])
     }
 
     public func setWeierstrassTx(keys: CurvePoints.WeierstrassKeys) async throws -> Receipt {
         try await contract.tx(circuit: "setWeierstrass", args: [keys.toRuntimeValue()])
+    }
+
+    public func proveSetWeierstrass(keys: CurvePoints.WeierstrassKeys) async throws -> Data {
+        try await contract.prove(circuit: "setWeierstrass", args: [keys.toRuntimeValue()])
     }
 
     public func readJubjub() async throws -> RuntimeValue {

@@ -187,6 +187,9 @@ public sealed class RegistryHandle : IDisposable {
     public Task<Receipt> IncrementByTxAsync(ulong amount) =>
         Contract.Tx("incrementBy", new RuntimeValue[] { new RuntimeValue.Int(amount.ToString()) });
 
+    public Task<byte[]> ProveIncrementByAsync(ulong amount) =>
+        Contract.Prove("incrementBy", new RuntimeValue[] { new RuntimeValue.Int(amount.ToString()) });
+
     public async Task<ulong> ReadRoundAsync() =>
         ulong.Parse(((RuntimeValue.Int)(await Contract.Read("round"))).Value);
 

@@ -161,11 +161,14 @@ class RegistryHandle:
     def public_state(self) -> bytes:
         return self._contract.public_state()
 
-    def incrementBy(self, amount: int) -> Any:
-        return self._contract.call("incrementBy", _to_runtime_value(amount))
+    def incrementBy(self, amount: int) -> int:
+        return int(self._contract.call("incrementBy", _to_runtime_value(amount)))
 
     def incrementBy_tx(self, amount: int) -> Receipt:
         return self._contract.tx("incrementBy", _to_runtime_value(amount))
+
+    def prove_incrementBy(self, amount: int) -> bytes:
+        return self._contract.prove("incrementBy", _to_runtime_value(amount))
 
     def read_round(self) -> int:
         return int(self._contract.read("round"))

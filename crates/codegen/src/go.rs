@@ -435,12 +435,23 @@ fn write_handle_struct(
              }}\n\n\
              func (h *{cap}Handle) {n_pas}Tx({args_decl}) (*runtimeffi.Receipt, error) {{\n    \
                  return h.Contract.TxSync(\"{n}\", {rv_slice})\n\
+             }}\n\n\
+             func (h *{cap}Handle) Prove{n_pas}({args_decl}) ([]byte, error) {{\n    \
+                 return h.Contract.ProveSync(\"{n}\", {rv_slice})\n\
              }}\n",
             n = c.name,
         )
         .map_err(render_err)?;
     }
 
+    write_handle_ledger_methods(s, model, cap)
+}
+
+fn write_handle_ledger_methods(
+    s: &mut String,
+    model: &BindingModel<'_>,
+    cap: &str,
+) -> Result<(), RenderError> {
     for (_, f) in model.exported_ledger() {
         let f_pas = pascal(&f.name);
         match &f.storage {
@@ -451,6 +462,19 @@ fn write_handle_struct(
                          v, err := h.Contract.ReadSync(\"{n}\")\n    \
                          if err != nil {{ return 0, err }}\n    \
                          return runtimeffi.AsUint64(v)\n\
+                     }}\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+            Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. } => {
+                writeln!(
+                    s,
+                    "func (h *{cap}Handle) Read{f_pas}() (runtimeffi.RuntimeValue, error) {{\n    \
+                         return h.Contract.ReadSync(\"{n}\")\n\
+                     }}\n\n\
+                     func (h *{cap}Handle) {f_pas}MerklePath(leaf []byte, index *uint64) (*runtimeffi.RuntimeValue, error) {{\n    \
+                         return h.Contract.MerklePathSync(\"{n}\", runtimeffi.RuntimeValueBytes{{Value: leaf}}, index)\n\
                      }}\n",
                     n = f.name,
                 )
@@ -689,6 +713,25 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                 let _ = writeln!(out, "        {{Key: \"{}\", Value: {inner}}},", f.name);
             }
             let _ = writeln!(out, "    }}}}\n}}\n");
+            if crate::is_oz_either_struct(name, elements) {
+                let _ = writeln!(
+                    out,
+                    "func EitherCoinPublicKey(bytes []byte) {name} {{\n    \
+                         return {name}{{\n        \
+                             IsLeft: true,\n        \
+                             Left:   ZswapCoinPublicKey{{Bytes: bytes}},\n        \
+                             Right:  ContractAddress{{Bytes: make([]byte, 32)}},\n    \
+                         }}\n\
+                     }}\n\n\
+                     func EitherContract(bytes []byte) {name} {{\n    \
+                         return {name}{{\n        \
+                             IsLeft: false,\n        \
+                             Left:   ZswapCoinPublicKey{{Bytes: make([]byte, 32)}},\n        \
+                             Right:  ContractAddress{{Bytes: bytes}},\n    \
+                         }}\n\
+                     }}\n"
+                );
+            }
         }
         TypeDescriptor::Enum { name, elements } => {
             let _ = writeln!(out, "type {name} string\n");

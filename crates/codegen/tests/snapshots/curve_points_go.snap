@@ -371,12 +371,20 @@ func (h *CurvePointsHandle) SwapJubjubTx(P runtimeffi.JubjubPoint) (*runtimeffi.
     return h.Contract.TxSync("swapJubjub", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}}})
 }
 
+func (h *CurvePointsHandle) ProveSwapJubjub(P runtimeffi.JubjubPoint) ([]byte, error) {
+    return h.Contract.ProveSync("swapJubjub", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}}})
+}
+
 func (h *CurvePointsHandle) SwapK1(P runtimeffi.Secp256k1Point) (runtimeffi.RuntimeValue, error) {
     return h.Contract.CallSync("swapK1", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}}})
 }
 
 func (h *CurvePointsHandle) SwapK1Tx(P runtimeffi.Secp256k1Point) (*runtimeffi.Receipt, error) {
     return h.Contract.TxSync("swapK1", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}}})
+}
+
+func (h *CurvePointsHandle) ProveSwapK1(P runtimeffi.Secp256k1Point) ([]byte, error) {
+    return h.Contract.ProveSync("swapK1", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}}})
 }
 
 func (h *CurvePointsHandle) SwapR1(P runtimeffi.Secp256r1Point) (runtimeffi.RuntimeValue, error) {
@@ -387,12 +395,20 @@ func (h *CurvePointsHandle) SwapR1Tx(P runtimeffi.Secp256r1Point) (*runtimeffi.R
     return h.Contract.TxSync("swapR1", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}}})
 }
 
+func (h *CurvePointsHandle) ProveSwapR1(P runtimeffi.Secp256r1Point) ([]byte, error) {
+    return h.Contract.ProveSync("swapR1", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}}})
+}
+
 func (h *CurvePointsHandle) SwapEd(P runtimeffi.Curve25519Point) (runtimeffi.RuntimeValue, error) {
     return h.Contract.CallSync("swapEd", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}}})
 }
 
 func (h *CurvePointsHandle) SwapEdTx(P runtimeffi.Curve25519Point) (*runtimeffi.Receipt, error) {
     return h.Contract.TxSync("swapEd", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}}})
+}
+
+func (h *CurvePointsHandle) ProveSwapEd(P runtimeffi.Curve25519Point) ([]byte, error) {
+    return h.Contract.ProveSync("swapEd", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}}})
 }
 
 func (h *CurvePointsHandle) SetEdFromSignature(Sig Ed25519Signature) (runtimeffi.RuntimeValue, error) {
@@ -403,12 +419,20 @@ func (h *CurvePointsHandle) SetEdFromSignatureTx(Sig Ed25519Signature) (*runtime
     return h.Contract.TxSync("setEdFromSignature", []runtimeffi.RuntimeValue{Sig.ToRuntimeValue()})
 }
 
+func (h *CurvePointsHandle) ProveSetEdFromSignature(Sig Ed25519Signature) ([]byte, error) {
+    return h.Contract.ProveSync("setEdFromSignature", []runtimeffi.RuntimeValue{Sig.ToRuntimeValue()})
+}
+
 func (h *CurvePointsHandle) SetWeierstrass(Keys WeierstrassKeys) (runtimeffi.RuntimeValue, error) {
     return h.Contract.CallSync("setWeierstrass", []runtimeffi.RuntimeValue{Keys.ToRuntimeValue()})
 }
 
 func (h *CurvePointsHandle) SetWeierstrassTx(Keys WeierstrassKeys) (*runtimeffi.Receipt, error) {
     return h.Contract.TxSync("setWeierstrass", []runtimeffi.RuntimeValue{Keys.ToRuntimeValue()})
+}
+
+func (h *CurvePointsHandle) ProveSetWeierstrass(Keys WeierstrassKeys) ([]byte, error) {
+    return h.Contract.ProveSync("setWeierstrass", []runtimeffi.RuntimeValue{Keys.ToRuntimeValue()})
 }
 
 func (h *CurvePointsHandle) ReadJubjub() (runtimeffi.RuntimeValue, error) {

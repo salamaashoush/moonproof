@@ -53,6 +53,12 @@ public sealed record Either(
             new RuntimeValueEntry("left", this.Left.ToRuntimeValue()),
             new RuntimeValueEntry("right", this.Right.ToRuntimeValue()),
         });
+
+    public static Either CoinPublicKey(byte[] bytes) =>
+        new(true, new ZswapCoinPublicKey(bytes), new ContractAddress(new byte[32]));
+
+    public static Either Contract(byte[] bytes) =>
+        new(false, new ZswapCoinPublicKey(new byte[32]), new ContractAddress(bytes));
 }
 
 public sealed record CoinPreimage(
@@ -220,6 +226,9 @@ public sealed class MintHandle : IDisposable {
 
     public Task<Receipt> MintTxAsync(byte[] domainSep, ulong value, byte[] nonce, ZswapCoinPublicKey recipient) =>
         Contract.Tx("mint", new RuntimeValue[] { new RuntimeValue.Bytes(domainSep), new RuntimeValue.Int(value.ToString()), new RuntimeValue.Bytes(nonce), recipient.ToRuntimeValue() });
+
+    public Task<byte[]> ProveMintAsync(byte[] domainSep, ulong value, byte[] nonce, ZswapCoinPublicKey recipient) =>
+        Contract.Prove("mint", new RuntimeValue[] { new RuntimeValue.Bytes(domainSep), new RuntimeValue.Int(value.ToString()), new RuntimeValue.Bytes(nonce), recipient.ToRuntimeValue() });
 
     public void Dispose() => Contract.Dispose();
 }

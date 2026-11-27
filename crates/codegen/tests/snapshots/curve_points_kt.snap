@@ -330,21 +330,27 @@ class CurvePointsHandle(val contract: Contract) : AutoCloseable {
 
     suspend fun swapJubjub(p: JubjubPoint): Any? = contract.call("swapJubjub", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
     suspend fun swapJubjubTx(p: JubjubPoint): Receipt = contract.tx("swapJubjub", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
+    suspend fun proveSwapJubjub(p: JubjubPoint): ByteArray = contract.prove("swapJubjub", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
 
     suspend fun swapK1(p: Secp256k1Point): Any? = contract.call("swapK1", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)), RuntimeValueEntry("identity", RuntimeValue.Bool(p.identity)))))
     suspend fun swapK1Tx(p: Secp256k1Point): Receipt = contract.tx("swapK1", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)), RuntimeValueEntry("identity", RuntimeValue.Bool(p.identity)))))
+    suspend fun proveSwapK1(p: Secp256k1Point): ByteArray = contract.prove("swapK1", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)), RuntimeValueEntry("identity", RuntimeValue.Bool(p.identity)))))
 
     suspend fun swapR1(p: Secp256r1Point): Any? = contract.call("swapR1", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)), RuntimeValueEntry("identity", RuntimeValue.Bool(p.identity)))))
     suspend fun swapR1Tx(p: Secp256r1Point): Receipt = contract.tx("swapR1", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)), RuntimeValueEntry("identity", RuntimeValue.Bool(p.identity)))))
+    suspend fun proveSwapR1(p: Secp256r1Point): ByteArray = contract.prove("swapR1", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)), RuntimeValueEntry("identity", RuntimeValue.Bool(p.identity)))))
 
     suspend fun swapEd(p: Curve25519Point): Any? = contract.call("swapEd", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
     suspend fun swapEdTx(p: Curve25519Point): Receipt = contract.tx("swapEd", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
+    suspend fun proveSwapEd(p: Curve25519Point): ByteArray = contract.prove("swapEd", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
 
-    suspend fun setEdFromSignature(sig: Ed25519Signature): Any? = contract.call("setEdFromSignature", sig.toRuntimeValue())
+    suspend fun setEdFromSignature(sig: Ed25519Signature): Unit = run { contract.call("setEdFromSignature", sig.toRuntimeValue()); Unit }
     suspend fun setEdFromSignatureTx(sig: Ed25519Signature): Receipt = contract.tx("setEdFromSignature", sig.toRuntimeValue())
+    suspend fun proveSetEdFromSignature(sig: Ed25519Signature): ByteArray = contract.prove("setEdFromSignature", sig.toRuntimeValue())
 
-    suspend fun setWeierstrass(keys: WeierstrassKeys): Any? = contract.call("setWeierstrass", keys.toRuntimeValue())
+    suspend fun setWeierstrass(keys: WeierstrassKeys): Unit = run { contract.call("setWeierstrass", keys.toRuntimeValue()); Unit }
     suspend fun setWeierstrassTx(keys: WeierstrassKeys): Receipt = contract.tx("setWeierstrass", keys.toRuntimeValue())
+    suspend fun proveSetWeierstrass(keys: WeierstrassKeys): ByteArray = contract.prove("setWeierstrass", keys.toRuntimeValue())
 
     suspend fun readJubjub(): Any? = contract.read("jubjub")
     suspend fun readK1(): Any? = contract.read("k1")

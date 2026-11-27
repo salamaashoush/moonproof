@@ -292,4 +292,8 @@ public final class MintHandle {
         try await contract.tx(circuit: "mint", args: [RuntimeValue.bytes(value: domainSep), RuntimeValue.int(value: String(value)), RuntimeValue.bytes(value: nonce), recipient.toRuntimeValue()])
     }
 
+    public func proveMint(domainSep: Data, value: UInt64, nonce: Data, recipient: Mint.ZswapCoinPublicKey) async throws -> Data {
+        try await contract.prove(circuit: "mint", args: [RuntimeValue.bytes(value: domainSep), RuntimeValue.int(value: String(value)), RuntimeValue.bytes(value: nonce), recipient.toRuntimeValue()])
+    }
+
 }

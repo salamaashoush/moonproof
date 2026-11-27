@@ -225,12 +225,20 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
       @contract.tx('deposit', Vault.to_runtime_value(coin))
     end
 
+    def prove_deposit(coin)
+      @contract.prove('deposit', Vault.to_runtime_value(coin))
+    end
+
     def withdraw(qcoin, recipient, value)
       @contract.call('withdraw', Vault.to_runtime_value(qcoin), Vault.to_runtime_value(recipient), Vault.to_runtime_value(value))
     end
 
     def withdraw_tx(qcoin, recipient, value)
       @contract.tx('withdraw', Vault.to_runtime_value(qcoin), Vault.to_runtime_value(recipient), Vault.to_runtime_value(value))
+    end
+
+    def prove_withdraw(qcoin, recipient, value)
+      @contract.prove('withdraw', Vault.to_runtime_value(qcoin), Vault.to_runtime_value(recipient), Vault.to_runtime_value(value))
     end
   end
 end

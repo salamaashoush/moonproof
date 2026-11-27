@@ -170,6 +170,7 @@ public final class Contract {
     public func asAccount(name: String) throws -> Contract { self }
     public func call(circuit: String, args: [RuntimeValue]) async throws -> RuntimeValue { .null }
     public func tx(circuit: String, args: [RuntimeValue]) async throws -> Receipt { Receipt() }
+    public func prove(circuit: String, args: [RuntimeValue]) async throws -> Data { Data() }
     public func read(field: String) async throws -> RuntimeValue { .null }
     public func readInt64(_ field: String) async throws -> Int64 { 0 }
     public func merklePath(field: String, leaf: RuntimeValue, index: UInt64?) async throws -> RuntimeValue? { nil }

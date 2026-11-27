@@ -96,7 +96,21 @@ data class Either(
     val is_left: Boolean,
     val left: ZswapCoinPublicKey,
     val right: ContractAddress,
-)
+) {
+    companion object {
+        fun coinPublicKey(bytes: ByteArray): Either = Either(
+            is_left = true,
+            left = ZswapCoinPublicKey(bytes),
+            right = ContractAddress(ByteArray(32)),
+        )
+
+        fun contract(bytes: ByteArray): Either = Either(
+            is_left = false,
+            left = ZswapCoinPublicKey(ByteArray(32)),
+            right = ContractAddress(bytes),
+        )
+    }
+}
 
 fun Either.toRuntimeValue(): RuntimeValue =
     RuntimeValue.Object(listOf(
@@ -271,11 +285,13 @@ class VaultHandle(val contract: Contract) : AutoCloseable {
     suspend fun privateState(): Any? = contract.privateState()
     suspend fun publicState(): ByteArray = contract.publicState()
 
-    suspend fun deposit(coin: ShieldedCoinInfo): Any? = contract.call("deposit", coin.toRuntimeValue())
+    suspend fun deposit(coin: ShieldedCoinInfo): Unit = run { contract.call("deposit", coin.toRuntimeValue()); Unit }
     suspend fun depositTx(coin: ShieldedCoinInfo): Receipt = contract.tx("deposit", coin.toRuntimeValue())
+    suspend fun proveDeposit(coin: ShieldedCoinInfo): ByteArray = contract.prove("deposit", coin.toRuntimeValue())
 
     suspend fun withdraw(qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: java.math.BigInteger): Any? = contract.call("withdraw", qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.Int(value.toString()))
     suspend fun withdrawTx(qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: java.math.BigInteger): Receipt = contract.tx("withdraw", qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.Int(value.toString()))
+    suspend fun proveWithdraw(qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: java.math.BigInteger): ByteArray = contract.prove("withdraw", qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.Int(value.toString()))
 
 
     override fun close() = contract.close()

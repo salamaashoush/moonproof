@@ -120,6 +120,9 @@ class CounterHandle {
   Future<MoonproofValue> increment() =>
       contract.call('increment', const []);
 
+  Future<Uint8List> proveIncrement() =>
+      contract.prove('increment', const []);
+
   Future<BigInt> readRound() async {
     final value = await contract.read('round');
     return switch (value) {

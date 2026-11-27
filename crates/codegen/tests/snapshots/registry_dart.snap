@@ -120,6 +120,9 @@ class RegistryHandle {
   Future<MoonproofValue> incrementBy(int amount) =>
       contract.call('incrementBy', [MoonproofInt(amount.toString())]);
 
+  Future<Uint8List> proveIncrementBy(int amount) =>
+      contract.prove('incrementBy', [MoonproofInt(amount.toString())]);
+
   Future<BigInt> readRound() async {
     final value = await contract.read('round');
     return switch (value) {

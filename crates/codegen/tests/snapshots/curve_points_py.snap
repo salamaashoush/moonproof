@@ -195,11 +195,17 @@ class CurvePointsHandle:
     def swapJubjub_tx(self, p: JubjubPoint) -> Receipt:
         return self._contract.tx("swapJubjub", _to_runtime_value(p))
 
+    def prove_swapJubjub(self, p: JubjubPoint) -> bytes:
+        return self._contract.prove("swapJubjub", _to_runtime_value(p))
+
     def swapK1(self, p: Secp256k1Point) -> Any:
         return self._contract.call("swapK1", _to_runtime_value(p))
 
     def swapK1_tx(self, p: Secp256k1Point) -> Receipt:
         return self._contract.tx("swapK1", _to_runtime_value(p))
+
+    def prove_swapK1(self, p: Secp256k1Point) -> bytes:
+        return self._contract.prove("swapK1", _to_runtime_value(p))
 
     def swapR1(self, p: Secp256r1Point) -> Any:
         return self._contract.call("swapR1", _to_runtime_value(p))
@@ -207,23 +213,35 @@ class CurvePointsHandle:
     def swapR1_tx(self, p: Secp256r1Point) -> Receipt:
         return self._contract.tx("swapR1", _to_runtime_value(p))
 
+    def prove_swapR1(self, p: Secp256r1Point) -> bytes:
+        return self._contract.prove("swapR1", _to_runtime_value(p))
+
     def swapEd(self, p: Curve25519Point) -> Any:
         return self._contract.call("swapEd", _to_runtime_value(p))
 
     def swapEd_tx(self, p: Curve25519Point) -> Receipt:
         return self._contract.tx("swapEd", _to_runtime_value(p))
 
-    def setEdFromSignature(self, sig: Ed25519Signature) -> Any:
-        return self._contract.call("setEdFromSignature", _to_runtime_value(sig))
+    def prove_swapEd(self, p: Curve25519Point) -> bytes:
+        return self._contract.prove("swapEd", _to_runtime_value(p))
+
+    def setEdFromSignature(self, sig: Ed25519Signature) -> None:
+        self._contract.call("setEdFromSignature", _to_runtime_value(sig))
 
     def setEdFromSignature_tx(self, sig: Ed25519Signature) -> Receipt:
         return self._contract.tx("setEdFromSignature", _to_runtime_value(sig))
 
-    def setWeierstrass(self, keys: WeierstrassKeys) -> Any:
-        return self._contract.call("setWeierstrass", _to_runtime_value(keys))
+    def prove_setEdFromSignature(self, sig: Ed25519Signature) -> bytes:
+        return self._contract.prove("setEdFromSignature", _to_runtime_value(sig))
+
+    def setWeierstrass(self, keys: WeierstrassKeys) -> None:
+        self._contract.call("setWeierstrass", _to_runtime_value(keys))
 
     def setWeierstrass_tx(self, keys: WeierstrassKeys) -> Receipt:
         return self._contract.tx("setWeierstrass", _to_runtime_value(keys))
+
+    def prove_setWeierstrass(self, keys: WeierstrassKeys) -> bytes:
+        return self._contract.prove("setWeierstrass", _to_runtime_value(keys))
 
     def read_jubjub(self) -> Any:
         return self._contract.read("jubjub")

@@ -72,6 +72,22 @@ func (v Either) ToRuntimeValue() runtimeffi.RuntimeValue {
     }}
 }
 
+func EitherCoinPublicKey(bytes []byte) Either {
+    return Either{
+        IsLeft: true,
+        Left:   ZswapCoinPublicKey{Bytes: bytes},
+        Right:  ContractAddress{Bytes: make([]byte, 32)},
+    }
+}
+
+func EitherContract(bytes []byte) Either {
+    return Either{
+        IsLeft: false,
+        Left:   ZswapCoinPublicKey{Bytes: make([]byte, 32)},
+        Right:  ContractAddress{Bytes: bytes},
+    }
+}
+
 type CoinPreimage struct {
     DomainSep []byte
     Info ShieldedCoinInfo
@@ -255,4 +271,8 @@ func (h *MintHandle) Mint(DomainSep []byte, Value uint64, Nonce []byte, Recipien
 
 func (h *MintHandle) MintTx(DomainSep []byte, Value uint64, Nonce []byte, Recipient ZswapCoinPublicKey) (*runtimeffi.Receipt, error) {
     return h.Contract.TxSync("mint", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueBytes{Value: DomainSep}, runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Value)}, runtimeffi.RuntimeValueBytes{Value: Nonce}, Recipient.ToRuntimeValue()})
+}
+
+func (h *MintHandle) ProveMint(DomainSep []byte, Value uint64, Nonce []byte, Recipient ZswapCoinPublicKey) ([]byte, error) {
+    return h.Contract.ProveSync("mint", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueBytes{Value: DomainSep}, runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Value)}, runtimeffi.RuntimeValueBytes{Value: Nonce}, Recipient.ToRuntimeValue()})
 }

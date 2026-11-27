@@ -190,6 +190,41 @@ pub fn snake_case(s: &str) -> String {
     out
 }
 
+/// Detect the canonical `OpenZeppelin` `Either<ZswapCoinPublicKey, ContractAddress>`
+/// struct shape so codegen emitters can attach `.coinPublicKey` / `.contract`
+/// convenience factories.
+#[must_use]
+pub(crate) fn is_oz_either_struct(
+    name: &str,
+    elements: &[moonproof_runtime_ir::ir::StructField],
+) -> bool {
+    use moonproof_runtime_ir::ir::TypeDescriptor;
+    if name != "Either" || elements.len() != 3 {
+        return false;
+    }
+    let is_left_ok =
+        elements[0].name == "is_left" && matches!(elements[0].field_type, TypeDescriptor::Boolean);
+    let left_ok = elements[1].name == "left"
+        && matches!(
+            &elements[1].field_type,
+            TypeDescriptor::Struct { name, elements }
+                if name == "ZswapCoinPublicKey"
+                    && elements.len() == 1
+                    && elements[0].name == "bytes"
+                    && matches!(elements[0].field_type, TypeDescriptor::Bytes { length: 32 })
+        );
+    let right_ok = elements[2].name == "right"
+        && matches!(
+            &elements[2].field_type,
+            TypeDescriptor::Struct { name, elements }
+                if name == "ContractAddress"
+                    && elements.len() == 1
+                    && elements[0].name == "bytes"
+                    && matches!(elements[0].field_type, TypeDescriptor::Bytes { length: 32 })
+        );
+    is_left_ok && left_ok && right_ok
+}
+
 #[cfg(test)]
 mod case_tests {
     use super::*;

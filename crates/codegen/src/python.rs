@@ -533,12 +533,15 @@ fn write_handle_class(
                 .collect();
             format!(", {}", parts.join(", "))
         };
+        let (ret_ann, call_stmt) = py_return_annotation_and_call(c.name, c.result_type, &call_args);
         writeln!(
             s,
-            "    def {n}(self{args_decl}) -> Any:\n        \
-                 return self._contract.call(\"{n}\"{call_args})\n\n    \
+            "    def {n}(self{args_decl}) -> {ret_ann}:\n        \
+                 {call_stmt}\n\n    \
              def {n}_tx(self{args_decl}) -> Receipt:\n        \
-                 return self._contract.tx(\"{n}\"{call_args})\n",
+                 return self._contract.tx(\"{n}\"{call_args})\n\n    \
+             def prove_{n}(self{args_decl}) -> bytes:\n        \
+                 return self._contract.prove(\"{n}\"{call_args})\n",
             n = c.name,
         )
         .map_err(render_err)?;
@@ -555,6 +558,17 @@ fn write_handle_class(
                 )
                 .map_err(render_err)?;
             }
+            Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. } => {
+                writeln!(
+                    s,
+                    "    def read_{n}(self) -> Any:\n        \
+                         return self._contract.read(\"{n}\")\n\n    \
+                     def {n}_merkle_path(self, leaf: bytes, index: Optional[int] = None) -> Any:\n        \
+                         return self._contract.merkle_path(\"{n}\", leaf, index)\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
             _ => {
                 writeln!(
                     s,
@@ -567,6 +581,58 @@ fn write_handle_class(
         }
     }
     Ok(())
+}
+
+fn py_return_annotation_and_call(
+    circuit_name: &str,
+    result_type: &TypeDescriptor,
+    call_args: &str,
+) -> (String, String) {
+    match result_type {
+        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
+            py_return_annotation_and_call(circuit_name, of, call_args)
+        }
+        TypeDescriptor::Tuple { types } if types.is_empty() => (
+            "None".to_owned(),
+            format!("self._contract.call(\"{circuit_name}\"{call_args})"),
+        ),
+        TypeDescriptor::Boolean => (
+            "bool".to_owned(),
+            format!("return bool(self._contract.call(\"{circuit_name}\"{call_args}))"),
+        ),
+        TypeDescriptor::Bytes { .. }
+        | TypeDescriptor::Field
+        | TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar => (
+            "bytes".to_owned(),
+            format!("return bytes(self._contract.call(\"{circuit_name}\"{call_args}))"),
+        ),
+        TypeDescriptor::Opaque { ts_type } if ts_type == "Uint8Array" => (
+            "bytes".to_owned(),
+            format!("return bytes(self._contract.call(\"{circuit_name}\"{call_args}))"),
+        ),
+        TypeDescriptor::Opaque { ts_type } if ts_type == "string" => (
+            "str".to_owned(),
+            format!("return str(self._contract.call(\"{circuit_name}\"{call_args}))"),
+        ),
+        TypeDescriptor::Counter | TypeDescriptor::Uint { .. } => (
+            "int".to_owned(),
+            format!("return int(self._contract.call(\"{circuit_name}\"{call_args}))"),
+        ),
+        TypeDescriptor::Enum { name, .. } => (
+            name.clone(),
+            format!("return self._contract.call(\"{circuit_name}\"{call_args})"),
+        ),
+        _ => (
+            "Any".to_owned(),
+            format!("return self._contract.call(\"{circuit_name}\"{call_args})"),
+        ),
+    }
 }
 
 // =====================================================================
@@ -747,6 +813,17 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
             let _ = writeln!(out, "@dataclass\nclass {name}:");
             for f in elements {
                 let _ = writeln!(out, "    {}: {}", f.name, descriptor_py(&f.field_type));
+            }
+            if crate::is_oz_either_struct(name, elements) {
+                let _ = writeln!(
+                    out,
+                    "\n    @classmethod\n    \
+                     def coin_public_key(cls, key_bytes: bytes) -> {name}:\n        \
+                         return cls(is_left=True, left=ZswapCoinPublicKey(bytes=key_bytes), right=ContractAddress(bytes=bytes(32)))\n\n    \
+                     @classmethod\n    \
+                     def contract(cls, addr_bytes: bytes) -> {name}:\n        \
+                         return cls(is_left=False, left=ZswapCoinPublicKey(bytes=bytes(32)), right=ContractAddress(bytes=addr_bytes))"
+                );
             }
             let _ = writeln!(out);
         }

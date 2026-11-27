@@ -161,11 +161,14 @@ class CounterHandle:
     def public_state(self) -> bytes:
         return self._contract.public_state()
 
-    def increment(self) -> Any:
-        return self._contract.call("increment")
+    def increment(self) -> None:
+        self._contract.call("increment")
 
     def increment_tx(self) -> Receipt:
         return self._contract.tx("increment")
+
+    def prove_increment(self) -> bytes:
+        return self._contract.prove("increment")
 
     def read_round(self) -> int:
         return int(self._contract.read("round"))

@@ -59,7 +59,21 @@ data class Either(
     val is_left: Boolean,
     val left: ZswapCoinPublicKey,
     val right: ContractAddress,
-)
+) {
+    companion object {
+        fun coinPublicKey(bytes: ByteArray): Either = Either(
+            is_left = true,
+            left = ZswapCoinPublicKey(bytes),
+            right = ContractAddress(ByteArray(32)),
+        )
+
+        fun contract(bytes: ByteArray): Either = Either(
+            is_left = false,
+            left = ZswapCoinPublicKey(ByteArray(32)),
+            right = ContractAddress(bytes),
+        )
+    }
+}
 
 fun Either.toRuntimeValue(): RuntimeValue =
     RuntimeValue.Object(listOf(
@@ -224,8 +238,9 @@ class MintHandle(val contract: Contract) : AutoCloseable {
     suspend fun privateState(): Any? = contract.privateState()
     suspend fun publicState(): ByteArray = contract.publicState()
 
-    suspend fun mint(domainSep: ByteArray, value: ULong, nonce: ByteArray, recipient: ZswapCoinPublicKey): Any? = contract.call("mint", RuntimeValue.Bytes(domainSep), RuntimeValue.Int(value.toString()), RuntimeValue.Bytes(nonce), recipient.toRuntimeValue())
+    suspend fun mint(domainSep: ByteArray, value: ULong, nonce: ByteArray, recipient: ZswapCoinPublicKey): Unit = run { contract.call("mint", RuntimeValue.Bytes(domainSep), RuntimeValue.Int(value.toString()), RuntimeValue.Bytes(nonce), recipient.toRuntimeValue()); Unit }
     suspend fun mintTx(domainSep: ByteArray, value: ULong, nonce: ByteArray, recipient: ZswapCoinPublicKey): Receipt = contract.tx("mint", RuntimeValue.Bytes(domainSep), RuntimeValue.Int(value.toString()), RuntimeValue.Bytes(nonce), recipient.toRuntimeValue())
+    suspend fun proveMint(domainSep: ByteArray, value: ULong, nonce: ByteArray, recipient: ZswapCoinPublicKey): ByteArray = contract.prove("mint", RuntimeValue.Bytes(domainSep), RuntimeValue.Int(value.toString()), RuntimeValue.Bytes(nonce), recipient.toRuntimeValue())
 
 
     override fun close() = contract.close()
