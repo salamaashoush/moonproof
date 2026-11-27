@@ -59,9 +59,13 @@ bindings/ffi/go/moonproof.h
 bindings/ffi/go/lib/
 bindings/ffi/kotlin/src/main/kotlin/uniffi/
 bindings/ffi/kotlin/src/main/resources/
-bindings/ffi/python/moonproof/
-bindings/ffi/ruby/lib/
-bindings/ffi/swift/Sources/Moonproof/
+bindings/ffi/python/moonproof/_native.py
+bindings/ffi/python/moonproof/libmoonproof_ffi.*
+bindings/ffi/python/moonproof/moonproof_ffi.dll
+bindings/ffi/ruby/lib/moonproof/native.rb
+bindings/ffi/ruby/lib/moonproof/libmoonproof_ffi.*
+bindings/ffi/ruby/lib/moonproof/moonproof_ffi.dll
+bindings/ffi/swift/Sources/Moonproof/Moonproof.swift
 bindings/ffi/swift/Sources/moonproofFFI/
 
 # Local package builds under bindings/ffi.

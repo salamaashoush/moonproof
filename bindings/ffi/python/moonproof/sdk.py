@@ -1,0 +1,586 @@
+"""Idiomatic Python facade over the generated UniFFI bindings (`_native`).
+
+Provides:
+- Native Python value coercion (`to_runtime_value` / `from_runtime_value`) so
+  callers pass and receive plain `int`, `str`, `bytes`, `bool`, `list`, `dict`,
+  and `None` rather than raw `RuntimeValue` sum wrappers.
+- Synchronous `Chain` / `Contract` (ideal for `pytest`, `unittest`, and CLI
+  scripts) AND asynchronous `AsyncChain` / `AsyncContract` (for `asyncio`
+  apps and servers), sharing the exact `@moonproof/node` mental model.
+- Context managers (`with chain.batch():`, `with chain.snapshot():`).
+- `iter_stream(stream)` async generator for UniFFI subscription streams.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import asdict, is_dataclass
+from typing import Any
+
+from . import _native
+from ._native import (
+    Account,
+    Artifact,
+    BalanceChange,
+    CallEffects,
+    ContractEvent,
+    DeployOptions,
+    HolderRef,
+    LandedTx,
+    Receipt,
+    RuntimeValue,
+    RuntimeValueEntry,
+    TestkitError,
+    Witnesses,
+)
+
+NIGHT: str = _native.night_token()
+
+
+def to_runtime_value(value: Any) -> RuntimeValue:
+    """Convert a native Python value (or existing RuntimeValue) to RuntimeValue."""
+    if isinstance(value, RuntimeValue):
+        return value
+    if value is None:
+        return RuntimeValue.NULL()
+    if isinstance(value, bool):
+        return RuntimeValue.BOOL(value=value)
+    if isinstance(value, int):
+        return RuntimeValue.INT(value=str(value))
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return RuntimeValue.BYTES(value=bytes(value))
+    if isinstance(value, str):
+        return RuntimeValue.STR(value=value)
+    if isinstance(value, (list, tuple)):
+        return RuntimeValue.ARRAY(items=[to_runtime_value(v) for v in value])
+    if isinstance(value, dict):
+        return RuntimeValue.OBJECT(
+            entries=[
+                RuntimeValueEntry(key=str(k), value=to_runtime_value(v))
+                for k, v in value.items()
+            ]
+        )
+    if is_dataclass(value) and not isinstance(value, type):
+        return to_runtime_value(asdict(value))
+    raise TypeError(f"cannot convert {type(value).__name__!r} to moonproof RuntimeValue")
+
+
+def from_runtime_value(value: RuntimeValue) -> Any:
+    """Convert a RuntimeValue into a native Python value."""
+    if isinstance(value, RuntimeValue.NULL):
+        return None
+    if isinstance(value, RuntimeValue.BOOL):
+        return value.value
+    if isinstance(value, RuntimeValue.INT):
+        return int(value.value)
+    if isinstance(value, RuntimeValue.BYTES):
+        return bytes(value.value)
+    if isinstance(value, RuntimeValue.STR):
+        return value.value
+    if isinstance(value, RuntimeValue.ARRAY):
+        return [from_runtime_value(item) for item in value.items]
+    if isinstance(value, RuntimeValue.OBJECT):
+        return {entry.key: from_runtime_value(entry.value) for entry in value.entries}
+    return value
+
+
+def _holder_of(chain: _native.Chain, target: HolderRef | Account | Contract | AsyncContract | str) -> HolderRef:
+    if isinstance(target, HolderRef):
+        return target
+    if isinstance(target, (Contract, AsyncContract)):
+        return target.holder
+    if isinstance(target, Account):
+        return HolderRef.USER(address=target.user_address_hex)
+    if isinstance(target, str):
+        return chain.holder_for_account(target)
+    raise TypeError(f"expected HolderRef, Account, Contract, or account name; got {type(target).__name__}")
+
+
+def _deploy_options(
+    account: str | None = None,
+    args: Any = None,
+    private_state: Any = None,
+) -> DeployOptions:
+    return DeployOptions(
+        account=account,
+        args=None if args is None else to_runtime_value(args),
+        private_state=None if private_state is None else to_runtime_value(private_state),
+    )
+
+
+class Contract:
+    """Synchronous handle to a deployed or joined contract on a [`Chain`]."""
+
+    def __init__(self, raw: _native.Contract, active_batch_ref: list[int | None] | None = None) -> None:
+        self._raw = raw
+        self._active_batch = active_batch_ref if active_batch_ref is not None else [None]
+
+    @property
+    def raw(self) -> _native.Contract:
+        return self._raw
+
+    @property
+    def name(self) -> str:
+        return self._raw.name()
+
+    @property
+    def address(self) -> str:
+        return self._raw.address()
+
+    @property
+    def holder(self) -> HolderRef:
+        return self._raw.holder()
+
+    @property
+    def account(self) -> Account:
+        return self._raw.account()
+
+    def as_(self, account: str | Account) -> Contract:
+        name = account.name if isinstance(account, Account) else account
+        return Contract(self._raw.as_account(name), self._active_batch)
+
+    def as_account(self, account: str | Account) -> Contract:
+        return self.as_(account)
+
+    def call(self, circuit: str, *args: Any) -> Any:
+        rv_args = [to_runtime_value(a) for a in args]
+        batch_id = self._active_batch[0]
+        if batch_id is not None:
+            receipt = self._raw.call_in_batch_sync(batch_id, circuit, rv_args)
+            return from_runtime_value(receipt.result())
+        return from_runtime_value(self._raw.call_sync(circuit, rv_args))
+
+    def tx(self, circuit: str, *args: Any) -> Receipt:
+        rv_args = [to_runtime_value(a) for a in args]
+        batch_id = self._active_batch[0]
+        if batch_id is not None:
+            return self._raw.call_in_batch_sync(batch_id, circuit, rv_args)
+        return self._raw.tx_sync(circuit, rv_args)
+
+    def read(self, field: str) -> Any:
+        return from_runtime_value(self._raw.read_sync(field))
+
+    def state(self) -> dict[str, Any]:
+        return from_runtime_value(self._raw.state_sync())
+
+    def private_state(self) -> Any:
+        return from_runtime_value(self._raw.private_state_sync())
+
+    def public_state(self) -> bytes:
+        return bytes(self._raw.public_state_sync())
+
+    def minted_token(self, domain_sep: bytes) -> str:
+        return self._raw.minted_token_sync(domain_sep)
+
+    def merkle_path(self, field: str, leaf: Any, index: int | None = None) -> Any:
+        path = self._raw.merkle_path_sync(field, to_runtime_value(leaf), index)
+        return None if path is None else from_runtime_value(path)
+
+    def exposes(self, secret: bytes | str | int) -> bool:
+        if isinstance(secret, (bytes, bytearray)):
+            return self._raw.exposes_bytes_sync(bytes(secret))
+        if isinstance(secret, str):
+            return self._raw.exposes_string_sync(secret)
+        if isinstance(secret, int) and not isinstance(secret, bool):
+            return self._raw.exposes_int_sync(str(secret))
+        raise TypeError("secret must be bytes, str, or int")
+
+    def remove_verifier_key(self, circuit: str) -> LandedTx | None:
+        return self._raw.remove_verifier_key_sync(circuit)
+
+    def insert_verifier_key(self, circuit: str, verifier_key: bytes) -> LandedTx | None:
+        return self._raw.insert_verifier_key_sync(circuit, verifier_key)
+
+    def replace_authority(self, signing_key: bytes) -> LandedTx | None:
+        return self._raw.replace_authority_sync(signing_key)
+
+
+class Chain:
+    """Synchronous simulator or network chain for Python tests and scripts."""
+
+    def __init__(self, raw: _native.Chain) -> None:
+        self._raw = raw
+        self._active_batch: list[int | None] = [None]
+
+    @property
+    def raw(self) -> _native.Chain:
+        return self._raw
+
+    @property
+    def kind(self) -> str:
+        return self._raw.kind()
+
+    def deploy(
+        self,
+        contract: str | Artifact,
+        *,
+        as_: str | Account | None = None,
+        args: Any = None,
+        private_state: Any = None,
+        witnesses: Witnesses | None = None,
+    ) -> Contract:
+        account_name = as_.name if isinstance(as_, Account) else as_
+        has_opts = (
+            account_name is not None
+            or args is not None
+            or private_state is not None
+            or witnesses is not None
+        )
+        if isinstance(contract, Artifact):
+            raw = (
+                self._raw.deploy_artifact_with_sync(
+                    contract, _deploy_options(account_name, args, private_state), witnesses
+                )
+                if has_opts
+                else self._raw.deploy_artifact_sync(contract)
+            )
+        else:
+            raw = (
+                self._raw.deploy_with_sync(
+                    contract, _deploy_options(account_name, args, private_state), witnesses
+                )
+                if has_opts
+                else self._raw.deploy_sync(contract)
+            )
+        return Contract(raw, self._active_batch)
+
+    def join(
+        self,
+        contract: str | Artifact,
+        address: str,
+        *,
+        private_state: Any = None,
+        witnesses: Witnesses | None = None,
+    ) -> Contract:
+        has_opts = private_state is not None or witnesses is not None
+        ps = None if private_state is None else to_runtime_value(private_state)
+        if isinstance(contract, Artifact):
+            raw = (
+                self._raw.join_artifact_with_sync(contract, address, ps, witnesses)
+                if has_opts
+                else self._raw.join_artifact_sync(contract, address)
+            )
+        else:
+            raw = (
+                self._raw.join_with_sync(contract, address, ps, witnesses)
+                if has_opts
+                else self._raw.join_sync(contract, address)
+            )
+        return Contract(raw, self._active_batch)
+
+    def account(self, name: str) -> Account:
+        return self._raw.account(name)
+
+    def fund(
+        self,
+        holder: HolderRef | Account | Contract | str,
+        amount: int,
+        token: str | None = None,
+    ) -> None:
+        self._raw.fund_sync(_holder_of(self._raw, holder), str(amount), token)
+
+    def balance(
+        self,
+        holder: HolderRef | Account | Contract | str,
+        token: str | None = None,
+    ) -> int:
+        return int(self._raw.balance_sync(_holder_of(self._raw, holder), token))
+
+    def now(self) -> int:
+        return int(self._raw.now_sync())
+
+    def advance(self, seconds: int) -> None:
+        self._raw.advance_sync(seconds)
+
+    def snapshot(self) -> int:
+        return int(self._raw.snapshot_sync())
+
+    def revert(self, snapshot_id: int) -> None:
+        self._raw.revert_sync(snapshot_id)
+
+    @contextmanager
+    def batch(self) -> Iterator[int]:
+        """Run calls inside an atomic batch; commits on clean exit, aborts on exception."""
+        batch_id = self._raw.begin_batch_sync()
+        prev = self._active_batch[0]
+        self._active_batch[0] = batch_id
+        try:
+            yield batch_id
+        except BaseException:
+            self._active_batch[0] = prev
+            self._raw.abort_batch_sync(batch_id)
+            raise
+        else:
+            self._active_batch[0] = prev
+            self._raw.commit_batch_sync(batch_id)
+
+    @contextmanager
+    def snapshot_scope(self) -> Iterator[int]:
+        """Take a snapshot and automatically revert when exiting the `with` block."""
+        snap = self._raw.snapshot_sync()
+        try:
+            yield snap
+        finally:
+            self._raw.revert_sync(snap)
+
+
+class AsyncContract:
+    """Asynchronous handle to a deployed or joined contract on an [`AsyncChain`]."""
+
+    def __init__(self, raw: _native.Contract, active_batch_ref: list[int | None] | None = None) -> None:
+        self._raw = raw
+        self._active_batch = active_batch_ref if active_batch_ref is not None else [None]
+
+    @property
+    def raw(self) -> _native.Contract:
+        return self._raw
+
+    @property
+    def name(self) -> str:
+        return self._raw.name()
+
+    @property
+    def address(self) -> str:
+        return self._raw.address()
+
+    @property
+    def holder(self) -> HolderRef:
+        return self._raw.holder()
+
+    @property
+    def account(self) -> Account:
+        return self._raw.account()
+
+    def as_(self, account: str | Account) -> AsyncContract:
+        name = account.name if isinstance(account, Account) else account
+        return AsyncContract(self._raw.as_account(name), self._active_batch)
+
+    async def call(self, circuit: str, *args: Any) -> Any:
+        rv_args = [to_runtime_value(a) for a in args]
+        batch_id = self._active_batch[0]
+        if batch_id is not None:
+            receipt = await self._raw.call_in_batch(batch_id, circuit, rv_args)
+            return from_runtime_value(receipt.result())
+        return from_runtime_value(await self._raw.call(circuit, rv_args))
+
+    async def tx(self, circuit: str, *args: Any) -> Receipt:
+        rv_args = [to_runtime_value(a) for a in args]
+        batch_id = self._active_batch[0]
+        if batch_id is not None:
+            return await self._raw.call_in_batch(batch_id, circuit, rv_args)
+        return await self._raw.tx(circuit, rv_args)
+
+    async def read(self, field: str) -> Any:
+        return from_runtime_value(await self._raw.read(field))
+
+    async def state(self) -> dict[str, Any]:
+        return from_runtime_value(await self._raw.state())
+
+    async def private_state(self) -> Any:
+        return from_runtime_value(await self._raw.private_state())
+
+    async def public_state(self) -> bytes:
+        return bytes(await self._raw.public_state())
+
+    async def exposes(self, secret: bytes | str | int) -> bool:
+        if isinstance(secret, (bytes, bytearray)):
+            return await self._raw.exposes_bytes(bytes(secret))
+        if isinstance(secret, str):
+            return await self._raw.exposes_string(secret)
+        if isinstance(secret, int) and not isinstance(secret, bool):
+            return await self._raw.exposes_int(str(secret))
+        raise TypeError("secret must be bytes, str, or int")
+
+
+class AsyncChain:
+    """Asynchronous simulator or network chain for `asyncio` applications."""
+
+    def __init__(self, raw: _native.Chain) -> None:
+        self._raw = raw
+        self._active_batch: list[int | None] = [None]
+
+    @property
+    def raw(self) -> _native.Chain:
+        return self._raw
+
+    @property
+    def kind(self) -> str:
+        return self._raw.kind()
+
+    async def deploy(
+        self,
+        contract: str | Artifact,
+        *,
+        as_: str | Account | None = None,
+        args: Any = None,
+        private_state: Any = None,
+        witnesses: Witnesses | None = None,
+    ) -> AsyncContract:
+        account_name = as_.name if isinstance(as_, Account) else as_
+        has_opts = (
+            account_name is not None
+            or args is not None
+            or private_state is not None
+            or witnesses is not None
+        )
+        if isinstance(contract, Artifact):
+            raw = (
+                await self._raw.deploy_artifact_with(
+                    contract, _deploy_options(account_name, args, private_state), witnesses
+                )
+                if has_opts
+                else await self._raw.deploy_artifact(contract)
+            )
+        else:
+            raw = (
+                await self._raw.deploy_with(
+                    contract, _deploy_options(account_name, args, private_state), witnesses
+                )
+                if has_opts
+                else await self._raw.deploy(contract)
+            )
+        return AsyncContract(raw, self._active_batch)
+
+    async def join(
+        self,
+        contract: str | Artifact,
+        address: str,
+        *,
+        private_state: Any = None,
+        witnesses: Witnesses | None = None,
+    ) -> AsyncContract:
+        has_opts = private_state is not None or witnesses is not None
+        ps = None if private_state is None else to_runtime_value(private_state)
+        if isinstance(contract, Artifact):
+            raw = (
+                await self._raw.join_artifact_with(contract, address, ps, witnesses)
+                if has_opts
+                else await self._raw.join_artifact(contract, address)
+            )
+        else:
+            raw = (
+                await self._raw.join_with(contract, address, ps, witnesses)
+                if has_opts
+                else await self._raw.join(contract, address)
+            )
+        return AsyncContract(raw, self._active_batch)
+
+    def account(self, name: str) -> Account:
+        return self._raw.account(name)
+
+    async def fund(
+        self,
+        holder: HolderRef | Account | AsyncContract | str,
+        amount: int,
+        token: str | None = None,
+    ) -> None:
+        await self._raw.fund(_holder_of(self._raw, holder), str(amount), token)
+
+    async def balance(
+        self,
+        holder: HolderRef | Account | AsyncContract | str,
+        token: str | None = None,
+    ) -> int:
+        return int(await self._raw.balance(_holder_of(self._raw, holder), token))
+
+    async def now(self) -> int:
+        return int(await self._raw.now())
+
+    async def advance(self, seconds: int) -> None:
+        await self._raw.advance(seconds)
+
+    async def snapshot(self) -> int:
+        return int(await self._raw.snapshot())
+
+    async def revert(self, snapshot_id: int) -> None:
+        await self._raw.revert(snapshot_id)
+
+    @asynccontextmanager
+    async def batch(self) -> AsyncIterator[int]:
+        batch_id = await self._raw.begin_batch()
+        prev = self._active_batch[0]
+        self._active_batch[0] = batch_id
+        try:
+            yield batch_id
+        except BaseException:
+            self._active_batch[0] = prev
+            await self._raw.abort_batch(batch_id)
+            raise
+        else:
+            self._active_batch[0] = prev
+            await self._raw.commit_batch(batch_id)
+
+    @asynccontextmanager
+    async def snapshot_scope(self) -> AsyncIterator[int]:
+        snap = await self._raw.snapshot()
+        try:
+            yield snap
+        finally:
+            await self._raw.revert(snap)
+
+
+async def iter_stream(stream: Any) -> AsyncIterator[Any]:
+    """Adapt any UniFFI subscription stream (`next()` -> `Optional[T]`) into an `async for` iterator."""
+    while True:
+        item = await stream.next()
+        if item is None:
+            break
+        yield item
+
+
+def simulator(project_root: str | None = None) -> Chain:
+    """Open a fresh in-process simulator (synchronous)."""
+    raw = _native.simulator_at(project_root) if project_root else _native.simulator()
+    return Chain(raw)
+
+
+def connect(
+    network: str | None = None,
+    wallet: str | None = None,
+    *,
+    project_root: str | None = None,
+) -> Chain:
+    """Connect synchronously to a configured network."""
+    raw = (
+        _native.connect_at_sync(project_root, network, wallet)
+        if project_root
+        else _native.connect_sync(network, wallet)
+    )
+    return Chain(raw)
+
+
+def chain_from_env() -> Chain:
+    """Open the chain selected by `MOONPROOF_CHAIN` (simulator by default)."""
+    return Chain(_native.chain_from_env_sync())
+
+
+def async_simulator(project_root: str | None = None) -> AsyncChain:
+    """Open a fresh in-process simulator with an `asyncio` API."""
+    raw = _native.simulator_at(project_root) if project_root else _native.simulator()
+    return AsyncChain(raw)
+
+
+async def async_connect(
+    network: str | None = None,
+    wallet: str | None = None,
+    *,
+    project_root: str | None = None,
+) -> AsyncChain:
+    """Connect asynchronously to a configured network."""
+    raw = (
+        await _native.connect_at(project_root, network, wallet)
+        if project_root
+        else await _native.connect(network, wallet)
+    )
+    return AsyncChain(raw)
+
+
+async def async_chain_from_env() -> AsyncChain:
+    """Open the chain selected by `MOONPROOF_CHAIN` with an `asyncio` API."""
+    return AsyncChain(await _native.chain_from_env())
+
+
+def load(path: str) -> Artifact:
+    """Load a compiled contract artifact from disk (`.compact`, `managed/<name>/`, or `runtime-ir.cbor`)."""
+    return _native.load_artifact(path)

@@ -1,0 +1,222 @@
+// Idiomatic Swift facade layered on top of the generated UniFFI bindings
+// (`Moonproof.swift`) inside the same `Moonproof` module.
+//
+// Adds:
+// - Literal conformances (`ExpressibleByIntegerLiteral`, `String`, `Bool`, `Nil`, `Array`)
+//   and typed value extractors on `RuntimeValue`
+// - Default-argument `deploy`, `join`, `call`, `tx`, `exposes` overloads
+// - Async throwing closures for `chain.batch { ... }` and `chain.withSnapshot { ... }`
+// - `AsyncThrowingStream` adapters for indexer & node streams
+
+import Foundation
+
+/// NIGHT, the native unshielded token string (64 zero hex digits).
+public let NIGHT: String = nightToken()
+
+/// Load a compiled contract artifact from `.compact`, `managed/<name>/`, or `runtime-ir.cbor`.
+public func load(_ path: String) throws -> Artifact {
+    try loadArtifact(path: path)
+}
+
+// MARK: - RuntimeValue Swift ergonomics
+
+extension RuntimeValue: ExpressibleByNilLiteral {
+    public init(nilLiteral: ()) {
+        self = .null
+    }
+}
+
+extension RuntimeValue: ExpressibleByBooleanLiteral {
+    public init(booleanLiteral value: Bool) {
+        self = .bool(value: value)
+    }
+}
+
+extension RuntimeValue: ExpressibleByIntegerLiteral {
+    public init(integerLiteral value: Int64) {
+        self = .int(value: String(value))
+    }
+}
+
+extension RuntimeValue: ExpressibleByStringLiteral {
+    public init(stringLiteral value: String) {
+        self = .str(value: value)
+    }
+}
+
+extension RuntimeValue: ExpressibleByArrayLiteral {
+    public init(arrayLiteral elements: RuntimeValue...) {
+        self = .array(items: elements)
+    }
+}
+
+public extension RuntimeValue {
+    static func integer(_ value: Int64) -> RuntimeValue { .int(value: String(value)) }
+    static func uinteger(_ value: UInt64) -> RuntimeValue { .int(value: String(value)) }
+    static func bytesValue(_ data: Data) -> RuntimeValue { .bytes(value: data) }
+
+    var int64Value: Int64? {
+        if case .int(let s) = self { return Int64(s) }
+        return nil
+    }
+
+    var uint64Value: UInt64? {
+        if case .int(let s) = self { return UInt64(s) }
+        return nil
+    }
+
+    var stringValue: String? {
+        if case .str(let s) = self { return s }
+        return nil
+    }
+
+    var boolValue: Bool? {
+        if case .bool(let b) = self { return b }
+        return nil
+    }
+
+    var dataValue: Data? {
+        if case .bytes(let d) = self { return d }
+        return nil
+    }
+}
+
+// MARK: - Chain ergonomics
+
+public extension Chain {
+    func deploy(
+        _ contract: String,
+        as account: String? = nil,
+        args: RuntimeValue? = nil,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> Contract {
+        if account == nil && args == nil && privateState == nil && witnesses == nil {
+            return try await deploy(contract: contract)
+        }
+        return try await deployWith(
+            contract: contract,
+            options: DeployOptions(account: account, args: args, privateState: privateState),
+            witnesses: witnesses
+        )
+    }
+
+    func deploy(
+        _ artifact: Artifact,
+        as account: String? = nil,
+        args: RuntimeValue? = nil,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> Contract {
+        if account == nil && args == nil && privateState == nil && witnesses == nil {
+            return try await deployArtifact(artifact: artifact)
+        }
+        return try await deployArtifactWith(
+            artifact: artifact,
+            options: DeployOptions(account: account, args: args, privateState: privateState),
+            witnesses: witnesses
+        )
+    }
+
+    /// Execute `body` inside an atomic batch; commits on normal return, aborts on error.
+    func batch<T>(_ body: (UInt64) async throws -> T) async throws -> (result: T, landed: LandedTx?) {
+        let batchId = try await beginBatch()
+        do {
+            let value = try await body(batchId)
+            let landed = try await commitBatch(batchId: batchId)
+            return (value, landed)
+        } catch {
+            try? await abortBatch(batchId: batchId)
+            throw error
+        }
+    }
+
+    /// Save a snapshot before running `body` and always revert afterwards.
+    func withSnapshot<T>(_ body: () async throws -> T) async throws -> T {
+        let snap = try await snapshot()
+        do {
+            let value = try await body()
+            try await revert(snapshotId: snap)
+            return value
+        } catch {
+            try? await revert(snapshotId: snap)
+            throw error
+        }
+    }
+}
+
+// MARK: - Contract ergonomics
+
+public extension Contract {
+    func call(_ circuit: String, _ args: RuntimeValue...) async throws -> RuntimeValue {
+        try await call(circuit: circuit, args: args)
+    }
+
+    func tx(_ circuit: String, _ args: RuntimeValue...) async throws -> Receipt {
+        try await tx(circuit: circuit, args: args)
+    }
+
+    func readInt64(_ field: String) async throws -> Int64 {
+        let value = try await read(field: field)
+        guard let n = value.int64Value else {
+            throw TestkitError.InvalidArgument(details: "field `\(field)` is not an Int64: \(value)")
+        }
+        return n
+    }
+}
+
+// MARK: - AsyncSequence stream adapters
+
+public extension BlockStream {
+    func values() -> AsyncThrowingStream<BlockTickRaw, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    while let item = try await self.next() {
+                        continuation.yield(item)
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+public extension ContractActionStream {
+    func values() -> AsyncThrowingStream<ContractActionTickRaw, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    while let item = try await self.next() {
+                        continuation.yield(item)
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+public extension SubmissionStream {
+    func values() -> AsyncThrowingStream<SubmissionEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    while let item = try await self.next() {
+                        continuation.yield(item)
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}

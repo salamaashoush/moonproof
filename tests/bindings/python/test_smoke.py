@@ -187,7 +187,7 @@ class BuiltInProvidersTest(unittest.TestCase):
 
 
 class TestkitChainTest(unittest.TestCase):
-    """Exercises the unified moonproof-testkit simulator surface."""
+    """Exercises the unified idiomatic Python Chain/Contract/Keystore SDK."""
 
     def test_simulator_counter_lifecycle(self):
         fixture = os.path.join(
@@ -202,40 +202,50 @@ class TestkitChainTest(unittest.TestCase):
         self.assertIn("round", artifact.ledger_fields())
 
         chain = moonproof.simulator()
-        self.assertEqual(chain.kind(), "simulator")
-        self.assertEqual(moonproof.night_token(), "0" * 64)
+        self.assertEqual(chain.kind, "simulator")
+        self.assertEqual(moonproof.NIGHT, "0" * 64)
 
-        counter = chain.deploy_artifact(artifact)
-        self.assertEqual(counter.name(), "counter")
-        self.assertEqual(len(counter.address()), 64)
-        self.assertEqual(counter.read("round"), moonproof.RuntimeValue.INT(value="0"))
+        counter = chain.deploy(artifact)
+        self.assertEqual(counter.name, "counter")
+        self.assertEqual(len(counter.address), 64)
+        self.assertEqual(counter.read("round"), 0)
 
-        receipt = counter.tx("increment", [])
+        receipt = counter.tx("increment")
         self.assertIsNone(receipt.tx_hash())
-        self.assertEqual(counter.read("round"), moonproof.RuntimeValue.INT(value="1"))
+        self.assertEqual(counter.read("round"), 1)
 
-        snap = chain.snapshot()
-        bob_counter = counter.as_account("bob")
-        self.assertEqual(bob_counter.account().name, "bob")
-        bob_counter.call("increment", [])
-        self.assertEqual(counter.read("round"), moonproof.RuntimeValue.INT(value="2"))
+        with chain.snapshot_scope():
+            bob_counter = counter.as_("bob")
+            self.assertEqual(bob_counter.account.name, "bob")
+            bob_counter.call("increment")
+            self.assertEqual(counter.read("round"), 2)
+        self.assertEqual(counter.read("round"), 1)
 
-        chain.revert(snap)
-        self.assertEqual(counter.read("round"), moonproof.RuntimeValue.INT(value="1"))
+        with chain.batch():
+            counter.call("increment")
+            self.assertEqual(counter.read("round"), 1)
+        self.assertEqual(counter.read("round"), 2)
 
-        batch = chain.begin_batch()
-        counter.call_in_batch(batch, "increment", [])
-        self.assertEqual(counter.read("round"), moonproof.RuntimeValue.INT(value="1"))
-        self.assertIsNone(chain.commit_batch(batch))
-        self.assertEqual(counter.read("round"), moonproof.RuntimeValue.INT(value="2"))
-
-        alice = chain.holder_for_account("alice")
-        chain.fund(alice, "500", None)
-        self.assertEqual(chain.balance(alice, None), "500")
+        chain.fund("alice", 500)
+        self.assertEqual(chain.balance("alice"), 500)
 
         t0 = chain.now()
         chain.advance(60)
         self.assertEqual(chain.now(), t0 + 60)
+
+        # Async chain works cleanly too
+        async def run_async() -> int:
+            ac = moonproof.async_simulator()
+            c = await ac.deploy(artifact)
+            await c.call("increment")
+            return await c.read("round")
+
+        self.assertEqual(asyncio.run(run_async()), 1)
+
+        # Unified keystore mnemonic helpers
+        phrase = moonproof.generate_mnemonic(24)
+        self.assertTrue(moonproof.validate_mnemonic(phrase))
+        self.assertFalse(moonproof.validate_mnemonic("not a valid mnemonic"))
 
 
 if __name__ == "__main__":

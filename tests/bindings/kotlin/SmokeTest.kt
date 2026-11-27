@@ -197,46 +197,47 @@ private fun testBuilderRejectsEmpty() = runBlocking {
     assertTrue("Empty builder.build() raises", caught)
 }
 
-private fun testTestkitChain() {
+private fun testTestkitChain() = runBlocking {
     val fixture = System.getenv("MOONPROOF_COUNTER_IR_FIXTURE")
         ?: "crates/runtime-ir/tests/fixtures/counter.cbor"
     val ir = java.io.File(fixture).readBytes()
-    val artifact = artifactFromBytes("counter", ir, emptyMap())
+    val artifact = io.moonproof.artifactFromBytes("counter", ir)
     assertEquals("artifact.name", artifact.name(), "counter")
     assertTrue("artifact.circuits has increment", artifact.circuits().contains("increment"))
 
-    val chain = simulator()
-    assertEquals("chain.kind", chain.kind(), "simulator")
-    assertEquals("nightToken length", nightToken().length, 64)
+    val chain = io.moonproof.simulator()
+    assertEquals("chain.kind", chain.kind, "simulator")
+    assertEquals("NIGHT length", io.moonproof.NIGHT.length, 64)
 
-    val counter = chain.deployArtifact(artifact)
-    assertEquals("initial round", counter.read("round"), RuntimeValue.Int("0"))
+    val counter = chain.deploy(artifact)
+    assertEquals("initial round", counter.readLong("round"), 0L)
 
-    val receipt = counter.tx("increment", emptyList())
+    val receipt = counter.tx("increment")
     assertEquals("simulator receipt txHash is null", receipt.txHash(), null)
-    assertEquals("round after increment", counter.read("round"), RuntimeValue.Int("1"))
+    assertEquals("round after increment", counter.readLong("round"), 1L)
 
-    val snap = chain.snapshot()
-    val bob = counter.asAccount("bob")
-    assertEquals("bob account name", bob.account().name, "bob")
-    bob.call("increment", emptyList())
-    assertEquals("round after bob", counter.read("round"), RuntimeValue.Int("2"))
+    chain.withSnapshot {
+        val bob = counter.asAccount("bob")
+        assertEquals("bob account name", bob.account.name, "bob")
+        bob.call("increment")
+        assertEquals("round after bob", counter.readLong("round"), 2L)
+    }
+    assertEquals("round after revert", counter.readLong("round"), 1L)
 
-    chain.revert(snap)
-    assertEquals("round after revert", counter.read("round"), RuntimeValue.Int("1"))
+    chain.batch {
+        counter.call("increment")
+    }
+    assertEquals("round after batch", counter.readLong("round"), 2L)
 
-    val batch = chain.beginBatch()
-    counter.callInBatch(batch, "increment", emptyList())
-    chain.commitBatch(batch)
-    assertEquals("round after batch", counter.read("round"), RuntimeValue.Int("2"))
-
-    val alice = chain.holderForAccount("alice")
-    chain.fund(alice, "500", null)
-    assertEquals("alice balance", chain.balance(alice, null), "500")
+    chain.fund("alice", 500L)
+    assertEquals("alice balance", chain.balance("alice").toLong(), 500L)
 
     val t0 = chain.now()
     chain.advance(60u)
     assertEquals("clock advanced by 60s", chain.now(), t0 + 60u)
+
+    val phrase = generateMnemonic(24u)
+    assertTrue("validateMnemonic(generated)", validateMnemonic(phrase))
 }
 
 // ---------------------------------------------------------------------------

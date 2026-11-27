@@ -176,14 +176,13 @@ have_bindgen() {
 gen_python() {
   local pkg="$FFI_DIR/python/moonproof"
   echo "==> [python] $PRIMARY_TARGET"
-  rm -rf "$pkg"
   mkdir -p "$pkg"
-  "$BINDGEN" generate --library --language python --out-dir "$pkg" "$PRIMARY_LIB"
-  mv "$pkg/moonproof.py" "$pkg/_native.py"
+  rm -f "$pkg/_native.py" "$pkg"/libmoonproof_ffi.* "$pkg/moonproof_ffi.dll"
+  local tmp; tmp=$(mktemp -d)
+  "$BINDGEN" generate --library --language python --out-dir "$tmp" "$PRIMARY_LIB"
+  mv "$tmp/moonproof.py" "$pkg/_native.py"
+  rm -rf "$tmp"
   cp "$PRIMARY_LIB" "$pkg/$PRIMARY_NAME"
-  cat > "$pkg/__init__.py" <<'EOF'
-from ._native import *  # noqa: F401,F403
-EOF
 }
 
 # The generated module asks JNA for the bare library name; the patched
@@ -220,7 +219,8 @@ gen_swift() {
   local swift_dst="$out/Sources/Moonproof"
   local c_dst="$out/Sources/moonproofFFI"
   echo "==> [swift] $PRIMARY_TARGET"
-  rm -rf "$swift_dst" "$c_dst"
+  rm -rf "$c_dst"
+  rm -f "$swift_dst/Moonproof.swift"
   mkdir -p "$swift_dst" "$c_dst/include" "$c_dst/lib"
   local tmp; tmp=$(mktemp -d)
   "$BINDGEN" generate --library --language swift --out-dir "$tmp" "$PRIMARY_LIB"
@@ -258,8 +258,8 @@ gen_ruby() {
   local out="$FFI_DIR/ruby"
   local lib_dst="$out/lib/moonproof"
   echo "==> [ruby] $PRIMARY_TARGET"
-  rm -rf "${out:?}/lib"
   mkdir -p "$lib_dst"
+  rm -f "$lib_dst/native.rb" "$lib_dst"/libmoonproof_ffi.* "$lib_dst/moonproof_ffi.dll"
   local tmp; tmp=$(mktemp -d)
   "$BINDGEN" generate --library --language ruby --out-dir "$tmp" "$PRIMARY_LIB"
   mv "$tmp/moonproof.rb" "$lib_dst/native.rb"
@@ -269,9 +269,6 @@ gen_ruby() {
   grep -q "FFI.map_library_name('moonproof_ffi')" "$lib_dst/native.rb" \
     || die "[ruby] ffi_lib patch did not apply; the generated loader changed shape"
   cp "$PRIMARY_LIB" "$lib_dst/$PRIMARY_NAME"
-  cat > "$out/lib/moonproof.rb" <<'EOF'
-require_relative 'moonproof/native'
-EOF
 }
 
 gen_csharp() {

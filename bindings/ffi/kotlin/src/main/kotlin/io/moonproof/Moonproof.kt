@@ -1,0 +1,319 @@
+// Idiomatic Kotlin facade for Moonproof (`package io.moonproof`).
+//
+// Wraps the generated UniFFI bindings (`uniffi.moonproof.*`) with:
+// - Suspend-first `Chain` and `Contract` handles safe for UI & server coroutines
+// - Automatic Kotlin <-> `RuntimeValue` coercion (`Int`, `Long`, `BigInteger`, `String`, `ByteArray`, `List`, `Map`)
+// - Scoped `chain.batch { ... }` and `chain.withSnapshot { ... }` lambdas
+// - Kotlin `Flow<T>` adapters for indexer & node streams
+
+package io.moonproof
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import uniffi.moonproof.Account
+import uniffi.moonproof.Artifact
+import uniffi.moonproof.BlockStream
+import uniffi.moonproof.BlockTickRaw
+import uniffi.moonproof.ContractActionStream
+import uniffi.moonproof.ContractActionTickRaw
+import uniffi.moonproof.DeployOptions
+import uniffi.moonproof.HolderRef
+import uniffi.moonproof.LandedTx
+import uniffi.moonproof.Receipt
+import uniffi.moonproof.RuntimeValue
+import uniffi.moonproof.RuntimeValueEntry
+import uniffi.moonproof.SubmissionEvent
+import uniffi.moonproof.SubmissionStream
+import uniffi.moonproof.Witnesses
+import java.math.BigInteger
+import uniffi.moonproof.Chain as RawChain
+import uniffi.moonproof.Contract as RawContract
+
+/** NIGHT, the native unshielded token string (64 zero hex digits). */
+val NIGHT: String by lazy { uniffi.moonproof.nightToken() }
+
+/** Open a fresh in-process simulator resolved from the working directory (or `MOONPROOF_PROJECT_ROOT`). */
+fun simulator(projectRoot: String? = null): Chain =
+    Chain(
+        if (projectRoot != null) uniffi.moonproof.simulatorAt(projectRoot)
+        else uniffi.moonproof.simulator(),
+    )
+
+/** Connect asynchronously to a configured network. */
+suspend fun connect(
+    network: String? = null,
+    wallet: String? = null,
+    projectRoot: String? = null,
+): Chain =
+    Chain(
+        if (projectRoot != null) uniffi.moonproof.connectAt(projectRoot, network, wallet)
+        else uniffi.moonproof.connect(network, wallet),
+    )
+
+/** Open the chain selected by `MOONPROOF_CHAIN` (`simulator` by default). */
+suspend fun chainFromEnv(): Chain = Chain(uniffi.moonproof.chainFromEnv())
+
+/** Load a compiled contract artifact from `.compact`, `managed/<name>/`, or `runtime-ir.cbor`. */
+fun load(path: String): Artifact = uniffi.moonproof.loadArtifact(path)
+
+/** Construct an [Artifact] directly from raw `runtime-ir.cbor` bytes and verifier keys. */
+fun artifactFromBytes(
+    name: String,
+    runtimeIr: ByteArray,
+    verifierKeys: Map<String, ByteArray> = emptyMap(),
+): Artifact = uniffi.moonproof.artifactFromBytes(name, runtimeIr, verifierKeys)
+
+/** Convert a native Kotlin value into a Moonproof [RuntimeValue]. */
+fun Any?.toRuntimeValue(): RuntimeValue = when (this) {
+    null -> RuntimeValue.Null
+    is RuntimeValue -> this
+    is Boolean -> RuntimeValue.Bool(this)
+    is Byte -> RuntimeValue.Int(this.toString())
+    is Short -> RuntimeValue.Int(this.toString())
+    is Int -> RuntimeValue.Int(this.toString())
+    is Long -> RuntimeValue.Int(this.toString())
+    is ULong -> RuntimeValue.Int(this.toString())
+    is BigInteger -> RuntimeValue.Int(this.toString())
+    is ByteArray -> RuntimeValue.Bytes(this)
+    is String -> RuntimeValue.Str(this)
+    is List<*> -> RuntimeValue.Array(this.map { it.toRuntimeValue() })
+    is Map<*, *> -> RuntimeValue.Object(
+        this.entries.map { (k, v) -> RuntimeValueEntry(k.toString(), v.toRuntimeValue()) },
+    )
+    else -> throw IllegalArgumentException("cannot convert ${this::class.qualifiedName} to RuntimeValue")
+}
+
+/** Convert a Moonproof [RuntimeValue] into a native Kotlin value. */
+fun RuntimeValue.toNative(): Any? = when (this) {
+    is RuntimeValue.Null -> null
+    is RuntimeValue.Bool -> value
+    is RuntimeValue.Int -> BigInteger(value)
+    is RuntimeValue.Bytes -> value
+    is RuntimeValue.Str -> value
+    is RuntimeValue.Array -> items.map { it.toNative() }
+    is RuntimeValue.Object -> entries.associate { it.key to it.value.toNative() }
+}
+
+fun RuntimeValue.asLong(): Long = when (this) {
+    is RuntimeValue.Int -> value.toLong()
+    else -> throw IllegalStateException("expected RuntimeValue.Int, got $this")
+}
+
+fun RuntimeValue.asBigInteger(): BigInteger = when (this) {
+    is RuntimeValue.Int -> BigInteger(value)
+    else -> throw IllegalStateException("expected RuntimeValue.Int, got $this")
+}
+
+/** Deployed or joined contract handle on a [Chain]. */
+class Contract internal constructor(
+    val raw: RawContract,
+    private val activeBatch: () -> ULong?,
+) : AutoCloseable {
+    val name: String get() = raw.name()
+    val address: String get() = raw.address()
+    val holder: HolderRef get() = raw.holder()
+    val account: Account get() = raw.account()
+
+    fun asAccount(name: String): Contract = Contract(raw.asAccount(name), activeBatch)
+
+    suspend fun call(circuit: String, vararg args: Any?): Any? {
+        val rvArgs = args.map { it.toRuntimeValue() }
+        val batchId = activeBatch()
+        val rv = if (batchId != null) {
+            raw.callInBatch(batchId, circuit, rvArgs).result()
+        } else {
+            raw.call(circuit, rvArgs)
+        }
+        return rv.toNative()
+    }
+
+    suspend fun tx(circuit: String, vararg args: Any?): Receipt {
+        val rvArgs = args.map { it.toRuntimeValue() }
+        val batchId = activeBatch()
+        return if (batchId != null) {
+            raw.callInBatch(batchId, circuit, rvArgs)
+        } else {
+            raw.tx(circuit, rvArgs)
+        }
+    }
+
+    suspend fun read(field: String): Any? = raw.read(field).toNative()
+
+    suspend fun readLong(field: String): Long = raw.read(field).asLong()
+
+    suspend fun readBigInt(field: String): BigInteger = raw.read(field).asBigInteger()
+
+    @Suppress("UNCHECKED_CAST")
+    suspend fun state(): Map<String, Any?> = raw.state().toNative() as Map<String, Any?>
+
+    suspend fun privateState(): Any? = raw.privateState().toNative()
+
+    suspend fun publicState(): ByteArray = raw.publicState()
+
+    suspend fun mintedToken(domainSep: ByteArray): String = raw.mintedToken(domainSep)
+
+    suspend fun exposes(secret: ByteArray): Boolean = raw.exposesBytes(secret)
+    suspend fun exposes(secret: String): Boolean = raw.exposesString(secret)
+    suspend fun exposes(secret: Long): Boolean = raw.exposesInt(secret.toString())
+    suspend fun exposes(secret: BigInteger): Boolean = raw.exposesInt(secret.toString())
+
+    suspend fun removeVerifierKey(circuit: String): LandedTx? = raw.removeVerifierKey(circuit)
+    suspend fun insertVerifierKey(circuit: String, verifierKey: ByteArray): LandedTx? =
+        raw.insertVerifierKey(circuit, verifierKey)
+    suspend fun replaceAuthority(signingKey: ByteArray): LandedTx? = raw.replaceAuthority(signingKey)
+
+    override fun close() = raw.close()
+}
+
+/** Simulator or live network chain. */
+class Chain internal constructor(val raw: RawChain) : AutoCloseable {
+    private var currentBatch: ULong? = null
+
+    val kind: String get() = raw.kind()
+
+    suspend fun deploy(
+        contract: String,
+        account: String? = null,
+        args: Any? = null,
+        privateState: Any? = null,
+        witnesses: Witnesses? = null,
+    ): Contract {
+        val handle = if (account == null && args == null && privateState == null && witnesses == null) {
+            raw.deploy(contract)
+        } else {
+            raw.deployWith(
+                contract,
+                DeployOptions(account, args?.toRuntimeValue(), privateState?.toRuntimeValue()),
+                witnesses,
+            )
+        }
+        return Contract(handle) { currentBatch }
+    }
+
+    suspend fun deploy(
+        artifact: Artifact,
+        account: String? = null,
+        args: Any? = null,
+        privateState: Any? = null,
+        witnesses: Witnesses? = null,
+    ): Contract {
+        val handle = if (account == null && args == null && privateState == null && witnesses == null) {
+            raw.deployArtifact(artifact)
+        } else {
+            raw.deployArtifactWith(
+                artifact,
+                DeployOptions(account, args?.toRuntimeValue(), privateState?.toRuntimeValue()),
+                witnesses,
+            )
+        }
+        return Contract(handle) { currentBatch }
+    }
+
+    suspend fun join(
+        contract: String,
+        address: String,
+        privateState: Any? = null,
+        witnesses: Witnesses? = null,
+    ): Contract {
+        val handle = if (privateState == null && witnesses == null) {
+            raw.join(contract, address)
+        } else {
+            raw.joinWith(contract, address, privateState?.toRuntimeValue(), witnesses)
+        }
+        return Contract(handle) { currentBatch }
+    }
+
+    suspend fun join(
+        artifact: Artifact,
+        address: String,
+        privateState: Any? = null,
+        witnesses: Witnesses? = null,
+    ): Contract {
+        val handle = if (privateState == null && witnesses == null) {
+            raw.joinArtifact(artifact, address)
+        } else {
+            raw.joinArtifactWith(artifact, address, privateState?.toRuntimeValue(), witnesses)
+        }
+        return Contract(handle) { currentBatch }
+    }
+
+    fun account(name: String): Account = raw.account(name)
+
+    fun holderForAccount(name: String): HolderRef = raw.holderForAccount(name)
+
+    suspend fun fund(holder: HolderRef, amount: Long, token: String? = null) =
+        raw.fund(holder, amount.toString(), token)
+
+    suspend fun fund(holder: HolderRef, amount: BigInteger, token: String? = null) =
+        raw.fund(holder, amount.toString(), token)
+
+    suspend fun fund(accountName: String, amount: Long, token: String? = null) =
+        raw.fund(raw.holderForAccount(accountName), amount.toString(), token)
+
+    suspend fun balance(holder: HolderRef, token: String? = null): BigInteger =
+        BigInteger(raw.balance(holder, token))
+
+    suspend fun balance(accountName: String, token: String? = null): BigInteger =
+        BigInteger(raw.balance(raw.holderForAccount(accountName), token))
+
+    suspend fun now(): ULong = raw.now()
+
+    suspend fun advance(seconds: ULong) = raw.advance(seconds)
+
+    suspend fun snapshot(): ULong = raw.snapshot()
+
+    suspend fun revert(snapshotId: ULong) = raw.revert(snapshotId)
+
+    /** Execute [block] inside an atomic batch; commits on normal completion, aborts on exception. */
+    suspend fun <T> batch(block: suspend (ULong) -> T): Pair<T, LandedTx?> {
+        val batchId = raw.beginBatch()
+        val prev = currentBatch
+        currentBatch = batchId
+        val result = try {
+            block(batchId)
+        } catch (t: Throwable) {
+            currentBatch = prev
+            raw.abortBatch(batchId)
+            throw t
+        }
+        currentBatch = prev
+        val landed = raw.commitBatch(batchId)
+        return result to landed
+    }
+
+    /** Save a snapshot before [block] and always revert afterwards. */
+    suspend fun <T> withSnapshot(block: suspend () -> T): T {
+        val snap = raw.snapshot()
+        return try {
+            block()
+        } finally {
+            raw.revert(snap)
+        }
+    }
+
+    override fun close() = raw.close()
+}
+
+/** Adapt a UniFFI [BlockStream] into a cold Kotlin [Flow]. */
+fun BlockStream.asFlow(): Flow<BlockTickRaw> = flow {
+    while (true) {
+        val item = next() ?: break
+        emit(item)
+    }
+}
+
+/** Adapt a UniFFI [ContractActionStream] into a cold Kotlin [Flow]. */
+fun ContractActionStream.asFlow(): Flow<ContractActionTickRaw> = flow {
+    while (true) {
+        val item = next() ?: break
+        emit(item)
+    }
+}
+
+/** Adapt a UniFFI [SubmissionStream] into a cold Kotlin [Flow]. */
+fun SubmissionStream.asFlow(): Flow<SubmissionEvent> = flow {
+    while (true) {
+        val item = next() ?: break
+        emit(item)
+    }
+}

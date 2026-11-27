@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Moonproof;
 using uniffi.moonproof;
 
 namespace moonproof.tests;
@@ -96,40 +97,42 @@ internal static class SmokeTest {
             var fixture = Environment.GetEnvironmentVariable("MOONPROOF_COUNTER_IR_FIXTURE")
                 ?? "crates/runtime-ir/tests/fixtures/counter.cbor";
             var ir = File.ReadAllBytes(fixture);
-            using var artifact = MoonproofMethods.ArtifactFromBytes("counter", ir, new Dictionary<string, byte[]>());
+            using var artifact = MoonproofSdk.ArtifactFromBytes("counter", ir);
             Check("testkit Artifact.Name", artifact.Name() == "counter");
-            Check("testkit NightToken", MoonproofMethods.NightToken() == new string('0', 64));
+            Check("testkit NightToken", MoonproofSdk.NightToken == new string('0', 64));
 
-            using var chain = MoonproofMethods.Simulator();
+            using var chain = MoonproofSdk.Simulator();
             Check("testkit Chain.Kind", chain.Kind() == "simulator");
 
-            using var counter = chain.DeployArtifact(artifact);
-            Check("testkit initial round == 0", counter.Read("round") is RuntimeValue.Int { Value: "0" });
+            using var counter = await chain.DeployArtifact(artifact);
+            Check("testkit initial round == 0", await counter.ReadInt64Async("round") == 0);
 
-            using var receipt = counter.Tx("increment", Array.Empty<RuntimeValue>());
+            using var receipt = await counter.TxAsync("increment");
             Check("testkit receipt txHash null", receipt.TxHash() == null);
-            Check("testkit round == 1", counter.Read("round") is RuntimeValue.Int { Value: "1" });
+            Check("testkit round == 1", await counter.ReadInt64Async("round") == 1);
 
-            var snap = chain.Snapshot();
-            using var bob = counter.AsAccount("bob");
-            bob.Call("increment", Array.Empty<RuntimeValue>());
-            Check("testkit bob round == 2", counter.Read("round") is RuntimeValue.Int { Value: "2" });
+            await chain.WithSnapshotAsync(async () => {
+                using var bob = counter.AsAccount("bob");
+                await bob.CallAsync("increment");
+                Check("testkit bob round == 2", await counter.ReadInt64Async("round") == 2);
+            });
+            Check("testkit revert round == 1", await counter.ReadInt64Async("round") == 1);
 
-            chain.Revert(snap);
-            Check("testkit revert round == 1", counter.Read("round") is RuntimeValue.Int { Value: "1" });
-
-            var batch = chain.BeginBatch();
-            using var _br = counter.CallInBatch(batch, "increment", Array.Empty<RuntimeValue>());
-            chain.CommitBatch(batch);
-            Check("testkit batch round == 2", counter.Read("round") is RuntimeValue.Int { Value: "2" });
+            await chain.BatchAsync(async batch => {
+                using var _br = await counter.CallInBatch(batch, "increment", Array.Empty<RuntimeValue>());
+            });
+            Check("testkit batch round == 2", await counter.ReadInt64Async("round") == 2);
 
             var alice = chain.HolderForAccount("alice");
-            chain.Fund(alice, "500", null);
-            Check("testkit alice balance == 500", chain.Balance(alice, null) == "500");
+            await chain.Fund(alice, "500", null);
+            Check("testkit alice balance == 500", await chain.Balance(alice, null) == "500");
 
-            var t0 = chain.Now();
-            chain.Advance(60);
-            Check("testkit clock advanced", chain.Now() == t0 + 60);
+            var t0 = await chain.Now();
+            await chain.Advance(60);
+            Check("testkit clock advanced", await chain.Now() == t0 + 60);
+
+            var phrase = MoonproofMethods.GenerateMnemonic(24);
+            Check("keystore ValidateMnemonic", MoonproofMethods.ValidateMnemonic(phrase));
         } catch (Exception e) {
             Check("testkit simulator lifecycle", false, e.ToString());
         }

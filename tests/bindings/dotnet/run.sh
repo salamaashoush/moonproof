@@ -38,6 +38,7 @@ cat > "$WORK_DIR/smoke.csproj" <<EOF
 EOF
 
 cp "$BINDINGS/src/moonproof.cs" "$WORK_DIR/moonproof.cs"
+cp "$BINDINGS/MoonproofSdk.cs" "$WORK_DIR/MoonproofSdk.cs"
 cp "$TEST_DIR/SmokeTest.cs" "$WORK_DIR/SmokeTest.cs"
 
 echo "==> Building .NET smoke test"

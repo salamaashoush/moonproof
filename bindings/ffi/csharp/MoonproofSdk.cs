@@ -1,0 +1,165 @@
+// Idiomatic C# / .NET facade (`namespace Moonproof`) layered on top of the
+// generated UniFFI bindings (`uniffi.moonproof`).
+//
+// Gives .NET developers clean static entry points (`MoonproofSdk.Simulator()`,
+// `MoonproofSdk.ConnectAsync()`, `MoonproofSdk.ChainFromEnvAsync()`, `MoonproofSdk.Load()`),
+// `RuntimeValues` builders/extractors, scoped `BatchAsync` / `WithSnapshotAsync`,
+// and `IAsyncEnumerable<T>` stream adapters without ever typing `MoonproofMethods`.
+
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+using uniffi.moonproof;
+
+namespace Moonproof;
+
+/// <summary>Primary entry points for the Moonproof .NET SDK.</summary>
+public static class MoonproofSdk {
+    /// <summary>NIGHT, the native unshielded token string (64 zero hex digits).</summary>
+    public static string NightToken => MoonproofMethods.NightToken();
+
+    /// <summary>Open a fresh in-process simulator resolved from the working directory or MOONPROOF_PROJECT_ROOT.</summary>
+    public static Chain Simulator(string? projectRoot = null) =>
+        projectRoot is null
+            ? MoonproofMethods.Simulator()
+            : MoonproofMethods.SimulatorAt(projectRoot);
+
+    /// <summary>Connect asynchronously to a configured Midnight network.</summary>
+    public static Task<Chain> ConnectAsync(
+        string? network = null,
+        string? wallet = null,
+        string? projectRoot = null
+    ) =>
+        projectRoot is null
+            ? MoonproofMethods.Connect(network, wallet)
+            : MoonproofMethods.ConnectAt(projectRoot, network, wallet);
+
+    /// <summary>Open the chain selected by MOONPROOF_CHAIN (simulator by default).</summary>
+    public static Task<Chain> ChainFromEnvAsync() => MoonproofMethods.ChainFromEnv();
+
+    /// <summary>Load a compiled contract artifact from `.compact`, `managed/&lt;name&gt;/`, or `runtime-ir.cbor`.</summary>
+    public static Artifact Load(string path) => MoonproofMethods.LoadArtifact(path);
+
+    /// <summary>Construct an Artifact directly from raw `runtime-ir.cbor` bytes and verifier keys.</summary>
+    public static Artifact ArtifactFromBytes(
+        string name,
+        byte[] runtimeIr,
+        Dictionary<string, byte[]>? verifierKeys = null
+    ) => MoonproofMethods.ArtifactFromBytes(name, runtimeIr, verifierKeys ?? new Dictionary<string, byte[]>());
+}
+
+/// <summary>Ergonomic constructors and typed extractors for <see cref="RuntimeValue"/>.</summary>
+public static class RuntimeValues {
+    public static RuntimeValue Null { get; } = new RuntimeValue.Null();
+    public static RuntimeValue Bool(bool value) => new RuntimeValue.Bool(value);
+    public static RuntimeValue Int(long value) => new RuntimeValue.Int(value.ToString());
+    public static RuntimeValue Int(ulong value) => new RuntimeValue.Int(value.ToString());
+    public static RuntimeValue Int(BigInteger value) => new RuntimeValue.Int(value.ToString());
+    public static RuntimeValue Str(string value) => new RuntimeValue.Str(value);
+    public static RuntimeValue Bytes(byte[] value) => new RuntimeValue.Bytes(value);
+    public static RuntimeValue Array(params RuntimeValue[] items) => new RuntimeValue.Array(items);
+
+    public static long AsInt64(this RuntimeValue value) =>
+        value is RuntimeValue.Int i
+            ? long.Parse(i.Value)
+            : throw new InvalidOperationException($"Expected RuntimeValue.Int, got {value.GetType().Name}");
+
+    public static BigInteger AsBigInteger(this RuntimeValue value) =>
+        value is RuntimeValue.Int i
+            ? BigInteger.Parse(i.Value)
+            : throw new InvalidOperationException($"Expected RuntimeValue.Int, got {value.GetType().Name}");
+
+    public static string AsString(this RuntimeValue value) =>
+        value is RuntimeValue.Str s
+            ? s.Value
+            : throw new InvalidOperationException($"Expected RuntimeValue.Str, got {value.GetType().Name}");
+
+    public static bool AsBool(this RuntimeValue value) =>
+        value is RuntimeValue.Bool b
+            ? b.Value
+            : throw new InvalidOperationException($"Expected RuntimeValue.Bool, got {value.GetType().Name}");
+
+    public static byte[] AsBytes(this RuntimeValue value) =>
+        value is RuntimeValue.Bytes b
+            ? b.Value
+            : throw new InvalidOperationException($"Expected RuntimeValue.Bytes, got {value.GetType().Name}");
+}
+
+/// <summary>Idiomatic async helpers for <see cref="Chain"/>, <see cref="Contract"/>, and streams.</summary>
+public static class MoonproofExtensions {
+    /// <summary>Execute <paramref name="body"/> inside an atomic batch; commits on success, aborts on exception.</summary>
+    public static async Task<LandedTx?> BatchAsync(this Chain chain, Func<ulong, Task> body) {
+        var batchId = await chain.BeginBatch();
+        try {
+            await body(batchId);
+        } catch {
+            await chain.AbortBatch(batchId);
+            throw;
+        }
+        return await chain.CommitBatch(batchId);
+    }
+
+    /// <summary>Save a snapshot before <paramref name="body"/> and always revert afterwards.</summary>
+    public static async Task WithSnapshotAsync(this Chain chain, Func<Task> body) {
+        var snap = await chain.Snapshot();
+        try {
+            await body();
+        } finally {
+            await chain.Revert(snap);
+        }
+    }
+
+    public static Task<RuntimeValue> CallAsync(
+        this Contract contract,
+        string circuit,
+        params RuntimeValue[] args
+    ) => contract.Call(circuit, args);
+
+    public static Task<Receipt> TxAsync(
+        this Contract contract,
+        string circuit,
+        params RuntimeValue[] args
+    ) => contract.Tx(circuit, args);
+
+    public static async Task<long> ReadInt64Async(this Contract contract, string field) =>
+        (await contract.Read(field)).AsInt64();
+
+    public static async Task<BigInteger> ReadBigIntegerAsync(this Contract contract, string field) =>
+        (await contract.Read(field)).AsBigInteger();
+
+    public static async IAsyncEnumerable<BlockTickRaw> AsAsyncEnumerable(
+        this BlockStream stream,
+        [EnumeratorCancellation] CancellationToken ct = default
+    ) {
+        while (!ct.IsCancellationRequested) {
+            var item = await stream.Next();
+            if (item is null) yield break;
+            yield return item;
+        }
+    }
+
+    public static async IAsyncEnumerable<ContractActionTickRaw> AsAsyncEnumerable(
+        this ContractActionStream stream,
+        [EnumeratorCancellation] CancellationToken ct = default
+    ) {
+        while (!ct.IsCancellationRequested) {
+            var item = await stream.Next();
+            if (item is null) yield break;
+            yield return item;
+        }
+    }
+
+    public static async IAsyncEnumerable<SubmissionEvent> AsAsyncEnumerable(
+        this SubmissionStream stream,
+        [EnumeratorCancellation] CancellationToken ct = default
+    ) {
+        while (!ct.IsCancellationRequested) {
+            var item = await stream.Next();
+            if (item is null) yield break;
+            yield return item;
+        }
+    }
+}

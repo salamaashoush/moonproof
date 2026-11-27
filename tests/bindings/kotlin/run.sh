@@ -47,6 +47,7 @@ mise -C "$REPO_ROOT" exec -- kotlinc \
   -d "$JAR" \
   "$BINDINGS/kotlin/uniffi/moonproof/moonproof.kt" \
   "$BINDINGS/kotlin/com/moonproof/runtimeffi/NativeLibraryLoader.kt" \
+  "$BINDINGS/kotlin/io/moonproof/Moonproof.kt" \
   "$TEST_DIR/SmokeTest.kt"
 
 echo "==> Running smoke test"

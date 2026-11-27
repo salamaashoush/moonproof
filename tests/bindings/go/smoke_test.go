@@ -282,82 +282,76 @@ func TestTestkitSimulatorCounterLifecycle(t *testing.T) {
 	if moonproof.NightToken() != strings.Repeat("0", 64) {
 		t.Fatalf("unexpected NightToken: %q", moonproof.NightToken())
 	}
-	counter, err := chain.DeployArtifact(artifact)
+	counter, err := chain.DeployArtifactWithOptions(artifact)
 	if err != nil {
-		t.Fatalf("DeployArtifact: %v", err)
+		t.Fatalf("DeployArtifactWithOptions: %v", err)
 	}
-	roundVal, err := counter.Read("round")
+	roundVal, err := counter.ReadInt("round")
+	if err != nil || roundVal != 0 {
+		t.Fatalf("initial round = %d (%v), want 0", roundVal, err)
+	}
+	receipt, err := counter.TxSync("increment", nil)
 	if err != nil {
-		t.Fatalf("Read(round): %v", err)
-	}
-	if rv, ok := roundVal.(moonproof.RuntimeValueInt); !ok || rv.Value != "0" {
-		t.Fatalf("initial round = %#v, want Int(0)", roundVal)
-	}
-	receipt, err := counter.Tx("increment", nil)
-	if err != nil {
-		t.Fatalf("Tx(increment): %v", err)
+		t.Fatalf("TxSync(increment): %v", err)
 	}
 	if receipt.TxHash() != nil {
 		t.Fatalf("expected nil txHash on simulator, got %v", *receipt.TxHash())
 	}
-	snap, err := chain.Snapshot()
+	err = chain.WithSnapshot(func() error {
+		bob, err := counter.AsAccount("bob")
+		if err != nil {
+			return err
+		}
+		if _, err := bob.CallSync("increment", nil); err != nil {
+			return err
+		}
+		got, err := counter.ReadInt("round")
+		if err != nil || got != 2 {
+			t.Fatalf("round inside snapshot = %d (%v), want 2", got, err)
+		}
+		return nil
+	})
 	if err != nil {
-		t.Fatalf("Snapshot: %v", err)
+		t.Fatalf("WithSnapshot: %v", err)
 	}
-	bob, err := counter.AsAccount("bob")
-	if err != nil {
-		t.Fatalf("AsAccount(bob): %v", err)
+	roundVal, err = counter.ReadInt("round")
+	if err != nil || roundVal != 1 {
+		t.Fatalf("round after revert = %d (%v), want 1", roundVal, err)
 	}
-	if _, err := bob.Call("increment", nil); err != nil {
-		t.Fatalf("bob.Call(increment): %v", err)
+	if _, err := chain.Batch(func(batch uint64) error {
+		_, err := counter.CallInBatchSync(batch, "increment", nil)
+		return err
+	}); err != nil {
+		t.Fatalf("Batch: %v", err)
 	}
-	if err := chain.Revert(snap); err != nil {
-		t.Fatalf("Revert: %v", err)
-	}
-	roundVal, err = counter.Read("round")
-	if err != nil {
-		t.Fatalf("Read after revert: %v", err)
-	}
-	if rv, ok := roundVal.(moonproof.RuntimeValueInt); !ok || rv.Value != "1" {
-		t.Fatalf("round after revert = %#v, want Int(1)", roundVal)
-	}
-	batch, err := chain.BeginBatch()
-	if err != nil {
-		t.Fatalf("BeginBatch: %v", err)
-	}
-	if _, err := counter.CallInBatch(batch, "increment", nil); err != nil {
-		t.Fatalf("CallInBatch: %v", err)
-	}
-	if _, err := chain.CommitBatch(batch); err != nil {
-		t.Fatalf("CommitBatch: %v", err)
-	}
-	roundVal, err = counter.Read("round")
-	if err != nil {
-		t.Fatalf("Read after batch: %v", err)
-	}
-	if rv, ok := roundVal.(moonproof.RuntimeValueInt); !ok || rv.Value != "2" {
-		t.Fatalf("round after batch = %#v, want Int(2)", roundVal)
+	roundVal, err = counter.ReadInt("round")
+	if err != nil || roundVal != 2 {
+		t.Fatalf("round after batch = %d (%v), want 2", roundVal, err)
 	}
 	alice, err := chain.HolderForAccount("alice")
 	if err != nil {
 		t.Fatalf("HolderForAccount: %v", err)
 	}
-	if err := chain.Fund(alice, "500", nil); err != nil {
-		t.Fatalf("Fund: %v", err)
+	if err := chain.FundSync(alice, "500", nil); err != nil {
+		t.Fatalf("FundSync: %v", err)
 	}
-	bal, err := chain.Balance(alice, nil)
+	bal, err := chain.BalanceSync(alice, nil)
 	if err != nil || bal != "500" {
-		t.Fatalf("Balance = %q (%v), want 500", bal, err)
+		t.Fatalf("BalanceSync = %q (%v), want 500", bal, err)
 	}
-	t0, err := chain.Now()
+	t0, err := chain.NowSync()
 	if err != nil {
-		t.Fatalf("Now: %v", err)
+		t.Fatalf("NowSync: %v", err)
 	}
-	if err := chain.Advance(60); err != nil {
-		t.Fatalf("Advance: %v", err)
+	if err := chain.AdvanceSync(60); err != nil {
+		t.Fatalf("AdvanceSync: %v", err)
 	}
-	t1, err := chain.Now()
+	t1, err := chain.NowSync()
 	if err != nil || t1 != t0+60 {
-		t.Fatalf("Now after advance = %d (%v), want %d", t1, err, t0+60)
+		t.Fatalf("NowSync after advance = %d (%v), want %d", t1, err, t0+60)
+	}
+	phrase, err := moonproof.GenerateMnemonic(24)
+	if err != nil || !moonproof.ValidateMnemonic(phrase) {
+		t.Fatalf("GenerateMnemonic/ValidateMnemonic failed: %v", err)
 	}
 }
