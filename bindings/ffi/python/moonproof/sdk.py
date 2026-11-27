@@ -656,9 +656,8 @@ def connect_endpoint(
     *,
     network_id: str = "undeployed",
     proof_server_url: str | None = None,
-    wallet_seed_hex: str | None = None,
     wallet_mnemonic: str | None = None,
-    managed_dir: str | None = None,
+    wallet_seed_hex: str | None = None,
 ) -> Chain:
     """Connect synchronously to a live Midnight network without `moonproof.toml`."""
     cfg = _native.NetworkEndpointConfig(
@@ -666,9 +665,8 @@ def connect_endpoint(
         node_ws_url=node_ws_url,
         network_id=network_id,
         proof_server_url=proof_server_url,
-        wallet_seed_hex=wallet_seed_hex,
         wallet_mnemonic=wallet_mnemonic,
-        managed_dir=managed_dir,
+        wallet_seed_hex=wallet_seed_hex,
     )
     return Chain(_native.connect_endpoint_sync(cfg))
 
@@ -679,9 +677,8 @@ async def async_connect_endpoint(
     *,
     network_id: str = "undeployed",
     proof_server_url: str | None = None,
-    wallet_seed_hex: str | None = None,
     wallet_mnemonic: str | None = None,
-    managed_dir: str | None = None,
+    wallet_seed_hex: str | None = None,
 ) -> AsyncChain:
     """Connect asynchronously to a live Midnight network without `moonproof.toml`."""
     cfg = _native.NetworkEndpointConfig(
@@ -689,9 +686,8 @@ async def async_connect_endpoint(
         node_ws_url=node_ws_url,
         network_id=network_id,
         proof_server_url=proof_server_url,
-        wallet_seed_hex=wallet_seed_hex,
         wallet_mnemonic=wallet_mnemonic,
-        managed_dir=managed_dir,
+        wallet_seed_hex=wallet_seed_hex,
     )
     return AsyncChain(await _native.connect_endpoint(cfg))
 

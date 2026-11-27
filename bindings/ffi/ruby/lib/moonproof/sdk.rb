@@ -33,18 +33,16 @@ module Moonproof
       node_ws_url:,
       network_id: "undeployed",
       proof_server_url: nil,
-      wallet_seed_hex: nil,
       wallet_mnemonic: nil,
-      managed_dir: nil
+      wallet_seed_hex: nil
     )
       cfg = NetworkEndpointConfig.new(
         indexer_uri: indexer_uri,
         node_ws_url: node_ws_url,
         network_id: network_id,
         proof_server_url: proof_server_url,
-        wallet_seed_hex: wallet_seed_hex,
         wallet_mnemonic: wallet_mnemonic,
-        managed_dir: managed_dir
+        wallet_seed_hex: wallet_seed_hex
       )
       connect_endpoint_sync(cfg)
     end

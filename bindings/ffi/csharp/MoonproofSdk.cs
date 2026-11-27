@@ -46,17 +46,15 @@ public static class MoonproofSdk {
         string nodeWsUrl,
         string networkId = "undeployed",
         string? proofServerUrl = null,
-        string? walletSeedHex = null,
         string? walletMnemonic = null,
-        string? managedDir = null
+        string? walletSeedHex = null
     ) => MoonproofMethods.ConnectEndpoint(new NetworkEndpointConfig(
         indexerUri,
         nodeWsUrl,
         networkId,
         proofServerUrl,
-        walletSeedHex,
         walletMnemonic,
-        managedDir
+        walletSeedHex
     ));
 
     /// <summary>Load a compiled contract artifact from `.compact`, `managed/&lt;name&gt;/`, or `runtime-ir.cbor`.</summary>

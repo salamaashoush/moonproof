@@ -108,11 +108,10 @@ pub fn run(args: &StatusArgs) -> Result<()> {
         .as_ref()
         .and_then(|w| w.default_wallet.clone());
 
-    let managed_root = project_root.join(".moonproof/managed");
     let mut contracts_map: BTreeMap<String, ContractRow> = BTreeMap::new();
     for (name, section) in &cfg.merged.contracts {
-        let ir_path = managed_root.join(name).join("runtime-ir.cbor");
-        let ir_bytes = std::fs::metadata(&ir_path).ok().map(|m| m.len());
+        let ir_bytes =
+            resolve_contract_ir_bytes(&project_root, name, section.output_dir.as_deref());
         let deployed_address = cache.contracts.get(name).map(|c| c.address.clone());
         contracts_map.insert(
             name.clone(),
@@ -205,6 +204,41 @@ fn probe_endpoints(
         let (idx_ok, prover_ok) = tokio::join!(idx_fut, prover_fut);
         (Some(idx_ok), prover_ok)
     }))
+}
+
+fn resolve_contract_ir_bytes(
+    project_root: &Path,
+    name: &str,
+    configured_out: Option<&str>,
+) -> Option<u64> {
+    let mut candidates = Vec::new();
+    if let Some(out) = configured_out {
+        let base = project_root.join(out);
+        candidates.push(base.join("runtime-ir.cbor"));
+        candidates.push(base.join(name).join("runtime-ir.cbor"));
+        candidates.push(base.join("compiler/contract-info.json"));
+    }
+    candidates.push(
+        project_root
+            .join("managed")
+            .join(name)
+            .join("runtime-ir.cbor"),
+    );
+    candidates.push(
+        project_root
+            .join("managed")
+            .join(name)
+            .join("compiler/contract-info.json"),
+    );
+    candidates.push(
+        project_root
+            .join(".moonproof/managed")
+            .join(name)
+            .join("runtime-ir.cbor"),
+    );
+    candidates
+        .into_iter()
+        .find_map(|p| std::fs::metadata(p).ok().map(|m| m.len()))
 }
 
 fn list_keystore_names() -> Vec<String> {

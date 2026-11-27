@@ -24,9 +24,8 @@ public func connectEndpoint(
     nodeWsUrl: String,
     networkId: String = "undeployed",
     proofServerUrl: String? = nil,
-    walletSeedHex: String? = nil,
     walletMnemonic: String? = nil,
-    managedDir: String? = nil
+    walletSeedHex: String? = nil
 ) async throws -> Chain {
     try await connectEndpoint(
         config: NetworkEndpointConfig(
@@ -34,9 +33,8 @@ public func connectEndpoint(
             nodeWsUrl: nodeWsUrl,
             networkId: networkId,
             proofServerUrl: proofServerUrl,
-            walletSeedHex: walletSeedHex,
             walletMnemonic: walletMnemonic,
-            managedDir: managedDir
+            walletSeedHex: walletSeedHex
         )
     )
 }

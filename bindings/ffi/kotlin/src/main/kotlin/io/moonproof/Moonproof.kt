@@ -56,9 +56,8 @@ suspend fun connectEndpoint(
     nodeWsUrl: String,
     networkId: String = "undeployed",
     proofServerUrl: String? = null,
-    walletSeedHex: String? = null,
     walletMnemonic: String? = null,
-    managedDir: String? = null,
+    walletSeedHex: String? = null,
 ): Chain =
     Chain(
         uniffi.moonproof.connectEndpoint(
@@ -67,9 +66,8 @@ suspend fun connectEndpoint(
                 nodeWsUrl = nodeWsUrl,
                 networkId = networkId,
                 proofServerUrl = proofServerUrl,
-                walletSeedHex = walletSeedHex,
                 walletMnemonic = walletMnemonic,
-                managedDir = managedDir,
+                walletSeedHex = walletSeedHex,
             ),
         ),
     )
