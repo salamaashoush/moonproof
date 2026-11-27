@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "contract_name": "bboard",
+  "compiler_version": "0.36.1",
+  "language_version": "0.28.0",
+  "runtime_version": "0.21.0",
+  "register_operations": [
+    "post",
+    "takeDown"
+  ],
+  "circuits": [
+    {
+      "name": "some",
+      "exported": false,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "value",
+          "binding": "String"
+        }
+      ],
+      "result_type": "Maybe"
+    },
+    {
+      "name": "none",
+      "exported": false,
+      "proof": false,
+      "arguments": [],
+      "result_type": "Maybe"
+    },
+    {
+      "name": "post",
+      "exported": true,
+      "proof": true,
+      "arguments": [
+        {
+          "name": "newMessage",
+          "binding": "String"
+        }
+      ],
+      "result_type": "()"
+    },
+    {
+      "name": "takeDown",
+      "exported": true,
+      "proof": true,
+      "arguments": [],
+      "result_type": "String"
+    },
+    {
+      "name": "publicKey",
+      "exported": true,
+      "proof": false,
+      "arguments": [
+        {
+          "name": "sk",
+          "binding": "[u8; 32]"
+        },
+        {
+          "name": "sequence",
+          "binding": "[u8; 32]"
+        }
+      ],
+      "result_type": "[u8; 32]"
+    }
+  ],
+  "ledger": [
+    {
+      "name": "state",
+      "storage": "Cell"
+    },
+    {
+      "name": "message",
+      "storage": "Cell"
+    },
+    {
+      "name": "sequence",
+      "storage": "Counter"
+    },
+    {
+      "name": "owner",
+      "storage": "Cell"
+    }
+  ],
+  "witnesses": [
+    {
+      "name": "localSecretKey",
+      "arguments": [],
+      "result_type": "[u8; 32]"
+    }
+  ],
+  "descriptor_bindings": {
+    "0": "State",
+    "1": "u64",
+    "10": "ContractAddress",
+    "11": "UserAddress",
+    "12": "Either_d12",
+    "13": "Maybe_d13",
+    "14": "u8",
+    "15": "u32",
+    "2": "[u8; 32]",
+    "3": "bool",
+    "4": "String",
+    "5": "Maybe",
+    "6": "u16",
+    "7": "[[u8; 32]; 3]",
+    "8": "Either",
+    "9": "u128"
+  },
+  "manifest_digests": {
+    "post": {
+      "verifier_sha256": "9e227810633db2660dd0c2c57fe97d61d42fce5385d36ca806424c2d96673dab",
+      "prover_sha256": "bd2f122a1aacb2074084849fa8dc413d764b31fbda814d32a0765d2cf84c6a66",
+      "zkir_sha256": "6334c2ed299f43bc7e053053f1838354b2277d8a3ec00b80e5eff38341ee1b98"
+    },
+    "takeDown": {
+      "verifier_sha256": "4093cd15ea66b89b4ceb4c7f745575bc2e345a70fe9e76aabf1908dac879b89b",
+      "prover_sha256": "3e0bd136c75be6f0163ebe3bb42a54091761538768312399d8e0cc62fddb6dc8",
+      "zkir_sha256": "dcfb5043afc6d89178646ed85a79e482b6586a3e43f9b95ab2de58fe56d6fa6e"
+    }
+  }
+}

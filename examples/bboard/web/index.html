@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Midnight Bulletin Board — Moonproof</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0c0e14;
+        --surface: #151926;
+        --surface-2: #1d2334;
+        --border: #2a334d;
+        --text: #eef1f8;
+        --muted: #98a3bd;
+        --accent: #7c6df0;
+        --accent-hover: #9083f7;
+        --ok: #3ad29f;
+        --warn: #f5b942;
+        --err: #f26d7d;
+        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at top, #171d33, var(--bg) 55%);
+        color: var(--text);
+        padding: 2rem 1rem 4rem;
+      }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        display: grid;
+        gap: 1.25rem;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+      h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+      .subtitle { color: var(--muted); font-size: 0.9rem; margin: 0.25rem 0 0; }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.35rem 0.75rem;
+        border-radius: 999px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+      .badge.connected { border-color: var(--ok); color: var(--ok); }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 1.25rem;
+        display: grid;
+        gap: 0.9rem;
+      }
+      .card h2 {
+        margin: 0;
+        font-size: 0.95rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+      }
+      .row { display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: center; }
+      input, select {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: var(--text);
+        padding: 0.6rem 0.75rem;
+        font-size: 0.92rem;
+        flex: 1;
+        min-width: 180px;
+      }
+      button {
+        background: var(--accent);
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        padding: 0.6rem 1rem;
+        font-weight: 600;
+        font-size: 0.9rem;
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+      button:hover:not(:disabled) { background: var(--accent-hover); }
+      button.secondary {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        color: var(--text);
+      }
+      button.danger { background: #a83244; }
+      button.danger:hover:not(:disabled) { background: #c43d52; }
+      button:disabled { opacity: 0.45; cursor: not-allowed; }
+      .board-box {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 1.15rem;
+        display: grid;
+        gap: 0.5rem;
+      }
+      .board-message {
+        font-size: 1.2rem;
+        font-weight: 600;
+        word-break: break-word;
+      }
+      .board-empty { color: var(--muted); font-style: italic; }
+      .meta {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 0.5rem 1rem;
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+      .mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.8rem;
+        word-break: break-all;
+      }
+      #log {
+        margin: 0;
+        padding: 0.85rem;
+        background: #0a0c12;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        max-height: 220px;
+        overflow-y: auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.78rem;
+        line-height: 1.45;
+        color: #c5d0ea;
+      }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>Midnight Bulletin Board</h1>
+          <p class="subtitle">Browser WASM dApp powered by <code>@moonproof/node</code> and generated <code>BboardShape</code> types</p>
+        </div>
+        <span id="status-badge" class="badge">Disconnected</span>
+      </header>
+
+      <section class="card">
+        <h2>1. Connect Chain &amp; Wallet</h2>
+        <div class="row">
+          <select id="mode-select">
+            <option value="simulator">In-Page Simulator (instant, offline)</option>
+            <option value="wallet">Moonproof Wallet (window.midnight or loopback :6301)</option>
+            <option value="localdev">Localdev Genesis Wallet (live localdev + proof server)</option>
+          </select>
+          <button id="connect-btn">Connect</button>
+        </div>
+        <div id="network-config" class="row hidden">
+          <input id="proof-server-input" type="text" value="http://127.0.0.1:6300" placeholder="Proof server URL" />
+          <input id="indexer-input" type="text" value="http://127.0.0.1:8088/api/v4/graphql" placeholder="Indexer GraphQL URL" />
+        </div>
+        <div id="wallet-info" class="meta"></div>
+      </section>
+
+      <section class="card">
+        <h2>2. Deploy or Join Board</h2>
+        <div class="row">
+          <button id="deploy-btn" disabled>Deploy New Board</button>
+          <input id="join-address" type="text" placeholder="Or paste deployed contract address (64 hex chars)" />
+          <button id="join-btn" class="secondary" disabled>Join</button>
+        </div>
+        <div id="contract-info" class="meta"></div>
+      </section>
+
+      <section class="card">
+        <h2>3. Bulletin Board State</h2>
+        <div class="board-box">
+          <div id="board-state-label" class="mono">STATE: —</div>
+          <div id="board-message" class="board-message board-empty">No board connected yet.</div>
+          <div class="meta">
+            <div>Sequence: <strong id="board-sequence">—</strong></div>
+            <div>Owner PK: <span id="board-owner" class="mono">—</span></div>
+          </div>
+        </div>
+        <div class="row">
+          <input id="message-input" type="text" placeholder="Write a message to post on chain..." disabled />
+          <button id="post-btn" disabled>Post</button>
+          <button id="takedown-btn" class="danger" disabled>Take Down</button>
+          <button id="refresh-btn" class="secondary" disabled>Refresh</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Activity Log</h2>
+        <pre id="log"></pre>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

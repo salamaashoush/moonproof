@@ -1,0 +1,20 @@
+{
+  "name": "moonproof-bboard-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@moonproof/node": "file:../../../packages/node",
+    "@moonproof/runtime": "file:../../../packages/runtime"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^6.2.0"
+  }
+}

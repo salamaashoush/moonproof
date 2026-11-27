@@ -1,0 +1,79 @@
+{
+  "manifest-version": "1",
+  "compiler-version": "0.36.1",
+  "compiler-commit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "compiler": {
+    "type": "directory",
+    "contract-info.json": {
+      "type": "file",
+      "size": 2464,
+      "hash": "a9591169fc34f590ed6abf03e2ed9cc6123744a460c1422811d653cc8caa035d"
+    }
+  },
+  "contract": {
+    "type": "directory",
+    "index.d.ts": {
+      "type": "file",
+      "size": 2239,
+      "hash": "11a29191f62911cd2386f1c3db0b226dc8abd57ea66aa2092e91e29ccb57a99d"
+    },
+    "index.js": {
+      "type": "file",
+      "size": 43550,
+      "hash": "26a8617a5e07dc704e596fba5cfab6661dfc9d1ad5a42ec3c7a2b41b51d9df3f"
+    },
+    "index.js.map": {
+      "type": "file",
+      "size": 1651,
+      "hash": "29f5071700e4500a07b3e0ecb68c7e365a30859a92f76fa4bc4286ab81f429fc"
+    }
+  },
+  "zkir": {
+    "type": "directory",
+    "post.bzkir": {
+      "type": "file",
+      "size": 799,
+      "hash": "6334c2ed299f43bc7e053053f1838354b2277d8a3ec00b80e5eff38341ee1b98"
+    },
+    "post.zkir": {
+      "type": "file",
+      "size": 2601,
+      "hash": "91e6572b0919c20b4489f0b08843cd538e767888a9bf0af34ad290987f73ccf7"
+    },
+    "takeDown.bzkir": {
+      "type": "file",
+      "size": 1095,
+      "hash": "dcfb5043afc6d89178646ed85a79e482b6586a3e43f9b95ab2de58fe56d6fa6e"
+    },
+    "takeDown.zkir": {
+      "type": "file",
+      "size": 3683,
+      "hash": "f5b7b38bd8be23723938c5e2465438ebaa9bbb42cc44b2521e3ef3f65063678c"
+    }
+  },
+  "keys": {
+    "type": "directory",
+    "post.prover": {
+      "type": "file",
+      "size": 11277359,
+      "hash": "bd2f122a1aacb2074084849fa8dc413d764b31fbda814d32a0765d2cf84c6a66"
+    },
+    "post.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "9e227810633db2660dd0c2c57fe97d61d42fce5385d36ca806424c2d96673dab"
+    },
+    "takeDown.prover": {
+      "type": "file",
+      "size": 11277655,
+      "hash": "3e0bd136c75be6f0163ebe3bb42a54091761538768312399d8e0cc62fddb6dc8"
+    },
+    "takeDown.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "4093cd15ea66b89b4ceb4c7f745575bc2e345a70fe9e76aabf1908dac879b89b"
+    }
+  }
+}
