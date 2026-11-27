@@ -294,13 +294,18 @@ fn wrap_pubkey_for_descriptor(
             obj.insert(elements[0].name.clone(), Value::Bytes(pk.to_vec()));
             Ok(Value::Object(obj))
         }
+        // Compact OpenZeppelin `Either<ZswapCoinPublicKey, ContractAddress>` —
+        // wallet keys occupy the `left` branch (`is_left = true`).
+        TypeDescriptor::Struct { name, elements } if name == "Either" && elements.len() == 3 => {
+            wrap_either_for_descriptor(raw, elements, true, &keys.coin_pk, keys)
+        }
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
             wrap_pubkey_for_descriptor(raw, of, keys)
         }
         other => Err(SentinelError::Unsupported(
             raw.into(),
             format!(
-                "@wallet expects Bytes<32> or single-field PublicKey-shaped struct, got {other:?}"
+                "@wallet expects Bytes<32>, single-field PublicKey-shaped struct, or Either<ZswapCoinPublicKey, ContractAddress>, got {other:?}"
             ),
         )),
     }
@@ -322,16 +327,69 @@ fn wrap_address_for_descriptor(
             obj.insert(elements[0].name.clone(), Value::Bytes(address.to_vec()));
             Ok(Value::Object(obj))
         }
+        // Compact OpenZeppelin `Either<ZswapCoinPublicKey, ContractAddress>` —
+        // contract addresses occupy the `right` branch (`is_left = false`).
+        TypeDescriptor::Struct { name, elements } if name == "Either" && elements.len() == 3 => {
+            wrap_either_for_descriptor(
+                raw,
+                elements,
+                false,
+                address,
+                &WalletKeys {
+                    coin_pk: [0u8; 32],
+                    enc_pk: [0u8; 32],
+                },
+            )
+        }
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
             wrap_address_for_descriptor(raw, of, address)
         }
         other => Err(SentinelError::Unsupported(
             raw.into(),
             format!(
-                "@contract sentinel expects Bytes<32> / single-field address struct / Contract<…>, got {other:?}"
+                "@contract sentinel expects Bytes<32> / single-field address struct / Contract<…> / Either<ZswapCoinPublicKey, ContractAddress>, got {other:?}"
             ),
         )),
     }
+}
+
+/// Build an `Either<L, R>` struct value where `is_left` selects whether the
+/// active 32-byte key/address populates `left` (`@wallet`) or `right`
+/// (`@contract:<name>`), zero-filling the inactive arm.
+fn wrap_either_for_descriptor(
+    raw: &str,
+    elements: &[moonproof_runtime_ir::ir::StructField],
+    is_left: bool,
+    bytes: &[u8; 32],
+    keys: &WalletKeys,
+) -> std::result::Result<Value, SentinelError> {
+    let find = |n: &str| elements.iter().find(|f| f.name == n);
+    let (Some(left_f), Some(right_f)) = (find("left"), find("right")) else {
+        return Err(SentinelError::Unsupported(
+            raw.into(),
+            "Either struct must contain `is_left`, `left`, and `right` fields".into(),
+        ));
+    };
+    let zero_keys = WalletKeys {
+        coin_pk: [0u8; 32],
+        enc_pk: [0u8; 32],
+    };
+    let (left_val, right_val) = if is_left {
+        (
+            wrap_pubkey_for_descriptor(raw, &left_f.field_type, keys)?,
+            wrap_address_for_descriptor(raw, &right_f.field_type, &[0u8; 32])?,
+        )
+    } else {
+        (
+            wrap_pubkey_for_descriptor(raw, &left_f.field_type, &zero_keys)?,
+            wrap_address_for_descriptor(raw, &right_f.field_type, bytes)?,
+        )
+    };
+    let mut obj = std::collections::BTreeMap::new();
+    obj.insert("is_left".to_owned(), Value::Bool(is_left));
+    obj.insert("left".to_owned(), left_val);
+    obj.insert("right".to_owned(), right_val);
+    Ok(Value::Object(obj))
 }
 
 #[cfg(test)]
@@ -392,6 +450,49 @@ mod tests {
             .resolve("@wallet", &pubkey_struct("ZswapCoinPublicKey"))
             .unwrap();
         assert_eq!(v.0.get("bytes"), Some(&Value::Bytes(coin_pk().to_vec())));
+    }
+
+    #[test]
+    fn wallet_and_contract_resolve_into_either_owner() {
+        let either_desc = TypeDescriptor::Struct {
+            name: "Either".into(),
+            elements: vec![
+                StructField {
+                    name: "is_left".into(),
+                    field_type: TypeDescriptor::Boolean,
+                },
+                StructField {
+                    name: "left".into(),
+                    field_type: pubkey_struct("ZswapCoinPublicKey"),
+                },
+                StructField {
+                    name: "right".into(),
+                    field_type: pubkey_struct("ContractAddress"),
+                },
+            ],
+        };
+        let s = ctx();
+        let left = s.resolve("@wallet", &either_desc).unwrap().0;
+        assert_eq!(left.get("is_left"), Some(&Value::Bool(true)));
+        assert_eq!(
+            left.get("left").and_then(|v| v.get("bytes")),
+            Some(&Value::Bytes(coin_pk().to_vec()))
+        );
+        assert_eq!(
+            left.get("right").and_then(|v| v.get("bytes")),
+            Some(&Value::Bytes(vec![0u8; 32]))
+        );
+
+        let right = s.resolve("@contract:counter", &either_desc).unwrap().0;
+        assert_eq!(right.get("is_left"), Some(&Value::Bool(false)));
+        assert_eq!(
+            right.get("left").and_then(|v| v.get("bytes")),
+            Some(&Value::Bytes(vec![0u8; 32]))
+        );
+        assert_eq!(
+            right.get("right").and_then(|v| v.get("bytes")),
+            Some(&Value::Bytes(vec![0xccu8; 32]))
+        );
     }
 
     #[test]

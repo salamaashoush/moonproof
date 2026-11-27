@@ -186,6 +186,12 @@ impl ConnectedWallet {
         self.facade.read().await.clone()
     }
 
+    /// The underlying [`WalletSession`] (network, wallet keys, node client).
+    #[must_use]
+    pub const fn session(&self) -> &WalletSession {
+        &self.session
+    }
+
     /// `getConfiguration`.
     #[must_use]
     pub fn configuration(&self) -> Configuration {
