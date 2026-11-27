@@ -32,3 +32,6 @@ the numbers stay reserved so old references resolve unambiguously.
 | ~~0006~~ | ~~Cross-ecosystem FFI ergonomics~~ | Implemented + removed (crates/ffi, scripts/check-surface-parity.py) |
 | [0007](0007-wallet-app-desktop-mobile.md) | Moonproof Wallet — production desktop + mobile wallet for Midnight, in-process proving, reactive sync, onboarding-first | Draft |
 | [0008](0008-dapp-framework.md) | Compact dapp framework: simulator-first testing, deployment journal, REPL, multi-language codegen | Draft |
+| [0009](0009-contract-testing.md) | Contract testing harness | Draft |
+| [0010](0010-test-and-automation-runner.md) | Test and automation runner | Accepted |
+| [0011](0011-circuit-cost-profiler-and-snapshot.md) | Circuit cost, block-budget & DUST profiler (`moonproof snapshot`) | Draft |
