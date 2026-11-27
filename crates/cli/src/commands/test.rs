@@ -240,14 +240,7 @@ fn run_coverage(
         | External::Ruby
         | External::Dart
         | External::Shell(_) => {
-            let cmd = build_runner_cmd(
-                runner,
-                args,
-                cfg,
-                project_root,
-                false,
-                Some(&cov_dir),
-            );
+            let cmd = build_runner_cmd(runner, args, cfg, project_root, false, Some(&cov_dir));
             eprintln!(
                 "{}",
                 output::style::dim(&format!(
@@ -746,18 +739,7 @@ fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resu
 
 fn is_relevant(ev: &notify::Event) -> bool {
     const EXTENSIONS: &[&str] = &[
-        ".rs",
-        ".ts",
-        ".tsx",
-        ".js",
-        ".mjs",
-        ".py",
-        ".go",
-        ".kt",
-        ".java",
-        ".swift",
-        ".cs",
-        ".rb",
+        ".rs", ".ts", ".tsx", ".js", ".mjs", ".py", ".go", ".kt", ".java", ".swift", ".cs", ".rb",
         ".compact",
     ];
     const FILES: &[&str] = &[

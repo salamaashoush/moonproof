@@ -170,7 +170,8 @@ pub fn run_file(args: &RunArgs) -> Result<()> {
         args.wallet.as_deref(),
     );
     exit_with(
-        cmd.status().with_context(|| format!("starting the {label}"))?,
+        cmd.status()
+            .with_context(|| format!("starting the {label}"))?,
         label,
     )
 }
@@ -202,8 +203,7 @@ fn build_script_command(
             (cmd, "Go toolchain")
         }
         ScriptKind::Ruby => {
-            let use_bundle = project_root
-                .is_some_and(|r| r.join("Gemfile.lock").is_file())
+            let use_bundle = project_root.is_some_and(|r| r.join("Gemfile.lock").is_file())
                 && has_program("bundle");
             let mut cmd = if use_bundle {
                 let mut b = Command::new("bundle");
@@ -296,15 +296,42 @@ mod tests {
 
     #[test]
     fn detects_script_kind_for_all_supported_languages() {
-        assert_eq!(detect_script_kind(Path::new("scripts/deploy.ts")), Some(ScriptKind::Js));
-        assert_eq!(detect_script_kind(Path::new("scripts/deploy.mjs")), Some(ScriptKind::Js));
-        assert_eq!(detect_script_kind(Path::new("scripts/simulate.py")), Some(ScriptKind::Python));
-        assert_eq!(detect_script_kind(Path::new("scripts/simulate.go")), Some(ScriptKind::Go));
-        assert_eq!(detect_script_kind(Path::new("scripts/simulate.rb")), Some(ScriptKind::Ruby));
-        assert_eq!(detect_script_kind(Path::new("Sources/main.swift")), Some(ScriptKind::Swift));
-        assert_eq!(detect_script_kind(Path::new("Program.cs")), Some(ScriptKind::CSharp));
-        assert_eq!(detect_script_kind(Path::new("src/main/kotlin/Main.kt")), Some(ScriptKind::Kotlin));
-        assert_eq!(detect_script_kind(Path::new("examples/simulate.rs")), Some(ScriptKind::Rust));
+        assert_eq!(
+            detect_script_kind(Path::new("scripts/deploy.ts")),
+            Some(ScriptKind::Js)
+        );
+        assert_eq!(
+            detect_script_kind(Path::new("scripts/deploy.mjs")),
+            Some(ScriptKind::Js)
+        );
+        assert_eq!(
+            detect_script_kind(Path::new("scripts/simulate.py")),
+            Some(ScriptKind::Python)
+        );
+        assert_eq!(
+            detect_script_kind(Path::new("scripts/simulate.go")),
+            Some(ScriptKind::Go)
+        );
+        assert_eq!(
+            detect_script_kind(Path::new("scripts/simulate.rb")),
+            Some(ScriptKind::Ruby)
+        );
+        assert_eq!(
+            detect_script_kind(Path::new("Sources/main.swift")),
+            Some(ScriptKind::Swift)
+        );
+        assert_eq!(
+            detect_script_kind(Path::new("Program.cs")),
+            Some(ScriptKind::CSharp)
+        );
+        assert_eq!(
+            detect_script_kind(Path::new("src/main/kotlin/Main.kt")),
+            Some(ScriptKind::Kotlin)
+        );
+        assert_eq!(
+            detect_script_kind(Path::new("examples/simulate.rs")),
+            Some(ScriptKind::Rust)
+        );
         assert_eq!(detect_script_kind(Path::new("README.md")), None);
     }
 }

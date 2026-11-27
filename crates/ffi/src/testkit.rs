@@ -140,9 +140,7 @@ pub enum TestkitError {
 impl From<TkError> for TestkitError {
     fn from(err: TkError) -> Self {
         match err {
-            TkError::UnknownContract { name, declared } => {
-                Self::UnknownContract { name, declared }
-            }
+            TkError::UnknownContract { name, declared } => Self::UnknownContract { name, declared },
             TkError::MissingArtifact(path) => Self::MissingArtifact {
                 path: path.display().to_string(),
             },
@@ -651,9 +649,7 @@ impl Receipt {
         secret: String,
     ) -> Result<bool, TestkitError> {
         let n = parse_u128(&secret, "secret")?;
-        self.inner
-            .exposes(&Secret::Integer(n))
-            .map_err(invalid_arg)
+        self.inner.exposes(&Secret::Integer(n)).map_err(invalid_arg)
     }
 }
 

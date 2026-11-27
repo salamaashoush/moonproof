@@ -219,12 +219,11 @@ pub struct KeystoreSummary {
 #[uniffi::export]
 pub fn generate_mnemonic(words: u8) -> Result<String, KeystoreError> {
     let mut rng = rand::rngs::OsRng;
-    let (phrase, _seed) =
-        ks_seed::generate(&mut rng, usize::from(words)).map_err(|e| {
-            KeystoreError::InvalidMnemonic {
-                details: e.to_string(),
-            }
-        })?;
+    let (phrase, _seed) = ks_seed::generate(&mut rng, usize::from(words)).map_err(|e| {
+        KeystoreError::InvalidMnemonic {
+            details: e.to_string(),
+        }
+    })?;
     Ok(phrase)
 }
 

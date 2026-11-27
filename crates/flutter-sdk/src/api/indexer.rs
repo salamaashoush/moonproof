@@ -7,13 +7,12 @@ use flutter_rust_bridge::frb;
 use futures::{Stream, StreamExt};
 use moonproof_indexer_client::{
     subscribe_blocks, subscribe_contract_actions, subscribe_dust_ledger_events,
-    subscribe_shielded_transactions, subscribe_unshielded_transactions,
-    Block as RustBlock, BlockOffset as RustBlockOffset, BlockRef as RustBlockRef,
-    BlockTickRaw as RustBlockTickRaw, ContractAction as RustContractAction,
-    ContractActionKind as RustContractActionKind, ContractActionTickRaw as RustContractActionTickRaw,
-    ContractBalance as RustContractBalance, DustLedgerEventRaw as RustDustLedgerEventRaw,
-    HttpIndexerClient, PublicDataProvider, ShieldedTxRaw as RustShieldedTxRaw,
-    SubscriptionError, UnshieldedTxRaw as RustUnshieldedTxRaw,
+    subscribe_shielded_transactions, subscribe_unshielded_transactions, Block as RustBlock,
+    BlockOffset as RustBlockOffset, BlockRef as RustBlockRef, BlockTickRaw as RustBlockTickRaw,
+    ContractAction as RustContractAction, ContractActionKind as RustContractActionKind,
+    ContractActionTickRaw as RustContractActionTickRaw, ContractBalance as RustContractBalance,
+    DustLedgerEventRaw as RustDustLedgerEventRaw, HttpIndexerClient, PublicDataProvider,
+    ShieldedTxRaw as RustShieldedTxRaw, SubscriptionError, UnshieldedTxRaw as RustUnshieldedTxRaw,
 };
 use tokio::sync::Mutex;
 

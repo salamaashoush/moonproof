@@ -254,12 +254,7 @@ impl IrExecutable {
         contract_state_bytes: Vec<u8>,
         args: RuntimeValue,
     ) -> Result<ExecuteCircuitResultRecord, RuntimeError> {
-        crate::rt::block_on(self.execute_circuit(
-            circuit_name,
-            ctx,
-            contract_state_bytes,
-            args,
-        ))
+        crate::rt::block_on(self.execute_circuit(circuit_name, ctx, contract_state_bytes, args))
     }
 }
 

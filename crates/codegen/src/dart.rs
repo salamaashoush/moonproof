@@ -372,7 +372,10 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                     camel(&f.name)
                 );
             }
-            let _ = writeln!(out, "\n  MoonproofValue toMoonproofValue() => MoonproofObject({{");
+            let _ = writeln!(
+                out,
+                "\n  MoonproofValue toMoonproofValue() => MoonproofObject({{"
+            );
             for f in elements {
                 let member = camel(&f.name);
                 let inner = value_conv(&f.field_type).map_or_else(

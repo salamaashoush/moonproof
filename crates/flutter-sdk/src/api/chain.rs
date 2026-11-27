@@ -75,13 +75,25 @@ pub fn flush_coverage(dir: Option<String>) -> anyhow::Result<()> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuntimeValue {
     Null,
-    Bool { value: bool },
+    Bool {
+        value: bool,
+    },
     /// Arbitrary-width integer encoded in decimal (preserves full 128-bit range).
-    Int { value: String },
-    Bytes { value: Vec<u8> },
-    Str { value: String },
-    Array { items: Vec<RuntimeValue> },
-    Object { entries: Vec<RuntimeValueEntry> },
+    Int {
+        value: String,
+    },
+    Bytes {
+        value: Vec<u8>,
+    },
+    Str {
+        value: String,
+    },
+    Array {
+        items: Vec<RuntimeValue>,
+    },
+    Object {
+        entries: Vec<RuntimeValueEntry>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -691,7 +703,11 @@ impl Chain {
     }
 
     #[frb]
-    pub async fn balance(&self, holder: HolderRef, token: Option<String>) -> anyhow::Result<String> {
+    pub async fn balance(
+        &self,
+        holder: HolderRef,
+        token: Option<String>,
+    ) -> anyhow::Result<String> {
         let h = holder.to_tk()?;
         let tok = parse_token(token.as_deref())?;
         Ok(self.inner.balance(h, tok).await?.to_string())
