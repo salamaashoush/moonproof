@@ -288,7 +288,7 @@ gen_csharp() {
   echo "==> [csharp] ${LIB_TARGETS[*]}"
   rm -rf "$out/src" "$out/runtimes"
   mkdir -p "$out/src"
-  uniffi-bindgen-cs --library "$PRIMARY_LIB" --out-dir "$out/src" >/dev/null
+  uniffi-bindgen-cs --library --config "$REPO_ROOT/crates/ffi/uniffi.toml" "$PRIMARY_LIB" --out-dir "$out/src" >/dev/null
   local i dir
   for i in "${!LIB_TARGETS[@]}"; do
     dir="$out/runtimes/$(ffi_platform dotnet "${LIB_TARGETS[$i]}")/native"

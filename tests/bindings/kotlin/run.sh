@@ -50,6 +50,7 @@ mise -C "$REPO_ROOT" exec -- kotlinc \
   "$TEST_DIR/SmokeTest.kt"
 
 echo "==> Running smoke test"
-mise -C "$REPO_ROOT" exec -- java \
+MOONPROOF_COUNTER_IR_FIXTURE="$REPO_ROOT/crates/runtime-ir/tests/fixtures/counter.cbor" \
+  mise -C "$REPO_ROOT" exec -- java \
   -classpath "$JAR:$JNA_JAR:$COROUTINES_JAR:$BINDINGS/resources" \
   moonproof.tests.SmokeTestKt

@@ -9,6 +9,8 @@
 // default) are visible without a uniffi.toml `--public` override.
 
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using uniffi.moonproof;
@@ -88,6 +90,48 @@ internal static class SmokeTest {
             Check("Refusing provider throws", false, "expected exception");
         } catch (SigningException.Refused) {
             Check("Refusing provider throws SigningException.Refused", true);
+        }
+
+        try {
+            var fixture = Environment.GetEnvironmentVariable("MOONPROOF_COUNTER_IR_FIXTURE")
+                ?? "crates/runtime-ir/tests/fixtures/counter.cbor";
+            var ir = File.ReadAllBytes(fixture);
+            using var artifact = MoonproofMethods.ArtifactFromBytes("counter", ir, new Dictionary<string, byte[]>());
+            Check("testkit Artifact.Name", artifact.Name() == "counter");
+            Check("testkit NightToken", MoonproofMethods.NightToken() == new string('0', 64));
+
+            using var chain = MoonproofMethods.Simulator();
+            Check("testkit Chain.Kind", chain.Kind() == "simulator");
+
+            using var counter = chain.DeployArtifact(artifact);
+            Check("testkit initial round == 0", counter.Read("round") is RuntimeValue.Int { Value: "0" });
+
+            using var receipt = counter.Tx("increment", Array.Empty<RuntimeValue>());
+            Check("testkit receipt txHash null", receipt.TxHash() == null);
+            Check("testkit round == 1", counter.Read("round") is RuntimeValue.Int { Value: "1" });
+
+            var snap = chain.Snapshot();
+            using var bob = counter.AsAccount("bob");
+            bob.Call("increment", Array.Empty<RuntimeValue>());
+            Check("testkit bob round == 2", counter.Read("round") is RuntimeValue.Int { Value: "2" });
+
+            chain.Revert(snap);
+            Check("testkit revert round == 1", counter.Read("round") is RuntimeValue.Int { Value: "1" });
+
+            var batch = chain.BeginBatch();
+            using var _br = counter.CallInBatch(batch, "increment", Array.Empty<RuntimeValue>());
+            chain.CommitBatch(batch);
+            Check("testkit batch round == 2", counter.Read("round") is RuntimeValue.Int { Value: "2" });
+
+            var alice = chain.HolderForAccount("alice");
+            chain.Fund(alice, "500", null);
+            Check("testkit alice balance == 500", chain.Balance(alice, null) == "500");
+
+            var t0 = chain.Now();
+            chain.Advance(60);
+            Check("testkit clock advanced", chain.Now() == t0 + 60);
+        } catch (Exception e) {
+            Check("testkit simulator lifecycle", false, e.ToString());
         }
 
         Console.WriteLine();

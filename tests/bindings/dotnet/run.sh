@@ -50,6 +50,7 @@ if ! mise -C "$REPO_ROOT" exec -- dotnet build \
 fi
 
 echo "==> Running .NET smoke test"
-mise -C "$REPO_ROOT" exec -- dotnet run \
+MOONPROOF_COUNTER_IR_FIXTURE="$REPO_ROOT/crates/runtime-ir/tests/fixtures/counter.cbor" \
+  mise -C "$REPO_ROOT" exec -- dotnet run \
   --project "$WORK_DIR/smoke.csproj" \
   --configuration Release

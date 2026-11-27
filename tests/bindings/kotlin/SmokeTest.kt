@@ -197,6 +197,48 @@ private fun testBuilderRejectsEmpty() = runBlocking {
     assertTrue("Empty builder.build() raises", caught)
 }
 
+private fun testTestkitChain() {
+    val fixture = System.getenv("MOONPROOF_COUNTER_IR_FIXTURE")
+        ?: "crates/runtime-ir/tests/fixtures/counter.cbor"
+    val ir = java.io.File(fixture).readBytes()
+    val artifact = artifactFromBytes("counter", ir, emptyMap())
+    assertEquals("artifact.name", artifact.name(), "counter")
+    assertTrue("artifact.circuits has increment", artifact.circuits().contains("increment"))
+
+    val chain = simulator()
+    assertEquals("chain.kind", chain.kind(), "simulator")
+    assertEquals("nightToken length", nightToken().length, 64)
+
+    val counter = chain.deployArtifact(artifact)
+    assertEquals("initial round", counter.read("round"), RuntimeValue.Int("0"))
+
+    val receipt = counter.tx("increment", emptyList())
+    assertEquals("simulator receipt txHash is null", receipt.txHash(), null)
+    assertEquals("round after increment", counter.read("round"), RuntimeValue.Int("1"))
+
+    val snap = chain.snapshot()
+    val bob = counter.asAccount("bob")
+    assertEquals("bob account name", bob.account().name, "bob")
+    bob.call("increment", emptyList())
+    assertEquals("round after bob", counter.read("round"), RuntimeValue.Int("2"))
+
+    chain.revert(snap)
+    assertEquals("round after revert", counter.read("round"), RuntimeValue.Int("1"))
+
+    val batch = chain.beginBatch()
+    counter.callInBatch(batch, "increment", emptyList())
+    chain.commitBatch(batch)
+    assertEquals("round after batch", counter.read("round"), RuntimeValue.Int("2"))
+
+    val alice = chain.holderForAccount("alice")
+    chain.fund(alice, "500", null)
+    assertEquals("alice balance", chain.balance(alice, null), "500")
+
+    val t0 = chain.now()
+    chain.advance(60u)
+    assertEquals("clock advanced by 60s", chain.now(), t0 + 60u)
+}
+
 // ---------------------------------------------------------------------------
 // main
 // ---------------------------------------------------------------------------
@@ -216,6 +258,7 @@ fun main() {
     testIndexerPublicDataConstructs()
     testIndexerPublicDataRejectsBadUrl()
     testBuilderRejectsEmpty()
+    testTestkitChain()
 
     println()
     if (failures == 0) {

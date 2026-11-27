@@ -202,6 +202,52 @@ builderSemaphore.wait()
 check("Empty builder.build() raises BuildError.MissingSlot", builderCaught, builderDetail)
 
 // ---------------------------------------------------------------------------
+// Unified testkit simulator API
+// ---------------------------------------------------------------------------
+
+do {
+    let fixture = ProcessInfo.processInfo.environment["MOONPROOF_COUNTER_IR_FIXTURE"]
+        ?? "crates/runtime-ir/tests/fixtures/counter.cbor"
+    let ir = try Data(contentsOf: URL(fileURLWithPath: fixture))
+    let artifact = try artifactFromBytes(name: "counter", runtimeIr: ir, verifierKeys: [:])
+    check("testkit artifact.name", artifact.name() == "counter")
+    check("testkit nightToken", nightToken() == String(repeating: "0", count: 64))
+
+    let chain = try simulator()
+    check("testkit chain.kind", chain.kind() == "simulator")
+
+    let counter = try chain.deployArtifact(artifact: artifact)
+    check("testkit initial round == 0", try counter.read(field: "round") == RuntimeValue.int(value: "0"))
+
+    let receipt = try counter.tx(circuit: "increment", args: [])
+    check("testkit receipt txHash nil", receipt.txHash() == nil)
+    check("testkit round == 1", try counter.read(field: "round") == RuntimeValue.int(value: "1"))
+
+    let snap = try chain.snapshot()
+    let bob = try counter.asAccount(name: "bob")
+    _ = try bob.call(circuit: "increment", args: [])
+    check("testkit bob round == 2", try counter.read(field: "round") == RuntimeValue.int(value: "2"))
+
+    try chain.revert(snapshotId: snap)
+    check("testkit revert round == 1", try counter.read(field: "round") == RuntimeValue.int(value: "1"))
+
+    let batch = try chain.beginBatch()
+    _ = try counter.callInBatch(batchId: batch, circuit: "increment", args: [])
+    _ = try chain.commitBatch(batchId: batch)
+    check("testkit batch round == 2", try counter.read(field: "round") == RuntimeValue.int(value: "2"))
+
+    let alice = try chain.holderForAccount(name: "alice")
+    try chain.fund(holder: alice, amount: "500", token: nil)
+    check("testkit alice balance == 500", try chain.balance(holder: alice, token: nil) == "500")
+
+    let t0 = try chain.now()
+    try chain.advance(seconds: 60)
+    check("testkit clock advanced", try chain.now() == t0 + 60)
+} catch {
+    check("testkit simulator lifecycle", false, "threw: \(error)")
+}
+
+// ---------------------------------------------------------------------------
 // Exit code
 // ---------------------------------------------------------------------------
 

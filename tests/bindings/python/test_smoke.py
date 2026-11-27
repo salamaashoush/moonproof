@@ -186,5 +186,57 @@ class BuiltInProvidersTest(unittest.TestCase):
         self.assertEqual(ctx.exception.slot, "private_state")
 
 
+class TestkitChainTest(unittest.TestCase):
+    """Exercises the unified moonproof-testkit simulator surface."""
+
+    def test_simulator_counter_lifecycle(self):
+        fixture = os.path.join(
+            REPO_ROOT, "crates", "runtime-ir", "tests", "fixtures", "counter.cbor"
+        )
+        with open(fixture, "rb") as f:
+            ir = f.read()
+
+        artifact = moonproof.artifact_from_bytes("counter", ir, {})
+        self.assertEqual(artifact.name(), "counter")
+        self.assertIn("increment", artifact.circuits())
+        self.assertIn("round", artifact.ledger_fields())
+
+        chain = moonproof.simulator()
+        self.assertEqual(chain.kind(), "simulator")
+        self.assertEqual(moonproof.night_token(), "0" * 64)
+
+        counter = chain.deploy_artifact(artifact)
+        self.assertEqual(counter.name(), "counter")
+        self.assertEqual(len(counter.address()), 64)
+        self.assertEqual(counter.read("round"), moonproof.RuntimeValue.INT(value="0"))
+
+        receipt = counter.tx("increment", [])
+        self.assertIsNone(receipt.tx_hash())
+        self.assertEqual(counter.read("round"), moonproof.RuntimeValue.INT(value="1"))
+
+        snap = chain.snapshot()
+        bob_counter = counter.as_account("bob")
+        self.assertEqual(bob_counter.account().name, "bob")
+        bob_counter.call("increment", [])
+        self.assertEqual(counter.read("round"), moonproof.RuntimeValue.INT(value="2"))
+
+        chain.revert(snap)
+        self.assertEqual(counter.read("round"), moonproof.RuntimeValue.INT(value="1"))
+
+        batch = chain.begin_batch()
+        counter.call_in_batch(batch, "increment", [])
+        self.assertEqual(counter.read("round"), moonproof.RuntimeValue.INT(value="1"))
+        self.assertIsNone(chain.commit_batch(batch))
+        self.assertEqual(counter.read("round"), moonproof.RuntimeValue.INT(value="2"))
+
+        alice = chain.holder_for_account("alice")
+        chain.fund(alice, "500", None)
+        self.assertEqual(chain.balance(alice, None), "500")
+
+        t0 = chain.now()
+        chain.advance(60)
+        self.assertEqual(chain.now(), t0 + 60)
+
+
 if __name__ == "__main__":
     unittest.main()

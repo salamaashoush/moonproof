@@ -80,6 +80,8 @@ run_step "go: cross-binding contract" \
 # Ruby — contract scenarios via the with_foreign surface. Foreign
 # callback traits (SigningProvider) skip until uniffi-rs#3010 lands.
 # -----------------------------------------------------------------------------
+run_step "ruby: testkit simulator" \
+  bash -c "BUNDLE_GEMFILE='$REPO_ROOT/tests/contract/ruby/Gemfile' mise -C '$REPO_ROOT' exec -- bundle exec ruby '$REPO_ROOT/tests/bindings/ruby/test_testkit.rb'"
 run_step "ruby: cross-binding contract" \
   "$REPO_ROOT/tests/contract/ruby/run.sh"
 
