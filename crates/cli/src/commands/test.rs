@@ -2,17 +2,25 @@
 //!
 //! Dispatches to one of:
 //!
-//! 1. `[scripts.test]` from `moonproof.toml` (Anchor pattern; runs as
-//!    a shell command, fully escape-hatched).
+//! 1. `[scripts.test]` from `moonproof.toml` (runs via the host shell,
+//!    full escape hatch).
 //! 2. The language-default runner picked from `[project] language`:
-//!    moonproof's own runner for TypeScript and JavaScript (Playwright's
-//!    test API with contract fixtures, on the embedded engine), and
-//!    `cargo test`, `pytest`, … for the rest.
+//!    - TypeScript / JavaScript: Bun (`bun test`) or Node (`vitest`)
+//!      with `moonproof/test` bound.
+//!    - Rust: `cargo test`
+//!    - Python: `pytest` (or `python3 -m pytest` / `unittest`)
+//!    - Go: `go test ./...`
+//!    - Kotlin / Java: `gradle test`
+//!    - Swift: `swift test`
+//!    - C# / .NET: `dotnet test`
+//!    - Ruby: `rspec` (if `spec/` exists) or `ruby` Minitest runner
 //!
-//! `--integration` always spins the bollard sandbox and exports
-//! `MOONPROOF_{NODE,INDEXER,PROOF_SERVER}_URL` so every host
-//! language's tests pick the live endpoints up via env. `--fuzz N`
-//! sets `MOONPROOF_FUZZ_RUNS=N`. Same env contract across runners.
+//! Every runner receives the same environment contract:
+//! `MOONPROOF_PROJECT_ROOT`, `MOONPROOF_CHAIN`, `MOONPROOF_WALLET`,
+//! `MOONPROOF_FUZZ_RUNS`, and (with `--coverage`) `MOONPROOF_COVERAGE_OUT`
+//! so circuit coverage is collected and reported identically across all
+//! supported languages. `--integration` spins the bollard sandbox and
+//! exports `MOONPROOF_{NODE,INDEXER,PROOF_SERVER}_URL`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -26,6 +34,7 @@ use notify::{EventKind, RecursiveMode, Watcher};
 use crate::cli::{BuildArgs, TestArgs};
 use crate::commands::build;
 use crate::config::resolver::{resolve, ResolvedConfig};
+use crate::output;
 
 pub fn run(args: &TestArgs) -> Result<()> {
     let cfg = resolve()?;
@@ -38,15 +47,11 @@ pub fn run(args: &TestArgs) -> Result<()> {
     if !args.no_build {
         // Preflight: ensure compactc has run + codegen output is
         // current. `cargo test` triggers its own `cargo build` step
-        // anyway, so the only reason to call build here is the
-        // compactc + codegen passes — they're not in the cargo build
-        // graph (compactc lives outside cargo entirely).
-        eprintln!("moonproof test: preflight build");
+        // anyway, so skip the trailing cargo build here.
+        eprintln!("{}", output::style::dim("moonproof test: preflight build"));
         build::run(&BuildArgs {
             contract: None,
             no_codegen: false,
-            // Skip the trailing `cargo build` — `cargo test` below
-            // does its own.
             no_cargo: true,
             ir_source: None,
         })
@@ -59,20 +64,19 @@ pub fn run(args: &TestArgs) -> Result<()> {
     run_once(args, &cfg, &project_root)
 }
 
-/// Per-language test runner. Order: scripts.test override (Anchor
-/// pattern) → language default: moonproof's own runner for TypeScript
-/// and JavaScript, an external command for every other language.
-#[derive(Debug, Clone)]
+/// Per-language test runner. Order: `[scripts.test]` override → language
+/// default (Bun/Node for TS/JS, native test runner for all other languages).
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Runner {
-    /// moonproof's own runner: Playwright's test API on the embedded
-    /// engine, with contract fixtures.
+    /// TypeScript / JavaScript runner (`bun test` or `vitest`) with
+    /// `moonproof/test` bound.
     Builtin,
     External(External),
 }
 
 /// A test command moonproof runs as a child process; how `--integration`
 /// and `--coverage` adapt depends on which.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum External {
     /// `[scripts.test] = "..."`. Run via the host shell.
     Shell(String),
@@ -82,12 +86,14 @@ enum External {
     Pytest,
     /// `go test ./...` (Go).
     Go,
-    /// `gradle test` (Kotlin).
+    /// `gradle test` (Kotlin / Java).
     Gradle,
     /// `swift test` (Swift).
     Swift,
     /// `dotnet test` (.NET / C#).
     Dotnet,
+    /// `rspec` or `ruby` Minitest (Ruby).
+    Ruby,
 }
 
 impl External {
@@ -100,6 +106,7 @@ impl External {
             Self::Gradle => "gradle test",
             Self::Swift => "swift test",
             Self::Dotnet => "dotnet test",
+            Self::Ruby => "ruby test",
         }
     }
 }
@@ -116,18 +123,51 @@ fn pick_runner(cfg: &ResolvedConfig) -> Result<Runner> {
         .unwrap_or("rust")
         .to_lowercase();
     match lang.as_str() {
-        "rust" => Ok(Runner::External(External::Cargo)),
+        "rust" | "rs" => Ok(Runner::External(External::Cargo)),
         "typescript" | "javascript" | "ts" | "js" => Ok(Runner::Builtin),
         "python" | "py" => Ok(Runner::External(External::Pytest)),
-        "go" => Ok(Runner::External(External::Go)),
-        "kotlin" | "kt" => Ok(Runner::External(External::Gradle)),
+        "go" | "golang" => Ok(Runner::External(External::Go)),
+        "kotlin" | "kt" | "java" => Ok(Runner::External(External::Gradle)),
         "swift" => Ok(Runner::External(External::Swift)),
-        "csharp" | "c#" | "dotnet" => Ok(Runner::External(External::Dotnet)),
+        "csharp" | "c#" | "cs" | "dotnet" => Ok(Runner::External(External::Dotnet)),
+        "ruby" | "rb" => Ok(Runner::External(External::Ruby)),
         other => bail!(
             "no built-in test runner for language `{other}`; \
              declare `[scripts.test]` in moonproof.toml to provide one"
         ),
     }
+}
+
+fn resolved_chain(args: &TestArgs, cfg: &ResolvedConfig) -> String {
+    args.chain
+        .clone()
+        .or_else(|| {
+            cfg.merged
+                .test
+                .get("use")
+                .and_then(|u| u.get("chainKind"))
+                .and_then(toml::Value::as_str)
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "simulator".to_owned())
+}
+
+fn output_dir(cfg: &ResolvedConfig, project_root: &Path) -> PathBuf {
+    project_root.join(
+        cfg.merged
+            .test
+            .get("outputDir")
+            .and_then(toml::Value::as_str)
+            .unwrap_or("test-results"),
+    )
+}
+
+fn prepare_coverage_dir(output_dir: &Path) -> Result<PathBuf> {
+    let dir = output_dir.join("coverage-parts");
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).with_context(|| format!("clearing {}", dir.display()))?;
+    }
+    Ok(dir)
 }
 
 fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Result<()> {
@@ -137,107 +177,184 @@ fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resul
     };
 
     if args.coverage {
-        return run_coverage(args, &runner, project_root);
+        return run_coverage(args, &runner, cfg, project_root);
     }
 
     if args.integration {
-        return run_integration(args, &runner, project_root);
+        return run_integration(args, &runner, cfg, project_root);
     }
 
-    let mut cmd = build_runner_cmd(&runner, args, project_root, /*integration=*/ false);
-    eprintln!("moonproof test: invoking {}", runner.label());
-    let status = cmd
-        .status()
-        .with_context(|| format!("spawning {}", runner.label()))?;
-    if !status.success() {
-        bail!(
-            "{} failed (exit {})",
-            runner.label(),
-            status.code().unwrap_or(-1)
-        );
-    }
-    Ok(())
+    let cmd = build_runner_cmd(
+        &runner,
+        args,
+        cfg,
+        project_root,
+        /*integration=*/ false,
+        None,
+    );
+    eprintln!(
+        "{}",
+        output::style::dim(&format!("moonproof test: invoking {}", runner.label()))
+    );
+    run_status(cmd, runner.label())
 }
 
-fn run_coverage(args: &TestArgs, runner: &External, project_root: &Path) -> Result<()> {
-    match runner {
-        External::Cargo => {
-            let probe = Command::new("cargo")
-                .args(["llvm-cov", "--version"])
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
-            if !probe.is_ok_and(|s| s.success()) {
-                bail!(
-                    "--coverage requires `cargo-llvm-cov` on PATH; install with: \
-                     cargo install cargo-llvm-cov"
-                );
-            }
-            let mut cmd = Command::new("cargo");
-            cmd.current_dir(project_root).arg("llvm-cov").args([
-                "--workspace",
-                "--lcov",
-                "--output-path",
-                "lcov.info",
-            ]);
-            if let Some(filter) = &args.filter {
-                cmd.arg(filter);
-            }
-            apply_fuzz_env(&mut cmd, args);
-            if !args.passthrough.is_empty() {
-                cmd.arg("--").args(&args.passthrough);
-            }
-            run_status(cmd, "cargo llvm-cov")?;
-            println!("coverage report written to lcov.info");
-            Ok(())
-        }
-        External::Pytest => {
-            // Requires `pytest-cov`; surface the install hint on
-            // missing.
-            let probe = Command::new("python")
-                .args(["-c", "import pytest_cov"])
-                .status();
-            if !probe.is_ok_and(|s| s.success()) {
-                bail!(
-                    "--coverage requires `pytest-cov` installed; \
-                     pip install pytest-cov"
-                );
-            }
-            let mut cmd = Command::new("pytest");
-            cmd.current_dir(project_root)
-                .args(["--cov", "--cov-report=lcov:lcov.info"]);
-            if let Some(filter) = &args.filter {
-                cmd.arg("-k").arg(filter);
-            }
-            apply_fuzz_env(&mut cmd, args);
-            cmd.args(&args.passthrough);
-            run_status(cmd, "pytest --cov")
-        }
+fn run_coverage(
+    args: &TestArgs,
+    runner: &External,
+    cfg: &ResolvedConfig,
+    project_root: &Path,
+) -> Result<()> {
+    let out_dir = output_dir(cfg, project_root);
+    let cov_dir = prepare_coverage_dir(&out_dir)?;
+
+    let status_res = match runner {
+        External::Cargo => run_coverage_cargo(args, cfg, project_root, &cov_dir),
+        External::Pytest => run_coverage_pytest(args, cfg, project_root, &cov_dir),
         External::Go => {
-            // `go test -coverprofile=lcov.info` is profile-format,
-            // not lcov; surface the limitation but proceed.
             let mut cmd = Command::new("go");
             cmd.current_dir(project_root)
                 .args(["test", "-coverprofile=cover.out", "./..."]);
-            apply_fuzz_env(&mut cmd, args);
+            if let Some(filter) = &args.filter {
+                cmd.arg("-run").arg(filter);
+            }
+            apply_common_env(&mut cmd, args, cfg, project_root, Some(&cov_dir));
             cmd.args(&args.passthrough);
-            run_status(cmd, "go test -coverprofile")?;
-            println!(
-                "coverage profile written to cover.out (use `go tool cover -html=cover.out` to view)"
-            );
-            Ok(())
+            let res = run_status(cmd, "go test -coverprofile");
+            if res.is_ok() {
+                println!(
+                    "coverage profile written to cover.out (use `go tool cover -html=cover.out` to view)"
+                );
+            }
+            res
         }
-        other => bail!(
-            "--coverage is not yet wired for {}; declare \
-             `[scripts.test]` to provide a coverage-aware test \
-             command instead",
-            other.label()
-        ),
+        // Kotlin, Swift, C#, Ruby, and custom shell scripts all receive
+        // `MOONPROOF_COVERAGE_OUT` and feed unified circuit coverage.
+        External::Gradle | External::Swift | External::Dotnet | External::Ruby | External::Shell(_) => {
+            let cmd = build_runner_cmd(
+                runner,
+                args,
+                cfg,
+                project_root,
+                false,
+                Some(&cov_dir),
+            );
+            eprintln!(
+                "{}",
+                output::style::dim(&format!(
+                    "moonproof test --coverage: invoking {}",
+                    runner.label()
+                ))
+            );
+            run_status(cmd, runner.label())
+        }
+    };
+
+    if cov_dir.is_dir() {
+        report_coverage(&cov_dir, &out_dir)?;
     }
+    status_res
 }
 
-fn run_integration(args: &TestArgs, runner: &External, project_root: &Path) -> Result<()> {
-    println!("starting bollard sandbox for `--integration`");
+fn run_coverage_cargo(
+    args: &TestArgs,
+    cfg: &ResolvedConfig,
+    project_root: &Path,
+    cov_dir: &Path,
+) -> Result<()> {
+    let has_llvm_cov = Command::new("cargo")
+        .args(["llvm-cov", "--version"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !has_llvm_cov {
+        output::hint(
+            "cargo-llvm-cov not installed; collecting circuit coverage only \
+             (install with `cargo install cargo-llvm-cov` for Rust line coverage)",
+        );
+        let cmd = build_runner_cmd(
+            &External::Cargo,
+            args,
+            cfg,
+            project_root,
+            false,
+            Some(cov_dir),
+        );
+        return run_status(cmd, External::Cargo.label());
+    }
+    let mut cmd = Command::new("cargo");
+    cmd.current_dir(project_root).arg("llvm-cov").args([
+        "--workspace",
+        "--lcov",
+        "--output-path",
+        "lcov.info",
+    ]);
+    if let Some(filter) = &args.filter {
+        cmd.arg(filter);
+    }
+    apply_common_env(&mut cmd, args, cfg, project_root, Some(cov_dir));
+    if !args.passthrough.is_empty() {
+        cmd.arg("--").args(&args.passthrough);
+    }
+    let res = run_status(cmd, "cargo llvm-cov");
+    if res.is_ok() {
+        println!("coverage report written to lcov.info");
+    }
+    res
+}
+
+fn run_coverage_pytest(
+    args: &TestArgs,
+    cfg: &ResolvedConfig,
+    project_root: &Path,
+    cov_dir: &Path,
+) -> Result<()> {
+    let has_pytest_cov = Command::new(python_binary())
+        .args(["-c", "import pytest_cov"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !has_pytest_cov {
+        output::hint(
+            "pytest-cov not installed; collecting circuit coverage only \
+             (install with `pip install pytest-cov` for Python line coverage)",
+        );
+        let cmd = build_runner_cmd(
+            &External::Pytest,
+            args,
+            cfg,
+            project_root,
+            false,
+            Some(cov_dir),
+        );
+        return run_status(cmd, External::Pytest.label());
+    }
+    let mut cmd = pytest_command(project_root);
+    cmd.args(["--cov", "--cov-report=lcov:lcov.info"]);
+    if let Some(filter) = &args.filter {
+        cmd.arg("-k").arg(filter);
+    }
+    apply_common_env(&mut cmd, args, cfg, project_root, Some(cov_dir));
+    cmd.args(&args.passthrough);
+    let res = run_status(cmd, "pytest --cov");
+    if res.is_ok() {
+        println!("coverage report written to lcov.info");
+    }
+    res
+}
+
+fn run_integration(
+    args: &TestArgs,
+    runner: &External,
+    cfg: &ResolvedConfig,
+    project_root: &Path,
+) -> Result<()> {
+    eprintln!(
+        "{}",
+        output::style::dim("starting bollard sandbox for `--integration`")
+    );
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -265,25 +382,116 @@ fn run_integration(args: &TestArgs, runner: &External, project_root: &Path) -> R
         .proof_server_url()
         .map_or_else(|| "http://127.0.0.1:6300".to_owned(), str::to_owned);
 
-    let mut cmd = build_runner_cmd(runner, args, project_root, /*integration=*/ true);
+    let mut cmd = build_runner_cmd(
+        runner,
+        args,
+        cfg,
+        project_root,
+        /*integration=*/ true,
+        None,
+    );
     cmd.env("MOONPROOF_NODE_URL", node_url)
         .env("MOONPROOF_INDEXER_URL", indexer_url)
         .env("MOONPROOF_PROOF_SERVER_URL", proof_url);
-    eprintln!("moonproof test --integration: invoking {}", runner.label());
+    eprintln!(
+        "{}",
+        output::style::dim(&format!(
+            "moonproof test --integration: invoking {}",
+            runner.label()
+        ))
+    );
     let result = run_status(cmd, runner.label());
 
-    println!("tearing down sandbox");
+    eprintln!("{}", output::style::dim("tearing down sandbox"));
     let _ = rt.block_on(sandbox.shutdown());
     result
+}
+
+fn python_binary() -> &'static str {
+    if has_program("python3") {
+        "python3"
+    } else {
+        "python"
+    }
+}
+
+fn has_program(program: &str) -> bool {
+    Command::new(program)
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+fn pytest_command(project_root: &Path) -> Command {
+    let mut cmd = if has_program("pytest") {
+        Command::new("pytest")
+    } else {
+        let mut c = Command::new(python_binary());
+        c.args(["-m", "pytest"]);
+        c
+    };
+    cmd.current_dir(project_root);
+    cmd
+}
+
+fn build_ruby_cmd(args: &TestArgs, project_root: &Path) -> Command {
+    let use_bundle = project_root.join("Gemfile.lock").is_file() && has_program("bundle");
+    let has_rspec = project_root.join("spec").is_dir() && (use_bundle || has_program("rspec"));
+
+    let mut cmd = if has_rspec {
+        let mut c = if use_bundle {
+            let mut b = Command::new("bundle");
+            b.args(["exec", "rspec"]);
+            b
+        } else {
+            Command::new("rspec")
+        };
+        if let Some(filter) = &args.filter {
+            c.arg("-e").arg(filter);
+        }
+        c.args(&args.passthrough);
+        c
+    } else {
+        let mut c = if use_bundle {
+            let mut b = Command::new("bundle");
+            b.args(["exec", "ruby"]);
+            b
+        } else {
+            Command::new("ruby")
+        };
+        c.args([
+            "-Ilib",
+            "-Itest",
+            "-Itests",
+            "-e",
+            "files = Dir.glob('{test,tests}/**/{test_*,*_test}.rb').sort; \
+             abort('no Ruby test files found under test/ or tests/') if files.empty?; \
+             files.each { |f| require File.expand_path(f) }",
+        ]);
+        if args.filter.is_some() || !args.passthrough.is_empty() {
+            c.arg("--");
+            if let Some(filter) = &args.filter {
+                c.arg("-n").arg(format!("/{filter}/"));
+            }
+            c.args(&args.passthrough);
+        }
+        c
+    };
+    cmd.current_dir(project_root);
+    cmd
 }
 
 fn build_runner_cmd(
     runner: &External,
     args: &TestArgs,
+    cfg: &ResolvedConfig,
     project_root: &Path,
     integration: bool,
+    coverage_dir: Option<&Path>,
 ) -> Command {
-    match runner {
+    let mut cmd = match runner {
         External::Shell(script) => {
             // Run the user-supplied script through `sh -c` so any
             // shell features (pipes, env interpolation) work.
@@ -291,7 +499,6 @@ fn build_runner_cmd(
             cmd.current_dir(project_root)
                 .arg("-c")
                 .arg(expand_script(script, args, integration));
-            apply_fuzz_env(&mut cmd, args);
             cmd
         }
         External::Cargo => {
@@ -300,7 +507,6 @@ fn build_runner_cmd(
             if let Some(filter) = &args.filter {
                 cmd.arg(filter);
             }
-            apply_fuzz_env(&mut cmd, args);
             let mut after_dash: Vec<String> = Vec::new();
             if integration {
                 after_dash.push("--ignored".to_owned());
@@ -315,14 +521,33 @@ fn build_runner_cmd(
             cmd
         }
         External::Pytest => {
-            let mut cmd = Command::new("pytest");
-            cmd.current_dir(project_root);
-            if let Some(filter) = &args.filter {
-                cmd.arg("-k").arg(filter);
+            // Prefer pytest when installed; fall back to Python's stdlib
+            // `unittest discover` so a fresh Python checkout works without
+            // extra global dev-dependencies.
+            let has_pytest = has_program("pytest")
+                || Command::new(python_binary())
+                    .args(["-c", "import pytest"])
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .is_ok_and(|s| s.success());
+            if has_pytest {
+                let mut cmd = pytest_command(project_root);
+                if let Some(filter) = &args.filter {
+                    cmd.arg("-k").arg(filter);
+                }
+                cmd.args(&args.passthrough);
+                cmd
+            } else {
+                let mut cmd = Command::new(python_binary());
+                cmd.current_dir(project_root)
+                    .args(["-m", "unittest", "discover", "-s", "tests", "-v"]);
+                if let Some(filter) = &args.filter {
+                    cmd.arg("-k").arg(filter);
+                }
+                cmd.args(&args.passthrough);
+                cmd
             }
-            apply_fuzz_env(&mut cmd, args);
-            cmd.args(&args.passthrough);
-            cmd
         }
         External::Go => {
             let mut cmd = Command::new("go");
@@ -330,17 +555,19 @@ fn build_runner_cmd(
             if let Some(filter) = &args.filter {
                 cmd.arg("-run").arg(filter);
             }
-            apply_fuzz_env(&mut cmd, args);
             cmd.args(&args.passthrough);
             cmd
         }
         External::Gradle => {
-            let mut cmd = Command::new("gradle");
+            let mut cmd = if project_root.join("gradlew").is_file() {
+                Command::new(project_root.join("gradlew"))
+            } else {
+                Command::new("gradle")
+            };
             cmd.current_dir(project_root).arg("test");
             if let Some(filter) = &args.filter {
                 cmd.arg(format!("--tests={filter}"));
             }
-            apply_fuzz_env(&mut cmd, args);
             cmd.args(&args.passthrough);
             cmd
         }
@@ -350,7 +577,6 @@ fn build_runner_cmd(
             if let Some(filter) = &args.filter {
                 cmd.arg("--filter").arg(filter);
             }
-            apply_fuzz_env(&mut cmd, args);
             cmd.args(&args.passthrough);
             cmd
         }
@@ -360,11 +586,13 @@ fn build_runner_cmd(
             if let Some(filter) = &args.filter {
                 cmd.arg("--filter").arg(filter);
             }
-            apply_fuzz_env(&mut cmd, args);
             cmd.args(&args.passthrough);
             cmd
         }
-    }
+        External::Ruby => build_ruby_cmd(args, project_root),
+    };
+    apply_common_env(&mut cmd, args, cfg, project_root, coverage_dir);
+    cmd
 }
 
 fn expand_script(script: &str, args: &TestArgs, integration: bool) -> String {
@@ -377,9 +605,27 @@ fn expand_script(script: &str, args: &TestArgs, integration: bool) -> String {
         .replace("$INTEGRATION", integration)
 }
 
-fn apply_fuzz_env(cmd: &mut Command, args: &TestArgs) {
+fn apply_common_env(
+    cmd: &mut Command,
+    args: &TestArgs,
+    cfg: &ResolvedConfig,
+    project_root: &Path,
+    coverage_dir: Option<&Path>,
+) {
+    cmd.env("MOONPROOF_PROJECT_ROOT", project_root);
+    let chain = resolved_chain(args, cfg);
+    cmd.env("MOONPROOF_CHAIN", &chain);
+    if chain != "simulator" {
+        cmd.env("MOONPROOF_NETWORK", &chain);
+    }
+    if let Some(wallet) = &args.wallet {
+        cmd.env("MOONPROOF_WALLET", wallet);
+    }
     if let Some(runs) = args.fuzz_runs {
         cmd.env("MOONPROOF_FUZZ_RUNS", runs.to_string());
+    }
+    if let Some(dir) = coverage_dir {
+        cmd.env("MOONPROOF_COVERAGE_OUT", dir);
     }
 }
 
@@ -392,7 +638,10 @@ fn run_status(mut cmd: Command, label: &str) -> Result<()> {
 }
 
 fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Result<()> {
-    println!("moonproof test --watch: initial pass");
+    eprintln!(
+        "{}",
+        output::style::dim("moonproof test --watch: initial pass")
+    );
     let _ = run_once(args, cfg, project_root);
 
     let (tx, rx) = channel();
@@ -407,10 +656,20 @@ fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resu
     let watch_paths: Vec<PathBuf> = vec![
         project_root.join("src"),
         project_root.join("tests"),
+        project_root.join("test"),
+        project_root.join("spec"),
+        project_root.join("Sources"),
+        project_root.join("Tests"),
+        project_root.join("scripts"),
         project_root.join("contracts"),
         project_root.join("managed"),
         project_root.join("Cargo.toml"),
         project_root.join("moonproof.toml"),
+        project_root.join("go.mod"),
+        project_root.join("pyproject.toml"),
+        project_root.join("build.gradle.kts"),
+        project_root.join("Package.swift"),
+        project_root.join("Gemfile"),
     ]
     .into_iter()
     .filter(|p| p.exists())
@@ -418,7 +677,7 @@ fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resu
 
     if watch_paths.is_empty() {
         bail!(
-            "nothing to watch — no src/, tests/, contracts/, or zk/ in {}",
+            "nothing to watch — no source, test, or contract directories found in {}",
             project_root.display()
         );
     }
@@ -436,7 +695,7 @@ fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resu
         }
         let deadline = Instant::now() + debounce;
         while let Some(_extra) = wait_for_event(&rx, deadline) {}
-        println!("change detected; re-running");
+        eprintln!("{}", output::style::dim("change detected; re-running"));
         if let Err(e) = run_once(args, cfg, project_root) {
             eprintln!("test error: {e:#}");
         }
@@ -445,17 +704,33 @@ fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resu
 }
 
 fn is_relevant(ev: &notify::Event) -> bool {
+    const EXTENSIONS: &[&str] = &[
+        ".rs",
+        ".ts",
+        ".tsx",
+        ".js",
+        ".mjs",
+        ".py",
+        ".go",
+        ".kt",
+        ".java",
+        ".swift",
+        ".cs",
+        ".rb",
+        ".compact",
+    ];
+    const FILES: &[&str] = &[
+        "Cargo.toml",
+        "moonproof.toml",
+        "runtime-ir.cbor",
+        "manifest.toml",
+    ];
     matches!(
         ev.kind,
         EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
     ) && ev.paths.iter().any(|p| {
         let s = p.to_string_lossy();
-        s.ends_with(".rs")
-            || s.ends_with(".compact")
-            || s.ends_with("Cargo.toml")
-            || s.ends_with("moonproof.toml")
-            || s.ends_with("runtime-ir.cbor")
-            || s.ends_with("manifest.toml")
+        EXTENSIONS.iter().any(|ext| s.ends_with(ext)) || FILES.iter().any(|f| s.ends_with(f))
     })
 }
 
@@ -488,27 +763,13 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
             .and_then(toml::Value::as_integer)
             .and_then(|n| u64::try_from(n).ok())
     };
-    let chain = args
-        .chain
-        .clone()
-        .or_else(|| {
-            section
-                .get("use")
-                .and_then(|u| u.get("chainKind"))
-                .and_then(toml::Value::as_str)
-                .map(str::to_owned)
-        })
-        .unwrap_or_else(|| "simulator".to_owned());
-    let output_dir = project_root.join(
-        section
-            .get("outputDir")
-            .and_then(toml::Value::as_str)
-            .unwrap_or("test-results"),
-    );
-    let coverage_dir = args.coverage.then(|| output_dir.join("coverage-parts"));
-    if let Some(dir) = coverage_dir.as_ref().filter(|d| d.exists()) {
-        std::fs::remove_dir_all(dir).with_context(|| format!("clearing {}", dir.display()))?;
-    }
+    let chain = resolved_chain(args, cfg);
+    let out_dir = output_dir(cfg, project_root);
+    let coverage_dir = if args.coverage {
+        Some(prepare_coverage_dir(&out_dir)?)
+    } else {
+        None
+    };
     let run = crate::js::TestRun {
         // Files named after `--` replace the configured directory.
         paths: if args.passthrough.iter().any(|a| !a.starts_with('-')) {
@@ -546,7 +807,7 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
         .status()
         .context("starting the test runner")?;
     if let Some(dir) = &coverage_dir {
-        report_coverage(dir, &output_dir)?;
+        report_coverage(dir, &out_dir)?;
     }
     match status.code() {
         Some(0) => Ok(()),
@@ -565,9 +826,82 @@ fn report_coverage(parts: &Path, output_dir: &Path) -> Result<()> {
     let coverage =
         moonproof_testkit::Coverage::read_from(parts).context("reading the workers' coverage")?;
     print!("\n{}", coverage.summary());
+    std::fs::create_dir_all(output_dir)
+        .with_context(|| format!("creating {}", output_dir.display()))?;
     let path = output_dir.join("coverage.json");
     std::fs::write(&path, serde_json::to_vec_pretty(&coverage.report())?)
         .with_context(|| format!("writing {}", path.display()))?;
     println!("  written to {}", path.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::schema::{Config, ProjectSection};
+
+    fn config_for(lang: &str) -> ResolvedConfig {
+        let merged = Config {
+            project: Some(ProjectSection {
+                name: Some("demo".into()),
+                language: Some(lang.into()),
+            }),
+            ..Config::default()
+        };
+        ResolvedConfig {
+            merged,
+            project_path: None,
+            user_path: PathBuf::from("/tmp/config.toml"),
+            project_layer: None,
+            user_layer: None,
+        }
+    }
+
+    #[test]
+    fn picks_native_runner_for_all_eight_languages() {
+        assert_eq!(
+            pick_runner(&config_for("rust")).unwrap(),
+            Runner::External(External::Cargo)
+        );
+        assert_eq!(
+            pick_runner(&config_for("typescript")).unwrap(),
+            Runner::Builtin
+        );
+        assert_eq!(
+            pick_runner(&config_for("python")).unwrap(),
+            Runner::External(External::Pytest)
+        );
+        assert_eq!(
+            pick_runner(&config_for("go")).unwrap(),
+            Runner::External(External::Go)
+        );
+        assert_eq!(
+            pick_runner(&config_for("kotlin")).unwrap(),
+            Runner::External(External::Gradle)
+        );
+        assert_eq!(
+            pick_runner(&config_for("swift")).unwrap(),
+            Runner::External(External::Swift)
+        );
+        assert_eq!(
+            pick_runner(&config_for("csharp")).unwrap(),
+            Runner::External(External::Dotnet)
+        );
+        assert_eq!(
+            pick_runner(&config_for("ruby")).unwrap(),
+            Runner::External(External::Ruby)
+        );
+    }
+
+    #[test]
+    fn scripts_test_overrides_language_default() {
+        let mut cfg = config_for("python");
+        cfg.merged
+            .scripts
+            .insert("test".into(), "custom-runner".into());
+        assert_eq!(
+            pick_runner(&cfg).unwrap(),
+            Runner::External(External::Shell("custom-runner".into()))
+        );
+    }
 }

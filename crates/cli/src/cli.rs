@@ -828,20 +828,23 @@ pub struct ConsoleArgs {
 
 #[derive(Debug, Args)]
 pub struct RunArgs {
-    /// The file to run: TypeScript or JavaScript, with imports.
+    /// Script file to run (`.ts`, `.js`, `.py`, `.go`, `.rb`, `.swift`,
+    /// `.cs`, `.kt`, `.kts`, `.rs`) or a `[scripts.<name>]` entry from
+    /// `moonproof.toml`.
     pub file: PathBuf,
-    /// Network preset name from `[networks.<name>]`. Defaults to
-    /// `[dev] default_network`.
+    /// Network preset name from `[networks.<name>]`. Sets
+    /// `MOONPROOF_NETWORK` and `MOONPROOF_CHAIN` for the script.
     #[arg(long)]
     pub network: Option<String>,
-    /// Wallet name to unlock when the script first needs one.
+    /// Wallet name to unlock when the script connects to a network.
+    /// Sets `MOONPROOF_WALLET`.
     #[arg(long)]
     pub wallet: Option<String>,
-    /// The JavaScript runtime: `bun` or `node`. Defaults to
-    /// `MOONPROOF_JS_RUNTIME`, else Bun when installed, else Node.
+    /// JavaScript runtime for `.ts`/`.js` scripts: `bun` or `node`.
+    /// Defaults to `MOONPROOF_JS_RUNTIME`, else Bun when installed, else Node.
     #[arg(long)]
     pub runtime: Option<String>,
-    /// Arguments for the script, as `process.argv` after the file.
+    /// Arguments passed through to the script.
     #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
     pub args: Vec<String>,
 }
