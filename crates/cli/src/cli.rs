@@ -125,8 +125,10 @@ pub enum Command {
     Verify(VerifyArgs),
     /// Balance, prove, submit, sign, inspect, and look up transactions.
     Tx(TxArgs),
-    /// Inspect Midnight artifacts such as proven transactions.
+    /// Inspect Midnight artifacts such as proven transactions, addresses, and contracts.
     Inspect(InspectArgs),
+    /// Show a unified dashboard of project contracts, deployments, network reachability, and wallets.
+    Status(StatusArgs),
     /// Open an interactive Midnight REPL on Bun or Node with the `moonproof` module.
     Console(ConsoleArgs),
     /// Run a project script against the simulator or a configured network.
@@ -514,6 +516,9 @@ pub struct ContractEnvArgs {
     /// Prefix each line with `export ` for shell evaluation (`eval "$(moonproof contract env --export)"`).
     #[arg(long)]
     pub export: bool,
+    /// Write the generated environment lines directly to a file (e.g. `.env.midnight`).
+    #[arg(long)]
+    pub write: Option<PathBuf>,
     /// JSON output (object mapping environment variable name to address).
     #[arg(long)]
     pub json: bool,
@@ -685,6 +690,35 @@ pub struct InspectArgs {
 pub enum InspectCommand {
     /// Decode and inspect a tagged-serialized `ProvenTx` (hex, file, or stdin).
     Tx(TxInspectArgs),
+    /// Decode and classify a Midnight Bech32m address or 32-byte hex address.
+    Address(InspectAddressArgs),
+    /// Inspect a project contract's IR schema, circuits, digests, and deployed address.
+    Contract(ContractInspectArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct InspectAddressArgs {
+    /// Midnight Bech32m address (`mn_addr_...`, `mn_shield-addr_...`, ...) or hex string.
+    pub address: String,
+    /// Network preset used when matching hex addresses against `.moonproof/deployments/<net>.toml`.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct StatusArgs {
+    /// Network preset (defaults to `[dev] default_network`).
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Skip live HTTP reachability probes against indexer and proof server.
+    #[arg(long)]
+    pub offline: bool,
+    /// JSON output.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]

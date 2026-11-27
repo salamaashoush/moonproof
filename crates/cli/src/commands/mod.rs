@@ -16,8 +16,10 @@ mod dev;
 mod doctor;
 mod faucet;
 pub mod init;
+mod inspect;
 mod network;
 mod prove;
+mod status;
 mod test;
 mod toolchain;
 mod tx;
@@ -67,7 +69,12 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Tx(args) => tx::run(args, no_keychain),
         Command::Inspect(args) => match args.command {
             crate::cli::InspectCommand::Tx(tx_args) => tx::inspect_proven_tx_cmd(&tx_args),
+            crate::cli::InspectCommand::Address(addr_args) => inspect::inspect_address(&addr_args),
+            crate::cli::InspectCommand::Contract(contract_args) => {
+                contract::inspect::run(&contract_args)
+            }
         },
+        Command::Status(args) => status::run(&args),
         Command::Console(args) => console::run(&args),
         Command::Run(args) => console::run_file(&args),
         Command::Prove(args) => prove::run(args),

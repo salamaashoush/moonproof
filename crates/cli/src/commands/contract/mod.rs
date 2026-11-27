@@ -2,7 +2,7 @@
 
 mod call;
 mod env;
-mod inspect;
+pub(crate) mod inspect;
 mod list;
 mod read;
 mod scaffold;

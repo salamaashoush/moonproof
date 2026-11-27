@@ -3,6 +3,7 @@
 //! commands, or JSON, honoring `[contracts.<name>] env_var` in `moonproof.toml`.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -34,6 +35,43 @@ pub fn run(args: &ContractEnvArgs) -> Result<()> {
             .and_then(|c| c.env_var.clone())
             .unwrap_or_else(|| default_env_var(name));
         entries.insert(env_key, deployed.address.clone());
+    }
+
+    if let Some(ref out_path) = args.write {
+        let mut content = String::new();
+        for (key, value) in &entries {
+            if args.export {
+                let _ = writeln!(content, "export {key}={value}");
+            } else {
+                let _ = writeln!(content, "{key}={value}");
+            }
+        }
+        if let Some(parent) = out_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).with_context(|| {
+                    format!("creating parent directory for {}", out_path.display())
+                })?;
+            }
+        }
+        std::fs::write(out_path, &content)
+            .with_context(|| format!("writing contract env file {}", out_path.display()))?;
+        if json {
+            crate::output::print_json(&serde_json::json!({
+                "path": out_path.display().to_string(),
+                "network": network.name,
+                "count": entries.len(),
+                "entries": entries,
+            }))?;
+        } else {
+            println!(
+                "{} wrote {} address(es) for `{}` to {}",
+                crate::output::style::green("✓"),
+                entries.len(),
+                network.name,
+                out_path.display()
+            );
+        }
+        return Ok(());
     }
 
     if json {
