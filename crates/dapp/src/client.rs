@@ -701,14 +701,14 @@ impl ContractHandle {
                         self.contract_name
                     ))
                 })?;
-                net.submit_contract_call_unlocked(
+                Box::pin(net.submit_contract_call_unlocked(
                     managed_dir,
                     &self.contract_name,
                     &self.address,
                     Arc::clone(executable),
                     circuit,
                     args,
-                )
+                ))
                 .await
             }
             _ => Err(SdkError::Config(
