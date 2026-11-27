@@ -7,104 +7,8 @@ source: crates/codegen/tests/golden.rs
 import Foundation
 import Moonproof
 
-public struct WeierstrassKeys {
-    public let jubjub: JubjubPoint
-    public let k1: Secp256k1Point
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "jubjub", value: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: self.jubjub.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: self.jubjub.y))])),
-            RuntimeValueEntry(key: "k1", value: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: self.k1.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: self.k1.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: self.k1.identity))])),
-        ])
-    }
-}
-
-public struct Ed25519Signature {
-    public let r: Curve25519Point
-    public let s: Data
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "r", value: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: self.r.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: self.r.y))])),
-            RuntimeValueEntry(key: "s", value: RuntimeValue.bytes(value: self.s)),
-        ])
-    }
-}
-
-public struct Either {
-    public let is_left: Bool
-    public let left: Data
-    public let right: Data
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "is_left", value: RuntimeValue.bool(value: self.is_left)),
-            RuntimeValueEntry(key: "left", value: RuntimeValue.bytes(value: self.left)),
-            RuntimeValueEntry(key: "right", value: RuntimeValue.bytes(value: self.right)),
-        ])
-    }
-}
-
-public struct ContractAddress {
-    public let bytes: Data
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-        ])
-    }
-}
-
-public struct UserAddress {
-    public let bytes: Data
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-        ])
-    }
-}
-
-public struct Maybe {
-    public let is_some: Bool
-    public let value: Either
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "is_some", value: RuntimeValue.bool(value: self.is_some)),
-            RuntimeValueEntry(key: "value", value: self.value.toRuntimeValue()),
-        ])
-    }
-}
-
-
-public struct CurvePointsArgs {}
-
-public struct CircuitContext {
-    public var contractAddressBytes: Data
-    public var contractStateBytes: Data
-    public var privateState: Any
-    public var coinPublicKeyBytes: Data
-    public var currentTimeSecs: Int64
-    public var ledgerParametersBytes: Data?
-}
-
-public struct CircuitResults {
-    public var result: Any
-    public var context: CircuitContext
-    public var inputBytes: Data
-    public var outputBytes: Data
-}
-
-public struct ConstructorContext {
-    public var initialPrivateState: Any
-    public var coinPublicKeyBytes: Data
-    public var signingKeyBytes: Data?
-}
-
-public struct ConstructorResult {
-    public var initialContractStateBytes: Data
-    public var initialPrivateState: Any
+public struct CurvePointsArgs {
+    public init() {}
 }
 
 public struct CurvePointsLedger {
@@ -112,6 +16,13 @@ public struct CurvePointsLedger {
     public let k1: RuntimeValue
     public let r1: RuntimeValue
     public let ed: RuntimeValue
+
+    public init(jubjub: RuntimeValue, k1: RuntimeValue, r1: RuntimeValue, ed: RuntimeValue) {
+        self.jubjub = jubjub
+        self.k1 = k1
+        self.r1 = r1
+        self.ed = ed
+    }
 }
 
 public final class CurvePoints {
@@ -133,6 +44,14 @@ public final class CurvePoints {
     private let executable: IrExecutable
     private let ledgerSchemas: LedgerSchemasHandle
     public let circuits: CurvePointsCircuits
+
+    /// Build a self-contained `Artifact` from this contract's embedded runtime IR.
+    public static func artifact() throws -> Artifact {
+        guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {
+            throw NSError(domain: "moonproof.contract", code: 1)
+        }
+        return try artifactFromBytes(name: Self.contractName, runtimeIr: bytes, verifierKeys: [:])
+    }
 
     public init(witnesses: any Witnesses) throws {
         self.witnessesCallback = witnesses
@@ -177,7 +96,7 @@ public final class CurvePoints {
         witnesses: Witnesses? = nil
     ) async throws -> CurvePointsHandle {
         let contract = try await chain.deploy(
-            Self.contractName,
+            try Self.artifact(),
             as: account,
             args: args,
             privateState: privateState,
@@ -194,13 +113,115 @@ public final class CurvePoints {
         witnesses: Witnesses? = nil
     ) async throws -> CurvePointsHandle {
         let contract = try await chain.join(
-            Self.contractName,
+            try Self.artifact(),
             address: address,
             privateState: privateState,
             witnesses: witnesses
         )
         return CurvePointsHandle(contract: contract)
     }
+}
+
+public extension CurvePoints {
+    struct WeierstrassKeys {
+        public let jubjub: JubjubPoint
+        public let k1: Secp256k1Point
+
+        public init(jubjub: JubjubPoint, k1: Secp256k1Point) {
+            self.jubjub = jubjub
+            self.k1 = k1
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "jubjub", value: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: self.jubjub.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: self.jubjub.y))])),
+                RuntimeValueEntry(key: "k1", value: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: self.k1.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: self.k1.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: self.k1.identity))])),
+            ])
+        }
+    }
+
+    struct Ed25519Signature {
+        public let r: Curve25519Point
+        public let s: Data
+
+        public init(r: Curve25519Point, s: Data) {
+            self.r = r
+            self.s = s
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "r", value: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: self.r.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: self.r.y))])),
+                RuntimeValueEntry(key: "s", value: RuntimeValue.bytes(value: self.s)),
+            ])
+        }
+    }
+
+    struct Either {
+        public let is_left: Bool
+        public let left: Data
+        public let right: Data
+
+        public init(is_left: Bool, left: Data, right: Data) {
+            self.is_left = is_left
+            self.left = left
+            self.right = right
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "is_left", value: RuntimeValue.bool(value: self.is_left)),
+                RuntimeValueEntry(key: "left", value: RuntimeValue.bytes(value: self.left)),
+                RuntimeValueEntry(key: "right", value: RuntimeValue.bytes(value: self.right)),
+            ])
+        }
+    }
+
+    struct ContractAddress {
+        public let bytes: Data
+
+        public init(bytes: Data) {
+            self.bytes = bytes
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
+            ])
+        }
+    }
+
+    struct UserAddress {
+        public let bytes: Data
+
+        public init(bytes: Data) {
+            self.bytes = bytes
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
+            ])
+        }
+    }
+
+    struct Maybe {
+        public let is_some: Bool
+        public let value: CurvePoints.Either
+
+        public init(is_some: Bool, value: CurvePoints.Either) {
+            self.is_some = is_some
+            self.value = value
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "is_some", value: RuntimeValue.bool(value: self.is_some)),
+                RuntimeValueEntry(key: "value", value: self.value.toRuntimeValue()),
+            ])
+        }
+    }
+
 }
 
 public final class CurvePointsCircuits {
@@ -282,7 +303,7 @@ public final class CurvePointsCircuits {
             outputBytes: res.outputBytes
         )
     }
-    public func setEdFromSignature(ctx: CircuitContext, sig: Ed25519Signature) async throws -> CircuitResults {
+    public func setEdFromSignature(ctx: CircuitContext, sig: CurvePoints.Ed25519Signature) async throws -> CircuitResults {
         let record = CircuitCallContextRecord(
             contractAddressBytes: ctx.contractAddressBytes,
             privateState: ctx.privateState as! RuntimeValue,
@@ -301,7 +322,7 @@ public final class CurvePointsCircuits {
             outputBytes: res.outputBytes
         )
     }
-    public func setWeierstrass(ctx: CircuitContext, keys: WeierstrassKeys) async throws -> CircuitResults {
+    public func setWeierstrass(ctx: CircuitContext, keys: CurvePoints.WeierstrassKeys) async throws -> CircuitResults {
         let record = CircuitCallContextRecord(
             contractAddressBytes: ctx.contractAddressBytes,
             privateState: ctx.privateState as! RuntimeValue,
@@ -371,19 +392,19 @@ public final class CurvePointsHandle {
         try await contract.tx(circuit: "swapEd", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))])])
     }
 
-    public func setEdFromSignature(sig: Ed25519Signature) async throws -> RuntimeValue {
+    public func setEdFromSignature(sig: CurvePoints.Ed25519Signature) async throws -> RuntimeValue {
         try await contract.call(circuit: "setEdFromSignature", args: [sig.toRuntimeValue()])
     }
 
-    public func setEdFromSignatureTx(sig: Ed25519Signature) async throws -> Receipt {
+    public func setEdFromSignatureTx(sig: CurvePoints.Ed25519Signature) async throws -> Receipt {
         try await contract.tx(circuit: "setEdFromSignature", args: [sig.toRuntimeValue()])
     }
 
-    public func setWeierstrass(keys: WeierstrassKeys) async throws -> RuntimeValue {
+    public func setWeierstrass(keys: CurvePoints.WeierstrassKeys) async throws -> RuntimeValue {
         try await contract.call(circuit: "setWeierstrass", args: [keys.toRuntimeValue()])
     }
 
-    public func setWeierstrassTx(keys: WeierstrassKeys) async throws -> Receipt {
+    public func setWeierstrassTx(keys: CurvePoints.WeierstrassKeys) async throws -> Receipt {
         try await contract.tx(circuit: "setWeierstrass", args: [keys.toRuntimeValue()])
     }
 

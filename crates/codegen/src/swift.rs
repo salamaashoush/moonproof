@@ -98,20 +98,10 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let mut s = String::new();
 
     write_header(&mut s, &model)?;
-
-    let mut decls = String::new();
-    for desc in &model.nominals {
-        render_nominal(desc, &mut decls);
-    }
-    if !decls.is_empty() {
-        s.push_str(&decls);
-        s.push('\n');
-    }
-
     write_args_struct(&mut s, &model)?;
-    write_context_structs(&mut s)?;
     write_ledger_struct(&mut s, &model)?;
     write_contract_class(&mut s, &model)?;
+    write_nominals_extension(&mut s, &model)?;
 
     writeln!(
         s,
@@ -121,7 +111,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     )
     .map_err(render_err)?;
     for c in &model.circuits {
-        emit_circuit_dispatcher(&mut s, c)?;
+        emit_circuit_dispatcher(&mut s, c, cap)?;
     }
     writeln!(s, "}}\n").map_err(render_err)?;
 
@@ -155,7 +145,8 @@ fn write_header(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderEr
 fn write_args_struct(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
     let cap = &model.meta.pascal;
     if model.constructor.arguments.is_empty() {
-        writeln!(s, "public struct {cap}Args {{}}\n").map_err(render_err)?;
+        writeln!(s, "public struct {cap}Args {{\n    public init() {{}}\n}}\n")
+            .map_err(render_err)?;
     } else {
         writeln!(s, "public struct {cap}Args {{").map_err(render_err)?;
         for a in model.constructor.arguments {
@@ -163,56 +154,51 @@ fn write_args_struct(s: &mut String, model: &BindingModel<'_>) -> Result<(), Ren
                 s,
                 "    public let {}: {}",
                 a.name,
-                descriptor_swift(&a.arg_type)
+                descriptor_swift_scoped(&a.arg_type, Some(cap))
             )
             .map_err(render_err)?;
         }
-        writeln!(s, "}}\n").map_err(render_err)?;
+        let init_params: Vec<String> = model
+            .constructor
+            .arguments
+            .iter()
+            .map(|a| {
+                format!(
+                    "{}: {}",
+                    a.name,
+                    descriptor_swift_scoped(&a.arg_type, Some(cap))
+                )
+            })
+            .collect();
+        writeln!(s, "\n    public init({}) {{", init_params.join(", ")).map_err(render_err)?;
+        for a in model.constructor.arguments {
+            writeln!(s, "        self.{} = {}", a.name, a.name).map_err(render_err)?;
+        }
+        writeln!(s, "    }}\n}}\n").map_err(render_err)?;
     }
     Ok(())
 }
 
-fn write_context_structs(s: &mut String) -> Result<(), RenderError> {
-    writeln!(
-        s,
-        "public struct CircuitContext {{\n    \
-             public var contractAddressBytes: Data\n    \
-             public var contractStateBytes: Data\n    \
-             public var privateState: Any\n    \
-             public var coinPublicKeyBytes: Data\n    \
-             public var currentTimeSecs: Int64\n    \
-             public var ledgerParametersBytes: Data?\n\
-         }}\n"
-    )
-    .map_err(render_err)?;
-
-    writeln!(
-        s,
-        "public struct CircuitResults {{\n    \
-             public var result: Any\n    \
-             public var context: CircuitContext\n    \
-             public var inputBytes: Data\n    \
-             public var outputBytes: Data\n\
-         }}\n\n\
-         public struct ConstructorContext {{\n    \
-             public var initialPrivateState: Any\n    \
-             public var coinPublicKeyBytes: Data\n    \
-             public var signingKeyBytes: Data?\n\
-         }}\n\n\
-         public struct ConstructorResult {{\n    \
-             public var initialContractStateBytes: Data\n    \
-             public var initialPrivateState: Any\n\
-         }}\n"
-    )
-    .map_err(render_err)
-}
-
 fn write_ledger_struct(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
     let cap = &model.meta.pascal;
+    let exported = model.exported_ledger();
     writeln!(s, "public struct {cap}Ledger {{").map_err(render_err)?;
-    for (_, f) in model.exported_ledger() {
+    for (_, f) in &exported {
         let ty = ledger_field_swift(&f.storage);
         writeln!(s, "    public let {}: {}", f.name, ty).map_err(render_err)?;
+    }
+    if exported.is_empty() {
+        writeln!(s, "    public init() {{}}").map_err(render_err)?;
+    } else {
+        let init_params: Vec<String> = exported
+            .iter()
+            .map(|(_, f)| format!("{}: {}", f.name, ledger_field_swift(&f.storage)))
+            .collect();
+        writeln!(s, "\n    public init({}) {{", init_params.join(", ")).map_err(render_err)?;
+        for (_, f) in &exported {
+            writeln!(s, "        self.{} = {}", f.name, f.name).map_err(render_err)?;
+        }
+        writeln!(s, "    }}").map_err(render_err)?;
     }
     writeln!(s, "}}\n").map_err(render_err)
 }
@@ -242,6 +228,11 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
 
     let exported_ledger = model.exported_ledger();
     let ledger_body = build_swift_ledger_body(&exported_ledger, cap)?;
+    let handle_binding = if exported_ledger.is_empty() {
+        "_"
+    } else {
+        "let handle"
+    };
 
     let mut vk_lines = String::new();
     for (k, v) in &model.meta.verifier_key_digests {
@@ -264,6 +255,13 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
              private let executable: IrExecutable\n    \
              private let ledgerSchemas: LedgerSchemasHandle\n    \
              public let circuits: {cap}Circuits\n\n    \
+             /// Build a self-contained `Artifact` from this contract's embedded runtime IR.\n    \
+             public static func artifact() throws -> Artifact {{\n        \
+                 guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {{\n            \
+                     throw NSError(domain: \"moonproof.contract\", code: 1)\n        \
+                 }}\n        \
+                 return try artifactFromBytes(name: Self.contractName, runtimeIr: bytes, verifierKeys: [:])\n    \
+             }}\n\n    \
              public init(witnesses: any Witnesses) throws {{\n        \
                  self.witnessesCallback = witnesses\n        \
                  guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {{\n            \
@@ -287,9 +285,47 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
                  )\n    \
              }}\n\n    \
              public func ledger(_ state: Data) throws -> {cap}Ledger {{\n        \
-                 let handle = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)\n{ledger_body}    \
-             }}\n\n    \
-             /// Deploy this contract on `chain` and return a typed handle.\n    \
+                 {handle_binding} = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)\n{ledger_body}    \
+             }}\n"
+    )
+    .map_err(render_err)?;
+
+    write_contract_deploy_join(s, cap, !model.constructor.arguments.is_empty(), &ctor_args_payload)?;
+    writeln!(s, "}}\n").map_err(render_err)
+}
+
+fn write_contract_deploy_join(
+    s: &mut String,
+    cap: &str,
+    has_ctor_args: bool,
+    ctor_args_payload: &str,
+) -> Result<(), RenderError> {
+    let typed_deploy_overload = if has_ctor_args {
+        format!(
+            "\n    /// Deploy this contract on `chain` using strongly-typed constructor arguments.\n    \
+             public static func deploy(\n        \
+                 on chain: Chain,\n        \
+                 as account: String? = nil,\n        \
+                 args: {cap}Args,\n        \
+                 privateState: RuntimeValue? = nil,\n        \
+                 witnesses: Witnesses? = nil\n    \
+             ) async throws -> {cap}Handle {{\n        \
+                 try await Self.deploy(\n            \
+                     on: chain,\n            \
+                     as: account,\n            \
+                     args: {ctor_args_payload},\n            \
+                     privateState: privateState,\n            \
+                     witnesses: witnesses\n        \
+                 )\n    \
+             }}\n"
+        )
+    } else {
+        String::new()
+    };
+
+    writeln!(
+        s,
+        "    /// Deploy this contract on `chain` and return a typed handle.\n    \
              public static func deploy(\n        \
                  on chain: Chain,\n        \
                  as account: String? = nil,\n        \
@@ -298,14 +334,14 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
                  witnesses: Witnesses? = nil\n    \
              ) async throws -> {cap}Handle {{\n        \
                  let contract = try await chain.deploy(\n            \
-                     Self.contractName,\n            \
+                     try Self.artifact(),\n            \
                      as: account,\n            \
                      args: args,\n            \
                      privateState: privateState,\n            \
                      witnesses: witnesses\n        \
                  )\n        \
                  return {cap}Handle(contract: contract)\n    \
-             }}\n\n    \
+             }}\n{typed_deploy_overload}\n    \
              /// Attach to an already-deployed instance on `chain`.\n    \
              public static func join(\n        \
                  on chain: Chain,\n        \
@@ -314,26 +350,50 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
                  witnesses: Witnesses? = nil\n    \
              ) async throws -> {cap}Handle {{\n        \
                  let contract = try await chain.join(\n            \
-                     Self.contractName,\n            \
+                     try Self.artifact(),\n            \
                      address: address,\n            \
                      privateState: privateState,\n            \
                      witnesses: witnesses\n        \
                  )\n        \
                  return {cap}Handle(contract: contract)\n    \
-             }}\n\
-         }}\n"
+             }}"
     )
     .map_err(render_err)
 }
 
-fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), RenderError> {
+fn write_nominals_extension(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
+    if model.nominals.is_empty() {
+        return Ok(());
+    }
+    let cap = &model.meta.pascal;
+    let mut decls = String::new();
+    for desc in &model.nominals {
+        render_nominal(desc, cap, &mut decls);
+    }
+    if decls.is_empty() {
+        return Ok(());
+    }
+    writeln!(s, "public extension {cap} {{\n{decls}}}\n").map_err(render_err)
+}
+
+fn emit_circuit_dispatcher(
+    s: &mut String,
+    c: &CircuitModel<'_>,
+    cap: &str,
+) -> Result<(), RenderError> {
     let args_decl = if c.arguments.is_empty() {
         String::new()
     } else {
         let parts: Vec<String> = c
             .arguments
             .iter()
-            .map(|a| format!("{}: {}", a.name, descriptor_swift(&a.arg_type)))
+            .map(|a| {
+                format!(
+                    "{}: {}",
+                    a.name,
+                    descriptor_swift_scoped(&a.arg_type, Some(cap))
+                )
+            })
             .collect();
         format!(", {}", parts.join(", "))
     };
@@ -382,10 +442,6 @@ fn build_swift_ledger_body(
         let trailing = if pos + 1 == total { "" } else { "," };
         let n = &f.name;
         let line = match &f.storage {
-            // The runtime-ffi Counter reader returns a decimal string
-            // Counter is u128 on the Rust side; the FFI marshals it
-            // as a decimal string. Swift 6 stdlib has UInt128, which
-            // matches the source semantics — full range, fixed width.
             Storage::Counter => format!(
                 "            {n}: UInt64(handle.readCounterField(index: UInt32({idx})))!{trailing}"
             ),
@@ -441,7 +497,13 @@ fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), Re
         let args_decl: String = c
             .arguments
             .iter()
-            .map(|a| format!("{}: {}", a.name, descriptor_swift(&a.arg_type)))
+            .map(|a| {
+                format!(
+                    "{}: {}",
+                    a.name,
+                    descriptor_swift_scoped(&a.arg_type, Some(cap))
+                )
+            })
             .collect::<Vec<_>>()
             .join(", ");
         let mut rv_items = Vec::with_capacity(c.arguments.len());
@@ -492,8 +554,6 @@ fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), Re
 }
 
 fn ledger_field_swift(storage: &Storage) -> String {
-    // Map ledger field types to the runtime-ffi typed records exposed
-    // through the UniFFI Swift bindgen output.
     match storage {
         Storage::Counter => "UInt64".into(),
         Storage::Cell { .. } => "RuntimeValue".into(),
@@ -504,13 +564,15 @@ fn ledger_field_swift(storage: &Storage) -> String {
     }
 }
 
+#[allow(dead_code)]
 pub(crate) fn descriptor_swift(d: &TypeDescriptor) -> String {
+    descriptor_swift_scoped(d, None)
+}
+
+fn descriptor_swift_scoped(d: &TypeDescriptor, scope: Option<&str>) -> String {
     let leaves = moonproof_codegen_core::host_leaves("swift");
     match d {
         TypeDescriptor::Boolean => leaves.boolean.clone(),
-        // JubjubScalar and the secp field elements share Field's
-        // 32-byte scalar surface; only range (and, for secp, atom
-        // layout) differ, neither of which is visible in the host type.
         TypeDescriptor::Field
         | TypeDescriptor::JubjubScalar
         | TypeDescriptor::Secp256k1Base
@@ -519,8 +581,6 @@ pub(crate) fn descriptor_swift(d: &TypeDescriptor) -> String {
         | TypeDescriptor::Secp256r1Scalar
         | TypeDescriptor::Curve25519Base
         | TypeDescriptor::Curve25519Scalar => leaves.field.clone(),
-        // Curve points render by name, as they did when they were
-        // `Opaque<'JubjubPoint'>` before compactc 0.33 promoted them.
         TypeDescriptor::JubjubPoint => "JubjubPoint".to_owned(),
         TypeDescriptor::Secp256k1Point => "Secp256k1Point".to_owned(),
         TypeDescriptor::Secp256r1Point => "Secp256r1Point".to_owned(),
@@ -532,7 +592,9 @@ pub(crate) fn descriptor_swift(d: &TypeDescriptor) -> String {
             "Uint8Array" => leaves.opaque_bytes.clone(),
             other => other.to_string(),
         },
-        TypeDescriptor::Vector { elt_type, .. } => format!("[{}]", descriptor_swift(elt_type)),
+        TypeDescriptor::Vector { elt_type, .. } => {
+            format!("[{}]", descriptor_swift_scoped(elt_type, scope))
+        }
         TypeDescriptor::Tuple { types } => {
             if types.is_empty() {
                 "()".into()
@@ -541,7 +603,7 @@ pub(crate) fn descriptor_swift(d: &TypeDescriptor) -> String {
                     "({})",
                     types
                         .iter()
-                        .map(descriptor_swift)
+                        .map(|t| descriptor_swift_scoped(t, scope))
                         .collect::<Vec<_>>()
                         .join(", ")
                 )
@@ -549,41 +611,60 @@ pub(crate) fn descriptor_swift(d: &TypeDescriptor) -> String {
         }
         TypeDescriptor::Struct { name, .. }
         | TypeDescriptor::Enum { name, .. }
-        | TypeDescriptor::Alias { name, .. } => name.clone(),
+        | TypeDescriptor::Alias { name, .. } => match scope {
+            Some(cap) => format!("{cap}.{name}"),
+            None => name.clone(),
+        },
         TypeDescriptor::Contract { .. } => leaves.contract.clone(),
         TypeDescriptor::Unknown => leaves.unknown.clone(),
-        TypeDescriptor::Cell { of } => descriptor_swift(of),
+        TypeDescriptor::Cell { of } => descriptor_swift_scoped(of, scope),
         TypeDescriptor::Counter => leaves.counter.clone(),
         TypeDescriptor::Map { key, value } => {
-            format!("[{}: {}]", descriptor_swift(key), descriptor_swift(value))
+            format!(
+                "[{}: {}]",
+                descriptor_swift_scoped(key, scope),
+                descriptor_swift_scoped(value, scope)
+            )
         }
-        TypeDescriptor::Set { of } => format!("Set<{}>", descriptor_swift(of)),
-        TypeDescriptor::List { of } => format!("[{}]", descriptor_swift(of)),
+        TypeDescriptor::Set { of } => format!("Set<{}>", descriptor_swift_scoped(of, scope)),
+        TypeDescriptor::List { of } => format!("[{}]", descriptor_swift_scoped(of, scope)),
         TypeDescriptor::MerkleTree { .. } | TypeDescriptor::HistoricMerkleTree { .. } => {
             "Any".into()
         }
     }
 }
 
-/// Render one nominal type. Collection order / dedup / recursion is
-/// the model's job ([`BindingModel::nominals`]).
-fn render_nominal(d: &TypeDescriptor, out: &mut String) {
+/// Render one nominal type inside `public extension <Cap>`.
+/// Collection order / dedup / recursion is the model's job ([`BindingModel::nominals`]).
+fn render_nominal(d: &TypeDescriptor, cap: &str, out: &mut String) {
     match d {
         TypeDescriptor::Struct { name, elements } => {
-            let _ = writeln!(out, "public struct {name} {{");
+            let _ = writeln!(out, "    struct {name} {{");
             for f in elements {
                 let _ = writeln!(
                     out,
-                    "    public let {}: {}",
+                    "        public let {}: {}",
                     f.name,
-                    descriptor_swift(&f.field_type)
+                    descriptor_swift_scoped(&f.field_type, Some(cap))
                 );
             }
-            // Object keys are the descriptor's field names —
-            // `encode_struct` looks each one up by the name the IR
-            // declares.
-            let _ = writeln!(out, "\n    public func toRuntimeValue() -> RuntimeValue {{");
-            let _ = writeln!(out, "        RuntimeValue.object(entries: [");
+            let init_params: Vec<String> = elements
+                .iter()
+                .map(|f| {
+                    format!(
+                        "{}: {}",
+                        f.name,
+                        descriptor_swift_scoped(&f.field_type, Some(cap))
+                    )
+                })
+                .collect();
+            let _ = writeln!(out, "\n        public init({}) {{", init_params.join(", "));
+            for f in elements {
+                let _ = writeln!(out, "            self.{} = {}", f.name, f.name);
+            }
+            let _ = writeln!(out, "        }}");
+            let _ = writeln!(out, "\n        public func toRuntimeValue() -> RuntimeValue {{");
+            let _ = writeln!(out, "            RuntimeValue.object(entries: [");
             for f in elements {
                 let member = format!("self.{}", f.name);
                 let inner = value_conv(&f.field_type)
@@ -592,26 +673,24 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                     .unwrap_or_else(|| member.clone());
                 let _ = writeln!(
                     out,
-                    "            RuntimeValueEntry(key: \"{}\", value: {inner}),",
+                    "                RuntimeValueEntry(key: \"{}\", value: {inner}),",
                     f.name
                 );
             }
-            let _ = writeln!(out, "        ])\n    }}");
-            let _ = writeln!(out, "}}\n");
+            let _ = writeln!(out, "            ])\n        }}");
+            let _ = writeln!(out, "    }}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
-            let _ = writeln!(out, "public enum {name}: String {{");
+            let _ = writeln!(out, "    enum {name}: String {{");
             for v in elements {
-                let _ = writeln!(out, "    case {v}");
+                let _ = writeln!(out, "        case {v}");
             }
-            // `encode_enum` resolves the variant by name; the enum's
-            // raw value already is that name.
             let _ = writeln!(
                 out,
-                "\n    public func toRuntimeValue() -> RuntimeValue {{\n        \
-                 RuntimeValue.str(value: self.rawValue)\n    }}"
+                "\n        public func toRuntimeValue() -> RuntimeValue {{\n            \
+                 RuntimeValue.str(value: self.rawValue)\n        }}"
             );
-            let _ = writeln!(out, "}}\n");
+            let _ = writeln!(out, "    }}\n");
         }
         _ => {}
     }

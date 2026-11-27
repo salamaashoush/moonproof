@@ -7,151 +7,12 @@ source: crates/codegen/tests/golden.rs
 import Foundation
 import Moonproof
 
-public struct QualifiedShieldedCoinInfo {
-    public let nonce: Data
-    public let color: Data
-    public let value: UInt128
-    public let mt_index: UInt64
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "nonce", value: RuntimeValue.bytes(value: self.nonce)),
-            RuntimeValueEntry(key: "color", value: RuntimeValue.bytes(value: self.color)),
-            RuntimeValueEntry(key: "value", value: RuntimeValue.int(value: String(self.value))),
-            RuntimeValueEntry(key: "mt_index", value: RuntimeValue.int(value: String(self.mt_index))),
-        ])
-    }
-}
-
-public struct ZswapCoinPublicKey {
-    public let bytes: Data
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-        ])
-    }
-}
-
-public struct ShieldedCoinInfo {
-    public let nonce: Data
-    public let color: Data
-    public let value: UInt128
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "nonce", value: RuntimeValue.bytes(value: self.nonce)),
-            RuntimeValueEntry(key: "color", value: RuntimeValue.bytes(value: self.color)),
-            RuntimeValueEntry(key: "value", value: RuntimeValue.int(value: String(self.value))),
-        ])
-    }
-}
-
-public struct Maybe {
-    public let is_some: Bool
-    public let value: ShieldedCoinInfo
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "is_some", value: RuntimeValue.bool(value: self.is_some)),
-            RuntimeValueEntry(key: "value", value: self.value.toRuntimeValue()),
-        ])
-    }
-}
-
-public struct ShieldedSendResult {
-    public let change: Maybe
-    public let sent: ShieldedCoinInfo
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "change", value: self.change.toRuntimeValue()),
-            RuntimeValueEntry(key: "sent", value: self.sent.toRuntimeValue()),
-        ])
-    }
-}
-
-public struct ContractAddress {
-    public let bytes: Data
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-        ])
-    }
-}
-
-public struct Either {
-    public let is_left: Bool
-    public let left: ZswapCoinPublicKey
-    public let right: ContractAddress
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "is_left", value: RuntimeValue.bool(value: self.is_left)),
-            RuntimeValueEntry(key: "left", value: self.left.toRuntimeValue()),
-            RuntimeValueEntry(key: "right", value: self.right.toRuntimeValue()),
-        ])
-    }
-}
-
-public struct CoinPreimage {
-    public let domain_sep: Data
-    public let info: ShieldedCoinInfo
-    public let dataType: Bool
-    public let data: Data
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "domain_sep", value: RuntimeValue.bytes(value: self.domain_sep)),
-            RuntimeValueEntry(key: "info", value: self.info.toRuntimeValue()),
-            RuntimeValueEntry(key: "dataType", value: RuntimeValue.bool(value: self.dataType)),
-            RuntimeValueEntry(key: "data", value: RuntimeValue.bytes(value: self.data)),
-        ])
-    }
-}
-
-public struct UserAddress {
-    public let bytes: Data
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-        ])
-    }
-}
-
-
-public struct VaultArgs {}
-
-public struct CircuitContext {
-    public var contractAddressBytes: Data
-    public var contractStateBytes: Data
-    public var privateState: Any
-    public var coinPublicKeyBytes: Data
-    public var currentTimeSecs: Int64
-    public var ledgerParametersBytes: Data?
-}
-
-public struct CircuitResults {
-    public var result: Any
-    public var context: CircuitContext
-    public var inputBytes: Data
-    public var outputBytes: Data
-}
-
-public struct ConstructorContext {
-    public var initialPrivateState: Any
-    public var coinPublicKeyBytes: Data
-    public var signingKeyBytes: Data?
-}
-
-public struct ConstructorResult {
-    public var initialContractStateBytes: Data
-    public var initialPrivateState: Any
+public struct VaultArgs {
+    public init() {}
 }
 
 public struct VaultLedger {
+    public init() {}
 }
 
 public final class Vault {
@@ -169,6 +30,14 @@ public final class Vault {
     private let executable: IrExecutable
     private let ledgerSchemas: LedgerSchemasHandle
     public let circuits: VaultCircuits
+
+    /// Build a self-contained `Artifact` from this contract's embedded runtime IR.
+    public static func artifact() throws -> Artifact {
+        guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {
+            throw NSError(domain: "moonproof.contract", code: 1)
+        }
+        return try artifactFromBytes(name: Self.contractName, runtimeIr: bytes, verifierKeys: [:])
+    }
 
     public init(witnesses: any Witnesses) throws {
         self.witnessesCallback = witnesses
@@ -195,7 +64,7 @@ public final class Vault {
     }
 
     public func ledger(_ state: Data) throws -> VaultLedger {
-        let handle = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)
+        _ = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)
         return VaultLedger()
     }
 
@@ -208,7 +77,7 @@ public final class Vault {
         witnesses: Witnesses? = nil
     ) async throws -> VaultHandle {
         let contract = try await chain.deploy(
-            Self.contractName,
+            try Self.artifact(),
             as: account,
             args: args,
             privateState: privateState,
@@ -225,7 +94,7 @@ public final class Vault {
         witnesses: Witnesses? = nil
     ) async throws -> VaultHandle {
         let contract = try await chain.join(
-            Self.contractName,
+            try Self.artifact(),
             address: address,
             privateState: privateState,
             witnesses: witnesses
@@ -234,10 +103,175 @@ public final class Vault {
     }
 }
 
+public extension Vault {
+    struct QualifiedShieldedCoinInfo {
+        public let nonce: Data
+        public let color: Data
+        public let value: UInt128
+        public let mt_index: UInt64
+
+        public init(nonce: Data, color: Data, value: UInt128, mt_index: UInt64) {
+            self.nonce = nonce
+            self.color = color
+            self.value = value
+            self.mt_index = mt_index
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "nonce", value: RuntimeValue.bytes(value: self.nonce)),
+                RuntimeValueEntry(key: "color", value: RuntimeValue.bytes(value: self.color)),
+                RuntimeValueEntry(key: "value", value: RuntimeValue.int(value: String(self.value))),
+                RuntimeValueEntry(key: "mt_index", value: RuntimeValue.int(value: String(self.mt_index))),
+            ])
+        }
+    }
+
+    struct ZswapCoinPublicKey {
+        public let bytes: Data
+
+        public init(bytes: Data) {
+            self.bytes = bytes
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
+            ])
+        }
+    }
+
+    struct ShieldedCoinInfo {
+        public let nonce: Data
+        public let color: Data
+        public let value: UInt128
+
+        public init(nonce: Data, color: Data, value: UInt128) {
+            self.nonce = nonce
+            self.color = color
+            self.value = value
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "nonce", value: RuntimeValue.bytes(value: self.nonce)),
+                RuntimeValueEntry(key: "color", value: RuntimeValue.bytes(value: self.color)),
+                RuntimeValueEntry(key: "value", value: RuntimeValue.int(value: String(self.value))),
+            ])
+        }
+    }
+
+    struct Maybe {
+        public let is_some: Bool
+        public let value: Vault.ShieldedCoinInfo
+
+        public init(is_some: Bool, value: Vault.ShieldedCoinInfo) {
+            self.is_some = is_some
+            self.value = value
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "is_some", value: RuntimeValue.bool(value: self.is_some)),
+                RuntimeValueEntry(key: "value", value: self.value.toRuntimeValue()),
+            ])
+        }
+    }
+
+    struct ShieldedSendResult {
+        public let change: Vault.Maybe
+        public let sent: Vault.ShieldedCoinInfo
+
+        public init(change: Vault.Maybe, sent: Vault.ShieldedCoinInfo) {
+            self.change = change
+            self.sent = sent
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "change", value: self.change.toRuntimeValue()),
+                RuntimeValueEntry(key: "sent", value: self.sent.toRuntimeValue()),
+            ])
+        }
+    }
+
+    struct ContractAddress {
+        public let bytes: Data
+
+        public init(bytes: Data) {
+            self.bytes = bytes
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
+            ])
+        }
+    }
+
+    struct Either {
+        public let is_left: Bool
+        public let left: Vault.ZswapCoinPublicKey
+        public let right: Vault.ContractAddress
+
+        public init(is_left: Bool, left: Vault.ZswapCoinPublicKey, right: Vault.ContractAddress) {
+            self.is_left = is_left
+            self.left = left
+            self.right = right
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "is_left", value: RuntimeValue.bool(value: self.is_left)),
+                RuntimeValueEntry(key: "left", value: self.left.toRuntimeValue()),
+                RuntimeValueEntry(key: "right", value: self.right.toRuntimeValue()),
+            ])
+        }
+    }
+
+    struct CoinPreimage {
+        public let domain_sep: Data
+        public let info: Vault.ShieldedCoinInfo
+        public let dataType: Bool
+        public let data: Data
+
+        public init(domain_sep: Data, info: Vault.ShieldedCoinInfo, dataType: Bool, data: Data) {
+            self.domain_sep = domain_sep
+            self.info = info
+            self.dataType = dataType
+            self.data = data
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "domain_sep", value: RuntimeValue.bytes(value: self.domain_sep)),
+                RuntimeValueEntry(key: "info", value: self.info.toRuntimeValue()),
+                RuntimeValueEntry(key: "dataType", value: RuntimeValue.bool(value: self.dataType)),
+                RuntimeValueEntry(key: "data", value: RuntimeValue.bytes(value: self.data)),
+            ])
+        }
+    }
+
+    struct UserAddress {
+        public let bytes: Data
+
+        public init(bytes: Data) {
+            self.bytes = bytes
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
+            ])
+        }
+    }
+
+}
+
 public final class VaultCircuits {
     let executable: IrExecutable
     init(executable: IrExecutable) { self.executable = executable }
-    public func deposit(ctx: CircuitContext, coin: ShieldedCoinInfo) async throws -> CircuitResults {
+    public func deposit(ctx: CircuitContext, coin: Vault.ShieldedCoinInfo) async throws -> CircuitResults {
         let record = CircuitCallContextRecord(
             contractAddressBytes: ctx.contractAddressBytes,
             privateState: ctx.privateState as! RuntimeValue,
@@ -256,7 +290,7 @@ public final class VaultCircuits {
             outputBytes: res.outputBytes
         )
     }
-    public func withdraw(ctx: CircuitContext, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: UInt128) async throws -> CircuitResults {
+    public func withdraw(ctx: CircuitContext, qcoin: Vault.QualifiedShieldedCoinInfo, recipient: Vault.ZswapCoinPublicKey, value: UInt128) async throws -> CircuitResults {
         let record = CircuitCallContextRecord(
             contractAddressBytes: ctx.contractAddressBytes,
             privateState: ctx.privateState as! RuntimeValue,
@@ -294,19 +328,19 @@ public final class VaultHandle {
     public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
     public func publicState() async throws -> Data { try await contract.publicState() }
 
-    public func deposit(coin: ShieldedCoinInfo) async throws -> RuntimeValue {
+    public func deposit(coin: Vault.ShieldedCoinInfo) async throws -> RuntimeValue {
         try await contract.call(circuit: "deposit", args: [coin.toRuntimeValue()])
     }
 
-    public func depositTx(coin: ShieldedCoinInfo) async throws -> Receipt {
+    public func depositTx(coin: Vault.ShieldedCoinInfo) async throws -> Receipt {
         try await contract.tx(circuit: "deposit", args: [coin.toRuntimeValue()])
     }
 
-    public func withdraw(qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: UInt128) async throws -> RuntimeValue {
+    public func withdraw(qcoin: Vault.QualifiedShieldedCoinInfo, recipient: Vault.ZswapCoinPublicKey, value: UInt128) async throws -> RuntimeValue {
         try await contract.call(circuit: "withdraw", args: [qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.int(value: String(value))])
     }
 
-    public func withdrawTx(qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: UInt128) async throws -> Receipt {
+    public func withdrawTx(qcoin: Vault.QualifiedShieldedCoinInfo, recipient: Vault.ZswapCoinPublicKey, value: UInt128) async throws -> Receipt {
         try await contract.tx(circuit: "withdraw", args: [qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.int(value: String(value))])
     }
 

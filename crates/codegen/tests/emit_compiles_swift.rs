@@ -125,6 +125,39 @@ public final class ContractStateHandle {
     }
 }
 
+public final class Artifact {}
+
+public func artifactFromBytes(name: String, runtimeIr: Data, verifierKeys: [String: Data]) throws -> Artifact {
+    Artifact()
+}
+
+public struct CircuitContext {
+    public var contractAddressBytes: Data
+    public var contractStateBytes: Data
+    public var privateState: Any
+    public var coinPublicKeyBytes: Data
+    public var currentTimeSecs: Int64
+    public var ledgerParametersBytes: Data?
+}
+
+public struct CircuitResults {
+    public var result: Any
+    public var context: CircuitContext
+    public var inputBytes: Data
+    public var outputBytes: Data
+}
+
+public struct ConstructorContext {
+    public var initialPrivateState: Any
+    public var coinPublicKeyBytes: Data
+    public var signingKeyBytes: Data?
+}
+
+public struct ConstructorResult {
+    public var initialContractStateBytes: Data
+    public var initialPrivateState: Any
+}
+
 public final class Receipt {}
 
 public final class Contract {
@@ -148,8 +181,21 @@ public final class Chain {
         privateState: RuntimeValue? = nil,
         witnesses: Witnesses? = nil
     ) async throws -> Contract { Contract() }
+    public func deploy(
+        _ artifact: Artifact,
+        as account: String? = nil,
+        args: RuntimeValue? = nil,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> Contract { Contract() }
     public func join(
         _ contract: String,
+        address: String,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> Contract { Contract() }
+    public func join(
+        _ artifact: Artifact,
         address: String,
         privateState: RuntimeValue? = nil,
         witnesses: Witnesses? = nil
@@ -230,4 +276,53 @@ fn vault_swift_compiles() {
 #[ignore = "shells out to swiftc; opt in with --ignored"]
 fn curve_points_swift_compiles() {
     check_one("curve_points");
+}
+
+#[test]
+#[ignore = "shells out to swiftc; opt in with --ignored"]
+fn all_fixtures_compile_together_without_symbol_collisions() {
+    if Command::new("swiftc").arg("--version").output().is_err() {
+        eprintln!("swiftc not on PATH; skipping");
+        return;
+    }
+
+    let scratch = tempfile::tempdir().expect("tempdir");
+    let root = scratch.path();
+    std::fs::write(root.join("Stubs.swift"), STUBS).unwrap();
+
+    let mut files = vec![root.join("Stubs.swift")];
+    for name in ["counter", "registry", "mint", "vault", "curve_points"] {
+        let typed = load_typed_contract_ir(name, &fixture_dir(name)).unwrap();
+        let out = emit(&typed, Lang::Swift).unwrap();
+        let rewritten = out
+            .source
+            .replace("import Moonproof\n", "")
+            .replace("import Moonproof", "");
+        let path = root.join(out.source_filename);
+        std::fs::write(&path, rewritten).unwrap();
+        files.push(path);
+    }
+
+    let mut cmd = if cfg!(target_os = "macos")
+        && Command::new("xcrun")
+            .args(["--find", "swiftc"])
+            .output()
+            .is_ok_and(|o| o.status.success())
+    {
+        let mut c = Command::new("xcrun");
+        c.arg("swiftc");
+        c
+    } else {
+        Command::new("swiftc")
+    };
+    cmd.arg("-typecheck");
+    for f in &files {
+        cmd.arg(f);
+    }
+    let status = cmd.status().expect("swiftc -typecheck");
+    assert!(
+        status.success(),
+        "multi-contract Swift emit failed `swiftc -typecheck` (scratch dir: {})",
+        root.display()
+    );
 }

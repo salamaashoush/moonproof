@@ -18,6 +18,81 @@ public func load(_ path: String) throws -> Artifact {
     try loadArtifact(path: path)
 }
 
+// MARK: - Shared contract execution context records
+
+public struct CircuitContext {
+    public var contractAddressBytes: Data
+    public var contractStateBytes: Data
+    public var privateState: Any
+    public var coinPublicKeyBytes: Data
+    public var currentTimeSecs: Int64
+    public var ledgerParametersBytes: Data?
+
+    public init(
+        contractAddressBytes: Data,
+        contractStateBytes: Data,
+        privateState: Any,
+        coinPublicKeyBytes: Data,
+        currentTimeSecs: Int64,
+        ledgerParametersBytes: Data? = nil
+    ) {
+        self.contractAddressBytes = contractAddressBytes
+        self.contractStateBytes = contractStateBytes
+        self.privateState = privateState
+        self.coinPublicKeyBytes = coinPublicKeyBytes
+        self.currentTimeSecs = currentTimeSecs
+        self.ledgerParametersBytes = ledgerParametersBytes
+    }
+}
+
+public struct CircuitResults {
+    public var result: Any
+    public var context: CircuitContext
+    public var inputBytes: Data
+    public var outputBytes: Data
+
+    public init(
+        result: Any,
+        context: CircuitContext,
+        inputBytes: Data,
+        outputBytes: Data
+    ) {
+        self.result = result
+        self.context = context
+        self.inputBytes = inputBytes
+        self.outputBytes = outputBytes
+    }
+}
+
+public struct ConstructorContext {
+    public var initialPrivateState: Any
+    public var coinPublicKeyBytes: Data
+    public var signingKeyBytes: Data?
+
+    public init(
+        initialPrivateState: Any,
+        coinPublicKeyBytes: Data,
+        signingKeyBytes: Data? = nil
+    ) {
+        self.initialPrivateState = initialPrivateState
+        self.coinPublicKeyBytes = coinPublicKeyBytes
+        self.signingKeyBytes = signingKeyBytes
+    }
+}
+
+public struct ConstructorResult {
+    public var initialContractStateBytes: Data
+    public var initialPrivateState: Any
+
+    public init(
+        initialContractStateBytes: Data,
+        initialPrivateState: Any
+    ) {
+        self.initialContractStateBytes = initialContractStateBytes
+        self.initialPrivateState = initialPrivateState
+    }
+}
+
 // MARK: - RuntimeValue Swift ergonomics
 
 extension RuntimeValue: ExpressibleByNilLiteral {

@@ -7,84 +7,16 @@ source: crates/codegen/tests/golden.rs
 import Foundation
 import Moonproof
 
-public struct Either {
-    public let is_left: Bool
-    public let left: Data
-    public let right: Data
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "is_left", value: RuntimeValue.bool(value: self.is_left)),
-            RuntimeValueEntry(key: "left", value: RuntimeValue.bytes(value: self.left)),
-            RuntimeValueEntry(key: "right", value: RuntimeValue.bytes(value: self.right)),
-        ])
-    }
-}
-
-public struct ContractAddress {
-    public let bytes: Data
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-        ])
-    }
-}
-
-public struct UserAddress {
-    public let bytes: Data
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-        ])
-    }
-}
-
-public struct Maybe {
-    public let is_some: Bool
-    public let value: Either
-
-    public func toRuntimeValue() -> RuntimeValue {
-        RuntimeValue.object(entries: [
-            RuntimeValueEntry(key: "is_some", value: RuntimeValue.bool(value: self.is_some)),
-            RuntimeValueEntry(key: "value", value: self.value.toRuntimeValue()),
-        ])
-    }
-}
-
-
-public struct CounterArgs {}
-
-public struct CircuitContext {
-    public var contractAddressBytes: Data
-    public var contractStateBytes: Data
-    public var privateState: Any
-    public var coinPublicKeyBytes: Data
-    public var currentTimeSecs: Int64
-    public var ledgerParametersBytes: Data?
-}
-
-public struct CircuitResults {
-    public var result: Any
-    public var context: CircuitContext
-    public var inputBytes: Data
-    public var outputBytes: Data
-}
-
-public struct ConstructorContext {
-    public var initialPrivateState: Any
-    public var coinPublicKeyBytes: Data
-    public var signingKeyBytes: Data?
-}
-
-public struct ConstructorResult {
-    public var initialContractStateBytes: Data
-    public var initialPrivateState: Any
+public struct CounterArgs {
+    public init() {}
 }
 
 public struct CounterLedger {
     public let round: UInt64
+
+    public init(round: UInt64) {
+        self.round = round
+    }
 }
 
 public final class Counter {
@@ -101,6 +33,14 @@ public final class Counter {
     private let executable: IrExecutable
     private let ledgerSchemas: LedgerSchemasHandle
     public let circuits: CounterCircuits
+
+    /// Build a self-contained `Artifact` from this contract's embedded runtime IR.
+    public static func artifact() throws -> Artifact {
+        guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {
+            throw NSError(domain: "moonproof.contract", code: 1)
+        }
+        return try artifactFromBytes(name: Self.contractName, runtimeIr: bytes, verifierKeys: [:])
+    }
 
     public init(witnesses: any Witnesses) throws {
         self.witnessesCallback = witnesses
@@ -142,7 +82,7 @@ public final class Counter {
         witnesses: Witnesses? = nil
     ) async throws -> CounterHandle {
         let contract = try await chain.deploy(
-            Self.contractName,
+            try Self.artifact(),
             as: account,
             args: args,
             privateState: privateState,
@@ -159,13 +99,81 @@ public final class Counter {
         witnesses: Witnesses? = nil
     ) async throws -> CounterHandle {
         let contract = try await chain.join(
-            Self.contractName,
+            try Self.artifact(),
             address: address,
             privateState: privateState,
             witnesses: witnesses
         )
         return CounterHandle(contract: contract)
     }
+}
+
+public extension Counter {
+    struct Either {
+        public let is_left: Bool
+        public let left: Data
+        public let right: Data
+
+        public init(is_left: Bool, left: Data, right: Data) {
+            self.is_left = is_left
+            self.left = left
+            self.right = right
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "is_left", value: RuntimeValue.bool(value: self.is_left)),
+                RuntimeValueEntry(key: "left", value: RuntimeValue.bytes(value: self.left)),
+                RuntimeValueEntry(key: "right", value: RuntimeValue.bytes(value: self.right)),
+            ])
+        }
+    }
+
+    struct ContractAddress {
+        public let bytes: Data
+
+        public init(bytes: Data) {
+            self.bytes = bytes
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
+            ])
+        }
+    }
+
+    struct UserAddress {
+        public let bytes: Data
+
+        public init(bytes: Data) {
+            self.bytes = bytes
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
+            ])
+        }
+    }
+
+    struct Maybe {
+        public let is_some: Bool
+        public let value: Counter.Either
+
+        public init(is_some: Bool, value: Counter.Either) {
+            self.is_some = is_some
+            self.value = value
+        }
+
+        public func toRuntimeValue() -> RuntimeValue {
+            RuntimeValue.object(entries: [
+                RuntimeValueEntry(key: "is_some", value: RuntimeValue.bool(value: self.is_some)),
+                RuntimeValueEntry(key: "value", value: self.value.toRuntimeValue()),
+            ])
+        }
+    }
+
 }
 
 public final class CounterCircuits {
