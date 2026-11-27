@@ -797,6 +797,18 @@ impl Chain {
         Ok(())
     }
 
+    /// Contract `id`'s full ledger [`ContractState`] (operations, data, balance,
+    /// maintenance authority).
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn contract_state(&self, id: ContractId) -> Result<ContractState<Db>> {
+        let state = self.state.lock().await;
+        let deployed = deployment(&state.contracts, id)?;
+        Ok(deployed.sim.contract_state().clone())
+    }
+
     /// Contract `id`'s public state, serialized as the ledger holds it: a
     /// value appearing in these bytes is visible to everyone.
     ///

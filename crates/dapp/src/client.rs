@@ -27,7 +27,7 @@ use moonproof_contracts::{
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_ledger::onchain_runtime::state::ContractState;
-use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize, Serializable as _};
+use moonproof_ledger::serialize::{tagged_serialize, Serializable as _};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::zswap::ledger::State as ZswapChainState;
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
@@ -688,10 +688,7 @@ impl ContractHandle {
     pub async fn state(&self) -> SdkResult<Option<ContractState<InMemoryDB>>> {
         match (&self.client.inner.backend, &self.target) {
             (Backend::Simulator(sim), HandleTarget::Simulator { id }) => {
-                let bytes = sim.chain.public_state(*id).await?;
-                let state: ContractState<InMemoryDB> = tagged_deserialize(bytes.as_slice())
-                    .map_err(|e| SdkError::Chain(format!("deserialize simulator state: {e}")))?;
-                Ok(Some(state))
+                Ok(Some(sim.chain.contract_state(*id).await?))
             }
             (Backend::Network(_), HandleTarget::Network { .. }) => {
                 self.client.query_contract_state(&self.address).await
@@ -746,7 +743,10 @@ impl ContractHandle {
     pub async fn snapshot(&self) -> SdkResult<ContractSnapshot> {
         match (&self.client.inner.backend, &self.target) {
             (Backend::Simulator(sim), HandleTarget::Simulator { id }) => {
-                let contract_state_bytes = sim.chain.public_state(*id).await?;
+                let contract_state = sim.chain.contract_state(*id).await?;
+                let mut contract_state_bytes = Vec::new();
+                tagged_serialize(&contract_state, &mut contract_state_bytes)
+                    .map_err(|e| SdkError::Chain(format!("serialize contract state: {e}")))?;
                 let mut zswap_chain_state_bytes = Vec::new();
                 tagged_serialize(
                     &ZswapChainState::<InMemoryDB>::new(),
