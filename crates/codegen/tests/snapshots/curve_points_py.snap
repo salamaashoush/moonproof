@@ -89,33 +89,14 @@ def _from_runtime_value(v: RuntimeValue) -> Any:
     return v
 
 @dataclass
-class WeierstrassKeys:
-    jubjub: JubjubPoint
-    k1: Secp256k1Point
-
-@dataclass
 class Ed25519Signature:
     r: Curve25519Point
     s: bytes
 
 @dataclass
-class Either:
-    is_left: bool
-    left: bytes
-    right: bytes
-
-@dataclass
-class ContractAddress:
-    bytes: bytes
-
-@dataclass
-class UserAddress:
-    bytes: bytes
-
-@dataclass
-class Maybe:
-    is_some: bool
-    value: Either
+class WeierstrassKeys:
+    jubjub: JubjubPoint
+    k1: Secp256k1Point
 
 
 @dataclass

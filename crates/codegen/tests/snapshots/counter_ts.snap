@@ -21,26 +21,6 @@ import {
 
 export type WitnessCallback = (args: WitnessInvokeArgs) => WitnessInvocation;
 
-export interface Either {
-  is_left: boolean;
-  left: Uint8Array;
-  right: Uint8Array;
-}
-
-export interface ContractAddress {
-  bytes: Uint8Array;
-}
-
-export interface UserAddress {
-  bytes: Uint8Array;
-}
-
-export interface Maybe {
-  is_some: boolean;
-  value: Either;
-}
-
-
 export type CounterArgs = Record<string, never>;
 
 export type Witnesses<PS> = Record<string, never>;

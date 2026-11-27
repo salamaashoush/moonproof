@@ -25,6 +25,20 @@ var VerifierKeyDigests = map[string]string{
 // runtime-ir.cbor bytes, base64-encoded.
 RuntimeIrCborBase64 = "<scrubbed>
 
+type ShieldedCoinInfo struct {
+    Nonce []byte
+    Color []byte
+    Value *big.Int
+}
+
+func (v ShieldedCoinInfo) ToRuntimeValue() runtimeffi.RuntimeValue {
+    return runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{
+        {Key: "nonce", Value: runtimeffi.RuntimeValueBytes{Value: v.Nonce}},
+        {Key: "color", Value: runtimeffi.RuntimeValueBytes{Value: v.Color}},
+        {Key: "value", Value: runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", v.Value)}},
+    }}
+}
+
 type QualifiedShieldedCoinInfo struct {
     Nonce []byte
     Color []byte
@@ -51,20 +65,6 @@ func (v ZswapCoinPublicKey) ToRuntimeValue() runtimeffi.RuntimeValue {
     }}
 }
 
-type ShieldedCoinInfo struct {
-    Nonce []byte
-    Color []byte
-    Value *big.Int
-}
-
-func (v ShieldedCoinInfo) ToRuntimeValue() runtimeffi.RuntimeValue {
-    return runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{
-        {Key: "nonce", Value: runtimeffi.RuntimeValueBytes{Value: v.Nonce}},
-        {Key: "color", Value: runtimeffi.RuntimeValueBytes{Value: v.Color}},
-        {Key: "value", Value: runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", v.Value)}},
-    }}
-}
-
 type Maybe struct {
     IsSome bool
     Value ShieldedCoinInfo
@@ -86,72 +86,6 @@ func (v ShieldedSendResult) ToRuntimeValue() runtimeffi.RuntimeValue {
     return runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{
         {Key: "change", Value: v.Change.ToRuntimeValue()},
         {Key: "sent", Value: v.Sent.ToRuntimeValue()},
-    }}
-}
-
-type ContractAddress struct {
-    Bytes []byte
-}
-
-func (v ContractAddress) ToRuntimeValue() runtimeffi.RuntimeValue {
-    return runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{
-        {Key: "bytes", Value: runtimeffi.RuntimeValueBytes{Value: v.Bytes}},
-    }}
-}
-
-type Either struct {
-    IsLeft bool
-    Left ZswapCoinPublicKey
-    Right ContractAddress
-}
-
-func (v Either) ToRuntimeValue() runtimeffi.RuntimeValue {
-    return runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{
-        {Key: "is_left", Value: runtimeffi.RuntimeValueBool{Value: v.IsLeft}},
-        {Key: "left", Value: v.Left.ToRuntimeValue()},
-        {Key: "right", Value: v.Right.ToRuntimeValue()},
-    }}
-}
-
-func EitherCoinPublicKey(bytes []byte) Either {
-    return Either{
-        IsLeft: true,
-        Left:   ZswapCoinPublicKey{Bytes: bytes},
-        Right:  ContractAddress{Bytes: make([]byte, 32)},
-    }
-}
-
-func EitherContract(bytes []byte) Either {
-    return Either{
-        IsLeft: false,
-        Left:   ZswapCoinPublicKey{Bytes: make([]byte, 32)},
-        Right:  ContractAddress{Bytes: bytes},
-    }
-}
-
-type CoinPreimage struct {
-    DomainSep []byte
-    Info ShieldedCoinInfo
-    DataType bool
-    Data []byte
-}
-
-func (v CoinPreimage) ToRuntimeValue() runtimeffi.RuntimeValue {
-    return runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{
-        {Key: "domain_sep", Value: runtimeffi.RuntimeValueBytes{Value: v.DomainSep}},
-        {Key: "info", Value: v.Info.ToRuntimeValue()},
-        {Key: "dataType", Value: runtimeffi.RuntimeValueBool{Value: v.DataType}},
-        {Key: "data", Value: runtimeffi.RuntimeValueBytes{Value: v.Data}},
-    }}
-}
-
-type UserAddress struct {
-    Bytes []byte
-}
-
-func (v UserAddress) ToRuntimeValue() runtimeffi.RuntimeValue {
-    return runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{
-        {Key: "bytes", Value: runtimeffi.RuntimeValueBytes{Value: v.Bytes}},
     }}
 }
 

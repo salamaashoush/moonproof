@@ -28,17 +28,6 @@ import uniffi.moonproof.Secp256r1Point
 import uniffi.moonproof.Witnesses
 import java.util.Base64
 
-data class WeierstrassKeys(
-    val jubjub: JubjubPoint,
-    val k1: Secp256k1Point,
-)
-
-fun WeierstrassKeys.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("jubjub", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(this.jubjub.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(this.jubjub.y))))),
-        RuntimeValueEntry("k1", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(this.k1.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(this.k1.y)), RuntimeValueEntry("identity", RuntimeValue.Bool(this.k1.identity))))),
-    ))
-
 data class Ed25519Signature(
     val r: Curve25519Point,
     val s: ByteArray,
@@ -50,46 +39,15 @@ fun Ed25519Signature.toRuntimeValue(): RuntimeValue =
         RuntimeValueEntry("s", RuntimeValue.Bytes(this.s)),
     ))
 
-data class Either(
-    val is_left: Boolean,
-    val left: ByteArray,
-    val right: ByteArray,
+data class WeierstrassKeys(
+    val jubjub: JubjubPoint,
+    val k1: Secp256k1Point,
 )
 
-fun Either.toRuntimeValue(): RuntimeValue =
+fun WeierstrassKeys.toRuntimeValue(): RuntimeValue =
     RuntimeValue.Object(listOf(
-        RuntimeValueEntry("is_left", RuntimeValue.Bool(this.is_left)),
-        RuntimeValueEntry("left", RuntimeValue.Bytes(this.left)),
-        RuntimeValueEntry("right", RuntimeValue.Bytes(this.right)),
-    ))
-
-data class ContractAddress(
-    val bytes: ByteArray,
-)
-
-fun ContractAddress.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("bytes", RuntimeValue.Bytes(this.bytes)),
-    ))
-
-data class UserAddress(
-    val bytes: ByteArray,
-)
-
-fun UserAddress.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("bytes", RuntimeValue.Bytes(this.bytes)),
-    ))
-
-data class Maybe(
-    val is_some: Boolean,
-    val value: Either,
-)
-
-fun Maybe.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("is_some", RuntimeValue.Bool(this.is_some)),
-        RuntimeValueEntry("value", this.value.toRuntimeValue()),
+        RuntimeValueEntry("jubjub", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(this.jubjub.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(this.jubjub.y))))),
+        RuntimeValueEntry("k1", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(this.k1.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(this.k1.y)), RuntimeValueEntry("identity", RuntimeValue.Bool(this.k1.identity))))),
     ))
 
 

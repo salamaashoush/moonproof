@@ -27,18 +27,6 @@ var VerifierKeyDigests = map[string]string{
 // runtime-ir.cbor bytes, base64-encoded.
 RuntimeIrCborBase64 = "<scrubbed>
 
-type WeierstrassKeys struct {
-    Jubjub runtimeffi.JubjubPoint
-    K1 runtimeffi.Secp256k1Point
-}
-
-func (v WeierstrassKeys) ToRuntimeValue() runtimeffi.RuntimeValue {
-    return runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{
-        {Key: "jubjub", Value: runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: v.Jubjub.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: v.Jubjub.Y}}}}},
-        {Key: "k1", Value: runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: v.K1.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: v.K1.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: v.K1.Identity}}}}},
-    }}
-}
-
 type Ed25519Signature struct {
     R runtimeffi.Curve25519Point
     S []byte
@@ -51,49 +39,15 @@ func (v Ed25519Signature) ToRuntimeValue() runtimeffi.RuntimeValue {
     }}
 }
 
-type Either struct {
-    IsLeft bool
-    Left []byte
-    Right []byte
+type WeierstrassKeys struct {
+    Jubjub runtimeffi.JubjubPoint
+    K1 runtimeffi.Secp256k1Point
 }
 
-func (v Either) ToRuntimeValue() runtimeffi.RuntimeValue {
+func (v WeierstrassKeys) ToRuntimeValue() runtimeffi.RuntimeValue {
     return runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{
-        {Key: "is_left", Value: runtimeffi.RuntimeValueBool{Value: v.IsLeft}},
-        {Key: "left", Value: runtimeffi.RuntimeValueBytes{Value: v.Left}},
-        {Key: "right", Value: runtimeffi.RuntimeValueBytes{Value: v.Right}},
-    }}
-}
-
-type ContractAddress struct {
-    Bytes []byte
-}
-
-func (v ContractAddress) ToRuntimeValue() runtimeffi.RuntimeValue {
-    return runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{
-        {Key: "bytes", Value: runtimeffi.RuntimeValueBytes{Value: v.Bytes}},
-    }}
-}
-
-type UserAddress struct {
-    Bytes []byte
-}
-
-func (v UserAddress) ToRuntimeValue() runtimeffi.RuntimeValue {
-    return runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{
-        {Key: "bytes", Value: runtimeffi.RuntimeValueBytes{Value: v.Bytes}},
-    }}
-}
-
-type Maybe struct {
-    IsSome bool
-    Value Either
-}
-
-func (v Maybe) ToRuntimeValue() runtimeffi.RuntimeValue {
-    return runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{
-        {Key: "is_some", Value: runtimeffi.RuntimeValueBool{Value: v.IsSome}},
-        {Key: "value", Value: v.Value.ToRuntimeValue()},
+        {Key: "jubjub", Value: runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: v.Jubjub.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: v.Jubjub.Y}}}}},
+        {Key: "k1", Value: runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: v.K1.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: v.K1.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: v.K1.Identity}}}}},
     }}
 }
 

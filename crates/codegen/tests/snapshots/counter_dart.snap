@@ -9,63 +9,10 @@ import 'dart:typed_data';
 
 import 'package:moonproof_sdk/moonproof_sdk.dart';
 
-class Either {
-  const Either({
-    required this.isLeft,
-    required this.left,
-    required this.right,
-  });
-  final bool isLeft;
-  final Uint8List left;
-  final Uint8List right;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'is_left': MoonproofBool(isLeft),
-        'left': MoonproofBytes(left),
-        'right': MoonproofBytes(right),
-      });
-}
-
-class ContractAddress {
-  const ContractAddress({
-    required this.bytes,
-  });
-  final Uint8List bytes;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'bytes': MoonproofBytes(bytes),
-      });
-}
-
-class UserAddress {
-  const UserAddress({
-    required this.bytes,
-  });
-  final Uint8List bytes;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'bytes': MoonproofBytes(bytes),
-      });
-}
-
-class Maybe {
-  const Maybe({
-    required this.isSome,
-    required this.value,
-  });
-  final bool isSome;
-  final Either value;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'is_some': MoonproofBool(isSome),
-        'value': value.toMoonproofValue(),
-      });
-}
-
-
-class CounterArgs {
+class CounterArgs implements MoonproofEncodable {
   const CounterArgs();
 
+  @override
   MoonproofValue toMoonproofValue() => const MoonproofNull();
 }
 
@@ -77,69 +24,50 @@ abstract final class Counter {
   };
 runtimeIrCborBase64 = '<scrubbed>
 
-  /// Deploy `counter` on [chain] and return a typed handle.
   static Future<CounterHandle> deploy(
     MoonproofChain chain, {
     String? account,
     Object? args,
     Object? privateState,
     Object? witnesses,
-  }) async {
-    final encodedArgs = args is CounterArgs ? args.toMoonproofValue() : args;
-    final options = DeployOptions(
-      account: account,
-      args: encodedArgs,
-      privateState: privateState,
-      witnesses: witnesses,
-      runtimeIrCborBase64: runtimeIrCborBase64,
-    );
-    final contract = await chain.deploy(contractName, options: options);
-    return CounterHandle(contract);
-  }
+  }) =>
+      MoonproofContractBinding.deploy(
+        chain: chain,
+        contractName: contractName,
+        runtimeIrCborBase64: runtimeIrCborBase64,
+        wrap: CounterHandle.new,
+        account: account,
+        args: args,
+        privateState: privateState,
+        witnesses: witnesses,
+      );
 
-  /// Attach to an already-deployed `counter` instance on [chain].
   static Future<CounterHandle> join(
     MoonproofChain chain,
     String address, {
     Object? privateState,
     Object? witnesses,
-  }) async {
-    final contract = await chain.join(
-      contractName,
-      address,
-      privateState: privateState,
-      witnesses: witnesses,
-      runtimeIrCborBase64: runtimeIrCborBase64,
-    );
-    return CounterHandle(contract);
-  }
+  }) =>
+      MoonproofContractBinding.join(
+        chain: chain,
+        contractName: contractName,
+        runtimeIrCborBase64: runtimeIrCborBase64,
+        address: address,
+        wrap: CounterHandle.new,
+        privateState: privateState,
+        witnesses: witnesses,
+      );
 }
 
-/// Typed handle to a deployed or joined [Counter] contract on a [MoonproofChain].
-class CounterHandle {
-  const CounterHandle(this.contract);
-
-  final MoonproofContract contract;
-
-  String get address => contract.address;
-  String get name => contract.name;
+class CounterHandle extends MoonproofContractHandle {
+  const CounterHandle(super.contract);
 
   CounterHandle asAccount(String name) => CounterHandle(contract.asAccount(name));
 
-  Future<Map<String, Object?>> state() => contract.state();
-
   Future<MoonproofValue> increment() =>
       contract.call('increment', const []);
-
   Future<Uint8List> proveIncrement() =>
       contract.prove('increment', const []);
 
-  Future<BigInt> readRound() async {
-    final value = await contract.read('round');
-    return switch (value) {
-      MoonproofInt(:final asBigInt) => asBigInt,
-      _ => throw StateError('Expected integer for ledger field `round`'),
-    };
-  }
-
+  Future<BigInt> readRound() => readCounter('round');
 }

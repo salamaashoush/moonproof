@@ -302,22 +302,45 @@ class _BalanceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [scheme.primary, scheme.tertiary],
+          colors: isDark
+              ? const [Color(0xFF231710), Color(0xFF161A23), Color(0xFF11141B)]
+              : [scheme.primary, const Color(0xFFFF9447)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark
+              ? scheme.primary.withValues(alpha: 0.42)
+              : Colors.transparent,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: (isDark ? Colors.black : scheme.primary).withValues(alpha: 0.25),
+            blurRadius: 28,
+            offset: const Offset(0, 14),
+            spreadRadius: -10,
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Balance',
-            style: TextStyle(color: scheme.onPrimary.withValues(alpha: 0.85)),
+            'BALANCE',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.15,
+              color: isDark
+                  ? scheme.primary
+                  : scheme.onPrimary.withValues(alpha: 0.85),
+            ),
           ),
           const SizedBox(height: 8),
           // Render placeholder dashes immediately on first build —

@@ -24,49 +24,6 @@ import uniffi.moonproof.RuntimeValueEntry
 import uniffi.moonproof.Witnesses
 import java.util.Base64
 
-data class Either(
-    val is_left: Boolean,
-    val left: ByteArray,
-    val right: ByteArray,
-)
-
-fun Either.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("is_left", RuntimeValue.Bool(this.is_left)),
-        RuntimeValueEntry("left", RuntimeValue.Bytes(this.left)),
-        RuntimeValueEntry("right", RuntimeValue.Bytes(this.right)),
-    ))
-
-data class ContractAddress(
-    val bytes: ByteArray,
-)
-
-fun ContractAddress.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("bytes", RuntimeValue.Bytes(this.bytes)),
-    ))
-
-data class UserAddress(
-    val bytes: ByteArray,
-)
-
-fun UserAddress.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("bytes", RuntimeValue.Bytes(this.bytes)),
-    ))
-
-data class Maybe(
-    val is_some: Boolean,
-    val value: Either,
-)
-
-fun Maybe.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("is_some", RuntimeValue.Bool(this.is_some)),
-        RuntimeValueEntry("value", this.value.toRuntimeValue()),
-    ))
-
-
 class CounterArgs
 
 data class CircuitContext(

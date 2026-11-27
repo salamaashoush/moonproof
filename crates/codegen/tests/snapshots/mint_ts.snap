@@ -21,40 +21,8 @@ import {
 
 export type WitnessCallback = (args: WitnessInvokeArgs) => WitnessInvocation;
 
-export interface ShieldedCoinInfo {
-  nonce: Uint8Array;
-  color: Uint8Array;
-  value: bigint;
-}
-
 export interface ZswapCoinPublicKey {
   bytes: Uint8Array;
-}
-
-export interface ContractAddress {
-  bytes: Uint8Array;
-}
-
-export interface Either {
-  is_left: boolean;
-  left: ZswapCoinPublicKey;
-  right: ContractAddress;
-}
-
-export interface CoinPreimage {
-  domain_sep: Uint8Array;
-  info: ShieldedCoinInfo;
-  dataType: boolean;
-  data: Uint8Array;
-}
-
-export interface UserAddress {
-  bytes: Uint8Array;
-}
-
-export interface Maybe {
-  is_some: boolean;
-  value: Either;
 }
 
 

@@ -74,6 +74,12 @@ def _from_runtime_value(v: RuntimeValue) -> Any:
     return v
 
 @dataclass
+class ShieldedCoinInfo:
+    nonce: bytes
+    color: bytes
+    value: int
+
+@dataclass
 class QualifiedShieldedCoinInfo:
     nonce: bytes
     color: bytes
@@ -85,12 +91,6 @@ class ZswapCoinPublicKey:
     bytes: bytes
 
 @dataclass
-class ShieldedCoinInfo:
-    nonce: bytes
-    color: bytes
-    value: int
-
-@dataclass
 class Maybe:
     is_some: bool
     value: ShieldedCoinInfo
@@ -99,35 +99,6 @@ class Maybe:
 class ShieldedSendResult:
     change: Maybe
     sent: ShieldedCoinInfo
-
-@dataclass
-class ContractAddress:
-    bytes: bytes
-
-@dataclass
-class Either:
-    is_left: bool
-    left: ZswapCoinPublicKey
-    right: ContractAddress
-
-    @classmethod
-    def coin_public_key(cls, key_bytes: bytes) -> Either:
-        return cls(is_left=True, left=ZswapCoinPublicKey(bytes=key_bytes), right=ContractAddress(bytes=bytes(32)))
-
-    @classmethod
-    def contract(cls, addr_bytes: bytes) -> Either:
-        return cls(is_left=False, left=ZswapCoinPublicKey(bytes=bytes(32)), right=ContractAddress(bytes=addr_bytes))
-
-@dataclass
-class CoinPreimage:
-    domain_sep: bytes
-    info: ShieldedCoinInfo
-    dataType: bool
-    data: bytes
-
-@dataclass
-class UserAddress:
-    bytes: bytes
 
 
 @dataclass

@@ -25,33 +25,14 @@ import {
 
 export type WitnessCallback = (args: WitnessInvokeArgs) => WitnessInvocation;
 
-export interface WeierstrassKeys {
-  jubjub: JubjubPoint;
-  k1: Secp256k1Point;
-}
-
 export interface Ed25519Signature {
   r: Curve25519Point;
   s: Uint8Array;
 }
 
-export interface Either {
-  is_left: boolean;
-  left: Uint8Array;
-  right: Uint8Array;
-}
-
-export interface ContractAddress {
-  bytes: Uint8Array;
-}
-
-export interface UserAddress {
-  bytes: Uint8Array;
-}
-
-export interface Maybe {
-  is_some: boolean;
-  value: Either;
+export interface WeierstrassKeys {
+  jubjub: JubjubPoint;
+  k1: Secp256k1Point;
 }
 
 

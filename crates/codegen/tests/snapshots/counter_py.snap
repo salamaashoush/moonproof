@@ -74,26 +74,6 @@ def _from_runtime_value(v: RuntimeValue) -> Any:
     return v
 
 @dataclass
-class Either:
-    is_left: bool
-    left: bytes
-    right: bytes
-
-@dataclass
-class ContractAddress:
-    bytes: bytes
-
-@dataclass
-class UserAddress:
-    bytes: bytes
-
-@dataclass
-class Maybe:
-    is_some: bool
-    value: Either
-
-
-@dataclass
 class CounterArgs:
     pass
 

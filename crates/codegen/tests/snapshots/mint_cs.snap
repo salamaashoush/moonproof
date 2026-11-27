@@ -11,88 +11,12 @@ using uniffi.moonproof;
 
 namespace App.Contracts.Mint;
 
-public sealed record ShieldedCoinInfo(
-    byte[] Nonce,
-    byte[] Color,
-    System.Numerics.BigInteger Value
-) {
-    public RuntimeValue ToRuntimeValue() =>
-        new RuntimeValue.Object(new RuntimeValueEntry[] {
-            new RuntimeValueEntry("nonce", new RuntimeValue.Bytes(this.Nonce)),
-            new RuntimeValueEntry("color", new RuntimeValue.Bytes(this.Color)),
-            new RuntimeValueEntry("value", new RuntimeValue.Int(this.Value.ToString())),
-        });
-}
-
 public sealed record ZswapCoinPublicKey(
     byte[] Bytes
 ) {
     public RuntimeValue ToRuntimeValue() =>
         new RuntimeValue.Object(new RuntimeValueEntry[] {
             new RuntimeValueEntry("bytes", new RuntimeValue.Bytes(this.Bytes)),
-        });
-}
-
-public sealed record ContractAddress(
-    byte[] Bytes
-) {
-    public RuntimeValue ToRuntimeValue() =>
-        new RuntimeValue.Object(new RuntimeValueEntry[] {
-            new RuntimeValueEntry("bytes", new RuntimeValue.Bytes(this.Bytes)),
-        });
-}
-
-public sealed record Either(
-    bool IsLeft,
-    ZswapCoinPublicKey Left,
-    ContractAddress Right
-) {
-    public RuntimeValue ToRuntimeValue() =>
-        new RuntimeValue.Object(new RuntimeValueEntry[] {
-            new RuntimeValueEntry("is_left", new RuntimeValue.Bool(this.IsLeft)),
-            new RuntimeValueEntry("left", this.Left.ToRuntimeValue()),
-            new RuntimeValueEntry("right", this.Right.ToRuntimeValue()),
-        });
-
-    public static Either CoinPublicKey(byte[] bytes) =>
-        new(true, new ZswapCoinPublicKey(bytes), new ContractAddress(new byte[32]));
-
-    public static Either Contract(byte[] bytes) =>
-        new(false, new ZswapCoinPublicKey(new byte[32]), new ContractAddress(bytes));
-}
-
-public sealed record CoinPreimage(
-    byte[] DomainSep,
-    ShieldedCoinInfo Info,
-    bool DataType,
-    byte[] Data
-) {
-    public RuntimeValue ToRuntimeValue() =>
-        new RuntimeValue.Object(new RuntimeValueEntry[] {
-            new RuntimeValueEntry("domain_sep", new RuntimeValue.Bytes(this.DomainSep)),
-            new RuntimeValueEntry("info", this.Info.ToRuntimeValue()),
-            new RuntimeValueEntry("dataType", new RuntimeValue.Bool(this.DataType)),
-            new RuntimeValueEntry("data", new RuntimeValue.Bytes(this.Data)),
-        });
-}
-
-public sealed record UserAddress(
-    byte[] Bytes
-) {
-    public RuntimeValue ToRuntimeValue() =>
-        new RuntimeValue.Object(new RuntimeValueEntry[] {
-            new RuntimeValueEntry("bytes", new RuntimeValue.Bytes(this.Bytes)),
-        });
-}
-
-public sealed record Maybe(
-    bool IsSome,
-    Either Value
-) {
-    public RuntimeValue ToRuntimeValue() =>
-        new RuntimeValue.Object(new RuntimeValueEntry[] {
-            new RuntimeValueEntry("is_some", new RuntimeValue.Bool(this.IsSome)),
-            new RuntimeValueEntry("value", this.Value.ToRuntimeValue()),
         });
 }
 

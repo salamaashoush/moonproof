@@ -13,7 +13,9 @@ use std::collections::BTreeSet;
 use proc_macro2::{Literal, TokenStream};
 use quote::quote;
 
-use moonproof_codegen_core::{BindingKind, NominalDecl, RustBinding, TypedContractIR};
+use moonproof_codegen_core::{
+    BindingKind, BindingModel, NominalDecl, RustBinding, TypedContractIR,
+};
 use moonproof_runtime_ir::ir::TypeDescriptor;
 
 use crate::rust::error::Result;
@@ -27,6 +29,22 @@ use crate::rust::surface::{
 /// Iteration order matches the IR's declaration order so output is
 /// deterministic.
 pub fn emit_types_module(typed: &TypedContractIR) -> Result<TokenStream> {
+    // Only emit nominal types actually reachable from the contract's public
+    // surface (constructor, exported provable circuits, witnesses, and
+    // exported ledger fields) — omitting unused Compact stdlib descriptors.
+    let reachable_names: BTreeSet<String> = BindingModel::build(typed).map_or_default(|model| {
+        model
+            .nominals
+            .into_iter()
+            .filter_map(|d| match d {
+                TypeDescriptor::Struct { name, .. } | TypeDescriptor::Enum { name, .. } => {
+                    Some(name.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    });
+
     let mut emitted_decls: BTreeSet<String> = BTreeSet::new();
     let mut emitted_impls: BTreeSet<String> = BTreeSet::new();
     let mut decl_items: Vec<TokenStream> = Vec::new();
@@ -36,6 +54,9 @@ pub fn emit_types_module(typed: &TypedContractIR) -> Result<TokenStream> {
         let descriptor = typed.runtime_ir.descriptors.get(descriptor_id);
         match &binding.kind {
             BindingKind::Struct(decl) => {
+                if !reachable_names.contains(&decl.ir_name) {
+                    continue;
+                }
                 if emitted_decls.insert(decl.canonical_name.clone()) {
                     decl_items.push(emit_struct_decl(decl)?);
                 }
@@ -48,6 +69,9 @@ pub fn emit_types_module(typed: &TypedContractIR) -> Result<TokenStream> {
                 }
             }
             BindingKind::Enum(decl) => {
+                if !reachable_names.contains(&decl.ir_name) {
+                    continue;
+                }
                 if emitted_decls.insert(decl.canonical_name.clone()) {
                     decl_items.push(emit_enum_decl(decl));
                 }

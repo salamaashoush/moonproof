@@ -16,7 +16,7 @@
 
 use std::collections::BTreeSet;
 
-use moonproof_runtime_ir::ir::{Argument, LedgerField, TypeDescriptor, Witness};
+use moonproof_runtime_ir::ir::{Argument, LedgerField, Storage, TypeDescriptor, Witness};
 
 use crate::error::Result;
 use crate::ir::TypedContractIR;
@@ -118,17 +118,17 @@ impl<'a> BindingModel<'a> {
             schema_version: ir.schema_version,
         };
 
-        // Nominal collection mirrors the historical emitter walk
-        // byte-for-byte: descriptors map first, then circuit
-        // args + results, then witness args + results, then
-        // constructor args; within one descriptor children come
-        // before parents; first occurrence wins.
+        // Collect only nominal types actually reachable from the contract's
+        // public API (constructor, exported provable circuits, witnesses, and
+        // exported ledger fields) — omitting unused stdlib descriptors and
+        // private internal helper circuits so every target language stays
+        // concise and free of dead boilerplate.
         let mut seen = BTreeSet::new();
         let mut nominals = Vec::new();
-        for d in ir.descriptors.values() {
-            collect_nominals(d, &mut seen, &mut nominals);
+        for a in &ir.constructor.arguments {
+            collect_nominals(&a.arg_type, &mut seen, &mut nominals);
         }
-        for c in &ir.circuits {
+        for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
             for a in &c.arguments {
                 collect_nominals(&a.arg_type, &mut seen, &mut nominals);
             }
@@ -140,29 +140,28 @@ impl<'a> BindingModel<'a> {
             }
             collect_nominals(&w.result_type, &mut seen, &mut nominals);
         }
-        for a in &ir.constructor.arguments {
-            collect_nominals(&a.arg_type, &mut seen, &mut nominals);
+        for f in ir.ledger.iter().filter(|f| f.exported) {
+            collect_storage_nominals(&f.storage, &mut seen, &mut nominals);
         }
 
         let mut curve_points = BTreeSet::new();
-        let signatures = ir
-            .circuits
-            .iter()
-            .flat_map(|c| {
-                c.arguments
-                    .iter()
-                    .map(|a| &a.arg_type)
-                    .chain([&c.result_type])
-            })
-            .chain(ir.witnesses.iter().flat_map(|w| {
-                w.arguments
-                    .iter()
-                    .map(|a| &a.arg_type)
-                    .chain([&w.result_type])
-            }))
-            .chain(ir.constructor.arguments.iter().map(|a| &a.arg_type));
-        for d in ir.descriptors.values().chain(signatures) {
-            collect_curve_points(d, &mut curve_points);
+        for a in &ir.constructor.arguments {
+            collect_curve_points(&a.arg_type, &mut curve_points);
+        }
+        for c in ir.circuits.iter().filter(|c| c.exported && c.proof) {
+            for a in &c.arguments {
+                collect_curve_points(&a.arg_type, &mut curve_points);
+            }
+            collect_curve_points(&c.result_type, &mut curve_points);
+        }
+        for w in &ir.witnesses {
+            for a in &w.arguments {
+                collect_curve_points(&a.arg_type, &mut curve_points);
+            }
+            collect_curve_points(&w.result_type, &mut curve_points);
+        }
+        for f in ir.ledger.iter().filter(|f| f.exported) {
+            collect_storage_curve_points(&f.storage, &mut curve_points);
         }
 
         let circuits = ir
@@ -204,6 +203,66 @@ impl<'a> BindingModel<'a> {
             .enumerate()
             .filter(|(_, f)| f.exported)
             .collect()
+    }
+
+    /// Nominal types (`Struct` / `Enum`) actually reachable from the
+    /// contract's public API: constructor arguments, exported provable
+    /// circuits (arguments + results), and exported ledger fields.
+    ///
+    /// Omits internal/unexported helper types (such as Compact stdlib
+    /// internal structs only referenced inside private helper circuits),
+    /// keeping generated bindings concise and free of dead types.
+    #[must_use]
+    pub fn public_nominals(&self) -> Vec<&'a TypeDescriptor> {
+        let mut seen = BTreeSet::new();
+        let mut out = Vec::new();
+        for a in self.constructor.arguments {
+            collect_nominals(&a.arg_type, &mut seen, &mut out);
+        }
+        for c in &self.circuits {
+            for a in c.arguments {
+                collect_nominals(&a.arg_type, &mut seen, &mut out);
+            }
+            collect_nominals(c.result_type, &mut seen, &mut out);
+        }
+        for (_, f) in self.exported_ledger() {
+            collect_storage_nominals(&f.storage, &mut seen, &mut out);
+        }
+        out
+    }
+}
+
+fn collect_storage_nominals<'a>(
+    storage: &'a Storage,
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<&'a TypeDescriptor>,
+) {
+    match storage {
+        Storage::Counter => {}
+        Storage::Cell { of }
+        | Storage::Set { of }
+        | Storage::List { of }
+        | Storage::MerkleTree { of }
+        | Storage::HistoricMerkleTree { of } => collect_nominals(of, seen, out),
+        Storage::Map { key, value } => {
+            collect_nominals(key, seen, out);
+            collect_nominals(value, seen, out);
+        }
+    }
+}
+
+fn collect_storage_curve_points(storage: &Storage, out: &mut BTreeSet<&'static str>) {
+    match storage {
+        Storage::Counter => {}
+        Storage::Cell { of }
+        | Storage::Set { of }
+        | Storage::List { of }
+        | Storage::MerkleTree { of }
+        | Storage::HistoricMerkleTree { of } => collect_curve_points(of, out),
+        Storage::Map { key, value } => {
+            collect_curve_points(key, out);
+            collect_curve_points(value, out);
+        }
     }
 }
 

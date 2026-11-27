@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -8,6 +7,8 @@ import 'generated/api/chain.dart' as frb;
 import 'generated/api/keystore.dart' as frb_ks;
 import 'generated/api/wallet.dart' as frb_wallet;
 import 'generated/frb_generated.dart';
+import 'library_loader_web.dart'
+    if (dart.library.io) 'library_loader_io.dart';
 import 'values.dart';
 
 /// Convert a Dart [MoonproofValue] into the FRB wire [frb.RuntimeValue].
@@ -128,31 +129,9 @@ abstract final class MoonproofSdk {
     ExternalLibrary? externalLibrary,
   }) async {
     if (_initialized) return;
-    final lib = externalLibrary ?? _tryOpenLibrary(libraryPath);
+    final lib = externalLibrary ?? tryOpenNativeLibrary(libraryPath);
     await MoonproofSdkBridge.init(externalLibrary: lib);
     _initialized = true;
-  }
-
-  static ExternalLibrary? _tryOpenLibrary(String? explicitPath) {
-    final candidates = <String>[
-      if (explicitPath != null && explicitPath.isNotEmpty) explicitPath,
-      if (Platform.environment['MOONPROOF_FLUTTER_SDK_LIB'] case final envPath?
-          when envPath.isNotEmpty)
-        envPath,
-    ];
-    for (final path in candidates) {
-      if (File(path).existsSync()) {
-        return ExternalLibrary.open(path);
-      }
-    }
-    if (Platform.isMacOS) {
-      final exeDir = File(Platform.resolvedExecutable).parent.path;
-      final bundleDylib = '$exeDir/../Frameworks/libmoonproof_flutter_sdk.dylib';
-      if (File(bundleDylib).existsSync()) {
-        return ExternalLibrary.open(bundleDylib);
-      }
-    }
-    return null;
   }
 
   /// Open an in-process simulator resolved from CWD or `MOONPROOF_PROJECT_ROOT`.

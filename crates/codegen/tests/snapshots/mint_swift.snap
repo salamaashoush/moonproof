@@ -103,26 +103,6 @@ public final class Mint {
 }
 
 public extension Mint {
-    struct ShieldedCoinInfo {
-        public let nonce: Data
-        public let color: Data
-        public let value: UInt128
-
-        public init(nonce: Data, color: Data, value: UInt128) {
-            self.nonce = nonce
-            self.color = color
-            self.value = value
-        }
-
-        public func toRuntimeValue() -> RuntimeValue {
-            RuntimeValue.object(entries: [
-                RuntimeValueEntry(key: "nonce", value: RuntimeValue.bytes(value: self.nonce)),
-                RuntimeValueEntry(key: "color", value: RuntimeValue.bytes(value: self.color)),
-                RuntimeValueEntry(key: "value", value: RuntimeValue.int(value: String(self.value))),
-            ])
-        }
-    }
-
     struct ZswapCoinPublicKey {
         public let bytes: Data
 
@@ -133,110 +113,6 @@ public extension Mint {
         public func toRuntimeValue() -> RuntimeValue {
             RuntimeValue.object(entries: [
                 RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-            ])
-        }
-    }
-
-    struct ContractAddress {
-        public let bytes: Data
-
-        public init(bytes: Data) {
-            self.bytes = bytes
-        }
-
-        public func toRuntimeValue() -> RuntimeValue {
-            RuntimeValue.object(entries: [
-                RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-            ])
-        }
-    }
-
-    struct Either {
-        public let is_left: Bool
-        public let left: Mint.ZswapCoinPublicKey
-        public let right: Mint.ContractAddress
-
-        public init(is_left: Bool, left: Mint.ZswapCoinPublicKey, right: Mint.ContractAddress) {
-            self.is_left = is_left
-            self.left = left
-            self.right = right
-        }
-
-        public func toRuntimeValue() -> RuntimeValue {
-            RuntimeValue.object(entries: [
-                RuntimeValueEntry(key: "is_left", value: RuntimeValue.bool(value: self.is_left)),
-                RuntimeValueEntry(key: "left", value: self.left.toRuntimeValue()),
-                RuntimeValueEntry(key: "right", value: self.right.toRuntimeValue()),
-            ])
-        }
-
-        public static func coinPublicKey(_ bytes: Data) -> Self {
-            Self(
-                is_left: true,
-                left: Mint.ZswapCoinPublicKey(bytes: bytes),
-                right: Mint.ContractAddress(bytes: Data(count: 32))
-            )
-        }
-
-        public static func contract(_ bytes: Data) -> Self {
-            Self(
-                is_left: false,
-                left: Mint.ZswapCoinPublicKey(bytes: Data(count: 32)),
-                right: Mint.ContractAddress(bytes: bytes)
-            )
-        }
-    }
-
-    struct CoinPreimage {
-        public let domain_sep: Data
-        public let info: Mint.ShieldedCoinInfo
-        public let dataType: Bool
-        public let data: Data
-
-        public init(domain_sep: Data, info: Mint.ShieldedCoinInfo, dataType: Bool, data: Data) {
-            self.domain_sep = domain_sep
-            self.info = info
-            self.dataType = dataType
-            self.data = data
-        }
-
-        public func toRuntimeValue() -> RuntimeValue {
-            RuntimeValue.object(entries: [
-                RuntimeValueEntry(key: "domain_sep", value: RuntimeValue.bytes(value: self.domain_sep)),
-                RuntimeValueEntry(key: "info", value: self.info.toRuntimeValue()),
-                RuntimeValueEntry(key: "dataType", value: RuntimeValue.bool(value: self.dataType)),
-                RuntimeValueEntry(key: "data", value: RuntimeValue.bytes(value: self.data)),
-            ])
-        }
-    }
-
-    struct UserAddress {
-        public let bytes: Data
-
-        public init(bytes: Data) {
-            self.bytes = bytes
-        }
-
-        public func toRuntimeValue() -> RuntimeValue {
-            RuntimeValue.object(entries: [
-                RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-            ])
-        }
-    }
-
-    struct Maybe {
-        public let is_some: Bool
-        public let value: Mint.Either
-
-        public init(is_some: Bool, value: Mint.Either) {
-            self.is_some = is_some
-            self.value = value
-        }
-
-        public func toRuntimeValue() -> RuntimeValue {
-            RuntimeValue.object(entries: [
-                RuntimeValueEntry(key: "is_some", value: RuntimeValue.bool(value: self.is_some)),
-                RuntimeValueEntry(key: "value", value: self.value.toRuntimeValue()),
             ])
         }
     }

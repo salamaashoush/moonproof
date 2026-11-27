@@ -9,21 +9,7 @@ import 'dart:typed_data';
 
 import 'package:moonproof_sdk/moonproof_sdk.dart';
 
-class WeierstrassKeys {
-  const WeierstrassKeys({
-    required this.jubjub,
-    required this.k1,
-  });
-  final JubjubPoint jubjub;
-  final Secp256k1Point k1;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'jubjub': MoonproofObject({'x': MoonproofBytes(jubjub.x), 'y': MoonproofBytes(jubjub.y)}),
-        'k1': MoonproofObject({'x': MoonproofBytes(k1.x), 'y': MoonproofBytes(k1.y), 'identity': MoonproofBool(k1.identity)}),
-      });
-}
-
-class Ed25519Signature {
+class Ed25519Signature implements MoonproofEncodable {
   const Ed25519Signature({
     required this.r,
     required this.s,
@@ -31,95 +17,32 @@ class Ed25519Signature {
   final Curve25519Point r;
   final Uint8List s;
 
+  @override
   MoonproofValue toMoonproofValue() => MoonproofObject({
         'r': MoonproofObject({'x': MoonproofBytes(r.x), 'y': MoonproofBytes(r.y)}),
         's': MoonproofBytes(s),
       });
 }
 
-class Either {
-  const Either({
-    required this.isLeft,
-    required this.left,
-    required this.right,
+class WeierstrassKeys implements MoonproofEncodable {
+  const WeierstrassKeys({
+    required this.jubjub,
+    required this.k1,
   });
-  final bool isLeft;
-  final Uint8List left;
-  final Uint8List right;
+  final JubjubPoint jubjub;
+  final Secp256k1Point k1;
 
+  @override
   MoonproofValue toMoonproofValue() => MoonproofObject({
-        'is_left': MoonproofBool(isLeft),
-        'left': MoonproofBytes(left),
-        'right': MoonproofBytes(right),
+        'jubjub': MoonproofObject({'x': MoonproofBytes(jubjub.x), 'y': MoonproofBytes(jubjub.y)}),
+        'k1': MoonproofObject({'x': MoonproofBytes(k1.x), 'y': MoonproofBytes(k1.y), 'identity': MoonproofBool(k1.identity)}),
       });
 }
 
-class ContractAddress {
-  const ContractAddress({
-    required this.bytes,
-  });
-  final Uint8List bytes;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'bytes': MoonproofBytes(bytes),
-      });
-}
-
-class UserAddress {
-  const UserAddress({
-    required this.bytes,
-  });
-  final Uint8List bytes;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'bytes': MoonproofBytes(bytes),
-      });
-}
-
-class Maybe {
-  const Maybe({
-    required this.isSome,
-    required this.value,
-  });
-  final bool isSome;
-  final Either value;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'is_some': MoonproofBool(isSome),
-        'value': value.toMoonproofValue(),
-      });
-}
-
-
-class Curve25519Point {
-  const Curve25519Point({required this.x, required this.y});
-  final Uint8List x;
-  final Uint8List y;
-}
-
-class JubjubPoint {
-  const JubjubPoint({required this.x, required this.y});
-  final Uint8List x;
-  final Uint8List y;
-}
-
-class Secp256k1Point {
-  const Secp256k1Point({required this.x, required this.y, required this.identity});
-  final Uint8List x;
-  final Uint8List y;
-  final bool identity;
-}
-
-class Secp256r1Point {
-  const Secp256r1Point({required this.x, required this.y, required this.identity});
-  final Uint8List x;
-  final Uint8List y;
-  final bool identity;
-}
-
-class CurvePointsArgs {
+class CurvePointsArgs implements MoonproofEncodable {
   const CurvePointsArgs();
 
+  @override
   MoonproofValue toMoonproofValue() => const MoonproofNull();
 }
 
@@ -136,99 +59,78 @@ abstract final class CurvePoints {
   };
 runtimeIrCborBase64 = '<scrubbed>
 
-  /// Deploy `curve_points` on [chain] and return a typed handle.
   static Future<CurvePointsHandle> deploy(
     MoonproofChain chain, {
     String? account,
     Object? args,
     Object? privateState,
     Object? witnesses,
-  }) async {
-    final encodedArgs = args is CurvePointsArgs ? args.toMoonproofValue() : args;
-    final options = DeployOptions(
-      account: account,
-      args: encodedArgs,
-      privateState: privateState,
-      witnesses: witnesses,
-      runtimeIrCborBase64: runtimeIrCborBase64,
-    );
-    final contract = await chain.deploy(contractName, options: options);
-    return CurvePointsHandle(contract);
-  }
+  }) =>
+      MoonproofContractBinding.deploy(
+        chain: chain,
+        contractName: contractName,
+        runtimeIrCborBase64: runtimeIrCborBase64,
+        wrap: CurvePointsHandle.new,
+        account: account,
+        args: args,
+        privateState: privateState,
+        witnesses: witnesses,
+      );
 
-  /// Attach to an already-deployed `curve_points` instance on [chain].
   static Future<CurvePointsHandle> join(
     MoonproofChain chain,
     String address, {
     Object? privateState,
     Object? witnesses,
-  }) async {
-    final contract = await chain.join(
-      contractName,
-      address,
-      privateState: privateState,
-      witnesses: witnesses,
-      runtimeIrCborBase64: runtimeIrCborBase64,
-    );
-    return CurvePointsHandle(contract);
-  }
+  }) =>
+      MoonproofContractBinding.join(
+        chain: chain,
+        contractName: contractName,
+        runtimeIrCborBase64: runtimeIrCborBase64,
+        address: address,
+        wrap: CurvePointsHandle.new,
+        privateState: privateState,
+        witnesses: witnesses,
+      );
 }
 
-/// Typed handle to a deployed or joined [CurvePoints] contract on a [MoonproofChain].
-class CurvePointsHandle {
-  const CurvePointsHandle(this.contract);
-
-  final MoonproofContract contract;
-
-  String get address => contract.address;
-  String get name => contract.name;
+class CurvePointsHandle extends MoonproofContractHandle {
+  const CurvePointsHandle(super.contract);
 
   CurvePointsHandle asAccount(String name) => CurvePointsHandle(contract.asAccount(name));
 
-  Future<Map<String, Object?>> state() => contract.state();
-
   Future<MoonproofValue> swapJubjub(JubjubPoint p) =>
       contract.call('swapJubjub', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y)})]);
-
   Future<Uint8List> proveSwapJubjub(JubjubPoint p) =>
       contract.prove('swapJubjub', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y)})]);
 
   Future<MoonproofValue> swapK1(Secp256k1Point p) =>
       contract.call('swapK1', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y), 'identity': MoonproofBool(p.identity)})]);
-
   Future<Uint8List> proveSwapK1(Secp256k1Point p) =>
       contract.prove('swapK1', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y), 'identity': MoonproofBool(p.identity)})]);
 
   Future<MoonproofValue> swapR1(Secp256r1Point p) =>
       contract.call('swapR1', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y), 'identity': MoonproofBool(p.identity)})]);
-
   Future<Uint8List> proveSwapR1(Secp256r1Point p) =>
       contract.prove('swapR1', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y), 'identity': MoonproofBool(p.identity)})]);
 
   Future<MoonproofValue> swapEd(Curve25519Point p) =>
       contract.call('swapEd', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y)})]);
-
   Future<Uint8List> proveSwapEd(Curve25519Point p) =>
       contract.prove('swapEd', [MoonproofObject({'x': MoonproofBytes(p.x), 'y': MoonproofBytes(p.y)})]);
 
   Future<MoonproofValue> setEdFromSignature(Ed25519Signature sig) =>
       contract.call('setEdFromSignature', [sig.toMoonproofValue()]);
-
   Future<Uint8List> proveSetEdFromSignature(Ed25519Signature sig) =>
       contract.prove('setEdFromSignature', [sig.toMoonproofValue()]);
 
   Future<MoonproofValue> setWeierstrass(WeierstrassKeys keys) =>
       contract.call('setWeierstrass', [keys.toMoonproofValue()]);
-
   Future<Uint8List> proveSetWeierstrass(WeierstrassKeys keys) =>
       contract.prove('setWeierstrass', [keys.toMoonproofValue()]);
 
   Future<MoonproofValue> readJubjub() => contract.read('jubjub');
-
   Future<MoonproofValue> readK1() => contract.read('k1');
-
   Future<MoonproofValue> readR1() => contract.read('r1');
-
   Future<MoonproofValue> readEd() => contract.read('ed');
-
 }

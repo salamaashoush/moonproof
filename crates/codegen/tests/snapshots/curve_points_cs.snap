@@ -11,17 +11,6 @@ using uniffi.moonproof;
 
 namespace App.Contracts.CurvePoints;
 
-public sealed record WeierstrassKeys(
-    JubjubPoint Jubjub,
-    Secp256k1Point K1
-) {
-    public RuntimeValue ToRuntimeValue() =>
-        new RuntimeValue.Object(new RuntimeValueEntry[] {
-            new RuntimeValueEntry("jubjub", new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(this.Jubjub.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(this.Jubjub.Y)) })),
-            new RuntimeValueEntry("k1", new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(this.K1.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(this.K1.Y)), new RuntimeValueEntry("identity", new RuntimeValue.Bool(this.K1.Identity)) })),
-        });
-}
-
 public sealed record Ed25519Signature(
     Curve25519Point R,
     byte[] S
@@ -33,45 +22,14 @@ public sealed record Ed25519Signature(
         });
 }
 
-public sealed record Either(
-    bool IsLeft,
-    byte[] Left,
-    byte[] Right
+public sealed record WeierstrassKeys(
+    JubjubPoint Jubjub,
+    Secp256k1Point K1
 ) {
     public RuntimeValue ToRuntimeValue() =>
         new RuntimeValue.Object(new RuntimeValueEntry[] {
-            new RuntimeValueEntry("is_left", new RuntimeValue.Bool(this.IsLeft)),
-            new RuntimeValueEntry("left", new RuntimeValue.Bytes(this.Left)),
-            new RuntimeValueEntry("right", new RuntimeValue.Bytes(this.Right)),
-        });
-}
-
-public sealed record ContractAddress(
-    byte[] Bytes
-) {
-    public RuntimeValue ToRuntimeValue() =>
-        new RuntimeValue.Object(new RuntimeValueEntry[] {
-            new RuntimeValueEntry("bytes", new RuntimeValue.Bytes(this.Bytes)),
-        });
-}
-
-public sealed record UserAddress(
-    byte[] Bytes
-) {
-    public RuntimeValue ToRuntimeValue() =>
-        new RuntimeValue.Object(new RuntimeValueEntry[] {
-            new RuntimeValueEntry("bytes", new RuntimeValue.Bytes(this.Bytes)),
-        });
-}
-
-public sealed record Maybe(
-    bool IsSome,
-    Either Value
-) {
-    public RuntimeValue ToRuntimeValue() =>
-        new RuntimeValue.Object(new RuntimeValueEntry[] {
-            new RuntimeValueEntry("is_some", new RuntimeValue.Bool(this.IsSome)),
-            new RuntimeValueEntry("value", this.Value.ToRuntimeValue()),
+            new RuntimeValueEntry("jubjub", new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(this.Jubjub.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(this.Jubjub.Y)) })),
+            new RuntimeValueEntry("k1", new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(this.K1.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(this.K1.Y)), new RuntimeValueEntry("identity", new RuntimeValue.Bool(this.K1.Identity)) })),
         });
 }
 

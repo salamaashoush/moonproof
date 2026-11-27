@@ -92,47 +92,148 @@ class _ApprovalDriverState extends ConsumerState<_ApprovalDriver> {
 }
 
 ThemeData _buildTheme(Brightness brightness) {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF6750A4),
-    brightness: brightness,
-  );
-  final base = brightness == Brightness.dark
+  final isDark = brightness == Brightness.dark;
+  const accent = Color(0xFFFF7A1A);
+  const accentHi = Color(0xFFFF9447);
+
+  final scheme = isDark
+      ? const ColorScheme.dark(
+          primary: accent,
+          onPrimary: Color(0xFFFFFFFF),
+          primaryContainer: Color(0x28FF7A1A),
+          onPrimaryContainer: accentHi,
+          secondary: Color(0xFF38BDF8),
+          onSecondary: Color(0xFF07080B),
+          secondaryContainer: Color(0x24FF7A1A),
+          onSecondaryContainer: Color(0xFFFFFFFF),
+          tertiary: Color(0xFF3FD68C),
+          onTertiary: Color(0xFF07080B),
+          surface: Color(0xFF07080B),
+          onSurface: Color(0xFFECEEF3),
+          onSurfaceVariant: Color(0xFFA6ADBB),
+          surfaceContainerLowest: Color(0xFF07080B),
+          surfaceContainerLow: Color(0xFF0B0D12),
+          surfaceContainer: Color(0xFF11141B),
+          surfaceContainerHigh: Color(0xFF161A23),
+          surfaceContainerHighest: Color(0xFF1C2230),
+          error: Color(0xFFFF6B6B),
+          onError: Color(0xFFFFFFFF),
+          errorContainer: Color(0x26FF6B6B),
+          onErrorContainer: Color(0xFFFFB4B4),
+          outline: Color(0xFF6B7384),
+          outlineVariant: Color(0x1AFFFFFF),
+        )
+      : const ColorScheme.light(
+          primary: Color(0xFFE5630A),
+          onPrimary: Color(0xFFFFFFFF),
+          primaryContainer: Color(0xFFFFE7D6),
+          onPrimaryContainer: Color(0xFF7A2E00),
+          secondary: Color(0xFF0284C7),
+          onSecondary: Color(0xFFFFFFFF),
+          secondaryContainer: Color(0xFFFFEFE3),
+          onSecondaryContainer: Color(0xFF5A2100),
+          tertiary: Color(0xFF159A5B),
+          onTertiary: Color(0xFFFFFFFF),
+          surface: Color(0xFFF7F8FA),
+          onSurface: Color(0xFF11141B),
+          onSurfaceVariant: Color(0xFF525A6B),
+          surfaceContainerLowest: Color(0xFFFFFFFF),
+          surfaceContainerLow: Color(0xFFF3F5F8),
+          surfaceContainer: Color(0xFFECEFF4),
+          surfaceContainerHigh: Color(0xFFE5E9F0),
+          surfaceContainerHighest: Color(0xFFFFFFFF),
+          error: Color(0xFFD93838),
+          onError: Color(0xFFFFFFFF),
+          errorContainer: Color(0xFFFFE5E5),
+          onErrorContainer: Color(0xFF7F1D1D),
+          outline: Color(0xFF7C8598),
+          outlineVariant: Color(0xFFDDE2EC),
+        );
+
+  final base = isDark
       ? ThemeData.dark(useMaterial3: true)
       : ThemeData.light(useMaterial3: true);
+
   return base.copyWith(
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,
     appBarTheme: AppBarTheme(
-      backgroundColor: scheme.surface,
+      backgroundColor: isDark ? const Color(0xFF0B0D12) : scheme.surface,
       foregroundColor: scheme.onSurface,
       elevation: 0,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
       centerTitle: false,
+    ),
+    cardTheme: CardThemeData(
+      color: isDark ? const Color(0xFF161A23) : const Color(0xFFFFFFFF),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: isDark ? const Color(0xFF0B0D12) : const Color(0xFFFFFFFF),
+      indicatorColor: scheme.primaryContainer,
+      surfaceTintColor: Colors.transparent,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: isDark ? const Color(0xFF11141B) : const Color(0xFFFFFFFF),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: isDark ? const Color(0xFF161A23) : const Color(0xFFFFFFFF),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+    ),
+    dividerTheme: DividerThemeData(
+      color: scheme.outlineVariant,
+      thickness: 1,
     ),
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
       TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-      TargetPlatform.android: ZoomPageTransitionsBuilder(),
-      TargetPlatform.linux: ZoomPageTransitionsBuilder(),
-      TargetPlatform.windows: ZoomPageTransitionsBuilder(),
+      TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+      TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+      TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
     }),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(52),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        minimumSize: const Size.fromHeight(50),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size.fromHeight(52),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+        minimumSize: const Size.fromHeight(50),
+        side: BorderSide(color: scheme.outlineVariant),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: scheme.surfaceContainerHighest,
+      fillColor: isDark ? const Color(0xFF11141B) : const Color(0xFFFFFFFF),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.outlineVariant),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.outlineVariant),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.primary, width: 1.5),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     ),

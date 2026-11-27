@@ -7,6 +7,7 @@
 library moonproof_sdk;
 
 export 'src/chain.dart';
+export 'src/compact_types.dart';
 export 'src/crypto.dart';
 export 'src/generated/api/chain.dart'
     show

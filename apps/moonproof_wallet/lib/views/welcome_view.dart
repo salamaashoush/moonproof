@@ -80,19 +80,32 @@ class _Logo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 96,
-      height: 96,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [scheme.primary, scheme.tertiary],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+    return Center(
+      child: Container(
+        width: 84,
+        height: 84,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              scheme.primary,
+              Color.lerp(scheme.primary, Colors.black, 0.25)!,
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+          boxShadow: [
+            BoxShadow(
+              color: scheme.primary.withValues(alpha: 0.35),
+              blurRadius: 28,
+              spreadRadius: -4,
+            ),
+          ],
         ),
-        borderRadius: BorderRadius.circular(24),
+        child: Icon(Icons.nights_stay_rounded, size: 46, color: scheme.onPrimary),
       ),
-      child: Icon(Icons.nights_stay_rounded, size: 56, color: scheme.onPrimary),
     );
   }
 }

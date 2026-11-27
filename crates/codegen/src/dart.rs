@@ -1,10 +1,16 @@
 //! In-process Dart / Flutter emitter — turns a [`TypedContractIR`] into
-//! a single `<name>.dart` source file targeting `package:moonproof_sdk`.
+//! a concise `<name>.dart` source file targeting `package:moonproof_sdk`.
+//!
+//! Compact standard-library types (`ZswapCoinPublicKey`, `ContractAddress`,
+//! `UserAddress`, `Either`, `MerkleTree*`, `LeafPreimage`, curve points) and
+//! shared contract deploy/join/handle helpers live once in
+//! `package:moonproof_sdk/moonproof_sdk.dart`, so multi-contract projects have
+//! zero duplicated boilerplate across generated files.
 
 use std::fmt::Write as _;
 
 use moonproof_codegen_core::{value_conv, BindingModel, TypedContractIR, ValueConv};
-use moonproof_runtime_ir::ir::{Argument, Storage, TypeDescriptor};
+use moonproof_runtime_ir::ir::{Argument, Storage, StructField, TypeDescriptor};
 
 use crate::{pascal_case, EmittedContract, RenderError};
 
@@ -59,6 +65,48 @@ fn camel(s: &str) -> String {
     }
 }
 
+/// Returns `true` when `d` matches a canonical Compact stdlib struct already
+/// exported by `package:moonproof_sdk/moonproof_sdk.dart`.
+fn is_sdk_builtin_struct(d: &TypeDescriptor) -> bool {
+    let TypeDescriptor::Struct { name, elements } = d else {
+        return false;
+    };
+    let is_bytes32_field = |f: &StructField, expected: &str| {
+        f.name == expected && matches!(f.field_type, TypeDescriptor::Bytes { length: 32 })
+    };
+    match name.as_str() {
+        "ZswapCoinPublicKey" | "ContractAddress" | "UserAddress" => {
+            elements.len() == 1 && is_bytes32_field(&elements[0], "bytes")
+        }
+        "Either" => crate::is_oz_either_struct(name, elements),
+        "MerkleTreeDigest" => {
+            elements.len() == 1
+                && elements[0].name == "field"
+                && matches!(elements[0].field_type, TypeDescriptor::Field)
+        }
+        "MerkleTreePathEntry" => {
+            elements.len() == 2
+                && elements[0].name == "sibling"
+                && elements[1].name == "goes_left"
+                && matches!(elements[1].field_type, TypeDescriptor::Boolean)
+        }
+        "MerkleTreePath" => {
+            elements.len() == 2
+                && is_bytes32_field(&elements[0], "leaf")
+                && elements[1].name == "path"
+                && matches!(elements[1].field_type, TypeDescriptor::Vector { .. })
+        }
+        "LeafPreimage" => {
+            elements.len() == 2
+                && elements[0].name == "domain_sep"
+                && matches!(elements[0].field_type, TypeDescriptor::Bytes { .. })
+                && elements[1].name == "data"
+                && matches!(elements[1].field_type, TypeDescriptor::Bytes { .. })
+        }
+        _ => false,
+    }
+}
+
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let model = BindingModel::build(typed).map_err(|e| RenderError::new(LANG, e.to_string()))?;
     let name = &model.meta.name;
@@ -68,15 +116,15 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     write_preamble(&mut s, &model)?;
 
     let mut decls = String::new();
-    for desc in &model.nominals {
-        render_nominal(desc, &mut decls);
+    for desc in model.public_nominals() {
+        if !is_sdk_builtin_struct(desc) {
+            render_nominal(desc, &mut decls);
+        }
     }
     if !decls.is_empty() {
         s.push_str(&decls);
-        s.push('\n');
     }
 
-    write_curve_point_decls(&mut s, &model)?;
     write_args_class(&mut s, &model, cap)?;
     write_contract_class(&mut s, &model, name, cap)?;
     write_handle_class(&mut s, &model, cap)?;
@@ -106,38 +154,6 @@ fn write_preamble(s: &mut String, model: &BindingModel<'_>) -> Result<(), Render
     .map_err(render_err)
 }
 
-fn write_curve_point_decls(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
-    for &point in &model.curve_points {
-        match point {
-            "JubjubPoint" | "Curve25519Point" => {
-                writeln!(
-                    s,
-                    "class {point} {{\n  \
-                         const {point}({{required this.x, required this.y}});\n  \
-                         final Uint8List x;\n  \
-                         final Uint8List y;\n\
-                     }}\n"
-                )
-                .map_err(render_err)?;
-            }
-            "Secp256k1Point" | "Secp256r1Point" => {
-                writeln!(
-                    s,
-                    "class {point} {{\n  \
-                         const {point}({{required this.x, required this.y, required this.identity}});\n  \
-                         final Uint8List x;\n  \
-                         final Uint8List y;\n  \
-                         final bool identity;\n\
-                     }}\n"
-                )
-                .map_err(render_err)?;
-            }
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
 fn write_args_class(
     s: &mut String,
     model: &BindingModel<'_>,
@@ -146,12 +162,16 @@ fn write_args_class(
     if model.constructor.arguments.is_empty() {
         writeln!(
             s,
-            "class {cap}Args {{\n  const {cap}Args();\n\n  \
-             MoonproofValue toMoonproofValue() => const MoonproofNull();\n}}\n"
+            "class {cap}Args implements MoonproofEncodable {{\n  const {cap}Args();\n\n  \
+             @override\n  MoonproofValue toMoonproofValue() => const MoonproofNull();\n}}\n"
         )
         .map_err(render_err)?;
     } else {
-        writeln!(s, "class {cap}Args {{\n  const {cap}Args({{").map_err(render_err)?;
+        writeln!(
+            s,
+            "class {cap}Args implements MoonproofEncodable {{\n  const {cap}Args({{"
+        )
+        .map_err(render_err)?;
         for a in model.constructor.arguments {
             writeln!(s, "    required this.{},", camel(&a.name)).map_err(render_err)?;
         }
@@ -175,8 +195,11 @@ fn write_args_class(
             }
             format!("MoonproofArray([{}])", items.join(", "))
         };
-        writeln!(s, "\n  MoonproofValue toMoonproofValue() => {body};\n}}\n")
-            .map_err(render_err)?;
+        writeln!(
+            s,
+            "\n  @override\n  MoonproofValue toMoonproofValue() => {body};\n}}\n"
+        )
+        .map_err(render_err)?;
     }
     Ok(())
 }
@@ -208,41 +231,38 @@ fn write_contract_class(
              static const Map<String, String> verifierKeyDigests = {{\n{vk_lines}  \
              }};\n  \
              static const String runtimeIrCborBase64 = '{cbor_b64}';\n\n  \
-             /// Deploy `{name}` on [chain] and return a typed handle.\n  \
              static Future<{cap}Handle> deploy(\n    \
                  MoonproofChain chain, {{\n    \
                  String? account,\n    \
                  Object? args,\n    \
                  Object? privateState,\n    \
                  Object? witnesses,\n  \
-             }}) async {{\n    \
-                 final encodedArgs = args is {cap}Args ? args.toMoonproofValue() : args;\n    \
-                 final options = DeployOptions(\n      \
-                     account: account,\n      \
-                     args: encodedArgs,\n      \
-                     privateState: privateState,\n      \
+             }}) =>\n      \
+                 MoonproofContractBinding.deploy(\n        \
+                     chain: chain,\n        \
+                     contractName: contractName,\n        \
+                     runtimeIrCborBase64: runtimeIrCborBase64,\n        \
+                     wrap: {cap}Handle.new,\n        \
+                     account: account,\n        \
+                     args: args,\n        \
+                     privateState: privateState,\n        \
                      witnesses: witnesses,\n      \
-                     runtimeIrCborBase64: runtimeIrCborBase64,\n    \
-                 );\n    \
-                 final contract = await chain.deploy(contractName, options: options);\n    \
-                 return {cap}Handle(contract);\n  \
-             }}\n\n  \
-             /// Attach to an already-deployed `{name}` instance on [chain].\n  \
+                 );\n\n  \
              static Future<{cap}Handle> join(\n    \
                  MoonproofChain chain,\n    \
                  String address, {{\n    \
                  Object? privateState,\n    \
                  Object? witnesses,\n  \
-             }}) async {{\n    \
-                 final contract = await chain.join(\n      \
-                     contractName,\n      \
-                     address,\n      \
-                     privateState: privateState,\n      \
+             }}) =>\n      \
+                 MoonproofContractBinding.join(\n        \
+                     chain: chain,\n        \
+                     contractName: contractName,\n        \
+                     runtimeIrCborBase64: runtimeIrCborBase64,\n        \
+                     address: address,\n        \
+                     wrap: {cap}Handle.new,\n        \
+                     privateState: privateState,\n        \
                      witnesses: witnesses,\n      \
-                     runtimeIrCborBase64: runtimeIrCborBase64,\n    \
-                 );\n    \
-                 return {cap}Handle(contract);\n  \
-             }}\n\
+                 );\n\
          }}\n"
     )
     .map_err(render_err)
@@ -255,14 +275,9 @@ fn write_handle_class(
 ) -> Result<(), RenderError> {
     writeln!(
         s,
-        "/// Typed handle to a deployed or joined [{cap}] contract on a [MoonproofChain].\n\
-         class {cap}Handle {{\n  \
-             const {cap}Handle(this.contract);\n\n  \
-             final MoonproofContract contract;\n\n  \
-             String get address => contract.address;\n  \
-             String get name => contract.name;\n\n  \
-             {cap}Handle asAccount(String name) => {cap}Handle(contract.asAccount(name));\n\n  \
-             Future<Map<String, Object?>> state() => contract.state();\n"
+        "class {cap}Handle extends MoonproofContractHandle {{\n  \
+             const {cap}Handle(super.contract);\n\n  \
+             {cap}Handle asAccount(String name) => {cap}Handle(contract.asAccount(name));\n"
     )
     .map_err(render_err)?;
 
@@ -287,7 +302,7 @@ fn write_handle_class(
         writeln!(
             s,
             "  Future<MoonproofValue> {method}({args_decl}) =>\n      \
-                 contract.call('{n}', {rv_list});\n\n  \
+                 contract.call('{n}', {rv_list});\n  \
              Future<Uint8List> prove{n_pas}({args_decl}) =>\n      \
                  contract.prove('{n}', {rv_list});\n",
             n = c.name,
@@ -302,13 +317,7 @@ fn write_handle_class(
             Storage::Counter => {
                 writeln!(
                     s,
-                    "  Future<BigInt> read{f_pas}() async {{\n    \
-                         final value = await contract.read('{n}');\n    \
-                         return switch (value) {{\n      \
-                             MoonproofInt(:final asBigInt) => asBigInt,\n      \
-                             _ => throw StateError('Expected integer for ledger field `{n}`'),\n    \
-                         }};\n  \
-                     }}\n",
+                    "  Future<BigInt> read{f_pas}() => readCounter('{n}');",
                     n = f.name,
                 )
                 .map_err(render_err)?;
@@ -316,9 +325,9 @@ fn write_handle_class(
             Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. } => {
                 writeln!(
                     s,
-                    "  Future<MoonproofValue> read{f_pas}() => contract.read('{n}');\n\n  \
+                    "  Future<MoonproofValue> read{f_pas}() => contract.read('{n}');\n  \
                      Future<MoonproofValue?> {f_cam}MerklePath(Uint8List leaf, {{int? index}}) =>\n      \
-                         contract.merklePath('{n}', MoonproofBytes(leaf), index: index);\n",
+                         contract.merklePath('{n}', MoonproofBytes(leaf), index: index);",
                     n = f.name,
                 )
                 .map_err(render_err)?;
@@ -326,7 +335,7 @@ fn write_handle_class(
             _ => {
                 writeln!(
                     s,
-                    "  Future<MoonproofValue> read{f_pas}() => contract.read('{n}');\n",
+                    "  Future<MoonproofValue> read{f_pas}() => contract.read('{n}');",
                     n = f.name,
                 )
                 .map_err(render_err)?;
@@ -400,7 +409,7 @@ pub(crate) fn descriptor_dart(d: &TypeDescriptor) -> String {
 fn render_nominal(d: &TypeDescriptor, out: &mut String) {
     match d {
         TypeDescriptor::Struct { name, elements } => {
-            let _ = writeln!(out, "class {name} {{");
+            let _ = writeln!(out, "class {name} implements MoonproofEncodable {{");
             let _ = writeln!(out, "  const {name}({{");
             for f in elements {
                 let _ = writeln!(out, "    required this.{},", camel(&f.name));
@@ -416,7 +425,7 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
             }
             let _ = writeln!(
                 out,
-                "\n  MoonproofValue toMoonproofValue() => MoonproofObject({{"
+                "\n  @override\n  MoonproofValue toMoonproofValue() => MoonproofObject({{"
             );
             for f in elements {
                 let member = camel(&f.name);
@@ -426,33 +435,17 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                 );
                 let _ = writeln!(out, "        '{}': {inner},", f.name);
             }
-            let _ = writeln!(out, "      }});");
-            if crate::is_oz_either_struct(name, elements) {
-                let _ = writeln!(
-                    out,
-                    "\n  factory {name}.coinPublicKey(Uint8List bytes) => {name}(\n    \
-                         isLeft: true,\n    \
-                         left: ZswapCoinPublicKey(bytes: bytes),\n    \
-                         right: ContractAddress(bytes: Uint8List(32)),\n  \
-                     );\n\n  \
-                     factory {name}.contract(Uint8List bytes) => {name}(\n    \
-                         isLeft: false,\n    \
-                         left: ZswapCoinPublicKey(bytes: Uint8List(32)),\n    \
-                         right: ContractAddress(bytes: bytes),\n  \
-                     );"
-                );
-            }
-            let _ = writeln!(out, "}}\n");
+            let _ = writeln!(out, "      }});\n}}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
-            let _ = writeln!(out, "enum {name} {{");
+            let _ = writeln!(out, "enum {name} implements MoonproofEncodable {{");
             for (idx, v) in elements.iter().enumerate() {
                 let sep = if idx + 1 == elements.len() { ";" } else { "," };
                 let _ = writeln!(out, "  {v}{sep}");
             }
             let _ = writeln!(
                 out,
-                "\n  MoonproofValue toMoonproofValue() => MoonproofStr(name);\n}}\n"
+                "\n  @override\n  MoonproofValue toMoonproofValue() => MoonproofStr(name);\n}}\n"
             );
         }
         _ => {}

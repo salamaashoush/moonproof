@@ -323,11 +323,13 @@ mod tests {
         let out = emit(&typed, Lang::Rust).unwrap();
         assert!(out.source.contains("pub async fn mint"));
         assert!(out.source.contains("[u8; 32]"));
-        assert!(out.source.contains("pub const fn coin_public_key"));
         assert!(
             out.source.contains("types :: ZswapCoinPublicKey")
                 || out.source.contains("types::ZswapCoinPublicKey")
         );
+        // Unused Compact stdlib descriptors (e.g. `Either`, `UserAddress`) must not be emitted.
+        assert!(!out.source.contains("pub struct Either"));
+        assert!(!out.source.contains("pub struct UserAddress"));
     }
 
     #[test]

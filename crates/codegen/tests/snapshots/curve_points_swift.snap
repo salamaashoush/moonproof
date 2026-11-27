@@ -123,23 +123,6 @@ public final class CurvePoints {
 }
 
 public extension CurvePoints {
-    struct WeierstrassKeys {
-        public let jubjub: JubjubPoint
-        public let k1: Secp256k1Point
-
-        public init(jubjub: JubjubPoint, k1: Secp256k1Point) {
-            self.jubjub = jubjub
-            self.k1 = k1
-        }
-
-        public func toRuntimeValue() -> RuntimeValue {
-            RuntimeValue.object(entries: [
-                RuntimeValueEntry(key: "jubjub", value: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: self.jubjub.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: self.jubjub.y))])),
-                RuntimeValueEntry(key: "k1", value: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: self.k1.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: self.k1.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: self.k1.identity))])),
-            ])
-        }
-    }
-
     struct Ed25519Signature {
         public let r: Curve25519Point
         public let s: Data
@@ -157,67 +140,19 @@ public extension CurvePoints {
         }
     }
 
-    struct Either {
-        public let is_left: Bool
-        public let left: Data
-        public let right: Data
+    struct WeierstrassKeys {
+        public let jubjub: JubjubPoint
+        public let k1: Secp256k1Point
 
-        public init(is_left: Bool, left: Data, right: Data) {
-            self.is_left = is_left
-            self.left = left
-            self.right = right
+        public init(jubjub: JubjubPoint, k1: Secp256k1Point) {
+            self.jubjub = jubjub
+            self.k1 = k1
         }
 
         public func toRuntimeValue() -> RuntimeValue {
             RuntimeValue.object(entries: [
-                RuntimeValueEntry(key: "is_left", value: RuntimeValue.bool(value: self.is_left)),
-                RuntimeValueEntry(key: "left", value: RuntimeValue.bytes(value: self.left)),
-                RuntimeValueEntry(key: "right", value: RuntimeValue.bytes(value: self.right)),
-            ])
-        }
-    }
-
-    struct ContractAddress {
-        public let bytes: Data
-
-        public init(bytes: Data) {
-            self.bytes = bytes
-        }
-
-        public func toRuntimeValue() -> RuntimeValue {
-            RuntimeValue.object(entries: [
-                RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-            ])
-        }
-    }
-
-    struct UserAddress {
-        public let bytes: Data
-
-        public init(bytes: Data) {
-            self.bytes = bytes
-        }
-
-        public func toRuntimeValue() -> RuntimeValue {
-            RuntimeValue.object(entries: [
-                RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-            ])
-        }
-    }
-
-    struct Maybe {
-        public let is_some: Bool
-        public let value: CurvePoints.Either
-
-        public init(is_some: Bool, value: CurvePoints.Either) {
-            self.is_some = is_some
-            self.value = value
-        }
-
-        public func toRuntimeValue() -> RuntimeValue {
-            RuntimeValue.object(entries: [
-                RuntimeValueEntry(key: "is_some", value: RuntimeValue.bool(value: self.is_some)),
-                RuntimeValueEntry(key: "value", value: self.value.toRuntimeValue()),
+                RuntimeValueEntry(key: "jubjub", value: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: self.jubjub.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: self.jubjub.y))])),
+                RuntimeValueEntry(key: "k1", value: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: self.k1.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: self.k1.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: self.k1.identity))])),
             ])
         }
     }

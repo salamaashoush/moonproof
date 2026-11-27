@@ -9,123 +9,10 @@ import 'dart:typed_data';
 
 import 'package:moonproof_sdk/moonproof_sdk.dart';
 
-class ShieldedCoinInfo {
-  const ShieldedCoinInfo({
-    required this.nonce,
-    required this.color,
-    required this.value,
-  });
-  final Uint8List nonce;
-  final Uint8List color;
-  final BigInt value;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'nonce': MoonproofBytes(nonce),
-        'color': MoonproofBytes(color),
-        'value': MoonproofInt(value.toString()),
-      });
-}
-
-class ZswapCoinPublicKey {
-  const ZswapCoinPublicKey({
-    required this.bytes,
-  });
-  final Uint8List bytes;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'bytes': MoonproofBytes(bytes),
-      });
-}
-
-class ContractAddress {
-  const ContractAddress({
-    required this.bytes,
-  });
-  final Uint8List bytes;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'bytes': MoonproofBytes(bytes),
-      });
-}
-
-class Either {
-  const Either({
-    required this.isLeft,
-    required this.left,
-    required this.right,
-  });
-  final bool isLeft;
-  final ZswapCoinPublicKey left;
-  final ContractAddress right;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'is_left': MoonproofBool(isLeft),
-        'left': left.toMoonproofValue(),
-        'right': right.toMoonproofValue(),
-      });
-
-  factory Either.coinPublicKey(Uint8List bytes) => Either(
-    isLeft: true,
-    left: ZswapCoinPublicKey(bytes: bytes),
-    right: ContractAddress(bytes: Uint8List(32)),
-  );
-
-  factory Either.contract(Uint8List bytes) => Either(
-    isLeft: false,
-    left: ZswapCoinPublicKey(bytes: Uint8List(32)),
-    right: ContractAddress(bytes: bytes),
-  );
-}
-
-class CoinPreimage {
-  const CoinPreimage({
-    required this.domainSep,
-    required this.info,
-    required this.dataType,
-    required this.data,
-  });
-  final Uint8List domainSep;
-  final ShieldedCoinInfo info;
-  final bool dataType;
-  final Uint8List data;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'domain_sep': MoonproofBytes(domainSep),
-        'info': info.toMoonproofValue(),
-        'dataType': MoonproofBool(dataType),
-        'data': MoonproofBytes(data),
-      });
-}
-
-class UserAddress {
-  const UserAddress({
-    required this.bytes,
-  });
-  final Uint8List bytes;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'bytes': MoonproofBytes(bytes),
-      });
-}
-
-class Maybe {
-  const Maybe({
-    required this.isSome,
-    required this.value,
-  });
-  final bool isSome;
-  final Either value;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'is_some': MoonproofBool(isSome),
-        'value': value.toMoonproofValue(),
-      });
-}
-
-
-class MintArgs {
+class MintArgs implements MoonproofEncodable {
   const MintArgs();
 
+  @override
   MoonproofValue toMoonproofValue() => const MoonproofNull();
 }
 
@@ -137,60 +24,48 @@ abstract final class Mint {
   };
 runtimeIrCborBase64 = '<scrubbed>
 
-  /// Deploy `mint` on [chain] and return a typed handle.
   static Future<MintHandle> deploy(
     MoonproofChain chain, {
     String? account,
     Object? args,
     Object? privateState,
     Object? witnesses,
-  }) async {
-    final encodedArgs = args is MintArgs ? args.toMoonproofValue() : args;
-    final options = DeployOptions(
-      account: account,
-      args: encodedArgs,
-      privateState: privateState,
-      witnesses: witnesses,
-      runtimeIrCborBase64: runtimeIrCborBase64,
-    );
-    final contract = await chain.deploy(contractName, options: options);
-    return MintHandle(contract);
-  }
+  }) =>
+      MoonproofContractBinding.deploy(
+        chain: chain,
+        contractName: contractName,
+        runtimeIrCborBase64: runtimeIrCborBase64,
+        wrap: MintHandle.new,
+        account: account,
+        args: args,
+        privateState: privateState,
+        witnesses: witnesses,
+      );
 
-  /// Attach to an already-deployed `mint` instance on [chain].
   static Future<MintHandle> join(
     MoonproofChain chain,
     String address, {
     Object? privateState,
     Object? witnesses,
-  }) async {
-    final contract = await chain.join(
-      contractName,
-      address,
-      privateState: privateState,
-      witnesses: witnesses,
-      runtimeIrCborBase64: runtimeIrCborBase64,
-    );
-    return MintHandle(contract);
-  }
+  }) =>
+      MoonproofContractBinding.join(
+        chain: chain,
+        contractName: contractName,
+        runtimeIrCborBase64: runtimeIrCborBase64,
+        address: address,
+        wrap: MintHandle.new,
+        privateState: privateState,
+        witnesses: witnesses,
+      );
 }
 
-/// Typed handle to a deployed or joined [Mint] contract on a [MoonproofChain].
-class MintHandle {
-  const MintHandle(this.contract);
-
-  final MoonproofContract contract;
-
-  String get address => contract.address;
-  String get name => contract.name;
+class MintHandle extends MoonproofContractHandle {
+  const MintHandle(super.contract);
 
   MintHandle asAccount(String name) => MintHandle(contract.asAccount(name));
 
-  Future<Map<String, Object?>> state() => contract.state();
-
   Future<MoonproofValue> mint(Uint8List domainSep, BigInt value, Uint8List nonce, ZswapCoinPublicKey recipient) =>
       contract.call('mint', [MoonproofBytes(domainSep), MoonproofInt(value.toString()), MoonproofBytes(nonce), recipient.toMoonproofValue()]);
-
   Future<Uint8List> proveMint(Uint8List domainSep, BigInt value, Uint8List nonce, ZswapCoinPublicKey recipient) =>
       contract.prove('mint', [MoonproofBytes(domainSep), MoonproofInt(value.toString()), MoonproofBytes(nonce), recipient.toMoonproofValue()]);
 

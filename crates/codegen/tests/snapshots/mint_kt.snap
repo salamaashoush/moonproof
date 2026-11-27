@@ -24,19 +24,6 @@ import uniffi.moonproof.RuntimeValueEntry
 import uniffi.moonproof.Witnesses
 import java.util.Base64
 
-data class ShieldedCoinInfo(
-    val nonce: ByteArray,
-    val color: ByteArray,
-    val value: java.math.BigInteger,
-)
-
-fun ShieldedCoinInfo.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("nonce", RuntimeValue.Bytes(this.nonce)),
-        RuntimeValueEntry("color", RuntimeValue.Bytes(this.color)),
-        RuntimeValueEntry("value", RuntimeValue.Int(this.value.toString())),
-    ))
-
 data class ZswapCoinPublicKey(
     val bytes: ByteArray,
 )
@@ -44,77 +31,6 @@ data class ZswapCoinPublicKey(
 fun ZswapCoinPublicKey.toRuntimeValue(): RuntimeValue =
     RuntimeValue.Object(listOf(
         RuntimeValueEntry("bytes", RuntimeValue.Bytes(this.bytes)),
-    ))
-
-data class ContractAddress(
-    val bytes: ByteArray,
-)
-
-fun ContractAddress.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("bytes", RuntimeValue.Bytes(this.bytes)),
-    ))
-
-data class Either(
-    val is_left: Boolean,
-    val left: ZswapCoinPublicKey,
-    val right: ContractAddress,
-) {
-    companion object {
-        fun coinPublicKey(bytes: ByteArray): Either = Either(
-            is_left = true,
-            left = ZswapCoinPublicKey(bytes),
-            right = ContractAddress(ByteArray(32)),
-        )
-
-        fun contract(bytes: ByteArray): Either = Either(
-            is_left = false,
-            left = ZswapCoinPublicKey(ByteArray(32)),
-            right = ContractAddress(bytes),
-        )
-    }
-}
-
-fun Either.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("is_left", RuntimeValue.Bool(this.is_left)),
-        RuntimeValueEntry("left", this.left.toRuntimeValue()),
-        RuntimeValueEntry("right", this.right.toRuntimeValue()),
-    ))
-
-data class CoinPreimage(
-    val domain_sep: ByteArray,
-    val info: ShieldedCoinInfo,
-    val dataType: Boolean,
-    val data: ByteArray,
-)
-
-fun CoinPreimage.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("domain_sep", RuntimeValue.Bytes(this.domain_sep)),
-        RuntimeValueEntry("info", this.info.toRuntimeValue()),
-        RuntimeValueEntry("dataType", RuntimeValue.Bool(this.dataType)),
-        RuntimeValueEntry("data", RuntimeValue.Bytes(this.data)),
-    ))
-
-data class UserAddress(
-    val bytes: ByteArray,
-)
-
-fun UserAddress.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("bytes", RuntimeValue.Bytes(this.bytes)),
-    ))
-
-data class Maybe(
-    val is_some: Boolean,
-    val value: Either,
-)
-
-fun Maybe.toRuntimeValue(): RuntimeValue =
-    RuntimeValue.Object(listOf(
-        RuntimeValueEntry("is_some", RuntimeValue.Bool(this.is_some)),
-        RuntimeValueEntry("value", this.value.toRuntimeValue()),
     ))
 
 

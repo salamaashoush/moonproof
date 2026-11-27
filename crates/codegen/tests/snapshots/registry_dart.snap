@@ -9,63 +9,10 @@ import 'dart:typed_data';
 
 import 'package:moonproof_sdk/moonproof_sdk.dart';
 
-class Either {
-  const Either({
-    required this.isLeft,
-    required this.left,
-    required this.right,
-  });
-  final bool isLeft;
-  final Uint8List left;
-  final Uint8List right;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'is_left': MoonproofBool(isLeft),
-        'left': MoonproofBytes(left),
-        'right': MoonproofBytes(right),
-      });
-}
-
-class ContractAddress {
-  const ContractAddress({
-    required this.bytes,
-  });
-  final Uint8List bytes;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'bytes': MoonproofBytes(bytes),
-      });
-}
-
-class UserAddress {
-  const UserAddress({
-    required this.bytes,
-  });
-  final Uint8List bytes;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'bytes': MoonproofBytes(bytes),
-      });
-}
-
-class Maybe {
-  const Maybe({
-    required this.isSome,
-    required this.value,
-  });
-  final bool isSome;
-  final Either value;
-
-  MoonproofValue toMoonproofValue() => MoonproofObject({
-        'is_some': MoonproofBool(isSome),
-        'value': value.toMoonproofValue(),
-      });
-}
-
-
-class RegistryArgs {
+class RegistryArgs implements MoonproofEncodable {
   const RegistryArgs();
 
+  @override
   MoonproofValue toMoonproofValue() => const MoonproofNull();
 }
 
@@ -77,69 +24,50 @@ abstract final class Registry {
   };
 runtimeIrCborBase64 = '<scrubbed>
 
-  /// Deploy `registry` on [chain] and return a typed handle.
   static Future<RegistryHandle> deploy(
     MoonproofChain chain, {
     String? account,
     Object? args,
     Object? privateState,
     Object? witnesses,
-  }) async {
-    final encodedArgs = args is RegistryArgs ? args.toMoonproofValue() : args;
-    final options = DeployOptions(
-      account: account,
-      args: encodedArgs,
-      privateState: privateState,
-      witnesses: witnesses,
-      runtimeIrCborBase64: runtimeIrCborBase64,
-    );
-    final contract = await chain.deploy(contractName, options: options);
-    return RegistryHandle(contract);
-  }
+  }) =>
+      MoonproofContractBinding.deploy(
+        chain: chain,
+        contractName: contractName,
+        runtimeIrCborBase64: runtimeIrCborBase64,
+        wrap: RegistryHandle.new,
+        account: account,
+        args: args,
+        privateState: privateState,
+        witnesses: witnesses,
+      );
 
-  /// Attach to an already-deployed `registry` instance on [chain].
   static Future<RegistryHandle> join(
     MoonproofChain chain,
     String address, {
     Object? privateState,
     Object? witnesses,
-  }) async {
-    final contract = await chain.join(
-      contractName,
-      address,
-      privateState: privateState,
-      witnesses: witnesses,
-      runtimeIrCborBase64: runtimeIrCborBase64,
-    );
-    return RegistryHandle(contract);
-  }
+  }) =>
+      MoonproofContractBinding.join(
+        chain: chain,
+        contractName: contractName,
+        runtimeIrCborBase64: runtimeIrCborBase64,
+        address: address,
+        wrap: RegistryHandle.new,
+        privateState: privateState,
+        witnesses: witnesses,
+      );
 }
 
-/// Typed handle to a deployed or joined [Registry] contract on a [MoonproofChain].
-class RegistryHandle {
-  const RegistryHandle(this.contract);
-
-  final MoonproofContract contract;
-
-  String get address => contract.address;
-  String get name => contract.name;
+class RegistryHandle extends MoonproofContractHandle {
+  const RegistryHandle(super.contract);
 
   RegistryHandle asAccount(String name) => RegistryHandle(contract.asAccount(name));
 
-  Future<Map<String, Object?>> state() => contract.state();
-
   Future<MoonproofValue> incrementBy(int amount) =>
       contract.call('incrementBy', [MoonproofInt(amount.toString())]);
-
   Future<Uint8List> proveIncrementBy(int amount) =>
       contract.prove('incrementBy', [MoonproofInt(amount.toString())]);
 
-  Future<BigInt> readRound() async {
-    final value = await contract.read('round');
-    return switch (value) {
-      MoonproofInt(:final asBigInt) => asBigInt,
-      _ => throw StateError('Expected integer for ledger field `round`'),
-    };
-  }
-
+  Future<BigInt> readRound() => readCounter('round');
 }
