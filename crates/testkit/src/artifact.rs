@@ -44,25 +44,34 @@ impl Artifact {
             message,
         };
         if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("compact") {
-            let source = std::fs::read(path).map_err(|e| fail(e.to_string()))?;
-            let digest = hex_digest(&source);
-            let out_dir = dirs::cache_dir()
-                .ok_or_else(|| fail("no cache directory for compiled contracts".to_owned()))?
-                .join("moonproof")
-                .join("compactc")
-                .join(digest);
-            std::fs::create_dir_all(&out_dir).map_err(|e| fail(e.to_string()))?;
-            moonproof_compactc_runner::ensure_runtime_ir(
-                &out_dir,
-                path,
-                moonproof_compactc_runner::IrSource::Auto,
-            )
-            .map_err(|e| fail(format!("{e:#}")))?;
-            let name = path
-                .file_stem()
-                .and_then(|n| n.to_str())
-                .unwrap_or("contract");
-            return Self::from_dir(name, &out_dir);
+            #[cfg(target_arch = "wasm32")]
+            {
+                return Err(fail(
+                    "compiling .compact sources is not supported in a browser; load a compiled artifact directory".to_owned(),
+                ));
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let source = std::fs::read(path).map_err(|e| fail(e.to_string()))?;
+                let digest = hex_digest(&source);
+                let out_dir = dirs::cache_dir()
+                    .ok_or_else(|| fail("no cache directory for compiled contracts".to_owned()))?
+                    .join("moonproof")
+                    .join("compactc")
+                    .join(digest);
+                std::fs::create_dir_all(&out_dir).map_err(|e| fail(e.to_string()))?;
+                moonproof_compactc_runner::ensure_runtime_ir(
+                    &out_dir,
+                    path,
+                    moonproof_compactc_runner::IrSource::Auto,
+                )
+                .map_err(|e| fail(format!("{e:#}")))?;
+                let name = path
+                    .file_stem()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("contract");
+                return Self::from_dir(name, &out_dir);
+            }
         }
         let dir = if path.is_file() {
             path.parent().unwrap_or(path)
@@ -309,6 +318,7 @@ impl Artifact {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn hex_digest(bytes: &[u8]) -> String {
     use sha2::Digest as _;
     use std::fmt::Write as _;

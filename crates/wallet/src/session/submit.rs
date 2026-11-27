@@ -104,10 +104,20 @@ pub async fn finalize_with_backend(
 ) -> Result<crate::FinalizedTransactionRecipe> {
     match backend {
         ProvingBackend::InProcess => {
-            let engine = build_engine_provider()?;
-            finalize_facade_recipe(&recipe, engine)
-                .await
-                .map_err(|e| anyhow!("finalize_recipe (in-process): {e}"))
+            #[cfg(target_arch = "wasm32")]
+            {
+                let _ = recipe;
+                Err(anyhow!(
+                    "in-process proving is not supported on wasm32; configure an HTTP proofServerUrl"
+                ))
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let engine = build_engine_provider()?;
+                finalize_facade_recipe(&recipe, engine)
+                    .await
+                    .map_err(|e| anyhow!("finalize_recipe (in-process): {e}"))
+            }
         }
         ProvingBackend::HttpServer { base_url } => {
             let engine = HttpProvingProvider::new(base_url.clone());
