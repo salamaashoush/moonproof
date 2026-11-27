@@ -40,6 +40,25 @@ public static class MoonproofSdk {
     /// <summary>Open the chain selected by MOONPROOF_CHAIN (simulator by default).</summary>
     public static Task<Chain> ChainFromEnvAsync() => MoonproofMethods.ChainFromEnv();
 
+    /// <summary>Connect directly to a live Midnight network without requiring moonproof.toml.</summary>
+    public static Task<Chain> ConnectEndpointAsync(
+        string indexerUri,
+        string nodeWsUrl,
+        string networkId = "undeployed",
+        string? proofServerUrl = null,
+        string? walletSeedHex = null,
+        string? walletMnemonic = null,
+        string? managedDir = null
+    ) => MoonproofMethods.ConnectEndpoint(new NetworkEndpointConfig(
+        indexerUri,
+        nodeWsUrl,
+        networkId,
+        proofServerUrl,
+        walletSeedHex,
+        walletMnemonic,
+        managedDir
+    ));
+
     /// <summary>Load a compiled contract artifact from `.compact`, `managed/&lt;name&gt;/`, or `runtime-ir.cbor`.</summary>
     public static Artifact Load(string path) => MoonproofMethods.LoadArtifact(path);
 
@@ -64,6 +83,22 @@ public static class MoonproofSdk {
     public static TxInspection InspectProvenTx(byte[] bytes) => MoonproofMethods.InspectProvenTxBytes(bytes);
 }
 
+/// <summary>Compact off-chain cryptography and encoding helpers matching Compact builtins.</summary>
+public static class CompactCrypto {
+    public static byte[] Pad32(string label) => MoonproofMethods.CompactPad32(label);
+    public static byte[] FieldBytes32(ulong value) => MoonproofMethods.CompactFieldBytes32(value);
+    public static byte[] PersistentHash(byte[][] chunks) => MoonproofMethods.CompactPersistentHash(chunks);
+    public static byte[] DegradeToTransient(byte[] bytes32) => MoonproofMethods.CompactDegradeToTransient(bytes32);
+    public static byte[] TransientHash(byte[][] fields) => MoonproofMethods.CompactTransientHash(fields);
+    public static byte[] LeafHash(byte[] leaf) => MoonproofMethods.CompactLeafHashBytes32(leaf);
+    public static CompactMerklePathProof MerklePath(byte depth, byte[][] leaves, uint leafIndex) =>
+        MoonproofMethods.CompactMerkleTreePathBytes32(depth, leaves, leafIndex);
+    public static RuntimeValue OwnerEitherCoinPk(byte[] coinPublicKey) =>
+        MoonproofMethods.CompactOwnerEitherCoinPk(coinPublicKey);
+    public static RuntimeValue OwnerEitherContract(byte[] contractAddress) =>
+        MoonproofMethods.CompactOwnerEitherContract(contractAddress);
+}
+
 /// <summary>Declarative closure-backed <see cref="Witnesses"/> implementation.</summary>
 public sealed class WitnessMap : Witnesses {
     private readonly Dictionary<string, Func<RuntimeValue, RuntimeValue, WitnessInvocation>> _handlers = new();
@@ -78,6 +113,9 @@ public sealed class WitnessMap : Witnesses {
 
     public WitnessMap Uint(string name, Func<ulong> provider) =>
         On(name, _ => RuntimeValues.Int(provider()));
+
+    public WitnessMap MerklePath(string name, Func<CompactMerklePathProof> provider) =>
+        On(name, _ => provider().runtimeValue);
 
     public WitnessInvocation Invoke(string witnessName, RuntimeValue args, RuntimeValue privateState) {
         if (!_handlers.TryGetValue(witnessName, out var handler)) {
@@ -159,6 +197,12 @@ public static class MoonproofExtensions {
         string circuit,
         params RuntimeValue[] args
     ) => contract.Tx(circuit, args);
+
+    public static Task<byte[]> ProveAsync(
+        this Contract contract,
+        string circuit,
+        params RuntimeValue[] args
+    ) => contract.Prove(circuit, args);
 
     public static async Task<long> ReadInt64Async(this Contract contract, string field) =>
         (await contract.Read(field)).AsInt64();

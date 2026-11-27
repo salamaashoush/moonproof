@@ -50,6 +50,30 @@ suspend fun connect(
         else uniffi.moonproof.connect(network, wallet),
     )
 
+/** Connect directly to a live Midnight network without requiring `moonproof.toml`. */
+suspend fun connectEndpoint(
+    indexerUri: String,
+    nodeWsUrl: String,
+    networkId: String = "undeployed",
+    proofServerUrl: String? = null,
+    walletSeedHex: String? = null,
+    walletMnemonic: String? = null,
+    managedDir: String? = null,
+): Chain =
+    Chain(
+        uniffi.moonproof.connectEndpoint(
+            uniffi.moonproof.NetworkEndpointConfig(
+                indexerUri = indexerUri,
+                nodeWsUrl = nodeWsUrl,
+                networkId = networkId,
+                proofServerUrl = proofServerUrl,
+                walletSeedHex = walletSeedHex,
+                walletMnemonic = walletMnemonic,
+                managedDir = managedDir,
+            ),
+        ),
+    )
+
 /** Open the chain selected by `MOONPROOF_CHAIN` (`simulator` by default). */
 suspend fun chainFromEnv(): Chain = Chain(uniffi.moonproof.chainFromEnv())
 
@@ -136,6 +160,14 @@ class Contract internal constructor(
             raw.tx(circuit, rvArgs)
         }
     }
+
+    /** Generate an unbalanced, ZK-proven `ProvenTx` payload without submitting. */
+    suspend fun prove(circuit: String, vararg args: Any?): ByteArray =
+        raw.prove(circuit, args.map { it.toRuntimeValue() })
+
+    /** Extract a live Merkle path for `leaf` from a `MerkleTree`/`HistoricMerkleTree` ledger field. */
+    suspend fun merklePath(field: String, leaf: Any?, index: ULong? = null): RuntimeValue? =
+        raw.merklePath(field, leaf.toRuntimeValue(), index)
 
     suspend fun read(field: String): Any? = raw.read(field).toNative()
 
@@ -358,6 +390,22 @@ fun compactMerklePath(
     leafIndex: UInt,
 ): uniffi.moonproof.CompactMerklePathProof =
     uniffi.moonproof.compactMerkleTreePathBytes32(depth, leaves, leafIndex)
+
+/** Compact off-chain cryptography and encoding helpers matching Compact builtins. */
+object CompactCrypto {
+    fun pad32(label: String): ByteArray = uniffi.moonproof.compactPad32(label)
+    fun fieldBytes32(value: ULong): ByteArray = uniffi.moonproof.compactFieldBytes32(value)
+    fun persistentHash(chunks: List<ByteArray>): ByteArray = uniffi.moonproof.compactPersistentHash(chunks)
+    fun degradeToTransient(bytes32: ByteArray): ByteArray = uniffi.moonproof.compactDegradeToTransient(bytes32)
+    fun transientHash(fields: List<ByteArray>): ByteArray = uniffi.moonproof.compactTransientHash(fields)
+    fun leafHash(leaf: ByteArray): ByteArray = uniffi.moonproof.compactLeafHashBytes32(leaf)
+    fun merklePath(depth: UByte, leaves: List<ByteArray>, leafIndex: UInt): uniffi.moonproof.CompactMerklePathProof =
+        uniffi.moonproof.compactMerkleTreePathBytes32(depth, leaves, leafIndex)
+    fun ownerEitherCoinPk(coinPublicKey: ByteArray): RuntimeValue =
+        uniffi.moonproof.compactOwnerEitherCoinPk(coinPublicKey)
+    fun ownerEitherContract(contractAddress: ByteArray): RuntimeValue =
+        uniffi.moonproof.compactOwnerEitherContract(contractAddress)
+}
 
 /** Decode and structurally inspect a hex-encoded `ProvenTx`. */
 fun inspectProvenTx(hex: String): uniffi.moonproof.TxInspection =

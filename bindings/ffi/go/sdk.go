@@ -295,6 +295,17 @@ func (w *WitnessMap) Uint(name string, fn func() (uint64, error)) *WitnessMap {
 	})
 }
 
+// MerklePath registers a witness returning a CompactMerklePathProof.
+func (w *WitnessMap) MerklePath(name string, fn func() (CompactMerklePathProof, error)) *WitnessMap {
+	return w.On(name, func(_ RuntimeValue) (RuntimeValue, error) {
+		p, err := fn()
+		if err != nil {
+			return nil, err
+		}
+		return p.RuntimeValue, nil
+	})
+}
+
 // Invoke implements the UniFFI Witnesses interface.
 func (w *WitnessMap) Invoke(witnessName string, args RuntimeValue, privateState RuntimeValue) (WitnessInvocation, error) {
 	fn, ok := w.handlers[witnessName]
@@ -307,6 +318,16 @@ func (w *WitnessMap) Invoke(witnessName string, args RuntimeValue, privateState 
 // CompactMerklePath builds an off-chain Compact MerkleTreePath<depth, Bytes<32>> proof.
 func CompactMerklePath(depth uint8, leaves [][]byte, leafIndex uint32) (CompactMerklePathProof, error) {
 	return CompactMerkleTreePathBytes32(depth, leaves, leafIndex)
+}
+
+// ConnectToEndpoint connects directly to a live Midnight network without requiring moonproof.toml.
+func ConnectToEndpoint(cfg NetworkEndpointConfig) (*Chain, error) {
+	return ConnectEndpointSync(cfg)
+}
+
+// ProveCircuit generates an unbalanced, ZK-proven ProvenTx payload without submitting.
+func (c *Contract) ProveCircuit(circuit string, args ...RuntimeValue) ([]byte, error) {
+	return c.ProveSync(circuit, args)
 }
 
 // InspectProvenTx decodes and structurally inspects a hex-encoded ProvenTx.

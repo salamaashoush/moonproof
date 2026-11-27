@@ -27,6 +27,28 @@ module Moonproof
       chain_from_env_sync
     end
 
+    # Connect directly to a live Midnight network without requiring moonproof.toml.
+    def connect_endpoint(
+      indexer_uri:,
+      node_ws_url:,
+      network_id: "undeployed",
+      proof_server_url: nil,
+      wallet_seed_hex: nil,
+      wallet_mnemonic: nil,
+      managed_dir: nil
+    )
+      cfg = NetworkEndpointConfig.new(
+        indexer_uri: indexer_uri,
+        node_ws_url: node_ws_url,
+        network_id: network_id,
+        proof_server_url: proof_server_url,
+        wallet_seed_hex: wallet_seed_hex,
+        wallet_mnemonic: wallet_mnemonic,
+        managed_dir: managed_dir
+      )
+      connect_endpoint_sync(cfg)
+    end
+
     # Build an off-chain Compact MerkleTreePath<depth, Bytes<32>> proof.
     def compact_merkle_path(depth, leaves, leaf_index)
       compact_merkle_tree_path_bytes32(depth, leaves, leaf_index)
@@ -182,6 +204,16 @@ module Moonproof
       tx_sync(circuit.to_s, rv_args)
     end
 
+    def prove(circuit, *args)
+      rv_args = args.map { |a| Moonproof.to_runtime_value(a) }
+      prove_sync(circuit.to_s, rv_args)
+    end
+
+    def merkle_path(field, leaf, index: nil)
+      rv = merkle_path_sync(field.to_s, Moonproof.to_runtime_value(leaf), index)
+      rv.nil? ? nil : Moonproof.from_runtime_value(rv)
+    end
+
     def call_in_batch(batch_id, circuit, *args)
       rv_args = args.map { |a| Moonproof.to_runtime_value(a) }
       call_in_batch_sync(batch_id, circuit.to_s, rv_args)
@@ -217,5 +249,54 @@ module Moonproof
         raise TypeError, "secret must be Integer or String"
       end
     end
+  end
+
+  # Declarative hash/block-backed Witnesses implementation with native Ruby coercion.
+  class WitnessMap
+    include Witnesses
+
+    def initialize(handlers = {})
+      @handlers = handlers.transform_keys(&:to_s)
+    end
+
+    def on(name, &block)
+      @handlers[name.to_s] = block
+      self
+    end
+
+    def invoke(witness_name, args, private_state)
+      handler = @handlers[witness_name]
+      raise ContractRuntimeError::Runtime.new("unexpected witness `#{witness_name}`") unless handler
+
+      res = if handler.respond_to?(:call)
+              case handler.arity
+              when 0 then handler.call
+              when 1 then handler.call(Moonproof.from_runtime_value(args))
+              else handler.call(Moonproof.from_runtime_value(args), Moonproof.from_runtime_value(private_state))
+              end
+            else
+              handler
+            end
+
+      return res if res.is_a?(WitnessInvocation)
+      return WitnessInvocation.new(observed: res.runtime_value, next_private_state: private_state) if res.is_a?(CompactMerklePathProof)
+
+      WitnessInvocation.new(observed: Moonproof.to_runtime_value(res), next_private_state: private_state)
+    end
+  end
+
+  # Compact off-chain cryptography and encoding helpers matching Compact builtins.
+  module CompactCrypto
+    module_function
+
+    def pad32(label) = Moonproof.compact_pad32(label)
+    def field_bytes32(value) = Moonproof.compact_field_bytes32(value)
+    def persistent_hash(chunks) = Moonproof.compact_persistent_hash(chunks)
+    def degrade_to_transient(bytes32) = Moonproof.compact_degrade_to_transient(bytes32)
+    def transient_hash(fields) = Moonproof.compact_transient_hash(fields)
+    def leaf_hash(leaf) = Moonproof.compact_leaf_hash_bytes32(leaf)
+    def merkle_path(depth, leaves, leaf_index) = Moonproof.compact_merkle_tree_path_bytes32(depth, leaves, leaf_index)
+    def owner_either_coin_pk(coin_public_key) = Moonproof.compact_owner_either_coin_pk(coin_public_key)
+    def owner_either_contract(contract_address) = Moonproof.compact_owner_either_contract(contract_address)
   end
 end

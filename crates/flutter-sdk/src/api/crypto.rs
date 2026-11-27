@@ -54,6 +54,27 @@ fn to_bytes32(label: &str, bytes: &[u8]) -> Result<[u8; 32], String> {
         .map_err(|_| format!("{label} must be 32 bytes, got {}", bytes.len()))
 }
 
+/// Right-pad a UTF-8 string with zero bytes to 32 bytes, matching Compact's `pad(32, s)`.
+#[frb(sync)]
+pub fn compact_pad32(label: String) -> Vec<u8> {
+    dapp_crypto::pad32(&label).to_vec()
+}
+
+/// Encode a 64-bit unsigned integer as a 32-byte little-endian Compact `Field`
+/// (`v as Field as Bytes<32>`).
+#[frb(sync)]
+pub fn compact_field_bytes32(value: u64) -> Vec<u8> {
+    dapp_crypto::field_bytes32(value).to_vec()
+}
+
+/// Compute SHA-256 over concatenated byte chunks, matching Compact's
+/// `persistentHash<Vector<N, Bytes<32>>>`.
+#[frb(sync)]
+pub fn compact_persistent_hash(chunks: Vec<Vec<u8>>) -> Vec<u8> {
+    let slices: Vec<&[u8]> = chunks.iter().map(Vec::as_slice).collect();
+    dapp_crypto::persistent_hash(&slices).to_vec()
+}
+
 /// Convert a 32-byte persistent digest into a 32-byte little-endian BLS12-381
 /// field element matching Compact's `degradeToTransient(Bytes<32>)`.
 #[frb(sync)]

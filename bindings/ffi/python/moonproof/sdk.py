@@ -158,6 +158,11 @@ class Contract:
             return self._raw.call_in_batch_sync(batch_id, circuit, rv_args)
         return self._raw.tx_sync(circuit, rv_args)
 
+    def prove(self, circuit: str, *args: Any) -> bytes:
+        """Generate an unbalanced, ZK-proven `ProvenTx` payload without submitting."""
+        rv_args = [to_runtime_value(a) for a in args]
+        return bytes(self._raw.prove_sync(circuit, rv_args))
+
     def read(self, field: str) -> Any:
         return from_runtime_value(self._raw.read_sync(field))
 
@@ -370,6 +375,15 @@ class AsyncContract:
         if batch_id is not None:
             return await self._raw.call_in_batch(batch_id, circuit, rv_args)
         return await self._raw.tx(circuit, rv_args)
+
+    async def prove(self, circuit: str, *args: Any) -> bytes:
+        """Generate an unbalanced, ZK-proven `ProvenTx` payload without submitting."""
+        rv_args = [to_runtime_value(a) for a in args]
+        return bytes(await self._raw.prove(circuit, rv_args))
+
+    async def merkle_path(self, field: str, leaf: Any, index: int | None = None) -> Any:
+        path = await self._raw.merkle_path(field, to_runtime_value(leaf), index)
+        return None if path is None else from_runtime_value(path)
 
     async def read(self, field: str) -> Any:
         return from_runtime_value(await self._raw.read(field))
@@ -634,6 +648,92 @@ def witnesses(handlers: dict[str, Any]) -> WitnessMap:
 def compact_merkle_path(depth: int, leaves: list[bytes], leaf_index: int) -> _native.CompactMerklePathProof:
     """Build an off-chain Compact `MerkleTreePath<depth, Bytes<32>>` proof."""
     return _native.compact_merkle_tree_path_bytes32(depth, leaves, leaf_index)
+
+
+def connect_endpoint(
+    indexer_uri: str,
+    node_ws_url: str,
+    *,
+    network_id: str = "undeployed",
+    proof_server_url: str | None = None,
+    wallet_seed_hex: str | None = None,
+    wallet_mnemonic: str | None = None,
+    managed_dir: str | None = None,
+) -> Chain:
+    """Connect synchronously to a live Midnight network without `moonproof.toml`."""
+    cfg = _native.NetworkEndpointConfig(
+        indexer_uri=indexer_uri,
+        node_ws_url=node_ws_url,
+        network_id=network_id,
+        proof_server_url=proof_server_url,
+        wallet_seed_hex=wallet_seed_hex,
+        wallet_mnemonic=wallet_mnemonic,
+        managed_dir=managed_dir,
+    )
+    return Chain(_native.connect_endpoint_sync(cfg))
+
+
+async def async_connect_endpoint(
+    indexer_uri: str,
+    node_ws_url: str,
+    *,
+    network_id: str = "undeployed",
+    proof_server_url: str | None = None,
+    wallet_seed_hex: str | None = None,
+    wallet_mnemonic: str | None = None,
+    managed_dir: str | None = None,
+) -> AsyncChain:
+    """Connect asynchronously to a live Midnight network without `moonproof.toml`."""
+    cfg = _native.NetworkEndpointConfig(
+        indexer_uri=indexer_uri,
+        node_ws_url=node_ws_url,
+        network_id=network_id,
+        proof_server_url=proof_server_url,
+        wallet_seed_hex=wallet_seed_hex,
+        wallet_mnemonic=wallet_mnemonic,
+        managed_dir=managed_dir,
+    )
+    return AsyncChain(await _native.connect_endpoint(cfg))
+
+
+class CompactCrypto:
+    """Compact off-chain cryptography and encoding helpers matching Compact builtins."""
+
+    @staticmethod
+    def pad32(label: str) -> bytes:
+        return bytes(_native.compact_pad32(label))
+
+    @staticmethod
+    def field_bytes32(value: int) -> bytes:
+        return bytes(_native.compact_field_bytes32(value))
+
+    @staticmethod
+    def persistent_hash(chunks: list[bytes]) -> bytes:
+        return bytes(_native.compact_persistent_hash([bytes(c) for c in chunks]))
+
+    @staticmethod
+    def degrade_to_transient(bytes32: bytes) -> bytes:
+        return bytes(_native.compact_degrade_to_transient(bytes(bytes32)))
+
+    @staticmethod
+    def transient_hash(fields: list[bytes]) -> bytes:
+        return bytes(_native.compact_transient_hash([bytes(f) for f in fields]))
+
+    @staticmethod
+    def leaf_hash(leaf: bytes) -> bytes:
+        return bytes(_native.compact_leaf_hash_bytes32(bytes(leaf)))
+
+    @staticmethod
+    def merkle_path(depth: int, leaves: list[bytes], leaf_index: int) -> _native.CompactMerklePathProof:
+        return _native.compact_merkle_tree_path_bytes32(depth, [bytes(l) for l in leaves], leaf_index)
+
+    @staticmethod
+    def owner_either_coin_pk(coin_public_key: bytes) -> RuntimeValue:
+        return _native.compact_owner_either_coin_pk(bytes(coin_public_key))
+
+    @staticmethod
+    def owner_either_contract(contract_address: bytes) -> RuntimeValue:
+        return _native.compact_owner_either_contract(bytes(contract_address))
 
 
 def inspect_proven_tx(tx: str | bytes) -> _native.TxInspection:

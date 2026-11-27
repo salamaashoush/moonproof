@@ -54,6 +54,35 @@ fn as_bytes32(label: &str, raw: &[u8]) -> Result<[u8; 32], RuntimeError> {
         .map_err(|_| RuntimeError::runtime(format!("{label} must be 32 bytes, got {}", raw.len())))
 }
 
+/// Right-pad a UTF-8 string with zero bytes to 32 bytes, matching Compact's `pad(32, s)`.
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI passes exported arguments by value"
+)]
+pub fn compact_pad32(label: String) -> Vec<u8> {
+    dapp_crypto::pad32(&label).to_vec()
+}
+
+/// Encode a 64-bit unsigned integer as a 32-byte little-endian Compact `Field`
+/// (`v as Field as Bytes<32>`).
+#[uniffi::export]
+pub fn compact_field_bytes32(value: u64) -> Vec<u8> {
+    dapp_crypto::field_bytes32(value).to_vec()
+}
+
+/// Compute SHA-256 over concatenated byte chunks, matching Compact's
+/// `persistentHash<Vector<N, Bytes<32>>>`.
+#[uniffi::export]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI passes exported arguments by value"
+)]
+pub fn compact_persistent_hash(chunks: Vec<Vec<u8>>) -> Vec<u8> {
+    let slices: Vec<&[u8]> = chunks.iter().map(Vec::as_slice).collect();
+    dapp_crypto::persistent_hash(&slices).to_vec()
+}
+
 /// Convert a 32-byte persistent digest into a 32-byte little-endian BLS12-381
 /// field element matching Compact's `degradeToTransient(Bytes<32>)`.
 #[uniffi::export]
@@ -252,5 +281,15 @@ mod tests {
             "c2086000af9e7ba57d1921b52bded3644aa0ce9f58ec65ee2c4c0353d8a48f19"
         );
         assert_eq!(proof.path.len(), 8);
+    }
+
+    #[test]
+    fn ffi_compact_encoding_helpers_match_dapp() {
+        assert_eq!(compact_pad32("abc".to_owned()), dapp_crypto::pad32("abc"));
+        assert_eq!(compact_field_bytes32(42), dapp_crypto::field_bytes32(42));
+        assert_eq!(
+            compact_persistent_hash(vec![b"hi".to_vec(), b"there".to_vec()]),
+            dapp_crypto::persistent_hash(&[b"hi", b"there"])
+        );
     }
 }

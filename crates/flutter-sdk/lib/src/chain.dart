@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'values.dart';
 
 /// Canonical NIGHT token type string (64 zero hex digits).
@@ -49,7 +51,9 @@ abstract interface class MoonproofContract {
   MoonproofContract asAccount(String name);
 
   Future<MoonproofValue> call(String circuit, [List<MoonproofValue> args = const []]);
+  Future<Uint8List> prove(String circuit, [List<MoonproofValue> args = const []]);
   Future<MoonproofValue> read(String field);
+  Future<MoonproofValue?> merklePath(String field, MoonproofValue leaf, {int? index});
   Future<Map<String, Object?>> state();
 }
 

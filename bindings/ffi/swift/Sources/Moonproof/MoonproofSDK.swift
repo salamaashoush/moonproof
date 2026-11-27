@@ -18,6 +18,29 @@ public func load(_ path: String) throws -> Artifact {
     try loadArtifact(path: path)
 }
 
+/// Connect directly to a live Midnight network without requiring `moonproof.toml`.
+public func connectEndpoint(
+    indexerUri: String,
+    nodeWsUrl: String,
+    networkId: String = "undeployed",
+    proofServerUrl: String? = nil,
+    walletSeedHex: String? = nil,
+    walletMnemonic: String? = nil,
+    managedDir: String? = nil
+) async throws -> Chain {
+    try await connectEndpoint(
+        config: NetworkEndpointConfig(
+            indexerUri: indexerUri,
+            nodeWsUrl: nodeWsUrl,
+            networkId: networkId,
+            proofServerUrl: proofServerUrl,
+            walletSeedHex: walletSeedHex,
+            walletMnemonic: walletMnemonic,
+            managedDir: managedDir
+        )
+    )
+}
+
 // MARK: - Shared contract execution context records
 
 public struct CircuitContext {
@@ -408,6 +431,41 @@ public final class WitnessMap: Witnesses, @unchecked Sendable {
 // MARK: - Compact off-chain crypto & transaction inspection
 
 public enum CompactCrypto {
+    /// Right-pad a UTF-8 string with zero bytes to 32 bytes (`pad(32, s)` in Compact).
+    public static func pad32(_ label: String) -> Data {
+        compactPad32(label: label)
+    }
+
+    /// Encode a 64-bit unsigned integer as a 32-byte little-endian Compact `Field` (`v as Field as Bytes<32>`).
+    public static func fieldBytes32(_ value: UInt64) -> Data {
+        compactFieldBytes32(value: value)
+    }
+
+    /// SHA-256 over concatenated byte chunks (`persistentHash<Vector<N, Bytes<32>>>` in Compact).
+    public static func persistentHash(_ chunks: [Data]) -> Data {
+        compactPersistentHash(chunks: chunks)
+    }
+
+    /// Decode a hex string (optional `0x` prefix) into `Data`.
+    public static func fromHex(_ hex: String) -> Data? {
+        let clean = hex.hasPrefix("0x") || hex.hasPrefix("0X") ? String(hex.dropFirst(2)) : hex
+        guard clean.count % 2 == 0 else { return nil }
+        var bytes = Data(capacity: clean.count / 2)
+        var idx = clean.startIndex
+        while idx < clean.endIndex {
+            let next = clean.index(idx, offsetBy: 2)
+            guard let byte = UInt8(clean[idx..<next], radix: 16) else { return nil }
+            bytes.append(byte)
+            idx = next
+        }
+        return bytes
+    }
+
+    /// Lowercase hex encoding of `Data`.
+    public static func toHex(_ data: Data) -> String {
+        data.map { String(format: "%02x", $0) }.joined()
+    }
+
     public static func degradeToTransient(_ bytes32: Data) throws -> Data {
         try compactDegradeToTransient(bytes32: bytes32)
     }

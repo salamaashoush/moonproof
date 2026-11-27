@@ -9,9 +9,9 @@ pub use crate::client::{
     SimulatorBuilder,
 };
 pub use crate::crypto::{
-    build_merkle_path, degrade_to_transient, historic_merkle_path_from_state, leaf_hash_bytes32,
-    owner_either_coin_pk, owner_either_contract, transient_hash, CompactMerkleEntry,
-    CompactMerklePath,
+    build_merkle_path, degrade_to_transient, field_bytes32, historic_merkle_path_from_state,
+    leaf_hash_bytes32, owner_either_coin_pk, owner_either_contract, pad32, persistent_hash,
+    transient_hash, CompactMerkleEntry, CompactMerklePath,
 };
 pub use crate::error::{SdkError, SdkResult};
 pub use crate::keystore::{

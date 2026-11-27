@@ -99,6 +99,37 @@ pub fn degrade_to_transient(bytes32: &[u8; 32]) -> [u8; 32] {
     fr_to_le_bytes32(ledger_degrade_to_transient(HashOutput(*bytes32)))
 }
 
+/// Right-pad a UTF-8 string with zero bytes to 32 bytes, matching Compact's
+/// `pad(32, s)`. Bytes past 32 are truncated.
+#[must_use]
+pub fn pad32(label: &str) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    let bytes = label.as_bytes();
+    let n = bytes.len().min(32);
+    out[..n].copy_from_slice(&bytes[..n]);
+    out
+}
+
+/// Encode a 64-bit unsigned integer as a 32-byte little-endian Compact `Field`
+/// representation, matching Compact's `v as Field as Bytes<32>`.
+#[must_use]
+pub fn field_bytes32(value: u64) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    out[..8].copy_from_slice(&value.to_le_bytes());
+    out
+}
+
+/// Compute SHA-256 over concatenated byte chunks, matching Compact's
+/// `persistentHash<Vector<N, Bytes<32>>>` for fixed-width byte vectors.
+#[must_use]
+pub fn persistent_hash(chunks: &[&[u8]]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    for chunk in chunks {
+        hasher.update(chunk);
+    }
+    hasher.finalize().into()
+}
+
 /// Hash a slice of 32-byte little-endian BLS12-381 field elements with
 /// Compact's Poseidon `transientHash`.
 pub fn transient_hash(fields: &[[u8; 32]]) -> SdkResult<[u8; 32]> {
@@ -321,5 +352,22 @@ mod tests {
         let root = transient_hash(&[a, b]).unwrap();
         let proof = build_merkle_path(1, &[[1u8; 32], [2u8; 32]], 0).unwrap();
         assert_eq!(proof.root, root);
+    }
+
+    #[test]
+    fn pad32_field_bytes32_and_persistent_hash_match_compact_encoding() {
+        let tag = pad32("owlid");
+        assert_eq!(&tag[..5], b"owlid");
+        assert!(tag[5..].iter().all(|&b| b == 0));
+
+        let fld = field_bytes32(0x0102_0304_0506_0708);
+        assert_eq!(&fld[..8], &[0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01]);
+        assert!(fld[8..].iter().all(|&b| b == 0));
+
+        let digest = persistent_hash(&[&tag, &fld]);
+        let mut expected = Sha256::new();
+        expected.update(tag);
+        expected.update(fld);
+        assert_eq!(digest, <[u8; 32]>::from(expected.finalize()));
     }
 }
