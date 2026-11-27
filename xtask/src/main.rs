@@ -81,6 +81,14 @@ enum Cmd {
     /// `@moonproof/runtime` gzipped WASM size budget.
     CheckRuntimeBoundary,
 
+    /// Build PGO-optimized production binaries (`moonproof`, `moonproof-server`)
+    /// using `[profile.production]` and `scripts/pgo-build.sh`. Pass `--check`
+    /// to verify `llvm-profdata` without running the full build.
+    Pgo {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+
     /// Print the FFI audit-surface README. Useful in CI / docs
     /// pipelines that want to check the README is in sync with
     /// reality. Pair with `audit-surface-list` to list the actual
@@ -143,6 +151,7 @@ fn main() -> Result<()> {
         Cmd::CheckDebugSecrets => check_debug_secrets::run(&workspace_root()?),
         Cmd::CheckLedgerBoundary => check_ledger_boundary::run(&workspace_root()?),
         Cmd::CheckRuntimeBoundary => check_runtime_boundary::run(&workspace_root()?),
+        Cmd::Pgo { args } => run_script("scripts/pgo-build.sh", &args),
         Cmd::AuditSurface => print_audit_surface(),
         Cmd::AuditSurfaceList => audit_surface::run(&workspace_root()?),
         Cmd::BuildPythonWheel => build_python_wheel(),

@@ -425,6 +425,17 @@ lto = "thin"
 codegen-units = 16
 panic = "unwind"
 
+# Maximum-throughput release profile for production binaries (`moonproof`,
+# `moonproof-server`) and PGO training/use builds: full opt-level = 3 across
+# every crate with Fat LTO and a single codegen unit.
+[profile.production]
+inherits = "release"
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
 # Speed-tuned profile for `cargo bench` (criterion) and flamegraph
 # profiling of the off-chain executor + lift hot paths. The default
 # `release` profile optimizes for SIZE (`opt-level = "z"`), which is
