@@ -7,7 +7,10 @@ use std::sync::Arc;
 use anyhow::{anyhow, bail, Context, Result};
 use moonproof_codegen_core::load_typed_contract_ir;
 use moonproof_contracts::contract::Contract;
-use moonproof_contracts::providers::{ErasedProviders, ZkConfigProvider};
+use moonproof_contracts::providers::{
+    ContractModule, ContractModuleProvider, ContractModuleRegistry, ErasedProviders,
+    FileSystemZkConfigProvider, ZkConfigProvider,
+};
 use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_contracts::types::CircuitId;
 use moonproof_contracts::{
@@ -74,11 +77,19 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
     let typed = load_typed_contract_ir(&args.name, &contract_dir)
         .with_context(|| format!("loading typed IR for `{}`", args.name))?;
     let circuit_def = find_call_circuit(&args, &typed)?;
-    let providers = deploy::build_providers(
+    let (extra_zk_configs, contract_modules) = load_sibling_callees(
+        &project_root,
+        &network.name,
+        &args.name,
+        &cfg.merged.contracts,
+    )?;
+    let providers = deploy::build_providers_with_callees(
         &session,
         &contract_dir,
         &project_root,
         cfg.merged.private_state.as_ref(),
+        &extra_zk_configs,
+        contract_modules,
     )?;
 
     // Pick witness backend per CLI flags.  Order: cdylib > script >
@@ -504,6 +515,59 @@ fn write_tagged(path: &Path, bytes: Vec<u8>) -> Result<()> {
     }
     std::fs::write(path, bytes).with_context(|| format!("write {}", path.display()))?;
     Ok(())
+}
+
+type SiblingCallees = (
+    Vec<Arc<dyn ZkConfigProvider>>,
+    Option<Arc<dyn ContractModuleProvider>>,
+);
+
+fn load_sibling_callees(
+    project_root: &Path,
+    network_name: &str,
+    primary_name: &str,
+    contracts: &std::collections::BTreeMap<String, crate::config::schema::ContractSection>,
+) -> Result<SiblingCallees> {
+    let cache_path = deploy::deployment_cache_path(project_root, network_name);
+    let cache = deploy::read_cache(&cache_path)?;
+    if cache.contracts.is_empty() {
+        return Ok((Vec::new(), None));
+    }
+    let mut registry = ContractModuleRegistry::new();
+    let mut extra_zks: Vec<Arc<dyn ZkConfigProvider>> = Vec::new();
+    let mut bound = 0usize;
+    for (sibling_name, sibling_section) in contracts {
+        let Some(entry) = cache.contracts.get(sibling_name) else {
+            continue;
+        };
+        let Ok(addr) = parse_address(&entry.address) else {
+            continue;
+        };
+        let sibling_dir = deploy::contract_output_dir(project_root, sibling_name, sibling_section);
+        let ir_path = deploy::locate_runtime_ir(&sibling_dir);
+        if !ir_path.is_file() {
+            continue;
+        }
+        let Ok(typed) = load_typed_contract_ir(sibling_name, &sibling_dir) else {
+            continue;
+        };
+        let zk: Arc<dyn ZkConfigProvider> = Arc::new(FileSystemZkConfigProvider::new(sibling_dir));
+        if sibling_name != primary_name {
+            extra_zks.push(Arc::clone(&zk));
+        }
+        registry.insert(
+            addr,
+            ContractModule {
+                ir: typed.runtime_ir,
+                zk_config: zk,
+            },
+        );
+        bound += 1;
+    }
+    if bound == 0 {
+        return Ok((Vec::new(), None));
+    }
+    Ok((extra_zks, Some(Arc::new(registry))))
 }
 
 fn parse_address(s: &str) -> Result<ContractAddress> {

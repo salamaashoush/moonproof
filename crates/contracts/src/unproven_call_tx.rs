@@ -238,7 +238,8 @@ where
     // `Intent::add_call` places each call before the first call it
     // claims, so adding callees first leaves every caller ahead of its
     // callees, the order the ledger's sequencing check demands.
-    let prototypes = build_contract_call_prototypes(calls, &ledger_parameters)?;
+    let prototypes =
+        build_contract_call_prototypes(calls, &ledger_parameters, options.current_time)?;
     let root_partitioned_transcript = prototypes.last().map_or((None, None), |root| {
         (
             root.guaranteed_public_transcript.clone(),

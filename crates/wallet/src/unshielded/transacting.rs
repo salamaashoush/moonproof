@@ -27,7 +27,7 @@
 //! recipient nets `amount - output_fee_overhead` on the wire (same as change
 //! outputs).
 
-use crate::balancer::{balance, BalanceRequest, Imbalances, SmallestFirstSelector};
+use crate::balancer::{balance, BalanceRequest, FewestCoinsSelector, Imbalances};
 use crate::error::{Result, WalletError};
 use crate::types::{Amount, CoinRecipe, TokenType, TransactionCostModel};
 use crate::unshielded::state::{UnshieldedState, UtxoWithMeta};
@@ -209,7 +209,7 @@ pub fn build_transfer_recipe(
         target_imbalances: Imbalances::new(),
         cost_model,
         fee_token,
-        selector: &SmallestFirstSelector,
+        selector: &FewestCoinsSelector,
         create_output: move |r| {
             // Balancer hands us signed Amount; clamp to u128 defensively.
             let v = u128::try_from(r.value.max(Amount::ZERO)).unwrap_or(0);
@@ -291,7 +291,7 @@ pub fn build_init_swap_recipe(
         target_imbalances: target,
         cost_model,
         fee_token,
-        selector: &SmallestFirstSelector,
+        selector: &FewestCoinsSelector,
         create_output: move |r: OutputRecipe| {
             let v = u128::try_from(r.value.max(Amount::ZERO)).unwrap_or(0);
             UnshieldedOutputSpec::new(v, r.token_type, change_owner)
@@ -326,7 +326,7 @@ pub fn build_balancing_recipe(
         target_imbalances: Imbalances::new(),
         cost_model: TransactionCostModel::ZERO,
         fee_token: TokenType::new("native"),
-        selector: &SmallestFirstSelector,
+        selector: &FewestCoinsSelector,
         create_output: move |r| {
             let v = u128::try_from(r.value.max(Amount::ZERO)).unwrap_or(0);
             UnshieldedOutputSpec::new(v, r.token_type, owner)

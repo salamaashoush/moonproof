@@ -221,7 +221,7 @@ pub fn build_contract_call_prototype(
         communication_commitment_rand: inputs.communication_commitment_rand,
         popeq_read_results: inputs.popeq_read_results,
     };
-    build_contract_call_prototypes(vec![call], &ledger_parameters)?
+    build_contract_call_prototypes(vec![call], &ledger_parameters, Timestamp::from_secs(0))?
         .pop()
         .ok_or_else(|| ContractRuntimeError::Provider {
             provider: "ledger_utils::partition_transcripts",
@@ -265,6 +265,7 @@ pub struct ContractCallParts {
 pub fn build_contract_call_prototypes(
     calls: Vec<ContractCallParts>,
     ledger_parameters: &LedgerParameters,
+    tblock: Timestamp,
 ) -> Result<Vec<moonproof_ledger::ledger::construct::ContractCallPrototype<InMemoryDB>>> {
     struct Prepared {
         call: ContractCallParts,
@@ -299,6 +300,8 @@ pub fn build_contract_call_prototypes(
             call.initial_contract_state.data.clone(),
             call.contract_address,
         );
+        context.call_context.tblock = tblock;
+        context.call_context.balance = call.initial_contract_state.balance.clone();
         context.call_context.caller = call
             .caller
             .map(moonproof_ledger::coin_structure::coin::PublicAddress::Contract);

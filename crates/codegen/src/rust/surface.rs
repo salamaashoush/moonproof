@@ -145,6 +145,17 @@ pub(crate) fn encode_call_with(
         TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
             encode_call_with(of, typed)
         }
+        TypeDescriptor::Contract { .. } => Ok(quote! {{
+            let mut __obj: ::std::collections::BTreeMap<
+                ::std::string::String,
+                ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
+            > = ::std::collections::BTreeMap::new();
+            __obj.insert(
+                "bytes".to_owned(),
+                ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Bytes(x.to_vec()),
+            );
+            ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(__obj)
+        }}),
         // Boolean / Counter / Uint / Bytes / Field / Opaque / Tuple /
         // Struct / Enum all hit a `From<T> for RuntimeValue` impl
         // (primitive From in `runtime-ir`, tuple From up to arity 12,
@@ -234,6 +245,26 @@ pub(crate) fn project_call_with(
         TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
             project_call_with(of, typed)
         }
+        TypeDescriptor::Contract { .. } => Ok(quote! {{
+            let __bytes_v = match v {
+                ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(mut __o) => {
+                    __o.remove("bytes").ok_or_else(|| {
+                        ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
+                            "expected `bytes` field in ContractAddress object".to_owned(),
+                        )
+                    })?
+                }
+                other @ ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Bytes(_) => other,
+                other => {
+                    return ::std::result::Result::Err(
+                        ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
+                            format!("expected ContractAddress Object or Bytes, got {}", other.type_label()),
+                        ),
+                    );
+                }
+            };
+            <[u8; 32] as ::std::convert::TryFrom<::moonproof::__codegen::runtime::runtime_ir::RuntimeValue>>::try_from(__bytes_v)?
+        }}),
         _ => Ok(quote! {
             <#rust_ty as ::std::convert::TryFrom<::moonproof::__codegen::runtime::runtime_ir::RuntimeValue>>::try_from(v)?
         }),

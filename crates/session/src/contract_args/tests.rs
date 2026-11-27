@@ -311,10 +311,12 @@ fn contract_arg_resolves_via_contract_sentinel() {
         circuits: Vec::new(),
     };
     let v = encode_argument(&d, "@contract:counter", &ctx).unwrap();
-    assert_eq!(
-        v,
-        ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0xccu8; 32])
+    let mut expected = BTreeMap::new();
+    expected.insert(
+        "bytes".to_owned(),
+        ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0xccu8; 32]),
     );
+    assert_eq!(v, ::moonproof_runtime_ir::RuntimeValue::Object(expected));
 }
 
 // ---------------------------------------------------------------------------

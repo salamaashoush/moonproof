@@ -281,18 +281,36 @@ fn deployed_verifier_key_hash(
 /// The resolved code is the code deployed at the address: the called
 /// circuit's key matches the deployed one, and so does every other
 /// circuit the two sides share.
+///
+/// When both the deployed operation and the resolved module carry no
+/// verifier keys (as in an offline simulator running from embedded
+/// `runtime-ir.cbor` without `.verifier` files on disk), the operation's
+/// presence is still required and [`check_conformance`] still verifies the
+/// circuit signature.
 pub(crate) fn check_implementation(
     callee: &CalleeContract,
     circuit: &str,
     describe: &dyn Fn() -> String,
 ) -> Result<()> {
-    let deployed = deployed_verifier_key_hash(&callee.state, circuit).ok_or_else(|| {
+    let entry: EntryPointBuf = circuit.as_bytes().into();
+    let op = callee.state.operations.get(&entry).ok_or_else(|| {
         IrDriverError::CrossContract(format!(
-            "{}: the deployed contract has no operation for this circuit, or its operation \
-             carries no verifier key",
+            "{}: the deployed contract has no operation for this circuit",
             describe()
         ))
     })?;
+    let Some(deployed) =
+        moonproof_ledger::operation_verifier_key_bytes(&op).map(|vk| verifier_key_hash(&vk))
+    else {
+        if callee.verifier_keys.is_empty() {
+            return Ok(());
+        }
+        return Err(IrDriverError::CrossContract(format!(
+            "{}: the deployed contract has no operation for this circuit, or its operation \
+             carries no verifier key",
+            describe()
+        )));
+    };
     let expected = callee.verifier_keys.get(circuit).ok_or_else(|| {
         IrDriverError::CrossContract(format!(
             "{}: the resolved code carries no verifier key for circuit '{circuit}', but the \

@@ -8,9 +8,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use moonproof_contracts::providers::{
-    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, HttpProofProvider,
-    InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
-    NodeClientMidnightProvider, ProofProvider,
+    ContractModule, ContractModuleProvider, ErasedProviders, FacadeWalletProvider,
+    FileSystemZkConfigProvider, HttpProofProvider, InMemoryPrivateStateProvider,
+    InProcessProofProvider, IndexerPublicDataProvider, NodeClientMidnightProvider, ProofProvider,
+    ProveTxConfig, ZkConfigProvider,
 };
 use moonproof_contracts::transaction::{ScopedTransactionOptions, TransactionContextImpl};
 use moonproof_contracts::tx_interfaces::{
@@ -56,11 +57,103 @@ struct Batching {
     private: HashMap<usize, RuntimeValue>,
 }
 
+/// Shared dynamic callee registry updated whenever `NetworkChain` deploys or
+/// joins a contract, enabling live cross-contract calls automatically.
+#[derive(Debug, Default)]
+struct SharedContractModules {
+    modules: std::sync::RwLock<HashMap<ContractAddress, ContractModule>>,
+}
+
+impl SharedContractModules {
+    fn insert(&self, address: ContractAddress, module: ContractModule) {
+        let mut guard = self
+            .modules
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard.insert(address, module);
+    }
+}
+
+#[async_trait]
+impl ContractModuleProvider for SharedContractModules {
+    async fn resolve(
+        &self,
+        address: &ContractAddress,
+    ) -> moonproof_contracts::Result<Option<ContractModule>> {
+        let guard = self
+            .modules
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Ok(guard.get(address).cloned())
+    }
+}
+
+type SharedZkConfigs = Arc<std::sync::RwLock<Vec<(PathBuf, Arc<dyn ZkConfigProvider>)>>>;
+
+/// Proof provider that pulls the live list of all registered contract
+/// `ZkConfigProvider`s on every `prove_tx` call so multi-contract call trees
+/// always find every callee's proving keys and ZKIR.
+struct DynamicProofProvider {
+    proof_server_url: Option<String>,
+    engine: Option<Arc<ProverEngine>>,
+    zk_configs: SharedZkConfigs,
+}
+
+impl std::fmt::Debug for DynamicProofProvider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DynamicProofProvider")
+            .field("proof_server_url", &self.proof_server_url)
+            .finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl ProofProvider for DynamicProofProvider {
+    async fn prove_tx(
+        &self,
+        tx: moonproof_contracts::UnprovenTx,
+        config: &ProveTxConfig,
+    ) -> moonproof_contracts::Result<moonproof_contracts::ProvenTx> {
+        let sources: Vec<Arc<dyn ZkConfigProvider>> = {
+            let guard = self
+                .zk_configs
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            guard.iter().map(|(_, zk)| Arc::clone(zk)).collect()
+        };
+        if let Some(url) = self
+            .proof_server_url
+            .as_deref()
+            .filter(|u| !u.trim().is_empty())
+        {
+            let mut provider = HttpProofProvider::new(url.to_owned());
+            for zk in sources {
+                provider = provider.with_zk_config(zk);
+            }
+            provider.prove_tx(tx, config).await
+        } else {
+            let engine = match &self.engine {
+                Some(e) => Arc::clone(e),
+                None => Arc::new(ProverEngine::from_env().map_err(|e| {
+                    ContractRuntimeError::Proving(format!("init ProverEngine: {e}"))
+                })?),
+            };
+            let mut provider = InProcessProofProvider::new(EngineProvingProvider::new(engine));
+            for zk in sources {
+                provider = provider.with_zk_config(zk);
+            }
+            provider.prove_tx(tx, config).await
+        }
+    }
+}
+
 /// A network, signing with one unlocked wallet.
 pub struct NetworkChain {
     signer: Arc<Signer>,
     account: Account,
     providers: Mutex<HashMap<PathBuf, Arc<ErasedProviders>>>,
+    modules: Arc<SharedContractModules>,
+    zk_configs: SharedZkConfigs,
     contracts: Mutex<Vec<Deployed>>,
     batches: Mutex<HashMap<u64, Batching>>,
     next_batch: AtomicU64,
@@ -91,6 +184,8 @@ impl NetworkChain {
             signer,
             account,
             providers: Mutex::new(HashMap::new()),
+            modules: Arc::new(SharedContractModules::default()),
+            zk_configs: Arc::new(std::sync::RwLock::new(Vec::new())),
             contracts: Mutex::new(Vec::new()),
             batches: Mutex::new(HashMap::new()),
             next_batch: AtomicU64::new(1),
@@ -161,22 +256,35 @@ impl NetworkChain {
             IndexerPublicDataProvider::new(&session.network.indexer_http)
                 .map_err(|e| fail(format!("indexer: {e}")))?,
         );
-        let zk_config = Arc::new(FileSystemZkConfigProvider::new(
+        let zk_config: Arc<dyn ZkConfigProvider> = Arc::new(FileSystemZkConfigProvider::new(
             artifact.dir().to_path_buf(),
         ));
-        let proof: Arc<dyn ProofProvider> = match &session.network.proof_server_url {
-            Some(url) if !url.trim().is_empty() => {
-                Arc::new(HttpProofProvider::new(url.clone()).with_zk_config(zk_config.clone()))
+        {
+            let mut zks = self
+                .zk_configs
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !zks.iter().any(|(p, _)| p == artifact.dir()) {
+                zks.push((artifact.dir().to_path_buf(), Arc::clone(&zk_config)));
             }
-            _ => {
-                let engine =
-                    Arc::new(ProverEngine::from_env().map_err(|e| fail(format!("prover: {e}")))?);
-                Arc::new(
-                    InProcessProofProvider::new(EngineProvingProvider::new(engine))
-                        .with_zk_config(zk_config.clone()),
-                )
-            }
+        }
+        let proof_server_url = session
+            .network
+            .proof_server_url
+            .clone()
+            .filter(|u| !u.trim().is_empty());
+        let engine = if proof_server_url.is_none() {
+            Some(Arc::new(
+                ProverEngine::from_env().map_err(|e| fail(format!("prover: {e}")))?,
+            ))
+        } else {
+            None
         };
+        let proof: Arc<dyn ProofProvider> = Arc::new(DynamicProofProvider {
+            proof_server_url,
+            engine,
+            zk_configs: Arc::clone(&self.zk_configs),
+        });
         let zswap = session.wallet.zswap_secret_keys();
         let mut enc = Vec::new();
         zswap
@@ -191,18 +299,22 @@ impl NetworkChain {
             CoinPublicKey(zswap.coin_public_key().0 .0),
             EncPublicKey(enc),
         ));
-        let providers = Arc::new(
-            ErasedProviders::builder()
-                .private_state(Arc::new(InMemoryPrivateStateProvider::new()))
-                .public_data(public_data)
-                .zk_config(zk_config)
-                .proof(proof)
-                .wallet(wallet)
-                .midnight(Arc::new(NodeClientMidnightProvider::new(
-                    session.node.clone(),
-                )))
-                .build(),
-        );
+        let providers =
+            Arc::new(
+                ErasedProviders::builder()
+                    .private_state(Arc::new(InMemoryPrivateStateProvider::new()))
+                    .public_data(public_data)
+                    .zk_config(zk_config)
+                    .proof(proof)
+                    .wallet(wallet)
+                    .midnight(Arc::new(NodeClientMidnightProvider::new(
+                        session.node.clone(),
+                    )))
+                    .build()
+                    .with_contract_modules(
+                        Arc::clone(&self.modules) as Arc<dyn ContractModuleProvider>
+                    ),
+            );
         cache.insert(artifact.dir().to_path_buf(), Arc::clone(&providers));
         Ok(providers)
     }
@@ -322,6 +434,13 @@ impl ContractChain for NetworkChain {
         .await;
         self.signer.forget_sync().await;
         let contract = deploy_result.map_err(|e| fail(e.to_string()))?;
+        self.modules.insert(
+            *contract.contract_address(),
+            ContractModule {
+                ir: Arc::clone(artifact.ir()),
+                zk_config: Arc::clone(&providers.zk_config),
+            },
+        );
         if let Some(root) = &self.records_in {
             let address = moonproof_runtime::contract_address_to_hex(contract.contract_address());
             let record = moonproof_session::deployments::Deployed {
@@ -381,6 +500,13 @@ impl ContractChain for NetworkChain {
         )
         .await
         .map_err(|e| fail(e.to_string()))?;
+        self.modules.insert(
+            *contract.contract_address(),
+            ContractModule {
+                ir: Arc::clone(artifact.ir()),
+                zk_config: Arc::clone(&providers.zk_config),
+            },
+        );
         let mut contracts = self.contracts.lock().await;
         contracts.push(Deployed {
             artifact: artifact.clone(),

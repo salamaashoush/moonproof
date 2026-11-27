@@ -258,6 +258,9 @@ fn merge_contract(dst: &mut ContractSection, src: &ContractSection) {
     if src.env_var.is_some() {
         dst.env_var.clone_from(&src.env_var);
     }
+    if src.incremental.is_some() {
+        dst.incremental = src.incremental;
+    }
 }
 
 fn merge_codegen(dst: &mut CodegenSection, src: &CodegenSection) {

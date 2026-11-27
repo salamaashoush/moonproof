@@ -68,6 +68,43 @@ impl<T: CoinRecipe> CoinSelector<T> for SmallestFirstSelector {
     }
 }
 
+/// Ledger 9 time-to-dismiss-aware coin selector: minimizes the number
+/// of spent inputs (and therefore signature / proof verification cost
+/// in `cost_to_dismiss`).
+///
+/// - When at least one matching coin covers `amount_needed` on its own,
+///   picks the **smallest** such coin (1 input, minimal change).
+/// - Otherwise picks the **largest** matching coin so the outer balance
+///   loop converges in the fewest possible inputs.
+pub struct FewestCoinsSelector;
+
+impl<T: CoinRecipe> CoinSelector<T> for FewestCoinsSelector {
+    fn select(
+        &self,
+        coins: &[T],
+        token: &TokenType,
+        amount_needed: Amount,
+        _cost_model: &TransactionCostModel,
+    ) -> Option<usize> {
+        if amount_needed > Amount::ZERO {
+            if let Some((idx, _)) = coins
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.token_type() == token && c.value() >= amount_needed)
+                .min_by_key(|(_, c)| c.value())
+            {
+                return Some(idx);
+            }
+        }
+        coins
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.token_type() == token)
+            .max_by_key(|(_, c)| c.value())
+            .map(|(i, _)| i)
+    }
+}
+
 /// Result of a balancing operation — the concrete inputs to spend and
 /// outputs to produce. Shielded / unshielded / dust wallets each wrap this
 /// into their domain-specific recipe.

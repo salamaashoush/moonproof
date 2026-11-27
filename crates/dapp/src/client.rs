@@ -13,11 +13,12 @@ use std::sync::Arc;
 
 use futures_util::{Stream, StreamExt};
 use moonproof_contracts::providers::{
-    ContractModuleProvider, ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
-    HasContractModules, HasPrivateState, HasPublicData, HasWallet, HttpProofProvider,
-    InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
-    NodeClientMidnightProvider, PrivateStateProvider, ProofProvider, ProveTxConfig,
-    PublicDataProvider, WalletProvider, ZkConfigProvider,
+    ContractModule, ContractModuleProvider, ContractModuleRegistry, ErasedProviders,
+    FacadeWalletProvider, FileSystemZkConfigProvider, HasContractModules, HasPrivateState,
+    HasPublicData, HasWallet, HttpProofProvider, InMemoryPrivateStateProvider,
+    InProcessProofProvider, IndexerPublicDataProvider, NodeClientMidnightProvider,
+    PrivateStateProvider, ProofProvider, ProveTxConfig, PublicDataProvider, WalletProvider,
+    ZkConfigProvider,
 };
 use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_contracts::types::{
@@ -272,6 +273,7 @@ impl NetworkBuilder {
                     connected_wallet,
                     proving_backend,
                     write_lock: Mutex::new(()),
+                    callees: Arc::new(std::sync::RwLock::new(HashMap::new())),
                 })),
             }),
         })
@@ -310,6 +312,13 @@ struct SimulatorState {
     call_lock: Mutex<()>,
 }
 
+type CalleeMap =
+    std::sync::RwLock<HashMap<ContractAddress, (String, Arc<moonproof_runtime_ir::ir::RuntimeIr>)>>;
+type CalleeResolution = (
+    Option<Arc<dyn ContractModuleProvider>>,
+    Vec<Arc<dyn ZkConfigProvider>>,
+);
+
 struct NetworkState {
     indexer_uri: String,
     network_id: String,
@@ -317,6 +326,9 @@ struct NetworkState {
     connected_wallet: Option<Arc<ConnectedWallet>>,
     proving_backend: ProvingBackend,
     write_lock: Mutex<()>,
+    /// Deployed sibling contracts attached to or registered with this client,
+    /// used automatically for cross-contract call resolution and proving.
+    callees: Arc<CalleeMap>,
 }
 
 impl Client {
@@ -505,6 +517,10 @@ impl Client {
 
     /// Attach to an already-deployed contract on a live network, returning the
     /// same [`ContractHandle`] type as [`Self::deploy`].
+    ///
+    /// Also registers the contract's IR under its address so any other contract
+    /// attached to this [`Client`] can invoke it via Compact cross-contract
+    /// calls without extra wiring.
     pub fn attach(
         &self,
         contract_name: impl Into<String>,
@@ -514,17 +530,85 @@ impl Client {
     ) -> SdkResult<ContractHandle> {
         let name = contract_name.into();
         let addr = address_hex.into();
-        let _ = decode_hex32(&name, &addr)?;
+        let addr_bytes = decode_hex32(&name, &addr)?;
         let executable = Arc::new(
             IrExecutable::from_cbor_slice(runtime_ir_cbor, Arc::new(DynWitnesses::new(witnesses)))
                 .map_err(|e| SdkError::Chain(format!("load IR for `{name}`: {e}")))?,
         );
+        if let Backend::Network(net) = &self.inner.backend {
+            let mut guard = net
+                .callees
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            guard.insert(
+                ContractAddress(HashOutput(addr_bytes)),
+                (name.clone(), Arc::new(executable.ir().clone())),
+            );
+        }
         Ok(ContractHandle {
             client: self.clone(),
             contract_name: name,
             address: addr,
             target: HandleTarget::Network { executable },
         })
+    }
+
+    /// Explicitly register a cross-contract callee address and its compiled IR
+    /// on a live network [`Client`] without creating a full [`ContractHandle`].
+    pub fn register_callee(
+        &self,
+        contract_name: impl Into<String>,
+        address_hex: impl Into<String>,
+        runtime_ir_cbor: &[u8],
+    ) -> SdkResult<()> {
+        let name = contract_name.into();
+        let addr = address_hex.into();
+        let addr_bytes = decode_hex32(&name, &addr)?;
+        let executable = IrExecutable::from_cbor_slice(runtime_ir_cbor, Arc::new(NoWitnesses))
+            .map_err(|e| SdkError::Chain(format!("load IR for callee `{name}`: {e}")))?;
+        if let Backend::Network(net) = &self.inner.backend {
+            let mut guard = net
+                .callees
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            guard.insert(
+                ContractAddress(HashOutput(addr_bytes)),
+                (name, Arc::new(executable.ir().clone())),
+            );
+        }
+        Ok(())
+    }
+
+    /// Current chain clock in seconds since Unix epoch.
+    pub async fn now(&self) -> SdkResult<u64> {
+        match &self.inner.backend {
+            Backend::Simulator(sim) => Ok(sim.chain.now().await),
+            Backend::Network(net) => {
+                if let Some(connected) = &net.connected_wallet {
+                    Ok(connected.facade().await.chain_tip_ts().to_secs())
+                } else {
+                    Ok(std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_secs()))
+                }
+            }
+        }
+    }
+
+    /// Advance the simulator block clock by `seconds` (useful for testing
+    /// `blockTimeGte` / `blockTimeLte` predicates).
+    pub async fn advance_time(&self, seconds: u64) -> SdkResult<()> {
+        match &self.inner.backend {
+            Backend::Simulator(sim) => {
+                let _guard = sim.call_lock.lock().await;
+                sim.chain.advance(seconds).await;
+                Ok(())
+            }
+            Backend::Network(_) => Err(SdkError::Unsupported {
+                backend: "network",
+                operation: "advance_time",
+            }),
+        }
     }
 
     /// Query the latest on-chain [`ContractState`] by address on a live network.
@@ -883,6 +967,81 @@ impl NetworkState {
         })
     }
 
+    fn build_callee_registry_and_configs(
+        &self,
+        managed_dir: &Path,
+        primary_contract: &str,
+        primary_zk: &Arc<dyn ZkConfigProvider>,
+    ) -> CalleeResolution {
+        let mut zk_configs: Vec<Arc<dyn ZkConfigProvider>> = vec![Arc::clone(primary_zk)];
+        let snapshot: Vec<(
+            ContractAddress,
+            String,
+            Arc<moonproof_runtime_ir::ir::RuntimeIr>,
+        )> = {
+            let guard = self
+                .callees
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            guard
+                .iter()
+                .map(|(addr, (name, ir))| (*addr, name.clone(), Arc::clone(ir)))
+                .collect()
+        };
+        if snapshot.is_empty() {
+            return (None, zk_configs);
+        }
+        let mut registry = ContractModuleRegistry::new();
+        let mut seen_names = std::collections::HashSet::new();
+        seen_names.insert(primary_contract.to_owned());
+        for (addr, name, ir) in snapshot {
+            let callee_zk: Arc<dyn ZkConfigProvider> = if name == primary_contract {
+                Arc::clone(primary_zk)
+            } else {
+                let zk: Arc<dyn ZkConfigProvider> =
+                    Arc::new(FileSystemZkConfigProvider::new(managed_dir.join(&name)));
+                if seen_names.insert(name) {
+                    zk_configs.push(Arc::clone(&zk));
+                }
+                zk
+            };
+            registry.insert(
+                addr,
+                ContractModule {
+                    ir,
+                    zk_config: callee_zk,
+                },
+            );
+        }
+        (Some(Arc::new(registry)), zk_configs)
+    }
+
+    fn build_proof_provider(
+        &self,
+        zk_configs: &[Arc<dyn ZkConfigProvider>],
+    ) -> SdkResult<Arc<dyn ProofProvider>> {
+        match &self.proving_backend {
+            ProvingBackend::HttpServer { base_url } => {
+                let mut provider = HttpProofProvider::new(base_url.clone());
+                for zk in zk_configs {
+                    provider = provider.with_zk_config(Arc::clone(zk));
+                }
+                Ok(Arc::new(provider))
+            }
+            ProvingBackend::InProcess => {
+                let engine = Arc::new(
+                    ProverEngine::from_env()
+                        .map_err(|e| SdkError::Chain(format!("init ProverEngine: {e}")))?,
+                );
+                let mut provider = InProcessProofProvider::new(EngineProvingProvider::new(engine));
+                for zk in zk_configs {
+                    provider = provider.with_zk_config(Arc::clone(zk));
+                }
+                Ok(Arc::new(provider))
+            }
+        }
+    }
+
     async fn submit_contract_call_unlocked(
         &self,
         managed_dir: &Path,
@@ -898,22 +1057,9 @@ impl NetworkState {
         let contract_dir = managed_dir.join(contract_name);
         let zk_config: Arc<dyn ZkConfigProvider> =
             Arc::new(FileSystemZkConfigProvider::new(contract_dir));
-
-        let proof: Arc<dyn ProofProvider> = match &self.proving_backend {
-            ProvingBackend::HttpServer { base_url } => Arc::new(
-                HttpProofProvider::new(base_url.clone()).with_zk_config(Arc::clone(&zk_config)),
-            ),
-            ProvingBackend::InProcess => {
-                let engine = Arc::new(
-                    ProverEngine::from_env()
-                        .map_err(|e| SdkError::Chain(format!("init ProverEngine: {e}")))?,
-                );
-                Arc::new(
-                    InProcessProofProvider::new(EngineProvingProvider::new(engine))
-                        .with_zk_config(Arc::clone(&zk_config)),
-                )
-            }
-        };
+        let (contract_modules, all_zk_configs) =
+            self.build_callee_registry_and_configs(managed_dir, contract_name, &zk_config);
+        let proof = self.build_proof_provider(&all_zk_configs)?;
 
         let zswap = session.wallet.zswap_secret_keys();
         let mut enc_bytes = Vec::new();
@@ -931,18 +1077,20 @@ impl NetworkState {
 
         let public_data: Arc<dyn PublicDataProvider> =
             Arc::clone(&self.public_data) as Arc<dyn PublicDataProvider>;
-        let providers = Arc::new(
-            ErasedProviders::builder()
-                .private_state(Arc::new(InMemoryPrivateStateProvider::new()))
-                .public_data(public_data)
-                .zk_config(zk_config)
-                .proof(proof)
-                .wallet(wallet_provider)
-                .midnight(Arc::new(NodeClientMidnightProvider::new(Arc::clone(
-                    &session.node,
-                ))))
-                .build(),
-        );
+        let mut providers = ErasedProviders::builder()
+            .private_state(Arc::new(InMemoryPrivateStateProvider::new()))
+            .public_data(public_data)
+            .zk_config(zk_config)
+            .proof(proof)
+            .wallet(wallet_provider)
+            .midnight(Arc::new(NodeClientMidnightProvider::new(Arc::clone(
+                &session.node,
+            ))))
+            .build();
+        if let Some(modules) = contract_modules {
+            providers = providers.with_contract_modules(modules);
+        }
+        let providers = Arc::new(providers);
 
         connected
             .sync()
@@ -996,22 +1144,9 @@ impl NetworkState {
         let contract_dir = managed_dir.join(contract_name);
         let zk_config: Arc<dyn ZkConfigProvider> =
             Arc::new(FileSystemZkConfigProvider::new(contract_dir));
-
-        let proof: Arc<dyn ProofProvider> = match &self.proving_backend {
-            ProvingBackend::HttpServer { base_url } => Arc::new(
-                HttpProofProvider::new(base_url.clone()).with_zk_config(Arc::clone(&zk_config)),
-            ),
-            ProvingBackend::InProcess => {
-                let engine = Arc::new(
-                    ProverEngine::from_env()
-                        .map_err(|e| SdkError::Chain(format!("init ProverEngine: {e}")))?,
-                );
-                Arc::new(
-                    InProcessProofProvider::new(EngineProvingProvider::new(engine))
-                        .with_zk_config(Arc::clone(&zk_config)),
-                )
-            }
-        };
+        let (contract_modules, all_zk_configs) =
+            self.build_callee_registry_and_configs(managed_dir, contract_name, &zk_config);
+        let proof = self.build_proof_provider(&all_zk_configs)?;
 
         let (coin_pk, enc_pk, current_time) = if let Some(connected) = &self.connected_wallet {
             let zswap = connected.session().wallet.zswap_secret_keys();
@@ -1044,6 +1179,7 @@ impl NetworkState {
             public_data: Arc::clone(&self.public_data) as Arc<dyn PublicDataProvider>,
             private_state: Arc::new(InMemoryPrivateStateProvider::new()),
             wallet: Arc::new(FacadeWalletProvider::new(coin_pk, enc_pk)),
+            contract_modules,
         };
 
         let mut rng = OsRng;
@@ -1074,6 +1210,7 @@ struct ProveOnlyProviders {
     public_data: Arc<dyn PublicDataProvider>,
     private_state: Arc<dyn PrivateStateProvider>,
     wallet: Arc<dyn WalletProvider>,
+    contract_modules: Option<Arc<dyn ContractModuleProvider>>,
 }
 
 impl HasPublicData for ProveOnlyProviders {
@@ -1100,7 +1237,7 @@ impl HasWallet for ProveOnlyProviders {
 impl HasContractModules for ProveOnlyProviders {
     type ContractModules = dyn ContractModuleProvider;
     fn contract_modules(&self) -> Option<&Self::ContractModules> {
-        None
+        self.contract_modules.as_deref()
     }
 }
 

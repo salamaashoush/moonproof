@@ -53,6 +53,10 @@ fn conv_cs(conv: &ValueConv, expr: &str) -> String {
              new RuntimeValueEntry(\"y\", new RuntimeValue.Bytes({expr}.Y)), \
              new RuntimeValueEntry(\"identity\", new RuntimeValue.Bool({expr}.Identity)) }})"
         ),
+        ValueConv::ContractAddress => format!(
+            "new RuntimeValue.Object(new RuntimeValueEntry[] {{ \
+             new RuntimeValueEntry(\"bytes\", new RuntimeValue.Bytes({expr})) }})"
+        ),
     }
 }
 

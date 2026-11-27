@@ -58,8 +58,8 @@ pub use address::{
     ShieldedEncryptionPublicKey, ShieldedEncryptionSecretKey, UnshieldedAddress,
 };
 pub use balancer::{
-    balance, BalanceRecipe, BalanceRequest, CoinSelector, CounterOffer, Imbalances, OutputRecipe,
-    SmallestFirstSelector,
+    balance, BalanceRecipe, BalanceRequest, CoinSelector, CounterOffer, FewestCoinsSelector,
+    Imbalances, OutputRecipe, SmallestFirstSelector,
 };
 pub use display::{format_dust, format_night};
 pub use dust::{

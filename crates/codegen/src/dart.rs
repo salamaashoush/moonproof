@@ -39,6 +39,9 @@ fn conv_dart(conv: &ValueConv, expr: &str) -> String {
             "MoonproofObject({{'x': MoonproofBytes({expr}.x), 'y': MoonproofBytes({expr}.y), \
              'identity': MoonproofBool({expr}.identity)}})"
         ),
+        ValueConv::ContractAddress => {
+            format!("MoonproofObject({{'bytes': MoonproofBytes({expr})}})")
+        }
     }
 }
 

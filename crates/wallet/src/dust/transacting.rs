@@ -364,10 +364,17 @@ pub fn compute_fee_balancing_recipe(
     )))
 }
 
-/// Pick the minimum set of dust coins, smallest-first, whose summed
-/// `generated_now` covers `target`. Each picked coin contributes its
-/// full generated value; the per-coin draw distribution happens later
-/// in [`distribute_fee_across_inputs`].
+/// Pick the fewest dust coins whose summed `generated_now` covers
+/// `target`. Each picked coin contributes its full generated value;
+/// the per-coin draw distribution happens later in
+/// [`distribute_fee_across_inputs`].
+///
+/// Strategy (Ledger 9 `OutsideTimeToDismiss`-safe):
+/// 1. Skip zero-`generated_now` coins (mirrors midnight-wallet PR #383).
+/// 2. If any single coin covers `target`, pick the **smallest** such
+///    coin (1 `DustSpend` proof, minimal locked change).
+/// 3. Otherwise sort **largest-first** so we minimize the number of
+///    `DustSpend` proofs in `cost_to_dismiss`.
 ///
 /// Pure function — no `DustState` required.
 fn pick_dust_coins(
@@ -377,23 +384,32 @@ fn pick_dust_coins(
     if target == 0 {
         return Ok(Vec::new());
     }
-    // Smallest-first matches the unshielded balancer's `SmallestFirstSelector`,
-    // and keeps the change footprint minimal.
-    //
-    // Skip zero-`generated_now` coins. A freshly-registered dust UTXO
-    // hasn't accrued anything yet; picking it can't reduce the deficit
-    // and the convergence loop would burn an iteration on it. Mirrors
-    // midnight-wallet PR #383 (`chooseCoin` skips zero-value coins).
-    let mut sorted: Vec<(QualifiedDustOutput, u128)> = available
+    let mut non_zero: Vec<(QualifiedDustOutput, u128)> = available
         .iter()
         .filter(|(_, value)| *value > 0)
         .copied()
         .collect();
-    sorted.sort_by_key(|(_, value)| *value);
+
+    // Best case: a single coin covers the whole fee — pick the smallest
+    // covering coin so we pay with 1 DustSpend proof and keep larger
+    // coins intact.
+    if let Some((utxo, generated_value)) = non_zero
+        .iter()
+        .copied()
+        .filter(|(_, value)| *value >= target)
+        .min_by_key(|(_, value)| *value)
+    {
+        return Ok(vec![CoinWithFee::new(utxo, generated_value)]);
+    }
+
+    // No single coin covers `target`: sort largest-first to minimize
+    // the count of DustSpend proofs (Ledger 9 enforces a tight
+    // `time_to_dismiss` budget per transaction byte).
+    non_zero.sort_by_key(|a| std::cmp::Reverse(a.1));
 
     let mut covered: u128 = 0;
     let mut picked = Vec::new();
-    for (utxo, generated_value) in &sorted {
+    for (utxo, generated_value) in &non_zero {
         if covered >= target {
             break;
         }
@@ -782,6 +798,27 @@ mod tests {
         let available = vec![(dummy_utxo(), 0), (dummy_utxo(), 0)];
         let err = pick_dust_coins(&available, 1).unwrap_err();
         assert!(matches!(err, WalletError::InsufficientFunds { .. }));
+    }
+
+    #[test]
+    fn pick_dust_coins_prefers_single_covering_coin_for_time_to_dismiss() {
+        // Ledger 9 enforces tight time-to-dismiss per byte: prefer 1 coin
+        // covering the target over summing multiple smaller coins.
+        let available = vec![
+            (dummy_utxo(), 50),
+            (dummy_utxo(), 120),
+            (dummy_utxo(), 200),
+            (dummy_utxo(), 500),
+        ];
+        let picked = pick_dust_coins(&available, 150).unwrap();
+        assert_eq!(picked.len(), 1);
+        assert_eq!(picked[0].fee, 200);
+
+        // When no single coin covers target, pick largest-first (fewest spends).
+        let picked_multi = pick_dust_coins(&available, 650).unwrap();
+        assert_eq!(picked_multi.len(), 2);
+        assert_eq!(picked_multi[0].fee, 500);
+        assert_eq!(picked_multi[1].fee, 200);
     }
 
     fn dummy_utxo() -> QualifiedDustOutput {

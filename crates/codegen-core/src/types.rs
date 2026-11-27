@@ -348,8 +348,9 @@ impl<'a> Resolver<'a> {
             TypeDescriptor::HistoricMerkleTree { .. } => Err(CodegenError::UnsupportedDescriptor {
                 variant: "HistoricMerkleTree",
             }),
-            TypeDescriptor::Contract { .. } => Err(CodegenError::UnsupportedDescriptor {
-                variant: "Contract",
+            TypeDescriptor::Contract { .. } => Ok(RustBinding {
+                rendered: "[u8; 32]".to_owned(),
+                kind: BindingKind::Array,
             }),
             TypeDescriptor::Unknown => {
                 Err(CodegenError::UnsupportedDescriptor { variant: "Unknown" })

@@ -47,6 +47,10 @@ fn conv_swift(conv: &ValueConv, expr: &str) -> Result<String, RenderError> {
              RuntimeValueEntry(key: \"y\", value: RuntimeValue.bytes(value: {expr}.y)), \
              RuntimeValueEntry(key: \"identity\", value: RuntimeValue.bool(value: {expr}.identity))])"
         ),
+        ValueConv::ContractAddress => format!(
+            "RuntimeValue.object(entries: [\
+             RuntimeValueEntry(key: \"bytes\", value: RuntimeValue.bytes(value: {expr}))])"
+        ),
     })
 }
 

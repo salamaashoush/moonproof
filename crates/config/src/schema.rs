@@ -170,6 +170,11 @@ pub struct ContractSection {
     /// `MIDNIGHT_<UPPER_SNAKE_NAME>_ADDRESS`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env_var: Option<String>,
+    /// When `true`, `moonproof deploy` deploys this contract incrementally
+    /// across a deploy transaction plus maintenance transactions (equivalent to
+    /// passing `--incremental` on the command line).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incremental: Option<bool>,
 }
 
 /// `[toolchain]` — how the compact dev loop produces `runtime-ir.cbor`.

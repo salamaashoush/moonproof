@@ -56,6 +56,10 @@ fn conv_kt(conv: &ValueConv, expr: &str) -> String {
              RuntimeValueEntry(\"y\", RuntimeValue.Bytes({expr}.y)), \
              RuntimeValueEntry(\"identity\", RuntimeValue.Bool({expr}.identity))))"
         ),
+        ValueConv::ContractAddress => format!(
+            "RuntimeValue.Object(listOf(\
+             RuntimeValueEntry(\"bytes\", RuntimeValue.Bytes({expr}))))"
+        ),
     }
 }
 

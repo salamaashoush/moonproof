@@ -66,6 +66,10 @@ fn conv_go(conv: &ValueConv, expr: &str) -> Result<String, RenderError> {
              {{Key: \"y\", Value: runtimeffi.RuntimeValueBytes{{Value: {expr}.Y}}}}, \
              {{Key: \"identity\", Value: runtimeffi.RuntimeValueBool{{Value: {expr}.Identity}}}}}}}}"
         ),
+        ValueConv::ContractAddress => format!(
+            "runtimeffi.RuntimeValueObject{{Entries: []runtimeffi.RuntimeValueEntry{{\
+             {{Key: \"bytes\", Value: runtimeffi.RuntimeValueBytes{{Value: {expr}}}}}}}}}"
+        ),
     })
 }
 

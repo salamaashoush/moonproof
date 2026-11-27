@@ -318,8 +318,13 @@ fn wrap_address_for_descriptor(
     address: &[u8; 32],
 ) -> std::result::Result<Value, SentinelError> {
     match descriptor {
-        TypeDescriptor::Bytes { length: 32 } | TypeDescriptor::Contract { .. } => {
-            Ok(Value::Bytes(address.to_vec()))
+        TypeDescriptor::Bytes { length: 32 } => Ok(Value::Bytes(address.to_vec())),
+        // `encode_literal` lowers `TypeDescriptor::Contract` via
+        // `TypeDescriptor::contract_address()`, which expects `{ "bytes": Bytes<32> }`.
+        TypeDescriptor::Contract { .. } => {
+            let mut obj = std::collections::BTreeMap::new();
+            obj.insert("bytes".to_owned(), Value::Bytes(address.to_vec()));
+            Ok(Value::Object(obj))
         }
         TypeDescriptor::Struct { name, elements } if elements.len() == 1 => {
             let _ = name; // any single-`bytes`-field struct is acceptable

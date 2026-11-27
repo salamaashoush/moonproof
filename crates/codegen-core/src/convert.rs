@@ -78,6 +78,10 @@ pub enum ValueConv {
     /// `Object { x, y }`, both `Curve25519Base`. An Edwards point has
     /// no flag: its identity is `(0, 1)`.
     Curve25519Point,
+    /// `Contract<T>` handle — 32-byte address wrapped as
+    /// `Object { bytes: Bytes<32> }` to match `encode_literal`'s
+    /// `TypeDescriptor::contract_address()` lowering.
+    ContractAddress,
 }
 
 impl ValueConv {
@@ -132,7 +136,7 @@ pub fn value_conv(descriptor: &TypeDescriptor) -> Result<ValueConv> {
         // for a cell, which is a storage wrapper.
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => value_conv(of)?,
         TypeDescriptor::Unknown => bare("Unknown")?,
-        TypeDescriptor::Contract { .. } => bare("Contract")?,
+        TypeDescriptor::Contract { .. } => ValueConv::ContractAddress,
         TypeDescriptor::Map { .. } => bare("Map")?,
         TypeDescriptor::Set { .. } => bare("Set")?,
         TypeDescriptor::List { .. } => bare("List")?,

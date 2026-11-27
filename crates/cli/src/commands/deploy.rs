@@ -135,24 +135,54 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     check_wallet_funded(&synced, &session)?;
 
     let private_state_cfg = cfg.merged.private_state.clone();
+    Box::pin(deploy_all_targets(
+        &project_root,
+        &target_sections,
+        &session,
+        synced,
+        &cache_path,
+        &args,
+        private_state_cfg.as_ref(),
+    ))
+    .await
+}
 
-    // Per-contract deploy.
+async fn deploy_all_targets(
+    project_root: &Path,
+    target_sections: &[(String, ContractSection)],
+    session: &chain::WalletSession,
+    mut synced: chain::FacadeState,
+    cache_path: &Path,
+    args: &DeployArgs,
+    private_state_cfg: Option<&PrivateStateSection>,
+) -> Result<()> {
+    // Re-sync the wallet after any contract submits a transaction so the next
+    // contract sees fresh unspent dust and never double-spends a prior deploy's
+    // dust UTXO.
     let mut report = DeployReport::default();
-    for (name, section) in &target_sections {
+    let mut needs_resync = false;
+    for (name, section) in target_sections {
+        if needs_resync {
+            synced = chain::sync_wallet(session).await?;
+            needs_resync = false;
+        }
         let outcome = Box::pin(deploy_one(
-            &project_root,
+            project_root,
             name,
             section,
-            &session,
+            session,
             &synced,
-            &cache_path,
-            &args,
-            private_state_cfg.as_ref(),
+            cache_path,
+            args,
+            private_state_cfg,
         ))
         .await;
         let json = crate::output::is_json(args.json);
         match outcome {
             Ok(o) => {
+                if !matches!(o, ContractOutcome::AlreadyDeployed { .. }) {
+                    needs_resync = true;
+                }
                 emit_line(name, &o, json);
                 report.results.push((name.clone(), o));
             }
@@ -433,8 +463,10 @@ async fn deploy_one(
     let budget = TransactionBudget::new(&ledger_parameters, max_tx_bytes);
 
     // ── Incremental deploy ──────────────────────────────────────────
-    // Split the contract across a deploy + maintenance transactions.
-    if args.incremental {
+    // Split the contract across a deploy + maintenance transactions when
+    // requested on the CLI (`--incremental`) or declaratively in
+    // `[contracts.<name>] incremental = true`.
+    if args.incremental || section.incremental.unwrap_or(false) {
         let pass_fees = CliPassFees { session };
         let opts = IncrementalDeployOptions {
             deploy: deploy_opts,
@@ -747,18 +779,41 @@ pub(crate) fn build_providers(
     project_root: &Path,
     private_state_cfg: Option<&PrivateStateSection>,
 ) -> Result<Arc<ErasedProviders>> {
+    build_providers_with_callees(
+        session,
+        contract_dir,
+        project_root,
+        private_state_cfg,
+        &[],
+        None,
+    )
+}
+
+/// Like [`build_providers`], additionally attaching sibling contract ZK configs
+/// and a [`ContractModuleProvider`] for cross-contract calls.
+pub(crate) fn build_providers_with_callees(
+    session: &chain::WalletSession,
+    contract_dir: &Path,
+    project_root: &Path,
+    private_state_cfg: Option<&PrivateStateSection>,
+    extra_zk_configs: &[Arc<dyn moonproof_contracts::providers::ZkConfigProvider>],
+    contract_modules: Option<Arc<dyn moonproof_contracts::providers::ContractModuleProvider>>,
+) -> Result<Arc<ErasedProviders>> {
     let private_state = wallet_private_state::build(project_root, private_state_cfg, session)?;
     let public_data = Arc::new(
         IndexerPublicDataProvider::new(&session.network.indexer_http)
             .map_err(|e| anyhow!("build IndexerPublicDataProvider: {e}"))?,
     );
-    let zk_config = Arc::new(FileSystemZkConfigProvider::new(contract_dir.to_path_buf()));
+    let zk_config: Arc<dyn moonproof_contracts::providers::ZkConfigProvider> =
+        Arc::new(FileSystemZkConfigProvider::new(contract_dir.to_path_buf()));
     let prover_engine =
         Arc::new(ProverEngine::from_env().context("init ProverEngine (MIDNIGHT_PP)")?);
-    let proof = Arc::new(
-        InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
-            .with_zk_config(zk_config.clone()),
-    );
+    let mut proof_builder = InProcessProofProvider::new(EngineProvingProvider::new(prover_engine))
+        .with_zk_config(zk_config.clone());
+    for extra in extra_zk_configs {
+        proof_builder = proof_builder.with_zk_config(Arc::clone(extra));
+    }
+    let proof = Arc::new(proof_builder);
 
     let zswap = session.wallet.zswap_secret_keys();
     let coin_pk = CoinPublicKey(zswap.coin_public_key().0 .0);
@@ -768,16 +823,18 @@ pub(crate) fn build_providers(
     let _node_url = Url::parse(&session.network.node_ws).context("parsing node WebSocket URL")?;
     let midnight = Arc::new(NodeClientMidnightProvider::new(session.node.clone()));
 
-    Ok(Arc::new(
-        ErasedProviders::builder()
-            .private_state(private_state)
-            .public_data(public_data)
-            .zk_config(zk_config)
-            .proof(proof)
-            .wallet(wallet_provider)
-            .midnight(midnight)
-            .build(),
-    ))
+    let mut providers = ErasedProviders::builder()
+        .private_state(private_state)
+        .public_data(public_data)
+        .zk_config(zk_config)
+        .proof(proof)
+        .wallet(wallet_provider)
+        .midnight(midnight)
+        .build();
+    if let Some(modules) = contract_modules {
+        providers = providers.with_contract_modules(modules);
+    }
+    Ok(Arc::new(providers))
 }
 
 /// Load every provable circuit's verifier key from the contract's

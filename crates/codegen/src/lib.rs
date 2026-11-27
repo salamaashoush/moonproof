@@ -379,4 +379,36 @@ mod tests {
         assert!(!out.source.contains("from \"@moonproof/native-runtime\""));
         assert!(!out.source.contains("from \"@moonproof/codegen-ts-rt\""));
     }
+
+    #[test]
+    fn cross_contract_adder_caller_emits_all_languages() {
+        let typed = load_typed_contract_ir("adder_caller", &fixture_dir("adder_caller")).unwrap();
+        for lang in [
+            Lang::Rust,
+            Lang::Ts,
+            Lang::Python,
+            Lang::Kotlin,
+            Lang::Swift,
+            Lang::Csharp,
+            Lang::Go,
+            Lang::Ruby,
+            Lang::Dart,
+        ] {
+            let out = emit(&typed, lang)
+                .unwrap_or_else(|e| panic!("adder_caller emit failed for {lang:?}: {e}"));
+            assert!(!out.source.is_empty(), "empty emitted source for {lang:?}");
+        }
+        let rust = emit(&typed, Lang::Rust).unwrap();
+        assert!(rust.source.contains("pub struct AdderCallerArgs"));
+        assert!(rust.source.contains("pub a: [u8; 32]"));
+        assert!(rust.source.contains("pub async fn add_via"));
+        let dart = emit(&typed, Lang::Dart).unwrap();
+        assert!(dart
+            .source
+            .contains("MoonproofObject({'bytes': MoonproofBytes("));
+        let swift = emit(&typed, Lang::Swift).unwrap();
+        assert!(swift
+            .source
+            .contains("RuntimeValueEntry(key: \"bytes\", value: RuntimeValue.bytes(value:"));
+    }
 }
