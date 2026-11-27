@@ -20,6 +20,7 @@ pub mod ir;
 pub mod load;
 pub mod lock;
 pub mod manifest;
+pub mod names;
 pub mod types;
 
 pub use convert::{value_conv, ValueConv};
@@ -29,6 +30,9 @@ pub use load::{load_typed_contract_ir, load_typed_contract_ir_from_bytes};
 pub mod model;
 pub use manifest::{ContentAddressedManifest, ManifestEntry};
 pub use model::{BindingModel, CircuitModel, ConstructorModel, ContractMeta, PayloadShape};
+pub use names::{
+    to_camel, to_pascal, to_snake, validate_binding_names, verbatim, LangNameProfile, NameRegistry,
+};
 pub use types::{
     host_leaves, safe_ident, BindingKind, HostLeafTable, NominalDecl, NominalField, Resolver,
     RustBinding, TypesTable, UintRung,

@@ -4,6 +4,17 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
+/// Details of an identifier collision after target-language case normalization.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IdentifierClashInfo {
+    pub contract: String,
+    pub lang: &'static str,
+    pub scope: &'static str,
+    pub emitted: String,
+    pub first: String,
+    pub second: String,
+}
+
 #[derive(Debug, Error)]
 pub enum CodegenError {
     #[error("io error reading {path}: {source}")]
@@ -86,6 +97,22 @@ pub enum CodegenError {
 
     #[error("contract '{contract}' references missing output directory {dir}")]
     ContractMissingOutputDir { contract: String, dir: PathBuf },
+
+    #[error(
+        "{} ({} {}): `{}` and `{}` both map to `{}`",
+        .0.contract, .0.lang, .0.scope, .0.first, .0.second, .0.emitted
+    )]
+    IdentifierClash(Box<IdentifierClashInfo>),
+
+    #[error(
+        "{contract} ({lang} {scope}): `{raw}` has no valid target identifier"
+    )]
+    EmptyIdentifier {
+        contract: String,
+        lang: &'static str,
+        scope: &'static str,
+        raw: String,
+    },
 
     #[error("{0}")]
     Other(String),

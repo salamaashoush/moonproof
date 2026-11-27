@@ -168,12 +168,14 @@ export class Registry<PS, W extends Witnesses<PS> = Witnesses<PS>> {
 
   /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */
   static adaptWitnesses<PS>(witnesses: Witnesses<PS>): RegistryChainWitnesses<PS> {
-    return {
-      localCount: (privateState: PS) => {
-        const [next, observed] = (witnesses.localCount as unknown as (ps: PS, ...a: unknown[]) => [PS, number | bigint])(privateState);
-        return { observed, next };
-      },
-    };
+    return Object.fromEntries(
+      Object.entries(witnesses as Record<string, (ps: PS, ...args: unknown[]) => [PS, unknown]>).map(
+        ([name, fn]) => [name, (privateState: PS, ...args: unknown[]) => {
+          const [next, observed] = fn.call(witnesses, privateState, ...args);
+          return { observed, next };
+        }],
+      ),
+    ) as unknown as RegistryChainWitnesses<PS>;
   }
 
   private async _exec<R>(name: string, context: CircuitContext<PS>, args: unknown): Promise<CircuitResults<PS, R>> {

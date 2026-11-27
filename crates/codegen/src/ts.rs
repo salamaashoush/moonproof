@@ -592,37 +592,17 @@ fn write_chain_helpers(s: &mut String, model: &BindingModel<'_>, cap: &str) -> R
             s,
             "  /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */\n  \
              static adaptWitnesses<PS>(witnesses: Witnesses<PS>): {cap}ChainWitnesses<PS> {{\n    \
-               return {{"
+               return Object.fromEntries(\n      \
+                 Object.entries(witnesses as Record<string, (ps: PS, ...args: unknown[]) => [PS, unknown]>).map(\n        \
+                   ([name, fn]) => [name, (privateState: PS, ...args: unknown[]) => {{\n          \
+                     const [next, observed] = fn.call(witnesses, privateState, ...args);\n          \
+                     return {{ observed, next }};\n        \
+                   }}],\n      \
+                 ),\n    \
+               ) as unknown as {cap}ChainWitnesses<PS>;\n  \
+             }}\n"
         )
         .map_err(render_err)?;
-        for w in model.witnesses {
-            let arg_names: Vec<String> = w.arguments.iter().map(|a| ts_param(&a.name)).collect();
-            let typed_args = w.arguments.iter().fold(String::new(), |mut out, a| {
-                let _ = write!(
-                    out,
-                    ", {}: {}",
-                    ts_param(&a.name),
-                    shape_ts(&a.arg_type, ShapeFlow::Out)
-                );
-                out
-            });
-            let call_args = if arg_names.is_empty() {
-                String::new()
-            } else {
-                format!(", {}", arg_names.join(", "))
-            };
-            let res = shape_ts(&w.result_type, ShapeFlow::In);
-            writeln!(
-                s,
-                "      {n}: (privateState: PS{typed_args}) => {{\n        \
-                   const [next, observed] = (witnesses.{n} as unknown as (ps: PS, ...a: unknown[]) => [PS, {res}])(privateState{call_args});\n        \
-                   return {{ observed, next }};\n      \
-                 }},",
-                n = w.name,
-            )
-            .map_err(render_err)?;
-        }
-        writeln!(s, "    }};\n  }}\n").map_err(render_err)?;
     }
     Ok(())
 }

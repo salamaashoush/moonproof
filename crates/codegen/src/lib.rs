@@ -114,6 +114,8 @@ pub struct EmittedContract {
 #[derive(Debug, Error)]
 pub enum CodegenError {
     #[error(transparent)]
+    Core(#[from] moonproof_codegen_core::CodegenError),
+    #[error(transparent)]
     Rust(#[from] rust::RustEmitError),
     #[error(transparent)]
     Ts(#[from] ts::TsEmitError),
@@ -247,9 +249,84 @@ mod case_tests {
     }
 }
 
-/// Emit `typed` for `lang`. Dispatches to the matching submodule's
-/// in-process emitter.
+/// Return the target-language identifier normalization & reserved-member
+/// profile used to catch name collisions before emission.
+#[must_use]
+pub fn name_profile(lang: Lang) -> moonproof_codegen_core::LangNameProfile {
+    use moonproof_codegen_core::{to_camel, to_pascal, to_snake, verbatim, LangNameProfile};
+    match lang {
+        Lang::Rust => LangNameProfile {
+            lang: "rust",
+            member: to_snake,
+            type_name: to_pascal,
+            field: to_snake,
+            reserved_circuits: &["ledger", "address", "deploy", "join", "new"],
+        },
+        Lang::Ts => LangNameProfile {
+            lang: "ts",
+            member: verbatim,
+            type_name: verbatim,
+            field: verbatim,
+            reserved_circuits: &["initialState", "ledger", "rawExecutable", "witnesses", "circuits"],
+        },
+        Lang::Python => LangNameProfile {
+            lang: "python",
+            member: to_snake,
+            type_name: to_pascal,
+            field: to_snake,
+            reserved_circuits: &["ledger", "address", "initial_state", "witnesses", "circuits"],
+        },
+        Lang::Ruby => LangNameProfile {
+            lang: "ruby",
+            member: to_snake,
+            type_name: to_pascal,
+            field: to_snake,
+            reserved_circuits: &["ledger", "address", "initial_state", "witnesses", "circuits"],
+        },
+        Lang::Swift => LangNameProfile {
+            lang: "swift",
+            member: to_camel,
+            type_name: to_pascal,
+            field: to_camel,
+            reserved_circuits: &["ledger", "address", "initialState", "witnesses", "circuits"],
+        },
+        Lang::Kotlin => LangNameProfile {
+            lang: "kotlin",
+            member: to_camel,
+            type_name: to_pascal,
+            field: to_camel,
+            reserved_circuits: &["ledger", "address", "initialState", "witnesses", "circuits"],
+        },
+        Lang::Dart => LangNameProfile {
+            lang: "dart",
+            member: to_camel,
+            type_name: to_pascal,
+            field: to_camel,
+            reserved_circuits: &["ledger", "address", "witnesses", "deploy", "join"],
+        },
+        Lang::Go => LangNameProfile {
+            lang: "go",
+            member: to_pascal,
+            type_name: to_pascal,
+            field: to_pascal,
+            reserved_circuits: &["Ledger", "Address", "InitialState", "Witnesses", "Circuits"],
+        },
+        Lang::Csharp => LangNameProfile {
+            lang: "csharp",
+            member: to_pascal,
+            type_name: to_pascal,
+            field: to_pascal,
+            reserved_circuits: &["Ledger", "Address", "InitialState", "Witnesses", "Circuits"],
+        },
+    }
+}
+
+/// Emit `typed` for `lang`. Validates identifier uniqueness across the
+/// target language's case convention before dispatching to the matching
+/// submodule's in-process emitter.
 pub fn emit(typed: &TypedContractIR, lang: Lang) -> Result<EmittedContract> {
+    let model = moonproof_codegen_core::BindingModel::build(typed)?;
+    moonproof_codegen_core::validate_binding_names(&model, &name_profile(lang))?;
     match lang {
         Lang::Rust => Ok(rust::emit(typed)?),
         Lang::Ts => Ok(ts::emit(typed)?),
@@ -405,5 +482,75 @@ mod tests {
         assert!(swift
             .source
             .contains("RuntimeValueEntry(key: \"bytes\", value: RuntimeValue.bytes(value:"));
+    }
+
+    #[test]
+    #[expect(
+        clippy::default_trait_access,
+        reason = "indexmap is a transitive dependency not imported directly in moonproof-codegen"
+    )]
+    fn emit_rejects_colliding_circuit_names_across_case_normalizing_languages() {
+        use moonproof_codegen_core::ContentAddressedManifest;
+        use moonproof_runtime_ir::ir::{
+            CircuitBody, Constructor, RuntimeIr, StateValue, Statement, TypeDescriptor,
+        };
+        let make_circuit = |name: &str| CircuitBody {
+            name: name.into(),
+            internal_name: name.into(),
+            internal_uniq: None,
+            exported: true,
+            pure: false,
+            proof: true,
+            arguments: Vec::new(),
+            result_type: TypeDescriptor::Tuple { types: Vec::new() },
+            body: Statement::Noop,
+        };
+        let ir = RuntimeIr {
+            contracts: Vec::new(),
+            schema_version: 1,
+            compiler_version: "test".into(),
+            language_version: "test".into(),
+            runtime_version: "test".into(),
+            ledger: Vec::new(),
+            witnesses: Vec::new(),
+            natives: Vec::new(),
+            circuits: vec![make_circuit("fooBar"), make_circuit("foo_bar")],
+            descriptors: Default::default(),
+            constructor: Constructor {
+                arguments: Vec::new(),
+                initial_state: StateValue::Null,
+                init_ops: Vec::new(),
+                register_operations: Vec::new(),
+                body: Statement::Noop,
+            },
+            external_contracts: Vec::new(),
+            pure_circuits: Vec::new(),
+        };
+        let typed = TypedContractIR {
+            contract_name: "clash_demo".into(),
+            project_name: String::new(),
+            runtime_ir: std::sync::Arc::new(ir),
+            descriptor_bindings: Default::default(),
+            manifest: ContentAddressedManifest::default(),
+        };
+        for lang in [
+            Lang::Rust,
+            Lang::Python,
+            Lang::Ruby,
+            Lang::Swift,
+            Lang::Kotlin,
+            Lang::Dart,
+            Lang::Go,
+            Lang::Csharp,
+        ] {
+            let err = emit(&typed, lang).unwrap_err();
+            assert!(
+                matches!(
+                    err,
+                    CodegenError::Core(moonproof_codegen_core::CodegenError::IdentifierClash(_))
+                ),
+                "expected IdentifierClash for {lang:?}, got {err:?}"
+            );
+        }
     }
 }
