@@ -329,3 +329,114 @@ public extension SubmissionStream {
         }
     }
 }
+
+// MARK: - Declarative WitnessMap builder
+
+/// Thread-safe, closure-based `Witnesses` implementation so Swift apps never
+/// have to write repetitive `switch witnessName` boilerplate.
+public final class WitnessMap: Witnesses, @unchecked Sendable {
+    public typealias StatelessHandler = @Sendable (RuntimeValue) throws -> RuntimeValue
+    public typealias StatefulHandler = @Sendable (RuntimeValue, RuntimeValue) throws -> WitnessInvocation
+
+    private let lock = NSLock()
+    private var handlers: [String: StatefulHandler] = [:]
+
+    public init() {}
+
+    @discardableResult
+    public func on(_ name: String, _ handler: @escaping StatelessHandler) -> Self {
+        lock.lock()
+        handlers[name] = { args, privateState in
+            let observed = try handler(args)
+            return WitnessInvocation(observed: observed, nextPrivateState: privateState)
+        }
+        lock.unlock()
+        return self
+    }
+
+    @discardableResult
+    public func stateful(_ name: String, _ handler: @escaping StatefulHandler) -> Self {
+        lock.lock()
+        handlers[name] = handler
+        lock.unlock()
+        return self
+    }
+
+    @discardableResult
+    public func bytes(_ name: String, _ provider: @escaping @Sendable () throws -> Data) -> Self {
+        on(name) { _ in .bytes(value: try provider()) }
+    }
+
+    @discardableResult
+    public func uint(_ name: String, _ provider: @escaping @Sendable () throws -> UInt64) -> Self {
+        on(name) { _ in .int(value: String(try provider())) }
+    }
+
+    @discardableResult
+    public func merklePath(
+        _ name: String,
+        _ provider: @escaping @Sendable () throws -> CompactMerklePathProof
+    ) -> Self {
+        on(name) { _ in try provider().runtimeValue }
+    }
+
+    public func invoke(
+        witnessName: String,
+        args: RuntimeValue,
+        privateState: RuntimeValue
+    ) throws -> WitnessInvocation {
+        lock.lock()
+        let handler = handlers[witnessName]
+        lock.unlock()
+        guard let handler else {
+            throw RuntimeError.Runtime(details: "unexpected witness `\(witnessName)`")
+        }
+        do {
+            return try handler(args, privateState)
+        } catch let err as RuntimeError {
+            throw err
+        } catch {
+            throw RuntimeError.Runtime(details: "\(witnessName): \(error.localizedDescription)")
+        }
+    }
+}
+
+// MARK: - Compact off-chain crypto & transaction inspection
+
+public enum CompactCrypto {
+    public static func degradeToTransient(_ bytes32: Data) throws -> Data {
+        try compactDegradeToTransient(bytes32: bytes32)
+    }
+
+    public static func transientHash(_ fields: [Data]) throws -> Data {
+        try compactTransientHash(fields: fields)
+    }
+
+    public static func leafHash(_ leaf: Data) throws -> Data {
+        try compactLeafHashBytes32(leaf: leaf)
+    }
+
+    public static func merklePath(
+        depth: UInt8,
+        leaves: [Data],
+        leafIndex: UInt32
+    ) throws -> CompactMerklePathProof {
+        try compactMerkleTreePathBytes32(depth: depth, leaves: leaves, leafIndex: leafIndex)
+    }
+
+    public static func ownerEither(coinPublicKey: Data) throws -> RuntimeValue {
+        try compactOwnerEitherCoinPk(coinPublicKey: coinPublicKey)
+    }
+
+    public static func ownerEither(contractAddress: Data) throws -> RuntimeValue {
+        try compactOwnerEitherContract(contractAddress: contractAddress)
+    }
+}
+
+public func inspectProvenTx(bytes: Data) throws -> TxInspection {
+    try inspectProvenTxBytes(bytes: bytes)
+}
+
+public func inspectProvenTx(hex: String) throws -> TxInspection {
+    try inspectProvenTxHex(hexStr: hex)
+}

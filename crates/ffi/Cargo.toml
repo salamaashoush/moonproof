@@ -22,6 +22,7 @@ moonproof-runtime-ir.workspace = true
 moonproof-indexer-client.workspace = true
 moonproof-node-client.workspace = true
 moonproof-ledger = { workspace = true }
+moonproof-dapp = { workspace = true }
 moonproof-testkit = { workspace = true, features = ["network"] }
 rand.workspace = true
 ethnum.workspace = true

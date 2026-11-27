@@ -41,6 +41,7 @@ uniffi::setup_scaffolding!("moonproof");
 
 pub mod builtin_providers;
 pub mod chain_state;
+pub mod compact_crypto;
 pub mod compact_types;
 pub mod contract;
 pub mod contract_modules;

@@ -317,3 +317,52 @@ fun SubmissionStream.asFlow(): Flow<SubmissionEvent> = flow {
         emit(item)
     }
 }
+
+/** Declarative Kotlin DSL builder for Compact contract [Witnesses]. */
+class WitnessMap : Witnesses {
+    private val handlers = java.util.concurrent.ConcurrentHashMap<String, (RuntimeValue, RuntimeValue) -> uniffi.moonproof.WitnessInvocation>()
+
+    fun on(name: String, provider: (Any?) -> Any?): WitnessMap {
+        handlers[name] = { args, ps ->
+            val result = provider(args.toNative())
+            val observed = if (result is uniffi.moonproof.CompactMerklePathProof) {
+                result.runtimeValue
+            } else {
+                result.toRuntimeValue()
+            }
+            uniffi.moonproof.WitnessInvocation(observed = observed, nextPrivateState = ps)
+        }
+        return this
+    }
+
+    fun value(name: String, provider: () -> Any?): WitnessMap = on(name) { provider() }
+
+    override fun invoke(
+        witnessName: String,
+        args: RuntimeValue,
+        privateState: RuntimeValue,
+    ): uniffi.moonproof.WitnessInvocation {
+        val handler = handlers[witnessName]
+            ?: throw uniffi.moonproof.RuntimeException.Runtime("unexpected witness `$witnessName`")
+        return handler(args, privateState)
+    }
+}
+
+/** Build a declarative [WitnessMap] using Kotlin DSL syntax. */
+fun witnesses(block: WitnessMap.() -> Unit): WitnessMap = WitnessMap().apply(block)
+
+/** Build an off-chain Compact `MerkleTreePath<depth, Bytes<32>>` proof. */
+fun compactMerklePath(
+    depth: UByte,
+    leaves: List<ByteArray>,
+    leafIndex: UInt,
+): uniffi.moonproof.CompactMerklePathProof =
+    uniffi.moonproof.compactMerkleTreePathBytes32(depth, leaves, leafIndex)
+
+/** Decode and structurally inspect a hex-encoded `ProvenTx`. */
+fun inspectProvenTx(hex: String): uniffi.moonproof.TxInspection =
+    uniffi.moonproof.inspectProvenTxHex(hex)
+
+/** Decode and structurally inspect a byte-encoded `ProvenTx`. */
+fun inspectProvenTx(bytes: ByteArray): uniffi.moonproof.TxInspection =
+    uniffi.moonproof.inspectProvenTxBytes(bytes)

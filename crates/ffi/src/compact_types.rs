@@ -91,7 +91,7 @@ impl From<rt_ct::Curve25519Point> for Curve25519Point {
 }
 
 /// Hash value of a Merkle tree (32-byte digest).
-#[derive(Clone, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct MerkleTreeDigest {
     pub field: Vec<u8>,
 }
@@ -105,7 +105,7 @@ impl From<rt_ct::MerkleTreeDigest> for MerkleTreeDigest {
 }
 
 /// Entry in a Merkle path.
-#[derive(Clone, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct MerkleTreePathEntry {
     pub sibling: MerkleTreeDigest,
     pub goes_left: bool,

@@ -27,6 +27,20 @@ module Moonproof
       chain_from_env_sync
     end
 
+    # Build an off-chain Compact MerkleTreePath<depth, Bytes<32>> proof.
+    def compact_merkle_path(depth, leaves, leaf_index)
+      compact_merkle_tree_path_bytes32(depth, leaves, leaf_index)
+    end
+
+    # Decode and structurally inspect a hex- or byte-encoded ProvenTx.
+    def inspect_proven_tx(tx)
+      if tx.encoding == Encoding::ASCII_8BIT
+        inspect_proven_tx_bytes(tx)
+      else
+        inspect_proven_tx_hex(tx)
+      end
+    end
+
     # Convert a native Ruby value into a Moonproof::RuntimeValue.
     def to_runtime_value(value)
       return value if value.is_a?(RuntimeValue)

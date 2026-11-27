@@ -49,6 +49,42 @@ public static class MoonproofSdk {
         byte[] runtimeIr,
         Dictionary<string, byte[]>? verifierKeys = null
     ) => MoonproofMethods.ArtifactFromBytes(name, runtimeIr, verifierKeys ?? new Dictionary<string, byte[]>());
+
+    /// <summary>Build an off-chain Compact `MerkleTreePath&lt;depth, Bytes&lt;32&gt;&gt;` proof.</summary>
+    public static CompactMerklePathProof CompactMerklePath(
+        byte depth,
+        byte[][] leaves,
+        uint leafIndex
+    ) => MoonproofMethods.CompactMerkleTreePathBytes32(depth, leaves, leafIndex);
+
+    /// <summary>Decode and structurally inspect a hex-encoded `ProvenTx`.</summary>
+    public static TxInspection InspectProvenTx(string hex) => MoonproofMethods.InspectProvenTxHex(hex);
+
+    /// <summary>Decode and structurally inspect a byte-encoded `ProvenTx`.</summary>
+    public static TxInspection InspectProvenTx(byte[] bytes) => MoonproofMethods.InspectProvenTxBytes(bytes);
+}
+
+/// <summary>Declarative closure-backed <see cref="Witnesses"/> implementation.</summary>
+public sealed class WitnessMap : Witnesses {
+    private readonly Dictionary<string, Func<RuntimeValue, RuntimeValue, WitnessInvocation>> _handlers = new();
+
+    public WitnessMap On(string name, Func<RuntimeValue, RuntimeValue> handler) {
+        _handlers[name] = (args, ps) => new WitnessInvocation(handler(args), ps);
+        return this;
+    }
+
+    public WitnessMap Bytes(string name, Func<byte[]> provider) =>
+        On(name, _ => RuntimeValues.Bytes(provider()));
+
+    public WitnessMap Uint(string name, Func<ulong> provider) =>
+        On(name, _ => RuntimeValues.Int(provider()));
+
+    public WitnessInvocation Invoke(string witnessName, RuntimeValue args, RuntimeValue privateState) {
+        if (!_handlers.TryGetValue(witnessName, out var handler)) {
+            throw new RuntimeException.Runtime($"unexpected witness `{witnessName}`");
+        }
+        return handler(args, privateState);
+    }
 }
 
 /// <summary>Ergonomic constructors and typed extractors for <see cref="RuntimeValue"/>.</summary>

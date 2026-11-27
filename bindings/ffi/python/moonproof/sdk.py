@@ -584,3 +584,60 @@ async def async_chain_from_env() -> AsyncChain:
 def load(path: str) -> Artifact:
     """Load a compiled contract artifact from disk (`.compact`, `managed/<name>/`, or `runtime-ir.cbor`)."""
     return _native.load_artifact(path)
+
+
+class WitnessMap(Witnesses):
+    """Declarative dict/callable-backed `Witnesses` implementation with automatic Python coercion."""
+
+    def __init__(self, handlers: dict[str, Any] | None = None) -> None:
+        self._handlers: dict[str, Any] = dict(handlers or {})
+
+    def on(self, name: str, fn: Any) -> WitnessMap:
+        """Register a witness handler (callable taking `()` or `(args,)` or `(args, private_state)`)."""
+        self._handlers[name] = fn
+        return self
+
+    def invoke(
+        self,
+        witness_name: str,
+        args: RuntimeValue,
+        private_state: RuntimeValue,
+    ) -> _native.WitnessInvocation:
+        if witness_name not in self._handlers:
+            raise _native.RuntimeError.Runtime(details=f"unexpected witness `{witness_name}`")
+        fn = self._handlers[witness_name]
+        if callable(fn):
+            import inspect
+
+            sig = inspect.signature(fn)
+            arity = len(sig.parameters)
+            if arity == 0:
+                res = fn()
+            elif arity == 1:
+                res = fn(from_runtime_value(args))
+            else:
+                res = fn(from_runtime_value(args), from_runtime_value(private_state))
+        else:
+            res = fn
+        if isinstance(res, _native.WitnessInvocation):
+            return res
+        if isinstance(res, _native.CompactMerklePathProof):
+            return _native.WitnessInvocation(observed=res.runtime_value, next_private_state=private_state)
+        return _native.WitnessInvocation(observed=to_runtime_value(res), next_private_state=private_state)
+
+
+def witnesses(handlers: dict[str, Any]) -> WitnessMap:
+    """Build a declarative `WitnessMap` from a `{witness_name: callable_or_value}` mapping."""
+    return WitnessMap(handlers)
+
+
+def compact_merkle_path(depth: int, leaves: list[bytes], leaf_index: int) -> _native.CompactMerklePathProof:
+    """Build an off-chain Compact `MerkleTreePath<depth, Bytes<32>>` proof."""
+    return _native.compact_merkle_tree_path_bytes32(depth, leaves, leaf_index)
+
+
+def inspect_proven_tx(tx: str | bytes) -> _native.TxInspection:
+    """Decode and structurally inspect a hex- or byte-encoded `ProvenTx`."""
+    if isinstance(tx, (bytes, bytearray, memoryview)):
+        return _native.inspect_proven_tx_bytes(bytes(tx))
+    return _native.inspect_proven_tx_hex(tx)

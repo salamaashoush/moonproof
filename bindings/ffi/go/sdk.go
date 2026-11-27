@@ -248,3 +248,68 @@ func IterSubmissions(stream *SubmissionStream) iter.Seq2[*SubmissionEvent, error
 		}
 	}
 }
+
+// WitnessMap is a declarative, map-backed Witnesses implementation.
+type WitnessMap struct {
+	handlers map[string]func(args RuntimeValue, privateState RuntimeValue) (WitnessInvocation, error)
+}
+
+// NewWitnessMap constructs an empty WitnessMap.
+func NewWitnessMap() *WitnessMap {
+	return &WitnessMap{
+		handlers: make(map[string]func(RuntimeValue, RuntimeValue) (WitnessInvocation, error)),
+	}
+}
+
+// On registers a stateless witness handler preserving privateState unchanged.
+func (w *WitnessMap) On(name string, fn func(args RuntimeValue) (RuntimeValue, error)) *WitnessMap {
+	w.handlers[name] = func(args RuntimeValue, ps RuntimeValue) (WitnessInvocation, error) {
+		obs, err := fn(args)
+		if err != nil {
+			return WitnessInvocation{}, err
+		}
+		return WitnessInvocation{Observed: obs, NextPrivateState: ps}, nil
+	}
+	return w
+}
+
+// Bytes registers a witness returning raw bytes.
+func (w *WitnessMap) Bytes(name string, fn func() ([]byte, error)) *WitnessMap {
+	return w.On(name, func(_ RuntimeValue) (RuntimeValue, error) {
+		b, err := fn()
+		if err != nil {
+			return nil, err
+		}
+		return ValBytes(b), nil
+	})
+}
+
+// Uint registers a witness returning an unsigned 64-bit integer.
+func (w *WitnessMap) Uint(name string, fn func() (uint64, error)) *WitnessMap {
+	return w.On(name, func(_ RuntimeValue) (RuntimeValue, error) {
+		n, err := fn()
+		if err != nil {
+			return nil, err
+		}
+		return ValUint(n), nil
+	})
+}
+
+// Invoke implements the UniFFI Witnesses interface.
+func (w *WitnessMap) Invoke(witnessName string, args RuntimeValue, privateState RuntimeValue) (WitnessInvocation, error) {
+	fn, ok := w.handlers[witnessName]
+	if !ok {
+		return WitnessInvocation{}, fmt.Errorf("unexpected witness %q", witnessName)
+	}
+	return fn(args, privateState)
+}
+
+// CompactMerklePath builds an off-chain Compact MerkleTreePath<depth, Bytes<32>> proof.
+func CompactMerklePath(depth uint8, leaves [][]byte, leafIndex uint32) (CompactMerklePathProof, error) {
+	return CompactMerkleTreePathBytes32(depth, leaves, leafIndex)
+}
+
+// InspectProvenTx decodes and structurally inspects a hex-encoded ProvenTx.
+func InspectProvenTx(hexStr string) (TxInspection, error) {
+	return InspectProvenTxHex(hexStr)
+}

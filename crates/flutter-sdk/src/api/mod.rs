@@ -1,4 +1,5 @@
 pub mod chain;
+pub mod crypto;
 pub mod indexer;
 pub mod keystore;
 pub mod prover;
