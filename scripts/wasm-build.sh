@@ -21,6 +21,6 @@ fi
 export AR_wasm32_unknown_unknown
 export RUSTFLAGS="${RUSTFLAGS:-} --cfg getrandom_backend=\"wasm_js\""
 
-wasm-pack build --release "$@" . -- --no-default-features --features backend-wasm
+wasm-pack build --profile wasm "$@" . -- --no-default-features --features backend-wasm
 # wasm-pack ignores everything it writes; the package publishes it.
 rm -f wasm/.gitignore

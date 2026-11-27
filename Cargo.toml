@@ -439,6 +439,17 @@ debug = "line-tables-only"
 strip = "none"
 incremental = false
 
+# Size-focused profile for wasm32 browser bundles (`packages/runtime`,
+# `packages/node`). Strips symbol tables too (safe for WASM — unlike
+# UniFFI cdylibs which need `.symtab` for bindgen discovery).
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
 # NAPI cdylibs must keep unwinding: napi-rs converts Rust panics into
 # JS exceptions via `catch_unwind`; with `panic = "abort"` any panic
 # crossing the binding boundary kills the whole Node process instead.
