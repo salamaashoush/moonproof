@@ -83,10 +83,13 @@ impl HttpProvingProvider {
 
 impl ProvingProvider for HttpProvingProvider {
     async fn check(&self, preimage: &ProofPreimage) -> Result<Vec<Option<usize>>, anyhow::Error> {
+        let ir = self
+            .key_for(&preimage.key_location.0)
+            .map(|km| moonproof_ledger::transient_crypto::proofs::WrappedIr(km.ir_source));
         let payload: (
             ProofPreimageVersioned,
             Option<moonproof_ledger::transient_crypto::proofs::WrappedIr>,
-        ) = (ProofPreimageVersioned::V2(Arc::new(preimage.clone())), None);
+        ) = (ProofPreimageVersioned::V2(Arc::new(preimage.clone())), ir);
         let mut body = Vec::new();
         tagged_serialize(&payload, &mut body)
             .map_err(|e| anyhow::anyhow!("serialize check payload: {e}"))?;

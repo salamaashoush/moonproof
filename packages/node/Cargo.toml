@@ -49,6 +49,7 @@ moonproof-runtime = { workspace = true }
 moonproof-runtime-ir = { workspace = true }
 moonproof-session = { workspace = true, optional = true }
 moonproof-testkit = { workspace = true }
+moonproof-utils = { workspace = true }
 moonproof-wallet = { workspace = true }
 
 async-trait = "0.1"

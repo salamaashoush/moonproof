@@ -46,7 +46,7 @@ export async function load(url, name) {
     ),
   );
   probe.free();
-  return wasm.Artifact.fromBytes(name, ir, keys);
+  return wasm.Artifact.fromBytes(name, ir, keys, base.href.replace(/\/$/, ""));
 }
 
 function bytesOf(hex) {
@@ -158,6 +158,106 @@ function chainOf(inner) {
 /** A new in-page simulator: contracts run without proofs, fees or a node. */
 export function simulator() {
   return chainOf(wasm.simulator());
+}
+
+/**
+ * Connect to a Midnight network using a connected wallet (standard
+ * `@midnight-ntwrk/dapp-connector-api` `ConnectedAPI` or `@moonproof/node`'s
+ * `ConnectedWallet`), proving through an HTTP proof server and fetching
+ * contract ZK keys lazily by URL.
+ */
+export async function connect(wallet, options = {}) {
+  if (!wallet || typeof wallet !== "object") {
+    throw new TypeError("connect(wallet, options?) expects a connected wallet");
+  }
+  const isLocalWallet = wallet instanceof wasm.ConnectedWallet;
+  const config = await wallet.getConfiguration();
+  const indexerUrl = options.indexerUrl ?? config?.indexerUri;
+  const proofServerUrl = options.proofServerUrl ?? config?.proverServerUri;
+  const networkId = options.networkId ?? config?.networkId;
+
+  if (!indexerUrl) {
+    throw new Error("connect: no indexerUrl provided and wallet.getConfiguration().indexerUri is missing");
+  }
+  if (!proofServerUrl) {
+    throw new Error(
+      "connect: no proofServerUrl provided and wallet.getConfiguration().proverServerUri is missing",
+    );
+  }
+  if (!networkId) {
+    throw new Error("connect: no networkId provided and wallet.getConfiguration().networkId is missing");
+  }
+
+  const shielded = await wallet.getShieldedAddresses();
+  const unshieldedRaw = await wallet.getUnshieldedAddress();
+  const unshieldedAddress =
+    typeof unshieldedRaw === "string" ? unshieldedRaw : unshieldedRaw?.unshieldedAddress;
+  if (!unshieldedAddress) {
+    throw new Error("connect: wallet.getUnshieldedAddress() did not return an address");
+  }
+
+  const balanceTx = async (txHex) => {
+    if (isLocalWallet) {
+      return await wallet.balanceUnsealedTransaction(txHex, true);
+    }
+    const res = await wallet.balanceUnsealedTransaction(txHex, { payFees: true });
+    return typeof res === "string" ? res : res?.tx;
+  };
+  const submitTx = async (txHex) => {
+    await wallet.submitTransaction(txHex);
+  };
+
+  let resolveZkUrl;
+  if (typeof options.zkConfigUrl === "string") {
+    const base = options.zkConfigUrl.replace(/\/$/, "");
+    resolveZkUrl = () => base;
+  } else if (typeof options.zkConfigUrl === "function") {
+    resolveZkUrl = (name) => {
+      const resolved = options.zkConfigUrl(name);
+      return resolved ? String(resolved).replace(/\/$/, "") : undefined;
+    };
+  }
+
+  let storageGet;
+  let storageSet;
+  let storagePrefix;
+  const ps = options.privateState;
+  if (ps === "localStorage" || ps === "sessionStorage") {
+    const store = globalThis[ps];
+    if (!store) throw new Error(`connect: globalThis.${ps} is not available in this environment`);
+    storageGet = (k) => store.getItem(k);
+    storageSet = (k, v) => store.setItem(k, v);
+  } else if (ps && typeof ps === "object") {
+    const store = ps.storage ?? globalThis.localStorage;
+    if (!store) throw new Error("connect: privateState.storage is not available");
+    storageGet = (k) => store.getItem(k);
+    storageSet = (k, v) => store.setItem(k, v);
+    if (typeof ps.prefix === "string") storagePrefix = ps.prefix;
+  }
+
+  const getUnshieldedBalances =
+    typeof wallet.getUnshieldedBalances === "function"
+      ? () => wallet.getUnshieldedBalances()
+      : undefined;
+
+  return chainOf(
+    wasm.connectNetwork({
+      networkId,
+      indexerUrl,
+      proofServerUrl,
+      coinPublicKey: shielded?.shieldedCoinPublicKey,
+      encryptionPublicKey: shielded?.shieldedEncryptionPublicKey,
+      unshieldedAddress,
+      accountName: options.accountName ?? "wallet",
+      balanceTx,
+      submitTx,
+      resolveZkUrl,
+      getUnshieldedBalances,
+      storageGet,
+      storageSet,
+      storagePrefix,
+    }),
+  );
 }
 
 // Make every indexer subscription stream an async iterable (`for await`).

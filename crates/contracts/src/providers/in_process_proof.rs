@@ -18,7 +18,6 @@
 //!   InMemoryDB>` — post-prove, pre-seal. The wallet provider is the
 //!   next stage and returns the sealed wire bytes.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use moonproof_ledger::ledger::structure::{ProofMarker, ProofPreimageMarker, Transaction};
@@ -27,13 +26,12 @@ use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::{PedersenRandomness, PureGeneratorPedersen};
-use moonproof_ledger::transient_crypto::proofs::ProvingKeyMaterial;
 use moonproof_macros::async_trait;
 use moonproof_prover::EngineProvingProvider;
 use rand::rngs::OsRng;
 
 use crate::error::{ContractRuntimeError, Result};
-use crate::providers::proof::{ProofProvider, ProveTxConfig};
+use crate::providers::proof::{collect_contract_key_materials, ProofProvider, ProveTxConfig};
 use crate::providers::zk_config::ZkConfigProvider;
 
 /// Concrete [`ProofProvider`] backed by [`EngineProvingProvider`].
@@ -193,59 +191,6 @@ impl ProofProvider for InProcessProofProvider {
         .map_err(|e| ContractRuntimeError::Proving(format!("prove(unproven tx): {e:?}")))?;
         Ok(crate::tx_phase::ProvenTx::new(proven))
     }
-}
-
-/// The proving keys of every contract call in `tx`, keyed by the key
-/// location its preimage names, resolved from `zk_configs` with
-/// [`crate::key_location::resolve_key_location`]. Empty when the tx
-/// makes no calls or there are no sources (deploy and maintenance).
-async fn collect_contract_key_materials(
-    tx: &Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>,
-    zk_configs: &[Arc<dyn ZkConfigProvider>],
-) -> Result<HashMap<String, ProvingKeyMaterial>> {
-    if zk_configs.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let sources: Vec<&dyn ZkConfigProvider> = zk_configs.iter().map(AsRef::as_ref).collect();
-    let mut out = HashMap::new();
-    for location in contract_call_key_locations(tx) {
-        if let Some(material) =
-            crate::key_location::resolve_key_location(&location, &sources).await?
-        {
-            out.insert(location, material);
-        }
-    }
-    Ok(out)
-}
-
-/// The unique key locations named by the contract calls in `tx`.
-fn contract_call_key_locations(
-    tx: &Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>,
-) -> Vec<String> {
-    use moonproof_ledger::ledger::structure::{
-        ContractAction, ProofPreimageVersioned, Transaction as LedgerTx,
-    };
-    let mut seen = std::collections::HashSet::<String>::new();
-    let mut out = Vec::new();
-    if let LedgerTx::Standard(stx) = tx {
-        for pair in stx.intents.iter() {
-            let (_seg, intent) = &*pair;
-            for action in intent.actions.iter_deref() {
-                if let ContractAction::Call(call) = action {
-                    // A preimage version this build cannot read has no
-                    // keys to preload; proving it fails naming the location.
-                    let ProofPreimageVersioned::V2(preimage) = &call.proof else {
-                        continue;
-                    };
-                    let location = preimage.key_location.0.to_string();
-                    if seen.insert(location.clone()) {
-                        out.push(location);
-                    }
-                }
-            }
-        }
-    }
-    out
 }
 
 #[cfg(test)]

@@ -6468,6 +6468,7 @@ dependencies = [
  "moonproof-runtime-ir",
  "moonproof-session",
  "moonproof-testkit",
+ "moonproof-utils",
  "moonproof-wallet",
  "napi",
  "napi-build",

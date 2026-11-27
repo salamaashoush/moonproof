@@ -24,6 +24,7 @@ mod ledger;
 mod network;
 pub mod present;
 mod project;
+mod provider_chain;
 pub mod verify;
 
 pub use account::Account;
@@ -41,3 +42,4 @@ pub use moonproof_runtime_ir::RuntimeValue;
 #[cfg(feature = "network")]
 pub use network::{NetworkChain, RngSource};
 pub use project::Project;
+pub use provider_chain::{PrivateStatePersistence, ProviderChain, ProviderFactory};

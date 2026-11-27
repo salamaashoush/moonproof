@@ -463,6 +463,76 @@
             zswap.free();
           },
         ],
+        [
+          "browser connect() network chain, artifact URL tracking, and wallet adapter",
+          async () => {
+            const counter = await mp.load("/fixtures/counter");
+            assert(
+              typeof counter.url === "string" && counter.url.endsWith("/fixtures/counter"),
+              `artifact.url should record base URL, got: ${counter.url}`,
+            );
+            counter.free();
+
+            const genesis = mp.Wallet.genesis(mp.networkIdUndeployed());
+            const addr = genesis.bech32Address();
+            const cpkHex = "11".repeat(32);
+            const epkHex = "22".repeat(32);
+
+            const makeWallet = (proverServerUri) => ({
+              async getConfiguration() {
+                return {
+                  indexerUri: "http://127.0.0.1:8088/api/v4/graphql",
+                  indexerWsUri: "ws://127.0.0.1:8088/api/v4/graphql/ws",
+                  proverServerUri,
+                  substrateNodeUri: "ws://127.0.0.1:9944",
+                  networkId: "undeployed",
+                };
+              },
+              async getShieldedAddresses() {
+                return {
+                  shieldedAddress: "",
+                  shieldedCoinPublicKey: cpkHex,
+                  shieldedEncryptionPublicKey: epkHex,
+                };
+              },
+              async getUnshieldedAddress() {
+                return { unshieldedAddress: addr };
+              },
+              async balanceUnsealedTransaction(tx) {
+                return { tx };
+              },
+              async submitTransaction() {},
+              async getUnshieldedBalances() {
+                return { [mp.NIGHT]: 123456n };
+              },
+            });
+
+            // Missing proof server fails with explicit error.
+            await rejectsWith(
+              () => mp.connect(makeWallet(null)),
+              "no proofServerUrl",
+              "connect without proof server",
+            );
+
+            const chain = await mp.connect(makeWallet("http://127.0.0.1:6300"), {
+              accountName: "dev-wallet",
+              privateState: "localStorage",
+            });
+            assert(chain instanceof mp.Chain, "connected chain instanceof Chain");
+            eq(chain.kind, "undeployed", "connected chain.kind");
+            const acct = chain.account("dev-wallet");
+            eq(acct.name, "dev-wallet", "connected account.name");
+            eq(acct.address, addr, "connected account.address");
+            eq(acct.coinPublicKey, cpkHex, "connected account.coinPublicKey");
+            eq(await chain.balance(acct), 123456n, "connected wallet NIGHT balance");
+
+            // Simulator-only cheatcodes reject cleanly on a network chain.
+            await rejectsWith(() => chain.advance(10), "advance", "advance unsupported on network");
+            await rejectsWith(() => chain.snapshot(), "snapshot", "snapshot unsupported on network");
+
+            genesis.free();
+          },
+        ],
       ];
 
       window.moonproof = mp;

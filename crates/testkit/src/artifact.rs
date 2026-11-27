@@ -14,6 +14,7 @@ use crate::error::{Error, Result};
 pub struct Artifact {
     name: String,
     dir: PathBuf,
+    url: Option<String>,
     typed: Arc<TypedContractIR>,
     verifier_keys: Arc<HashMap<String, VerifierKey>>,
 }
@@ -116,6 +117,7 @@ impl Artifact {
         Ok(Self {
             name: name.to_owned(),
             dir: dir.to_path_buf(),
+            url: None,
             typed: Arc::new(typed),
             verifier_keys: Arc::new(verifier_keys),
         })
@@ -154,9 +156,24 @@ impl Artifact {
         Ok(Self {
             name: name.to_owned(),
             dir: PathBuf::new(),
+            url: None,
             typed: Arc::new(typed),
             verifier_keys: Arc::new(verifier_keys),
         })
+    }
+
+    /// Record the base URL this artifact was fetched from (so a network
+    /// chain can lazily fetch `keys/<circuit>.prover` and `zkir/<circuit>.bzkir`).
+    #[must_use]
+    pub fn with_url(mut self, url: impl Into<String>) -> Self {
+        self.url = Some(url.into());
+        self
+    }
+
+    /// The base URL this artifact was fetched from, when loaded over HTTP.
+    #[must_use]
+    pub fn url(&self) -> Option<&str> {
+        self.url.as_deref()
     }
 
     /// The project contract `name`, from `[contracts.<name>]` in the

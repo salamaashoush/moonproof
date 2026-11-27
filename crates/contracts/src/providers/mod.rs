@@ -30,6 +30,8 @@ pub mod disk_private_state;
 pub mod disk_tx_history;
 pub mod facade_wallet;
 pub mod fs_zk_config;
+pub mod http_proof;
+pub mod http_zk_config;
 pub mod in_memory_private_state;
 pub mod in_process_proof;
 pub mod indexer_public_data;
@@ -66,6 +68,8 @@ pub use disk_private_state::{
 pub use disk_tx_history::{DiskTransactionHistoryConfig, DiskTransactionHistoryStorage};
 pub use facade_wallet::FacadeWalletProvider;
 pub use fs_zk_config::FileSystemZkConfigProvider;
+pub use http_proof::HttpProofProvider;
+pub use http_zk_config::HttpZkConfigProvider;
 pub use in_memory_private_state::InMemoryPrivateStateProvider;
 pub use in_process_proof::InProcessProofProvider;
 pub use indexer_public_data::IndexerPublicDataProvider;

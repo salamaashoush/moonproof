@@ -6,29 +6,34 @@ use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
 
-/// A named party: the keys a call is made with.
+/// A named party: the public identity a call is made as.
 ///
 /// A name the project declares under `[dev.accounts.<name>]` uses that
 /// account's mnemonic, so `alice` in a test is the same `alice` the CLI
 /// funds and deploys with. Any other name derives its keys from the name
 /// itself, so it is stable across runs and distinct from every other.
+/// External wallets (such as a browser dApp connector) construct an
+/// account from their public keys alone via [`Self::from_public`].
 #[derive(Clone)]
 pub struct Account {
     name: Arc<str>,
-    wallet: Arc<Wallet>,
+    address: Arc<str>,
+    user_address: [u8; 32],
+    coin_public_key: CoinPublicKey,
 }
 
 impl std::fmt::Debug for Account {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Account")
             .field("name", &self.name)
+            .field("address", &self.address)
             .finish_non_exhaustive()
     }
 }
 
 impl PartialEq for Account {
     fn eq(&self, other: &Self) -> bool {
-        self.coin_public_key() == other.coin_public_key()
+        self.coin_public_key == other.coin_public_key
     }
 }
 
@@ -73,19 +78,37 @@ impl Account {
                 name: name.to_owned(),
                 message: e.to_string(),
             })?;
-        Ok(Self {
-            name: Arc::from(name),
-            wallet: Arc::new(wallet),
-        })
+        Ok(Self::from_wallet(name, wallet))
     }
 
     /// The account `name` signing with `wallet`: on a network, a wallet
     /// the host has already unlocked.
     #[must_use]
     pub fn from_wallet(name: &str, wallet: Wallet) -> Self {
+        let user_address = wallet.user_address.0 .0;
+        let coin_public_key = CoinPublicKey(wallet.zswap_secret_keys().coin_public_key().0 .0);
         Self {
             name: Arc::from(name),
-            wallet: Arc::new(wallet),
+            address: Arc::from(wallet.bech32_address),
+            user_address,
+            coin_public_key,
+        }
+    }
+
+    /// An account backed by an external signer (such as a browser dApp
+    /// connector) that exposes only its public addresses and keys.
+    #[must_use]
+    pub fn from_public(
+        name: &str,
+        address: impl Into<String>,
+        user_address: [u8; 32],
+        coin_public_key: CoinPublicKey,
+    ) -> Self {
+        Self {
+            name: Arc::from(name),
+            address: Arc::from(address.into()),
+            user_address,
+            coin_public_key,
         }
     }
 
@@ -93,7 +116,7 @@ impl Account {
     /// pays with `right(address)` and what holds its balances.
     #[must_use]
     pub fn user_address(&self) -> [u8; 32] {
-        self.wallet.user_address.0 .0
+        self.user_address
     }
 
     #[must_use]
@@ -104,13 +127,13 @@ impl Account {
     /// The key a circuit's `ownPublicKey()` returns for this account.
     #[must_use]
     pub fn coin_public_key(&self) -> CoinPublicKey {
-        CoinPublicKey(self.wallet.zswap_secret_keys().coin_public_key().0 .0)
+        self.coin_public_key
     }
 
     /// The account's unshielded address, bech32m-encoded.
     #[must_use]
     pub fn address(&self) -> &str {
-        &self.wallet.bech32_address
+        &self.address
     }
 }
 

@@ -46,8 +46,11 @@ export class Artifact implements CompiledContract {
     name: string,
     runtimeIr: Uint8Array,
     verifierKeys: Record<string, Uint8Array>,
+    baseUrl?: string,
   ): Artifact;
   readonly name: string;
+  /** The base URL this artifact was loaded from, when fetched over HTTP. */
+  readonly url: string | undefined;
   readonly circuits: string[];
   /** The exported circuits that are proven, and so have keys. */
   readonly provable: string[];
@@ -67,6 +70,86 @@ export function load(url: string | URL, name?: string): Promise<Artifact>;
 
 /** A new in-page simulator: contracts run without proofs, fees or a node. */
 export function simulator(): Simulator;
+
+/**
+ * The subset of `@midnight-ntwrk/dapp-connector-api`'s `ConnectedAPI`
+ * (or `@moonproof/node`'s `ConnectedWallet`) that `connect()` uses to
+ * balance and submit contract transactions.
+ */
+export interface BrowserWalletConnector {
+  getConfiguration():
+    | Promise<{
+        indexerUri: string;
+        proverServerUri?: string | null;
+        networkId: string;
+      }>
+    | {
+        indexerUri: string;
+        proverServerUri?: string | null;
+        networkId: string;
+      };
+  getShieldedAddresses():
+    | Promise<{
+        shieldedCoinPublicKey: string;
+        shieldedEncryptionPublicKey: string;
+      }>
+    | {
+        shieldedCoinPublicKey: string;
+        shieldedEncryptionPublicKey: string;
+      };
+  getUnshieldedAddress():
+    | Promise<{ unshieldedAddress: string } | string>
+    | { unshieldedAddress: string }
+    | string;
+  balanceUnsealedTransaction(
+    tx: string,
+    options?: { payFees?: boolean } | boolean,
+  ): Promise<{ tx: string } | string>;
+  submitTransaction(tx: string): Promise<void>;
+  getUnshieldedBalances?(): Promise<Record<string, bigint | string>>;
+}
+
+/** Browser private-state persistence target for `connect()`. */
+export type BrowserPrivateStateOption =
+  | "memory"
+  | "localStorage"
+  | "sessionStorage"
+  | {
+      storage?: {
+        getItem(key: string): string | null;
+        setItem(key: string, value: string): void;
+      };
+      prefix?: string;
+    };
+
+/** Optional overrides when connecting a browser chain to a wallet. */
+export interface BrowserConnectOptions {
+  /** Override `wallet.getConfiguration().proverServerUri`. */
+  proofServerUrl?: string;
+  /** Override `wallet.getConfiguration().indexerUri`. */
+  indexerUrl?: string;
+  /** Override `wallet.getConfiguration().networkId`. */
+  networkId?: string;
+  /** Override the base URL used to fetch `keys/*.prover` and `zkir/*.bzkir`. */
+  zkConfigUrl?: string | ((contractName: string) => string | undefined);
+  /** Display name for the connected wallet's account (defaults to `"wallet"`). */
+  accountName?: string;
+  /**
+   * Private state storage: `"memory"` (default), `"localStorage"`,
+   * `"sessionStorage"`, or a custom Web Storage adapter.
+   */
+  privateState?: BrowserPrivateStateOption;
+}
+
+/**
+ * Connect to a Midnight network using a connected wallet (standard dApp
+ * connector API or `@moonproof/node`'s `ConnectedWallet`), proving
+ * through an HTTP proof server and fetching contract ZK keys by URL.
+ */
+export function connect(
+  wallet: BrowserWalletConnector,
+  options?: BrowserConnectOptions,
+): Promise<Chain>;
 
 /** A deployed contract, calling its circuits as one account. */
 export type Contract<S extends ContractShape = UntypedContract, PS = unknown> = ContractOf<S, PS>;

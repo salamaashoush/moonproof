@@ -19,7 +19,25 @@ use crate::error::ProverError;
 ///
 /// `build` runs on that thread, so the future it returns never has to
 /// cross a thread boundary and needs no `Send` bound — only `build`
+/// itself and the output do. On `wasm32`, where OS threads are not
+/// available and futures are already single-threaded, `build` is awaited
+/// directly on the caller's executor.
+#[cfg(target_arch = "wasm32")]
+pub async fn prove_offthread<T, F, Fut>(build: F) -> Result<T, ProverError>
+where
+    F: FnOnce() -> Fut + Send + 'static,
+    Fut: Future<Output = T>,
+    T: Send + 'static,
+{
+    Ok(build().await)
+}
+
+/// Build the proving future on a dedicated thread and await its result.
+///
+/// `build` runs on that thread, so the future it returns never has to
+/// cross a thread boundary and needs no `Send` bound — only `build`
 /// itself and the output do.
+#[cfg(not(target_arch = "wasm32"))]
 pub async fn prove_offthread<T, F, Fut>(build: F) -> Result<T, ProverError>
 where
     F: FnOnce() -> Fut + Send + 'static,

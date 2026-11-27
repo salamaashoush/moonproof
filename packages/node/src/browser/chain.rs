@@ -35,11 +35,14 @@ pub struct PageArtifact {
 impl PageArtifact {
     /// The contract `name` from its `runtime-ir.cbor` and the verifier
     /// key of each provable circuit, `{ [circuit]: Uint8Array }`.
+    /// When `base_url` is provided, network chains fetch proving keys
+    /// and ZKIR lazily from it.
     #[wasm_bindgen(js_name = fromBytes)]
     pub fn from_bytes(
         name: &str,
         runtime_ir: &[u8],
         verifier_keys: &JsValue,
+        base_url: Option<String>,
     ) -> Result<PageArtifact, JsValue> {
         let mut keys = std::collections::HashMap::new();
         if let Some(table) = verifier_keys.dyn_ref::<js_sys::Object>() {
@@ -53,9 +56,17 @@ impl PageArtifact {
                 keys.insert(circuit, bytes.to_vec());
             }
         }
-        Artifact::from_bytes(name, runtime_ir, keys)
-            .map(|inner| Self { inner })
-            .map_err(rejected)
+        let mut inner = Artifact::from_bytes(name, runtime_ir, keys).map_err(rejected)?;
+        if let Some(url) = base_url {
+            inner = inner.with_url(url);
+        }
+        Ok(Self { inner })
+    }
+
+    /// The base URL this artifact was loaded from, if any.
+    #[wasm_bindgen(getter)]
+    pub fn url(&self) -> Option<String> {
+        self.inner.url().map(ToOwned::to_owned)
     }
 
     #[wasm_bindgen(getter)]
@@ -370,6 +381,14 @@ type ChainParts = (
 );
 
 impl PageChain {
+    pub(crate) fn from_chain(inner: Arc<dyn ContractChain>) -> Self {
+        Self {
+            inner,
+            project: Arc::new(Project::from_config(moonproof_config::Config::default())),
+            open: Arc::new(Mutex::new(None)),
+        }
+    }
+
     fn parts(&self) -> ChainParts {
         (
             Arc::clone(&self.inner),
@@ -388,7 +407,7 @@ impl PageChain {
             None => self
                 .project
                 .default_account(&*self.inner)
-                .map(|account| ("alice".to_owned(), account)),
+                .map(|account| (account.name().to_owned(), account)),
         }
         .map_err(rejected)
     }
