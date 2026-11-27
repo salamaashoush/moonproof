@@ -4,39 +4,45 @@
 //! - `ZSwap` keys: `midnight/zswap/spend`, `midnight/zswap/output`, `midnight/zswap/sign`
 //! - Dust keys: `midnight/dust/spend`
 //!
-//! Key files are loaded from `MidnightDataProvider` (downloaded from S3 on demand).
-//! Uses `ZSWAP_EXPECTED_FILES` and `DUST_EXPECTED_FILES` for artifact registration,
-//! matching exactly how the official proof server resolves these keys.
+//! Key files are loaded from `MidnightDataProvider` (downloaded from S3 on demand)
+//! and cached in memory per built-in location so subsequent proofs incur zero disk
+//! I/O and zero repeated SHA-256 verification.
 
 use std::io::Read;
+use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::data_provider::{FetchMode, MidnightDataProvider, OutputMode};
 use moonproof_ledger::ledger::dust::DUST_EXPECTED_FILES;
 use moonproof_ledger::transient_crypto::proofs::{KeyLocation, ProvingKeyMaterial, Resolver};
 use moonproof_ledger::zswap::ZSWAP_EXPECTED_FILES;
+use tokio::sync::OnceCell;
 use tracing::debug;
 
-/// Resolver that handles built-in `ZSwap` and Dust key locations.
-///
-/// Creates dedicated `MidnightDataProvider` instances with the correct
-/// expected file registrations, matching the official proof server setup.
+const BUILTIN_SLOTS: usize = 4;
+
+/// Resolver that handles built-in `ZSwap` and Dust key locations with
+/// single-flight in-memory caching.
 pub struct BuiltinResolver {
     zswap_provider: MidnightDataProvider,
     dust_provider: MidnightDataProvider,
-    /// `KeyLocation` → artifact root, e.g.
-    /// `midnight/dust/spend` → `dust/10/spend`.
-    roots: Vec<(&'static str, String)>,
+    /// Fixed 4-slot table indexed by slot id:
+    /// `0 = zswap/spend`, `1 = zswap/output`, `2 = zswap/sign`, `3 = dust/spend`.
+    roots: [Option<String>; BUILTIN_SLOTS],
+    cache: [OnceCell<Arc<ProvingKeyMaterial>>; BUILTIN_SLOTS],
+}
+
+fn slot_for_location(key_location: &str) -> Option<usize> {
+    match key_location {
+        "midnight/zswap/spend" => Some(0),
+        "midnight/zswap/output" => Some(1),
+        "midnight/zswap/sign" => Some(2),
+        "midnight/dust/spend" => Some(3),
+        _ => None,
+    }
 }
 
 /// The artifact root for `circuit` within `expected`, e.g. `spend` in
 /// `DUST_EXPECTED_FILES` → `dust/<v>/spend`.
-///
-/// The ledger builds these paths as `<kind>/<ledger-static version>/<file>`,
-/// and that version moves between generations — ledger 8 and ledger 9 do
-/// not agree on it. Reading the root back out of the very table the
-/// provider was registered with keeps the two in step by construction,
-/// where hard-coding the version silently resolves nothing on whichever
-/// generation it was not written for.
 fn artifact_root(expected: &[(&'static str, [u8; 32], &str)], circuit: &str) -> Option<String> {
     let suffix = format!("/{circuit}.prover");
     expected
@@ -64,42 +70,49 @@ impl BuiltinResolver {
         )
         .map_err(|e| std::io::Error::other(format!("Failed to init Dust data provider: {e}")))?;
 
-        let mut roots = Vec::with_capacity(4);
-        for circuit in ["spend", "output", "sign"] {
-            if let Some(root) = artifact_root(ZSWAP_EXPECTED_FILES, circuit) {
-                roots.push((
-                    match circuit {
-                        "spend" => "midnight/zswap/spend",
-                        "output" => "midnight/zswap/output",
-                        _ => "midnight/zswap/sign",
-                    },
-                    root,
-                ));
-            }
-        }
-        if let Some(root) = artifact_root(DUST_EXPECTED_FILES, "spend") {
-            roots.push(("midnight/dust/spend", root));
-        }
+        let roots = [
+            artifact_root(ZSWAP_EXPECTED_FILES, "spend"),
+            artifact_root(ZSWAP_EXPECTED_FILES, "output"),
+            artifact_root(ZSWAP_EXPECTED_FILES, "sign"),
+            artifact_root(DUST_EXPECTED_FILES, "spend"),
+        ];
 
         Ok(Self {
             zswap_provider,
             dust_provider,
             roots,
+            cache: std::array::from_fn(|_| OnceCell::new()),
         })
     }
 
-    /// Resolve a key location to its file root and the appropriate data provider.
-    fn resolve_location(&self, key_location: &str) -> Option<(&str, &MidnightDataProvider)> {
-        let root = self
-            .roots
-            .iter()
-            .find_map(|(loc, root)| (*loc == key_location).then_some(root.as_str()))?;
-        let provider = if key_location == "midnight/dust/spend" {
+    /// Resolve a built-in key location, returning a shared `Arc` from the
+    /// in-memory cache without cloning the multi-MB key buffers.
+    pub async fn resolve_key_arc(
+        &self,
+        key_location: &str,
+    ) -> std::io::Result<Option<Arc<ProvingKeyMaterial>>> {
+        let Some(slot) = slot_for_location(key_location) else {
+            return Ok(None);
+        };
+        let Some(file_root) = self.roots[slot].as_deref() else {
+            return Ok(None);
+        };
+        if let Some(cached) = self.cache[slot].get() {
+            return Ok(Some(Arc::clone(cached)));
+        }
+        let provider = if slot == 3 {
             &self.dust_provider
         } else {
             &self.zswap_provider
         };
-        Some((root, provider))
+        let loaded = self.cache[slot]
+            .get_or_try_init(|| async move {
+                debug!(key_location, file_root, "Resolving built-in key");
+                let mat = Self::resolve_builtin(provider, file_root).await?;
+                Ok::<_, std::io::Error>(Arc::new(mat))
+            })
+            .await?;
+        Ok(Some(Arc::clone(loaded)))
     }
 
     async fn resolve_builtin(
@@ -157,11 +170,9 @@ impl BuiltinResolver {
 
 impl Resolver for BuiltinResolver {
     async fn resolve_key(&self, key: KeyLocation) -> std::io::Result<Option<ProvingKeyMaterial>> {
-        if let Some((file_root, provider)) = self.resolve_location(&key.0) {
-            debug!(key_location = %key.0, file_root, "Resolving built-in key");
-            Ok(Some(Self::resolve_builtin(provider, file_root).await?))
-        } else {
-            Ok(None)
-        }
+        Ok(self
+            .resolve_key_arc(&key.0)
+            .await?
+            .map(|arc| (*arc).clone()))
     }
 }

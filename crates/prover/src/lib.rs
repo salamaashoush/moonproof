@@ -23,16 +23,19 @@
 mod engine;
 mod error;
 mod http_provider;
+mod key_cache;
 mod key_resolver;
 mod offthread;
+mod params_cache;
 mod provider;
 mod resolver;
 mod versioned;
 mod versioned_ir;
 
-pub use engine::{params_dir, ProofResult, ProverEngine};
+pub use engine::{params_dir, ProofResult, ProveTxInput, ProveTxOutput, ProverEngine, ProverStats};
 pub use error::ProverError;
 pub use http_provider::HttpProvingProvider;
+pub use params_cache::CachingParamsProvider;
 pub use provider::EngineProvingProvider;
 pub use resolver::BuiltinResolver;
 pub use versioned::{ProofPreimageVersioned, ProofVersioned};

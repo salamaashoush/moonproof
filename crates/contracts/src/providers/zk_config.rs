@@ -29,29 +29,29 @@ pub trait ZkConfigProvider: Send + Sync + std::fmt::Debug {
     /// Retrieves the verifier key for `circuit_id`.
     async fn get_verifier_key(&self, circuit_id: &CircuitId) -> Result<VerifierKey>;
 
-    /// Retrieves verifier keys for a batch of circuit ids. Default
-    /// impl dispatches serially; implementations that can parallelise
-    /// may override. Preserves input order and pairs each result with
-    /// its id (matching TS `getVerifierKeys` which returns
+    /// Retrieves verifier keys for a batch of circuit ids concurrently.
+    /// Preserves input order and pairs each result with its id
+    /// (matching TS `getVerifierKeys` which returns
     /// `[K, VerifierKey][]`).
     async fn get_verifier_keys(
         &self,
         circuit_ids: &[CircuitId],
     ) -> Result<Vec<(CircuitId, VerifierKey)>> {
-        let mut out = Vec::with_capacity(circuit_ids.len());
-        for id in circuit_ids {
+        futures::future::try_join_all(circuit_ids.iter().map(|id| async move {
             let vk = self.get_verifier_key(id).await?;
-            out.push((id.clone(), vk));
-        }
-        Ok(out)
+            Ok((id.clone(), vk))
+        }))
+        .await
     }
 
     /// Retrieves the full [`ZkConfig`] bundle for `circuit_id`.
-    /// Default impl fans out to the three primitives.
+    /// Default impl fans out to the three primitives concurrently.
     async fn get(&self, circuit_id: &CircuitId) -> Result<ZkConfig> {
-        let prover_key = self.get_prover_key(circuit_id).await?;
-        let verifier_key = self.get_verifier_key(circuit_id).await?;
-        let zkir = self.get_zkir(circuit_id).await?;
+        let (prover_key, verifier_key, zkir) = futures::try_join!(
+            self.get_prover_key(circuit_id),
+            self.get_verifier_key(circuit_id),
+            self.get_zkir(circuit_id),
+        )?;
         Ok(ZkConfig {
             circuit_id: circuit_id.clone(),
             prover_key,

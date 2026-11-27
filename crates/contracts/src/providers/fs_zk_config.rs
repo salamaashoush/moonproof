@@ -24,14 +24,18 @@
 //! - I/O errors (permissions, partial reads, etc.) wrap the
 //!   `io::Error` via [`ContractRuntimeError::Io`] with a short
 //!   `context` string identifying which file / circuit failed.
-//! - The provider opens a fresh file descriptor on every call. For a
-//!   test-suite workload that's fine; production callers that want
-//!   caching can wrap this provider in a memoising adapter layer.
+//! - Verified artifacts are cached in memory keyed by relative path and
+//!   validated via `(mtime, file_size)` metadata checks so repeated proof
+//!   generations skip re-reading and re-SHA-256-hashing multi-megabyte
+//!   `.prover` files while immediately noticing on-disk replacements.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use moonproof_macros::async_trait;
+use parking_lot::RwLock;
 
 use crate::error::{ContractRuntimeError, Result};
 use crate::providers::zk_manifest::{
@@ -41,8 +45,17 @@ use crate::providers::zk_manifest::{
 use crate::providers::ZkConfigProvider;
 use crate::types::{CircuitId, ProverKey, VerifierKey, Zkir};
 
+#[derive(Debug, Clone)]
+struct CachedArtifact {
+    modified: Option<SystemTime>,
+    len: u64,
+    bytes: Arc<[u8]>,
+}
+
 /// Port-and-improved version of the TS `NodeZkConfigProvider` class —
-/// reads compiled Compact artifacts directly from disk.
+/// reads compiled Compact artifacts directly from disk, with an
+/// mtime+size-validated in-memory cache so repeated calls avoid
+/// re-reading and re-hashing multi-megabyte `.prover` files.
 ///
 /// # Usage
 ///
@@ -63,6 +76,7 @@ pub struct FileSystemZkConfigProvider {
     root: PathBuf,
     integrity: ZkConfigIntegrityOptions,
     manifest: Arc<tokio::sync::OnceCell<Option<ZkArtifactManifest>>>,
+    cache: Arc<RwLock<HashMap<String, CachedArtifact>>>,
 }
 
 impl FileSystemZkConfigProvider {
@@ -83,6 +97,7 @@ impl FileSystemZkConfigProvider {
             root: root.into(),
             integrity,
             manifest: Arc::new(tokio::sync::OnceCell::new()),
+            cache: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
@@ -153,6 +168,38 @@ impl FileSystemZkConfigProvider {
         circuit_id: &CircuitId,
     ) -> Result<Vec<u8>> {
         let path = self.root.join(relative_path);
+        let meta = match std::fs::metadata(&path) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                self.cache.write().remove(relative_path);
+                return Err(ContractRuntimeError::NotFound(format!(
+                    "{artifact_kind} for circuit '{}' at {}",
+                    circuit_id.as_str(),
+                    path.display(),
+                )));
+            }
+            Err(e) => {
+                return Err(ContractRuntimeError::Io {
+                    context: artifact_kind,
+                    source: e,
+                })
+            }
+        };
+        let modified = meta.modified().ok();
+        let len = meta.len();
+
+        if let Some(hit) = self
+            .cache
+            .read()
+            .get(relative_path)
+            .filter(|entry| {
+                entry.len == len && entry.modified.is_some() && entry.modified == modified
+            })
+            .map(|entry| Arc::clone(&entry.bytes))
+        {
+            return Ok(hit.to_vec());
+        }
+
         let bytes = match std::fs::read(&path) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -174,6 +221,14 @@ impl FileSystemZkConfigProvider {
         if !relative_path.contains("-v2/") {
             let manifest = self.manifest().await?;
             verify_zk_artifact_integrity(manifest, relative_path, &bytes, self.integrity.mode)?;
+        }
+        if modified.is_some() {
+            let cached = CachedArtifact {
+                modified,
+                len: bytes.len() as u64,
+                bytes: Arc::from(bytes.as_slice()),
+            };
+            self.cache.write().insert(relative_path.to_owned(), cached);
         }
         Ok(bytes)
     }
@@ -404,6 +459,36 @@ mod tests {
             tampered
                 .get_verifier_key(&CircuitId::new("increment"))
                 .await,
+            Err(ContractRuntimeError::ZkArtifactIntegrity(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn artifact_cache_serves_hits_and_invalidates_on_change() {
+        let dir = canonical_counter_copy();
+        let provider = FileSystemZkConfigProvider::new(dir.path());
+        let first = provider
+            .get_prover_key(&CircuitId::new("increment"))
+            .await
+            .unwrap();
+        let second = provider
+            .get_prover_key(&CircuitId::new("increment"))
+            .await
+            .unwrap();
+        assert_eq!(first.as_bytes(), second.as_bytes());
+        assert!(
+            provider.cache.read().contains_key("keys/increment.prover"),
+            "prover key should be cached after first verified read"
+        );
+
+        // Mutating the file size/mtime on disk invalidates the cache entry and
+        // re-triggers manifest verification on the same provider instance.
+        let pk_path = dir.path().join("keys/increment.prover");
+        let mut bytes = std::fs::read(&pk_path).unwrap();
+        bytes.push(0x42);
+        std::fs::write(&pk_path, bytes).unwrap();
+        assert!(matches!(
+            provider.get_prover_key(&CircuitId::new("increment")).await,
             Err(ContractRuntimeError::ZkArtifactIntegrity(_))
         ));
     }

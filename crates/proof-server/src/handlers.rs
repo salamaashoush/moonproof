@@ -41,19 +41,22 @@ pub async fn version() -> impl IntoResponse {
 ///
 /// Returns: `{"status": "ok"|"busy", "jobsProcessing": N, "jobsPending": N, "jobCapacity": N, "timestamp": "<ISO8601>"}`
 /// Status 200 when ok, 503 when busy.
-pub async fn ready() -> impl IntoResponse {
-    // We don't have a worker pool with capacity tracking yet,
-    // so we always report ok with zero jobs.
-    let status = "ok";
-    let code = StatusCode::OK;
+pub async fn ready(State(state): State<AppState>) -> impl IntoResponse {
+    let snapshot = state.engine.stats();
+    let busy = snapshot.jobs_pending > 0 && snapshot.jobs_processing >= snapshot.job_capacity;
+    let (status, code) = if busy {
+        ("busy", StatusCode::SERVICE_UNAVAILABLE)
+    } else {
+        ("ok", StatusCode::OK)
+    };
 
     (
         code,
         Json(serde_json::json!({
             "status": status,
-            "jobsProcessing": 0,
-            "jobsPending": 0,
-            "jobCapacity": 0,
+            "jobsProcessing": snapshot.jobs_processing,
+            "jobsPending": snapshot.jobs_pending,
+            "jobCapacity": snapshot.job_capacity,
             "timestamp": iso8601_now(),
         })),
     )
@@ -73,9 +76,10 @@ pub async fn proof_versions() -> impl IntoResponse {
 /// midnight-ledger proof-server `versioned_ir::k`).
 /// Response: plain text decimal k value
 pub async fn extract_k(body: Bytes) -> impl IntoResponse {
-    match parse_zkir_tagged(&body[..]) {
-        Ok(ir) => (StatusCode::OK, format!("{}", ir.k())).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, format!("{e}")).into_response(),
+    match tokio::task::spawn_blocking(move || parse_zkir_tagged(&body[..])).await {
+        Ok(Ok(ir)) => (StatusCode::OK, format!("{}", ir.k())).into_response(),
+        Ok(Err(e)) => (StatusCode::BAD_REQUEST, format!("{e}")).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, format!("task join: {e}")).into_response(),
     }
 }
 
@@ -93,7 +97,7 @@ pub async fn check_proof(State(state): State<AppState>, body: Bytes) -> impl Int
         Err(e) => return (StatusCode::BAD_REQUEST, format!("{e}")).into_response(),
     };
     let result: Vec<Option<u64>> = pi_skips.into_iter().map(|i| i.map(|v| v as u64)).collect();
-    let mut response = Vec::new();
+    let mut response = Vec::with_capacity(result.len() * 9 + 64);
     match tagged_serialize(&result, &mut response) {
         Ok(()) => (StatusCode::OK, response).into_response(),
         Err(e) => {
@@ -108,30 +112,38 @@ pub async fn check_proof(State(state): State<AppState>, body: Bytes) -> impl Int
 /// Request: binary tagged `(ProofPreimageVersioned, Option<ProvingKeyMaterial>, Option<Fr>)`
 /// Response: binary tagged `ProofVersioned`
 pub async fn prove(State(state): State<AppState>, body: Bytes) -> impl IntoResponse {
-    let result = tagged_deserialize::<(
-        ProofPreimageVersioned,
-        Option<ProvingKeyMaterial>,
-        Option<Fr>,
-    )>(&body[..]);
+    // Offload deserialization of multi-MB ProvingKeyMaterial off Tokio I/O workers.
+    let decoded = tokio::task::spawn_blocking(move || {
+        tagged_deserialize::<(
+            ProofPreimageVersioned,
+            Option<ProvingKeyMaterial>,
+            Option<Fr>,
+        )>(&body[..])
+    })
+    .await;
 
-    let (ppi_versioned, proving_key_material, binding_input) = match result {
-        Ok(v) => v,
-        Err(e) => {
+    let (ppi_versioned, proving_key_material, binding_input) = match decoded {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => {
             return (StatusCode::BAD_REQUEST, format!("{e}")).into_response();
+        }
+        Err(e) => {
+            return (StatusCode::INTERNAL_SERVER_ERROR, format!("task join: {e}")).into_response();
         }
     };
 
-    let preimage = ppi_versioned.inner().clone();
+    let preimage = ppi_versioned.inner();
 
     match state
         .engine
-        .prove_preimage(&preimage, proving_key_material, binding_input)
+        .prove_preimage(preimage, proving_key_material, binding_input)
         .await
     {
         Ok(result) => {
             // Wrap in ProofVersioned::V2 to match official response format
+            let est_cap = result.proof.len() + 64;
             let proof_versioned = ProofVersioned::V2(Proof(result.proof));
-            let mut response = Vec::new();
+            let mut response = Vec::with_capacity(est_cap);
             match tagged_serialize(&proof_versioned, &mut response) {
                 Ok(()) => {
                     info!(
@@ -156,23 +168,51 @@ pub async fn prove(State(state): State<AppState>, body: Bytes) -> impl IntoRespo
 
 /// POST /prove-tx — Prove an entire `Transaction` in one call.
 ///
-/// Thin HTTP wrapper around [`ProverEngine::prove_tx_bytes`] — payload
-/// shape, dispatch, semaphore-bounded rayon-pool concurrency, and
-/// serialization all live in the prover crate so the embedded app
-/// server reuses the same code path. Mirrors upstream
+/// Thin HTTP wrapper around [`ProverEngine::prove_tx`] — payload
+/// deserialization runs off Tokio I/O workers so multi-MB key material
+/// payloads never stall concurrent requests. Mirrors upstream
 /// `midnight-ledger/proof-server`'s `prove_transaction` endpoint.
-/// Marked deprecated upstream (cost-model hard-coded to
-/// `INITIAL_TRANSACTION_COST_MODEL`); kept for SDK compatibility.
 pub async fn prove_tx(State(state): State<AppState>, body: Bytes) -> impl IntoResponse {
-    match state.engine.prove_tx_bytes(&body).await {
-        Ok(response) => {
+    let decoded = tokio::task::spawn_blocking(move || {
+        tagged_deserialize::<moonproof_prover::ProveTxInput>(&body[..])
+    })
+    .await;
+    let (tx, contract_keys) = match decoded {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => {
+            error!("prove-tx decode failed: {e}");
+            return (
+                StatusCode::BAD_REQUEST,
+                format!("decode prove-tx payload: {e}"),
+            )
+                .into_response();
+        }
+        Err(e) => {
+            return (StatusCode::INTERNAL_SERVER_ERROR, format!("task join: {e}")).into_response();
+        }
+    };
+    let proven = match state.engine.prove_tx(tx, contract_keys).await {
+        Ok(p) => p,
+        Err(e) => {
+            error!("prove-tx failed: {e}");
+            return (StatusCode::BAD_REQUEST, format!("{e}")).into_response();
+        }
+    };
+    let serialized = tokio::task::spawn_blocking(move || {
+        let mut out = Vec::with_capacity(16 * 1024);
+        tagged_serialize(&proven, &mut out).map(|()| out)
+    })
+    .await;
+    match serialized {
+        Ok(Ok(response)) => {
             info!(proof_size = response.len(), "Tx proved");
             (StatusCode::OK, response).into_response()
         }
-        Err(e) => {
-            error!("prove-tx failed: {e}");
-            (StatusCode::BAD_REQUEST, format!("{e}")).into_response()
+        Ok(Err(e)) => {
+            error!("prove-tx serialize failed: {e}");
+            (StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")).into_response()
         }
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, format!("task join: {e}")).into_response(),
     }
 }
 

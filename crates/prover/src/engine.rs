@@ -2,10 +2,15 @@
 //!
 //! Wraps midnight-ledger's ZKIR pipeline (v2 + v3 dispatch, mirrors
 //! the upstream proof-server) into a high-level API compatible with
-//! Compact compiler output.
+//! Compact compiler output, with:
+//! - In-memory SRS (`ParamsProver` + `ParamsVerifier`) caching per `k`
+//! - In-memory built-in ZSwap/Dust key caching (zero repeated disk reads)
+//! - Bounded LRU cache of parsed ZKIR + initialized v3 prover/verifier keys
+//! - Semaphore-bounded Rayon CPU dispatch + live queue/processing metrics
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use web_time::Instant;
 
 use moonproof_ledger::base_crypto::data_provider::MidnightDataProvider;
@@ -17,15 +22,15 @@ use moonproof_ledger::signatures::Signature;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::commitment::PedersenRandomness;
 use moonproof_ledger::transient_crypto::curve::Fr;
-use moonproof_ledger::transient_crypto::proofs::{
-    KeyLocation, ProofPreimage, ProvingKeyMaterial, Resolver,
-};
+use moonproof_ledger::transient_crypto::proofs::{ProofPreimage, ProvingKeyMaterial};
 use tracing::{debug, info};
 
 use crate::error::ProverError;
+use crate::key_cache::ParsedCircuitCache;
+use crate::params_cache::CachingParamsProvider;
 use crate::provider::EngineProvingProvider;
 use crate::resolver::BuiltinResolver;
-use crate::versioned_ir::{parse_zkir_json, prove as versioned_prove, VersionedIr};
+use crate::versioned_ir::{parse_zkir_json, prove_cached, VersionedIr};
 
 /// Tagged-binary input/output type for `/prove-tx`. Mirrors upstream
 /// `midnight-ledger/proof-server`'s `TransactionProvePayload`.
@@ -34,6 +39,15 @@ pub type ProveTxInput = (
     HashMap<String, ProvingKeyMaterial>,
 );
 pub type ProveTxOutput = Transaction<Signature, ProofMarker, PedersenRandomness, InMemoryDB>;
+
+/// Live workload snapshot of a [`ProverEngine`], surfaced by the HTTP
+/// proof-server's `/ready` endpoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProverStats {
+    pub jobs_processing: usize,
+    pub jobs_pending: usize,
+    pub job_capacity: usize,
+}
 
 /// Result of a proof generation.
 #[derive(Debug, Clone)]
@@ -52,48 +66,37 @@ pub struct ProofResult {
 ///
 /// Uses midnight-ledger's ZKIR pipeline (v2 + v3 dispatch) to
 /// generate proofs for circuits compiled by the Compact compiler.
-/// Mirrors the upstream `midnight-ledger/proof-server` behavior:
-/// sniff the IR version baked into the resolved key material, then
-/// route through `ProofPreimage::prove::<v2|v3::IrSource>`.
-///
-/// Includes built-in key resolution for `ZSwap` and Dust circuits,
-/// matching the official Midnight proof server behavior.
-///
-/// # Concurrency model
-///
-/// Proof generation is CPU-bound. Per Tokio team guidance
-/// (<https://ryhl.io/blog/async-what-is-blocking/>), CPU work belongs on
-/// a thread pool sized to the number of cores, not Tokio's blocking
-/// pool (~512 threads — fine for I/O, ruinous for CPU). Internally
-/// every proof entry point dispatches via [`rayon::spawn`] + a
-/// [`tokio::sync::oneshot`] handoff, gated by an
-/// `Arc<tokio::sync::Semaphore>` sized to `num_cpus` so concurrent
-/// requests queue rather than fork unbounded prover instances.
 ///
 /// `ProverEngine` is `Send + Sync` and cheap to clone via `Arc`.
 pub struct ProverEngine {
-    params: Arc<MidnightDataProvider>,
-    /// Backpressure for in-flight proof jobs. Permits = `num_cpus`.
-    /// Prevents thread blowup under concurrent prove load.
+    params_cache: Arc<CachingParamsProvider>,
+    builtin: Arc<OnceLock<Arc<BuiltinResolver>>>,
+    circuit_cache: Arc<ParsedCircuitCache>,
+    /// Backpressure for in-flight proof jobs. Permits = `max_concurrent`.
     proving_semaphore: Arc<tokio::sync::Semaphore>,
+    max_concurrent: usize,
+    jobs_processing: Arc<AtomicUsize>,
+    jobs_pending: Arc<AtomicUsize>,
 }
 
 impl std::fmt::Debug for ProverEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ProverEngine")
-            .field("params_dir", &self.params.dir)
+            .field("params_cache", &self.params_cache)
+            .field("circuit_cache", &self.circuit_cache)
+            .field("max_concurrent_proofs", &self.max_concurrent)
             .field(
-                "max_concurrent_proofs",
-                &self.proving_semaphore.available_permits(),
+                "jobs_processing",
+                &self.jobs_processing.load(Ordering::Relaxed),
             )
-            .finish()
+            .field("jobs_pending", &self.jobs_pending.load(Ordering::Relaxed))
+            .finish_non_exhaustive()
     }
 }
 
 /// Where keys and SRS parameters are cached: `$MIDNIGHT_PP`, else
 /// `$XDG_CACHE_HOME/midnight/zk-params`, else
-/// `$HOME/.cache/midnight/zk-params`. `MidnightDataProvider` resolves the
-/// same way but keeps the result private.
+/// `$HOME/.cache/midnight/zk-params`.
 #[must_use]
 pub fn params_dir() -> Option<std::path::PathBuf> {
     use std::path::PathBuf;
@@ -116,9 +119,6 @@ pub fn params_dir() -> Option<std::path::PathBuf> {
 impl ProverEngine {
     /// Creates a new `ProverEngine` with the given data provider.
     /// Concurrent proof slots default to `num_cpus`.
-    ///
-    /// `MidnightDataProvider` handles downloading and caching SRS files
-    /// from the Midnight S3 bucket automatically.
     pub fn new(params: Arc<MidnightDataProvider>) -> Self {
         Self::with_concurrency(params, num_cpus::get().max(1))
     }
@@ -128,15 +128,17 @@ impl ProverEngine {
     pub fn with_concurrency(params: Arc<MidnightDataProvider>, max_concurrent: usize) -> Self {
         let permits = max_concurrent.max(1);
         Self {
-            params,
+            params_cache: Arc::new(CachingParamsProvider::new(params)),
+            builtin: Arc::new(OnceLock::new()),
+            circuit_cache: Arc::new(ParsedCircuitCache::default()),
             proving_semaphore: Arc::new(tokio::sync::Semaphore::new(permits)),
+            max_concurrent: permits,
+            jobs_processing: Arc::new(AtomicUsize::new(0)),
+            jobs_pending: Arc::new(AtomicUsize::new(0)),
         }
     }
 
     /// Creates a `ProverEngine` with default settings.
-    ///
-    /// SRS files are downloaded on demand and cached in the default
-    /// Keys and SRS parameters are cached in [`params_dir`].
     pub fn from_env() -> Result<Self, ProverError> {
         let provider = MidnightDataProvider::new(
             moonproof_ledger::base_crypto::data_provider::FetchMode::OnDemand,
@@ -147,9 +149,62 @@ impl ProverEngine {
         Ok(Self::new(Arc::new(provider)))
     }
 
-    /// Returns the data provider.
+    /// Returns the underlying data provider.
     pub fn params(&self) -> &MidnightDataProvider {
-        &self.params
+        self.params_cache.inner()
+    }
+
+    /// Returns the in-memory SRS cache wrapping `params()`.
+    #[inline]
+    pub(crate) fn params_cache(&self) -> &CachingParamsProvider {
+        &self.params_cache
+    }
+
+    /// Returns the shared parsed-IR & initialized-key cache.
+    #[inline]
+    pub(crate) fn circuit_cache(&self) -> &ParsedCircuitCache {
+        &self.circuit_cache
+    }
+
+    /// Shared cell holding the lazily-initialized cached [`BuiltinResolver`].
+    #[inline]
+    pub(crate) fn builtin_cell(&self) -> Arc<OnceLock<Arc<BuiltinResolver>>> {
+        Arc::clone(&self.builtin)
+    }
+
+    /// Lazily initialize and return the engine-wide cached [`BuiltinResolver`].
+    pub fn builtin_resolver(&self) -> Result<Arc<BuiltinResolver>, ProverError> {
+        if let Some(b) = self.builtin.get() {
+            return Ok(Arc::clone(b));
+        }
+        let built =
+            Arc::new(BuiltinResolver::new().map_err(|e| {
+                ProverError::Proving(format!("Failed to init builtin resolver: {e}"))
+            })?);
+        let _ = self.builtin.set(built);
+        self.builtin
+            .get()
+            .map(Arc::clone)
+            .ok_or_else(|| ProverError::Proving("builtin resolver init raced to empty".to_owned()))
+    }
+
+    /// Snapshot of currently executing and queued proof jobs.
+    #[must_use]
+    pub fn stats(&self) -> ProverStats {
+        ProverStats {
+            jobs_processing: self.jobs_processing.load(Ordering::Relaxed),
+            jobs_pending: self.jobs_pending.load(Ordering::Relaxed),
+            job_capacity: self.max_concurrent,
+        }
+    }
+
+    /// Pre-load SRS parameters for each `k` into RAM so subsequent proofs hit
+    /// the in-memory cache immediately.
+    pub async fn warm_srs(&self, ks: &[u8]) -> Result<(), ProverError> {
+        self.params_cache
+            .warm(ks)
+            .await
+            .map_err(|e| ProverError::SrsLoad(format!("Failed to warm SRS: {e}")))
     }
 
     /// Parses a Compact ZKIR JSON string. Auto-detects v2 vs v3.
@@ -163,30 +218,18 @@ impl ProverEngine {
         ir.k()
     }
 
-    /// Fetches SRS parameters for a given k value.
-    ///
-    /// Downloads from the Midnight S3 bucket if not already cached locally.
+    /// Fetches SRS parameters for a given k value (disk/S3) and warms RAM.
     pub async fn fetch_srs(&self, k: u8) -> Result<(), ProverError> {
-        self.params
+        self.params_cache
+            .inner()
             .fetch_k(k)
             .await
-            .map_err(|e| ProverError::SrsLoad(format!("Failed to fetch SRS for k={k}: {e}")))
+            .map_err(|e| ProverError::SrsLoad(format!("Failed to fetch SRS for k={k}: {e}")))?;
+        let _ = self.params_cache.get_prover_params(k).await;
+        Ok(())
     }
 
     /// Generates a proof using a `ProofPreimage` and optional `ProvingKeyMaterial`.
-    ///
-    /// If `proving_key_material` is `Some`, it is used directly (inline resolution).
-    /// If `None`, built-in key resolution is attempted for ZSwap/Dust circuits
-    /// using the key location from the proof preimage.
-    ///
-    /// This matches the official midnight-ledger proof-server behavior:
-    /// - Client-provided key material takes priority
-    /// - Built-in keys (`ZSwap` spend/output/sign, Dust spend) are resolved
-    ///   from `MidnightDataProvider` when no key material is provided
-    ///
-    /// CPU-heavy work (the actual proof gen) runs on the rayon pool
-    /// via [`Self::dispatch_cpu`]; the async resolver inside it gets
-    /// driven via the surrounding tokio runtime handle.
     pub async fn prove_preimage(
         self: &Arc<Self>,
         preimage: &ProofPreimage,
@@ -196,58 +239,54 @@ impl ProverEngine {
         let me = Arc::clone(self);
         let preimage = preimage.clone();
         self.dispatch_cpu(move || async move {
-            me.prove_preimage_inner(&preimage, proving_key_material, binding_input)
+            me.prove_preimage_inner(&preimage, proving_key_material, binding_input, true)
                 .await
         })
         .await
     }
 
-    /// Inner sync-async work for [`Self::prove_preimage`]. Runs on the
-    /// rayon thread; never call from outside [`Self::dispatch_cpu`].
+    /// Inner sync-async work for [`Self::prove_preimage`].
     async fn prove_preimage_inner(
         &self,
         preimage: &ProofPreimage,
         proving_key_material: Option<ProvingKeyMaterial>,
         binding_input: Option<Fr>,
+        need_pi_skips: bool,
     ) -> Result<ProofResult, ProverError> {
         let start = Instant::now();
 
-        // Build a resolver that tries inline key material first,
-        // then falls back to built-in ZSwap/Dust key resolution.
-        let builtin = BuiltinResolver::new()
-            .map_err(|e| ProverError::Proving(format!("Failed to init builtin resolver: {e}")))?;
-
-        // We need the resolved key material's `ir_source` bytes to
-        // sniff the ZKIR version (v2 vs v3) before dispatching
-        // `ProofPreimage::prove::<Z>`.
-        let probe_material = if let Some(km) = proving_key_material.clone() {
-            km
+        let (proof, pi_skips) = if let Some(ref km) = proving_key_material {
+            prove_cached(
+                preimage,
+                km,
+                binding_input,
+                &self.params_cache,
+                &self.circuit_cache,
+                need_pi_skips,
+            )
+            .await?
         } else {
-            builtin
-                .resolve_key(preimage.key_location.clone())
+            let builtin = self.builtin_resolver()?;
+            let km = builtin
+                .resolve_key_arc(&preimage.key_location.0)
                 .await
-                .map_err(|e| ProverError::Proving(format!("resolve key for version probe: {e}")))?
+                .map_err(|e| ProverError::Proving(format!("resolve key for prove: {e}")))?
                 .ok_or_else(|| {
                     ProverError::Proving(format!(
                         "no key material for key_location '{}'",
                         preimage.key_location.0,
                     ))
-                })?
+                })?;
+            prove_cached(
+                preimage,
+                &km,
+                binding_input,
+                &self.params_cache,
+                &self.circuit_cache,
+                need_pi_skips,
+            )
+            .await?
         };
-
-        let resolver = CombinedResolver {
-            inline: proving_key_material,
-            builtin,
-        };
-
-        let (proof, pi_skips) = versioned_prove(
-            preimage,
-            &probe_material.ir_source,
-            binding_input,
-            &self.params,
-            &resolver,
-        )
-        .await?;
 
         let duration_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         let k = 0;
@@ -265,32 +304,29 @@ impl ProverEngine {
     /// Generate a proof for a tagged-serialized
     /// `(ProofPreimageVersioned, Option<ProvingKeyMaterial>, Option<Fr>)`
     /// payload — the same wire format the standalone proof-server's
-    /// `/prove` endpoint accepts. Returns the tagged-serialized
-    /// `ProofVersioned::V2`.
+    /// `/prove` endpoint accepts.
     pub async fn prove_serialized_preimage(
         self: &Arc<Self>,
         body: &[u8],
     ) -> Result<Vec<u8>, ProverError> {
         use moonproof_ledger::transient_crypto::proofs::Proof;
 
-        let parsed = tagged_deserialize::<(
+        let (ppi_versioned, key_material, binding_input) = tagged_deserialize::<(
             crate::versioned::ProofPreimageVersioned,
             Option<ProvingKeyMaterial>,
             Option<Fr>,
-        )>(body);
-
-        let (ppi_versioned, key_material, binding_input) = match parsed {
-            Ok(v) => v,
-            Err(e) => {
-                return Err(ProverError::Proving(format!(
-                    "parse tagged prove payload: {e}"
-                )))
-            }
-        };
+        )>(body)
+        .map_err(|e| ProverError::Proving(format!("parse tagged prove payload: {e}")))?;
 
         let preimage = ppi_versioned.inner().clone();
+        // `/prove` only serializes `ProofVersioned::V2(Proof)` — it never
+        // returns `pi_skips`, so skip the extra v2 pre-check pass.
+        let me = Arc::clone(self);
         let result = self
-            .prove_preimage(&preimage, key_material, binding_input)
+            .dispatch_cpu(move || async move {
+                me.prove_preimage_inner(&preimage, key_material, binding_input, false)
+                    .await
+            })
             .await?;
         let proof_versioned = crate::versioned::ProofVersioned::V2(Proof(result.proof));
         let mut out = Vec::with_capacity(8192);
@@ -300,15 +336,7 @@ impl ProverEngine {
     }
 
     /// Check a tagged-serialized
-    /// `(ProofPreimageVersioned, Option<WrappedIr>)` payload — same
-    /// wire format the standalone proof-server's `/check` endpoint
-    /// accepts. Returns the public-input list as decimal strings
-    /// (`None` for unconstrained inputs) so dApps over IPC can
-    /// faithfully reconstruct the values without losing precision.
-    ///
-    /// When the dApp supplies no `WrappedIr`, the wallet falls back
-    /// to the built-in ZSwap/Dust resolver to fetch the matching IR
-    /// from cache.
+    /// `(ProofPreimageVersioned, Option<WrappedIr>)` payload.
     pub async fn check_serialized_preimage(
         &self,
         body: &[u8],
@@ -321,10 +349,9 @@ impl ProverEngine {
             .collect())
     }
 
-    /// A `POST /check` request body, checked: the tagged
-    /// `(ProofPreimageVersioned, Option<WrappedIr>)` pair, with the IR
-    /// of a built-in circuit (`midnight/...`) resolved when the caller
-    /// sends none, as the official proof server does.
+    /// A `POST /check` request body, checked using cached built-in keys and
+    /// cached parsed ZKIR. Offloads constraint checking off Tokio I/O threads
+    /// on native targets.
     pub async fn check_payload(&self, body: &[u8]) -> Result<Vec<Option<usize>>, ProverError> {
         use crate::WrappedIr;
 
@@ -333,19 +360,27 @@ impl ProverEngine {
             Option<WrappedIr>,
         )>(body)
         .map_err(|e| ProverError::Deserialization(format!("check payload: {e}")))?;
-        let preimage = ppi_versioned.inner();
+        let crate::versioned::ProofPreimageVersioned::V2(preimage) = ppi_versioned;
         let ir = match wrapped_ir {
-            Some(WrappedIr(ir_bytes)) => crate::versioned_ir::parse_zkir_tagged(&ir_bytes)?,
-            None => Self::builtin_ir(preimage).await?,
+            Some(WrappedIr(ir_bytes)) => self.circuit_cache.get_or_parse_ir(&ir_bytes)?,
+            None => self.builtin_ir(&preimage).await?,
         };
-        Self::check_preimage(&ir, preimage)
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            tokio::task::spawn_blocking(move || Self::check_preimage(&ir, &preimage))
+                .await
+                .map_err(|e| ProverError::Proving(format!("check task join: {e}")))?
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            Self::check_preimage(&ir, &preimage)
+        }
     }
 
-    async fn builtin_ir(preimage: &ProofPreimage) -> Result<VersionedIr, ProverError> {
-        let builtin = BuiltinResolver::new()
-            .map_err(|e| ProverError::Proving(format!("init builtin resolver: {e}")))?;
+    async fn builtin_ir(&self, preimage: &ProofPreimage) -> Result<Arc<VersionedIr>, ProverError> {
+        let builtin = self.builtin_resolver()?;
         let material = builtin
-            .resolve_key(preimage.key_location.clone())
+            .resolve_key_arc(&preimage.key_location.0)
             .await
             .map_err(|e| ProverError::Proving(format!("resolve key for check: {e}")))?
             .ok_or_else(|| {
@@ -354,20 +389,10 @@ impl ProverEngine {
                     preimage.key_location.0
                 ))
             })?;
-        crate::versioned_ir::parse_zkir_tagged(&material.ir_source)
+        self.circuit_cache.get_or_parse_ir(&material.ir_source)
     }
 
-    /// Like [`Self::prove_serialized_preimage`] but accepts an
-    /// out-of-band [`ProvingKeyMaterial`] override + an explicit
-    /// binding input. Used by the dApp connectivity bridge so
-    /// dApps can hand the wallet contract-specific keys at prove
-    /// time (mirrors midnight-js's `KeyMaterialProvider.getProverKey`
-    /// callback shape).
-    ///
-    /// `body` carries only the tagged-serialized
-    /// `ProofPreimageVersioned`. When `key_material` is `None`, the
-    /// wallet falls back to its `BuiltinResolver` (`ZSwap` / Dust
-    /// circuits).
+    /// Like [`Self::prove_serialized_preimage`] with out-of-band key material.
     pub async fn prove_with_optional_keys(
         self: &Arc<Self>,
         body: &[u8],
@@ -379,8 +404,12 @@ impl ProverEngine {
         let ppi_versioned: crate::versioned::ProofPreimageVersioned = tagged_deserialize(body)
             .map_err(|e| ProverError::Proving(format!("parse preimage: {e}")))?;
         let preimage = ppi_versioned.inner().clone();
+        let me = Arc::clone(self);
         let result = self
-            .prove_preimage(&preimage, key_material, binding_input)
+            .dispatch_cpu(move || async move {
+                me.prove_preimage_inner(&preimage, key_material, binding_input, false)
+                    .await
+            })
             .await?;
         let proof_versioned = crate::versioned::ProofVersioned::V2(Proof(result.proof));
         let mut out = Vec::with_capacity(8192);
@@ -389,10 +418,7 @@ impl ProverEngine {
         Ok(out)
     }
 
-    /// Like [`Self::check_serialized_preimage`] but accepts an
-    /// out-of-band [`ProvingKeyMaterial`] override. The IR comes
-    /// from `key_material.ir_source` when supplied; otherwise
-    /// falls back to the built-in resolver.
+    /// Like [`Self::check_serialized_preimage`] with out-of-band key material.
     pub async fn check_with_optional_keys(
         &self,
         body: &[u8],
@@ -400,14 +426,14 @@ impl ProverEngine {
     ) -> Result<Vec<Option<String>>, ProverError> {
         let ppi_versioned: crate::versioned::ProofPreimageVersioned = tagged_deserialize(body)
             .map_err(|e| ProverError::Proving(format!("parse preimage: {e}")))?;
-        let preimage = ppi_versioned.inner().clone();
+        let preimage = ppi_versioned.inner();
 
         let ir = if let Some(km) = &key_material {
-            crate::versioned_ir::parse_zkir_tagged(&km.ir_source)?
+            self.circuit_cache.get_or_parse_ir(&km.ir_source)?
         } else {
-            Self::builtin_ir(&preimage).await?
+            self.builtin_ir(preimage).await?
         };
-        let inputs = Self::check_preimage(&ir, &preimage)?;
+        let inputs = Self::check_preimage(&ir, preimage)?;
         Ok(inputs
             .into_iter()
             .map(|opt| opt.map(|n| n.to_string()))
@@ -415,8 +441,6 @@ impl ProverEngine {
     }
 
     /// Convenience: parse ZKIR JSON, compute k, and check the circuit.
-    ///
-    /// Returns the `VersionedIr` and its k value.
     pub fn parse_and_analyze(json: &str) -> Result<(VersionedIr, u8), ProverError> {
         let ir = Self::parse_zkir(json)?;
         let k = Self::circuit_k(&ir);
@@ -425,8 +449,6 @@ impl ProverEngine {
     }
 
     /// Check a proof preimage without generating a proof.
-    ///
-    /// Validates that the witness satisfies the circuit constraints.
     pub fn check_preimage(
         ir: &VersionedIr,
         preimage: &ProofPreimage,
@@ -434,17 +456,7 @@ impl ProverEngine {
         ir.check(preimage)
     }
 
-    /// Prove an entire `Transaction` in one call. Mirrors the upstream
-    /// `midnight-ledger/proof-server`'s `prove_transaction` endpoint
-    /// shape — accepts the unproven tx + a `key_location → ProvingKeyMaterial`
-    /// map, returns the proven tx.
-    ///
-    /// Per-circuit `ProofPreimage`s inside the tx are walked through
-    /// [`EngineProvingProvider`], which already does v2/v3 ZKIR
-    /// dispatch per circuit, so the same call works against either
-    /// flavor (mixed-version transactions included).
-    ///
-    /// Proof gen runs on the rayon CPU pool via [`Self::dispatch_cpu`].
+    /// Prove an entire `Transaction` in one call.
     pub async fn prove_tx(
         self: &Arc<Self>,
         tx: Transaction<Signature, ProofPreimageMarker, PedersenRandomness, InMemoryDB>,
@@ -462,77 +474,62 @@ impl ProverEngine {
         .await
     }
 
-    /// Bytes-in / bytes-out wrapper around [`Self::prove_tx`] — the
-    /// shape every server frontend needs. Decodes the tagged payload,
-    /// proves, encodes the proven tx as tagged binary.
-    ///
-    /// On the wire this matches the upstream proof-server `/prove-tx`
-    /// endpoint byte-for-byte.
+    /// Bytes-in / bytes-out wrapper around [`Self::prove_tx`].
     pub async fn prove_tx_bytes(self: &Arc<Self>, payload: &[u8]) -> Result<Vec<u8>, ProverError> {
         let (tx, contract_keys): ProveTxInput = tagged_deserialize(payload)
             .map_err(|e| ProverError::Deserialization(format!("decode prove-tx payload: {e}")))?;
         let proven = self.prove_tx(tx, contract_keys).await?;
-        let mut out = Vec::new();
+        let mut out = Vec::with_capacity(16 * 1024);
         tagged_serialize(&proven, &mut out)
             .map_err(|e| ProverError::Proving(format!("serialize proven tx: {e}")))?;
         Ok(out)
     }
 
     /// Run a CPU-heavy async operation on the rayon pool, with a
-    /// semaphore-bounded concurrency limit, returning the result via
-    /// a `tokio::sync::oneshot` so the caller's async runtime stays
-    /// non-blocked.
-    ///
-    /// Pattern matches the recommendation in
-    /// <https://ryhl.io/blog/async-what-is-blocking/> (`rayon::spawn` +
-    /// `tokio::sync::oneshot` for CPU-bound async work). The closure
-    /// returns a `Future` because midnight-ledger's `prove` API is
-    /// async (it drives the SRS/key resolver internally); we drive
-    /// that future via `Handle::block_on` *inside* the rayon thread,
-    /// keeping the tokio reactor free for other handlers.
+    /// semaphore-bounded concurrency limit and live queue/processing counters.
     async fn dispatch_cpu<F, Fut, T>(self: &Arc<Self>, f: F) -> Result<T, ProverError>
     where
         F: FnOnce() -> Fut + Send + 'static,
         Fut: std::future::Future<Output = Result<T, ProverError>>,
         T: Send + 'static,
     {
+        struct PendingGuard(Arc<AtomicUsize>);
+        impl Drop for PendingGuard {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::Relaxed);
+            }
+        }
+        struct ActiveGuard(Arc<AtomicUsize>);
+        impl Drop for ActiveGuard {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::Relaxed);
+            }
+        }
+
+        self.jobs_pending.fetch_add(1, Ordering::Relaxed);
+        let pending_guard = PendingGuard(Arc::clone(&self.jobs_pending));
+
         let permit = self
             .proving_semaphore
             .clone()
             .acquire_owned()
             .await
             .map_err(|e| ProverError::Proving(format!("acquire prover slot: {e}")))?;
+        drop(pending_guard);
+
+        let jobs_processing = Arc::clone(&self.jobs_processing);
+        jobs_processing.fetch_add(1, Ordering::Relaxed);
+        let active_guard = ActiveGuard(jobs_processing);
+
         let handle = tokio::runtime::Handle::current();
         let (tx, rx) = tokio::sync::oneshot::channel::<Result<T, ProverError>>();
         rayon::spawn(move || {
-            // Hold the permit for the duration of the rayon job so
-            // concurrency cap reflects in-flight CPU work, not just
-            // queued futures.
             let _permit = permit;
+            let _active = active_guard;
             let result = handle.block_on(f());
             let _ = tx.send(result);
         });
         rx.await
             .map_err(|e| ProverError::Proving(format!("rayon channel closed before send: {e}")))?
-    }
-}
-
-/// Combined resolver: tries inline key material first, then built-in resolution.
-///
-/// This matches the official proof server behavior where client-provided
-/// key material takes priority over built-in ZSwap/Dust keys.
-struct CombinedResolver {
-    inline: Option<ProvingKeyMaterial>,
-    builtin: BuiltinResolver,
-}
-
-impl Resolver for CombinedResolver {
-    async fn resolve_key(&self, key: KeyLocation) -> std::io::Result<Option<ProvingKeyMaterial>> {
-        // If inline key material was provided, use it
-        if let Some(ref km) = self.inline {
-            return Ok(Some(km.clone()));
-        }
-        // Otherwise try built-in resolution (ZSwap/Dust)
-        self.builtin.resolve_key(key).await
     }
 }

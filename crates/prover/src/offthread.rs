@@ -6,10 +6,10 @@
 //! — which would otherwise infect every caller obliged to be `Send`
 //! (`#[napi]` exports, `#[async_trait]` provider impls).
 //!
-//! Proving is CPU-bound and takes seconds, so the fix is also the right
-//! shape regardless: give it a thread of its own with a current-thread
-//! runtime, and hand the result back over a channel. The per-proof
-//! thread spawn is noise next to the proof itself.
+//! To avoid spawning a fresh OS thread and constructing a fresh Tokio
+//! `current_thread` runtime on every call, native builds dispatch onto a
+//! lazily-initialized pool of persistent proving worker threads, each
+//! owning a long-lived `current_thread` Tokio runtime.
 
 use std::future::Future;
 
@@ -32,7 +32,89 @@ where
     Ok(build().await)
 }
 
-/// Build the proving future on a dedicated thread and await its result.
+#[cfg(not(target_arch = "wasm32"))]
+mod pool {
+    use std::collections::VecDeque;
+    use std::sync::{Arc, Condvar, Mutex, OnceLock};
+
+    type Job = Box<dyn FnOnce(&tokio::runtime::Runtime) + Send + 'static>;
+
+    struct Queue {
+        jobs: Mutex<VecDeque<Job>>,
+        ready: Condvar,
+    }
+
+    pub struct ProvingPool {
+        queue: Arc<Queue>,
+    }
+
+    impl ProvingPool {
+        fn global() -> Result<&'static Self, String> {
+            static POOL: OnceLock<Result<ProvingPool, String>> = OnceLock::new();
+            POOL.get_or_init(Self::start).as_ref().map_err(Clone::clone)
+        }
+
+        fn start() -> Result<Self, String> {
+            let workers = num_cpus::get().clamp(2, 8);
+            let queue = Arc::new(Queue {
+                jobs: Mutex::new(VecDeque::new()),
+                ready: Condvar::new(),
+            });
+            for idx in 0..workers {
+                let q = Arc::clone(&queue);
+                std::thread::Builder::new()
+                    .name(format!("moonproof-prove-{idx}"))
+                    .spawn(move || {
+                        let rt = match tokio::runtime::Builder::new_current_thread()
+                            .enable_all()
+                            .build()
+                        {
+                            Ok(rt) => rt,
+                            Err(e) => {
+                                tracing::error!(
+                                    worker = idx,
+                                    error = %e,
+                                    "proving worker could not build tokio runtime"
+                                );
+                                return;
+                            }
+                        };
+                        loop {
+                            let job = {
+                                let mut guard = q.jobs.lock().expect("proving pool mutex poisoned");
+                                loop {
+                                    if let Some(job) = guard.pop_front() {
+                                        break job;
+                                    }
+                                    guard =
+                                        q.ready.wait(guard).expect("proving pool condvar poisoned");
+                                }
+                            };
+                            job(&rt);
+                        }
+                    })
+                    .map_err(|e| format!("spawn proving worker {idx}: {e}"))?;
+            }
+            Ok(Self { queue })
+        }
+
+        pub fn submit(job: Job) -> Result<(), String> {
+            let pool = Self::global()?;
+            let mut guard = pool
+                .queue
+                .jobs
+                .lock()
+                .map_err(|_| "proving pool mutex poisoned".to_owned())?;
+            guard.push_back(job);
+            drop(guard);
+            pool.queue.ready.notify_one();
+            Ok(())
+        }
+    }
+}
+
+/// Build the proving future on a persistent proving worker thread and await its
+/// result.
 ///
 /// `build` runs on that thread, so the future it returns never has to
 /// cross a thread boundary and needs no `Send` bound — only `build`
@@ -45,27 +127,12 @@ where
     T: Send + 'static,
 {
     let (tx, rx) = tokio::sync::oneshot::channel();
-
-    std::thread::Builder::new()
-        .name("moonproof-prove".to_owned())
-        .spawn(move || {
-            let rt = match tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-            {
-                Ok(rt) => rt,
-                Err(e) => {
-                    // Receiver turns a dropped sender into a clear error.
-                    drop(tx);
-                    tracing::error!(error = %e, "proving thread could not build a runtime");
-                    return;
-                }
-            };
-            let out = rt.block_on(build());
-            // A closed receiver means the caller went away mid-proof.
-            let _ = tx.send(out);
-        })
-        .map_err(|e| ProverError::Proving(format!("spawn proving thread: {e}")))?;
+    pool::ProvingPool::submit(Box::new(move |rt| {
+        let out = rt.block_on(build());
+        // A closed receiver means the caller went away mid-proof.
+        let _ = tx.send(out);
+    }))
+    .map_err(|e| ProverError::Proving(format!("dispatch proving job: {e}")))?;
 
     rx.await
         .map_err(|_| ProverError::Proving("proving thread ended without a result".to_owned()))

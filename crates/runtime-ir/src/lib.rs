@@ -13,6 +13,7 @@
 
 #![allow(clippy::manual_strip)]
 
+pub mod cbor_fast;
 pub mod de;
 pub mod error;
 pub mod ir;

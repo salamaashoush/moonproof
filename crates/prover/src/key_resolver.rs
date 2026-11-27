@@ -1,11 +1,9 @@
 //! The resolver a proving provider owns.
 //!
 //! Caller-supplied contract-circuit keys first, then the built-in
-//! `ZSwap` / Dust keys. Ledger 9 added `ProvingProvider::resolver`, which
-//! hands the resolver back by reference, so a provider has to *own* one
-//! rather than build it per call — which also stops us re-creating a
-//! [`BuiltinResolver`] (and its two `MidnightDataProvider`s) on every
-//! `check` and `prove`.
+//! `ZSwap` / Dust keys. Shares the cached [`BuiltinResolver`] cell with
+//! [`ProverEngine`](crate::ProverEngine) when attached so built-in keys are
+//! read from disk at most once per engine lifetime.
 
 use std::collections::HashMap;
 use std::io;
@@ -16,15 +14,10 @@ use moonproof_ledger::transient_crypto::proofs::{KeyLocation, ProvingKeyMaterial
 use crate::resolver::BuiltinResolver;
 
 /// Contract keys first, built-ins second.
-///
-/// The built-in half is built on first use: the provider constructors
-/// are infallible, while [`BuiltinResolver::new`] can fail, so the
-/// error surfaces from `resolve_key` where there is somewhere to put
-/// it.
 #[derive(Clone, Default)]
 pub struct ContractKeyResolver {
     contract_keys: Arc<HashMap<String, ProvingKeyMaterial>>,
-    builtin: Arc<OnceLock<BuiltinResolver>>,
+    builtin: Arc<OnceLock<Arc<BuiltinResolver>>>,
 }
 
 impl ContractKeyResolver {
@@ -36,10 +29,30 @@ impl ContractKeyResolver {
         }
     }
 
+    /// Construct sharing a pre-existing [`BuiltinResolver`] cell (e.g. owned by
+    /// [`ProverEngine`](crate::ProverEngine)) so built-in keys stay warm across
+    /// every transaction proved by that engine.
+    #[must_use]
+    pub(crate) fn with_shared_builtin(
+        contract_keys: Arc<HashMap<String, ProvingKeyMaterial>>,
+        builtin: Arc<OnceLock<Arc<BuiltinResolver>>>,
+    ) -> Self {
+        Self {
+            contract_keys,
+            builtin,
+        }
+    }
+
     /// The caller-supplied key for `key_location`, ignoring built-ins.
     #[must_use]
     pub fn contract_key(&self, key_location: &str) -> Option<ProvingKeyMaterial> {
         self.contract_keys.get(key_location).cloned()
+    }
+
+    /// Borrow a caller-supplied contract key without cloning.
+    #[must_use]
+    pub fn contract_key_ref(&self, key_location: &str) -> Option<&ProvingKeyMaterial> {
+        self.contract_keys.get(key_location)
     }
 
     #[must_use]
@@ -47,13 +60,11 @@ impl ContractKeyResolver {
         self.contract_keys.len()
     }
 
-    fn builtin(&self) -> io::Result<&BuiltinResolver> {
+    fn builtin(&self) -> io::Result<&Arc<BuiltinResolver>> {
         if let Some(b) = self.builtin.get() {
             return Ok(b);
         }
-        let built = BuiltinResolver::new()?;
-        // A concurrent initializer winning the race is fine — both
-        // resolve identically.
+        let built = Arc::new(BuiltinResolver::new()?);
         let _ = self.builtin.set(built);
         self.builtin
             .get()
@@ -88,8 +99,6 @@ mod tests {
         let r = ContractKeyResolver::default();
         assert!(r.contract_key("counter/increment").is_none());
         assert_eq!(r.contract_key_count(), 0);
-        // Looking up a contract key must not have forced the built-in
-        // resolver into existence — that would download SRS metadata.
         assert!(r.builtin.get().is_none());
     }
 }

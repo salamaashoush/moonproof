@@ -36,7 +36,8 @@ use crate::executable::{
     CircuitCallContext, ConstructorContext, ExecuteCircuitResult, InitializeResult,
 };
 use crate::ir::error::{IrDriverError, Result};
-use crate::ir::interp::{encode_input, encode_output, run_statement, InterpState};
+use crate::ir::index::IrIndex;
+use crate::ir::interp::{encode_input, encode_output, run_statement, InterpState, VarMap};
 use crate::ir::state_value::build_state_value;
 use crate::ir::vm_decode::{decode_op, EvalScope};
 use crate::ir::witnesses::Witnesses;
@@ -53,6 +54,7 @@ pub use moonproof_runtime_ir::ir::Storage as LedgerFieldSchema;
 /// Off-chain executor backed by a parsed runtime-ir.cbor.
 pub struct IrExecutable<W: Witnesses + 'static> {
     ir: Arc<RuntimeIr>,
+    index: Arc<IrIndex>,
     witnesses: Arc<W>,
     /// Eagerly-parsed ledger field schemas, indexed parallel to
     /// `ir.ledger`. Generated code reaches for these to avoid the
@@ -87,6 +89,7 @@ impl<W: Witnesses + 'static> Clone for IrExecutable<W> {
     fn clone(&self) -> Self {
         Self {
             ir: self.ir.clone(),
+            index: self.index.clone(),
             witnesses: self.witnesses.clone(),
             ledger_schemas: self.ledger_schemas.clone(),
             verifier_keys: self.verifier_keys.clone(),
@@ -99,10 +102,12 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     /// Build an executable from a parsed IR + witnesses callback.
     #[must_use]
     pub fn new(ir: Arc<RuntimeIr>, witnesses: Arc<W>) -> Self {
+        let index = Arc::new(IrIndex::build(&ir));
         let ledger_schemas: Vec<LedgerFieldSchema> =
             ir.ledger.iter().map(|f| f.storage.clone()).collect();
         Self {
             ir,
+            index,
             witnesses,
             ledger_schemas: Arc::new(ledger_schemas),
             verifier_keys: std::collections::HashMap::new(),
@@ -304,10 +309,11 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         if !matches!(body, moonproof_runtime_ir::ir::Statement::Noop) {
             let mut state = crate::ir::interp::InterpState {
                 ir: &self.ir,
-                contract_state: contract_state.clone(),
+                index: Some(&self.index),
+                contract_state,
                 contract_address: dummy_address,
-                private_state: private_state.clone(),
-                locals: std::collections::HashMap::new(),
+                private_state,
+                locals: VarMap::default(),
                 args: args_map,
                 public_transcript: Vec::new(),
                 private_transcript_outputs: Vec::new(),
@@ -337,10 +343,30 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     fn run_init_ops(
         &self,
         contract_state: &mut ContractState<InMemoryDB>,
-        args_map: &std::collections::HashMap<String, Value>,
+        args_map: &VarMap,
         address: ContractAddress,
         time: Timestamp,
     ) -> RuntimeResult<()> {
+        if self.ir.constructor.init_ops.is_empty() {
+            return Ok(());
+        }
+        let empty_locals = VarMap::default();
+        let scope = EvalScope {
+            ir: &self.ir,
+            locals: &empty_locals,
+            args: args_map,
+        };
+        let total_ops: usize = self
+            .ir
+            .constructor
+            .init_ops
+            .iter()
+            .map(|e| match e {
+                moonproof_runtime_ir::ir::Expression::AdtOp(inv) => inv.vm_ops.len(),
+                _ => 0,
+            })
+            .sum();
+        let mut batched_ops: Vec<Op<ResultModeGather, InMemoryDB>> = Vec::with_capacity(total_ops);
         for invocation in &self.ir.constructor.init_ops {
             let invocation = match invocation {
                 moonproof_runtime_ir::ir::Expression::AdtOp(inv) => inv,
@@ -350,10 +376,25 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                     ))));
                 }
             };
-            let scope = EvalScope {
-                ir: &self.ir,
-                locals: &std::collections::HashMap::default(),
-                args: args_map,
+            for instr in &invocation.vm_ops {
+                batched_ops.push(decode_op(instr, &scope).map_err(driver_to_runtime_err)?);
+            }
+        }
+        // Execute all init-ops in a single VM query so the on-chain VM
+        // builds its state/context MPT once instead of once per ledger
+        // field. On error, fall back to per-op execution to report the
+        // exact failing `adt.operation`.
+        let effects = moonproof_ledger::onchain_runtime::context::Effects::default();
+        let qctx =
+            crate::ir::interp::query_context(contract_state, address, time, &[], None, &effects);
+        if let Ok(result) = qctx.query::<ResultModeGather>(&batched_ops, None, &INITIAL_COST_MODEL)
+        {
+            contract_state.data = result.context.state;
+            return Ok(());
+        }
+        for invocation in &self.ir.constructor.init_ops {
+            let moonproof_runtime_ir::ir::Expression::AdtOp(invocation) = invocation else {
+                continue;
             };
             let ops: std::result::Result<Vec<Op<ResultModeGather, InMemoryDB>>, IrDriverError> =
                 invocation
@@ -368,7 +409,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                 time,
                 &[],
                 None,
-                &moonproof_ledger::onchain_runtime::context::Effects::default(),
+                &effects,
             );
             let result = qctx
                 .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
@@ -378,7 +419,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                         invocation.adt, invocation.operation
                     )))
                 })?;
-            contract_state.data = result.context.state.clone();
+            contract_state.data = result.context.state;
         }
         Ok(())
     }
@@ -470,22 +511,21 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         call_tree: Option<&mut CallTreeRun>,
     ) -> Result<ExecuteCircuitResult> {
         let circuit = self
-            .ir
-            .circuits
-            .iter()
-            .find(|c| c.name == circuit_name)
+            .index
+            .first_circuit(&self.ir, circuit_name)
             .ok_or_else(|| IrDriverError::UnknownCircuit(circuit_name.to_string()))?;
 
         let args_map = bind_args(&circuit.arguments, args, &circuit.name)?;
 
         let mut state = InterpState {
             ir: &self.ir,
+            index: Some(&self.index),
             // `ctx` is owned here, so move the state in rather than
             // clone it — the caller already handed us ownership.
             contract_state: ctx.contract_state,
             contract_address: ctx.contract_address,
             private_state: ctx.private_state,
-            locals: std::collections::HashMap::new(),
+            locals: VarMap::default(),
             args: args_map,
             public_transcript: Vec::new(),
             private_transcript_outputs: Vec::new(),
@@ -527,12 +567,9 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
 /// - Single value when `defs.len() == 1`
 /// - Array (positional) when `arr.len() == defs.len()`
 /// - Object keyed by argument name
-fn bind_args(
-    defs: &[Argument],
-    args: &Value,
-    context: &str,
-) -> Result<std::collections::HashMap<String, Value>> {
-    let mut out = std::collections::HashMap::new();
+fn bind_args(defs: &[Argument], args: &Value, context: &str) -> Result<VarMap> {
+    let mut out =
+        VarMap::with_capacity_and_hasher(defs.len(), std::hash::BuildHasherDefault::default());
     if defs.is_empty() {
         return Ok(out);
     }

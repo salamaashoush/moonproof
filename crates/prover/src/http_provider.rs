@@ -46,13 +46,14 @@ impl std::fmt::Debug for HttpProvingProvider {
 
 impl HttpProvingProvider {
     /// Create a new provider pointing at `base_url` (no trailing
-    /// slash). Built with a fresh `reqwest::Client`; clone the
-    /// provider to share the underlying connection pool.
+    /// slash). Built with a tuned `reqwest::Client` (keep-alive pool
+    /// and `TCP_NODELAY` on native targets); clone the provider to
+    /// share the underlying connection pool.
     pub fn new(base_url: impl Into<String>) -> Self {
         let contract_keys = Arc::new(HashMap::new());
         Self {
             base_url: Arc::new(base_url.into()),
-            client: reqwest::Client::new(),
+            client: build_http_client(),
             resolver: crate::ContractKeyResolver::new(Arc::clone(&contract_keys)),
             contract_keys,
         }
@@ -76,21 +77,37 @@ impl HttpProvingProvider {
         format!("{}{}", self.base_url, path)
     }
 
-    fn key_for(&self, key_location: &str) -> Option<ProvingKeyMaterial> {
-        self.contract_keys.get(key_location).cloned()
+    fn key_ref(&self, key_location: &str) -> Option<&ProvingKeyMaterial> {
+        self.contract_keys.get(key_location)
+    }
+}
+
+fn build_http_client() -> reqwest::Client {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        reqwest::Client::builder()
+            .tcp_nodelay(true)
+            .pool_max_idle_per_host(8)
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new())
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        reqwest::Client::new()
     }
 }
 
 impl ProvingProvider for HttpProvingProvider {
     async fn check(&self, preimage: &ProofPreimage) -> Result<Vec<Option<usize>>, anyhow::Error> {
         let ir = self
-            .key_for(&preimage.key_location.0)
-            .map(|km| moonproof_ledger::transient_crypto::proofs::WrappedIr(km.ir_source));
+            .key_ref(&preimage.key_location.0)
+            .map(|km| moonproof_ledger::transient_crypto::proofs::WrappedIr(km.ir_source.clone()));
+        let est_cap = ir.as_ref().map_or(2048, |w| w.0.len() + 2048);
         let payload: (
             ProofPreimageVersioned,
             Option<moonproof_ledger::transient_crypto::proofs::WrappedIr>,
         ) = (ProofPreimageVersioned::V2(Arc::new(preimage.clone())), ir);
-        let mut body = Vec::new();
+        let mut body = Vec::with_capacity(est_cap);
         tagged_serialize(&payload, &mut body)
             .map_err(|e| anyhow::anyhow!("serialize check payload: {e}"))?;
         let resp = self
@@ -126,20 +143,23 @@ impl ProvingProvider for HttpProvingProvider {
         preimage: &ProofPreimage,
         overwrite_binding_input: Option<Fr>,
     ) -> Result<Proof, anyhow::Error> {
-        // Send the contract-circuit key material (if we have one for
-        // this `key_location`); leave `None` otherwise so the
-        // proof-server resolves built-in ZSwap / Dust keys itself.
-        let key_material = self.key_for(&preimage.key_location.0);
+        // Borrow the contract-circuit key material directly (zero multi-MB
+        // clone before serialization); leave `None` for built-in ZSwap / Dust
+        // circuits so the proof-server resolves them itself.
+        let key_material = self.key_ref(&preimage.key_location.0);
+        let est_cap = key_material.map_or(2048, |km| {
+            km.prover_key.len() + km.verifier_key.len() + km.ir_source.len() + 2048
+        });
         let payload: (
             ProofPreimageVersioned,
-            Option<ProvingKeyMaterial>,
+            Option<&ProvingKeyMaterial>,
             Option<Fr>,
         ) = (
             ProofPreimageVersioned::V2(Arc::new(preimage.clone())),
             key_material,
             overwrite_binding_input,
         );
-        let mut body = Vec::new();
+        let mut body = Vec::with_capacity(est_cap);
         tagged_serialize(&payload, &mut body)
             .map_err(|e| anyhow::anyhow!("serialize prove payload: {e}"))?;
         let resp = self

@@ -5,7 +5,6 @@
 //! emitter side; the schema itself is unchanged from the JSON era and
 //! is documented in `compact/doc/runtime-ir.md`.
 
-use std::io::{BufReader, Read};
 use std::path::Path;
 
 use crate::error::{IrError, Result};
@@ -23,23 +22,16 @@ pub const SUPPORTED_SCHEMA_VERSION: u32 = 2;
 /// compiled by a pre-0.33 toolchain stay readable.
 pub const MIN_SCHEMA_VERSION: u32 = 1;
 
-/// Parse a runtime-ir CBOR byte slice.
+/// Parse a runtime-ir CBOR byte slice using the zero-copy single-pass decoder.
 pub fn from_cbor_slice(bytes: &[u8]) -> Result<RuntimeIr> {
-    let ir: RuntimeIr =
-        ciborium::de::from_reader(bytes).map_err(|e| IrError::Cbor(format!("{e}")))?;
+    let ir = crate::cbor_fast::decode_runtime_ir_slice(bytes)?;
     check_schema_version(&ir)?;
     Ok(ir)
 }
 
 /// Read + parse a runtime-ir CBOR file.
 pub fn from_path(path: impl AsRef<Path>) -> Result<RuntimeIr> {
-    let f = std::fs::File::open(path.as_ref())?;
-    let mut r = BufReader::new(f);
-    // Read the whole file once; ciborium's reader API allocates per
-    // call anyway, and these IR blobs are small (< few hundred KB
-    // even for big contracts -- counter is ~2 KB, election ~35 KB).
-    let mut bytes = Vec::new();
-    r.read_to_end(&mut bytes)?;
+    let bytes = std::fs::read(path.as_ref())?;
     from_cbor_slice(&bytes)
 }
 

@@ -64,6 +64,13 @@ mod selected {
     /// release references it, so it exists on this side only.
     pub use midnight_zkir_v3 as zkir_v3;
 
+    /// Legacy transient-crypto 2.x used by `midnight-zkir` 2.2's v1
+    /// (`IrMinorVersion::V0 | V1`) built-in Dust/ZSwap proving bridge.
+    /// Re-exported so `moonproof-prover` can cache v1 `ParamsProver` and
+    /// `ProverKey` handles directly instead of re-serializing them through
+    /// `V1Params` on every proof.
+    pub use midnight_transient_crypto_8 as transient_crypto_v1;
+
     pub const ERA: super::LedgerEra = super::LedgerEra::V9;
 }
 
@@ -84,7 +91,7 @@ pub use selected::{
 };
 
 #[cfg(not(feature = "ledger8"))]
-pub use selected::zkir_v3;
+pub use selected::{transient_crypto_v1, zkir_v3};
 
 /// The most operations one contract may hold, or `None` where the
 /// generation sets no cap. Ledger 9 refuses a deploy over it

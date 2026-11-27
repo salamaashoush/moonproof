@@ -360,6 +360,38 @@ panic = "abort"
 debug = false
 incremental = false
 
+# Keep distribution binaries compact (`opt-level = "z"` above), while compiling
+# the math-, curve-, Halo2-, and VM-heavy hot-path crates at `opt-level = 3` so
+# proving and circuit execution get full loop unrolling and SIMD vectorization.
+[profile.release.package.blst]
+opt-level = 3
+[profile.release.package.ff]
+opt-level = 3
+[profile.release.package.group]
+opt-level = 3
+[profile.release.package.midnight-curves]
+opt-level = 3
+[profile.release.package.midnight-proofs]
+opt-level = 3
+[profile.release.package.midnight-circuits]
+opt-level = 3
+[profile.release.package.midnight-zk-stdlib]
+opt-level = 3
+[profile.release.package.midnight-zkir]
+opt-level = 3
+[profile.release.package.midnight-transient-crypto]
+opt-level = 3
+[profile.release.package.midnight-onchain-vm]
+opt-level = 3
+[profile.release.package.midnight-onchain-runtime]
+opt-level = 3
+[profile.release.package.moonproof-runtime]
+opt-level = 3
+[profile.release.package.moonproof-runtime-ir]
+opt-level = 3
+[profile.release.package.moonproof-prover]
+opt-level = 3
+
 [profile.release-fast]
 inherits = "release"
 opt-level = 3

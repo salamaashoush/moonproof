@@ -390,3 +390,36 @@ fn micro_dao_carries_op_class_coin_recipient_indices() {
         "micro_dao must carry at least one op-class-recipient-index"
     );
 }
+
+/// Exhaustive differential check: every `.cbor` fixture in `tests/fixtures/`
+/// decoded by our zero-copy single-pass CBOR decoder must produce the exact
+/// same `RuntimeIr` as `ciborium::de::from_reader`.
+#[test]
+fn fast_cbor_decoder_matches_ciborium_on_every_fixture() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let mut checked = 0usize;
+    for entry in std::fs::read_dir(&dir).expect("read fixtures dir") {
+        let path = entry.expect("dir entry").path();
+        if path.extension().and_then(|s| s.to_str()) != Some("cbor") {
+            continue;
+        }
+        let bytes = std::fs::read(&path).expect("read fixture cbor");
+        let fast = ir::from_cbor_slice(&bytes)
+            .unwrap_or_else(|e| panic!("fast decode failed for {}: {e}", path.display()));
+        let reference: ir::RuntimeIr = ciborium::de::from_reader(bytes.as_slice())
+            .unwrap_or_else(|e| panic!("ciborium decode failed for {}: {e}", path.display()));
+        let fast_json = serde_json::to_value(&fast).expect("serialize fast");
+        let ref_json = serde_json::to_value(&reference).expect("serialize ref");
+        assert_eq!(
+            fast_json,
+            ref_json,
+            "fast CBOR decoder diverged from ciborium on {}",
+            path.display()
+        );
+        checked += 1;
+    }
+    assert!(
+        checked >= 20,
+        "expected >= 20 .cbor fixtures, got {checked}"
+    );
+}

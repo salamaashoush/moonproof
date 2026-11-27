@@ -120,3 +120,30 @@ pub async fn run_server(config: ServerConfig) -> Result<()> {
         .context("axum::serve loop")?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn ready_reports_real_engine_capacity() {
+        let engine = build_engine(Some(3)).expect("build engine");
+        let app = router(AppState { engine }, 1024 * 1024);
+        let resp = app
+            .oneshot(Request::get("/ready").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(json["status"], "ok");
+        assert_eq!(json["jobsProcessing"], 0);
+        assert_eq!(json["jobsPending"], 0);
+        assert_eq!(json["jobCapacity"], 3);
+    }
+}

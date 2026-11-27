@@ -8,7 +8,7 @@
 //! decoder resolves those refs against the current scope before
 //! constructing the typed `Op`.
 
-use std::collections::HashMap;
+use std::borrow::Cow;
 
 use moonproof_ledger::base_crypto::fab::AlignedValue;
 use moonproof_ledger::onchain_runtime::ops::{Key, Op};
@@ -19,8 +19,12 @@ use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::Array as StorageArray;
 use moonproof_runtime_ir::ir::{RuntimeIr, VmInstr};
 use moonproof_runtime_ir::RuntimeValue as Value;
+use rustc_hash::FxHashMap;
 
-use super::descriptor::{encode_default, encode_literal, json_as_u128};
+use super::descriptor::{
+    encode_bool, encode_bytes, encode_default, encode_field, encode_literal, encode_uint,
+    json_as_u128,
+};
 use super::error::{IrDriverError, Result};
 
 /// Evaluation scope passed to the vm-op decoder so `vm: ref` refs can
@@ -31,13 +35,45 @@ pub struct EvalScope<'a> {
     #[allow(dead_code)]
     pub ir: &'a RuntimeIr,
     /// Local variable bindings from `Statement::Const`.
-    pub locals: &'a HashMap<String, Value>,
+    pub locals: &'a FxHashMap<String, Value>,
     /// Circuit arguments from the caller. Looked up by `resolve_expr`
     /// when a `Var` reference matches an argument name.
-    pub args: &'a HashMap<String, Value>,
+    pub args: &'a FxHashMap<String, Value>,
 }
 
 impl EvalScope<'_> {
+    /// Fast-path resolver for an expression stored as a `RuntimeValue`
+    /// inside a VM-op `{vm: "ref", value: ...}` slot. Handles the
+    /// overwhelming common case (`{"kind": "var", "name": "..."}`) with
+    /// zero allocations and zero `serde` deserialization, borrowing
+    /// directly from `args` / `locals`.
+    fn resolve_ref_value<'s>(&'s self, inner: &'s Value) -> Result<Cow<'s, Value>> {
+        if let Some(obj) = inner.as_object() {
+            match obj.get("kind").and_then(Value::as_str) {
+                Some("var") => {
+                    if let Some(name) = obj.get("name").and_then(Value::as_str) {
+                        if let Some(v) = self.args.get(name) {
+                            return Ok(Cow::Borrowed(v));
+                        }
+                        return self
+                            .locals
+                            .get(name)
+                            .map(Cow::Borrowed)
+                            .ok_or_else(|| IrDriverError::UnboundVariable(name.to_owned()));
+                    }
+                }
+                Some("literal") => {
+                    if let Some(v) = obj.get("value") {
+                        return Ok(Cow::Borrowed(v));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let expr: moonproof_runtime_ir::ir::Expression = crate::ir::interp::decode_value_as(inner)
+            .map_err(|e| IrDriverError::InvalidIr(format!("ref.value not an Expression: {e}")))?;
+        self.resolve_expr(&expr).map(Cow::Owned)
+    }
     /// Resolve an expression IR node against the current scope to a
     /// JSON value. Used by VM-op decoding to turn `{vm: ref, value:
     /// <expr>}` runtime-typed values into JSON for re-encoding via
@@ -273,11 +309,7 @@ pub fn decode_int_arg(value: &Value, scope: &EvalScope<'_>) -> Result<u128> {
                 let inner = obj
                     .get("value")
                     .ok_or_else(|| IrDriverError::InvalidIr("ref missing 'value'".into()))?;
-                let expr: moonproof_runtime_ir::ir::Expression =
-                    crate::ir::interp::decode_value_as(inner).map_err(|e| {
-                        IrDriverError::InvalidIr(format!("ref.value not an Expression: {e}"))
-                    })?;
-                let resolved = scope.resolve_expr(&expr)?;
+                let resolved = scope.resolve_ref_value(inner)?;
                 json_as_u128(&resolved)
             }
             // `{vm: add, left: <int-arg>, right: <int-arg>}` — pure
@@ -340,7 +372,43 @@ fn decode_path(value: &Value, scope: &EvalScope<'_>) -> Result<Vec<Key>> {
     let arr = value
         .as_array()
         .ok_or_else(|| IrDriverError::InvalidIr(format!("path not an array: {value}")))?;
-    arr.iter().map(|elt| decode_path_elt(elt, scope)).collect()
+    let mut out = Vec::with_capacity(arr.len());
+    for elt in arr {
+        out.push(decode_path_elt(elt, scope)?);
+    }
+    Ok(out)
+}
+
+/// Fast-path encoder for `{vm: "ref", type: <descriptor>, value: ...}`
+/// avoiding `serde` `TypeDescriptor` deserialization for primitive leaf
+/// types (`bytes`, `boolean`, `field`, `uint`).
+fn encode_ref_with_type_value(type_obj: &Value, resolved: &Value) -> Result<AlignedValue> {
+    if let Some(obj) = type_obj.as_object() {
+        match obj.get("kind").and_then(Value::as_str) {
+            Some("bytes") => {
+                if let Some(len) = obj.get("length").and_then(Value::as_u64) {
+                    if let Ok(len32) = u32::try_from(len) {
+                        return encode_bytes(len32, resolved);
+                    }
+                }
+            }
+            Some("boolean") => return encode_bool(resolved),
+            Some("field") => return encode_field(resolved),
+            Some("uint") => {
+                if let Some(max_v) = obj.get("maxval") {
+                    if let Ok(max_u128) = json_as_u128(max_v) {
+                        let max_lit = moonproof_runtime_ir::ir::IntLit::from_u128(max_u128);
+                        return encode_uint(&max_lit, resolved);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+        crate::ir::interp::decode_value_as(type_obj)
+            .map_err(|e| IrDriverError::InvalidIr(format!("ref.type not a TypeDescriptor: {e}")))?;
+    encode_literal(&descriptor, resolved)
 }
 
 fn decode_path_elt(value: &Value, scope: &EvalScope<'_>) -> Result<Key> {
@@ -365,25 +433,14 @@ fn decode_path_elt(value: &Value, scope: &EvalScope<'_>) -> Result<Key> {
             }
             "stack" => Ok(Key::Stack),
             "ref" => {
-                let _type_desc = obj.get("type"); // typed-ref descriptor; not needed for the simple cases
                 let inner = obj
                     .get("value")
                     .ok_or_else(|| IrDriverError::InvalidIr("path ref missing 'value'".into()))?;
-                let expr: moonproof_runtime_ir::ir::Expression =
-                    crate::ir::interp::decode_value_as(inner).map_err(|e| {
-                        IrDriverError::InvalidIr(format!("path ref.value not an Expression: {e}"))
-                    })?;
-                let resolved = scope.resolve_expr(&expr)?;
+                let resolved = scope.resolve_ref_value(inner)?;
                 // For runtime-computed paths we encode the resolved JSON
                 // through the reference type descriptor if present.
                 if let Some(type_obj) = obj.get("type") {
-                    let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
-                        crate::ir::interp::decode_value_as(type_obj).map_err(|e| {
-                            IrDriverError::InvalidIr(format!(
-                                "path ref.type not a TypeDescriptor: {e}"
-                            ))
-                        })?;
-                    let av = encode_literal(&descriptor, &resolved)?;
+                    let av = encode_ref_with_type_value(type_obj, &resolved)?;
                     Ok(Key::Value(checked_key(av)?))
                 } else {
                     let n = json_as_u128(&resolved)?;
@@ -524,19 +581,11 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
             let type_obj = obj.get("type").ok_or_else(|| {
                 IrDriverError::InvalidIr("aligned-value ref missing 'type'".into())
             })?;
-            let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
-                crate::ir::interp::decode_value_as(type_obj).map_err(|e| {
-                    IrDriverError::InvalidIr(format!("ref.type not a TypeDescriptor: {e}"))
-                })?;
             let inner = obj.get("value").ok_or_else(|| {
                 IrDriverError::InvalidIr("aligned-value ref missing 'value'".into())
             })?;
-            let expr: moonproof_runtime_ir::ir::Expression =
-                crate::ir::interp::decode_value_as(inner).map_err(|e| {
-                    IrDriverError::InvalidIr(format!("ref.value not an Expression: {e}"))
-                })?;
-            let resolved = scope.resolve_expr(&expr)?;
-            encode_literal(&descriptor, &resolved)
+            let resolved = scope.resolve_ref_value(inner)?;
+            encode_ref_with_type_value(type_obj, &resolved)
         }
         "null" => {
             // `{vm: null, type: <descriptor>}` is the IR's

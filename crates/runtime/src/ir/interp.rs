@@ -29,23 +29,32 @@ use moonproof_runtime_ir::ir::{
     TypeDescriptor, VmInstr,
 };
 use moonproof_runtime_ir::RuntimeValue as Value;
+use rustc_hash::FxHashMap;
 
 use super::descriptor::{decode_aligned_value_full, encode_literal};
 use super::error::{IrDriverError, Result};
+use super::index::IrIndex;
 use super::vm_decode::{decode_op, EvalScope};
 use super::witnesses::Witnesses;
 use crate::cross_contract::CallTreeRun;
 use crate::zswap_local::{CompactZswapLocalState, CompactZswapOutput};
 
+/// Fast non-cryptographic variable map used for interpreter `locals` and
+/// `args` scopes.
+pub type VarMap = FxHashMap<String, Value>;
+
 /// Mutable state the interpreter maintains during a single circuit
 /// execution.
 pub struct InterpState<'a> {
     pub ir: &'a RuntimeIr,
+    /// Optional pre-built O(1) lookup index over `ir`. Populated by
+    /// `IrExecutable`; falls back to linear scan when `None`.
+    pub index: Option<&'a IrIndex>,
     pub contract_state: ContractState<InMemoryDB>,
     pub contract_address: ContractAddress,
     pub private_state: Value,
-    pub locals: HashMap<String, Value>,
-    pub args: HashMap<String, Value>,
+    pub locals: VarMap,
+    pub args: VarMap,
     pub public_transcript: Vec<Op<ResultModeGather, InMemoryDB>>,
     pub private_transcript_outputs: Vec<AlignedValue>,
     pub popeq_read_results: Vec<AlignedValue>,
@@ -1278,17 +1287,24 @@ pub(crate) fn construct(of_type: &TypeDescriptor, arg_values: Vec<Value>) -> Res
     }
 }
 
-/// Invoke a Function (lambda or fref) with positional argument values.
-/// Used by [`eval_map`] and [`eval_fold`] to call the user's per-element
-/// function. Lambdas execute their `body` Statement against a fresh
-/// `locals` scope seeded with the argument bindings; the body's last
-/// expression value is the return. Frefs resolve to a named circuit
-/// helper and forward to [`eval_circuit_call`].
-fn invoke_function(
-    state: &mut InterpState<'_>,
-    function: &Value,
-    arg_values: Vec<Value>,
-) -> Result<Value> {
+/// Pre-parsed function target for [`eval_fold`] / [`eval_map`].
+///
+/// Decoded **once** before the loop begins so multi-iteration folds (such
+/// as depth-8 Merkle path roots) never re-deserialize the lambda AST or
+/// clone a `CircuitBody` per iteration.
+enum PreparedFunction<'ir> {
+    Fref(&'ir CircuitBody),
+    Lambda {
+        arg_names: Vec<&'ir str>,
+        body: Box<Statement>,
+    },
+}
+
+fn prepare_function<'ir>(
+    ir: &'ir RuntimeIr,
+    index: Option<&IrIndex>,
+    function: &'ir Value,
+) -> Result<PreparedFunction<'ir>> {
     let obj = function
         .as_object()
         .ok_or_else(|| IrDriverError::InvalidIr(format!("function not an object: {function}")))?;
@@ -1302,52 +1318,36 @@ fn invoke_function(
                 .get("name")
                 .and_then(Value::as_str)
                 .ok_or_else(|| IrDriverError::InvalidIr("fref function missing 'name'".into()))?;
-            let callee = state
-                .ir
-                .circuits
-                .iter()
-                .find(|c| c.name == name)
-                .cloned()
+            let callee = index
+                .and_then(|idx| idx.first_circuit(ir, name))
+                .or_else(|| ir.circuits.iter().find(|c| c.name == name))
                 .ok_or_else(|| {
                     IrDriverError::unimplemented(format!("fref '{name}' not found in circuits[]"))
                 })?;
-            eval_circuit_call(state, &callee, &arg_values)
+            Ok(PreparedFunction::Fref(callee))
         }
         "lambda" => {
             let arg_defs = obj
                 .get("arguments")
                 .and_then(Value::as_array)
                 .ok_or_else(|| IrDriverError::InvalidIr("lambda missing 'arguments'".into()))?;
-            if arg_defs.len() != arg_values.len() {
-                return Err(IrDriverError::ArgCount {
-                    context: "lambda invocation".into(),
-                    expected: arg_defs.len(),
-                    got: arg_values.len(),
-                });
+            let mut arg_names = Vec::with_capacity(arg_defs.len());
+            for def in arg_defs {
+                let name = def
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| IrDriverError::InvalidIr("lambda arg missing 'name'".into()))?;
+                arg_names.push(name);
             }
             let body_v = obj
                 .get("body")
                 .ok_or_else(|| IrDriverError::InvalidIr("lambda missing 'body'".into()))?;
             let body: Statement = decode_value_as::<Statement>(body_v)
                 .map_err(|e| IrDriverError::InvalidIr(format!("lambda body deserialize: {e}")))?;
-            // Run the lambda in a sub-scope: fresh locals + args bound
-            // to the supplied values. Mutations to contract_state /
-            // private_state / transcripts propagate to the caller (the
-            // lambda is invoked inline within the calling circuit, not
-            // as a separate execution).
-            let saved_args = std::mem::take(&mut state.args);
-            let saved_locals = std::mem::take(&mut state.locals);
-            for (def, v) in arg_defs.iter().zip(arg_values) {
-                let name = def
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| IrDriverError::InvalidIr("lambda arg missing 'name'".into()))?;
-                state.args.insert(name.to_string(), v);
-            }
-            let result = run_statement(state, &body);
-            state.args = saved_args;
-            state.locals = saved_locals;
-            result
+            Ok(PreparedFunction::Lambda {
+                arg_names,
+                body: Box::new(body),
+            })
         }
         other => Err(IrDriverError::unimplemented(format!(
             "function kind '{other}'"
@@ -1385,20 +1385,80 @@ fn eval_fold(
         .map_err(|e| IrDriverError::InvalidIr(format!("fold.initial.value deserialize: {e}")))?;
     let mut acc = eval_expression(state, &init_expr)?;
     let arg_arrays = eval_map_arguments(state, arguments)?;
-    for i in 0..len {
-        let mut call_args: Vec<Value> = Vec::with_capacity(1 + arg_arrays.len());
-        call_args.push(acc);
-        for arr in &arg_arrays {
-            let elt = arr.get(i).cloned().ok_or_else(|| {
-                IrDriverError::TypeMismatch(format!(
-                    "fold input array shorter than length {len} at index {i}"
-                ))
-            })?;
-            call_args.push(elt);
-        }
-        acc = invoke_function(state, function, call_args)?;
+    if len == 0 {
+        return Ok(acc);
     }
-    Ok(acc)
+    let prepared = prepare_function(state.ir, state.index, function)?;
+    match prepared {
+        PreparedFunction::Fref(callee) => {
+            let mut call_args: Vec<Value> = Vec::with_capacity(1 + arg_arrays.len());
+            for i in 0..len {
+                call_args.clear();
+                call_args.push(acc);
+                for arr in &arg_arrays {
+                    let elt = arr.get(i).cloned().ok_or_else(|| {
+                        IrDriverError::TypeMismatch(format!(
+                            "fold input array shorter than length {len} at index {i}"
+                        ))
+                    })?;
+                    call_args.push(elt);
+                }
+                acc = eval_circuit_call(state, callee, &call_args)?;
+            }
+            Ok(acc)
+        }
+        PreparedFunction::Lambda { arg_names, body } => {
+            let expected_arity = 1 + arg_arrays.len();
+            if arg_names.len() != expected_arity {
+                return Err(IrDriverError::ArgCount {
+                    context: "lambda invocation".into(),
+                    expected: arg_names.len(),
+                    got: expected_arity,
+                });
+            }
+            let saved_args = std::mem::replace(
+                &mut state.args,
+                VarMap::with_capacity_and_hasher(
+                    expected_arity,
+                    std::hash::BuildHasherDefault::default(),
+                ),
+            );
+            let saved_locals = std::mem::take(&mut state.locals);
+            let mut run_res: Result<()> = Ok(());
+            for i in 0..len {
+                state.args.clear();
+                state.locals.clear();
+                state.args.insert(
+                    arg_names[0].to_owned(),
+                    std::mem::replace(&mut acc, Value::Null),
+                );
+                for (name, arr) in arg_names[1..].iter().zip(&arg_arrays) {
+                    let Some(elt) = arr.get(i) else {
+                        run_res = Err(IrDriverError::TypeMismatch(format!(
+                            "fold input array shorter than length {len} at index {i}"
+                        )));
+                        acc = Value::Null;
+                        break;
+                    };
+                    state.args.insert((*name).to_owned(), elt.clone());
+                }
+                if run_res.is_err() {
+                    break;
+                }
+                match run_statement(state, &body) {
+                    Ok(v) => acc = v,
+                    Err(e) => {
+                        run_res = Err(e);
+                        acc = Value::Null;
+                        break;
+                    }
+                }
+            }
+            state.args = saved_args;
+            state.locals = saved_locals;
+            run_res.map(|()| acc)
+        }
+    }
 }
 
 /// Evaluate `Expression::Map`: zip-apply the function over input
@@ -1415,19 +1475,73 @@ fn eval_map(
         as usize;
     let arg_arrays = eval_map_arguments(state, arguments)?;
     let mut out: Vec<Value> = Vec::with_capacity(len);
-    for i in 0..len {
-        let mut call_args: Vec<Value> = Vec::with_capacity(arg_arrays.len());
-        for arr in &arg_arrays {
-            let elt = arr.get(i).cloned().ok_or_else(|| {
-                IrDriverError::TypeMismatch(format!(
-                    "map input array shorter than length {len} at index {i}"
-                ))
-            })?;
-            call_args.push(elt);
-        }
-        out.push(invoke_function(state, function, call_args)?);
+    if len == 0 {
+        return Ok(Value::Array(out));
     }
-    Ok(Value::Array(out))
+    let prepared = prepare_function(state.ir, state.index, function)?;
+    match prepared {
+        PreparedFunction::Fref(callee) => {
+            let mut call_args: Vec<Value> = Vec::with_capacity(arg_arrays.len());
+            for i in 0..len {
+                call_args.clear();
+                for arr in &arg_arrays {
+                    let elt = arr.get(i).cloned().ok_or_else(|| {
+                        IrDriverError::TypeMismatch(format!(
+                            "map input array shorter than length {len} at index {i}"
+                        ))
+                    })?;
+                    call_args.push(elt);
+                }
+                out.push(eval_circuit_call(state, callee, &call_args)?);
+            }
+            Ok(Value::Array(out))
+        }
+        PreparedFunction::Lambda { arg_names, body } => {
+            let expected_arity = arg_arrays.len();
+            if arg_names.len() != expected_arity {
+                return Err(IrDriverError::ArgCount {
+                    context: "lambda invocation".into(),
+                    expected: arg_names.len(),
+                    got: expected_arity,
+                });
+            }
+            let saved_args = std::mem::replace(
+                &mut state.args,
+                VarMap::with_capacity_and_hasher(
+                    expected_arity,
+                    std::hash::BuildHasherDefault::default(),
+                ),
+            );
+            let saved_locals = std::mem::take(&mut state.locals);
+            let mut run_res: Result<()> = Ok(());
+            for i in 0..len {
+                state.args.clear();
+                state.locals.clear();
+                for (name, arr) in arg_names.iter().zip(&arg_arrays) {
+                    let Some(elt) = arr.get(i) else {
+                        run_res = Err(IrDriverError::TypeMismatch(format!(
+                            "map input array shorter than length {len} at index {i}"
+                        )));
+                        break;
+                    };
+                    state.args.insert((*name).to_owned(), elt.clone());
+                }
+                if run_res.is_err() {
+                    break;
+                }
+                match run_statement(state, &body) {
+                    Ok(v) => out.push(v),
+                    Err(e) => {
+                        run_res = Err(e);
+                        break;
+                    }
+                }
+            }
+            state.args = saved_args;
+            state.locals = saved_locals;
+            run_res.map(|()| Value::Array(out))
+        }
+    }
 }
 
 /// Deserialize a `RuntimeValue` (typically holding a nested IR-fragment
@@ -1506,7 +1620,17 @@ fn eval_call(
     // `Value::Array` wrapper is built only on the witness paths that
     // actually pass it to the host callback — circuit-helper and
     // native-circuit calls (the common case) skip the clone.
-    if let Some(witness_def) = state.ir.witnesses.iter().find(|w| w.name == function) {
+    let witness_def = state
+        .index
+        .and_then(|idx| idx.witness(state.ir, function))
+        .or_else(|| {
+            if state.index.is_some() {
+                None
+            } else {
+                state.ir.witnesses.iter().find(|w| w.name == function)
+            }
+        });
+    if let Some(witness_def) = witness_def {
         let args_json = Value::Array(arg_values.clone());
         let result = state
             .witnesses
@@ -1518,10 +1642,18 @@ fn eval_call(
         return Ok(result.observed);
     }
 
-    if let Some(native_def) = select_native(state.ir, function, function_uniq, &arg_values)? {
+    if let Some(native_def) =
+        select_native(state.ir, state.index, function, function_uniq, &arg_values)?
+    {
         return eval_native_call(state, function, native_def, &arg_values);
     }
-    if let Some(circuit) = select_circuit(state.ir, function, function_uniq, arg_values.len())? {
+    if let Some(circuit) = select_circuit(
+        state.ir,
+        state.index,
+        function,
+        function_uniq,
+        arg_values.len(),
+    )? {
         return eval_circuit_call(state, circuit, &arg_values);
     }
 
@@ -1544,10 +1676,47 @@ fn eval_call(
 /// (e.g. `_persistentCommit_0` / `_persistentCommit_1`).
 fn select_native<'ir>(
     ir: &'ir RuntimeIr,
+    index: Option<&IrIndex>,
     function: &str,
     function_uniq: Option<u64>,
     arg_values: &[Value],
 ) -> Result<Option<&'ir moonproof_runtime_ir::ir::Native>> {
+    if let Some(idx) = index {
+        if let Some(uniq) = function_uniq {
+            if let Some(def) = idx.native_by_uniq(ir, uniq) {
+                if def.name == function {
+                    return Ok(Some(def));
+                }
+            }
+        }
+        let Some(indices) = idx.native_indices_by_name(function) else {
+            return Ok(None);
+        };
+        if indices.len() == 1 {
+            return Ok(Some(&ir.natives[indices[0]]));
+        }
+        return indices
+            .iter()
+            .map(|&i| &ir.natives[i])
+            .find(|cand| {
+                cand.arguments.len() == arg_values.len()
+                    && cand
+                        .arguments
+                        .iter()
+                        .zip(arg_values.iter())
+                        .all(|(arg_def, v)| encode_literal(&arg_def.arg_type, v).is_ok())
+            })
+            .map(Some)
+            .ok_or_else(|| {
+                IrDriverError::TypeMismatch(format!(
+                    "no native '{function}' matches {} runtime arg(s); \
+                     {} candidates rejected on encode",
+                    arg_values.len(),
+                    indices.len()
+                ))
+            });
+    }
+
     let native_candidates: Vec<&moonproof_runtime_ir::ir::Native> =
         ir.natives.iter().filter(|n| n.name == function).collect();
     if native_candidates.is_empty() {
@@ -1670,10 +1839,49 @@ fn eval_native_call(
 /// the first match by name (older fixtures without uniq).
 fn select_circuit<'ir>(
     ir: &'ir RuntimeIr,
+    index: Option<&IrIndex>,
     function: &str,
     function_uniq: Option<u64>,
     arity: usize,
 ) -> Result<Option<&'ir CircuitBody>> {
+    if let Some(idx) = index {
+        if let Some(uniq) = function_uniq {
+            if let Some(c) = idx.circuit_by_uniq(ir, uniq) {
+                if c.name == function {
+                    return Ok(Some(c));
+                }
+            }
+            let Some(indices) = idx.circuit_indices_by_name(function) else {
+                return Ok(None);
+            };
+            return Err(IrDriverError::TypeMismatch(format!(
+                "no circuit '{function}' with uniq {uniq} \
+                 (got {} candidates with uniqs {:?})",
+                indices.len(),
+                indices
+                    .iter()
+                    .map(|&i| ir.circuits[i].internal_uniq)
+                    .collect::<Vec<_>>()
+            )));
+        }
+        let Some(indices) = idx.circuit_indices_by_name(function) else {
+            return Ok(None);
+        };
+        if indices.len() == 1 {
+            return Ok(Some(&ir.circuits[indices[0]]));
+        }
+        let mut by_arity = indices
+            .iter()
+            .map(|&i| &ir.circuits[i])
+            .filter(|c| c.arguments.len() == arity);
+        let chosen = if let (Some(only), None) = (by_arity.next(), by_arity.next()) {
+            only
+        } else {
+            &ir.circuits[indices[0]]
+        };
+        return Ok(Some(chosen));
+    }
+
     let circuit_candidates: Vec<&CircuitBody> =
         ir.circuits.iter().filter(|c| c.name == function).collect();
     if circuit_candidates.is_empty() {
@@ -1732,75 +1940,23 @@ fn eval_circuit_call(
             got: arg_values.len(),
         });
     }
-    let mut callee_args = HashMap::new();
+    let mut callee_args = VarMap::with_capacity_and_hasher(
+        circuit.arguments.len(),
+        std::hash::BuildHasherDefault::default(),
+    );
     for (def, v) in circuit.arguments.iter().zip(arg_values.iter()) {
         callee_args.insert(def.name.clone(), v.clone());
     }
-    // Build a fresh InterpState that shares the load-bearing
-    // mutable state with the caller. Run the body; on return,
-    // splat the (possibly mutated) contract_state + private_state +
-    // transcripts back onto the caller.
-    let (
-        next_contract_state,
-        next_private_state,
-        public_transcript,
-        private_transcript_outputs,
-        popeq_read_results,
-        next_zswap_local_state,
-        emitted_events,
-        effects,
-        result,
-    ) = {
-        let mut callee_state = InterpState {
-            ir: caller.ir,
-            contract_state: caller.contract_state.clone(),
-            contract_address: caller.contract_address,
-            private_state: caller.private_state.clone(),
-            locals: HashMap::new(),
-            args: callee_args,
-            public_transcript: std::mem::take(&mut caller.public_transcript),
-            private_transcript_outputs: std::mem::take(&mut caller.private_transcript_outputs),
-            popeq_read_results: std::mem::take(&mut caller.popeq_read_results),
-            // Take the caller's events so the callee appends to the
-            // same list: upstream's event list is execution-wide and
-            // ordered by emission, not grouped per contract.
-            emitted_events: std::mem::take(&mut caller.emitted_events),
-            tblock: caller.tblock,
-            witnesses: caller.witnesses.clone(),
-            coin_commitments: caller.coin_commitments.clone(),
-            caller: caller.caller,
-            call_tree: caller.call_tree.as_deref_mut(),
-            effects: std::mem::take(&mut caller.effects),
-            next_zswap_local_state: {
-                let cpk = caller.next_zswap_local_state.coin_public_key;
-                std::mem::replace(
-                    &mut caller.next_zswap_local_state,
-                    CompactZswapLocalState::empty(cpk),
-                )
-            },
-        };
-        let result = run_statement(&mut callee_state, &circuit.body)?;
-        (
-            callee_state.contract_state,
-            callee_state.private_state,
-            callee_state.public_transcript,
-            callee_state.private_transcript_outputs,
-            callee_state.popeq_read_results,
-            callee_state.next_zswap_local_state,
-            callee_state.emitted_events,
-            callee_state.effects,
-            result,
-        )
-    };
-    caller.contract_state = next_contract_state;
-    caller.private_state = next_private_state;
-    caller.public_transcript = public_transcript;
-    caller.private_transcript_outputs = private_transcript_outputs;
-    caller.popeq_read_results = popeq_read_results;
-    caller.next_zswap_local_state = next_zswap_local_state;
-    caller.emitted_events = emitted_events;
-    caller.effects = effects;
-    Ok(result)
+    // Swap only `args` and `locals` in place: every other field
+    // (`contract_state`, `private_state`, transcripts, `effects`,
+    // `witnesses`, `coin_commitments`, `call_tree`) is shared
+    // mutably with the helper call and needs zero cloning.
+    let saved_args = std::mem::replace(&mut caller.args, callee_args);
+    let saved_locals = std::mem::take(&mut caller.locals);
+    let result = run_statement(caller, &circuit.body);
+    caller.args = saved_args;
+    caller.locals = saved_locals;
+    result
 }
 
 /// A call to a circuit of another contract, made as compact-runtime's
@@ -1876,10 +2032,11 @@ fn eval_contract_call(
     run.active.push(callee_address);
     let mut callee_state = InterpState {
         ir: &callee.ir,
+        index: None,
         contract_state: initial_contract_state.clone(),
         contract_address: callee_address,
         private_state: Value::Null,
-        locals: HashMap::new(),
+        locals: VarMap::default(),
         args,
         public_transcript: Vec::new(),
         private_transcript_outputs: Vec::new(),
@@ -1970,14 +2127,15 @@ fn bind_callee_args(
     body: &CircuitBody,
     arg_values: Vec<Value>,
     describe: &dyn Fn() -> String,
-) -> Result<HashMap<String, Value>> {
+) -> Result<VarMap> {
     let got = arg_values.len();
-    let args: HashMap<String, Value> = body
-        .arguments
-        .iter()
-        .map(|a| a.name.clone())
-        .zip(arg_values)
-        .collect();
+    let mut args = VarMap::with_capacity_and_hasher(
+        body.arguments.len(),
+        std::hash::BuildHasherDefault::default(),
+    );
+    for (a, v) in body.arguments.iter().zip(arg_values) {
+        args.insert(a.name.clone(), v);
+    }
     if args.len() != body.arguments.len() {
         return Err(IrDriverError::ArgCount {
             context: describe(),
@@ -2925,10 +3083,10 @@ fn run_vm_ops(
         locals: &state.locals,
         args: &state.args,
     };
-    let ops: Vec<Op<ResultModeGather, InMemoryDB>> = vm_ops
-        .iter()
-        .map(|i| decode_op(i, &scope))
-        .collect::<Result<Vec<_>>>()?;
+    let mut ops = Vec::with_capacity(vm_ops.len());
+    for i in vm_ops {
+        ops.push(decode_op(i, &scope)?);
+    }
     run_ops(state, ops)
 }
 
@@ -2959,11 +3117,10 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
         locals: &state.locals,
         args: &state.args,
     };
-    let ops: Vec<Op<ResultModeGather, InMemoryDB>> = invocation
-        .vm_ops
-        .iter()
-        .map(|i| decode_op(i, &scope))
-        .collect::<Result<Vec<_>>>()?;
+    let mut ops = Vec::with_capacity(invocation.vm_ops.len());
+    for i in &invocation.vm_ops {
+        ops.push(decode_op(i, &scope)?);
+    }
     let qctx = query_context(
         &state.contract_state,
         state.contract_address,
@@ -2987,38 +3144,34 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
     state.public_transcript.extend(ops);
 
     // Each `popeq` op fires a `GatherEvent::Read(av)` carrying the
-    // value that landed at the top of the stack. Capture them all
-    // for the transcript (so consumers can audit reads), then use
-    // the last one as the op's return value.
-    let mut reads: Vec<AlignedValue> = result
-        .events
-        .into_iter()
-        .filter_map(|e| match e {
-            GatherEvent::Read(av) => Some(av),
-            GatherEvent::Log(_) => None,
-        })
-        .collect();
+    // value that landed at the top of the stack. Push reads directly
+    // into `popeq_read_results` without an intermediate Vec or clone,
+    // and borrow the last read in place to decode the return value.
+    let reads_start = state.popeq_read_results.len();
+    for event in result.events {
+        if let GatherEvent::Read(av) = event {
+            state.popeq_read_results.push(av);
+        }
+    }
 
     let return_is_unit = matches!(
         &invocation.result_type,
         TypeDescriptor::Tuple { types } if types.is_empty()
     );
     if return_is_unit {
-        // No return value needed — move every read into the
-        // transcript without cloning.
-        state.popeq_read_results.append(&mut reads);
         return Ok(Value::Null);
     }
-    // Clone only the return read; move the remainder into the
-    // transcript (the previous code cloned the entire `reads` vec).
-    let av = reads.last().cloned().ok_or_else(|| {
-        IrDriverError::VmOp(format!(
+    if state.popeq_read_results.len() == reads_start {
+        return Err(IrDriverError::VmOp(format!(
             "{}.{} declared a non-unit return-type {:?} but produced no popeq read",
             invocation.adt, invocation.operation, invocation.result_type
-        ))
-    })?;
-    state.popeq_read_results.append(&mut reads);
-    decode_aligned_value_full(&invocation.result_type, &av)
+        )));
+    }
+    let av = state
+        .popeq_read_results
+        .last()
+        .expect("len > reads_start guarantees at least one read");
+    decode_aligned_value_full(&invocation.result_type, av)
 }
 
 /// Encode the circuit's input arguments as a single concatenated

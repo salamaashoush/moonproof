@@ -70,14 +70,22 @@ pub(crate) async fn collect_contract_key_materials(
     if zk_configs.is_empty() {
         return Ok(HashMap::new());
     }
+    let locations = contract_call_key_locations(tx);
+    if locations.is_empty() {
+        return Ok(HashMap::new());
+    }
     let sources: Vec<&dyn ZkConfigProvider> = zk_configs.iter().map(AsRef::as_ref).collect();
-    let mut out = HashMap::new();
-    for location in contract_call_key_locations(tx) {
-        if let Some(material) =
-            crate::key_location::resolve_key_location(&location, &sources).await?
-        {
-            out.insert(location, material);
+    let resolved = futures::future::try_join_all(locations.into_iter().map(|location| {
+        let sources = &sources;
+        async move {
+            let material = crate::key_location::resolve_key_location(&location, sources).await?;
+            Ok::<_, crate::error::ContractRuntimeError>(material.map(|m| (location, m)))
         }
+    }))
+    .await?;
+    let mut out = HashMap::with_capacity(resolved.len());
+    for pair in resolved.into_iter().flatten() {
+        out.insert(pair.0, pair.1);
     }
     Ok(out)
 }

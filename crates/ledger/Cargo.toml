@@ -21,6 +21,7 @@ ledger9 = [
     "dep:midnight-ledger-9",
     "dep:midnight-zswap-9",
     "dep:midnight-coin-structure-9",
+    "dep:midnight-transient-crypto-8",
     "dep:midnight-transient-crypto-9",
     "dep:midnight-onchain-runtime-9",
     "dep:midnight-storage-9",

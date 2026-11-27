@@ -144,8 +144,16 @@ pub async fn resolve_key_location(
                 Err(_) => continue,
             };
             if hash_verifier_key(&vk.0) == parsed.verifier_key_hash {
-                let bundle = source.get(&parsed.circuit_id).await?;
-                return Ok(Some(material(bundle)));
+                // Reuse the already-verified verifier key and fetch prover key + ZKIR concurrently.
+                let (prover_key, zkir) = futures::try_join!(
+                    source.get_prover_key(&parsed.circuit_id),
+                    source.get_zkir(&parsed.circuit_id),
+                )?;
+                return Ok(Some(ProvingKeyMaterial {
+                    prover_key: prover_key.0,
+                    verifier_key: vk.0,
+                    ir_source: zkir.0,
+                }));
             }
         }
         return Err(integrity_failure.unwrap_or_else(|| {
