@@ -44,6 +44,7 @@ mise -C "$REPO_ROOT" exec -- kotlinc \
   -include-runtime \
   -d "$JAR" \
   "$BINDINGS/kotlin/uniffi/moonproof/moonproof.kt" \
+  "$BINDINGS/kotlin/io/moonproof/Moonproof.kt" \
   "$BINDINGS/kotlin/com/moonproof/runtimeffi/NativeLibraryLoader.kt" \
   "$FACADES/counter.kt" \
   "$TEST_DIR/ContractTest.kt"
