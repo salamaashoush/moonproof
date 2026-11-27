@@ -9,3 +9,6 @@
 //! shares one canonical, strongly-typed Rust implementation.
 
 pub mod api;
+
+#[allow(unsafe_code, clippy::all, clippy::pedantic)]
+mod frb_generated;

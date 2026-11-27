@@ -12,11 +12,15 @@ class DeployOptions {
     this.account,
     this.args,
     this.privateState,
+    this.witnesses,
+    this.runtimeIrCborBase64,
   });
 
   final String? account;
   final Object? args;
   final Object? privateState;
+  final Object? witnesses;
+  final String? runtimeIrCborBase64;
 }
 
 /// Abstract chain surface implemented by the FRB-backed runtime and consumed
@@ -33,6 +37,8 @@ abstract interface class MoonproofChain {
     String contract,
     String address, {
     Object? privateState,
+    Object? witnesses,
+    String? runtimeIrCborBase64,
   });
 
   Future<BigInt> snapshot();

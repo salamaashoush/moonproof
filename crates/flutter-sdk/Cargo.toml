@@ -38,7 +38,7 @@ moonproof-test-fixtures = { workspace = true }
 tempfile = { workspace = true }
 
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
 
 [lints.clippy]

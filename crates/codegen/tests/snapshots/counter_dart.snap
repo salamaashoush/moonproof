@@ -65,6 +65,8 @@ class Maybe {
 
 class CounterArgs {
   const CounterArgs();
+
+  MoonproofValue toMoonproofValue() => const MoonproofNull();
 }
 
 abstract final class Counter {
@@ -81,10 +83,16 @@ runtimeIrCborBase64 = '<scrubbed>
     String? account,
     Object? args,
     Object? privateState,
+    Object? witnesses,
   }) async {
-    final options = (account == null && args == null && privateState == null)
-        ? null
-        : DeployOptions(account: account, args: args, privateState: privateState);
+    final encodedArgs = args is CounterArgs ? args.toMoonproofValue() : args;
+    final options = DeployOptions(
+      account: account,
+      args: encodedArgs,
+      privateState: privateState,
+      witnesses: witnesses,
+      runtimeIrCborBase64: runtimeIrCborBase64,
+    );
     final contract = await chain.deploy(contractName, options: options);
     return CounterHandle(contract);
   }
@@ -94,11 +102,14 @@ runtimeIrCborBase64 = '<scrubbed>
     MoonproofChain chain,
     String address, {
     Object? privateState,
+    Object? witnesses,
   }) async {
     final contract = await chain.join(
       contractName,
       address,
       privateState: privateState,
+      witnesses: witnesses,
+      runtimeIrCborBase64: runtimeIrCborBase64,
     );
     return CounterHandle(contract);
   }

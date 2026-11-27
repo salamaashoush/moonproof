@@ -315,6 +315,113 @@ fn no_witnesses() -> moonproof_testkit::Witnesses {
     Arc::new(RejectingWitnesses)
 }
 
+#[frb(ignore)]
+#[derive(Debug)]
+struct SharedWitnessMap {
+    values: std::sync::RwLock<HashMap<String, IrValue>>,
+}
+
+impl moonproof_runtime::witnesses::Witnesses for SharedWitnessMap {
+    fn invoke(
+        &self,
+        witness_name: &str,
+        _args: &IrValue,
+        private_state: &IrValue,
+    ) -> moonproof_runtime::IrResult<moonproof_runtime::witnesses::WitnessResult> {
+        let guard = self.values.read().map_err(|_| {
+            moonproof_runtime::IrDriverError::Witness("witness store lock poisoned".to_owned())
+        })?;
+        let Some(value) = guard.get(witness_name) else {
+            return Err(moonproof_runtime::IrDriverError::Witness(format!(
+                "witness `{witness_name}` not set in WitnessStore"
+            )));
+        };
+        Ok(moonproof_runtime::witnesses::WitnessResult {
+            observed: value.clone(),
+            next_private_state: private_state.clone(),
+        })
+    }
+}
+
+/// Thread-safe, mutable off-chain witness store shared with deployed or joined
+/// contracts. Call [`WitnessStore::set`] before a circuit call/prove and
+/// [`WitnessStore::clear`] immediately afterward so private inputs never linger.
+#[frb(opaque)]
+pub struct WitnessStore {
+    inner: Arc<SharedWitnessMap>,
+}
+
+/// Create an empty [`WitnessStore`].
+#[frb(sync)]
+pub fn witness_store_new() -> WitnessStore {
+    WitnessStore {
+        inner: Arc::new(SharedWitnessMap {
+            values: std::sync::RwLock::new(HashMap::new()),
+        }),
+    }
+}
+
+impl WitnessStore {
+    /// Stage a single witness value by Compact witness name.
+    #[frb(sync)]
+    pub fn set(&self, name: String, value: RuntimeValue) -> anyhow::Result<()> {
+        let ir = into_ir_value(value)?;
+        let mut guard = self
+            .inner
+            .values
+            .write()
+            .map_err(|_| anyhow::anyhow!("witness store lock poisoned"))?;
+        guard.insert(name, ir);
+        Ok(())
+    }
+
+    /// Stage multiple witness values atomically.
+    #[frb(sync)]
+    pub fn set_all(&self, entries: Vec<RuntimeValueEntry>) -> anyhow::Result<()> {
+        let mut converted = Vec::with_capacity(entries.len());
+        for entry in entries {
+            converted.push((entry.key, into_ir_value(entry.value)?));
+        }
+        let mut guard = self
+            .inner
+            .values
+            .write()
+            .map_err(|_| anyhow::anyhow!("witness store lock poisoned"))?;
+        for (k, v) in converted {
+            guard.insert(k, v);
+        }
+        Ok(())
+    }
+
+    /// Remove a single staged witness value.
+    #[frb(sync)]
+    pub fn remove(&self, name: String) -> anyhow::Result<()> {
+        let mut guard = self
+            .inner
+            .values
+            .write()
+            .map_err(|_| anyhow::anyhow!("witness store lock poisoned"))?;
+        guard.remove(&name);
+        Ok(())
+    }
+
+    /// Clear all staged witness values immediately.
+    #[frb(sync)]
+    pub fn clear(&self) -> anyhow::Result<()> {
+        let mut guard = self
+            .inner
+            .values
+            .write()
+            .map_err(|_| anyhow::anyhow!("witness store lock poisoned"))?;
+        guard.clear();
+        Ok(())
+    }
+
+    fn as_witnesses(&self) -> moonproof_testkit::Witnesses {
+        Arc::clone(&self.inner) as moonproof_testkit::Witnesses
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LandedTx {
     pub tx_hash: String,
@@ -527,6 +634,15 @@ pub fn simulator_at(project_root: String) -> anyhow::Result<Chain> {
     Ok(Chain { project, inner })
 }
 
+/// Open a standalone in-process simulator without requiring `moonproof.toml`
+/// on disk (ideal for mobile/desktop Flutter apps using embedded contract IR).
+#[frb(sync)]
+pub fn simulator_standalone() -> Chain {
+    let project = Arc::new(Project::standalone());
+    let inner: Arc<dyn ContractChain> = Arc::new(project.simulator());
+    Chain { project, inner }
+}
+
 /// Connect asynchronously to a configured network.
 #[frb]
 pub async fn connect(network: Option<String>, wallet: Option<String>) -> anyhow::Result<Chain> {
@@ -627,6 +743,7 @@ impl Chain {
         &self,
         artifact: TkArtifact,
         options: DeployOptions,
+        witnesses: moonproof_testkit::Witnesses,
     ) -> anyhow::Result<Contract> {
         let account = match options.account.as_deref() {
             Some(name) => self.project.account_on(self.inner.as_ref(), name)?,
@@ -640,7 +757,6 @@ impl Chain {
             Some(v) => into_ir_value(v)?,
             None => IrValue::Null,
         };
-        let witnesses = no_witnesses();
         let id = self
             .inner
             .deploy(&artifact, args, witnesses, private_state, &account)
@@ -663,6 +779,7 @@ impl Chain {
         artifact: TkArtifact,
         address_hex: &str,
         private_state: Option<RuntimeValue>,
+        witnesses: moonproof_testkit::Witnesses,
     ) -> anyhow::Result<Contract> {
         let address =
             moonproof_testkit::bytes32(address_hex).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -670,7 +787,6 @@ impl Chain {
             Some(v) => into_ir_value(v)?,
             None => IrValue::Null,
         };
-        let witnesses = no_witnesses();
         let id = self.inner.join(&artifact, address, witnesses, ps).await?;
         let addr_str = self.inner.address(id).await?;
         let holder = self.inner.holder(id).await?.into();
@@ -708,7 +824,8 @@ impl Chain {
     #[frb]
     pub async fn deploy(&self, contract: String) -> anyhow::Result<Contract> {
         let artifact = self.project.artifact(&contract)?;
-        self.deploy_impl(artifact, DeployOptions::default()).await
+        self.deploy_impl(artifact, DeployOptions::default(), no_witnesses())
+            .await
     }
 
     #[frb]
@@ -718,13 +835,29 @@ impl Chain {
         options: DeployOptions,
     ) -> anyhow::Result<Contract> {
         let artifact = self.project.artifact(&contract)?;
-        self.deploy_impl(artifact, options).await
+        self.deploy_impl(artifact, options, no_witnesses()).await
+    }
+
+    #[frb]
+    pub async fn deploy_with_witnesses(
+        &self,
+        contract: String,
+        options: DeployOptions,
+        witnesses: &WitnessStore,
+    ) -> anyhow::Result<Contract> {
+        let artifact = self.project.artifact(&contract)?;
+        self.deploy_impl(artifact, options, witnesses.as_witnesses())
+            .await
     }
 
     #[frb]
     pub async fn deploy_artifact(&self, artifact: &Artifact) -> anyhow::Result<Contract> {
-        self.deploy_impl(artifact.inner.clone(), DeployOptions::default())
-            .await
+        self.deploy_impl(
+            artifact.inner.clone(),
+            DeployOptions::default(),
+            no_witnesses(),
+        )
+        .await
     }
 
     #[frb]
@@ -733,7 +866,19 @@ impl Chain {
         artifact: &Artifact,
         options: DeployOptions,
     ) -> anyhow::Result<Contract> {
-        self.deploy_impl(artifact.inner.clone(), options).await
+        self.deploy_impl(artifact.inner.clone(), options, no_witnesses())
+            .await
+    }
+
+    #[frb]
+    pub async fn deploy_artifact_with_witnesses(
+        &self,
+        artifact: &Artifact,
+        options: DeployOptions,
+        witnesses: &WitnessStore,
+    ) -> anyhow::Result<Contract> {
+        self.deploy_impl(artifact.inner.clone(), options, witnesses.as_witnesses())
+            .await
     }
 
     #[frb]
@@ -744,7 +889,54 @@ impl Chain {
         private_state: Option<RuntimeValue>,
     ) -> anyhow::Result<Contract> {
         let artifact = self.project.artifact(&contract)?;
-        self.join_impl(artifact, &address, private_state).await
+        self.join_impl(artifact, &address, private_state, no_witnesses())
+            .await
+    }
+
+    #[frb]
+    pub async fn join_with_witnesses(
+        &self,
+        contract: String,
+        address: String,
+        private_state: Option<RuntimeValue>,
+        witnesses: &WitnessStore,
+    ) -> anyhow::Result<Contract> {
+        let artifact = self.project.artifact(&contract)?;
+        self.join_impl(artifact, &address, private_state, witnesses.as_witnesses())
+            .await
+    }
+
+    #[frb]
+    pub async fn join_artifact(
+        &self,
+        artifact: &Artifact,
+        address: String,
+        private_state: Option<RuntimeValue>,
+    ) -> anyhow::Result<Contract> {
+        self.join_impl(
+            artifact.inner.clone(),
+            &address,
+            private_state,
+            no_witnesses(),
+        )
+        .await
+    }
+
+    #[frb]
+    pub async fn join_artifact_with_witnesses(
+        &self,
+        artifact: &Artifact,
+        address: String,
+        private_state: Option<RuntimeValue>,
+        witnesses: &WitnessStore,
+    ) -> anyhow::Result<Contract> {
+        self.join_impl(
+            artifact.inner.clone(),
+            &address,
+            private_state,
+            witnesses.as_witnesses(),
+        )
+        .await
     }
 
     #[frb]
@@ -931,6 +1123,21 @@ impl Contract {
             anyhow::anyhow!("domain_sep must be 32 bytes, got {}", v.len())
         })?;
         Ok(self.chain.minted_token(self.id, sep).await?.to_string())
+    }
+
+    #[frb]
+    pub async fn merkle_path(
+        &self,
+        field: String,
+        leaf: RuntimeValue,
+        index: Option<u64>,
+    ) -> anyhow::Result<Option<RuntimeValue>> {
+        let ir_leaf = into_ir_value(leaf)?;
+        let path = self
+            .chain
+            .merkle_path(self.id, &field, &ir_leaf, index)
+            .await?;
+        Ok(path.map(Into::into))
     }
 
     #[frb]

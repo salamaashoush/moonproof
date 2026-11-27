@@ -141,7 +141,12 @@ fn write_args_class(
     cap: &str,
 ) -> Result<(), RenderError> {
     if model.constructor.arguments.is_empty() {
-        writeln!(s, "class {cap}Args {{\n  const {cap}Args();\n}}\n").map_err(render_err)?;
+        writeln!(
+            s,
+            "class {cap}Args {{\n  const {cap}Args();\n\n  \
+             MoonproofValue toMoonproofValue() => const MoonproofNull();\n}}\n"
+        )
+        .map_err(render_err)?;
     } else {
         writeln!(s, "class {cap}Args {{\n  const {cap}Args({{").map_err(render_err)?;
         for a in model.constructor.arguments {
@@ -157,7 +162,18 @@ fn write_args_class(
             )
             .map_err(render_err)?;
         }
-        writeln!(s, "}}\n").map_err(render_err)?;
+        let body = if model.constructor.arguments.len() == 1 {
+            let a = &model.constructor.arguments[0];
+            arg_conv_dart(a, &camel(&a.name))?
+        } else {
+            let mut items = Vec::with_capacity(model.constructor.arguments.len());
+            for a in model.constructor.arguments {
+                items.push(arg_conv_dart(a, &camel(&a.name))?);
+            }
+            format!("MoonproofArray([{}])", items.join(", "))
+        };
+        writeln!(s, "\n  MoonproofValue toMoonproofValue() => {body};\n}}\n")
+            .map_err(render_err)?;
     }
     Ok(())
 }
@@ -194,11 +210,17 @@ fn write_contract_class(
                  MoonproofChain chain, {{\n    \
                  String? account,\n    \
                  Object? args,\n    \
-                 Object? privateState,\n  \
+                 Object? privateState,\n    \
+                 Object? witnesses,\n  \
              }}) async {{\n    \
-                 final options = (account == null && args == null && privateState == null)\n        \
-                     ? null\n        \
-                     : DeployOptions(account: account, args: args, privateState: privateState);\n    \
+                 final encodedArgs = args is {cap}Args ? args.toMoonproofValue() : args;\n    \
+                 final options = DeployOptions(\n      \
+                     account: account,\n      \
+                     args: encodedArgs,\n      \
+                     privateState: privateState,\n      \
+                     witnesses: witnesses,\n      \
+                     runtimeIrCborBase64: runtimeIrCborBase64,\n    \
+                 );\n    \
                  final contract = await chain.deploy(contractName, options: options);\n    \
                  return {cap}Handle(contract);\n  \
              }}\n\n  \
@@ -206,12 +228,15 @@ fn write_contract_class(
              static Future<{cap}Handle> join(\n    \
                  MoonproofChain chain,\n    \
                  String address, {{\n    \
-                 Object? privateState,\n  \
+                 Object? privateState,\n    \
+                 Object? witnesses,\n  \
              }}) async {{\n    \
                  final contract = await chain.join(\n      \
                      contractName,\n      \
                      address,\n      \
-                     privateState: privateState,\n    \
+                     privateState: privateState,\n      \
+                     witnesses: witnesses,\n      \
+                     runtimeIrCborBase64: runtimeIrCborBase64,\n    \
                  );\n    \
                  return {cap}Handle(contract);\n  \
              }}\n\
