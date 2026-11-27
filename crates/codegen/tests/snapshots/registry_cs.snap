@@ -6,6 +6,7 @@ source: crates/codegen/tests/golden.rs
 // Do not edit by hand. Re-run `moonproof codegen --lang csharp`.
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using uniffi.moonproof;
 
 namespace App.Contracts.Registry;
@@ -120,6 +121,29 @@ RuntimeIrCborBase64 = "<scrubbed>
             Round = ulong.Parse(handle.ReadCounterField(0u)),
         };
     }
+
+    public static async Task<RegistryHandle> DeployAsync(
+        Chain chain,
+        DeployOptions? options = null,
+        Witnesses? witnesses = null
+    ) {
+        var contract = options is null && witnesses is null
+            ? await chain.Deploy(ContractName)
+            : await chain.DeployWith(ContractName, options ?? new DeployOptions(null, null, null), witnesses);
+        return new RegistryHandle(contract);
+    }
+
+    public static async Task<RegistryHandle> JoinAsync(
+        Chain chain,
+        string address,
+        RuntimeValue? privateState = null,
+        Witnesses? witnesses = null
+    ) {
+        var contract = privateState is null && witnesses is null
+            ? await chain.Join(ContractName, address)
+            : await chain.JoinWith(ContractName, address, privateState, witnesses);
+        return new RegistryHandle(contract);
+    }
 }
 
 
@@ -141,4 +165,30 @@ public sealed class RegistryCircuits {
         };
         return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);
     }
+}
+
+public sealed class RegistryHandle : IDisposable {
+    public Contract Contract { get; }
+
+    public RegistryHandle(Contract contract) { Contract = contract; }
+
+    public string Address => Contract.Address();
+    public string Name => Contract.Name();
+
+    public RegistryHandle AsAccount(string name) => new RegistryHandle(Contract.AsAccount(name));
+
+    public Task<RuntimeValue> StateAsync() => Contract.State();
+    public Task<RuntimeValue> PrivateStateAsync() => Contract.PrivateState();
+    public Task<byte[]> PublicStateAsync() => Contract.PublicState();
+
+    public Task<RuntimeValue> IncrementByAsync(ulong amount) =>
+        Contract.Call("incrementBy", new RuntimeValue[] { new RuntimeValue.Int(amount.ToString()) });
+
+    public Task<Receipt> IncrementByTxAsync(ulong amount) =>
+        Contract.Tx("incrementBy", new RuntimeValue[] { new RuntimeValue.Int(amount.ToString()) });
+
+    public async Task<ulong> ReadRoundAsync() =>
+        ulong.Parse(((RuntimeValue.Int)(await Contract.Read("round"))).Value);
+
+    public void Dispose() => Contract.Dispose();
 }

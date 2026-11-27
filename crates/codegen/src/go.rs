@@ -146,6 +146,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         emit_circuit_dispatcher(&mut s, c, &cap)?;
     }
     writeln!(s).map_err(render_err)?;
+    write_handle_struct(&mut s, &model, &cap)?;
 
     // Go refuses unused imports — keep only what the generated body
     // actually references (`fmt` / `math/big` / `strconv` vary with
@@ -371,6 +372,102 @@ fn prune_go_imports(source: &str) -> String {
 
 fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
+}
+
+fn write_handle_struct(
+    s: &mut String,
+    model: &BindingModel<'_>,
+    cap: &str,
+) -> Result<(), RenderError> {
+    writeln!(
+        s,
+        "// {cap}Handle is a typed handle to a deployed or joined {cap} contract on a Chain.\n\
+         type {cap}Handle struct {{\n    \
+             Contract *runtimeffi.Contract\n\
+         }}\n\n\
+         // Deploy deploys {cap} on chain and returns a typed handle.\n\
+         func Deploy(chain *runtimeffi.Chain, opts ...runtimeffi.DeployOption) (*{cap}Handle, error) {{\n    \
+             c, err := chain.DeployContract(ContractName, opts...)\n    \
+             if err != nil {{ return nil, err }}\n    \
+             return &{cap}Handle{{Contract: c}}, nil\n\
+         }}\n\n\
+         // Join attaches to an already-deployed {cap} instance on chain.\n\
+         func Join(chain *runtimeffi.Chain, address string) (*{cap}Handle, error) {{\n    \
+             c, err := chain.JoinSync(ContractName, address)\n    \
+             if err != nil {{ return nil, err }}\n    \
+             return &{cap}Handle{{Contract: c}}, nil\n\
+         }}\n\n\
+         func (h *{cap}Handle) Address() string {{ return h.Contract.Address() }}\n\
+         func (h *{cap}Handle) Name() string    {{ return h.Contract.Name() }}\n\n\
+         func (h *{cap}Handle) AsAccount(name string) (*{cap}Handle, error) {{\n    \
+             c, err := h.Contract.AsAccount(name)\n    \
+             if err != nil {{ return nil, err }}\n    \
+             return &{cap}Handle{{Contract: c}}, nil\n\
+         }}\n\n\
+         func (h *{cap}Handle) State() (runtimeffi.RuntimeValue, error) {{\n    \
+             return h.Contract.StateSync()\n\
+         }}\n"
+    )
+    .map_err(render_err)?;
+
+    for c in &model.circuits {
+        let n_pas = pascal(c.name);
+        let args_decl: String = c
+            .arguments
+            .iter()
+            .map(|a| format!("{} {}", pascal(&a.name), descriptor_go(&a.arg_type)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut rv_items = Vec::with_capacity(c.arguments.len());
+        for a in c.arguments {
+            rv_items.push(arg_conv_go(a, &pascal(&a.name))?);
+        }
+        let rv_slice = if rv_items.is_empty() {
+            "[]runtimeffi.RuntimeValue{}".to_owned()
+        } else {
+            format!("[]runtimeffi.RuntimeValue{{{}}}", rv_items.join(", "))
+        };
+        writeln!(
+            s,
+            "func (h *{cap}Handle) {n_pas}({args_decl}) (runtimeffi.RuntimeValue, error) {{\n    \
+                 return h.Contract.CallSync(\"{n}\", {rv_slice})\n\
+             }}\n\n\
+             func (h *{cap}Handle) {n_pas}Tx({args_decl}) (*runtimeffi.Receipt, error) {{\n    \
+                 return h.Contract.TxSync(\"{n}\", {rv_slice})\n\
+             }}\n",
+            n = c.name,
+        )
+        .map_err(render_err)?;
+    }
+
+    for f in model.ledger {
+        let f_pas = pascal(&f.name);
+        match &f.storage {
+            Storage::Counter => {
+                writeln!(
+                    s,
+                    "func (h *{cap}Handle) Read{f_pas}() (uint64, error) {{\n    \
+                         v, err := h.Contract.ReadSync(\"{n}\")\n    \
+                         if err != nil {{ return 0, err }}\n    \
+                         return runtimeffi.AsUint64(v)\n\
+                     }}\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+            _ => {
+                writeln!(
+                    s,
+                    "func (h *{cap}Handle) Read{f_pas}() (runtimeffi.RuntimeValue, error) {{\n    \
+                         return h.Contract.ReadSync(\"{n}\")\n\
+                     }}\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn pascal(s: &str) -> String {

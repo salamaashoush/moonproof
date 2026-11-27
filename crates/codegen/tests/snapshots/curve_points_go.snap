@@ -330,3 +330,99 @@ func (cs *CurvePointsCircuits) SetWeierstrass(ctx CircuitContext, Keys Weierstra
         OutputBytes: res.OutputBytes,
     }, nil
 }
+
+// CurvePointsHandle is a typed handle to a deployed or joined CurvePoints contract on a Chain.
+type CurvePointsHandle struct {
+    Contract *runtimeffi.Contract
+}
+
+// Deploy deploys CurvePoints on chain and returns a typed handle.
+func Deploy(chain *runtimeffi.Chain, opts ...runtimeffi.DeployOption) (*CurvePointsHandle, error) {
+    c, err := chain.DeployContract(ContractName, opts...)
+    if err != nil { return nil, err }
+    return &CurvePointsHandle{Contract: c}, nil
+}
+
+// Join attaches to an already-deployed CurvePoints instance on chain.
+func Join(chain *runtimeffi.Chain, address string) (*CurvePointsHandle, error) {
+    c, err := chain.JoinSync(ContractName, address)
+    if err != nil { return nil, err }
+    return &CurvePointsHandle{Contract: c}, nil
+}
+
+func (h *CurvePointsHandle) Address() string { return h.Contract.Address() }
+func (h *CurvePointsHandle) Name() string    { return h.Contract.Name() }
+
+func (h *CurvePointsHandle) AsAccount(name string) (*CurvePointsHandle, error) {
+    c, err := h.Contract.AsAccount(name)
+    if err != nil { return nil, err }
+    return &CurvePointsHandle{Contract: c}, nil
+}
+
+func (h *CurvePointsHandle) State() (runtimeffi.RuntimeValue, error) {
+    return h.Contract.StateSync()
+}
+
+func (h *CurvePointsHandle) SwapJubjub(P runtimeffi.JubjubPoint) (runtimeffi.RuntimeValue, error) {
+    return h.Contract.CallSync("swapJubjub", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}}})
+}
+
+func (h *CurvePointsHandle) SwapJubjubTx(P runtimeffi.JubjubPoint) (*runtimeffi.Receipt, error) {
+    return h.Contract.TxSync("swapJubjub", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}}})
+}
+
+func (h *CurvePointsHandle) SwapK1(P runtimeffi.Secp256k1Point) (runtimeffi.RuntimeValue, error) {
+    return h.Contract.CallSync("swapK1", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}}})
+}
+
+func (h *CurvePointsHandle) SwapK1Tx(P runtimeffi.Secp256k1Point) (*runtimeffi.Receipt, error) {
+    return h.Contract.TxSync("swapK1", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}}})
+}
+
+func (h *CurvePointsHandle) SwapR1(P runtimeffi.Secp256r1Point) (runtimeffi.RuntimeValue, error) {
+    return h.Contract.CallSync("swapR1", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}}})
+}
+
+func (h *CurvePointsHandle) SwapR1Tx(P runtimeffi.Secp256r1Point) (*runtimeffi.Receipt, error) {
+    return h.Contract.TxSync("swapR1", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}}})
+}
+
+func (h *CurvePointsHandle) SwapEd(P runtimeffi.Curve25519Point) (runtimeffi.RuntimeValue, error) {
+    return h.Contract.CallSync("swapEd", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}}})
+}
+
+func (h *CurvePointsHandle) SwapEdTx(P runtimeffi.Curve25519Point) (*runtimeffi.Receipt, error) {
+    return h.Contract.TxSync("swapEd", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}}})
+}
+
+func (h *CurvePointsHandle) SetEdFromSignature(Sig Ed25519Signature) (runtimeffi.RuntimeValue, error) {
+    return h.Contract.CallSync("setEdFromSignature", []runtimeffi.RuntimeValue{Sig.ToRuntimeValue()})
+}
+
+func (h *CurvePointsHandle) SetEdFromSignatureTx(Sig Ed25519Signature) (*runtimeffi.Receipt, error) {
+    return h.Contract.TxSync("setEdFromSignature", []runtimeffi.RuntimeValue{Sig.ToRuntimeValue()})
+}
+
+func (h *CurvePointsHandle) SetWeierstrass(Keys WeierstrassKeys) (runtimeffi.RuntimeValue, error) {
+    return h.Contract.CallSync("setWeierstrass", []runtimeffi.RuntimeValue{Keys.ToRuntimeValue()})
+}
+
+func (h *CurvePointsHandle) SetWeierstrassTx(Keys WeierstrassKeys) (*runtimeffi.Receipt, error) {
+    return h.Contract.TxSync("setWeierstrass", []runtimeffi.RuntimeValue{Keys.ToRuntimeValue()})
+}
+
+func (h *CurvePointsHandle) ReadJubjub() (runtimeffi.RuntimeValue, error) {
+    return h.Contract.ReadSync("jubjub")
+}
+
+func (h *CurvePointsHandle) ReadK1() (runtimeffi.RuntimeValue, error) {
+    return h.Contract.ReadSync("k1")
+}
+
+func (h *CurvePointsHandle) ReadR1() (runtimeffi.RuntimeValue, error) {
+    return h.Contract.ReadSync("r1")
+}
+
+func (h *CurvePointsHandle) ReadEd() (runtimeffi.RuntimeValue, error) {
+    return h.Contract.ReadSync("ed")
+}

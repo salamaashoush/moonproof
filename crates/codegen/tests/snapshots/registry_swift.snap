@@ -132,6 +132,40 @@ public final class Registry {
             round: UInt64(handle.readCounterField(index: UInt32(0)))!
         )
     }
+
+    /// Deploy this contract on `chain` and return a typed handle.
+    public static func deploy(
+        on chain: Chain,
+        as account: String? = nil,
+        args: RuntimeValue? = nil,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> RegistryHandle {
+        let contract = try await chain.deploy(
+            Self.contractName,
+            as: account,
+            args: args,
+            privateState: privateState,
+            witnesses: witnesses
+        )
+        return RegistryHandle(contract: contract)
+    }
+
+    /// Attach to an already-deployed instance on `chain`.
+    public static func join(
+        on chain: Chain,
+        address: String,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> RegistryHandle {
+        let contract = try await chain.join(
+            Self.contractName,
+            address: address,
+            privateState: privateState,
+            witnesses: witnesses
+        )
+        return RegistryHandle(contract: contract)
+    }
 }
 
 public final class RegistryCircuits {
@@ -156,4 +190,35 @@ public final class RegistryCircuits {
             outputBytes: res.outputBytes
         )
     }
+}
+
+/// Typed handle to a deployed or joined `Registry` contract on a `Chain`.
+public final class RegistryHandle {
+    public let contract: Contract
+
+    public init(contract: Contract) { self.contract = contract }
+
+    public var address: String { contract.address() }
+    public var name: String { contract.name() }
+
+    public func asAccount(_ name: String) throws -> RegistryHandle {
+        RegistryHandle(contract: try contract.asAccount(name: name))
+    }
+
+    public func state() async throws -> RuntimeValue { try await contract.state() }
+    public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
+    public func publicState() async throws -> Data { try await contract.publicState() }
+
+    public func incrementBy(amount: UInt64) async throws -> RuntimeValue {
+        try await contract.call(circuit: "incrementBy", args: [RuntimeValue.int(value: String(amount))])
+    }
+
+    public func incrementByTx(amount: UInt64) async throws -> Receipt {
+        try await contract.tx(circuit: "incrementBy", args: [RuntimeValue.int(value: String(amount))])
+    }
+
+    public func readRound() async throws -> Int64 {
+        try await contract.readInt64("round")
+    }
+
 }

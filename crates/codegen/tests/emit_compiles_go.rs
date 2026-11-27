@@ -174,6 +174,37 @@ func (h *ContractStateHandle) ReadMerkleTreeField(_ uint32) (MerkleTreeSnapshot,
 func (h *ContractStateHandle) ReadHistoricMerkleTreeField(_ uint32) (HistoricMerkleTreeSnapshot, error) {
     return HistoricMerkleTreeSnapshot{}, nil
 }
+
+type DeployOption func()
+type Receipt struct{}
+type Contract struct{}
+type Chain struct{}
+
+func AsUint64(_ RuntimeValue) (uint64, error) { return 0, nil }
+
+func (c *Chain) DeployContract(_ string, _ ...DeployOption) (*Contract, error) {
+    return &Contract{}, nil
+}
+func (c *Chain) JoinSync(_ string, _ string) (*Contract, error) {
+    return &Contract{}, nil
+}
+func (c *Contract) Address() string { return "" }
+func (c *Contract) Name() string    { return "" }
+func (c *Contract) AsAccount(_ string) (*Contract, error) {
+    return &Contract{}, nil
+}
+func (c *Contract) CallSync(_ string, _ []RuntimeValue) (RuntimeValue, error) {
+    return RuntimeValueNull{}, nil
+}
+func (c *Contract) TxSync(_ string, _ []RuntimeValue) (*Receipt, error) {
+    return &Receipt{}, nil
+}
+func (c *Contract) ReadSync(_ string) (RuntimeValue, error) {
+    return RuntimeValueNull{}, nil
+}
+func (c *Contract) StateSync() (RuntimeValue, error) {
+    return RuntimeValueNull{}, nil
+}
 "#;
 
 fn check_one(name: &str) {

@@ -162,4 +162,75 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
   end
 
   PURE_CIRCUITS = {}.freeze
+
+  def self.deploy(chain, as: nil, args: nil, private_state: nil, witnesses: nil)
+    Handle.new(
+      chain.deploy(
+        CONTRACT_NAME,
+        as: as,
+        args: args,
+        private_state: private_state,
+        witnesses: witnesses,
+      )
+    )
+  end
+
+  def self.join(chain, address, private_state: nil, witnesses: nil)
+    Handle.new(
+      chain.join(
+        CONTRACT_NAME,
+        address,
+        private_state: private_state,
+        witnesses: witnesses,
+      )
+    )
+  end
+
+  class Handle
+    attr_reader :contract
+
+    def initialize(contract)
+      @contract = contract
+    end
+
+    def address
+      @contract.address
+    end
+
+    def name
+      @contract.name
+    end
+
+    def as_account(name)
+      Handle.new(@contract.as_account(name))
+    end
+
+    def state
+      @contract.state
+    end
+
+    def private_state
+      @contract.private_state
+    end
+
+    def public_state
+      @contract.public_state
+    end
+
+    def deposit(coin)
+      @contract.call('deposit', Vault.to_runtime_value(coin))
+    end
+
+    def deposit_tx(coin)
+      @contract.tx('deposit', Vault.to_runtime_value(coin))
+    end
+
+    def withdraw(qcoin, recipient, value)
+      @contract.call('withdraw', Vault.to_runtime_value(qcoin), Vault.to_runtime_value(recipient), Vault.to_runtime_value(value))
+    end
+
+    def withdraw_tx(qcoin, recipient, value)
+      @contract.tx('withdraw', Vault.to_runtime_value(qcoin), Vault.to_runtime_value(recipient), Vault.to_runtime_value(value))
+    end
+  end
 end

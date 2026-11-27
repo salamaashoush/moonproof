@@ -169,6 +169,40 @@ public final class Mint {
         let handle = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)
         return MintLedger()
     }
+
+    /// Deploy this contract on `chain` and return a typed handle.
+    public static func deploy(
+        on chain: Chain,
+        as account: String? = nil,
+        args: RuntimeValue? = nil,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> MintHandle {
+        let contract = try await chain.deploy(
+            Self.contractName,
+            as: account,
+            args: args,
+            privateState: privateState,
+            witnesses: witnesses
+        )
+        return MintHandle(contract: contract)
+    }
+
+    /// Attach to an already-deployed instance on `chain`.
+    public static func join(
+        on chain: Chain,
+        address: String,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> MintHandle {
+        let contract = try await chain.join(
+            Self.contractName,
+            address: address,
+            privateState: privateState,
+            witnesses: witnesses
+        )
+        return MintHandle(contract: contract)
+    }
 }
 
 public final class MintCircuits {
@@ -193,4 +227,31 @@ public final class MintCircuits {
             outputBytes: res.outputBytes
         )
     }
+}
+
+/// Typed handle to a deployed or joined `Mint` contract on a `Chain`.
+public final class MintHandle {
+    public let contract: Contract
+
+    public init(contract: Contract) { self.contract = contract }
+
+    public var address: String { contract.address() }
+    public var name: String { contract.name() }
+
+    public func asAccount(_ name: String) throws -> MintHandle {
+        MintHandle(contract: try contract.asAccount(name: name))
+    }
+
+    public func state() async throws -> RuntimeValue { try await contract.state() }
+    public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
+    public func publicState() async throws -> Data { try await contract.publicState() }
+
+    public func mint(domainSep: Data, value: UInt64, nonce: Data, recipient: ZswapCoinPublicKey) async throws -> RuntimeValue {
+        try await contract.call(circuit: "mint", args: [RuntimeValue.bytes(value: domainSep), RuntimeValue.int(value: String(value)), RuntimeValue.bytes(value: nonce), recipient.toRuntimeValue()])
+    }
+
+    public func mintTx(domainSep: Data, value: UInt64, nonce: Data, recipient: ZswapCoinPublicKey) async throws -> Receipt {
+        try await contract.tx(circuit: "mint", args: [RuntimeValue.bytes(value: domainSep), RuntimeValue.int(value: String(value)), RuntimeValue.bytes(value: nonce), recipient.toRuntimeValue()])
+    }
+
 }

@@ -6,6 +6,7 @@ source: crates/codegen/tests/golden.rs
 // Do not edit by hand. Re-run `moonproof codegen --lang csharp`.
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using uniffi.moonproof;
 
 namespace App.Contracts.CurvePoints;
@@ -153,6 +154,29 @@ RuntimeIrCborBase64 = "<scrubbed>
             Ed = handle.ReadCellField(3u),
         };
     }
+
+    public static async Task<CurvePointsHandle> DeployAsync(
+        Chain chain,
+        DeployOptions? options = null,
+        Witnesses? witnesses = null
+    ) {
+        var contract = options is null && witnesses is null
+            ? await chain.Deploy(ContractName)
+            : await chain.DeployWith(ContractName, options ?? new DeployOptions(null, null, null), witnesses);
+        return new CurvePointsHandle(contract);
+    }
+
+    public static async Task<CurvePointsHandle> JoinAsync(
+        Chain chain,
+        string address,
+        RuntimeValue? privateState = null,
+        Witnesses? witnesses = null
+    ) {
+        var contract = privateState is null && witnesses is null
+            ? await chain.Join(ContractName, address)
+            : await chain.JoinWith(ContractName, address, privateState, witnesses);
+        return new CurvePointsHandle(contract);
+    }
 }
 
 
@@ -249,4 +273,69 @@ public sealed class CurvePointsCircuits {
         };
         return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);
     }
+}
+
+public sealed class CurvePointsHandle : IDisposable {
+    public Contract Contract { get; }
+
+    public CurvePointsHandle(Contract contract) { Contract = contract; }
+
+    public string Address => Contract.Address();
+    public string Name => Contract.Name();
+
+    public CurvePointsHandle AsAccount(string name) => new CurvePointsHandle(Contract.AsAccount(name));
+
+    public Task<RuntimeValue> StateAsync() => Contract.State();
+    public Task<RuntimeValue> PrivateStateAsync() => Contract.PrivateState();
+    public Task<byte[]> PublicStateAsync() => Contract.PublicState();
+
+    public Task<RuntimeValue> SwapJubjubAsync(JubjubPoint p) =>
+        Contract.Call("swapJubjub", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)) }) });
+
+    public Task<Receipt> SwapJubjubTxAsync(JubjubPoint p) =>
+        Contract.Tx("swapJubjub", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)) }) });
+
+    public Task<RuntimeValue> SwapK1Async(Secp256k1Point p) =>
+        Contract.Call("swapK1", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)), new RuntimeValueEntry("identity", new RuntimeValue.Bool(p.Identity)) }) });
+
+    public Task<Receipt> SwapK1TxAsync(Secp256k1Point p) =>
+        Contract.Tx("swapK1", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)), new RuntimeValueEntry("identity", new RuntimeValue.Bool(p.Identity)) }) });
+
+    public Task<RuntimeValue> SwapR1Async(Secp256r1Point p) =>
+        Contract.Call("swapR1", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)), new RuntimeValueEntry("identity", new RuntimeValue.Bool(p.Identity)) }) });
+
+    public Task<Receipt> SwapR1TxAsync(Secp256r1Point p) =>
+        Contract.Tx("swapR1", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)), new RuntimeValueEntry("identity", new RuntimeValue.Bool(p.Identity)) }) });
+
+    public Task<RuntimeValue> SwapEdAsync(Curve25519Point p) =>
+        Contract.Call("swapEd", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)) }) });
+
+    public Task<Receipt> SwapEdTxAsync(Curve25519Point p) =>
+        Contract.Tx("swapEd", new RuntimeValue[] { new RuntimeValue.Object(new RuntimeValueEntry[] { new RuntimeValueEntry("x", new RuntimeValue.Bytes(p.X)), new RuntimeValueEntry("y", new RuntimeValue.Bytes(p.Y)) }) });
+
+    public Task<RuntimeValue> SetEdFromSignatureAsync(Ed25519Signature sig) =>
+        Contract.Call("setEdFromSignature", new RuntimeValue[] { sig.ToRuntimeValue() });
+
+    public Task<Receipt> SetEdFromSignatureTxAsync(Ed25519Signature sig) =>
+        Contract.Tx("setEdFromSignature", new RuntimeValue[] { sig.ToRuntimeValue() });
+
+    public Task<RuntimeValue> SetWeierstrassAsync(WeierstrassKeys keys) =>
+        Contract.Call("setWeierstrass", new RuntimeValue[] { keys.ToRuntimeValue() });
+
+    public Task<Receipt> SetWeierstrassTxAsync(WeierstrassKeys keys) =>
+        Contract.Tx("setWeierstrass", new RuntimeValue[] { keys.ToRuntimeValue() });
+
+    public Task<RuntimeValue> ReadJubjubAsync() =>
+        Contract.Read("jubjub");
+
+    public Task<RuntimeValue> ReadK1Async() =>
+        Contract.Read("k1");
+
+    public Task<RuntimeValue> ReadR1Async() =>
+        Contract.Read("r1");
+
+    public Task<RuntimeValue> ReadEdAsync() =>
+        Contract.Read("ed");
+
+    public void Dispose() => Contract.Dispose();
 }

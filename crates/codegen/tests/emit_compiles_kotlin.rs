@@ -113,6 +113,45 @@ class ContractStateHandle {
     fun readHistoricMerkleTreeField(index: UInt): HistoricMerkleTreeSnapshot =
         HistoricMerkleTreeSnapshot(MerkleTreeSnapshot(ByteArray(0), 0u), emptyList())
 }
+
+class Receipt
+"#;
+
+const SDK_STUBS: &str = r#"package io.moonproof
+
+import uniffi.moonproof.Receipt
+import uniffi.moonproof.Witnesses
+
+class Contract : AutoCloseable {
+    val address: String get() = ""
+    val name: String get() = ""
+    fun asAccount(name: String): Contract = this
+    suspend fun call(circuit: String, vararg args: Any?): Any? = null
+    suspend fun tx(circuit: String, vararg args: Any?): Receipt = Receipt()
+    suspend fun read(field: String): Any? = null
+    suspend fun readLong(field: String): Long = 0L
+    suspend fun state(): Map<String, Any?> = emptyMap()
+    suspend fun privateState(): Any? = null
+    suspend fun publicState(): ByteArray = ByteArray(0)
+    override fun close() {}
+}
+
+class Chain : AutoCloseable {
+    suspend fun deploy(
+        contract: String,
+        account: String? = null,
+        args: Any? = null,
+        privateState: Any? = null,
+        witnesses: Witnesses? = null,
+    ): Contract = Contract()
+    suspend fun join(
+        contract: String,
+        address: String,
+        privateState: Any? = null,
+        witnesses: Witnesses? = null,
+    ): Contract = Contract()
+    override fun close() {}
+}
 "#;
 
 fn check_one(name: &str) {
@@ -127,6 +166,7 @@ fn check_one(name: &str) {
     let scratch = tempfile::tempdir().expect("tempdir");
     let root = scratch.path();
     std::fs::write(root.join("Stubs.kt"), STUBS).unwrap();
+    std::fs::write(root.join("SdkStubs.kt"), SDK_STUBS).unwrap();
     std::fs::write(root.join(out.source_filename), out.source).unwrap();
 
     // `-d` wants a directory (or a .jar); `/dev/null` makes kotlinc
@@ -138,6 +178,7 @@ fn check_one(name: &str) {
         .arg(&classes)
         .arg("-Werror")
         .arg(root.join("Stubs.kt"))
+        .arg(root.join("SdkStubs.kt"))
         .arg(root.join(format!("{name}.kt")))
         .status()
         .expect("kotlinc");

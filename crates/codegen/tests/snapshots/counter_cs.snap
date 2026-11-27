@@ -6,6 +6,7 @@ source: crates/codegen/tests/golden.rs
 // Do not edit by hand. Re-run `moonproof codegen --lang csharp`.
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using uniffi.moonproof;
 
 namespace App.Contracts.Counter;
@@ -120,6 +121,29 @@ RuntimeIrCborBase64 = "<scrubbed>
             Round = ulong.Parse(handle.ReadCounterField(0u)),
         };
     }
+
+    public static async Task<CounterHandle> DeployAsync(
+        Chain chain,
+        DeployOptions? options = null,
+        Witnesses? witnesses = null
+    ) {
+        var contract = options is null && witnesses is null
+            ? await chain.Deploy(ContractName)
+            : await chain.DeployWith(ContractName, options ?? new DeployOptions(null, null, null), witnesses);
+        return new CounterHandle(contract);
+    }
+
+    public static async Task<CounterHandle> JoinAsync(
+        Chain chain,
+        string address,
+        RuntimeValue? privateState = null,
+        Witnesses? witnesses = null
+    ) {
+        var contract = privateState is null && witnesses is null
+            ? await chain.Join(ContractName, address)
+            : await chain.JoinWith(ContractName, address, privateState, witnesses);
+        return new CounterHandle(contract);
+    }
 }
 
 
@@ -141,4 +165,30 @@ public sealed class CounterCircuits {
         };
         return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);
     }
+}
+
+public sealed class CounterHandle : IDisposable {
+    public Contract Contract { get; }
+
+    public CounterHandle(Contract contract) { Contract = contract; }
+
+    public string Address => Contract.Address();
+    public string Name => Contract.Name();
+
+    public CounterHandle AsAccount(string name) => new CounterHandle(Contract.AsAccount(name));
+
+    public Task<RuntimeValue> StateAsync() => Contract.State();
+    public Task<RuntimeValue> PrivateStateAsync() => Contract.PrivateState();
+    public Task<byte[]> PublicStateAsync() => Contract.PublicState();
+
+    public Task<RuntimeValue> IncrementAsync() =>
+        Contract.Call("increment", System.Array.Empty<RuntimeValue>());
+
+    public Task<Receipt> IncrementTxAsync() =>
+        Contract.Tx("increment", System.Array.Empty<RuntimeValue>());
+
+    public async Task<ulong> ReadRoundAsync() =>
+        ulong.Parse(((RuntimeValue.Int)(await Contract.Read("round"))).Value);
+
+    public void Dispose() => Contract.Dispose();
 }

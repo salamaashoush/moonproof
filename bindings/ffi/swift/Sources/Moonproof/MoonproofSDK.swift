@@ -118,6 +118,40 @@ public extension Chain {
         )
     }
 
+    func join(
+        _ contract: String,
+        address: String,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> Contract {
+        if privateState == nil && witnesses == nil {
+            return try await join(contract: contract, address: address)
+        }
+        return try await joinWith(
+            contract: contract,
+            address: address,
+            privateState: privateState,
+            witnesses: witnesses
+        )
+    }
+
+    func join(
+        _ artifact: Artifact,
+        address: String,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> Contract {
+        if privateState == nil && witnesses == nil {
+            return try await joinArtifact(artifact: artifact, address: address)
+        }
+        return try await joinArtifactWith(
+            artifact: artifact,
+            address: address,
+            privateState: privateState,
+            witnesses: witnesses
+        )
+    }
+
     /// Execute `body` inside an atomic batch; commits on normal return, aborts on error.
     func batch<T>(_ body: (UInt64) async throws -> T) async throws -> (result: T, landed: LandedTx?) {
         let batchId = try await beginBatch()

@@ -186,3 +186,49 @@ func (cs *RegistryCircuits) IncrementBy(ctx CircuitContext, Amount uint64) (Circ
         OutputBytes: res.OutputBytes,
     }, nil
 }
+
+// RegistryHandle is a typed handle to a deployed or joined Registry contract on a Chain.
+type RegistryHandle struct {
+    Contract *runtimeffi.Contract
+}
+
+// Deploy deploys Registry on chain and returns a typed handle.
+func Deploy(chain *runtimeffi.Chain, opts ...runtimeffi.DeployOption) (*RegistryHandle, error) {
+    c, err := chain.DeployContract(ContractName, opts...)
+    if err != nil { return nil, err }
+    return &RegistryHandle{Contract: c}, nil
+}
+
+// Join attaches to an already-deployed Registry instance on chain.
+func Join(chain *runtimeffi.Chain, address string) (*RegistryHandle, error) {
+    c, err := chain.JoinSync(ContractName, address)
+    if err != nil { return nil, err }
+    return &RegistryHandle{Contract: c}, nil
+}
+
+func (h *RegistryHandle) Address() string { return h.Contract.Address() }
+func (h *RegistryHandle) Name() string    { return h.Contract.Name() }
+
+func (h *RegistryHandle) AsAccount(name string) (*RegistryHandle, error) {
+    c, err := h.Contract.AsAccount(name)
+    if err != nil { return nil, err }
+    return &RegistryHandle{Contract: c}, nil
+}
+
+func (h *RegistryHandle) State() (runtimeffi.RuntimeValue, error) {
+    return h.Contract.StateSync()
+}
+
+func (h *RegistryHandle) IncrementBy(Amount uint64) (runtimeffi.RuntimeValue, error) {
+    return h.Contract.CallSync("incrementBy", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Amount)}})
+}
+
+func (h *RegistryHandle) IncrementByTx(Amount uint64) (*runtimeffi.Receipt, error) {
+    return h.Contract.TxSync("incrementBy", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Amount)}})
+}
+
+func (h *RegistryHandle) ReadRound() (uint64, error) {
+    v, err := h.Contract.ReadSync("round")
+    if err != nil { return 0, err }
+    return runtimeffi.AsUint64(v)
+}

@@ -70,6 +70,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     write_args_class(&mut s, &model, cap)?;
     write_context_records(&mut s)?;
     write_ledger_class(&mut s, &model, cap)?;
+    write_handle_class(&mut s, &model, cap)?;
     write_contract_class(&mut s, &model, name, cap)?;
 
     // ----- _<Cap>Circuits dispatcher (private — accessed via Contract.circuits) -----
@@ -116,11 +117,15 @@ fn write_preamble(s: &mut String, model: &BindingModel<'_>) -> Result<(), Render
 
     // ----- imports -----
     let mut runtime_imports = vec![
+        "Account",
+        "Chain",
+        "Contract",
         "ContractStateHandle",
         "HistoricMerkleTreeSnapshot",
         "IrExecutable",
         "MapEntry",
         "MerkleTreeSnapshot",
+        "Receipt",
         "RuntimeValue",
         "RuntimeValueEntry",
         "Witnesses",
@@ -422,6 +427,142 @@ ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)"
             emit_ledger_field_reader(s, idx, f)?;
         }
         writeln!(s, "        )\n").map_err(render_err)?;
+    }
+
+    write_contract_chain_methods(s, cap)
+}
+
+fn write_contract_chain_methods(s: &mut String, cap: &str) -> Result<(), RenderError> {
+    writeln!(
+        s,
+        "    @classmethod\n    \
+             def deploy(\n        \
+                 cls,\n        \
+                 chain: Chain,\n        \
+                 *,\n        \
+                 as_: Optional[Union[str, Account]] = None,\n        \
+                 args: Any = None,\n        \
+                 private_state: Any = None,\n        \
+                 witnesses: Optional[Witnesses] = None,\n    \
+             ) -> {cap}Handle:\n        \
+                 \"\"\"Deploy this contract on ``chain`` and return a typed handle.\"\"\"\n        \
+                 return {cap}Handle(\n            \
+                     chain.deploy(\n                \
+                         cls.CONTRACT_NAME,\n                \
+                         as_=as_,\n                \
+                         args=args,\n                \
+                         private_state=private_state,\n                \
+                         witnesses=witnesses,\n            \
+                     )\n        \
+                 )\n\n    \
+             @classmethod\n    \
+             def join(\n        \
+                 cls,\n        \
+                 chain: Chain,\n        \
+                 address: str,\n        \
+                 *,\n        \
+                 private_state: Any = None,\n        \
+                 witnesses: Optional[Witnesses] = None,\n    \
+             ) -> {cap}Handle:\n        \
+                 \"\"\"Attach to an already-deployed instance on ``chain``.\"\"\"\n        \
+                 return {cap}Handle(\n            \
+                     chain.join(\n                \
+                         cls.CONTRACT_NAME,\n                \
+                         address,\n                \
+                         private_state=private_state,\n                \
+                         witnesses=witnesses,\n            \
+                     )\n        \
+                 )\n"
+    )
+    .map_err(render_err)
+}
+
+fn write_handle_class(
+    s: &mut String,
+    model: &BindingModel<'_>,
+    cap: &str,
+) -> Result<(), RenderError> {
+    writeln!(
+        s,
+        "class {cap}Handle:\n    \
+             \"\"\"Typed handle to a deployed or joined ``{cap}`` contract on a :class:`Chain`.\"\"\"\n\n    \
+             def __init__(self, contract: Contract) -> None:\n        \
+                 self._contract: Contract = contract\n\n    \
+             @property\n    \
+             def contract(self) -> Contract:\n        \
+                 return self._contract\n\n    \
+             @property\n    \
+             def address(self) -> str:\n        \
+                 return self._contract.address\n\n    \
+             @property\n    \
+             def name(self) -> str:\n        \
+                 return self._contract.name\n\n    \
+             def as_(self, account: Union[str, Account]) -> {cap}Handle:\n        \
+                 return {cap}Handle(self._contract.as_(account))\n\n    \
+             def as_account(self, account: Union[str, Account]) -> {cap}Handle:\n        \
+                 return self.as_(account)\n\n    \
+             def state(self) -> dict[str, Any]:\n        \
+                 return self._contract.state()\n\n    \
+             def private_state(self) -> Any:\n        \
+                 return self._contract.private_state()\n\n    \
+             def public_state(self) -> bytes:\n        \
+                 return self._contract.public_state()\n"
+    )
+    .map_err(render_err)?;
+
+    for c in &model.circuits {
+        let args_decl = if c.arguments.is_empty() {
+            String::new()
+        } else {
+            let parts: Vec<String> = c
+                .arguments
+                .iter()
+                .map(|a| format!("{}: {}", a.name, descriptor_py(&a.arg_type)))
+                .collect();
+            format!(", {}", parts.join(", "))
+        };
+        let call_args = if c.arguments.is_empty() {
+            String::new()
+        } else {
+            let parts: Vec<String> = c
+                .arguments
+                .iter()
+                .map(|a| format!("_to_runtime_value({})", a.name))
+                .collect();
+            format!(", {}", parts.join(", "))
+        };
+        writeln!(
+            s,
+            "    def {n}(self{args_decl}) -> Any:\n        \
+                 return self._contract.call(\"{n}\"{call_args})\n\n    \
+             def {n}_tx(self{args_decl}) -> Receipt:\n        \
+                 return self._contract.tx(\"{n}\"{call_args})\n",
+            n = c.name,
+        )
+        .map_err(render_err)?;
+    }
+
+    for f in model.ledger {
+        match &f.storage {
+            Storage::Counter => {
+                writeln!(
+                    s,
+                    "    def read_{n}(self) -> int:\n        \
+                         return int(self._contract.read(\"{n}\"))\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+            _ => {
+                writeln!(
+                    s,
+                    "    def read_{n}(self) -> Any:\n        \
+                         return self._contract.read(\"{n}\")\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+        }
     }
     Ok(())
 }

@@ -11,11 +11,14 @@ source: crates/codegen/tests/golden.rs
 
 package app.contracts.registry
 
+import io.moonproof.Chain
+import io.moonproof.Contract
 import uniffi.moonproof.ContractStateHandle
 import uniffi.moonproof.HistoricMerkleTreeSnapshot
 import uniffi.moonproof.IrExecutable
 import uniffi.moonproof.MapEntry
 import uniffi.moonproof.MerkleTreeSnapshot
+import uniffi.moonproof.Receipt
 import uniffi.moonproof.RuntimeValue
 import uniffi.moonproof.RuntimeValueEntry
 import uniffi.moonproof.Witnesses
@@ -106,6 +109,23 @@ class Registry(witnesses: Witnesses) {
         )
         /** runtime-ir.cbor bytes, base64-encoded. */
 RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
+
+        /** Deploy this contract on [chain] and return a typed handle. */
+        suspend fun deploy(
+            chain: Chain,
+            account: String? = null,
+            args: Any? = null,
+            privateState: Any? = null,
+            witnesses: Witnesses? = null,
+        ): RegistryHandle = RegistryHandle(chain.deploy(CONTRACT_NAME, account, args, privateState, witnesses))
+
+        /** Attach to an already-deployed instance on [chain]. */
+        suspend fun join(
+            chain: Chain,
+            address: String,
+            privateState: Any? = null,
+            witnesses: Witnesses? = null,
+        ): RegistryHandle = RegistryHandle(chain.join(CONTRACT_NAME, address, privateState, witnesses))
     }
 
     val witnessesCallback: Witnesses = witnesses
@@ -158,4 +178,23 @@ class RegistryCircuits(private val executable: IrExecutable) {
             outputBytes = res.outputBytes,
         )
     }
+}
+
+/** Typed handle to a deployed or joined [Registry] contract on a [Chain]. */
+class RegistryHandle(val contract: Contract) : AutoCloseable {
+    val address: String get() = contract.address
+    val name: String get() = contract.name
+
+    fun asAccount(name: String): RegistryHandle = RegistryHandle(contract.asAccount(name))
+
+    suspend fun state(): Map<String, Any?> = contract.state()
+    suspend fun privateState(): Any? = contract.privateState()
+    suspend fun publicState(): ByteArray = contract.publicState()
+
+    suspend fun incrementBy(amount: ULong): Any? = contract.call("incrementBy", RuntimeValue.Int(amount.toString()))
+    suspend fun incrementByTx(amount: ULong): Receipt = contract.tx("incrementBy", RuntimeValue.Int(amount.toString()))
+
+    suspend fun readRound(): Long = contract.readLong("round")
+
+    override fun close() = contract.close()
 }

@@ -267,3 +267,51 @@ func (cs *VaultCircuits) Withdraw(ctx CircuitContext, Qcoin QualifiedShieldedCoi
         OutputBytes: res.OutputBytes,
     }, nil
 }
+
+// VaultHandle is a typed handle to a deployed or joined Vault contract on a Chain.
+type VaultHandle struct {
+    Contract *runtimeffi.Contract
+}
+
+// Deploy deploys Vault on chain and returns a typed handle.
+func Deploy(chain *runtimeffi.Chain, opts ...runtimeffi.DeployOption) (*VaultHandle, error) {
+    c, err := chain.DeployContract(ContractName, opts...)
+    if err != nil { return nil, err }
+    return &VaultHandle{Contract: c}, nil
+}
+
+// Join attaches to an already-deployed Vault instance on chain.
+func Join(chain *runtimeffi.Chain, address string) (*VaultHandle, error) {
+    c, err := chain.JoinSync(ContractName, address)
+    if err != nil { return nil, err }
+    return &VaultHandle{Contract: c}, nil
+}
+
+func (h *VaultHandle) Address() string { return h.Contract.Address() }
+func (h *VaultHandle) Name() string    { return h.Contract.Name() }
+
+func (h *VaultHandle) AsAccount(name string) (*VaultHandle, error) {
+    c, err := h.Contract.AsAccount(name)
+    if err != nil { return nil, err }
+    return &VaultHandle{Contract: c}, nil
+}
+
+func (h *VaultHandle) State() (runtimeffi.RuntimeValue, error) {
+    return h.Contract.StateSync()
+}
+
+func (h *VaultHandle) Deposit(Coin ShieldedCoinInfo) (runtimeffi.RuntimeValue, error) {
+    return h.Contract.CallSync("deposit", []runtimeffi.RuntimeValue{Coin.ToRuntimeValue()})
+}
+
+func (h *VaultHandle) DepositTx(Coin ShieldedCoinInfo) (*runtimeffi.Receipt, error) {
+    return h.Contract.TxSync("deposit", []runtimeffi.RuntimeValue{Coin.ToRuntimeValue()})
+}
+
+func (h *VaultHandle) Withdraw(Qcoin QualifiedShieldedCoinInfo, Recipient ZswapCoinPublicKey, Value *big.Int) (runtimeffi.RuntimeValue, error) {
+    return h.Contract.CallSync("withdraw", []runtimeffi.RuntimeValue{Qcoin.ToRuntimeValue(), Recipient.ToRuntimeValue(), runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Value)}})
+}
+
+func (h *VaultHandle) WithdrawTx(Qcoin QualifiedShieldedCoinInfo, Recipient ZswapCoinPublicKey, Value *big.Int) (*runtimeffi.Receipt, error) {
+    return h.Contract.TxSync("withdraw", []runtimeffi.RuntimeValue{Qcoin.ToRuntimeValue(), Recipient.ToRuntimeValue(), runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Value)}})
+}

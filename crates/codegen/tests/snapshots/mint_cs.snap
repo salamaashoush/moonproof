@@ -6,6 +6,7 @@ source: crates/codegen/tests/golden.rs
 // Do not edit by hand. Re-run `moonproof codegen --lang csharp`.
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using uniffi.moonproof;
 
 namespace App.Contracts.Mint;
@@ -154,6 +155,29 @@ RuntimeIrCborBase64 = "<scrubbed>
         var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);
         return new MintLedger();
     }
+
+    public static async Task<MintHandle> DeployAsync(
+        Chain chain,
+        DeployOptions? options = null,
+        Witnesses? witnesses = null
+    ) {
+        var contract = options is null && witnesses is null
+            ? await chain.Deploy(ContractName)
+            : await chain.DeployWith(ContractName, options ?? new DeployOptions(null, null, null), witnesses);
+        return new MintHandle(contract);
+    }
+
+    public static async Task<MintHandle> JoinAsync(
+        Chain chain,
+        string address,
+        RuntimeValue? privateState = null,
+        Witnesses? witnesses = null
+    ) {
+        var contract = privateState is null && witnesses is null
+            ? await chain.Join(ContractName, address)
+            : await chain.JoinWith(ContractName, address, privateState, witnesses);
+        return new MintHandle(contract);
+    }
 }
 
 
@@ -175,4 +199,27 @@ public sealed class MintCircuits {
         };
         return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);
     }
+}
+
+public sealed class MintHandle : IDisposable {
+    public Contract Contract { get; }
+
+    public MintHandle(Contract contract) { Contract = contract; }
+
+    public string Address => Contract.Address();
+    public string Name => Contract.Name();
+
+    public MintHandle AsAccount(string name) => new MintHandle(Contract.AsAccount(name));
+
+    public Task<RuntimeValue> StateAsync() => Contract.State();
+    public Task<RuntimeValue> PrivateStateAsync() => Contract.PrivateState();
+    public Task<byte[]> PublicStateAsync() => Contract.PublicState();
+
+    public Task<RuntimeValue> MintAsync(byte[] domainSep, ulong value, byte[] nonce, ZswapCoinPublicKey recipient) =>
+        Contract.Call("mint", new RuntimeValue[] { new RuntimeValue.Bytes(domainSep), new RuntimeValue.Int(value.ToString()), new RuntimeValue.Bytes(nonce), recipient.ToRuntimeValue() });
+
+    public Task<Receipt> MintTxAsync(byte[] domainSep, ulong value, byte[] nonce, ZswapCoinPublicKey recipient) =>
+        Contract.Tx("mint", new RuntimeValue[] { new RuntimeValue.Bytes(domainSep), new RuntimeValue.Int(value.ToString()), new RuntimeValue.Bytes(nonce), recipient.ToRuntimeValue() });
+
+    public void Dispose() => Contract.Dispose();
 }

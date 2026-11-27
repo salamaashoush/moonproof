@@ -16,11 +16,15 @@ from dataclasses import dataclass, fields, is_dataclass
 from typing import Any, Awaitable, List, Optional, Union
 
 from moonproof import (
+    Account,
+    Chain,
+    Contract,
     ContractStateHandle,
     HistoricMerkleTreeSnapshot,
     IrExecutable,
     MapEntry,
     MerkleTreeSnapshot,
+    Receipt,
     RuntimeValue,
     RuntimeValueEntry,
     Witnesses,
@@ -141,6 +145,45 @@ class ConstructorResult:
 class MintLedger:
     pass
 
+class MintHandle:
+    """Typed handle to a deployed or joined ``Mint`` contract on a :class:`Chain`."""
+
+    def __init__(self, contract: Contract) -> None:
+        self._contract: Contract = contract
+
+    @property
+    def contract(self) -> Contract:
+        return self._contract
+
+    @property
+    def address(self) -> str:
+        return self._contract.address
+
+    @property
+    def name(self) -> str:
+        return self._contract.name
+
+    def as_(self, account: Union[str, Account]) -> MintHandle:
+        return MintHandle(self._contract.as_(account))
+
+    def as_account(self, account: Union[str, Account]) -> MintHandle:
+        return self.as_(account)
+
+    def state(self) -> dict[str, Any]:
+        return self._contract.state()
+
+    def private_state(self) -> Any:
+        return self._contract.private_state()
+
+    def public_state(self) -> bytes:
+        return self._contract.public_state()
+
+    def mint(self, domainSep: bytes, value: int, nonce: bytes, recipient: ZswapCoinPublicKey) -> Any:
+        return self._contract.call("mint", _to_runtime_value(domainSep), _to_runtime_value(value), _to_runtime_value(nonce), _to_runtime_value(recipient))
+
+    def mint_tx(self, domainSep: bytes, value: int, nonce: bytes, recipient: ZswapCoinPublicKey) -> Receipt:
+        return self._contract.tx("mint", _to_runtime_value(domainSep), _to_runtime_value(value), _to_runtime_value(nonce), _to_runtime_value(recipient))
+
 class Mint:
     """Pure-compute contract surface emitted from runtime-ir.cbor.
     
@@ -189,6 +232,46 @@ class Mint:
     def ledger(self, state: Union[bytes, ContractStateHandle]) -> MintLedger:
         handle = state if isinstance(state, ContractStateHandle) else ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)
         return MintLedger()
+
+    @classmethod
+    def deploy(
+        cls,
+        chain: Chain,
+        *,
+        as_: Optional[Union[str, Account]] = None,
+        args: Any = None,
+        private_state: Any = None,
+        witnesses: Optional[Witnesses] = None,
+    ) -> MintHandle:
+        """Deploy this contract on ``chain`` and return a typed handle."""
+        return MintHandle(
+            chain.deploy(
+                cls.CONTRACT_NAME,
+                as_=as_,
+                args=args,
+                private_state=private_state,
+                witnesses=witnesses,
+            )
+        )
+
+    @classmethod
+    def join(
+        cls,
+        chain: Chain,
+        address: str,
+        *,
+        private_state: Any = None,
+        witnesses: Optional[Witnesses] = None,
+    ) -> MintHandle:
+        """Attach to an already-deployed instance on ``chain``."""
+        return MintHandle(
+            chain.join(
+                cls.CONTRACT_NAME,
+                address,
+                private_state=private_state,
+                witnesses=witnesses,
+            )
+        )
 
 class _MintCircuits:
     def __init__(self, executable: IrExecutable) -> None:

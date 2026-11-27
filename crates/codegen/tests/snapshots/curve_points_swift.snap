@@ -167,6 +167,40 @@ public final class CurvePoints {
             ed: handle.readCellField(index: UInt32(3))
         )
     }
+
+    /// Deploy this contract on `chain` and return a typed handle.
+    public static func deploy(
+        on chain: Chain,
+        as account: String? = nil,
+        args: RuntimeValue? = nil,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> CurvePointsHandle {
+        let contract = try await chain.deploy(
+            Self.contractName,
+            as: account,
+            args: args,
+            privateState: privateState,
+            witnesses: witnesses
+        )
+        return CurvePointsHandle(contract: contract)
+    }
+
+    /// Attach to an already-deployed instance on `chain`.
+    public static func join(
+        on chain: Chain,
+        address: String,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> CurvePointsHandle {
+        let contract = try await chain.join(
+            Self.contractName,
+            address: address,
+            privateState: privateState,
+            witnesses: witnesses
+        )
+        return CurvePointsHandle(contract: contract)
+    }
 }
 
 public final class CurvePointsCircuits {
@@ -286,4 +320,87 @@ public final class CurvePointsCircuits {
             outputBytes: res.outputBytes
         )
     }
+}
+
+/// Typed handle to a deployed or joined `CurvePoints` contract on a `Chain`.
+public final class CurvePointsHandle {
+    public let contract: Contract
+
+    public init(contract: Contract) { self.contract = contract }
+
+    public var address: String { contract.address() }
+    public var name: String { contract.name() }
+
+    public func asAccount(_ name: String) throws -> CurvePointsHandle {
+        CurvePointsHandle(contract: try contract.asAccount(name: name))
+    }
+
+    public func state() async throws -> RuntimeValue { try await contract.state() }
+    public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
+    public func publicState() async throws -> Data { try await contract.publicState() }
+
+    public func swapJubjub(p: JubjubPoint) async throws -> RuntimeValue {
+        try await contract.call(circuit: "swapJubjub", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))])])
+    }
+
+    public func swapJubjubTx(p: JubjubPoint) async throws -> Receipt {
+        try await contract.tx(circuit: "swapJubjub", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))])])
+    }
+
+    public func swapK1(p: Secp256k1Point) async throws -> RuntimeValue {
+        try await contract.call(circuit: "swapK1", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))])])
+    }
+
+    public func swapK1Tx(p: Secp256k1Point) async throws -> Receipt {
+        try await contract.tx(circuit: "swapK1", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))])])
+    }
+
+    public func swapR1(p: Secp256r1Point) async throws -> RuntimeValue {
+        try await contract.call(circuit: "swapR1", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))])])
+    }
+
+    public func swapR1Tx(p: Secp256r1Point) async throws -> Receipt {
+        try await contract.tx(circuit: "swapR1", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))])])
+    }
+
+    public func swapEd(p: Curve25519Point) async throws -> RuntimeValue {
+        try await contract.call(circuit: "swapEd", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))])])
+    }
+
+    public func swapEdTx(p: Curve25519Point) async throws -> Receipt {
+        try await contract.tx(circuit: "swapEd", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))])])
+    }
+
+    public func setEdFromSignature(sig: Ed25519Signature) async throws -> RuntimeValue {
+        try await contract.call(circuit: "setEdFromSignature", args: [sig.toRuntimeValue()])
+    }
+
+    public func setEdFromSignatureTx(sig: Ed25519Signature) async throws -> Receipt {
+        try await contract.tx(circuit: "setEdFromSignature", args: [sig.toRuntimeValue()])
+    }
+
+    public func setWeierstrass(keys: WeierstrassKeys) async throws -> RuntimeValue {
+        try await contract.call(circuit: "setWeierstrass", args: [keys.toRuntimeValue()])
+    }
+
+    public func setWeierstrassTx(keys: WeierstrassKeys) async throws -> Receipt {
+        try await contract.tx(circuit: "setWeierstrass", args: [keys.toRuntimeValue()])
+    }
+
+    public func readJubjub() async throws -> RuntimeValue {
+        try await contract.read(field: "jubjub")
+    }
+
+    public func readK1() async throws -> RuntimeValue {
+        try await contract.read(field: "k1")
+    }
+
+    public func readR1() async throws -> RuntimeValue {
+        try await contract.read(field: "r1")
+    }
+
+    public func readEd() async throws -> RuntimeValue {
+        try await contract.read(field: "ed")
+    }
+
 }

@@ -198,6 +198,40 @@ public final class Vault {
         let handle = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)
         return VaultLedger()
     }
+
+    /// Deploy this contract on `chain` and return a typed handle.
+    public static func deploy(
+        on chain: Chain,
+        as account: String? = nil,
+        args: RuntimeValue? = nil,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> VaultHandle {
+        let contract = try await chain.deploy(
+            Self.contractName,
+            as: account,
+            args: args,
+            privateState: privateState,
+            witnesses: witnesses
+        )
+        return VaultHandle(contract: contract)
+    }
+
+    /// Attach to an already-deployed instance on `chain`.
+    public static func join(
+        on chain: Chain,
+        address: String,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> VaultHandle {
+        let contract = try await chain.join(
+            Self.contractName,
+            address: address,
+            privateState: privateState,
+            witnesses: witnesses
+        )
+        return VaultHandle(contract: contract)
+    }
 }
 
 public final class VaultCircuits {
@@ -241,4 +275,39 @@ public final class VaultCircuits {
             outputBytes: res.outputBytes
         )
     }
+}
+
+/// Typed handle to a deployed or joined `Vault` contract on a `Chain`.
+public final class VaultHandle {
+    public let contract: Contract
+
+    public init(contract: Contract) { self.contract = contract }
+
+    public var address: String { contract.address() }
+    public var name: String { contract.name() }
+
+    public func asAccount(_ name: String) throws -> VaultHandle {
+        VaultHandle(contract: try contract.asAccount(name: name))
+    }
+
+    public func state() async throws -> RuntimeValue { try await contract.state() }
+    public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
+    public func publicState() async throws -> Data { try await contract.publicState() }
+
+    public func deposit(coin: ShieldedCoinInfo) async throws -> RuntimeValue {
+        try await contract.call(circuit: "deposit", args: [coin.toRuntimeValue()])
+    }
+
+    public func depositTx(coin: ShieldedCoinInfo) async throws -> Receipt {
+        try await contract.tx(circuit: "deposit", args: [coin.toRuntimeValue()])
+    }
+
+    public func withdraw(qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: UInt128) async throws -> RuntimeValue {
+        try await contract.call(circuit: "withdraw", args: [qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.int(value: String(value))])
+    }
+
+    public func withdrawTx(qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: UInt128) async throws -> Receipt {
+        try await contract.tx(circuit: "withdraw", args: [qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.int(value: String(value))])
+    }
+
 }

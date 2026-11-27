@@ -124,6 +124,37 @@ public final class ContractStateHandle {
         HistoricMerkleTreeSnapshot(live: MerkleTreeSnapshot(root: Data(), height: 0), history: [])
     }
 }
+
+public final class Receipt {}
+
+public final class Contract {
+    public func address() -> String { "" }
+    public func name() -> String { "" }
+    public func asAccount(name: String) throws -> Contract { self }
+    public func call(circuit: String, args: [RuntimeValue]) async throws -> RuntimeValue { .null }
+    public func tx(circuit: String, args: [RuntimeValue]) async throws -> Receipt { Receipt() }
+    public func read(field: String) async throws -> RuntimeValue { .null }
+    public func readInt64(_ field: String) async throws -> Int64 { 0 }
+    public func state() async throws -> RuntimeValue { .null }
+    public func privateState() async throws -> RuntimeValue { .null }
+    public func publicState() async throws -> Data { Data() }
+}
+
+public final class Chain {
+    public func deploy(
+        _ contract: String,
+        as account: String? = nil,
+        args: RuntimeValue? = nil,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> Contract { Contract() }
+    public func join(
+        _ contract: String,
+        address: String,
+        privateState: RuntimeValue? = nil,
+        witnesses: Witnesses? = nil
+    ) async throws -> Contract { Contract() }
+}
 "#;
 
 fn check_one(name: &str) {
@@ -146,7 +177,19 @@ fn check_one(name: &str) {
     std::fs::write(root.join("Stubs.swift"), STUBS).unwrap();
     std::fs::write(root.join(out.source_filename), rewritten).unwrap();
 
-    let status = Command::new("swiftc")
+    let mut cmd = if cfg!(target_os = "macos")
+        && Command::new("xcrun")
+            .args(["--find", "swiftc"])
+            .output()
+            .is_ok_and(|o| o.status.success())
+    {
+        let mut c = Command::new("xcrun");
+        c.arg("swiftc");
+        c
+    } else {
+        Command::new("swiftc")
+    };
+    let status = cmd
         .args(["-typecheck"])
         .arg(root.join("Stubs.swift"))
         .arg(root.join(format!("{name}.swift")))

@@ -78,7 +78,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     }
     writeln!(s, "  end\n").map_err(render_err)?;
 
-    writeln!(s, "  PURE_CIRCUITS = {{}}.freeze").map_err(render_err)?;
+    writeln!(s, "  PURE_CIRCUITS = {{}}.freeze\n").map_err(render_err)?;
+    write_handle_class(&mut s, &model, cap)?;
 
     // ---- close module <Cap> ----
     writeln!(s, "end").map_err(render_err)?;
@@ -324,4 +325,102 @@ fn emit_circuit_dispatcher(
 
 fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
+}
+
+fn write_handle_class(
+    s: &mut String,
+    model: &BindingModel<'_>,
+    cap: &str,
+) -> Result<(), RenderError> {
+    writeln!(
+        s,
+        "  def self.deploy(chain, as: nil, args: nil, private_state: nil, witnesses: nil)\n    \
+             Handle.new(\n      \
+                 chain.deploy(\n        \
+                     CONTRACT_NAME,\n        \
+                     as: as,\n        \
+                     args: args,\n        \
+                     private_state: private_state,\n        \
+                     witnesses: witnesses,\n      \
+                 )\n    \
+             )\n  \
+         end\n\n  \
+         def self.join(chain, address, private_state: nil, witnesses: nil)\n    \
+             Handle.new(\n      \
+                 chain.join(\n        \
+                     CONTRACT_NAME,\n        \
+                     address,\n        \
+                     private_state: private_state,\n        \
+                     witnesses: witnesses,\n      \
+                 )\n    \
+             )\n  \
+         end\n\n  \
+         class Handle\n    \
+             attr_reader :contract\n\n    \
+             def initialize(contract)\n      \
+                 @contract = contract\n    \
+             end\n\n    \
+             def address\n      \
+                 @contract.address\n    \
+             end\n\n    \
+             def name\n      \
+                 @contract.name\n    \
+             end\n\n    \
+             def as_account(name)\n      \
+                 Handle.new(@contract.as_account(name))\n    \
+             end\n\n    \
+             def state\n      \
+                 @contract.state\n    \
+             end\n\n    \
+             def private_state\n      \
+                 @contract.private_state\n    \
+             end\n\n    \
+             def public_state\n      \
+                 @contract.public_state\n    \
+             end"
+    )
+    .map_err(render_err)?;
+
+    for c in &model.circuits {
+        let args_decl = if c.arguments.is_empty() {
+            String::new()
+        } else {
+            let parts: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
+            format!("({})", parts.join(", "))
+        };
+        let call_args = if c.arguments.is_empty() {
+            String::new()
+        } else {
+            let parts: Vec<String> = c
+                .arguments
+                .iter()
+                .map(|a| format!("{cap}.to_runtime_value({})", a.name))
+                .collect();
+            format!(", {}", parts.join(", "))
+        };
+        writeln!(
+            s,
+            "\n    def {n}{args_decl}\n      \
+                 @contract.call('{n}'{call_args})\n    \
+             end\n\n    \
+             def {n}_tx{args_decl}\n      \
+                 @contract.tx('{n}'{call_args})\n    \
+             end",
+            n = c.name,
+        )
+        .map_err(render_err)?;
+    }
+
+    for f in model.ledger {
+        writeln!(
+            s,
+            "\n    def read_{n}\n      \
+                 @contract.read('{n}')\n    \
+             end",
+            n = f.name,
+        )
+        .map_err(render_err)?;
+    }
+
+    writeln!(s, "  end").map_err(render_err)
 }

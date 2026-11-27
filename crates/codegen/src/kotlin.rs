@@ -172,6 +172,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     }
     writeln!(s, "}}\n").map_err(render_err)?;
 
+    write_handle_class(&mut s, &model, &cap)?;
+
     Ok(EmittedContract {
         source: s,
         source_filename: format!("{name}.kt"),
@@ -214,6 +216,7 @@ fn write_preamble(
         "IrExecutable",
         "MapEntry",
         "MerkleTreeSnapshot",
+        "Receipt",
         "RuntimeValue",
         "RuntimeValueEntry",
         "Witnesses",
@@ -227,6 +230,8 @@ fn write_preamble(
     writeln!(
         s,
         "package {project_pkg}.contracts.{pkg_seg}\n\n\
+         import io.moonproof.Chain\n\
+         import io.moonproof.Contract\n\
          {runtime_imports}\
          import java.util.Base64\n"
     )
@@ -363,7 +368,22 @@ fn write_contract_class(
                  val VERIFIER_KEY_DIGESTS: Map<String, String> = mapOf(\n{vk_lines}        \
                  )\n        \
                  /** runtime-ir.cbor bytes, base64-encoded. */\n        \
-                 const val RUNTIME_IR_CBOR_BASE64: String = \"{cbor_b64}\"\n    \
+                 const val RUNTIME_IR_CBOR_BASE64: String = \"{cbor_b64}\"\n\n        \
+                 /** Deploy this contract on [chain] and return a typed handle. */\n        \
+                 suspend fun deploy(\n            \
+                     chain: Chain,\n            \
+                     account: String? = null,\n            \
+                     args: Any? = null,\n            \
+                     privateState: Any? = null,\n            \
+                     witnesses: Witnesses? = null,\n        \
+                 ): {cap}Handle = {cap}Handle(chain.deploy(CONTRACT_NAME, account, args, privateState, witnesses))\n\n        \
+                 /** Attach to an already-deployed instance on [chain]. */\n        \
+                 suspend fun join(\n            \
+                     chain: Chain,\n            \
+                     address: String,\n            \
+                     privateState: Any? = null,\n            \
+                     witnesses: Witnesses? = null,\n        \
+                 ): {cap}Handle = {cap}Handle(chain.join(CONTRACT_NAME, address, privateState, witnesses))\n    \
              }}\n\n    \
              val witnessesCallback: Witnesses = witnesses\n    \
              val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)\n    \
@@ -481,6 +501,74 @@ fn build_kt_ledger_body(
 
 fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
+}
+
+fn write_handle_class(
+    s: &mut String,
+    model: &BindingModel<'_>,
+    cap: &str,
+) -> Result<(), RenderError> {
+    writeln!(
+        s,
+        "/** Typed handle to a deployed or joined [{cap}] contract on a [Chain]. */\n\
+         class {cap}Handle(val contract: Contract) : AutoCloseable {{\n    \
+             val address: String get() = contract.address\n    \
+             val name: String get() = contract.name\n\n    \
+             fun asAccount(name: String): {cap}Handle = {cap}Handle(contract.asAccount(name))\n\n    \
+             suspend fun state(): Map<String, Any?> = contract.state()\n    \
+             suspend fun privateState(): Any? = contract.privateState()\n    \
+             suspend fun publicState(): ByteArray = contract.publicState()\n"
+    )
+    .map_err(render_err)?;
+
+    for c in &model.circuits {
+        let args_decl: String = c
+            .arguments
+            .iter()
+            .map(|a| format!("{}: {}", a.name, descriptor_kt(&a.arg_type)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut rv_items = Vec::with_capacity(c.arguments.len());
+        for a in c.arguments {
+            rv_items.push(arg_conv_kt(a, &a.name)?);
+        }
+        let call_args = if rv_items.is_empty() {
+            String::new()
+        } else {
+            format!(", {}", rv_items.join(", "))
+        };
+        writeln!(
+            s,
+            "    suspend fun {n}({args_decl}): Any? = contract.call(\"{n}\"{call_args})\n    \
+             suspend fun {n}Tx({args_decl}): Receipt = contract.tx(\"{n}\"{call_args})\n",
+            n = c.name,
+        )
+        .map_err(render_err)?;
+    }
+
+    for f in model.ledger {
+        let f_pas = pascal_case(&f.name);
+        match &f.storage {
+            Storage::Counter => {
+                writeln!(
+                    s,
+                    "    suspend fun read{f_pas}(): Long = contract.readLong(\"{n}\")",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+            _ => {
+                writeln!(
+                    s,
+                    "    suspend fun read{f_pas}(): Any? = contract.read(\"{n}\")",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+        }
+    }
+
+    writeln!(s, "\n    override fun close() = contract.close()\n}}\n").map_err(render_err)
 }
 
 fn ledger_field_kt(storage: &Storage) -> String {

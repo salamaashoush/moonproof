@@ -109,6 +109,29 @@ public sealed class ContractStateHandle {
     public HistoricMerkleTreeSnapshot ReadHistoricMerkleTreeField(uint index)
         => new HistoricMerkleTreeSnapshot(new MerkleTreeSnapshot(System.Array.Empty<byte>(), 0), System.Array.Empty<MerkleTreeSnapshot>());
 }
+
+public sealed record DeployOptions(string Account, RuntimeValue Args, RuntimeValue PrivateState);
+public sealed class Receipt {}
+
+public sealed class Contract : IDisposable {
+    public string Address() => "";
+    public string Name() => "";
+    public Contract AsAccount(string name) => this;
+    public Task<RuntimeValue> Call(string circuit, RuntimeValue[] args) => Task.FromResult<RuntimeValue>(new RuntimeValue.Null());
+    public Task<Receipt> Tx(string circuit, RuntimeValue[] args) => Task.FromResult(new Receipt());
+    public Task<RuntimeValue> Read(string field) => Task.FromResult<RuntimeValue>(new RuntimeValue.Null());
+    public Task<RuntimeValue> State() => Task.FromResult<RuntimeValue>(new RuntimeValue.Null());
+    public Task<RuntimeValue> PrivateState() => Task.FromResult<RuntimeValue>(new RuntimeValue.Null());
+    public Task<byte[]> PublicState() => Task.FromResult(System.Array.Empty<byte>());
+    public void Dispose() {}
+}
+
+public sealed class Chain {
+    public Task<Contract> Deploy(string contract) => Task.FromResult(new Contract());
+    public Task<Contract> DeployWith(string contract, DeployOptions options, Witnesses witnesses) => Task.FromResult(new Contract());
+    public Task<Contract> Join(string contract, string address) => Task.FromResult(new Contract());
+    public Task<Contract> JoinWith(string contract, string address, RuntimeValue privateState, Witnesses witnesses) => Task.FromResult(new Contract());
+}
 "#;
 
 fn check_one(name: &str) {

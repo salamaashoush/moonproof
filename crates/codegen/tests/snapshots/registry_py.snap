@@ -16,11 +16,15 @@ from dataclasses import dataclass, fields, is_dataclass
 from typing import Any, Awaitable, List, Optional, Union
 
 from moonproof import (
+    Account,
+    Chain,
+    Contract,
     ContractStateHandle,
     HistoricMerkleTreeSnapshot,
     IrExecutable,
     MapEntry,
     MerkleTreeSnapshot,
+    Receipt,
     RuntimeValue,
     RuntimeValueEntry,
     Witnesses,
@@ -124,6 +128,48 @@ class ConstructorResult:
 class RegistryLedger:
     round: int
 
+class RegistryHandle:
+    """Typed handle to a deployed or joined ``Registry`` contract on a :class:`Chain`."""
+
+    def __init__(self, contract: Contract) -> None:
+        self._contract: Contract = contract
+
+    @property
+    def contract(self) -> Contract:
+        return self._contract
+
+    @property
+    def address(self) -> str:
+        return self._contract.address
+
+    @property
+    def name(self) -> str:
+        return self._contract.name
+
+    def as_(self, account: Union[str, Account]) -> RegistryHandle:
+        return RegistryHandle(self._contract.as_(account))
+
+    def as_account(self, account: Union[str, Account]) -> RegistryHandle:
+        return self.as_(account)
+
+    def state(self) -> dict[str, Any]:
+        return self._contract.state()
+
+    def private_state(self) -> Any:
+        return self._contract.private_state()
+
+    def public_state(self) -> bytes:
+        return self._contract.public_state()
+
+    def incrementBy(self, amount: int) -> Any:
+        return self._contract.call("incrementBy", _to_runtime_value(amount))
+
+    def incrementBy_tx(self, amount: int) -> Receipt:
+        return self._contract.tx("incrementBy", _to_runtime_value(amount))
+
+    def read_round(self) -> int:
+        return int(self._contract.read("round"))
+
 class Registry:
     """Pure-compute contract surface emitted from runtime-ir.cbor.
     
@@ -173,6 +219,46 @@ class Registry:
         handle = state if isinstance(state, ContractStateHandle) else ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)
         return RegistryLedger(
             round=int(handle.read_counter_field(0)),
+        )
+
+    @classmethod
+    def deploy(
+        cls,
+        chain: Chain,
+        *,
+        as_: Optional[Union[str, Account]] = None,
+        args: Any = None,
+        private_state: Any = None,
+        witnesses: Optional[Witnesses] = None,
+    ) -> RegistryHandle:
+        """Deploy this contract on ``chain`` and return a typed handle."""
+        return RegistryHandle(
+            chain.deploy(
+                cls.CONTRACT_NAME,
+                as_=as_,
+                args=args,
+                private_state=private_state,
+                witnesses=witnesses,
+            )
+        )
+
+    @classmethod
+    def join(
+        cls,
+        chain: Chain,
+        address: str,
+        *,
+        private_state: Any = None,
+        witnesses: Optional[Witnesses] = None,
+    ) -> RegistryHandle:
+        """Attach to an already-deployed instance on ``chain``."""
+        return RegistryHandle(
+            chain.join(
+                cls.CONTRACT_NAME,
+                address,
+                private_state=private_state,
+                witnesses=witnesses,
+            )
         )
 
 class _RegistryCircuits:

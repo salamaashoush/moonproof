@@ -136,4 +136,67 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
   end
 
   PURE_CIRCUITS = {}.freeze
+
+  def self.deploy(chain, as: nil, args: nil, private_state: nil, witnesses: nil)
+    Handle.new(
+      chain.deploy(
+        CONTRACT_NAME,
+        as: as,
+        args: args,
+        private_state: private_state,
+        witnesses: witnesses,
+      )
+    )
+  end
+
+  def self.join(chain, address, private_state: nil, witnesses: nil)
+    Handle.new(
+      chain.join(
+        CONTRACT_NAME,
+        address,
+        private_state: private_state,
+        witnesses: witnesses,
+      )
+    )
+  end
+
+  class Handle
+    attr_reader :contract
+
+    def initialize(contract)
+      @contract = contract
+    end
+
+    def address
+      @contract.address
+    end
+
+    def name
+      @contract.name
+    end
+
+    def as_account(name)
+      Handle.new(@contract.as_account(name))
+    end
+
+    def state
+      @contract.state
+    end
+
+    def private_state
+      @contract.private_state
+    end
+
+    def public_state
+      @contract.public_state
+    end
+
+    def mint(domainSep, value, nonce, recipient)
+      @contract.call('mint', Mint.to_runtime_value(domainSep), Mint.to_runtime_value(value), Mint.to_runtime_value(nonce), Mint.to_runtime_value(recipient))
+    end
+
+    def mint_tx(domainSep, value, nonce, recipient)
+      @contract.tx('mint', Mint.to_runtime_value(domainSep), Mint.to_runtime_value(value), Mint.to_runtime_value(nonce), Mint.to_runtime_value(recipient))
+    end
+  end
 end

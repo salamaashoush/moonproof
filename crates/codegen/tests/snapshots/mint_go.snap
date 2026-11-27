@@ -216,3 +216,43 @@ func (cs *MintCircuits) Mint(ctx CircuitContext, DomainSep []byte, Value uint64,
         OutputBytes: res.OutputBytes,
     }, nil
 }
+
+// MintHandle is a typed handle to a deployed or joined Mint contract on a Chain.
+type MintHandle struct {
+    Contract *runtimeffi.Contract
+}
+
+// Deploy deploys Mint on chain and returns a typed handle.
+func Deploy(chain *runtimeffi.Chain, opts ...runtimeffi.DeployOption) (*MintHandle, error) {
+    c, err := chain.DeployContract(ContractName, opts...)
+    if err != nil { return nil, err }
+    return &MintHandle{Contract: c}, nil
+}
+
+// Join attaches to an already-deployed Mint instance on chain.
+func Join(chain *runtimeffi.Chain, address string) (*MintHandle, error) {
+    c, err := chain.JoinSync(ContractName, address)
+    if err != nil { return nil, err }
+    return &MintHandle{Contract: c}, nil
+}
+
+func (h *MintHandle) Address() string { return h.Contract.Address() }
+func (h *MintHandle) Name() string    { return h.Contract.Name() }
+
+func (h *MintHandle) AsAccount(name string) (*MintHandle, error) {
+    c, err := h.Contract.AsAccount(name)
+    if err != nil { return nil, err }
+    return &MintHandle{Contract: c}, nil
+}
+
+func (h *MintHandle) State() (runtimeffi.RuntimeValue, error) {
+    return h.Contract.StateSync()
+}
+
+func (h *MintHandle) Mint(DomainSep []byte, Value uint64, Nonce []byte, Recipient ZswapCoinPublicKey) (runtimeffi.RuntimeValue, error) {
+    return h.Contract.CallSync("mint", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueBytes{Value: DomainSep}, runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Value)}, runtimeffi.RuntimeValueBytes{Value: Nonce}, Recipient.ToRuntimeValue()})
+}
+
+func (h *MintHandle) MintTx(DomainSep []byte, Value uint64, Nonce []byte, Recipient ZswapCoinPublicKey) (*runtimeffi.Receipt, error) {
+    return h.Contract.TxSync("mint", []runtimeffi.RuntimeValue{runtimeffi.RuntimeValueBytes{Value: DomainSep}, runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Value)}, runtimeffi.RuntimeValueBytes{Value: Nonce}, Recipient.ToRuntimeValue()})
+}

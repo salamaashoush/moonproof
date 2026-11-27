@@ -145,6 +145,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     }
     writeln!(s, "}}\n").map_err(render_err)?;
 
+    write_handle_class(&mut s, &model, &cap)?;
+
     Ok(EmittedContract {
         source: s,
         source_filename: format!("{cap}.cs"),
@@ -178,7 +180,7 @@ fn write_preamble(
     // moonproof projects in the same assembly stay isolated.
     writeln!(
         s,
-        "using System;\nusing System.Collections.Generic;\nusing uniffi.moonproof;\n\nnamespace {project_ns}.Contracts.{cap};\n"
+        "using System;\nusing System.Collections.Generic;\nusing System.Threading.Tasks;\nusing uniffi.moonproof;\n\nnamespace {project_ns}.Contracts.{cap};\n"
     )
     .map_err(render_err)
 }
@@ -313,6 +315,27 @@ fn write_contract_class(
              }}\n\n    \
              public {cap}Ledger Ledger(byte[] state) {{\n        \
                  var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);\n{ledger_body}    \
+             }}\n\n    \
+             public static async Task<{cap}Handle> DeployAsync(\n        \
+                 Chain chain,\n        \
+                 DeployOptions? options = null,\n        \
+                 Witnesses? witnesses = null\n    \
+             ) {{\n        \
+                 var contract = options is null && witnesses is null\n            \
+                     ? await chain.Deploy(ContractName)\n            \
+                     : await chain.DeployWith(ContractName, options ?? new DeployOptions(null, null, null), witnesses);\n        \
+                 return new {cap}Handle(contract);\n    \
+             }}\n\n    \
+             public static async Task<{cap}Handle> JoinAsync(\n        \
+                 Chain chain,\n        \
+                 string address,\n        \
+                 RuntimeValue? privateState = null,\n        \
+                 Witnesses? witnesses = null\n    \
+             ) {{\n        \
+                 var contract = privateState is null && witnesses is null\n            \
+                     ? await chain.Join(ContractName, address)\n            \
+                     : await chain.JoinWith(ContractName, address, privateState, witnesses);\n        \
+                 return new {cap}Handle(contract);\n    \
              }}\n\
          }}\n\n",
     )
@@ -396,6 +419,80 @@ fn build_cs_ledger_body(
 
 fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
+}
+
+fn write_handle_class(
+    s: &mut String,
+    model: &BindingModel<'_>,
+    cap: &str,
+) -> Result<(), RenderError> {
+    writeln!(
+        s,
+        "public sealed class {cap}Handle : IDisposable {{\n    \
+             public Contract Contract {{ get; }}\n\n    \
+             public {cap}Handle(Contract contract) {{ Contract = contract; }}\n\n    \
+             public string Address => Contract.Address();\n    \
+             public string Name => Contract.Name();\n\n    \
+             public {cap}Handle AsAccount(string name) => new {cap}Handle(Contract.AsAccount(name));\n\n    \
+             public Task<RuntimeValue> StateAsync() => Contract.State();\n    \
+             public Task<RuntimeValue> PrivateStateAsync() => Contract.PrivateState();\n    \
+             public Task<byte[]> PublicStateAsync() => Contract.PublicState();\n"
+    )
+    .map_err(render_err)?;
+
+    for c in &model.circuits {
+        let n_pas = pascal(c.name);
+        let args_decl: String = c
+            .arguments
+            .iter()
+            .map(|a| format!("{} {}", descriptor_cs(&a.arg_type), a.name))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut rv_items = Vec::with_capacity(c.arguments.len());
+        for a in c.arguments {
+            rv_items.push(arg_conv_cs(a, &a.name)?);
+        }
+        let rv_arr = if rv_items.is_empty() {
+            "System.Array.Empty<RuntimeValue>()".to_owned()
+        } else {
+            format!("new RuntimeValue[] {{ {} }}", rv_items.join(", "))
+        };
+        writeln!(
+            s,
+            "    public Task<RuntimeValue> {n_pas}Async({args_decl}) =>\n        \
+                 Contract.Call(\"{n}\", {rv_arr});\n\n    \
+             public Task<Receipt> {n_pas}TxAsync({args_decl}) =>\n        \
+                 Contract.Tx(\"{n}\", {rv_arr});\n",
+            n = c.name,
+        )
+        .map_err(render_err)?;
+    }
+
+    for f in model.ledger {
+        let f_pas = pascal(&f.name);
+        match &f.storage {
+            Storage::Counter => {
+                writeln!(
+                    s,
+                    "    public async Task<ulong> Read{f_pas}Async() =>\n        \
+                         ulong.Parse(((RuntimeValue.Int)(await Contract.Read(\"{n}\"))).Value);\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+            _ => {
+                writeln!(
+                    s,
+                    "    public Task<RuntimeValue> Read{f_pas}Async() =>\n        \
+                         Contract.Read(\"{n}\");\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+        }
+    }
+
+    writeln!(s, "    public void Dispose() => Contract.Dispose();\n}}\n").map_err(render_err)
 }
 
 fn pascal(s: &str) -> String {

@@ -11,11 +11,14 @@ source: crates/codegen/tests/golden.rs
 
 package app.contracts.vault
 
+import io.moonproof.Chain
+import io.moonproof.Contract
 import uniffi.moonproof.ContractStateHandle
 import uniffi.moonproof.HistoricMerkleTreeSnapshot
 import uniffi.moonproof.IrExecutable
 import uniffi.moonproof.MapEntry
 import uniffi.moonproof.MerkleTreeSnapshot
+import uniffi.moonproof.Receipt
 import uniffi.moonproof.RuntimeValue
 import uniffi.moonproof.RuntimeValueEntry
 import uniffi.moonproof.Witnesses
@@ -168,6 +171,23 @@ class Vault(witnesses: Witnesses) {
         )
         /** runtime-ir.cbor bytes, base64-encoded. */
 RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
+
+        /** Deploy this contract on [chain] and return a typed handle. */
+        suspend fun deploy(
+            chain: Chain,
+            account: String? = null,
+            args: Any? = null,
+            privateState: Any? = null,
+            witnesses: Witnesses? = null,
+        ): VaultHandle = VaultHandle(chain.deploy(CONTRACT_NAME, account, args, privateState, witnesses))
+
+        /** Attach to an already-deployed instance on [chain]. */
+        suspend fun join(
+            chain: Chain,
+            address: String,
+            privateState: Any? = null,
+            witnesses: Witnesses? = null,
+        ): VaultHandle = VaultHandle(chain.join(CONTRACT_NAME, address, privateState, witnesses))
     }
 
     val witnessesCallback: Witnesses = witnesses
@@ -238,4 +258,25 @@ class VaultCircuits(private val executable: IrExecutable) {
             outputBytes = res.outputBytes,
         )
     }
+}
+
+/** Typed handle to a deployed or joined [Vault] contract on a [Chain]. */
+class VaultHandle(val contract: Contract) : AutoCloseable {
+    val address: String get() = contract.address
+    val name: String get() = contract.name
+
+    fun asAccount(name: String): VaultHandle = VaultHandle(contract.asAccount(name))
+
+    suspend fun state(): Map<String, Any?> = contract.state()
+    suspend fun privateState(): Any? = contract.privateState()
+    suspend fun publicState(): ByteArray = contract.publicState()
+
+    suspend fun deposit(coin: ShieldedCoinInfo): Any? = contract.call("deposit", coin.toRuntimeValue())
+    suspend fun depositTx(coin: ShieldedCoinInfo): Receipt = contract.tx("deposit", coin.toRuntimeValue())
+
+    suspend fun withdraw(qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: java.math.BigInteger): Any? = contract.call("withdraw", qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.Int(value.toString()))
+    suspend fun withdrawTx(qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: java.math.BigInteger): Receipt = contract.tx("withdraw", qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.Int(value.toString()))
+
+
+    override fun close() = contract.close()
 }

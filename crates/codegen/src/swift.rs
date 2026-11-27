@@ -125,6 +125,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     }
     writeln!(s, "}}\n").map_err(render_err)?;
 
+    write_handle_class(&mut s, &model)?;
+
     Ok(EmittedContract {
         source: s,
         source_filename: format!("{name}.swift"),
@@ -285,6 +287,38 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
              }}\n\n    \
              public func ledger(_ state: Data) throws -> {cap}Ledger {{\n        \
                  let handle = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)\n{ledger_body}    \
+             }}\n\n    \
+             /// Deploy this contract on `chain` and return a typed handle.\n    \
+             public static func deploy(\n        \
+                 on chain: Chain,\n        \
+                 as account: String? = nil,\n        \
+                 args: RuntimeValue? = nil,\n        \
+                 privateState: RuntimeValue? = nil,\n        \
+                 witnesses: Witnesses? = nil\n    \
+             ) async throws -> {cap}Handle {{\n        \
+                 let contract = try await chain.deploy(\n            \
+                     Self.contractName,\n            \
+                     as: account,\n            \
+                     args: args,\n            \
+                     privateState: privateState,\n            \
+                     witnesses: witnesses\n        \
+                 )\n        \
+                 return {cap}Handle(contract: contract)\n    \
+             }}\n\n    \
+             /// Attach to an already-deployed instance on `chain`.\n    \
+             public static func join(\n        \
+                 on chain: Chain,\n        \
+                 address: String,\n        \
+                 privateState: RuntimeValue? = nil,\n        \
+                 witnesses: Witnesses? = nil\n    \
+             ) async throws -> {cap}Handle {{\n        \
+                 let contract = try await chain.join(\n            \
+                     Self.contractName,\n            \
+                     address: address,\n            \
+                     privateState: privateState,\n            \
+                     witnesses: witnesses\n        \
+                 )\n        \
+                 return {cap}Handle(contract: contract)\n    \
              }}\n\
          }}\n"
     )
@@ -381,6 +415,79 @@ fn build_swift_ledger_body(
 
 fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
+}
+
+fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
+    let cap = &model.meta.pascal;
+    writeln!(
+        s,
+        "/// Typed handle to a deployed or joined `{cap}` contract on a `Chain`.\n\
+         public final class {cap}Handle {{\n    \
+             public let contract: Contract\n\n    \
+             public init(contract: Contract) {{ self.contract = contract }}\n\n    \
+             public var address: String {{ contract.address() }}\n    \
+             public var name: String {{ contract.name() }}\n\n    \
+             public func asAccount(_ name: String) throws -> {cap}Handle {{\n        \
+                 {cap}Handle(contract: try contract.asAccount(name: name))\n    \
+             }}\n\n    \
+             public func state() async throws -> RuntimeValue {{ try await contract.state() }}\n    \
+             public func privateState() async throws -> RuntimeValue {{ try await contract.privateState() }}\n    \
+             public func publicState() async throws -> Data {{ try await contract.publicState() }}\n"
+    )
+    .map_err(render_err)?;
+
+    for c in &model.circuits {
+        let args_decl: String = c
+            .arguments
+            .iter()
+            .map(|a| format!("{}: {}", a.name, descriptor_swift(&a.arg_type)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut rv_items = Vec::with_capacity(c.arguments.len());
+        for a in c.arguments {
+            rv_items.push(arg_conv_swift(a, &a.name)?);
+        }
+        let rv_arr = format!("[{}]", rv_items.join(", "));
+        writeln!(
+            s,
+            "    public func {n}({args_decl}) async throws -> RuntimeValue {{\n        \
+                 try await contract.call(circuit: \"{n}\", args: {rv_arr})\n    \
+             }}\n\n    \
+             public func {n}Tx({args_decl}) async throws -> Receipt {{\n        \
+                 try await contract.tx(circuit: \"{n}\", args: {rv_arr})\n    \
+             }}\n",
+            n = c.name,
+        )
+        .map_err(render_err)?;
+    }
+
+    for f in model.ledger {
+        let f_pas = crate::pascal_case(&f.name);
+        match &f.storage {
+            Storage::Counter => {
+                writeln!(
+                    s,
+                    "    public func read{f_pas}() async throws -> Int64 {{\n        \
+                         try await contract.readInt64(\"{n}\")\n    \
+                     }}\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+            _ => {
+                writeln!(
+                    s,
+                    "    public func read{f_pas}() async throws -> RuntimeValue {{\n        \
+                         try await contract.read(field: \"{n}\")\n    \
+                     }}\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
+        }
+    }
+
+    writeln!(s, "}}\n").map_err(render_err)
 }
 
 fn ledger_field_swift(storage: &Storage) -> String {

@@ -16,6 +16,9 @@ from dataclasses import dataclass, fields, is_dataclass
 from typing import Any, Awaitable, List, Optional, Union
 
 from moonproof import (
+    Account,
+    Chain,
+    Contract,
     ContractStateHandle,
     Curve25519Point,
     HistoricMerkleTreeSnapshot,
@@ -23,6 +26,7 @@ from moonproof import (
     JubjubPoint,
     MapEntry,
     MerkleTreeSnapshot,
+    Receipt,
     RuntimeValue,
     RuntimeValueEntry,
     Secp256k1Point,
@@ -152,6 +156,87 @@ class CurvePointsLedger:
     r1: RuntimeValue  # decoded shape: Secp256r1Point
     ed: RuntimeValue  # decoded shape: Curve25519Point
 
+class CurvePointsHandle:
+    """Typed handle to a deployed or joined ``CurvePoints`` contract on a :class:`Chain`."""
+
+    def __init__(self, contract: Contract) -> None:
+        self._contract: Contract = contract
+
+    @property
+    def contract(self) -> Contract:
+        return self._contract
+
+    @property
+    def address(self) -> str:
+        return self._contract.address
+
+    @property
+    def name(self) -> str:
+        return self._contract.name
+
+    def as_(self, account: Union[str, Account]) -> CurvePointsHandle:
+        return CurvePointsHandle(self._contract.as_(account))
+
+    def as_account(self, account: Union[str, Account]) -> CurvePointsHandle:
+        return self.as_(account)
+
+    def state(self) -> dict[str, Any]:
+        return self._contract.state()
+
+    def private_state(self) -> Any:
+        return self._contract.private_state()
+
+    def public_state(self) -> bytes:
+        return self._contract.public_state()
+
+    def swapJubjub(self, p: JubjubPoint) -> Any:
+        return self._contract.call("swapJubjub", _to_runtime_value(p))
+
+    def swapJubjub_tx(self, p: JubjubPoint) -> Receipt:
+        return self._contract.tx("swapJubjub", _to_runtime_value(p))
+
+    def swapK1(self, p: Secp256k1Point) -> Any:
+        return self._contract.call("swapK1", _to_runtime_value(p))
+
+    def swapK1_tx(self, p: Secp256k1Point) -> Receipt:
+        return self._contract.tx("swapK1", _to_runtime_value(p))
+
+    def swapR1(self, p: Secp256r1Point) -> Any:
+        return self._contract.call("swapR1", _to_runtime_value(p))
+
+    def swapR1_tx(self, p: Secp256r1Point) -> Receipt:
+        return self._contract.tx("swapR1", _to_runtime_value(p))
+
+    def swapEd(self, p: Curve25519Point) -> Any:
+        return self._contract.call("swapEd", _to_runtime_value(p))
+
+    def swapEd_tx(self, p: Curve25519Point) -> Receipt:
+        return self._contract.tx("swapEd", _to_runtime_value(p))
+
+    def setEdFromSignature(self, sig: Ed25519Signature) -> Any:
+        return self._contract.call("setEdFromSignature", _to_runtime_value(sig))
+
+    def setEdFromSignature_tx(self, sig: Ed25519Signature) -> Receipt:
+        return self._contract.tx("setEdFromSignature", _to_runtime_value(sig))
+
+    def setWeierstrass(self, keys: WeierstrassKeys) -> Any:
+        return self._contract.call("setWeierstrass", _to_runtime_value(keys))
+
+    def setWeierstrass_tx(self, keys: WeierstrassKeys) -> Receipt:
+        return self._contract.tx("setWeierstrass", _to_runtime_value(keys))
+
+    def read_jubjub(self) -> Any:
+        return self._contract.read("jubjub")
+
+    def read_k1(self) -> Any:
+        return self._contract.read("k1")
+
+    def read_r1(self) -> Any:
+        return self._contract.read("r1")
+
+    def read_ed(self) -> Any:
+        return self._contract.read("ed")
+
 class CurvePoints:
     """Pure-compute contract surface emitted from runtime-ir.cbor.
     
@@ -209,6 +294,46 @@ class CurvePoints:
             k1=handle.read_cell_field(1),
             r1=handle.read_cell_field(2),
             ed=handle.read_cell_field(3),
+        )
+
+    @classmethod
+    def deploy(
+        cls,
+        chain: Chain,
+        *,
+        as_: Optional[Union[str, Account]] = None,
+        args: Any = None,
+        private_state: Any = None,
+        witnesses: Optional[Witnesses] = None,
+    ) -> CurvePointsHandle:
+        """Deploy this contract on ``chain`` and return a typed handle."""
+        return CurvePointsHandle(
+            chain.deploy(
+                cls.CONTRACT_NAME,
+                as_=as_,
+                args=args,
+                private_state=private_state,
+                witnesses=witnesses,
+            )
+        )
+
+    @classmethod
+    def join(
+        cls,
+        chain: Chain,
+        address: str,
+        *,
+        private_state: Any = None,
+        witnesses: Optional[Witnesses] = None,
+    ) -> CurvePointsHandle:
+        """Attach to an already-deployed instance on ``chain``."""
+        return CurvePointsHandle(
+            chain.join(
+                cls.CONTRACT_NAME,
+                address,
+                private_state=private_state,
+                witnesses=witnesses,
+            )
         )
 
 class _CurvePointsCircuits:

@@ -185,3 +185,49 @@ func (cs *CounterCircuits) Increment(ctx CircuitContext) (CircuitResults, error)
         OutputBytes: res.OutputBytes,
     }, nil
 }
+
+// CounterHandle is a typed handle to a deployed or joined Counter contract on a Chain.
+type CounterHandle struct {
+    Contract *runtimeffi.Contract
+}
+
+// Deploy deploys Counter on chain and returns a typed handle.
+func Deploy(chain *runtimeffi.Chain, opts ...runtimeffi.DeployOption) (*CounterHandle, error) {
+    c, err := chain.DeployContract(ContractName, opts...)
+    if err != nil { return nil, err }
+    return &CounterHandle{Contract: c}, nil
+}
+
+// Join attaches to an already-deployed Counter instance on chain.
+func Join(chain *runtimeffi.Chain, address string) (*CounterHandle, error) {
+    c, err := chain.JoinSync(ContractName, address)
+    if err != nil { return nil, err }
+    return &CounterHandle{Contract: c}, nil
+}
+
+func (h *CounterHandle) Address() string { return h.Contract.Address() }
+func (h *CounterHandle) Name() string    { return h.Contract.Name() }
+
+func (h *CounterHandle) AsAccount(name string) (*CounterHandle, error) {
+    c, err := h.Contract.AsAccount(name)
+    if err != nil { return nil, err }
+    return &CounterHandle{Contract: c}, nil
+}
+
+func (h *CounterHandle) State() (runtimeffi.RuntimeValue, error) {
+    return h.Contract.StateSync()
+}
+
+func (h *CounterHandle) Increment() (runtimeffi.RuntimeValue, error) {
+    return h.Contract.CallSync("increment", []runtimeffi.RuntimeValue{})
+}
+
+func (h *CounterHandle) IncrementTx() (*runtimeffi.Receipt, error) {
+    return h.Contract.TxSync("increment", []runtimeffi.RuntimeValue{})
+}
+
+func (h *CounterHandle) ReadRound() (uint64, error) {
+    v, err := h.Contract.ReadSync("round")
+    if err != nil { return 0, err }
+    return runtimeffi.AsUint64(v)
+}

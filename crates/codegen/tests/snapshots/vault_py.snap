@@ -16,11 +16,15 @@ from dataclasses import dataclass, fields, is_dataclass
 from typing import Any, Awaitable, List, Optional, Union
 
 from moonproof import (
+    Account,
+    Chain,
+    Contract,
     ContractStateHandle,
     HistoricMerkleTreeSnapshot,
     IrExecutable,
     MapEntry,
     MerkleTreeSnapshot,
+    Receipt,
     RuntimeValue,
     RuntimeValueEntry,
     Witnesses,
@@ -153,6 +157,51 @@ class ConstructorResult:
 class VaultLedger:
     pass
 
+class VaultHandle:
+    """Typed handle to a deployed or joined ``Vault`` contract on a :class:`Chain`."""
+
+    def __init__(self, contract: Contract) -> None:
+        self._contract: Contract = contract
+
+    @property
+    def contract(self) -> Contract:
+        return self._contract
+
+    @property
+    def address(self) -> str:
+        return self._contract.address
+
+    @property
+    def name(self) -> str:
+        return self._contract.name
+
+    def as_(self, account: Union[str, Account]) -> VaultHandle:
+        return VaultHandle(self._contract.as_(account))
+
+    def as_account(self, account: Union[str, Account]) -> VaultHandle:
+        return self.as_(account)
+
+    def state(self) -> dict[str, Any]:
+        return self._contract.state()
+
+    def private_state(self) -> Any:
+        return self._contract.private_state()
+
+    def public_state(self) -> bytes:
+        return self._contract.public_state()
+
+    def deposit(self, coin: ShieldedCoinInfo) -> Any:
+        return self._contract.call("deposit", _to_runtime_value(coin))
+
+    def deposit_tx(self, coin: ShieldedCoinInfo) -> Receipt:
+        return self._contract.tx("deposit", _to_runtime_value(coin))
+
+    def withdraw(self, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: int) -> Any:
+        return self._contract.call("withdraw", _to_runtime_value(qcoin), _to_runtime_value(recipient), _to_runtime_value(value))
+
+    def withdraw_tx(self, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: int) -> Receipt:
+        return self._contract.tx("withdraw", _to_runtime_value(qcoin), _to_runtime_value(recipient), _to_runtime_value(value))
+
 class Vault:
     """Pure-compute contract surface emitted from runtime-ir.cbor.
     
@@ -202,6 +251,46 @@ class Vault:
     def ledger(self, state: Union[bytes, ContractStateHandle]) -> VaultLedger:
         handle = state if isinstance(state, ContractStateHandle) else ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)
         return VaultLedger()
+
+    @classmethod
+    def deploy(
+        cls,
+        chain: Chain,
+        *,
+        as_: Optional[Union[str, Account]] = None,
+        args: Any = None,
+        private_state: Any = None,
+        witnesses: Optional[Witnesses] = None,
+    ) -> VaultHandle:
+        """Deploy this contract on ``chain`` and return a typed handle."""
+        return VaultHandle(
+            chain.deploy(
+                cls.CONTRACT_NAME,
+                as_=as_,
+                args=args,
+                private_state=private_state,
+                witnesses=witnesses,
+            )
+        )
+
+    @classmethod
+    def join(
+        cls,
+        chain: Chain,
+        address: str,
+        *,
+        private_state: Any = None,
+        witnesses: Optional[Witnesses] = None,
+    ) -> VaultHandle:
+        """Attach to an already-deployed instance on ``chain``."""
+        return VaultHandle(
+            chain.join(
+                cls.CONTRACT_NAME,
+                address,
+                private_state=private_state,
+                witnesses=witnesses,
+            )
+        )
 
 class _VaultCircuits:
     def __init__(self, executable: IrExecutable) -> None:

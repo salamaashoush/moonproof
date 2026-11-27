@@ -275,4 +275,123 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
   end
 
   PURE_CIRCUITS = {}.freeze
+
+  def self.deploy(chain, as: nil, args: nil, private_state: nil, witnesses: nil)
+    Handle.new(
+      chain.deploy(
+        CONTRACT_NAME,
+        as: as,
+        args: args,
+        private_state: private_state,
+        witnesses: witnesses,
+      )
+    )
+  end
+
+  def self.join(chain, address, private_state: nil, witnesses: nil)
+    Handle.new(
+      chain.join(
+        CONTRACT_NAME,
+        address,
+        private_state: private_state,
+        witnesses: witnesses,
+      )
+    )
+  end
+
+  class Handle
+    attr_reader :contract
+
+    def initialize(contract)
+      @contract = contract
+    end
+
+    def address
+      @contract.address
+    end
+
+    def name
+      @contract.name
+    end
+
+    def as_account(name)
+      Handle.new(@contract.as_account(name))
+    end
+
+    def state
+      @contract.state
+    end
+
+    def private_state
+      @contract.private_state
+    end
+
+    def public_state
+      @contract.public_state
+    end
+
+    def swapJubjub(p)
+      @contract.call('swapJubjub', CurvePoints.to_runtime_value(p))
+    end
+
+    def swapJubjub_tx(p)
+      @contract.tx('swapJubjub', CurvePoints.to_runtime_value(p))
+    end
+
+    def swapK1(p)
+      @contract.call('swapK1', CurvePoints.to_runtime_value(p))
+    end
+
+    def swapK1_tx(p)
+      @contract.tx('swapK1', CurvePoints.to_runtime_value(p))
+    end
+
+    def swapR1(p)
+      @contract.call('swapR1', CurvePoints.to_runtime_value(p))
+    end
+
+    def swapR1_tx(p)
+      @contract.tx('swapR1', CurvePoints.to_runtime_value(p))
+    end
+
+    def swapEd(p)
+      @contract.call('swapEd', CurvePoints.to_runtime_value(p))
+    end
+
+    def swapEd_tx(p)
+      @contract.tx('swapEd', CurvePoints.to_runtime_value(p))
+    end
+
+    def setEdFromSignature(sig)
+      @contract.call('setEdFromSignature', CurvePoints.to_runtime_value(sig))
+    end
+
+    def setEdFromSignature_tx(sig)
+      @contract.tx('setEdFromSignature', CurvePoints.to_runtime_value(sig))
+    end
+
+    def setWeierstrass(keys)
+      @contract.call('setWeierstrass', CurvePoints.to_runtime_value(keys))
+    end
+
+    def setWeierstrass_tx(keys)
+      @contract.tx('setWeierstrass', CurvePoints.to_runtime_value(keys))
+    end
+
+    def read_jubjub
+      @contract.read('jubjub')
+    end
+
+    def read_k1
+      @contract.read('k1')
+    end
+
+    def read_r1
+      @contract.read('r1')
+    end
+
+    def read_ed
+      @contract.read('ed')
+    end
+  end
 end

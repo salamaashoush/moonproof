@@ -6,6 +6,7 @@ source: crates/codegen/tests/golden.rs
 // Do not edit by hand. Re-run `moonproof codegen --lang csharp`.
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using uniffi.moonproof;
 
 namespace App.Contracts.Vault;
@@ -181,6 +182,29 @@ RuntimeIrCborBase64 = "<scrubbed>
         var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);
         return new VaultLedger();
     }
+
+    public static async Task<VaultHandle> DeployAsync(
+        Chain chain,
+        DeployOptions? options = null,
+        Witnesses? witnesses = null
+    ) {
+        var contract = options is null && witnesses is null
+            ? await chain.Deploy(ContractName)
+            : await chain.DeployWith(ContractName, options ?? new DeployOptions(null, null, null), witnesses);
+        return new VaultHandle(contract);
+    }
+
+    public static async Task<VaultHandle> JoinAsync(
+        Chain chain,
+        string address,
+        RuntimeValue? privateState = null,
+        Witnesses? witnesses = null
+    ) {
+        var contract = privateState is null && witnesses is null
+            ? await chain.Join(ContractName, address)
+            : await chain.JoinWith(ContractName, address, privateState, witnesses);
+        return new VaultHandle(contract);
+    }
 }
 
 
@@ -217,4 +241,33 @@ public sealed class VaultCircuits {
         };
         return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);
     }
+}
+
+public sealed class VaultHandle : IDisposable {
+    public Contract Contract { get; }
+
+    public VaultHandle(Contract contract) { Contract = contract; }
+
+    public string Address => Contract.Address();
+    public string Name => Contract.Name();
+
+    public VaultHandle AsAccount(string name) => new VaultHandle(Contract.AsAccount(name));
+
+    public Task<RuntimeValue> StateAsync() => Contract.State();
+    public Task<RuntimeValue> PrivateStateAsync() => Contract.PrivateState();
+    public Task<byte[]> PublicStateAsync() => Contract.PublicState();
+
+    public Task<RuntimeValue> DepositAsync(ShieldedCoinInfo coin) =>
+        Contract.Call("deposit", new RuntimeValue[] { coin.ToRuntimeValue() });
+
+    public Task<Receipt> DepositTxAsync(ShieldedCoinInfo coin) =>
+        Contract.Tx("deposit", new RuntimeValue[] { coin.ToRuntimeValue() });
+
+    public Task<RuntimeValue> WithdrawAsync(QualifiedShieldedCoinInfo qcoin, ZswapCoinPublicKey recipient, System.Numerics.BigInteger value) =>
+        Contract.Call("withdraw", new RuntimeValue[] { qcoin.ToRuntimeValue(), recipient.ToRuntimeValue(), new RuntimeValue.Int(value.ToString()) });
+
+    public Task<Receipt> WithdrawTxAsync(QualifiedShieldedCoinInfo qcoin, ZswapCoinPublicKey recipient, System.Numerics.BigInteger value) =>
+        Contract.Tx("withdraw", new RuntimeValue[] { qcoin.ToRuntimeValue(), recipient.ToRuntimeValue(), new RuntimeValue.Int(value.ToString()) });
+
+    public void Dispose() => Contract.Dispose();
 }
