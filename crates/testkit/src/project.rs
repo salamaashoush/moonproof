@@ -42,16 +42,39 @@ impl Project {
         Self::with(Some(root), config)
     }
 
-    /// The project whose `moonproof.toml` the working directory is in,
-    /// or, outside one, the user's configuration alone: then accounts and
-    /// networks resolve, and project contracts do not.
+    /// The project whose `moonproof.toml` the working directory (or
+    /// `MOONPROOF_PROJECT_ROOT` when set) is in, or, outside one, the
+    /// user's configuration alone: then accounts and networks resolve,
+    /// and project contracts do not.
     ///
     /// # Errors
     ///
     /// When a configuration file does not parse.
     pub fn from_working_directory() -> Result<Self> {
+        if let Ok(root) = std::env::var("MOONPROOF_PROJECT_ROOT") {
+            if !root.is_empty() {
+                return Self::from_dir(Path::new(&root));
+            }
+        }
         let resolved =
             moonproof_config::resolver::resolve().map_err(|e| Error::Config(format!("{e:#}")))?;
+        let root = resolved
+            .project_path
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf);
+        Ok(Self::with(root, resolved.merged))
+    }
+
+    /// The project whose `moonproof.toml` is at or above `dir`, or,
+    /// outside one, the user's configuration alone.
+    ///
+    /// # Errors
+    ///
+    /// When a configuration file does not parse.
+    pub fn from_dir(dir: &Path) -> Result<Self> {
+        let resolved = moonproof_config::resolver::resolve_from(dir)
+            .map_err(|e| Error::Config(format!("{e:#}")))?;
         let root = resolved
             .project_path
             .as_deref()

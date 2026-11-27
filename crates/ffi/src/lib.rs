@@ -59,6 +59,7 @@ pub mod providers;
 pub mod runtime_ir;
 pub mod runtime_value;
 pub mod state_fold;
+pub mod testkit;
 pub mod types;
 pub mod walker;
 pub mod wallet;

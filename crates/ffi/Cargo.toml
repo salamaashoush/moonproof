@@ -22,6 +22,7 @@ moonproof-runtime-ir.workspace = true
 moonproof-indexer-client.workspace = true
 moonproof-node-client.workspace = true
 moonproof-ledger = { workspace = true }
+moonproof-testkit = { workspace = true, features = ["network"] }
 rand.workspace = true
 ethnum.workspace = true
 uniffi = { version = "0.32", features = ["tokio", "cli"] }
@@ -34,7 +35,7 @@ serde.workspace = true
 serde_json.workspace = true
 num-bigint.workspace = true
 num-traits.workspace = true
-tokio = { workspace = true, features = ["sync"] }
+tokio = { workspace = true, features = ["sync", "rt-multi-thread"] }
 
 [dev-dependencies]
 # Property-based round-trip testing for the orphan-rule byte

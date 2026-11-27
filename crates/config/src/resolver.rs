@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 
-use super::paths::{project_path, user_path};
+use super::paths::{user_path, walk_project_root};
 use super::schema::{
     defaults, AccountSection, Config, ContractSection, DevSection, HarnessOverrideSection,
     NetworkSection, ProjectSection, ToolchainSection, WalletSection,
@@ -58,7 +58,12 @@ impl ResolvedConfig {
 }
 
 pub fn resolve() -> Result<ResolvedConfig> {
-    let project = project_path()?;
+    let cwd = std::env::current_dir().context("getting current working directory")?;
+    resolve_from(&cwd)
+}
+
+pub fn resolve_from(start: &std::path::Path) -> Result<ResolvedConfig> {
+    let project = walk_project_root(start);
     let user = user_path()?;
 
     let project_layer = match &project {
