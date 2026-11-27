@@ -20,13 +20,15 @@ moonproof-session = { workspace = true }
 moonproof-keystore = { workspace = true }
 moonproof-prover = { workspace = true }
 moonproof-node-client = { workspace = true }
+moonproof-indexer-client = { workspace = true }
 moonproof-config = { workspace = true }
+moonproof-testkit = { workspace = true, features = ["network"] }
 
 # midnight-ledger types surfaced through the wallet provider's
-# balance_tx + signing pipeline. Re-exported under
-# `moonproof_dapp::ledger::*` so dapps don't need a direct
-# `midnight-*` dependency.
+# balance_tx + signing pipeline. Kept internal so dapps never need a
+# direct `midnight-*` or `moonproof-ledger` dependency.
 moonproof-ledger = { workspace = true }
+futures-util = { workspace = true }
 hex = { workspace = true }
 anyhow = { workspace = true }
 thiserror = { workspace = true }
@@ -34,6 +36,8 @@ tokio = { workspace = true, features = ["full"] }
 tracing = { workspace = true }
 async-trait = { workspace = true }
 rand = { workspace = true }
+sha2 = { workspace = true }
+zeroize = { workspace = true }
 
 [lints]
 workspace = true
