@@ -13,19 +13,80 @@ use crate::rust::naming::{ident, to_snake_case, ty_from_str};
 
 /// Resolve `descriptor` through codegen-core's `Resolver` and return
 /// the user-facing Rust type token stream — qualified with `types::`
-/// for nominals (struct / enum) so callers from outside the `types`
-/// submodule resolve them.
+/// for nominals (struct / enum), including nominals nested inside
+/// `Vector<N, T>` or `Tuple<...>`, so callers from outside the `types`
+/// submodule resolve them cleanly.
 ///
-/// `TypesTable` is process-statically cached via `OnceLock`; the
-/// `Resolver` itself is cheap to instantiate once we've loaded the
-/// table (it only carries a per-call dedup map).
-pub(crate) fn render_rust_type(d: &TypeDescriptor) -> Result<TokenStream> {
-    let table = types_table();
-    let mut resolver = moonproof_codegen_core::Resolver::new(table);
-    let binding = resolver.resolve("ledger", d).map_err(RustEmitError::Core)?;
-    let rendered = qualify_binding(&binding);
-    let parsed = ty_from_str(&rendered)?;
-    Ok(quote! { #parsed })
+/// Uses `typed`'s descriptor table when available so disambiguated
+/// canonical names (such as `Either_d10`) match the exact declaration
+/// emitted into `pub mod types`.
+pub(crate) fn render_rust_type_with(
+    d: &TypeDescriptor,
+    typed: Option<&TypedContractIR>,
+) -> Result<TokenStream> {
+    match d {
+        TypeDescriptor::Vector { length, elt_type } => {
+            let inner = render_rust_type_with(elt_type, typed)?;
+            let n_lit = Literal::usize_unsuffixed(*length as usize);
+            Ok(quote! { [#inner; #n_lit] })
+        }
+        TypeDescriptor::Tuple { types } => {
+            if types.is_empty() {
+                return Ok(quote! { () });
+            }
+            let parts: Vec<TokenStream> = types
+                .iter()
+                .map(|t| render_rust_type_with(t, typed))
+                .collect::<Result<Vec<_>>>()?;
+            if parts.len() == 1 {
+                let only = &parts[0];
+                Ok(quote! { (#only,) })
+            } else {
+                Ok(quote! { (#( #parts ),*) })
+            }
+        }
+        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
+            render_rust_type_with(of, typed)
+        }
+        TypeDescriptor::Struct { .. } | TypeDescriptor::Enum { .. } => {
+            if let Some(t) = typed {
+                if let Some(canonical) = find_canonical_nominal(d, t) {
+                    let parsed = ty_from_str(&format!("types::{canonical}"))?;
+                    return Ok(quote! { #parsed });
+                }
+            }
+            let table = types_table();
+            let mut resolver = moonproof_codegen_core::Resolver::new(table);
+            let binding = resolver.resolve("ledger", d).map_err(RustEmitError::Core)?;
+            let rendered = qualify_binding(&binding);
+            let parsed = ty_from_str(&rendered)?;
+            Ok(quote! { #parsed })
+        }
+        _ => {
+            let table = types_table();
+            let mut resolver = moonproof_codegen_core::Resolver::new(table);
+            let binding = resolver.resolve("ledger", d).map_err(RustEmitError::Core)?;
+            let rendered = qualify_binding(&binding);
+            let parsed = ty_from_str(&rendered)?;
+            Ok(quote! { #parsed })
+        }
+    }
+}
+
+fn find_canonical_nominal(d: &TypeDescriptor, typed: &TypedContractIR) -> Option<String> {
+    for (id, desc) in &typed.runtime_ir.descriptors {
+        if desc == d {
+            if let Some(binding) = typed.descriptor_bindings.get(id) {
+                match &binding.kind {
+                    BindingKind::Struct(decl) | BindingKind::Enum(decl) => {
+                        return Some(decl.canonical_name.clone());
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    None
 }
 
 fn types_table() -> &'static moonproof_codegen_core::TypesTable {
@@ -48,11 +109,14 @@ fn qualify_binding(b: &RustBinding) -> String {
 /// inline construction for the composite shapes (`Vector<N, T>`,
 /// `Tuple<...>`) that have no blanket `From<[T; N]>` impl in stable
 /// Rust.
-fn encode_call(d: &TypeDescriptor) -> Result<TokenStream> {
+pub(crate) fn encode_call_with(
+    d: &TypeDescriptor,
+    typed: Option<&TypedContractIR>,
+) -> Result<TokenStream> {
     match d {
         TypeDescriptor::Vector { length, elt_type } => {
-            let inner_ty = render_rust_type(elt_type)?;
-            let inner_enc = encode_call(elt_type)?;
+            let inner_ty = render_rust_type_with(elt_type, typed)?;
+            let inner_enc = encode_call_with(elt_type, typed)?;
             let n_lit = Literal::usize_unsuffixed(*length as usize);
             Ok(quote! {{
                 let mut __out: ::std::vec::Vec<::moonproof_runtime::runtime_ir::RuntimeValue> =
@@ -63,7 +127,24 @@ fn encode_call(d: &TypeDescriptor) -> Result<TokenStream> {
                 ::moonproof_runtime::runtime_ir::RuntimeValue::Array(__out)
             }})
         }
-        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => encode_call(of),
+        TypeDescriptor::Tuple { types } if contains_vector(d) => {
+            let mut elems = Vec::with_capacity(types.len());
+            for (idx, elem_ty) in types.iter().enumerate() {
+                let index = syn::Index::from(idx);
+                let inner_ty = render_rust_type_with(elem_ty, typed)?;
+                let inner_enc = encode_call_with(elem_ty, typed)?;
+                elems.push(quote! {{
+                    let x: #inner_ty = x.#index;
+                    #inner_enc
+                }});
+            }
+            Ok(quote! {
+                ::moonproof_runtime::runtime_ir::RuntimeValue::Array(::std::vec![ #( #elems ),* ])
+            })
+        }
+        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
+            encode_call_with(of, typed)
+        }
         // Boolean / Counter / Uint / Bytes / Field / Opaque / Tuple /
         // Struct / Enum all hit a `From<T> for RuntimeValue` impl
         // (primitive From in `runtime-ir`, tuple From up to arity 12,
@@ -75,12 +156,15 @@ fn encode_call(d: &TypeDescriptor) -> Result<TokenStream> {
 }
 
 /// Project a `RuntimeValue` (in scope as `v`) into `rust_type`.
-fn project_call(d: &TypeDescriptor) -> Result<TokenStream> {
-    let rust_ty = render_rust_type(d)?;
+pub(crate) fn project_call_with(
+    d: &TypeDescriptor,
+    typed: Option<&TypedContractIR>,
+) -> Result<TokenStream> {
+    let rust_ty = render_rust_type_with(d, typed)?;
     match d {
         TypeDescriptor::Vector { length, elt_type } => {
-            let inner_ty = render_rust_type(elt_type)?;
-            let inner_proj = project_call(elt_type)?;
+            let inner_ty = render_rust_type_with(elt_type, typed)?;
+            let inner_proj = project_call_with(elt_type, typed)?;
             let n_lit = Literal::usize_unsuffixed(*length as usize);
             Ok(quote! {{
                 let mut __arr_v = match v {
@@ -111,10 +195,57 @@ fn project_call(d: &TypeDescriptor) -> Result<TokenStream> {
                 __arr
             }})
         }
-        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => project_call(of),
+        TypeDescriptor::Tuple { types } if contains_vector(d) => {
+            let arity = Literal::usize_unsuffixed(types.len());
+            let mut elems = Vec::with_capacity(types.len());
+            for elem_ty in types {
+                let inner_proj = project_call_with(elem_ty, typed)?;
+                elems.push(quote! {{
+                    let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __iter.next().expect("checked length");
+                    #inner_proj
+                }});
+            }
+            let tuple_expr = if elems.len() == 1 {
+                let only = &elems[0];
+                quote! { (#only,) }
+            } else {
+                quote! { (#( #elems ),*) }
+            };
+            Ok(quote! {{
+                let mut __arr_v = match v {
+                    ::moonproof_runtime::runtime_ir::RuntimeValue::Array(a) => a,
+                    other => return ::std::result::Result::Err(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
+                            format!("expected Tuple array, got {}", other.type_label())
+                        )
+                    ),
+                };
+                if __arr_v.len() != #arity {
+                    return ::std::result::Result::Err(
+                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
+                            format!("Tuple expected {} elements, got {}", #arity, __arr_v.len())
+                        )
+                    );
+                }
+                let mut __iter = __arr_v.drain(..);
+                #tuple_expr
+            }})
+        }
+        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
+            project_call_with(of, typed)
+        }
         _ => Ok(quote! {
             <#rust_ty as ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>>::try_from(v)?
         }),
+    }
+}
+
+pub(crate) fn contains_vector(d: &TypeDescriptor) -> bool {
+    match d {
+        TypeDescriptor::Vector { .. } => true,
+        TypeDescriptor::Tuple { types } => types.iter().any(contains_vector),
+        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => contains_vector(of),
+        _ => false,
     }
 }
 
@@ -144,9 +275,9 @@ pub fn emit_args_struct(typed: &TypedContractIR) -> Result<TokenStream> {
     let mut encodes: Vec<TokenStream> = Vec::with_capacity(ctor_args.len());
     for a in ctor_args {
         let n = ident(&to_snake_case(&a.name));
-        let t = ty_from_str(&render_arg_type(&a.arg_type, typed)?)?;
+        let t = render_rust_type_with(&a.arg_type, Some(typed))?;
         fields.push(quote! { pub #n: #t });
-        let enc = encode_call(&a.arg_type)?;
+        let enc = encode_call_with(&a.arg_type, Some(typed))?;
         encodes.push(quote! {{
             let x: #t = src.#n;
             #enc
@@ -604,9 +735,9 @@ fn emit_one_circuit_method(c: &CircuitBody, typed: &TypedContractIR) -> Result<T
     let mut arg_encodes: Vec<TokenStream> = Vec::new();
     for arg in &c.arguments {
         let n = ident(&to_snake_case(&arg.name));
-        let t = render_rust_type(&arg.arg_type)?;
+        let t = render_rust_type_with(&arg.arg_type, Some(typed))?;
         params.push(quote! { #n: #t });
-        let enc = encode_call(&arg.arg_type)?;
+        let enc = encode_call_with(&arg.arg_type, Some(typed))?;
         arg_encodes.push(quote! {{
             let x: #t = #n;
             #enc
@@ -713,7 +844,7 @@ struct LedgerFieldTokens {
 fn emit_one_ledger_field(
     index: usize,
     f: &LedgerField,
-    _typed: &TypedContractIR,
+    typed: &TypedContractIR,
 ) -> Result<TokenStream> {
     let name = ident(&to_snake_case(&f.name));
     let storage_kind = f.storage.kind();
@@ -772,13 +903,13 @@ fn emit_one_ledger_field(
                 <u64 as ::std::convert::TryFrom<RuntimeValue>>::try_from(v).map_err(#wrap_proj_err)
             }
         }),
-        Storage::Cell { of: descriptor } => emit_cell_ledger_field(&t, descriptor),
+        Storage::Cell { of: descriptor } => emit_cell_ledger_field(&t, descriptor, typed),
         Storage::Map {
             key: key_desc,
             value: val_desc,
-        } => emit_map_ledger_field(&t, key_desc, val_desc),
-        Storage::Set { of: descriptor } => emit_set_ledger_field(&t, descriptor),
-        Storage::List { of: descriptor } => emit_list_ledger_field(&t, descriptor),
+        } => emit_map_ledger_field(&t, key_desc, val_desc, typed),
+        Storage::Set { of: descriptor } => emit_set_ledger_field(&t, descriptor, typed),
+        Storage::List { of: descriptor } => emit_list_ledger_field(&t, descriptor, typed),
         Storage::MerkleTree { .. } => Ok(quote! {
             #[doc = #doc]
             pub fn #name(
@@ -809,6 +940,7 @@ fn emit_one_ledger_field(
 fn emit_cell_ledger_field(
     t: &LedgerFieldTokens,
     descriptor: &TypeDescriptor,
+    typed: &TypedContractIR,
 ) -> Result<TokenStream> {
     let LedgerFieldTokens {
         name,
@@ -819,8 +951,8 @@ fn emit_cell_ledger_field(
         wrap_proj_err,
         wrap_field_err,
     } = t;
-    let ty = render_rust_type(descriptor)?;
-    let proj = project_call(descriptor)?;
+    let ty = render_rust_type_with(descriptor, Some(typed))?;
+    let proj = project_call_with(descriptor, Some(typed))?;
     Ok(quote! {
         #[doc = #doc]
         pub fn #name(&self) -> ::std::result::Result<#ty, ContractRuntimeError> {
@@ -847,6 +979,7 @@ fn emit_map_ledger_field(
     t: &LedgerFieldTokens,
     key_desc: &TypeDescriptor,
     val_desc: &TypeDescriptor,
+    typed: &TypedContractIR,
 ) -> Result<TokenStream> {
     let LedgerFieldTokens {
         name,
@@ -857,10 +990,10 @@ fn emit_map_ledger_field(
         wrap_proj_err,
         wrap_field_err,
     } = t;
-    let key_ty = render_rust_type(key_desc)?;
-    let key_proj = project_call(key_desc)?;
-    let val_ty = render_rust_type(val_desc)?;
-    let val_proj = project_call(val_desc)?;
+    let key_ty = render_rust_type_with(key_desc, Some(typed))?;
+    let key_proj = project_call_with(key_desc, Some(typed))?;
+    let val_ty = render_rust_type_with(val_desc, Some(typed))?;
+    let val_proj = project_call_with(val_desc, Some(typed))?;
     Ok(quote! {
         #[doc = #doc]
         pub fn #name(
@@ -903,6 +1036,7 @@ fn emit_map_ledger_field(
 fn emit_set_ledger_field(
     t: &LedgerFieldTokens,
     descriptor: &TypeDescriptor,
+    typed: &TypedContractIR,
 ) -> Result<TokenStream> {
     let LedgerFieldTokens {
         name,
@@ -913,8 +1047,8 @@ fn emit_set_ledger_field(
         wrap_proj_err,
         wrap_field_err,
     } = t;
-    let ty = render_rust_type(descriptor)?;
-    let proj = project_call(descriptor)?;
+    let ty = render_rust_type_with(descriptor, Some(typed))?;
+    let proj = project_call_with(descriptor, Some(typed))?;
     Ok(quote! {
         #[doc = #doc]
         pub fn #name(
@@ -949,6 +1083,7 @@ fn emit_set_ledger_field(
 fn emit_list_ledger_field(
     t: &LedgerFieldTokens,
     descriptor: &TypeDescriptor,
+    typed: &TypedContractIR,
 ) -> Result<TokenStream> {
     let LedgerFieldTokens {
         name,
@@ -959,8 +1094,8 @@ fn emit_list_ledger_field(
         wrap_proj_err,
         wrap_field_err,
     } = t;
-    let ty = render_rust_type(descriptor)?;
-    let proj = project_call(descriptor)?;
+    let ty = render_rust_type_with(descriptor, Some(typed))?;
+    let proj = project_call_with(descriptor, Some(typed))?;
     Ok(quote! {
         #[doc = #doc]
         pub fn #name(
@@ -992,35 +1127,4 @@ fn emit_list_ledger_field(
     })
 }
 
-// ---------------------------------------------------------------------------
-// Type-name rendering for circuit argument signatures
-// ---------------------------------------------------------------------------
-
-/// Render a `TypeDescriptor` as a Rust type expression suitable for
-/// circuit / constructor argument signatures.  Nominal references
-/// resolve through the contract's generated `types::` submodule.
-fn render_arg_type(t: &TypeDescriptor, typed: &TypedContractIR) -> Result<String> {
-    let mut resolver = moonproof_codegen_core::Resolver::new(types_table());
-    let rendered = resolver.resolve("arg", t).map_err(RustEmitError::Core)?;
-    Ok(qualify_nominal(&rendered, typed))
-}
-
-/// Wrap nominal references in `types::` so they resolve against the
-/// generated submodule.  Primitive / array / tuple bindings pass
-/// through unchanged.
-fn qualify_nominal(b: &RustBinding, _typed: &TypedContractIR) -> String {
-    match &b.kind {
-        BindingKind::Struct(d) | BindingKind::Enum(d) => format!("types::{}", d.canonical_name),
-        // Arrays / tuples may contain nominal references inside.  We
-        // re-render by walking the rendered string and prefixing
-        // any bare CamelCase identifier that matches a known nominal
-        // — but for the four moonproof fixtures, every nominal at the
-        // circuit boundary is itself the top-level descriptor, so the
-        // rendered string never carries an embedded nominal.  When a
-        // future fixture exercises that case the resolver above
-        // already produces the right `types::Foo` prefix for the
-        // child, and this branch falls through with the unchanged
-        // string.
-        _ => b.rendered.clone(),
-    }
-}
+// All type-name rendering goes through `render_rust_type_with` above.

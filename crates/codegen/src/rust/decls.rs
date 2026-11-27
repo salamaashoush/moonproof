@@ -18,6 +18,9 @@ use moonproof_runtime_ir::ir::TypeDescriptor;
 
 use crate::rust::error::Result;
 use crate::rust::naming::{ident, ty_from_str};
+use crate::rust::surface::{
+    contains_vector, encode_call_with, project_call_with, render_rust_type_with,
+};
 
 /// Walk the contract's descriptor table and emit one struct / enum
 /// declaration + value-projection impls per unique canonical name.
@@ -127,24 +130,37 @@ fn emit_struct_conversions(
     let mut field_encodes: Vec<TokenStream> = Vec::with_capacity(decl.fields.len());
     let mut field_projections: Vec<TokenStream> = Vec::with_capacity(decl.fields.len());
 
-    let _ = descriptor_elements;
-    let _ = typed;
-
-    for f in &decl.fields {
+    for (idx, f) in decl.fields.iter().enumerate() {
         let n_id = ident(&f.name);
         let n_lit = Literal::string(&f.name);
+        let field_desc = descriptor_elements
+            .and_then(|elems| elems.get(idx))
+            .map(|e| &e.field_type);
         // Conversion impls live OUTSIDE the `types` submodule, so
-        // qualify nominal references with `types::`.
-        let qualified_t = qualify_field_type(&f.binding)?;
-        // Pure trait calls — `From<T> for RuntimeValue` and
-        // `TryFrom<RuntimeValue> for T` cover every primitive,
-        // `[u8; N]`, tuple, and (via decls-emitted impls) every
-        // nominal struct/enum.
-        let enc_expr = quote! {
-            <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<#qualified_t>>::from(x)
+        // qualify nominal references with `types::` — including
+        // nominals nested inside `Vector<N, T>` or `Tuple<...>`.
+        let qualified_t = match field_desc {
+            Some(desc) => render_rust_type_with(desc, Some(typed))?,
+            None => qualify_field_type(&f.binding)?,
         };
-        let proj_expr = quote! {
-            <#qualified_t as ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>>::try_from(v)?
+        // `From<T> for RuntimeValue` and `TryFrom<RuntimeValue> for T`
+        // cover primitives, `[u8; N]`, tuples of non-vectors, and
+        // nominal structs/enums. Composite fields carrying `Vector<N, T>`
+        // (such as `MerkleTreePath.path: [MerkleTreePathEntry; 32]`)
+        // have no blanket `From<[T; N]>` impl, so emit the inline loop.
+        let (enc_expr, proj_expr) = match field_desc {
+            Some(desc) if contains_vector(desc) => (
+                encode_call_with(desc, Some(typed))?,
+                project_call_with(desc, Some(typed))?,
+            ),
+            _ => (
+                quote! {
+                    <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<#qualified_t>>::from(x)
+                },
+                quote! {
+                    <#qualified_t as ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>>::try_from(v)?
+                },
+            ),
         };
 
         field_encodes.push(quote! {{
@@ -347,5 +363,61 @@ mod tests {
         let conv_pretty = prettyplease::unparse(&syn::parse2(quote! { mod m { #conv } }).unwrap());
         assert!(conv_pretty.contains("impl ::std::convert::From<types::Either>"));
         assert!(conv_pretty.contains("impl ::std::convert::TryFrom<"));
+    }
+
+    #[test]
+    fn emit_struct_with_vector_of_nominal_qualifies_and_loops() {
+        use moonproof_runtime_ir::ir::StructField;
+        let entry_desc = TypeDescriptor::Struct {
+            name: "MerkleTreePathEntry".into(),
+            elements: vec![StructField {
+                name: "goes_left".into(),
+                field_type: TypeDescriptor::Boolean,
+            }],
+        };
+        let path_elements = vec![
+            StructField {
+                name: "leaf".into(),
+                field_type: TypeDescriptor::Bytes { length: 32 },
+            },
+            StructField {
+                name: "path".into(),
+                field_type: TypeDescriptor::Vector {
+                    length: 8,
+                    elt_type: Box::new(entry_desc),
+                },
+            },
+        ];
+        let decl = NominalDecl {
+            ir_name: "MerkleTreePath".into(),
+            canonical_name: "MerkleTreePath".into(),
+            fields: vec![
+                NominalField {
+                    name: "leaf".into(),
+                    binding: RustBinding {
+                        rendered: "[u8; 32]".into(),
+                        kind: BindingKind::Array,
+                    },
+                },
+                NominalField {
+                    name: "path".into(),
+                    binding: RustBinding {
+                        rendered: "[MerkleTreePathEntry; 8]".into(),
+                        kind: BindingKind::Array,
+                    },
+                },
+            ],
+            enum_variants: vec![],
+        };
+        let conv = emit_struct_conversions(&decl, Some(&path_elements), &fixture()).unwrap();
+        let pretty = prettyplease::unparse(&syn::parse2(quote! { mod m { #conv } }).unwrap());
+        assert!(
+            pretty.contains("[types::MerkleTreePathEntry; 8]"),
+            "expected qualified array element type in:\n{pretty}"
+        );
+        assert!(
+            pretty.contains("RuntimeValue::Array"),
+            "expected vector loop encoding/projection in:\n{pretty}"
+        );
     }
 }

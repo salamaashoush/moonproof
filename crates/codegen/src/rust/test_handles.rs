@@ -21,7 +21,7 @@ use proc_macro2::{Literal, TokenStream};
 use quote::{format_ident, quote};
 
 use crate::rust::naming::{ident, to_snake_case};
-use crate::rust::surface::render_rust_type;
+use crate::rust::surface::render_rust_type_with;
 
 pub fn emit_test_handles(typed: &TypedContractIR) -> TokenStream {
     let zst = format_ident!("{}", typed.rust_struct_name());
@@ -36,7 +36,7 @@ pub fn emit_test_handles(typed: &TypedContractIR) -> TokenStream {
         .circuits
         .iter()
         .filter(|c| c.exported && c.proof)
-        .map(emit_one_call_entry)
+        .map(|c| emit_one_call_entry(c, typed))
         .collect::<Result<Vec<_>, _>>()
         // On any render failure, fall back to no entries — the
         // contract still compiles, just without a typed test
@@ -109,18 +109,21 @@ pub fn emit_test_handles(typed: &TypedContractIR) -> TokenStream {
 
 /// Emit a single circuit entry in the DSL form
 /// `method(self, arg: T, ...) -> Ret => "circuit"`.
-fn emit_one_call_entry(c: &CircuitBody) -> Result<TokenStream, crate::rust::error::RustEmitError> {
+fn emit_one_call_entry(
+    c: &CircuitBody,
+    typed: &TypedContractIR,
+) -> Result<TokenStream, crate::rust::error::RustEmitError> {
     let method = ident(&to_snake_case(&c.name));
     let circuit_lit = Literal::string(&c.name);
 
     let mut params: Vec<TokenStream> = Vec::with_capacity(c.arguments.len());
     for arg in &c.arguments {
         let n = ident(&to_snake_case(&arg.name));
-        let t = render_rust_type(&arg.arg_type)?;
+        let t = render_rust_type_with(&arg.arg_type, Some(typed))?;
         params.push(quote! { #n : #t });
     }
 
-    let ret_ty = render_rust_type(&c.result_type)?;
+    let ret_ty = render_rust_type_with(&c.result_type, Some(typed))?;
 
     if params.is_empty() {
         Ok(quote! {
