@@ -8,8 +8,9 @@ use anyhow::{Context, Result};
 
 use super::paths::{user_path, walk_project_root};
 use super::schema::{
-    defaults, AccountSection, Config, ContractSection, DevSection, HarnessOverrideSection,
-    NetworkSection, ProjectSection, ToolchainSection, WalletSection,
+    defaults, AccountSection, CodegenSection, Config, ContractSection, DevSection,
+    HarnessOverrideSection, NetworkSection, PrivateStateSection, ProjectSection, ToolchainSection,
+    WalletSection,
 };
 
 /// Identifies which layer a value resolved against.
@@ -127,6 +128,16 @@ fn merge_into(base: &mut Config, incoming: &Config) {
         let dst = base.contracts.entry(key.clone()).or_default();
         merge_contract(dst, val);
     }
+    if let Some(c) = &incoming.codegen {
+        let dst = base.codegen.get_or_insert_with(CodegenSection::default);
+        merge_codegen(dst, c);
+    }
+    if let Some(ps) = &incoming.private_state {
+        let dst = base
+            .private_state
+            .get_or_insert_with(PrivateStateSection::default);
+        merge_private_state(dst, ps);
+    }
     if let Some(t) = &incoming.toolchain {
         let dst = base.toolchain.get_or_insert_with(ToolchainSection::default);
         if t.ir_source.is_some() {
@@ -238,6 +249,33 @@ fn merge_contract(dst: &mut ContractSection, src: &ContractSection) {
     for (k, v) in &src.constructor_args {
         dst.constructor_args.insert(k.clone(), v.clone());
     }
+    if !src.depends_on.is_empty() {
+        dst.depends_on.clone_from(&src.depends_on);
+    }
+    if src.runtime_ir_sha256.is_some() {
+        dst.runtime_ir_sha256.clone_from(&src.runtime_ir_sha256);
+    }
+}
+
+fn merge_codegen(dst: &mut CodegenSection, src: &CodegenSection) {
+    if src.commit.is_some() {
+        dst.commit = src.commit;
+    }
+    if src.out_dir.is_some() {
+        dst.out_dir.clone_from(&src.out_dir);
+    }
+}
+
+fn merge_private_state(dst: &mut PrivateStateSection, src: &PrivateStateSection) {
+    if src.path.is_some() {
+        dst.path.clone_from(&src.path);
+    }
+    if src.disabled.is_some() {
+        dst.disabled = src.disabled;
+    }
+    if src.account_id.is_some() {
+        dst.account_id.clone_from(&src.account_id);
+    }
 }
 
 /// Read a dotted-path key out of a `Config`. Returns `None` for
@@ -311,6 +349,27 @@ fn read_dotted(cfg: &Config, key: &str) -> Option<String> {
             .and_then(|d| d.accounts.get(*acct).and_then(|a| a.wallet.clone())),
 
         ["contracts", name, "source"] => cfg.contracts.get(*name).and_then(|c| c.source.clone()),
+        ["contracts", name, "output_dir"] => {
+            cfg.contracts.get(*name).and_then(|c| c.output_dir.clone())
+        }
+
+        ["codegen", "commit"] => cfg
+            .codegen
+            .as_ref()
+            .and_then(|c| c.commit.map(|b| b.to_string())),
+        ["codegen", "out_dir"] => cfg.codegen.as_ref().and_then(|c| c.out_dir.clone()),
+
+        ["private_state", "path"] => cfg.private_state.as_ref().and_then(|p| p.path.clone()),
+        ["private_state", "disabled"] => cfg
+            .private_state
+            .as_ref()
+            .and_then(|p| p.disabled.map(|b| b.to_string())),
+        ["private_state", "account_id"] => cfg
+            .private_state
+            .as_ref()
+            .and_then(|p| p.account_id.clone()),
+
+        ["toolchain", "ir_source"] => cfg.toolchain.as_ref().and_then(|t| t.ir_source.clone()),
 
         _ => None,
     }
@@ -480,5 +539,64 @@ mod tests {
         let (val, src) = resolved.lookup("dev.log_level").unwrap();
         assert_eq!(val, "info");
         assert!(matches!(src, LayerSource::Defaults));
+    }
+
+    #[test]
+    fn merge_preserves_codegen_private_state_and_contract_fields() {
+        let mut base = Config {
+            codegen: Some(CodegenSection {
+                commit: Some(true),
+                out_dir: Some("src/old".to_owned()),
+            }),
+            private_state: Some(PrivateStateSection {
+                path: Some("old.redb".to_owned()),
+                disabled: Some(false),
+                account_id: Some("acct-1".to_owned()),
+            }),
+            ..Config::default()
+        };
+        let incoming = Config {
+            codegen: Some(CodegenSection {
+                commit: None,
+                out_dir: Some("crates/owl-midnight/src/contracts".to_owned()),
+            }),
+            private_state: Some(PrivateStateSection {
+                path: None,
+                disabled: Some(true),
+                account_id: None,
+            }),
+            contracts: BTreeMap::from([(
+                "registry".to_owned(),
+                ContractSection {
+                    source: Some("contracts/registry.compact".to_owned()),
+                    depends_on: vec!["issuer".to_owned()],
+                    runtime_ir_sha256: Some("deadbeef".to_owned()),
+                    ..Default::default()
+                },
+            )]),
+            ..Config::default()
+        };
+        merge_into(&mut base, &incoming);
+        let codegen = base.codegen.as_ref().unwrap();
+        assert_eq!(codegen.commit, Some(true));
+        assert_eq!(
+            codegen.out_dir.as_deref(),
+            Some("crates/owl-midnight/src/contracts")
+        );
+        let ps = base.private_state.as_ref().unwrap();
+        assert_eq!(ps.path.as_deref(), Some("old.redb"));
+        assert_eq!(ps.disabled, Some(true));
+        assert_eq!(ps.account_id.as_deref(), Some("acct-1"));
+        let contract = base.contracts.get("registry").unwrap();
+        assert_eq!(contract.depends_on, vec!["issuer"]);
+        assert_eq!(contract.runtime_ir_sha256.as_deref(), Some("deadbeef"));
+        assert_eq!(
+            read_dotted(&base, "codegen.out_dir").as_deref(),
+            Some("crates/owl-midnight/src/contracts")
+        );
+        assert_eq!(
+            read_dotted(&base, "private_state.disabled").as_deref(),
+            Some("true")
+        );
     }
 }
