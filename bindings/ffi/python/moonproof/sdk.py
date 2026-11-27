@@ -15,8 +15,8 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import asdict, is_dataclass
-from typing import Any
+from dataclasses import asdict, dataclass, fields, is_dataclass
+from typing import Any, Optional, Union
 
 from . import _native
 from ._native import (
@@ -61,8 +61,28 @@ def to_runtime_value(value: Any) -> RuntimeValue:
                 for k, v in value.items()
             ]
         )
+    if hasattr(_native, "JubjubPoint") and isinstance(value, (_native.JubjubPoint, _native.Curve25519Point)):
+        return RuntimeValue.OBJECT(
+            entries=[
+                RuntimeValueEntry(key="x", value=RuntimeValue.BYTES(value=bytes(value.x))),
+                RuntimeValueEntry(key="y", value=RuntimeValue.BYTES(value=bytes(value.y))),
+            ]
+        )
+    if hasattr(_native, "Secp256k1Point") and isinstance(value, (_native.Secp256k1Point, _native.Secp256r1Point)):
+        return RuntimeValue.OBJECT(
+            entries=[
+                RuntimeValueEntry(key="x", value=RuntimeValue.BYTES(value=bytes(value.x))),
+                RuntimeValueEntry(key="y", value=RuntimeValue.BYTES(value=bytes(value.y))),
+                RuntimeValueEntry(key="identity", value=RuntimeValue.BOOL(value=value.identity)),
+            ]
+        )
     if is_dataclass(value) and not isinstance(value, type):
-        return to_runtime_value(asdict(value))
+        return RuntimeValue.OBJECT(
+            entries=[
+                RuntimeValueEntry(key=f.name, value=to_runtime_value(getattr(value, f.name)))
+                for f in fields(value)
+            ]
+        )
     raise TypeError(f"cannot convert {type(value).__name__!r} to moonproof RuntimeValue")
 
 
@@ -737,3 +757,109 @@ def inspect_proven_tx(tx: str | bytes) -> _native.TxInspection:
     if isinstance(tx, (bytes, bytearray, memoryview)):
         return _native.inspect_proven_tx_bytes(bytes(tx))
     return _native.inspect_proven_tx_hex(tx)
+
+
+@dataclass
+class CircuitContext:
+    contract_address_bytes: bytes
+    contract_state_bytes: bytes
+    private_state: Any
+    coin_public_key_bytes: bytes
+    current_time_secs: int
+    ledger_parameters_bytes: Optional[bytes] = None
+
+
+@dataclass
+class CircuitResults:
+    result: Any
+    context: CircuitContext
+    input_bytes: bytes
+    output_bytes: bytes
+
+
+@dataclass
+class ConstructorContext:
+    initial_private_state: Any
+    coin_public_key_bytes: bytes
+    signing_key_bytes: Optional[bytes] = None
+
+
+@dataclass
+class ConstructorResult:
+    initial_contract_state_bytes: bytes
+    initial_private_state: Any
+
+
+async def run_initialize(
+    executable: Any,
+    ctx: ConstructorContext,
+    args: RuntimeValue,
+) -> ConstructorResult:
+    record = _native.ConstructorContextRecord(
+        initial_private_state=to_runtime_value(ctx.initial_private_state),
+        coin_public_key_bytes=ctx.coin_public_key_bytes,
+        signing_key_bytes=ctx.signing_key_bytes,
+    )
+    res = await executable.initialize(record, args)
+    return ConstructorResult(
+        initial_contract_state_bytes=res.initial_contract_state_bytes,
+        initial_private_state=from_runtime_value(res.initial_private_state),
+    )
+
+
+async def run_circuit(
+    executable: Any,
+    circuit_name: str,
+    ctx: CircuitContext,
+    args: RuntimeValue,
+) -> CircuitResults:
+    record = _native.CircuitCallContextRecord(
+        contract_address_bytes=ctx.contract_address_bytes,
+        private_state=to_runtime_value(ctx.private_state),
+        coin_public_key_bytes=ctx.coin_public_key_bytes,
+        current_time_secs=int(ctx.current_time_secs),
+        ledger_parameters_bytes=ctx.ledger_parameters_bytes,
+    )
+    res = await executable.execute_circuit(circuit_name, record, ctx.contract_state_bytes, args)
+    next_ctx = CircuitContext(
+        contract_address_bytes=ctx.contract_address_bytes,
+        contract_state_bytes=res.next_contract_state_bytes,
+        private_state=from_runtime_value(res.next_private_state),
+        coin_public_key_bytes=ctx.coin_public_key_bytes,
+        current_time_secs=ctx.current_time_secs,
+        ledger_parameters_bytes=ctx.ledger_parameters_bytes,
+    )
+    return CircuitResults(
+        result=res.result,
+        context=next_ctx,
+        input_bytes=res.input_bytes,
+        output_bytes=res.output_bytes,
+    )
+
+
+class ContractHandle:
+    """Shared base class for codegen-emitted typed contract handles."""
+
+    def __init__(self, contract: Contract) -> None:
+        self._contract: Contract = contract
+
+    @property
+    def contract(self) -> Contract:
+        return self._contract
+
+    @property
+    def address(self) -> str:
+        return self._contract.address
+
+    @property
+    def name(self) -> str:
+        return self._contract.name
+
+    def state(self) -> dict[str, Any]:
+        return self._contract.state()
+
+    def private_state(self) -> Any:
+        return self._contract.private_state()
+
+    def public_state(self) -> bytes:
+        return self._contract.public_state()

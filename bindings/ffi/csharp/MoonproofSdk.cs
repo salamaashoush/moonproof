@@ -240,4 +240,78 @@ public static class MoonproofExtensions {
             yield return item;
         }
     }
+
+    public static async Task<ConstructorResult> RunInitializeAsync(
+        this IrExecutable executable,
+        ConstructorContext ctx,
+        RuntimeValue args
+    ) {
+        var record = new ConstructorContextRecord(
+            InitialPrivateState: (RuntimeValue)ctx.InitialPrivateState,
+            CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,
+            SigningKeyBytes: ctx.SigningKeyBytes
+        );
+        var res = await executable.Initialize(record, args);
+        return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);
+    }
+
+    public static async Task<CircuitResults> RunCircuitAsync(
+        this IrExecutable executable,
+        string circuitName,
+        CircuitContext ctx,
+        RuntimeValue args
+    ) {
+        var record = new CircuitCallContextRecord(
+            ContractAddressBytes: ctx.ContractAddressBytes,
+            PrivateState: (RuntimeValue)ctx.PrivateState,
+            CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,
+            CurrentTimeSecs: ctx.CurrentTimeSecs,
+            LedgerParametersBytes: ctx.LedgerParametersBytes
+        );
+        var res = await executable.ExecuteCircuit(circuitName, record, ctx.ContractStateBytes, args);
+        var nextCtx = ctx with {
+            ContractStateBytes = res.NextContractStateBytes,
+            PrivateState = res.NextPrivateState
+        };
+        return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);
+    }
+}
+
+public sealed record CircuitContext(
+    byte[] ContractAddressBytes,
+    byte[] ContractStateBytes,
+    object PrivateState,
+    byte[] CoinPublicKeyBytes,
+    long CurrentTimeSecs,
+    byte[]? LedgerParametersBytes = null);
+
+public sealed record CircuitResults(
+    object Result,
+    CircuitContext Context,
+    byte[] InputBytes,
+    byte[] OutputBytes);
+
+public sealed record ConstructorContext(
+    object InitialPrivateState,
+    byte[] CoinPublicKeyBytes,
+    byte[]? SigningKeyBytes = null);
+
+public sealed record ConstructorResult(
+    byte[] InitialContractStateBytes,
+    object InitialPrivateState);
+
+/// <summary>Shared base class for codegen-emitted typed contract handles.</summary>
+public abstract class ContractHandleBase : IDisposable {
+    public Contract Contract { get; }
+
+    protected ContractHandleBase(Contract contract) { Contract = contract; }
+
+    public string Address => Contract.Address();
+    public string Name => Contract.Name();
+
+    public Task<RuntimeValue> StateAsync() => Contract.State();
+    public Task<RuntimeValue> PrivateStateAsync() => Contract.PrivateState();
+    public Task<byte[]> PublicStateAsync() => Contract.PublicState();
+
+    public void Dispose() => Contract.Dispose();
 }

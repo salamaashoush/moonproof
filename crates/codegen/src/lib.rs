@@ -281,23 +281,18 @@ mod tests {
     fn counter_emits_clean_rust_source() {
         let typed = load_typed_contract_ir("counter", &fixture_dir("counter")).unwrap();
         let out = emit(&typed, Lang::Rust).unwrap();
-        assert!(out
-            .source
-            .contains("pub struct Counter<W: CounterWitnesses>"));
+        assert!(out.source.contains("define_contract_wrapper!"));
+        assert!(out.source.contains("CounterWitnesses"));
         assert!(out.source.contains("pub struct CounterArgs"));
         assert!(out.source.contains("pub trait CounterWitnesses"));
-        assert!(out.source.contains("pub struct DefaultCounterWitnesses"));
-        assert!(out.source.contains("pub struct MockCounterWitnesses"));
-        assert!(out.source.contains("impl MockCounterWitnesses"));
-        assert!(out.source.contains("pub fn with"));
-        assert!(out.source.contains("pub fn with_const"));
-        assert!(out.source.contains("pub fn with_fallback"));
+        assert!(out.source.contains("NoWitnesses as DefaultCounterWitnesses"));
+        assert!(out.source.contains("ScriptedWitnesses as MockCounterWitnesses"));
         assert!(out.source.contains("pub type CounterPrivateState = ();"));
         assert!(out.source.contains("pub fn ledger<"));
         assert!(out.source.contains("pub struct CounterLedger"));
-        assert!(out.source.contains("pub struct CounterLedgerView"));
-        assert!(out.source.contains("pub struct CounterClient"));
-        assert!(out.source.contains("pub fn ledger_from_state"));
+        assert!(out.source.contains("impl_typed_client_base!"));
+        assert!(out.source.contains("CounterLedgerView"));
+        assert!(out.source.contains("CounterClient"));
         assert!(out.source.contains("pub const RUNTIME_IR_CBOR: &[u8]"));
         assert!(out.source.contains("pub async fn increment"));
         assert!(out.source.contains("pub async fn prove_increment"));
@@ -311,9 +306,7 @@ mod tests {
     fn registry_marks_private_state_as_value() {
         let typed = load_typed_contract_ir("registry", &fixture_dir("registry")).unwrap();
         let out = emit(&typed, Lang::Rust).unwrap();
-        assert!(out.source.contains(
-            "pub type RegistryPrivateState = ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue;"
-        ));
+        assert!(out.source.contains("pub type RegistryPrivateState = RuntimeValue;"));
         assert!(out.source.contains("pub async fn increment_by"));
     }
 

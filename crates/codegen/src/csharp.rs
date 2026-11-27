@@ -133,7 +133,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     }
 
     write_args_record(&mut s, &model, &cap)?;
-    write_context_records(&mut s)?;
     write_ledger_class(&mut s, &model, &cap)?;
     write_contract_class(&mut s, &model, name, &cap)?;
 
@@ -184,7 +183,7 @@ fn write_preamble(
     // moonproof projects in the same assembly stay isolated.
     writeln!(
         s,
-        "using System;\nusing System.Collections.Generic;\nusing System.Threading.Tasks;\nusing uniffi.moonproof;\n\nnamespace {project_ns}.Contracts.{cap};\n"
+        "using System;\nusing System.Collections.Generic;\nusing System.Threading.Tasks;\nusing Moonproof;\nusing uniffi.moonproof;\n\nnamespace {project_ns}.Contracts.{cap};\n"
     )
     .map_err(render_err)
 }
@@ -207,32 +206,6 @@ fn write_args_record(
         writeln!(s, "{}\n);\n", parts.join(",\n")).map_err(render_err)?;
     }
     Ok(())
-}
-
-fn write_context_records(s: &mut String) -> Result<(), RenderError> {
-    writeln!(
-        s,
-        "public sealed record CircuitContext(\n    \
-             byte[] ContractAddressBytes,\n    \
-             byte[] ContractStateBytes,\n    \
-             object PrivateState,\n    \
-             byte[] CoinPublicKeyBytes,\n    \
-             long CurrentTimeSecs,\n    \
-             byte[]? LedgerParametersBytes = null);\n\n\
-         public sealed record CircuitResults(\n    \
-             object Result,\n    \
-             CircuitContext Context,\n    \
-             byte[] InputBytes,\n    \
-             byte[] OutputBytes);\n\n\
-         public sealed record ConstructorContext(\n    \
-             object InitialPrivateState,\n    \
-             byte[] CoinPublicKeyBytes,\n    \
-             byte[]? SigningKeyBytes = null);\n\n\
-         public sealed record ConstructorResult(\n    \
-             byte[] InitialContractStateBytes,\n    \
-             object InitialPrivateState);\n"
-    )
-    .map_err(render_err)
 }
 
 fn write_ledger_class(
@@ -309,15 +282,8 @@ fn write_contract_class(
                  _ledgerSchemas = _executable.LedgerSchemas();\n        \
                  Circuits = new {cap}Circuits(_executable);\n    \
              }}\n\n    \
-             public async System.Threading.Tasks.Task<ConstructorResult> InitialState(ConstructorContext ctx{ctor_args_decl}) {{\n        \
-                 var record = new ConstructorContextRecord(\n            \
-                     InitialPrivateState: (RuntimeValue)ctx.InitialPrivateState,\n            \
-                     CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,\n            \
-                     SigningKeyBytes: ctx.SigningKeyBytes\n        \
-                 );\n        \
-                 var res = await _executable.Initialize(record, {ctor_args_payload});\n        \
-                 return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);\n    \
-             }}\n\n    \
+             public Task<ConstructorResult> InitialState(ConstructorContext ctx{ctor_args_decl}) =>\n        \
+                 _executable.RunInitializeAsync(ctx, {ctor_args_payload});\n\n    \
              public {cap}Ledger Ledger(byte[] state) {{\n        \
                  var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);\n{ledger_body}    \
              }}\n\n    \
@@ -362,21 +328,8 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), R
     let n_pas = pascal(c.name);
     writeln!(
         s,
-        "    public async System.Threading.Tasks.Task<CircuitResults> {n_pas}(CircuitContext ctx{args_decl}) {{\n        \
-             var record = new CircuitCallContextRecord(\n            \
-                 ContractAddressBytes: ctx.ContractAddressBytes,\n            \
-                 PrivateState: (RuntimeValue)ctx.PrivateState,\n            \
-                 CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,\n            \
-                 CurrentTimeSecs: ctx.CurrentTimeSecs,\n            \
-                 LedgerParametersBytes: ctx.LedgerParametersBytes\n        \
-             );\n        \
-             var res = await _executable.ExecuteCircuit(\"{n}\", record, ctx.ContractStateBytes, {args_payload});\n        \
-             var nextCtx = ctx with {{\n            \
-                 ContractStateBytes = res.NextContractStateBytes,\n            \
-                 PrivateState = res.NextPrivateState\n        \
-             }};\n        \
-             return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);\n    \
-         }}",
+        "    public Task<CircuitResults> {n_pas}(CircuitContext ctx{args_decl}) =>\n        \
+             _executable.RunCircuitAsync(\"{n}\", ctx, {args_payload});",
         n = c.name,
         n_pas = n_pas,
         args_decl = args_decl,
@@ -433,15 +386,9 @@ fn write_handle_class(
 ) -> Result<(), RenderError> {
     writeln!(
         s,
-        "public sealed class {cap}Handle : IDisposable {{\n    \
-             public Contract Contract {{ get; }}\n\n    \
-             public {cap}Handle(Contract contract) {{ Contract = contract; }}\n\n    \
-             public string Address => Contract.Address();\n    \
-             public string Name => Contract.Name();\n\n    \
-             public {cap}Handle AsAccount(string name) => new {cap}Handle(Contract.AsAccount(name));\n\n    \
-             public Task<RuntimeValue> StateAsync() => Contract.State();\n    \
-             public Task<RuntimeValue> PrivateStateAsync() => Contract.PrivateState();\n    \
-             public Task<byte[]> PublicStateAsync() => Contract.PublicState();\n"
+        "public sealed class {cap}Handle : ContractHandleBase {{\n    \
+             public {cap}Handle(Contract contract) : base(contract) {{}}\n\n    \
+             public {cap}Handle AsAccount(string name) => new {cap}Handle(Contract.AsAccount(name));\n"
     )
     .map_err(render_err)?;
 
@@ -510,7 +457,7 @@ fn write_handle_class(
         }
     }
 
-    writeln!(s, "    public void Dispose() => Contract.Dispose();\n}}\n").map_err(render_err)
+    writeln!(s, "}}\n").map_err(render_err)
 }
 
 fn pascal(s: &str) -> String {

@@ -412,3 +412,84 @@ fun inspectProvenTx(hex: String): uniffi.moonproof.TxInspection =
 /** Decode and structurally inspect a byte-encoded `ProvenTx`. */
 fun inspectProvenTx(bytes: ByteArray): uniffi.moonproof.TxInspection =
     uniffi.moonproof.inspectProvenTxBytes(bytes)
+
+// Shared execution context records and base handle for codegen-emitted contracts.
+
+data class CircuitContext(
+    val contractAddressBytes: ByteArray,
+    val contractStateBytes: ByteArray,
+    val privateState: Any,
+    val coinPublicKeyBytes: ByteArray,
+    val currentTimeSecs: Long,
+    val ledgerParametersBytes: ByteArray? = null,
+)
+
+data class CircuitResults(
+    val result: Any,
+    val context: CircuitContext,
+    val inputBytes: ByteArray,
+    val outputBytes: ByteArray,
+)
+
+data class ConstructorContext(
+    val initialPrivateState: Any,
+    val coinPublicKeyBytes: ByteArray,
+    val signingKeyBytes: ByteArray? = null,
+)
+
+data class ConstructorResult(
+    val initialContractStateBytes: ByteArray,
+    val initialPrivateState: Any,
+)
+
+suspend fun uniffi.moonproof.IrExecutable.runInitialize(
+    ctx: ConstructorContext,
+    args: RuntimeValue,
+): ConstructorResult {
+    val record = uniffi.moonproof.ConstructorContextRecord(
+        initialPrivateState = ctx.initialPrivateState as RuntimeValue,
+        coinPublicKeyBytes = ctx.coinPublicKeyBytes,
+        signingKeyBytes = ctx.signingKeyBytes,
+    )
+    val res = initialize(record, args)
+    return ConstructorResult(
+        initialContractStateBytes = res.initialContractStateBytes,
+        initialPrivateState = res.initialPrivateState,
+    )
+}
+
+suspend fun uniffi.moonproof.IrExecutable.runCircuit(
+    circuitName: String,
+    ctx: CircuitContext,
+    args: RuntimeValue,
+): CircuitResults {
+    val record = uniffi.moonproof.CircuitCallContextRecord(
+        contractAddressBytes = ctx.contractAddressBytes,
+        privateState = ctx.privateState as RuntimeValue,
+        coinPublicKeyBytes = ctx.coinPublicKeyBytes,
+        currentTimeSecs = ctx.currentTimeSecs,
+        ledgerParametersBytes = ctx.ledgerParametersBytes,
+    )
+    val res = executeCircuit(circuitName, record, ctx.contractStateBytes, args)
+    val nextCtx = ctx.copy(
+        contractStateBytes = res.nextContractStateBytes,
+        privateState = res.nextPrivateState,
+    )
+    return CircuitResults(
+        result = res.result,
+        context = nextCtx,
+        inputBytes = res.inputBytes,
+        outputBytes = res.outputBytes,
+    )
+}
+
+open class ContractHandle(val contract: Contract) : AutoCloseable {
+    val address: String get() = contract.address
+    val name: String get() = contract.name
+
+    suspend fun state(): Map<String, Any?> = contract.state()
+    suspend fun privateState(): Any? = contract.privateState()
+    suspend fun publicState(): ByteArray = contract.publicState()
+
+    override fun close() = contract.close()
+}

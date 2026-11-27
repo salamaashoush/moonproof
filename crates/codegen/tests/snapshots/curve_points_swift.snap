@@ -45,19 +45,13 @@ public final class CurvePoints {
     private let ledgerSchemas: LedgerSchemasHandle
     public let circuits: CurvePointsCircuits
 
-    /// Build a self-contained `Artifact` from this contract's embedded runtime IR.
     public static func artifact() throws -> Artifact {
-        guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {
-            throw NSError(domain: "moonproof.contract", code: 1)
-        }
-        return try artifactFromBytes(name: Self.contractName, runtimeIr: bytes, verifierKeys: [:])
+        try artifactFromBase64(name: Self.contractName, base64: Self.runtimeIrCborBase64)
     }
 
     public init(witnesses: any Witnesses) throws {
         self.witnessesCallback = witnesses
-        guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {
-            throw NSError(domain: "moonproof.contract", code: 1)
-        }
+        let bytes = try decodeEmbeddedIr(Self.runtimeIrCborBase64)
         self.runtimeIrCborBytes = bytes
         self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)
         self.ledgerSchemas = self.executable.ledgerSchemas()
@@ -65,16 +59,7 @@ public final class CurvePoints {
     }
 
     public func initialState(ctx: ConstructorContext) async throws -> ConstructorResult {
-        let record = ConstructorContextRecord(
-            initialPrivateState: ctx.initialPrivateState as! RuntimeValue,
-            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
-            signingKeyBytes: ctx.signingKeyBytes
-        )
-        let res = try await executable.initialize(ctx: record, args: RuntimeValue.null)
-        return ConstructorResult(
-            initialContractStateBytes: res.initialContractStateBytes,
-            initialPrivateState: res.initialPrivateState
-        )
+        try await executable.runInitialize(ctx: ctx, args: RuntimeValue.null)
     }
 
     public func ledger(_ state: Data) throws -> CurvePointsLedger {
@@ -163,137 +148,30 @@ public final class CurvePointsCircuits {
     let executable: IrExecutable
     init(executable: IrExecutable) { self.executable = executable }
     public func swapJubjub(ctx: CircuitContext, p: JubjubPoint) async throws -> CircuitResults {
-        let record = CircuitCallContextRecord(
-            contractAddressBytes: ctx.contractAddressBytes,
-            privateState: ctx.privateState as! RuntimeValue,
-            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
-            currentTimeSecs: ctx.currentTimeSecs,
-            ledgerParametersBytes: ctx.ledgerParametersBytes
-        )
-        let res = try await executable.executeCircuit(circuitName: "swapJubjub", ctx: record, contractStateBytes: ctx.contractStateBytes, args: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))]))
-        var nextCtx = ctx
-        nextCtx.contractStateBytes = res.nextContractStateBytes
-        nextCtx.privateState = res.nextPrivateState
-        return CircuitResults(
-            result: res.result,
-            context: nextCtx,
-            inputBytes: res.inputBytes,
-            outputBytes: res.outputBytes
-        )
+        try await executable.runCircuit("swapJubjub", ctx: ctx, args: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))]))
     }
     public func swapK1(ctx: CircuitContext, p: Secp256k1Point) async throws -> CircuitResults {
-        let record = CircuitCallContextRecord(
-            contractAddressBytes: ctx.contractAddressBytes,
-            privateState: ctx.privateState as! RuntimeValue,
-            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
-            currentTimeSecs: ctx.currentTimeSecs,
-            ledgerParametersBytes: ctx.ledgerParametersBytes
-        )
-        let res = try await executable.executeCircuit(circuitName: "swapK1", ctx: record, contractStateBytes: ctx.contractStateBytes, args: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))]))
-        var nextCtx = ctx
-        nextCtx.contractStateBytes = res.nextContractStateBytes
-        nextCtx.privateState = res.nextPrivateState
-        return CircuitResults(
-            result: res.result,
-            context: nextCtx,
-            inputBytes: res.inputBytes,
-            outputBytes: res.outputBytes
-        )
+        try await executable.runCircuit("swapK1", ctx: ctx, args: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))]))
     }
     public func swapR1(ctx: CircuitContext, p: Secp256r1Point) async throws -> CircuitResults {
-        let record = CircuitCallContextRecord(
-            contractAddressBytes: ctx.contractAddressBytes,
-            privateState: ctx.privateState as! RuntimeValue,
-            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
-            currentTimeSecs: ctx.currentTimeSecs,
-            ledgerParametersBytes: ctx.ledgerParametersBytes
-        )
-        let res = try await executable.executeCircuit(circuitName: "swapR1", ctx: record, contractStateBytes: ctx.contractStateBytes, args: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))]))
-        var nextCtx = ctx
-        nextCtx.contractStateBytes = res.nextContractStateBytes
-        nextCtx.privateState = res.nextPrivateState
-        return CircuitResults(
-            result: res.result,
-            context: nextCtx,
-            inputBytes: res.inputBytes,
-            outputBytes: res.outputBytes
-        )
+        try await executable.runCircuit("swapR1", ctx: ctx, args: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y)), RuntimeValueEntry(key: "identity", value: RuntimeValue.bool(value: p.identity))]))
     }
     public func swapEd(ctx: CircuitContext, p: Curve25519Point) async throws -> CircuitResults {
-        let record = CircuitCallContextRecord(
-            contractAddressBytes: ctx.contractAddressBytes,
-            privateState: ctx.privateState as! RuntimeValue,
-            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
-            currentTimeSecs: ctx.currentTimeSecs,
-            ledgerParametersBytes: ctx.ledgerParametersBytes
-        )
-        let res = try await executable.executeCircuit(circuitName: "swapEd", ctx: record, contractStateBytes: ctx.contractStateBytes, args: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))]))
-        var nextCtx = ctx
-        nextCtx.contractStateBytes = res.nextContractStateBytes
-        nextCtx.privateState = res.nextPrivateState
-        return CircuitResults(
-            result: res.result,
-            context: nextCtx,
-            inputBytes: res.inputBytes,
-            outputBytes: res.outputBytes
-        )
+        try await executable.runCircuit("swapEd", ctx: ctx, args: RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))]))
     }
     public func setEdFromSignature(ctx: CircuitContext, sig: CurvePoints.Ed25519Signature) async throws -> CircuitResults {
-        let record = CircuitCallContextRecord(
-            contractAddressBytes: ctx.contractAddressBytes,
-            privateState: ctx.privateState as! RuntimeValue,
-            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
-            currentTimeSecs: ctx.currentTimeSecs,
-            ledgerParametersBytes: ctx.ledgerParametersBytes
-        )
-        let res = try await executable.executeCircuit(circuitName: "setEdFromSignature", ctx: record, contractStateBytes: ctx.contractStateBytes, args: sig.toRuntimeValue())
-        var nextCtx = ctx
-        nextCtx.contractStateBytes = res.nextContractStateBytes
-        nextCtx.privateState = res.nextPrivateState
-        return CircuitResults(
-            result: res.result,
-            context: nextCtx,
-            inputBytes: res.inputBytes,
-            outputBytes: res.outputBytes
-        )
+        try await executable.runCircuit("setEdFromSignature", ctx: ctx, args: sig.toRuntimeValue())
     }
     public func setWeierstrass(ctx: CircuitContext, keys: CurvePoints.WeierstrassKeys) async throws -> CircuitResults {
-        let record = CircuitCallContextRecord(
-            contractAddressBytes: ctx.contractAddressBytes,
-            privateState: ctx.privateState as! RuntimeValue,
-            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
-            currentTimeSecs: ctx.currentTimeSecs,
-            ledgerParametersBytes: ctx.ledgerParametersBytes
-        )
-        let res = try await executable.executeCircuit(circuitName: "setWeierstrass", ctx: record, contractStateBytes: ctx.contractStateBytes, args: keys.toRuntimeValue())
-        var nextCtx = ctx
-        nextCtx.contractStateBytes = res.nextContractStateBytes
-        nextCtx.privateState = res.nextPrivateState
-        return CircuitResults(
-            result: res.result,
-            context: nextCtx,
-            inputBytes: res.inputBytes,
-            outputBytes: res.outputBytes
-        )
+        try await executable.runCircuit("setWeierstrass", ctx: ctx, args: keys.toRuntimeValue())
     }
 }
 
 /// Typed handle to a deployed or joined `CurvePoints` contract on a `Chain`.
-public final class CurvePointsHandle {
-    public let contract: Contract
-
-    public init(contract: Contract) { self.contract = contract }
-
-    public var address: String { contract.address() }
-    public var name: String { contract.name() }
-
+public final class CurvePointsHandle: MoonproofContractHandle {
     public func asAccount(_ name: String) throws -> CurvePointsHandle {
         CurvePointsHandle(contract: try contract.asAccount(name: name))
     }
-
-    public func state() async throws -> RuntimeValue { try await contract.state() }
-    public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
-    public func publicState() async throws -> Data { try await contract.publicState() }
 
     public func swapJubjub(p: JubjubPoint) async throws -> RuntimeValue {
         try await contract.call(circuit: "swapJubjub", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))])])
@@ -344,7 +222,7 @@ public final class CurvePointsHandle {
     }
 
     public func setEdFromSignature(sig: CurvePoints.Ed25519Signature) async throws {
-        _ = try await contract.call(circuit: "setEdFromSignature", args: [sig.toRuntimeValue()])
+        try await contract.callVoid("setEdFromSignature", args: [sig.toRuntimeValue()])
     }
 
     public func setEdFromSignatureTx(sig: CurvePoints.Ed25519Signature) async throws -> Receipt {
@@ -356,7 +234,7 @@ public final class CurvePointsHandle {
     }
 
     public func setWeierstrass(keys: CurvePoints.WeierstrassKeys) async throws {
-        _ = try await contract.call(circuit: "setWeierstrass", args: [keys.toRuntimeValue()])
+        try await contract.callVoid("setWeierstrass", args: [keys.toRuntimeValue()])
     }
 
     public func setWeierstrassTx(keys: CurvePoints.WeierstrassKeys) async throws -> Receipt {

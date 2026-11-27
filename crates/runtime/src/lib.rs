@@ -43,6 +43,7 @@ pub use moonproof_runtime_ir as runtime_ir;
 pub mod ir;
 pub mod ir_executable;
 pub mod ledger;
+pub mod ledger_read;
 pub mod state;
 pub mod types;
 pub mod walker;
@@ -67,7 +68,7 @@ pub use executable::{
 };
 pub use ir::descriptor::{decode_aligned_value_full, encode_literal};
 pub use ir::error::{IrDriverError, Result as IrResult};
-pub use ir::witnesses::{self, NoWitnesses, Witnesses};
+pub use ir::witnesses::{self, NoWitnesses, ScriptedWitnesses, Witnesses};
 pub use ir_executable::{IrExecutable, LedgerFieldSchema};
 
 pub use cross_contract::{

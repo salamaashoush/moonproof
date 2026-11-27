@@ -40,6 +40,57 @@
 //! tests just write `vault.deposit(100).await` after the standard
 //! `pub use vault::*;`.
 
+/// Emit `impl moonproof_test::Contract` for a codegen-emitted contract struct.
+#[macro_export]
+macro_rules! impl_contract {
+    (
+        $contract:ident < $default_w:ident >,
+        args = $args:ty,
+        ledger = $ledger:ident,
+        ledger_fn = $ledger_fn:ident,
+        name = $name:literal,
+        provable_circuits = $provable:ident $(,)?
+    ) => {
+        impl $crate::Contract for $contract<$default_w> {
+            type Witnesses = $default_w;
+            type ConstructorArgs = $args;
+            type Ledger<'a> = $ledger<'a, $default_w>;
+
+            const NAME: &'static str = $name;
+            const PROVABLE_CIRCUITS: &'static [&'static str] = $provable;
+
+            fn build_executable() -> $crate::Result<
+                ::std::sync::Arc<$crate::ir::IrExecutable<Self::Witnesses>>,
+            > {
+                Self::build_executable_with_witnesses($default_w)
+            }
+
+            fn build_executable_with_witnesses(
+                w: Self::Witnesses,
+            ) -> $crate::Result<
+                ::std::sync::Arc<$crate::ir::IrExecutable<Self::Witnesses>>,
+            > {
+                let contract = $contract::new(w).map_err(|e| $crate::TestError::BuildExecutable {
+                    contract: $name,
+                    source: $crate::__anyhow::anyhow!("{e}"),
+                })?;
+                Ok(contract.executable().clone())
+            }
+
+            fn ctor_args_to_runtime_value(args: Self::ConstructorArgs) -> $crate::ir::RuntimeValue {
+                <$crate::ir::RuntimeValue as ::core::convert::From<Self::ConstructorArgs>>::from(args)
+            }
+
+            fn ledger<'a>(
+                state: &'a $crate::chain::ContractState<$crate::chain::InMemoryDB>,
+                executable: ::std::sync::Arc<$crate::ir::IrExecutable<Self::Witnesses>>,
+            ) -> Self::Ledger<'a> {
+                $ledger_fn(state, executable)
+            }
+        }
+    };
+}
+
 #[macro_export]
 macro_rules! impl_calls {
     (

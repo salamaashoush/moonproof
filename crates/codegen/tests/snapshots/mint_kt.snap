@@ -12,7 +12,14 @@ source: crates/codegen/tests/golden.rs
 package app.contracts.mint
 
 import io.moonproof.Chain
+import io.moonproof.CircuitContext
+import io.moonproof.CircuitResults
+import io.moonproof.ConstructorContext
+import io.moonproof.ConstructorResult
 import io.moonproof.Contract
+import io.moonproof.ContractHandle
+import io.moonproof.runCircuit
+import io.moonproof.runInitialize
 import uniffi.moonproof.ContractStateHandle
 import uniffi.moonproof.HistoricMerkleTreeSnapshot
 import uniffi.moonproof.IrExecutable
@@ -35,33 +42,6 @@ fun ZswapCoinPublicKey.toRuntimeValue(): RuntimeValue =
 
 
 class MintArgs
-
-data class CircuitContext(
-    val contractAddressBytes: ByteArray,
-    val contractStateBytes: ByteArray,
-    val privateState: Any,
-    val coinPublicKeyBytes: ByteArray,
-    val currentTimeSecs: Long,
-    val ledgerParametersBytes: ByteArray? = null,
-)
-
-data class CircuitResults(
-    val result: Any,
-    val context: CircuitContext,
-    val inputBytes: ByteArray,
-    val outputBytes: ByteArray,
-)
-
-data class ConstructorContext(
-    val initialPrivateState: Any,
-    val coinPublicKeyBytes: ByteArray,
-    val signingKeyBytes: ByteArray? = null,
-)
-
-data class ConstructorResult(
-    val initialContractStateBytes: ByteArray,
-    val initialPrivateState: Any,
-)
 
 class MintLedger
 
@@ -101,18 +81,8 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     val impureCircuits: MintCircuits = circuits
     val provableCircuits: MintCircuits = circuits
 
-    suspend fun initialState(ctx: ConstructorContext): ConstructorResult {
-        val record = uniffi.moonproof.ConstructorContextRecord(
-            initialPrivateState = ctx.initialPrivateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            signingKeyBytes = ctx.signingKeyBytes,
-        )
-        val res = executable.initialize(record, RuntimeValue.Null)
-        return ConstructorResult(
-            initialContractStateBytes = res.initialContractStateBytes,
-            initialPrivateState = res.initialPrivateState,
-        )
-    }
+    suspend fun initialState(ctx: ConstructorContext): ConstructorResult =
+        executable.runInitialize(ctx, RuntimeValue.Null)
 
     fun ledger(state: ByteArray): MintLedger {
         val handle = ContractStateHandle.fromBytesWithSchemas(state, ledgerSchemas)
@@ -121,43 +91,16 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
 }
 
 class MintCircuits(private val executable: IrExecutable) {
-    suspend fun mint(ctx: CircuitContext, domainSep: ByteArray, value: ULong, nonce: ByteArray, recipient: ZswapCoinPublicKey): CircuitResults {
-        val record = uniffi.moonproof.CircuitCallContextRecord(
-            contractAddressBytes = ctx.contractAddressBytes,
-            privateState = ctx.privateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            currentTimeSecs = ctx.currentTimeSecs,
-            ledgerParametersBytes = ctx.ledgerParametersBytes,
-        )
-        val res = executable.executeCircuit("mint", record, ctx.contractStateBytes, RuntimeValue.Array(listOf(RuntimeValue.Bytes(domainSep), RuntimeValue.Int(value.toString()), RuntimeValue.Bytes(nonce), recipient.toRuntimeValue())))
-        val nextCtx = ctx.copy(
-            contractStateBytes = res.nextContractStateBytes,
-            privateState = res.nextPrivateState,
-        )
-        return CircuitResults(
-            result = res.result,
-            context = nextCtx,
-            inputBytes = res.inputBytes,
-            outputBytes = res.outputBytes,
-        )
-    }
+    suspend fun mint(ctx: CircuitContext, domainSep: ByteArray, value: ULong, nonce: ByteArray, recipient: ZswapCoinPublicKey): CircuitResults =
+        executable.runCircuit("mint", ctx, RuntimeValue.Array(listOf(RuntimeValue.Bytes(domainSep), RuntimeValue.Int(value.toString()), RuntimeValue.Bytes(nonce), recipient.toRuntimeValue())))
 }
 
 /** Typed handle to a deployed or joined [Mint] contract on a [Chain]. */
-class MintHandle(val contract: Contract) : AutoCloseable {
-    val address: String get() = contract.address
-    val name: String get() = contract.name
-
+class MintHandle(contract: Contract) : ContractHandle(contract) {
     fun asAccount(name: String): MintHandle = MintHandle(contract.asAccount(name))
-
-    suspend fun state(): Map<String, Any?> = contract.state()
-    suspend fun privateState(): Any? = contract.privateState()
-    suspend fun publicState(): ByteArray = contract.publicState()
 
     suspend fun mint(domainSep: ByteArray, value: ULong, nonce: ByteArray, recipient: ZswapCoinPublicKey): Unit = run { contract.call("mint", RuntimeValue.Bytes(domainSep), RuntimeValue.Int(value.toString()), RuntimeValue.Bytes(nonce), recipient.toRuntimeValue()); Unit }
     suspend fun mintTx(domainSep: ByteArray, value: ULong, nonce: ByteArray, recipient: ZswapCoinPublicKey): Receipt = contract.tx("mint", RuntimeValue.Bytes(domainSep), RuntimeValue.Int(value.toString()), RuntimeValue.Bytes(nonce), recipient.toRuntimeValue())
     suspend fun proveMint(domainSep: ByteArray, value: ULong, nonce: ByteArray, recipient: ZswapCoinPublicKey): ByteArray = contract.prove("mint", RuntimeValue.Bytes(domainSep), RuntimeValue.Int(value.toString()), RuntimeValue.Bytes(nonce), recipient.toRuntimeValue())
 
-
-    override fun close() = contract.close()
 }

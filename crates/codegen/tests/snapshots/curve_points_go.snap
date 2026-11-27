@@ -55,33 +55,6 @@ func (v WeierstrassKeys) ToRuntimeValue() runtimeffi.RuntimeValue {
 type CurvePointsArgs struct {
 }
 
-type CircuitContext struct {
-    ContractAddressBytes []byte
-    ContractStateBytes   []byte
-    PrivateState         interface{}
-    CoinPublicKeyBytes   []byte
-    CurrentTimeSecs      int64
-    LedgerParametersBytes []byte
-}
-
-type CircuitResults struct {
-    Result      interface{}
-    Context     CircuitContext
-    InputBytes  []byte
-    OutputBytes []byte
-}
-
-type ConstructorContext struct {
-    InitialPrivateState interface{}
-    CoinPublicKeyBytes  []byte
-    SigningKeyBytes     []byte
-}
-
-type ConstructorResult struct {
-    InitialContractStateBytes []byte
-    InitialPrivateState       interface{}
-}
-
 type CurvePointsLedger struct {
     Jubjub runtimeffi.RuntimeValue
     K1 runtimeffi.RuntimeValue
@@ -112,20 +85,8 @@ func NewCurvePoints(witnesses runtimeffi.Witnesses) (*CurvePoints, error) {
     }, nil
 }
 
-func (c *CurvePoints) InitialState(ctx ConstructorContext) (ConstructorResult, error) {
-    var signingKey *[]byte
-    if ctx.SigningKeyBytes != nil { signingKey = &ctx.SigningKeyBytes }
-    record := runtimeffi.ConstructorContextRecord{
-        InitialPrivateState: ctx.InitialPrivateState.(runtimeffi.RuntimeValue),
-        CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,
-        SigningKeyBytes:     signingKey,
-    }
-    res, err := c.executable.Initialize(record, runtimeffi.RuntimeValueNull{})
-    if err != nil { return ConstructorResult{}, err }
-    return ConstructorResult{
-        InitialContractStateBytes: res.InitialContractStateBytes,
-        InitialPrivateState:       res.InitialPrivateState,
-    }, nil
+func (c *CurvePoints) InitialState(ctx runtimeffi.ConstructorContext) (runtimeffi.ConstructorResult, error) {
+    return runtimeffi.RunInitialize(c.executable, ctx, runtimeffi.RuntimeValueNull{})
 }
 
 func (c *CurvePoints) Ledger(state []byte) (CurvePointsLedger, error) {
@@ -152,137 +113,23 @@ type CurvePointsCircuits struct {
     executable *runtimeffi.IrExecutable
 }
 
-func (cs *CurvePointsCircuits) SwapJubjub(ctx CircuitContext, P runtimeffi.JubjubPoint) (CircuitResults, error) {
-    var ledgerParams *[]byte
-    if ctx.LedgerParametersBytes != nil { ledgerParams = &ctx.LedgerParametersBytes }
-    record := runtimeffi.CircuitCallContextRecord{
-        ContractAddressBytes: ctx.ContractAddressBytes,
-        PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
-        CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
-        CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: ledgerParams,
-    }
-    res, err := cs.executable.ExecuteCircuit("swapJubjub", record, ctx.ContractStateBytes, runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}})
-    if err != nil { return CircuitResults{}, err }
-    nextCtx := ctx
-    nextCtx.ContractStateBytes = res.NextContractStateBytes
-    nextCtx.PrivateState = res.NextPrivateState
-    return CircuitResults{
-        Result:      res.Result,
-        Context:     nextCtx,
-        InputBytes:  res.InputBytes,
-        OutputBytes: res.OutputBytes,
-    }, nil
+func (cs *CurvePointsCircuits) SwapJubjub(ctx runtimeffi.CircuitContext, P runtimeffi.JubjubPoint) (runtimeffi.CircuitResults, error) {
+    return runtimeffi.RunCircuit(cs.executable, "swapJubjub", ctx, runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}})
 }
-func (cs *CurvePointsCircuits) SwapK1(ctx CircuitContext, P runtimeffi.Secp256k1Point) (CircuitResults, error) {
-    var ledgerParams *[]byte
-    if ctx.LedgerParametersBytes != nil { ledgerParams = &ctx.LedgerParametersBytes }
-    record := runtimeffi.CircuitCallContextRecord{
-        ContractAddressBytes: ctx.ContractAddressBytes,
-        PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
-        CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
-        CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: ledgerParams,
-    }
-    res, err := cs.executable.ExecuteCircuit("swapK1", record, ctx.ContractStateBytes, runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}})
-    if err != nil { return CircuitResults{}, err }
-    nextCtx := ctx
-    nextCtx.ContractStateBytes = res.NextContractStateBytes
-    nextCtx.PrivateState = res.NextPrivateState
-    return CircuitResults{
-        Result:      res.Result,
-        Context:     nextCtx,
-        InputBytes:  res.InputBytes,
-        OutputBytes: res.OutputBytes,
-    }, nil
+func (cs *CurvePointsCircuits) SwapK1(ctx runtimeffi.CircuitContext, P runtimeffi.Secp256k1Point) (runtimeffi.CircuitResults, error) {
+    return runtimeffi.RunCircuit(cs.executable, "swapK1", ctx, runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}})
 }
-func (cs *CurvePointsCircuits) SwapR1(ctx CircuitContext, P runtimeffi.Secp256r1Point) (CircuitResults, error) {
-    var ledgerParams *[]byte
-    if ctx.LedgerParametersBytes != nil { ledgerParams = &ctx.LedgerParametersBytes }
-    record := runtimeffi.CircuitCallContextRecord{
-        ContractAddressBytes: ctx.ContractAddressBytes,
-        PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
-        CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
-        CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: ledgerParams,
-    }
-    res, err := cs.executable.ExecuteCircuit("swapR1", record, ctx.ContractStateBytes, runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}})
-    if err != nil { return CircuitResults{}, err }
-    nextCtx := ctx
-    nextCtx.ContractStateBytes = res.NextContractStateBytes
-    nextCtx.PrivateState = res.NextPrivateState
-    return CircuitResults{
-        Result:      res.Result,
-        Context:     nextCtx,
-        InputBytes:  res.InputBytes,
-        OutputBytes: res.OutputBytes,
-    }, nil
+func (cs *CurvePointsCircuits) SwapR1(ctx runtimeffi.CircuitContext, P runtimeffi.Secp256r1Point) (runtimeffi.CircuitResults, error) {
+    return runtimeffi.RunCircuit(cs.executable, "swapR1", ctx, runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}, {Key: "identity", Value: runtimeffi.RuntimeValueBool{Value: P.Identity}}}})
 }
-func (cs *CurvePointsCircuits) SwapEd(ctx CircuitContext, P runtimeffi.Curve25519Point) (CircuitResults, error) {
-    var ledgerParams *[]byte
-    if ctx.LedgerParametersBytes != nil { ledgerParams = &ctx.LedgerParametersBytes }
-    record := runtimeffi.CircuitCallContextRecord{
-        ContractAddressBytes: ctx.ContractAddressBytes,
-        PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
-        CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
-        CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: ledgerParams,
-    }
-    res, err := cs.executable.ExecuteCircuit("swapEd", record, ctx.ContractStateBytes, runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}})
-    if err != nil { return CircuitResults{}, err }
-    nextCtx := ctx
-    nextCtx.ContractStateBytes = res.NextContractStateBytes
-    nextCtx.PrivateState = res.NextPrivateState
-    return CircuitResults{
-        Result:      res.Result,
-        Context:     nextCtx,
-        InputBytes:  res.InputBytes,
-        OutputBytes: res.OutputBytes,
-    }, nil
+func (cs *CurvePointsCircuits) SwapEd(ctx runtimeffi.CircuitContext, P runtimeffi.Curve25519Point) (runtimeffi.CircuitResults, error) {
+    return runtimeffi.RunCircuit(cs.executable, "swapEd", ctx, runtimeffi.RuntimeValueObject{Entries: []runtimeffi.RuntimeValueEntry{{Key: "x", Value: runtimeffi.RuntimeValueBytes{Value: P.X}}, {Key: "y", Value: runtimeffi.RuntimeValueBytes{Value: P.Y}}}})
 }
-func (cs *CurvePointsCircuits) SetEdFromSignature(ctx CircuitContext, Sig Ed25519Signature) (CircuitResults, error) {
-    var ledgerParams *[]byte
-    if ctx.LedgerParametersBytes != nil { ledgerParams = &ctx.LedgerParametersBytes }
-    record := runtimeffi.CircuitCallContextRecord{
-        ContractAddressBytes: ctx.ContractAddressBytes,
-        PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
-        CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
-        CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: ledgerParams,
-    }
-    res, err := cs.executable.ExecuteCircuit("setEdFromSignature", record, ctx.ContractStateBytes, Sig.ToRuntimeValue())
-    if err != nil { return CircuitResults{}, err }
-    nextCtx := ctx
-    nextCtx.ContractStateBytes = res.NextContractStateBytes
-    nextCtx.PrivateState = res.NextPrivateState
-    return CircuitResults{
-        Result:      res.Result,
-        Context:     nextCtx,
-        InputBytes:  res.InputBytes,
-        OutputBytes: res.OutputBytes,
-    }, nil
+func (cs *CurvePointsCircuits) SetEdFromSignature(ctx runtimeffi.CircuitContext, Sig Ed25519Signature) (runtimeffi.CircuitResults, error) {
+    return runtimeffi.RunCircuit(cs.executable, "setEdFromSignature", ctx, Sig.ToRuntimeValue())
 }
-func (cs *CurvePointsCircuits) SetWeierstrass(ctx CircuitContext, Keys WeierstrassKeys) (CircuitResults, error) {
-    var ledgerParams *[]byte
-    if ctx.LedgerParametersBytes != nil { ledgerParams = &ctx.LedgerParametersBytes }
-    record := runtimeffi.CircuitCallContextRecord{
-        ContractAddressBytes: ctx.ContractAddressBytes,
-        PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
-        CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
-        CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: ledgerParams,
-    }
-    res, err := cs.executable.ExecuteCircuit("setWeierstrass", record, ctx.ContractStateBytes, Keys.ToRuntimeValue())
-    if err != nil { return CircuitResults{}, err }
-    nextCtx := ctx
-    nextCtx.ContractStateBytes = res.NextContractStateBytes
-    nextCtx.PrivateState = res.NextPrivateState
-    return CircuitResults{
-        Result:      res.Result,
-        Context:     nextCtx,
-        InputBytes:  res.InputBytes,
-        OutputBytes: res.OutputBytes,
-    }, nil
+func (cs *CurvePointsCircuits) SetWeierstrass(ctx runtimeffi.CircuitContext, Keys WeierstrassKeys) (runtimeffi.CircuitResults, error) {
+    return runtimeffi.RunCircuit(cs.executable, "setWeierstrass", ctx, Keys.ToRuntimeValue())
 }
 
 // CurvePointsHandle is a typed handle to a deployed or joined CurvePoints contract on a Chain.

@@ -142,7 +142,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     }
 
     write_args_struct(&mut s, &model, &cap)?;
-    write_context_types(&mut s)?;
     write_ledger_struct(&mut s, &model, &cap)?;
     write_contract_struct(&mut s, &model, &cap)?;
 
@@ -234,36 +233,6 @@ fn write_args_struct(
     writeln!(s, "}}\n").map_err(render_err)
 }
 
-fn write_context_types(s: &mut String) -> Result<(), RenderError> {
-    writeln!(
-        s,
-        "type CircuitContext struct {{\n    \
-             ContractAddressBytes []byte\n    \
-             ContractStateBytes   []byte\n    \
-             PrivateState         interface{{}}\n    \
-             CoinPublicKeyBytes   []byte\n    \
-             CurrentTimeSecs      int64\n    \
-             LedgerParametersBytes []byte\n\
-         }}\n\n\
-         type CircuitResults struct {{\n    \
-             Result      interface{{}}\n    \
-             Context     CircuitContext\n    \
-             InputBytes  []byte\n    \
-             OutputBytes []byte\n\
-         }}\n\n\
-         type ConstructorContext struct {{\n    \
-             InitialPrivateState interface{{}}\n    \
-             CoinPublicKeyBytes  []byte\n    \
-             SigningKeyBytes     []byte\n\
-         }}\n\n\
-         type ConstructorResult struct {{\n    \
-             InitialContractStateBytes []byte\n    \
-             InitialPrivateState       interface{{}}\n\
-         }}\n"
-    )
-    .map_err(render_err)
-}
-
 fn write_ledger_struct(
     s: &mut String,
     model: &BindingModel<'_>,
@@ -323,20 +292,8 @@ fn write_contract_struct(
                  Circuits:           &{cap}Circuits{{ executable: exec }},\n    \
              }}, nil\n\
          }}\n\n\
-         func (c *{cap}) InitialState(ctx ConstructorContext{ctor_args_decl}) (ConstructorResult, error) {{\n    \
-             var signingKey *[]byte\n    \
-             if ctx.SigningKeyBytes != nil {{ signingKey = &ctx.SigningKeyBytes }}\n    \
-             record := runtimeffi.ConstructorContextRecord{{\n        \
-                 InitialPrivateState: ctx.InitialPrivateState.(runtimeffi.RuntimeValue),\n        \
-                 CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,\n        \
-                 SigningKeyBytes:     signingKey,\n    \
-             }}\n    \
-             res, err := c.executable.Initialize(record, {ctor_args_payload})\n    \
-             if err != nil {{ return ConstructorResult{{}}, err }}\n    \
-             return ConstructorResult{{\n        \
-                 InitialContractStateBytes: res.InitialContractStateBytes,\n        \
-                 InitialPrivateState:       res.InitialPrivateState,\n    \
-             }}, nil\n\
+         func (c *{cap}) InitialState(ctx runtimeffi.ConstructorContext{ctor_args_decl}) (runtimeffi.ConstructorResult, error) {{\n    \
+             return runtimeffi.RunInitialize(c.executable, ctx, {ctor_args_payload})\n\
          }}\n\n\
          func (c *{cap}) Ledger(state []byte) ({cap}Ledger, error) {{\n    \
              handle, err := runtimeffi.ContractStateHandleFromBytesWithSchemas(state, c.ledgerSchemas)\n    \
@@ -600,27 +557,8 @@ fn emit_circuit_dispatcher(
     let args_payload = payload_go(&c.payload, c.arguments, "")?;
     writeln!(
         s,
-        "func (cs *{cap}Circuits) {n_pas}(ctx CircuitContext{args_decl}) (CircuitResults, error) {{\n    \
-             var ledgerParams *[]byte\n    \
-             if ctx.LedgerParametersBytes != nil {{ ledgerParams = &ctx.LedgerParametersBytes }}\n    \
-             record := runtimeffi.CircuitCallContextRecord{{\n        \
-                 ContractAddressBytes: ctx.ContractAddressBytes,\n        \
-                 PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),\n        \
-                 CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,\n        \
-                 CurrentTimeSecs:      ctx.CurrentTimeSecs,\n        \
-                 LedgerParametersBytes: ledgerParams,\n    \
-             }}\n    \
-             res, err := cs.executable.ExecuteCircuit(\"{n}\", record, ctx.ContractStateBytes, {args_payload})\n    \
-             if err != nil {{ return CircuitResults{{}}, err }}\n    \
-             nextCtx := ctx\n    \
-             nextCtx.ContractStateBytes = res.NextContractStateBytes\n    \
-             nextCtx.PrivateState = res.NextPrivateState\n    \
-             return CircuitResults{{\n        \
-                 Result:      res.Result,\n        \
-                 Context:     nextCtx,\n        \
-                 InputBytes:  res.InputBytes,\n        \
-                 OutputBytes: res.OutputBytes,\n    \
-             }}, nil\n\
+        "func (cs *{cap}Circuits) {n_pas}(ctx runtimeffi.CircuitContext{args_decl}) (runtimeffi.CircuitResults, error) {{\n    \
+             return runtimeffi.RunCircuit(cs.executable, \"{n}\", ctx, {args_payload})\n\
          }}",
         n = c.name,
         n_pas = n_pas,

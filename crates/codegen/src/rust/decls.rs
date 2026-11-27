@@ -20,9 +20,92 @@ use moonproof_runtime_ir::ir::TypeDescriptor;
 
 use crate::rust::error::Result;
 use crate::rust::naming::{ident, ty_from_str};
-use crate::rust::surface::{
-    contains_vector, encode_call_with, project_call_with, render_rust_type_with,
-};
+use crate::rust::surface::{encode_expr_with, needs_custom_codec, project_expr_with};
+
+/// Return the canonical `moonproof_runtime::compact_types` item name if `decl`
+/// matches a standard Compact stdlib struct layout exactly. Re-exporting these
+/// instead of re-declaring them avoids duplicating struct definitions and
+/// `From`/`TryFrom<RuntimeValue>` impls across every generated contract, AND
+/// makes types like `ZswapCoinPublicKey` and `Either` identical across contracts.
+fn canonical_runtime_struct(decl: &NominalDecl) -> Option<&'static str> {
+    let field_sig = |idx: usize, name: &str, rendered: &str| -> bool {
+        decl.fields
+            .get(idx)
+            .is_some_and(|f| f.name == name && f.binding.rendered == rendered)
+    };
+    match (decl.ir_name.as_str(), decl.fields.len()) {
+        ("ZswapCoinPublicKey", 1) if field_sig(0, "bytes", "[u8; 32]") => {
+            Some("ZswapCoinPublicKey")
+        }
+        ("ContractAddress", 1) if field_sig(0, "bytes", "[u8; 32]") => Some("ContractAddress"),
+        ("UserAddress", 1) if field_sig(0, "bytes", "[u8; 32]") => Some("UserAddress"),
+        ("MerkleTreeDigest", 1) if field_sig(0, "field", "[u8; 32]") => Some("MerkleTreeDigest"),
+        ("MerkleTreePathEntry", 2)
+            if decl.fields[0].name == "sibling"
+                && matches!(
+                    &decl.fields[0].binding.kind,
+                    BindingKind::Struct(d)
+                        if d.ir_name == "MerkleTreeDigest"
+                            && d.fields.len() == 1
+                            && d.fields[0].name == "field"
+                            && d.fields[0].binding.rendered == "[u8; 32]"
+                )
+                && field_sig(1, "goes_left", "bool") =>
+        {
+            Some("MerkleTreePathEntry")
+        }
+        ("ShieldedCoinInfo", 3)
+            if field_sig(0, "nonce", "[u8; 32]")
+                && field_sig(1, "color", "[u8; 32]")
+                && field_sig(2, "value", "u128") =>
+        {
+            Some("ShieldedCoinInfo")
+        }
+        ("QualifiedShieldedCoinInfo", 4)
+            if field_sig(0, "nonce", "[u8; 32]")
+                && field_sig(1, "color", "[u8; 32]")
+                && field_sig(2, "value", "u128")
+                && field_sig(3, "mt_index", "u64") =>
+        {
+            Some("QualifiedShieldedCoinInfo")
+        }
+        ("Either", 3) if is_oz_owner_either(decl) => Some("OwnerEither"),
+        _ => None,
+    }
+}
+
+fn is_oz_owner_either(decl: &NominalDecl) -> bool {
+    if decl.ir_name != "Either" || decl.fields.len() != 3 {
+        return false;
+    }
+    let f0 = &decl.fields[0];
+    let f1 = &decl.fields[1];
+    let f2 = &decl.fields[2];
+    if f0.name != "is_left"
+        || f0.binding.rendered != "bool"
+        || f1.name != "left"
+        || f2.name != "right"
+    {
+        return false;
+    }
+    let left_is_zswap = matches!(
+        &f1.binding.kind,
+        BindingKind::Struct(d)
+            if d.ir_name == "ZswapCoinPublicKey"
+                && d.fields.len() == 1
+                && d.fields[0].name == "bytes"
+                && d.fields[0].binding.rendered == "[u8; 32]"
+    );
+    let right_is_contract = matches!(
+        &f2.binding.kind,
+        BindingKind::Struct(d)
+            if d.ir_name == "ContractAddress"
+                && d.fields.len() == 1
+                && d.fields[0].name == "bytes"
+                && d.fields[0].binding.rendered == "[u8; 32]"
+    );
+    left_is_zswap && right_is_contract
+}
 
 /// Walk the contract's descriptor table and emit one struct / enum
 /// declaration + value-projection impls per unique canonical name.
@@ -31,33 +114,49 @@ use crate::rust::surface::{
 pub fn emit_types_module(typed: &TypedContractIR) -> Result<TokenStream> {
     // Only emit nominal types actually reachable from the contract's public
     // surface (constructor, exported provable circuits, witnesses, and
-    // exported ledger fields) — omitting unused Compact stdlib descriptors.
-    let reachable_names: BTreeSet<String> = BindingModel::build(typed).map_or_default(|model| {
-        model
-            .nominals
-            .into_iter()
-            .filter_map(|d| match d {
-                TypeDescriptor::Struct { name, .. } | TypeDescriptor::Enum { name, .. } => {
-                    Some(name.clone())
-                }
-                _ => None,
-            })
-            .collect()
+    // exported ledger fields) — matched by full structural TypeDescriptor so
+    // an unused disambiguated specialization (e.g. `Maybe_d18`) is not emitted
+    // just because another `Maybe` specialization is reachable.
+    let reachable_descs: Vec<TypeDescriptor> = BindingModel::build(typed).map_or_default(|model| {
+        model.nominals.into_iter().cloned().collect()
     });
+    let is_reachable = |desc: Option<&TypeDescriptor>| -> bool {
+        desc.is_some_and(|d| reachable_descs.iter().any(|r| r == d))
+    };
 
     let mut emitted_decls: BTreeSet<String> = BTreeSet::new();
     let mut emitted_impls: BTreeSet<String> = BTreeSet::new();
     let mut decl_items: Vec<TokenStream> = Vec::new();
     let mut impl_items: Vec<TokenStream> = Vec::new();
+    let mut needs_serde_use = false;
 
     for (descriptor_id, binding) in &typed.descriptor_bindings {
         let descriptor = typed.runtime_ir.descriptors.get(descriptor_id);
         match &binding.kind {
             BindingKind::Struct(decl) => {
-                if !reachable_names.contains(&decl.ir_name) {
+                if !is_reachable(descriptor) {
+                    continue;
+                }
+                if let Some(rt_name) = canonical_runtime_struct(decl) {
+                    if emitted_decls.insert(decl.canonical_name.clone()) {
+                        let rt_id = ident(rt_name);
+                        let local_id = ident(&decl.canonical_name);
+                        if rt_name == decl.canonical_name {
+                            decl_items.push(quote! {
+                                pub use ::moonproof::__codegen::runtime::compact_types::#rt_id;
+                            });
+                        } else {
+                            decl_items.push(quote! {
+                                pub use ::moonproof::__codegen::runtime::compact_types::#rt_id as #local_id;
+                            });
+                        }
+                    }
+                    // Canonical runtime types already implement From/TryFrom<RuntimeValue>.
+                    emitted_impls.insert(decl.canonical_name.clone());
                     continue;
                 }
                 if emitted_decls.insert(decl.canonical_name.clone()) {
+                    needs_serde_use = true;
                     decl_items.push(emit_struct_decl(decl)?);
                 }
                 if emitted_impls.insert(decl.canonical_name.clone()) {
@@ -69,10 +168,11 @@ pub fn emit_types_module(typed: &TypedContractIR) -> Result<TokenStream> {
                 }
             }
             BindingKind::Enum(decl) => {
-                if !reachable_names.contains(&decl.ir_name) {
+                if !is_reachable(descriptor) {
                     continue;
                 }
                 if emitted_decls.insert(decl.canonical_name.clone()) {
+                    needs_serde_use = true;
                     decl_items.push(emit_enum_decl(decl));
                 }
                 if emitted_impls.insert(decl.canonical_name.clone()) {
@@ -82,17 +182,17 @@ pub fn emit_types_module(typed: &TypedContractIR) -> Result<TokenStream> {
             _ => {}
         }
     }
+    let serde_use = if needs_serde_use {
+        quote! { use ::moonproof::__codegen::serde::{Serialize, Deserialize}; }
+    } else {
+        TokenStream::new()
+    };
     Ok(quote! {
         #[doc = "Compact struct/enum types declared by the contract."]
-        #[doc = "Lives in a submodule to avoid colliding with runtime types."]
         pub mod types {
-            use ::moonproof::__codegen::serde::{Serialize, Deserialize};
+            #serde_use
             #( #decl_items )*
         }
-        // Conversion impls live OUTSIDE the `types` module so they can
-        // reference `types::Foo` (the path codegen emits via
-        // `walk_descriptor`) consistently across nested nominals and
-        // primitive bridging.
         #( #impl_items )*
     })
 }
@@ -120,8 +220,6 @@ fn emit_struct_decl(decl: &NominalDecl) -> Result<TokenStream> {
         fields.push(quote! { pub #n: #t });
     }
 
-    let oz_either_factories = emit_oz_either_factories(decl, &name);
-
     Ok(quote! {
         #[doc = #ir_name_doc]
         #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,71 +227,7 @@ fn emit_struct_decl(decl: &NominalDecl) -> Result<TokenStream> {
         pub struct #name {
             #( #fields ),*
         }
-        #oz_either_factories
     })
-}
-
-/// Emit `coin_public_key([u8; 32])` and `contract([u8; 32])` factory helpers
-/// when a Compact struct matches the `OpenZeppelin` `Either<ZswapCoinPublicKey,
-/// ContractAddress>` owner shape.
-fn emit_oz_either_factories(decl: &NominalDecl, name: &proc_macro2::Ident) -> TokenStream {
-    if decl.ir_name != "Either" || decl.fields.len() != 3 {
-        return TokenStream::new();
-    }
-    let f0 = &decl.fields[0];
-    let f1 = &decl.fields[1];
-    let f2 = &decl.fields[2];
-    if f0.name != "is_left"
-        || f0.binding.rendered != "bool"
-        || f1.name != "left"
-        || f2.name != "right"
-    {
-        return TokenStream::new();
-    }
-    let left_is_zswap = matches!(
-        &f1.binding.kind,
-        BindingKind::Struct(d)
-            if d.ir_name == "ZswapCoinPublicKey"
-                && d.fields.len() == 1
-                && d.fields[0].name == "bytes"
-                && d.fields[0].binding.rendered == "[u8; 32]"
-    );
-    let right_is_contract = matches!(
-        &f2.binding.kind,
-        BindingKind::Struct(d)
-            if d.ir_name == "ContractAddress"
-                && d.fields.len() == 1
-                && d.fields[0].name == "bytes"
-                && d.fields[0].binding.rendered == "[u8; 32]"
-    );
-    if !left_is_zswap || !right_is_contract {
-        return TokenStream::new();
-    }
-    let left_ty = ident(&f1.binding.rendered);
-    let right_ty = ident(&f2.binding.rendered);
-    quote! {
-        impl #name {
-            #[doc = "Construct the `Left(ZswapCoinPublicKey)` variant (e.g. a wallet or account owner)."]
-            #[must_use]
-            pub const fn coin_public_key(bytes: [u8; 32]) -> Self {
-                Self {
-                    is_left: true,
-                    left: #left_ty { bytes },
-                    right: #right_ty { bytes: [0u8; 32] },
-                }
-            }
-
-            #[doc = "Construct the `Right(ContractAddress)` variant (e.g. a contract owner)."]
-            #[must_use]
-            pub const fn contract(bytes: [u8; 32]) -> Self {
-                Self {
-                    is_left: false,
-                    left: #left_ty { bytes: [0u8; 32] },
-                    right: #right_ty { bytes },
-                }
-            }
-        }
-    }
 }
 
 fn emit_struct_conversions(
@@ -202,18 +236,19 @@ fn emit_struct_conversions(
     typed: &TypedContractIR,
 ) -> Result<TokenStream> {
     let name = ident(&decl.canonical_name);
+    let type_label = Literal::string(&format!("types::{}", decl.canonical_name));
 
     if decl.fields.is_empty() {
         return Ok(quote! {
-            impl ::std::convert::From<types::#name> for ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue {
+            impl ::std::convert::From<types::#name> for RuntimeValue {
                 fn from(_: types::#name) -> Self {
-                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(::std::collections::BTreeMap::new())
+                    RuntimeValue::Object(::std::collections::BTreeMap::new())
                 }
             }
-            impl ::std::convert::TryFrom<::moonproof::__codegen::runtime::runtime_ir::RuntimeValue> for types::#name {
+            impl ::std::convert::TryFrom<RuntimeValue> for types::#name {
                 type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
-                fn try_from(_: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
-                    ::std::result::Result::Ok(types::#name)
+                fn try_from(_: RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
+                    Ok(types::#name)
                 }
             }
         });
@@ -228,73 +263,41 @@ fn emit_struct_conversions(
         let field_desc = descriptor_elements
             .and_then(|elems| elems.get(idx))
             .map(|e| &e.field_type);
-        // Conversion impls live OUTSIDE the `types` submodule, so
-        // qualify nominal references with `types::` — including
-        // nominals nested inside `Vector<N, T>` or `Tuple<...>`.
-        let qualified_t = match field_desc {
-            Some(desc) => render_rust_type_with(desc, Some(typed))?,
-            None => qualify_field_type(&f.binding)?,
+        let src_field = quote! { src.#n_id };
+        let enc_expr = if let Some(desc) = field_desc {
+            encode_expr_with(desc, &src_field)?
+        } else {
+            quote! { RuntimeValue::from(#src_field) }
         };
-        // `From<T> for RuntimeValue` and `TryFrom<RuntimeValue> for T`
-        // cover primitives, `[u8; N]`, tuples of non-vectors, and
-        // nominal structs/enums. Composite fields carrying `Vector<N, T>`
-        // (such as `MerkleTreePath.path: [MerkleTreePathEntry; 32]`)
-        // have no blanket `From<[T; N]>` impl, so emit the inline loop.
-        let (enc_expr, proj_expr) = match field_desc {
-            Some(desc) if contains_vector(desc) => (
-                encode_call_with(desc, Some(typed))?,
-                project_call_with(desc, Some(typed))?,
-            ),
-            _ => (
-                quote! {
-                    <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<#qualified_t>>::from(x)
-                },
-                quote! {
-                    <#qualified_t as ::std::convert::TryFrom<::moonproof::__codegen::runtime::runtime_ir::RuntimeValue>>::try_from(v)?
-                },
-            ),
-        };
+        field_encodes.push(quote! { (#n_lit.to_owned(), #enc_expr) });
 
-        field_encodes.push(quote! {{
-            let x: #qualified_t = src.#n_id;
-            __obj.insert(#n_lit.to_owned(), #enc_expr);
-        }});
-        field_projections.push(quote! {
-            #n_id: {
-                let v: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue = __obj.remove(#n_lit).ok_or_else(||
-                    ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
-                        format!("missing struct field `{}` for `{}`", #n_lit, stringify!(types::#name))
-                    )
-                )?;
-                #proj_expr
+        let proj_field = match field_desc {
+            Some(desc) if needs_custom_codec(desc) => {
+                let raw_val = quote! { compact_rt::take_raw_field(&mut __obj, #n_lit, #type_label)? };
+                let inner = project_expr_with(desc, &raw_val, Some(typed))?;
+                quote! { #n_id: #inner }
             }
-        });
+            _ => quote! {
+                #n_id: compact_rt::take_field(&mut __obj, #n_lit, #type_label)?
+            },
+        };
+        field_projections.push(proj_field);
     }
 
     Ok(quote! {
-        impl ::std::convert::From<types::#name> for ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue {
+        impl ::std::convert::From<types::#name> for RuntimeValue {
             fn from(src: types::#name) -> Self {
-                let mut __obj: ::std::collections::BTreeMap<::std::string::String, ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue> =
-                    ::std::collections::BTreeMap::new();
-                #( #field_encodes )*
-                ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(__obj)
+                RuntimeValue::Object(::std::collections::BTreeMap::from([
+                    #( #field_encodes ),*
+                ]))
             }
         }
 
-        impl ::std::convert::TryFrom<::moonproof::__codegen::runtime::runtime_ir::RuntimeValue> for types::#name {
+        impl ::std::convert::TryFrom<RuntimeValue> for types::#name {
             type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
-            fn try_from(value: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue)
-                -> ::std::result::Result<Self, Self::Error>
-            {
-                let mut __obj = match value {
-                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(o) => o,
-                    other => return ::std::result::Result::Err(
-                        ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
-                            format!("expected Object for `{}`, got {}", stringify!(types::#name), other.type_label())
-                        )
-                    ),
-                };
-                ::std::result::Result::Ok(types::#name { #( #field_projections ),* })
+            fn try_from(value: RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
+                let mut __obj = compact_rt::expect_object(value, #type_label)?;
+                Ok(types::#name { #( #field_projections ),* })
             }
         }
     })
@@ -326,13 +329,14 @@ fn emit_enum_decl(decl: &NominalDecl) -> TokenStream {
 
 fn emit_enum_conversions(decl: &NominalDecl) -> TokenStream {
     let name = ident(&decl.canonical_name);
+    let type_label = Literal::string(&format!("types::{}", decl.canonical_name));
     let enc_arms: Vec<TokenStream> = decl
         .enum_variants
         .iter()
         .map(|v| {
             let id = ident(v);
             let lit = Literal::string(v);
-            quote! { types::#name::#id => ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::String(#lit.to_owned()) }
+            quote! { types::#name::#id => RuntimeValue::String(#lit.to_owned()) }
         })
         .collect();
     let proj_arms: Vec<TokenStream> = decl
@@ -341,12 +345,12 @@ fn emit_enum_conversions(decl: &NominalDecl) -> TokenStream {
         .map(|v| {
             let id = ident(v);
             let lit = Literal::string(v);
-            quote! { #lit => ::std::result::Result::Ok(types::#name::#id) }
+            quote! { #lit => Ok(types::#name::#id) }
         })
         .collect();
 
     quote! {
-        impl ::std::convert::From<types::#name> for ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue {
+        impl ::std::convert::From<types::#name> for RuntimeValue {
             fn from(src: types::#name) -> Self {
                 match src {
                     #( #enc_arms ),*
@@ -354,26 +358,12 @@ fn emit_enum_conversions(decl: &NominalDecl) -> TokenStream {
             }
         }
 
-        impl ::std::convert::TryFrom<::moonproof::__codegen::runtime::runtime_ir::RuntimeValue> for types::#name {
+        impl ::std::convert::TryFrom<RuntimeValue> for types::#name {
             type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
-            fn try_from(value: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue)
-                -> ::std::result::Result<Self, Self::Error>
-            {
-                let s = match value {
-                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::String(s) => s,
-                    other => return ::std::result::Result::Err(
-                        ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
-                            format!("expected String for `{}`, got {}", stringify!(types::#name), other.type_label())
-                        )
-                    ),
-                };
-                match s.as_str() {
+            fn try_from(value: RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
+                match compact_rt::expect_string(value, #type_label)?.as_str() {
                     #( #proj_arms ),* ,
-                    other => ::std::result::Result::Err(
-                        ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
-                            format!("unknown variant `{}` for `{}`", other, stringify!(types::#name))
-                        )
-                    ),
+                    other => Err(compact_rt::unknown_variant(other, #type_label)),
                 }
             }
         }
@@ -387,20 +377,6 @@ fn emit_enum_conversions(decl: &NominalDecl) -> TokenStream {
 /// `decls.rs` emission scope.
 fn field_type_path(binding: &RustBinding) -> String {
     binding.rendered.clone()
-}
-
-/// Render a field type qualified for use OUTSIDE the `types` submodule
-/// (the conversion-impl scope). Nominal references get the `types::`
-/// prefix; primitives / arrays / tuples pass through unchanged.
-fn qualify_field_type(binding: &RustBinding) -> Result<TokenStream> {
-    let rendered = match &binding.kind {
-        BindingKind::Struct(decl) | BindingKind::Enum(decl) => {
-            format!("types::{}", decl.canonical_name)
-        }
-        _ => binding.rendered.clone(),
-    };
-    let parsed = ty_from_str(&rendered)?;
-    Ok(quote! { #parsed })
 }
 
 #[cfg(test)]
@@ -505,12 +481,12 @@ mod tests {
         let conv = emit_struct_conversions(&decl, Some(&path_elements), &fixture()).unwrap();
         let pretty = prettyplease::unparse(&syn::parse2(quote! { mod m { #conv } }).unwrap());
         assert!(
-            pretty.contains("[types::MerkleTreePathEntry; 8]"),
-            "expected qualified array element type in:\n{pretty}"
+            pretty.contains("types::MerkleTreePathEntry") && pretty.contains("decode_array"),
+            "expected qualified array element projection in:\n{pretty}"
         );
         assert!(
-            pretty.contains("RuntimeValue::Array"),
-            "expected vector loop encoding/projection in:\n{pretty}"
+            pretty.contains("encode_array"),
+            "expected vector array encoding in:\n{pretty}"
         );
     }
 }

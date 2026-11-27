@@ -7,6 +7,7 @@ source: crates/codegen/tests/golden.rs
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Moonproof;
 using uniffi.moonproof;
 
 namespace App.Contracts.Vault;
@@ -73,29 +74,6 @@ public sealed record ShieldedSendResult(
 
 public sealed record VaultArgs();
 
-public sealed record CircuitContext(
-    byte[] ContractAddressBytes,
-    byte[] ContractStateBytes,
-    object PrivateState,
-    byte[] CoinPublicKeyBytes,
-    long CurrentTimeSecs,
-    byte[]? LedgerParametersBytes = null);
-
-public sealed record CircuitResults(
-    object Result,
-    CircuitContext Context,
-    byte[] InputBytes,
-    byte[] OutputBytes);
-
-public sealed record ConstructorContext(
-    object InitialPrivateState,
-    byte[] CoinPublicKeyBytes,
-    byte[]? SigningKeyBytes = null);
-
-public sealed record ConstructorResult(
-    byte[] InitialContractStateBytes,
-    object InitialPrivateState);
-
 public sealed class VaultLedger {
 }
 
@@ -122,15 +100,8 @@ RuntimeIrCborBase64 = "<scrubbed>
         Circuits = new VaultCircuits(_executable);
     }
 
-    public async System.Threading.Tasks.Task<ConstructorResult> InitialState(ConstructorContext ctx) {
-        var record = new ConstructorContextRecord(
-            InitialPrivateState: (RuntimeValue)ctx.InitialPrivateState,
-            CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,
-            SigningKeyBytes: ctx.SigningKeyBytes
-        );
-        var res = await _executable.Initialize(record, new RuntimeValue.Null());
-        return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);
-    }
+    public Task<ConstructorResult> InitialState(ConstructorContext ctx) =>
+        _executable.RunInitializeAsync(ctx, new RuntimeValue.Null());
 
     public VaultLedger Ledger(byte[] state) {
         var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);
@@ -165,51 +136,16 @@ RuntimeIrCborBase64 = "<scrubbed>
 public sealed class VaultCircuits {
     private readonly IrExecutable _executable;
     public VaultCircuits(IrExecutable executable) { _executable = executable; }
-    public async System.Threading.Tasks.Task<CircuitResults> Deposit(CircuitContext ctx, ShieldedCoinInfo coin) {
-        var record = new CircuitCallContextRecord(
-            ContractAddressBytes: ctx.ContractAddressBytes,
-            PrivateState: (RuntimeValue)ctx.PrivateState,
-            CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,
-            CurrentTimeSecs: ctx.CurrentTimeSecs,
-            LedgerParametersBytes: ctx.LedgerParametersBytes
-        );
-        var res = await _executable.ExecuteCircuit("deposit", record, ctx.ContractStateBytes, coin.ToRuntimeValue());
-        var nextCtx = ctx with {
-            ContractStateBytes = res.NextContractStateBytes,
-            PrivateState = res.NextPrivateState
-        };
-        return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);
-    }
-    public async System.Threading.Tasks.Task<CircuitResults> Withdraw(CircuitContext ctx, QualifiedShieldedCoinInfo qcoin, ZswapCoinPublicKey recipient, System.Numerics.BigInteger value) {
-        var record = new CircuitCallContextRecord(
-            ContractAddressBytes: ctx.ContractAddressBytes,
-            PrivateState: (RuntimeValue)ctx.PrivateState,
-            CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,
-            CurrentTimeSecs: ctx.CurrentTimeSecs,
-            LedgerParametersBytes: ctx.LedgerParametersBytes
-        );
-        var res = await _executable.ExecuteCircuit("withdraw", record, ctx.ContractStateBytes, new RuntimeValue.Array(new RuntimeValue[] { qcoin.ToRuntimeValue(), recipient.ToRuntimeValue(), new RuntimeValue.Int(value.ToString()) }));
-        var nextCtx = ctx with {
-            ContractStateBytes = res.NextContractStateBytes,
-            PrivateState = res.NextPrivateState
-        };
-        return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);
-    }
+    public Task<CircuitResults> Deposit(CircuitContext ctx, ShieldedCoinInfo coin) =>
+        _executable.RunCircuitAsync("deposit", ctx, coin.ToRuntimeValue());
+    public Task<CircuitResults> Withdraw(CircuitContext ctx, QualifiedShieldedCoinInfo qcoin, ZswapCoinPublicKey recipient, System.Numerics.BigInteger value) =>
+        _executable.RunCircuitAsync("withdraw", ctx, new RuntimeValue.Array(new RuntimeValue[] { qcoin.ToRuntimeValue(), recipient.ToRuntimeValue(), new RuntimeValue.Int(value.ToString()) }));
 }
 
-public sealed class VaultHandle : IDisposable {
-    public Contract Contract { get; }
-
-    public VaultHandle(Contract contract) { Contract = contract; }
-
-    public string Address => Contract.Address();
-    public string Name => Contract.Name();
+public sealed class VaultHandle : ContractHandleBase {
+    public VaultHandle(Contract contract) : base(contract) {}
 
     public VaultHandle AsAccount(string name) => new VaultHandle(Contract.AsAccount(name));
-
-    public Task<RuntimeValue> StateAsync() => Contract.State();
-    public Task<RuntimeValue> PrivateStateAsync() => Contract.PrivateState();
-    public Task<byte[]> PublicStateAsync() => Contract.PublicState();
 
     public Task<RuntimeValue> DepositAsync(ShieldedCoinInfo coin) =>
         Contract.Call("deposit", new RuntimeValue[] { coin.ToRuntimeValue() });
@@ -229,5 +165,4 @@ public sealed class VaultHandle : IDisposable {
     public Task<byte[]> ProveWithdrawAsync(QualifiedShieldedCoinInfo qcoin, ZswapCoinPublicKey recipient, System.Numerics.BigInteger value) =>
         Contract.Prove("withdraw", new RuntimeValue[] { qcoin.ToRuntimeValue(), recipient.ToRuntimeValue(), new RuntimeValue.Int(value.ToString()) });
 
-    public void Dispose() => Contract.Dispose();
 }

@@ -158,6 +158,64 @@ public struct ConstructorResult {
     public var initialPrivateState: Any
 }
 
+public struct CompactZswapCoinPublicKey {
+    public let bytes: Data
+    public init(bytes: Data) { self.bytes = bytes }
+    public func toRuntimeValue() -> RuntimeValue { .object(entries: [RuntimeValueEntry(key: "bytes", value: .bytes(value: bytes))]) }
+}
+public struct CompactContractAddress {
+    public let bytes: Data
+    public init(bytes: Data) { self.bytes = bytes }
+    public func toRuntimeValue() -> RuntimeValue { .object(entries: [RuntimeValueEntry(key: "bytes", value: .bytes(value: bytes))]) }
+}
+public struct CompactUserAddress {
+    public let bytes: Data
+    public init(bytes: Data) { self.bytes = bytes }
+    public func toRuntimeValue() -> RuntimeValue { .object(entries: [RuntimeValueEntry(key: "bytes", value: .bytes(value: bytes))]) }
+}
+public struct CompactMerkleTreeDigest {
+    public let field: Data
+    public init(field: Data) { self.field = field }
+    public func toRuntimeValue() -> RuntimeValue { .object(entries: [RuntimeValueEntry(key: "field", value: .bytes(value: field))]) }
+}
+public struct CompactMerkleTreePathEntry {
+    public let sibling: CompactMerkleTreeDigest
+    public let goes_left: Bool
+    public init(sibling: CompactMerkleTreeDigest, goes_left: Bool) { self.sibling = sibling; self.goes_left = goes_left }
+    public func toRuntimeValue() -> RuntimeValue { .object(entries: []) }
+}
+public struct CompactEither {
+    public let is_left: Bool
+    public let left: CompactZswapCoinPublicKey
+    public let right: CompactContractAddress
+    public init(is_left: Bool, left: CompactZswapCoinPublicKey, right: CompactContractAddress) { self.is_left = is_left; self.left = left; self.right = right }
+    public func toRuntimeValue() -> RuntimeValue { .object(entries: []) }
+    public static func coinPublicKey(_ bytes: Data) -> CompactEither { CompactEither(is_left: true, left: CompactZswapCoinPublicKey(bytes: bytes), right: CompactContractAddress(bytes: Data(count: 32))) }
+    public static func contract(_ bytes: Data) -> CompactEither { CompactEither(is_left: false, left: CompactZswapCoinPublicKey(bytes: Data(count: 32)), right: CompactContractAddress(bytes: bytes)) }
+}
+
+public func decodeEmbeddedIr(_ base64: String) throws -> Data { Data() }
+public func artifactFromBase64(name: String, base64: String) throws -> Artifact { Artifact() }
+
+public extension IrExecutable {
+    func runInitialize(ctx: ConstructorContext, args: RuntimeValue) async throws -> ConstructorResult {
+        ConstructorResult(initialContractStateBytes: Data(), initialPrivateState: RuntimeValue.null)
+    }
+    func runCircuit(_ circuitName: String, ctx: CircuitContext, args: RuntimeValue) async throws -> CircuitResults {
+        CircuitResults(result: RuntimeValue.null, context: ctx, inputBytes: Data(), outputBytes: Data())
+    }
+}
+
+open class MoonproofContractHandle {
+    public let contract: Contract
+    public init(contract: Contract) { self.contract = contract }
+    public var address: String { contract.address() }
+    public var name: String { contract.name() }
+    public func state() async throws -> RuntimeValue { try await contract.state() }
+    public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
+    public func publicState() async throws -> Data { try await contract.publicState() }
+}
+
 public final class Receipt {}
 
 public enum TestkitError: Error {
@@ -169,6 +227,12 @@ public final class Contract {
     public func name() -> String { "" }
     public func asAccount(name: String) throws -> Contract { self }
     public func call(circuit: String, args: [RuntimeValue]) async throws -> RuntimeValue { .null }
+    public func callVoid(_ circuit: String, args: [RuntimeValue]) async throws {}
+    public func callBool(_ contractName: String, circuit: String, args: [RuntimeValue]) async throws -> Bool { false }
+    public func callData(_ contractName: String, circuit: String, args: [RuntimeValue]) async throws -> Data { Data() }
+    public func callString(_ contractName: String, circuit: String, args: [RuntimeValue]) async throws -> String { "" }
+    public func callUInt<T: FixedWidthInteger & UnsignedInteger>(_ contractName: String, circuit: String, args: [RuntimeValue], as type: T.Type = T.self) async throws -> T { 0 }
+    public func callEnum<E: RawRepresentable>(_ contractName: String, circuit: String, args: [RuntimeValue], as type: E.Type = E.self) async throws -> E where E.RawValue == String { fatalError() }
     public func tx(circuit: String, args: [RuntimeValue]) async throws -> Receipt { Receipt() }
     public func prove(circuit: String, args: [RuntimeValue]) async throws -> Data { Data() }
     public func read(field: String) async throws -> RuntimeValue { .null }

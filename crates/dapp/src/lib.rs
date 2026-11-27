@@ -23,6 +23,8 @@
 //!   [`find_deployed_contract`]) when custom providers or HSM signers are needed.
 
 pub mod client;
+#[doc(hidden)]
+pub mod codegen_support;
 pub mod crypto;
 pub mod error;
 pub mod keystore;

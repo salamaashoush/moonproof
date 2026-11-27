@@ -114,6 +114,154 @@ public struct ConstructorResult {
     }
 }
 
+// MARK: - Shared Compact stdlib nominal types
+
+public extension CompactZswapCoinPublicKey {
+    func toRuntimeValue() -> RuntimeValue {
+        RuntimeValue.object(entries: [RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: bytes))])
+    }
+}
+
+public extension CompactContractAddress {
+    func toRuntimeValue() -> RuntimeValue {
+        RuntimeValue.object(entries: [RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: bytes))])
+    }
+}
+
+public struct CompactUserAddress {
+    public let bytes: Data
+    public init(bytes: Data) { self.bytes = bytes }
+    public func toRuntimeValue() -> RuntimeValue {
+        RuntimeValue.object(entries: [RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: bytes))])
+    }
+}
+
+public struct CompactMerkleTreeDigest {
+    public let field: Data
+    public init(field: Data) { self.field = field }
+    public func toRuntimeValue() -> RuntimeValue {
+        RuntimeValue.object(entries: [RuntimeValueEntry(key: "field", value: RuntimeValue.bytes(value: field))])
+    }
+}
+
+public struct CompactMerkleTreePathEntry {
+    public let sibling: CompactMerkleTreeDigest
+    public let goes_left: Bool
+    public init(sibling: CompactMerkleTreeDigest, goes_left: Bool) {
+        self.sibling = sibling
+        self.goes_left = goes_left
+    }
+    public func toRuntimeValue() -> RuntimeValue {
+        RuntimeValue.object(entries: [
+            RuntimeValueEntry(key: "sibling", value: sibling.toRuntimeValue()),
+            RuntimeValueEntry(key: "goes_left", value: RuntimeValue.bool(value: goes_left)),
+        ])
+    }
+}
+
+public struct CompactEither {
+    public let is_left: Bool
+    public let left: CompactZswapCoinPublicKey
+    public let right: CompactContractAddress
+
+    public init(is_left: Bool, left: CompactZswapCoinPublicKey, right: CompactContractAddress) {
+        self.is_left = is_left
+        self.left = left
+        self.right = right
+    }
+
+    public func toRuntimeValue() -> RuntimeValue {
+        RuntimeValue.object(entries: [
+            RuntimeValueEntry(key: "is_left", value: RuntimeValue.bool(value: is_left)),
+            RuntimeValueEntry(key: "left", value: left.toRuntimeValue()),
+            RuntimeValueEntry(key: "right", value: right.toRuntimeValue()),
+        ])
+    }
+
+    public static func coinPublicKey(_ bytes: Data) -> CompactEither {
+        CompactEither(
+            is_left: true,
+            left: CompactZswapCoinPublicKey(bytes: bytes),
+            right: CompactContractAddress(bytes: Data(count: 32))
+        )
+    }
+
+    public static func contract(_ bytes: Data) -> CompactEither {
+        CompactEither(
+            is_left: false,
+            left: CompactZswapCoinPublicKey(bytes: Data(count: 32)),
+            right: CompactContractAddress(bytes: bytes)
+        )
+    }
+}
+
+// MARK: - Codegen support helpers
+
+public func decodeEmbeddedIr(_ base64: String) throws -> Data {
+    guard let bytes = Data(base64Encoded: base64) else {
+        throw NSError(domain: "moonproof.contract", code: 1)
+    }
+    return bytes
+}
+
+public func artifactFromBase64(name: String, base64: String) throws -> Artifact {
+    try artifactFromBytes(name: name, runtimeIr: try decodeEmbeddedIr(base64), verifierKeys: [:])
+}
+
+public extension IrExecutable {
+    func runInitialize(ctx: ConstructorContext, args: RuntimeValue) async throws -> ConstructorResult {
+        let record = ConstructorContextRecord(
+            initialPrivateState: ctx.initialPrivateState as! RuntimeValue,
+            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
+            signingKeyBytes: ctx.signingKeyBytes
+        )
+        let res = try await initialize(ctx: record, args: args)
+        return ConstructorResult(
+            initialContractStateBytes: res.initialContractStateBytes,
+            initialPrivateState: res.initialPrivateState
+        )
+    }
+
+    func runCircuit(_ circuitName: String, ctx: CircuitContext, args: RuntimeValue) async throws -> CircuitResults {
+        let record = CircuitCallContextRecord(
+            contractAddressBytes: ctx.contractAddressBytes,
+            privateState: ctx.privateState as! RuntimeValue,
+            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
+            currentTimeSecs: ctx.currentTimeSecs,
+            ledgerParametersBytes: ctx.ledgerParametersBytes
+        )
+        let res = try await executeCircuit(
+            circuitName: circuitName,
+            ctx: record,
+            contractStateBytes: ctx.contractStateBytes,
+            args: args
+        )
+        var nextCtx = ctx
+        nextCtx.contractStateBytes = res.nextContractStateBytes
+        nextCtx.privateState = res.nextPrivateState
+        return CircuitResults(
+            result: res.result,
+            context: nextCtx,
+            inputBytes: res.inputBytes,
+            outputBytes: res.outputBytes
+        )
+    }
+}
+
+/// Shared base class for codegen-emitted typed contract handles.
+open class MoonproofContractHandle {
+    public let contract: Contract
+
+    public init(contract: Contract) { self.contract = contract }
+
+    public var address: String { contract.address() }
+    public var name: String { contract.name() }
+
+    public func state() async throws -> RuntimeValue { try await contract.state() }
+    public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
+    public func publicState() async throws -> Data { try await contract.publicState() }
+}
+
 // MARK: - RuntimeValue Swift ergonomics
 
 extension RuntimeValue: ExpressibleByNilLiteral {
@@ -296,6 +444,60 @@ public extension Contract {
             throw TestkitError.InvalidArgument(details: "field `\(field)` is not an Int64: \(value)")
         }
         return n
+    }
+
+    func callVoid(_ circuit: String, args: [RuntimeValue]) async throws {
+        _ = try await call(circuit: circuit, args: args)
+    }
+
+    func callBool(_ contractName: String, circuit: String, args: [RuntimeValue]) async throws -> Bool {
+        let raw = try await call(circuit: circuit, args: args)
+        guard case .bool(let v) = raw else {
+            throw TestkitError.Call(contract: contractName, circuit: circuit, details: "expected Bool result, got \(raw)")
+        }
+        return v
+    }
+
+    func callData(_ contractName: String, circuit: String, args: [RuntimeValue]) async throws -> Data {
+        let raw = try await call(circuit: circuit, args: args)
+        guard case .bytes(let v) = raw else {
+            throw TestkitError.Call(contract: contractName, circuit: circuit, details: "expected Data result, got \(raw)")
+        }
+        return v
+    }
+
+    func callString(_ contractName: String, circuit: String, args: [RuntimeValue]) async throws -> String {
+        let raw = try await call(circuit: circuit, args: args)
+        guard case .str(let v) = raw else {
+            throw TestkitError.Call(contract: contractName, circuit: circuit, details: "expected String result, got \(raw)")
+        }
+        return v
+    }
+
+    func callUInt<T: FixedWidthInteger & UnsignedInteger>(
+        _ contractName: String,
+        circuit: String,
+        args: [RuntimeValue],
+        as type: T.Type = T.self
+    ) async throws -> T {
+        let raw = try await call(circuit: circuit, args: args)
+        guard case .int(let s) = raw, let v = T(s) else {
+            throw TestkitError.Call(contract: contractName, circuit: circuit, details: "expected \(T.self) result, got \(raw)")
+        }
+        return v
+    }
+
+    func callEnum<E: RawRepresentable>(
+        _ contractName: String,
+        circuit: String,
+        args: [RuntimeValue],
+        as type: E.Type = E.self
+    ) async throws -> E where E.RawValue == String {
+        let raw = try await call(circuit: circuit, args: args)
+        guard case .str(let s) = raw, let v = E(rawValue: s) else {
+            throw TestkitError.Call(contract: contractName, circuit: circuit, details: "expected \(E.self) result, got \(raw)")
+        }
+        return v
     }
 }
 

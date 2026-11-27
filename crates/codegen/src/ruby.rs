@@ -19,8 +19,8 @@ use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedCont
 /// Hash — so the module's own `to_runtime_value` coercion does the
 /// work. `module_prefix` names the emitted module it hangs off; an
 /// emit that passed the bare value skipped the coercion entirely.
-fn payload_rb(payload: &PayloadShape<'_>, module_prefix: &str, arg_prefix: &str) -> String {
-    let conv = |n: &str| format!("{module_prefix}to_runtime_value({arg_prefix}{n})");
+fn payload_rb(payload: &PayloadShape<'_>, arg_prefix: &str) -> String {
+    let conv = |n: &str| format!("Moonproof.to_runtime_value({arg_prefix}{n})");
     match payload {
         PayloadShape::Null => "Moonproof::RuntimeValue::NULL.new".to_owned(),
         PayloadShape::Single(n) => conv(n),
@@ -61,10 +61,9 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     // ---- module <Cap> opens here; all constants + classes nest inside ----
     writeln!(s, "module {cap}").map_err(render_err)?;
 
-    write_coercion_helpers(&mut s)?;
     write_metadata(&mut s, &model, name)?;
     write_records(&mut s, &model)?;
-    write_contract_class(&mut s, &model, cap)?;
+    write_contract_class(&mut s, &model)?;
 
     writeln!(
         s,
@@ -74,12 +73,12 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     .map_err(render_err)?;
 
     for c in &model.circuits {
-        emit_circuit_dispatcher(&mut s, c, cap)?;
+        emit_circuit_dispatcher(&mut s, c)?;
     }
     writeln!(s, "  end\n").map_err(render_err)?;
 
     writeln!(s, "  PURE_CIRCUITS = {{}}.freeze\n").map_err(render_err)?;
-    write_handle_class(&mut s, &model, cap)?;
+    write_handle_class(&mut s, &model)?;
 
     // ---- close module <Cap> ----
     writeln!(s, "end").map_err(render_err)?;
@@ -90,45 +89,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         runtime_ir_cbor: Vec::new(),
         runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
     })
-}
-
-fn write_coercion_helpers(s: &mut String) -> Result<(), RenderError> {
-    // RuntimeValue <-> native coercion. Callers live in Ruby land; the
-    // typed RuntimeValue classes are an FFI wire shape. Private state
-    // crosses through these so hosts never construct RuntimeValue by
-    // hand.
-    writeln!(
-        s,
-        "  module_function\n\n  \
-         def to_runtime_value(v)\n    \
-             return v if v.is_a?(Moonproof::RuntimeValue)\n    \
-             case v\n    \
-             when nil then Moonproof::RuntimeValue::NULL.new\n    \
-             when true, false then Moonproof::RuntimeValue::BOOL.new(v)\n    \
-             when Integer then Moonproof::RuntimeValue::INT.new(v.to_s)\n    \
-             when String\n      \
-                 if v.encoding == Encoding::BINARY\n        \
-                     Moonproof::RuntimeValue::BYTES.new(v)\n      \
-                 else\n        \
-                     Moonproof::RuntimeValue::STR.new(v)\n      \
-                 end\n    \
-             when Array then Moonproof::RuntimeValue::ARRAY.new(v.map {{ |x| to_runtime_value(x) }})\n    \
-             when Hash\n      \
-                 Moonproof::RuntimeValue::OBJECT.new(v.map {{ |k, x| Moonproof::RuntimeValueEntry.new(key: k.to_s, value: to_runtime_value(x)) }})\n    \
-             else\n      \
-                 raise TypeError, \"cannot convert #{{v.class}} to RuntimeValue\"\n    \
-             end\n  \
-         end\n\n  \
-         def from_runtime_value(v)\n    \
-             return nil if v.null?\n    \
-             return v.value if v.bool? || v.bytes? || v.str?\n    \
-             return v.value.to_i if v.int?\n    \
-             return v.items.map {{ |x| from_runtime_value(x) }} if v.array?\n    \
-             return v.entries.to_h {{ |e| [e.key, from_runtime_value(e.value)] }} if v.object?\n    \
-             v\n  \
-         end\n"
-    )
-    .map_err(render_err)
 }
 
 fn write_metadata(s: &mut String, model: &BindingModel<'_>, name: &str) -> Result<(), RenderError> {
@@ -174,10 +134,10 @@ fn write_records(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderE
 
     writeln!(
         s,
-        "  CircuitContext = Struct.new(\n    :contract_address_bytes, :contract_state_bytes,\n    :private_state, :coin_public_key_bytes, :current_time_secs,\n    :ledger_parameters_bytes, keyword_init: true\n  )\n\n  \
-         CircuitResults = Struct.new(\n    :result, :context, :input_bytes, :output_bytes, keyword_init: true\n  )\n\n  \
-         ConstructorContext = Struct.new(\n    :initial_private_state, :coin_public_key_bytes, :signing_key_bytes, keyword_init: true\n  )\n\n  \
-         ConstructorResult = Struct.new(\n    :initial_contract_state_bytes, :initial_private_state, keyword_init: true\n  )\n"
+        "  CircuitContext = Moonproof::CircuitContext\n  \
+         CircuitResults = Moonproof::CircuitResults\n  \
+         ConstructorContext = Moonproof::ConstructorContext\n  \
+         ConstructorResult = Moonproof::ConstructorResult\n"
     )
     .map_err(render_err)?;
 
@@ -196,12 +156,8 @@ fn write_records(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderE
     Ok(())
 }
 
-fn write_contract_class(
-    s: &mut String,
-    model: &BindingModel<'_>,
-    cap: &str,
-) -> Result<(), RenderError> {
-    let ctor_args_payload = payload_rb(&model.constructor.payload, &format!("{cap}."), "args.");
+fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
+    let ctor_args_payload = payload_rb(&model.constructor.payload, "args.");
     let ctor_args_param = if model.constructor.arguments.is_empty() {
         ""
     } else {
@@ -222,16 +178,7 @@ fn write_contract_class(
                  @provable_circuits = @circuits\n    \
              end\n\n    \
              def initial_state(ctx{ctor_args_param})\n      \
-                 record = Moonproof::ConstructorContextRecord.new(\n        \
-                     initial_private_state: {cap}.to_runtime_value(ctx.initial_private_state),\n        \
-                     coin_public_key_bytes: ctx.coin_public_key_bytes,\n        \
-                     signing_key_bytes: ctx.signing_key_bytes,\n      \
-                 )\n      \
-                 res = @executable.initialize_blocking(record, {ctor_args_payload})\n      \
-                 ConstructorResult.new(\n        \
-                     initial_contract_state_bytes: res.initial_contract_state_bytes,\n        \
-                     initial_private_state: {cap}.from_runtime_value(res.initial_private_state),\n      \
-                 )\n    \
+                 Moonproof.run_initialize(@executable, ctx, {ctor_args_payload})\n    \
              end\n\n    \
              def ledger(state)\n      \
                  handle = state.is_a?(Moonproof::ContractStateHandle) ? state : Moonproof::ContractStateHandle.from_bytes_with_schemas(state, @ledger_schemas)"
@@ -277,48 +224,22 @@ fn ledger_field_reader_rb(idx: usize, f: &moonproof_runtime_ir::ir::LedgerField)
     }
 }
 
-fn emit_circuit_dispatcher(
-    s: &mut String,
-    c: &CircuitModel<'_>,
-    cap: &str,
-) -> Result<(), RenderError> {
+fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), RenderError> {
     let args_decl = if c.arguments.is_empty() {
         String::new()
     } else {
         let parts: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
         format!(", {}", parts.join(", "))
     };
-    let args_payload = payload_rb(&c.payload, &format!("{cap}."), "");
+    let args_payload = payload_rb(&c.payload, "");
     writeln!(
         s,
         "\n    def {n}(ctx{args_decl})\n      \
-             record = Moonproof::CircuitCallContextRecord.new(\n        \
-                 contract_address_bytes: ctx.contract_address_bytes,\n        \
-                 private_state: {cap}.to_runtime_value(ctx.private_state),\n        \
-                 coin_public_key_bytes: ctx.coin_public_key_bytes,\n        \
-                 current_time_secs: ctx.current_time_secs.to_i,\n        \
-                 ledger_parameters_bytes: ctx.ledger_parameters_bytes,\n      \
-             )\n      \
-             res = @executable.execute_circuit_blocking('{n}', record, ctx.contract_state_bytes, {args_payload})\n      \
-             next_ctx = CircuitContext.new(\n        \
-                 contract_address_bytes: ctx.contract_address_bytes,\n        \
-                 contract_state_bytes: res.next_contract_state_bytes,\n        \
-                 private_state: {cap}.from_runtime_value(res.next_private_state),\n        \
-                 coin_public_key_bytes: ctx.coin_public_key_bytes,\n        \
-                 current_time_secs: ctx.current_time_secs,\n        \
-                 ledger_parameters_bytes: ctx.ledger_parameters_bytes,\n      \
-             )\n      \
-             CircuitResults.new(\n        \
-                 result: res.result,\n        \
-                 context: next_ctx,\n        \
-                 input_bytes: res.input_bytes,\n        \
-                 output_bytes: res.output_bytes,\n      \
-             )\n    \
+             Moonproof.run_circuit(@executable, '{n}', ctx, {args_payload})\n    \
          end",
         n = c.name,
         args_decl = args_decl,
         args_payload = args_payload,
-        cap = cap,
     )
     .map_err(render_err)?;
     Ok(())
@@ -328,56 +249,18 @@ fn render_err(e: std::fmt::Error) -> RenderError {
     RenderError::new(LANG, e.to_string())
 }
 
-fn write_handle_class(
-    s: &mut String,
-    model: &BindingModel<'_>,
-    cap: &str,
-) -> Result<(), RenderError> {
+fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
     writeln!(
         s,
         "  def self.deploy(chain, as: nil, args: nil, private_state: nil, witnesses: nil)\n    \
-             Handle.new(\n      \
-                 chain.deploy(\n        \
-                     CONTRACT_NAME,\n        \
-                     as: as,\n        \
-                     args: args,\n        \
-                     private_state: private_state,\n        \
-                     witnesses: witnesses,\n      \
-                 )\n    \
-             )\n  \
+             Handle.new(chain.deploy(CONTRACT_NAME, as: as, args: args, private_state: private_state, witnesses: witnesses))\n  \
          end\n\n  \
          def self.join(chain, address, private_state: nil, witnesses: nil)\n    \
-             Handle.new(\n      \
-                 chain.join(\n        \
-                     CONTRACT_NAME,\n        \
-                     address,\n        \
-                     private_state: private_state,\n        \
-                     witnesses: witnesses,\n      \
-                 )\n    \
-             )\n  \
+             Handle.new(chain.join(CONTRACT_NAME, address, private_state: private_state, witnesses: witnesses))\n  \
          end\n\n  \
-         class Handle\n    \
-             attr_reader :contract\n\n    \
-             def initialize(contract)\n      \
-                 @contract = contract\n    \
-             end\n\n    \
-             def address\n      \
-                 @contract.address\n    \
-             end\n\n    \
-             def name\n      \
-                 @contract.name\n    \
-             end\n\n    \
+         class Handle < Moonproof::ContractHandle\n    \
              def as_account(name)\n      \
                  Handle.new(@contract.as_account(name))\n    \
-             end\n\n    \
-             def state\n      \
-                 @contract.state\n    \
-             end\n\n    \
-             def private_state\n      \
-                 @contract.private_state\n    \
-             end\n\n    \
-             def public_state\n      \
-                 @contract.public_state\n    \
              end"
     )
     .map_err(render_err)?;
@@ -395,7 +278,7 @@ fn write_handle_class(
             let parts: Vec<String> = c
                 .arguments
                 .iter()
-                .map(|a| format!("{cap}.to_runtime_value({})", a.name))
+                .map(|a| format!("Moonproof.to_runtime_value({})", a.name))
                 .collect();
             format!(", {}", parts.join(", "))
         };

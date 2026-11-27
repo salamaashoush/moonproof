@@ -12,7 +12,14 @@ source: crates/codegen/tests/golden.rs
 package app.contracts.curve_points
 
 import io.moonproof.Chain
+import io.moonproof.CircuitContext
+import io.moonproof.CircuitResults
+import io.moonproof.ConstructorContext
+import io.moonproof.ConstructorResult
 import io.moonproof.Contract
+import io.moonproof.ContractHandle
+import io.moonproof.runCircuit
+import io.moonproof.runInitialize
 import uniffi.moonproof.ContractStateHandle
 import uniffi.moonproof.Curve25519Point
 import uniffi.moonproof.HistoricMerkleTreeSnapshot
@@ -52,33 +59,6 @@ fun WeierstrassKeys.toRuntimeValue(): RuntimeValue =
 
 
 class CurvePointsArgs
-
-data class CircuitContext(
-    val contractAddressBytes: ByteArray,
-    val contractStateBytes: ByteArray,
-    val privateState: Any,
-    val coinPublicKeyBytes: ByteArray,
-    val currentTimeSecs: Long,
-    val ledgerParametersBytes: ByteArray? = null,
-)
-
-data class CircuitResults(
-    val result: Any,
-    val context: CircuitContext,
-    val inputBytes: ByteArray,
-    val outputBytes: ByteArray,
-)
-
-data class ConstructorContext(
-    val initialPrivateState: Any,
-    val coinPublicKeyBytes: ByteArray,
-    val signingKeyBytes: ByteArray? = null,
-)
-
-data class ConstructorResult(
-    val initialContractStateBytes: ByteArray,
-    val initialPrivateState: Any,
-)
 
 data class CurvePointsLedger(
     val jubjub: RuntimeValue,
@@ -128,18 +108,8 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     val impureCircuits: CurvePointsCircuits = circuits
     val provableCircuits: CurvePointsCircuits = circuits
 
-    suspend fun initialState(ctx: ConstructorContext): ConstructorResult {
-        val record = uniffi.moonproof.ConstructorContextRecord(
-            initialPrivateState = ctx.initialPrivateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            signingKeyBytes = ctx.signingKeyBytes,
-        )
-        val res = executable.initialize(record, RuntimeValue.Null)
-        return ConstructorResult(
-            initialContractStateBytes = res.initialContractStateBytes,
-            initialPrivateState = res.initialPrivateState,
-        )
-    }
+    suspend fun initialState(ctx: ConstructorContext): ConstructorResult =
+        executable.runInitialize(ctx, RuntimeValue.Null)
 
     fun ledger(state: ByteArray): CurvePointsLedger {
         val handle = ContractStateHandle.fromBytesWithSchemas(state, ledgerSchemas)
@@ -153,138 +123,23 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
 }
 
 class CurvePointsCircuits(private val executable: IrExecutable) {
-    suspend fun swapJubjub(ctx: CircuitContext, p: JubjubPoint): CircuitResults {
-        val record = uniffi.moonproof.CircuitCallContextRecord(
-            contractAddressBytes = ctx.contractAddressBytes,
-            privateState = ctx.privateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            currentTimeSecs = ctx.currentTimeSecs,
-            ledgerParametersBytes = ctx.ledgerParametersBytes,
-        )
-        val res = executable.executeCircuit("swapJubjub", record, ctx.contractStateBytes, RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
-        val nextCtx = ctx.copy(
-            contractStateBytes = res.nextContractStateBytes,
-            privateState = res.nextPrivateState,
-        )
-        return CircuitResults(
-            result = res.result,
-            context = nextCtx,
-            inputBytes = res.inputBytes,
-            outputBytes = res.outputBytes,
-        )
-    }
-    suspend fun swapK1(ctx: CircuitContext, p: Secp256k1Point): CircuitResults {
-        val record = uniffi.moonproof.CircuitCallContextRecord(
-            contractAddressBytes = ctx.contractAddressBytes,
-            privateState = ctx.privateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            currentTimeSecs = ctx.currentTimeSecs,
-            ledgerParametersBytes = ctx.ledgerParametersBytes,
-        )
-        val res = executable.executeCircuit("swapK1", record, ctx.contractStateBytes, RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)), RuntimeValueEntry("identity", RuntimeValue.Bool(p.identity)))))
-        val nextCtx = ctx.copy(
-            contractStateBytes = res.nextContractStateBytes,
-            privateState = res.nextPrivateState,
-        )
-        return CircuitResults(
-            result = res.result,
-            context = nextCtx,
-            inputBytes = res.inputBytes,
-            outputBytes = res.outputBytes,
-        )
-    }
-    suspend fun swapR1(ctx: CircuitContext, p: Secp256r1Point): CircuitResults {
-        val record = uniffi.moonproof.CircuitCallContextRecord(
-            contractAddressBytes = ctx.contractAddressBytes,
-            privateState = ctx.privateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            currentTimeSecs = ctx.currentTimeSecs,
-            ledgerParametersBytes = ctx.ledgerParametersBytes,
-        )
-        val res = executable.executeCircuit("swapR1", record, ctx.contractStateBytes, RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)), RuntimeValueEntry("identity", RuntimeValue.Bool(p.identity)))))
-        val nextCtx = ctx.copy(
-            contractStateBytes = res.nextContractStateBytes,
-            privateState = res.nextPrivateState,
-        )
-        return CircuitResults(
-            result = res.result,
-            context = nextCtx,
-            inputBytes = res.inputBytes,
-            outputBytes = res.outputBytes,
-        )
-    }
-    suspend fun swapEd(ctx: CircuitContext, p: Curve25519Point): CircuitResults {
-        val record = uniffi.moonproof.CircuitCallContextRecord(
-            contractAddressBytes = ctx.contractAddressBytes,
-            privateState = ctx.privateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            currentTimeSecs = ctx.currentTimeSecs,
-            ledgerParametersBytes = ctx.ledgerParametersBytes,
-        )
-        val res = executable.executeCircuit("swapEd", record, ctx.contractStateBytes, RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
-        val nextCtx = ctx.copy(
-            contractStateBytes = res.nextContractStateBytes,
-            privateState = res.nextPrivateState,
-        )
-        return CircuitResults(
-            result = res.result,
-            context = nextCtx,
-            inputBytes = res.inputBytes,
-            outputBytes = res.outputBytes,
-        )
-    }
-    suspend fun setEdFromSignature(ctx: CircuitContext, sig: Ed25519Signature): CircuitResults {
-        val record = uniffi.moonproof.CircuitCallContextRecord(
-            contractAddressBytes = ctx.contractAddressBytes,
-            privateState = ctx.privateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            currentTimeSecs = ctx.currentTimeSecs,
-            ledgerParametersBytes = ctx.ledgerParametersBytes,
-        )
-        val res = executable.executeCircuit("setEdFromSignature", record, ctx.contractStateBytes, sig.toRuntimeValue())
-        val nextCtx = ctx.copy(
-            contractStateBytes = res.nextContractStateBytes,
-            privateState = res.nextPrivateState,
-        )
-        return CircuitResults(
-            result = res.result,
-            context = nextCtx,
-            inputBytes = res.inputBytes,
-            outputBytes = res.outputBytes,
-        )
-    }
-    suspend fun setWeierstrass(ctx: CircuitContext, keys: WeierstrassKeys): CircuitResults {
-        val record = uniffi.moonproof.CircuitCallContextRecord(
-            contractAddressBytes = ctx.contractAddressBytes,
-            privateState = ctx.privateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            currentTimeSecs = ctx.currentTimeSecs,
-            ledgerParametersBytes = ctx.ledgerParametersBytes,
-        )
-        val res = executable.executeCircuit("setWeierstrass", record, ctx.contractStateBytes, keys.toRuntimeValue())
-        val nextCtx = ctx.copy(
-            contractStateBytes = res.nextContractStateBytes,
-            privateState = res.nextPrivateState,
-        )
-        return CircuitResults(
-            result = res.result,
-            context = nextCtx,
-            inputBytes = res.inputBytes,
-            outputBytes = res.outputBytes,
-        )
-    }
+    suspend fun swapJubjub(ctx: CircuitContext, p: JubjubPoint): CircuitResults =
+        executable.runCircuit("swapJubjub", ctx, RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
+    suspend fun swapK1(ctx: CircuitContext, p: Secp256k1Point): CircuitResults =
+        executable.runCircuit("swapK1", ctx, RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)), RuntimeValueEntry("identity", RuntimeValue.Bool(p.identity)))))
+    suspend fun swapR1(ctx: CircuitContext, p: Secp256r1Point): CircuitResults =
+        executable.runCircuit("swapR1", ctx, RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)), RuntimeValueEntry("identity", RuntimeValue.Bool(p.identity)))))
+    suspend fun swapEd(ctx: CircuitContext, p: Curve25519Point): CircuitResults =
+        executable.runCircuit("swapEd", ctx, RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
+    suspend fun setEdFromSignature(ctx: CircuitContext, sig: Ed25519Signature): CircuitResults =
+        executable.runCircuit("setEdFromSignature", ctx, sig.toRuntimeValue())
+    suspend fun setWeierstrass(ctx: CircuitContext, keys: WeierstrassKeys): CircuitResults =
+        executable.runCircuit("setWeierstrass", ctx, keys.toRuntimeValue())
 }
 
 /** Typed handle to a deployed or joined [CurvePoints] contract on a [Chain]. */
-class CurvePointsHandle(val contract: Contract) : AutoCloseable {
-    val address: String get() = contract.address
-    val name: String get() = contract.name
-
+class CurvePointsHandle(contract: Contract) : ContractHandle(contract) {
     fun asAccount(name: String): CurvePointsHandle = CurvePointsHandle(contract.asAccount(name))
-
-    suspend fun state(): Map<String, Any?> = contract.state()
-    suspend fun privateState(): Any? = contract.privateState()
-    suspend fun publicState(): ByteArray = contract.publicState()
 
     suspend fun swapJubjub(p: JubjubPoint): Any? = contract.call("swapJubjub", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
     suspend fun swapJubjubTx(p: JubjubPoint): Receipt = contract.tx("swapJubjub", RuntimeValue.Object(listOf(RuntimeValueEntry("x", RuntimeValue.Bytes(p.x)), RuntimeValueEntry("y", RuntimeValue.Bytes(p.y)))))
@@ -314,6 +169,4 @@ class CurvePointsHandle(val contract: Contract) : AutoCloseable {
     suspend fun readK1(): Any? = contract.read("k1")
     suspend fun readR1(): Any? = contract.read("r1")
     suspend fun readEd(): Any? = contract.read("ed")
-
-    override fun close() = contract.close()
 }

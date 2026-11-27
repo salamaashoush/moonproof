@@ -128,24 +128,8 @@ export class Registry<PS, W extends Witnesses<PS> = Witnesses<PS>> {
     this.executable = IrExecutable.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);
     this.ledgerSchemas = this.executable.ledgerSchemas();
     this.circuits = {
-      incrementBy: async (context: CircuitContext<PS>, amount: number | bigint): Promise<CircuitResults<PS, bigint>> => {
-        const res = await this.executable.executeCircuit("incrementBy", {
-          contractAddressBytes: context.contractAddressBytes,
-          privateState: context.privateState as unknown as RuntimeValue,
-          coinPublicKeyBytes: context.coinPublicKeyBytes,
-          currentTimeSecs: Number(context.currentTimeSecs),
-          ledgerParametersBytes: context.ledgerParametersBytes,
-        }, context.contractStateBytes, amount as unknown as RuntimeValue);
-        return {
-          result: res.result as unknown as bigint,
-          context: {
-            ...context,
-            contractStateBytes: res.nextContractStateBytes,
-            privateState: res.nextPrivateState as unknown as PS,
-          },
-          proofData: { input: res.inputBytes, output: res.outputBytes },
-        };
-      },
+      incrementBy: (context: CircuitContext<PS>, amount: number | bigint): Promise<CircuitResults<PS, bigint>> =>
+        this._exec<bigint>("incrementBy", context, amount),
     };
     this.impureCircuits = this.circuits;
     this.provableCircuits = this.circuits;
@@ -189,6 +173,21 @@ export class Registry<PS, W extends Witnesses<PS> = Witnesses<PS>> {
         const [next, observed] = (witnesses.localCount as unknown as (ps: PS, ...a: unknown[]) => [PS, number | bigint])(privateState);
         return { observed, next };
       },
+    };
+  }
+
+  private async _exec<R>(name: string, context: CircuitContext<PS>, args: unknown): Promise<CircuitResults<PS, R>> {
+    const res = await this.executable.executeCircuit(name, {
+      contractAddressBytes: context.contractAddressBytes,
+      privateState: context.privateState as unknown as RuntimeValue,
+      coinPublicKeyBytes: context.coinPublicKeyBytes,
+      currentTimeSecs: Number(context.currentTimeSecs),
+      ledgerParametersBytes: context.ledgerParametersBytes,
+    }, context.contractStateBytes, args as unknown as RuntimeValue);
+    return {
+      result: res.result as unknown as R,
+      context: { ...context, contractStateBytes: res.nextContractStateBytes, privateState: res.nextPrivateState as unknown as PS },
+      proofData: { input: res.inputBytes, output: res.outputBytes },
     };
   }
 

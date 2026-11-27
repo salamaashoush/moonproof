@@ -334,3 +334,81 @@ func (c *Contract) ProveCircuit(circuit string, args ...RuntimeValue) ([]byte, e
 func InspectProvenTx(hexStr string) (TxInspection, error) {
 	return InspectProvenTxHex(hexStr)
 }
+
+// Shared contract execution context records and dispatch helpers used by codegen.
+
+type CircuitContext struct {
+	ContractAddressBytes  []byte
+	ContractStateBytes    []byte
+	PrivateState          interface{}
+	CoinPublicKeyBytes    []byte
+	CurrentTimeSecs       int64
+	LedgerParametersBytes []byte
+}
+
+type CircuitResults struct {
+	Result      interface{}
+	Context     CircuitContext
+	InputBytes  []byte
+	OutputBytes []byte
+}
+
+type ConstructorContext struct {
+	InitialPrivateState interface{}
+	CoinPublicKeyBytes  []byte
+	SigningKeyBytes     []byte
+}
+
+type ConstructorResult struct {
+	InitialContractStateBytes []byte
+	InitialPrivateState       interface{}
+}
+
+// RunInitialize executes a contract constructor off-chain against `exec`.
+func RunInitialize(exec *IrExecutable, ctx ConstructorContext, args RuntimeValue) (ConstructorResult, error) {
+	var signingKey *[]byte
+	if ctx.SigningKeyBytes != nil {
+		signingKey = &ctx.SigningKeyBytes
+	}
+	record := ConstructorContextRecord{
+		InitialPrivateState: ctx.InitialPrivateState.(RuntimeValue),
+		CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,
+		SigningKeyBytes:     signingKey,
+	}
+	res, err := exec.Initialize(record, args)
+	if err != nil {
+		return ConstructorResult{}, err
+	}
+	return ConstructorResult{
+		InitialContractStateBytes: res.InitialContractStateBytes,
+		InitialPrivateState:       res.InitialPrivateState,
+	}, nil
+}
+
+// RunCircuit executes a named circuit off-chain against `exec`.
+func RunCircuit(exec *IrExecutable, circuitName string, ctx CircuitContext, args RuntimeValue) (CircuitResults, error) {
+	var ledgerParams *[]byte
+	if ctx.LedgerParametersBytes != nil {
+		ledgerParams = &ctx.LedgerParametersBytes
+	}
+	record := CircuitCallContextRecord{
+		ContractAddressBytes:  ctx.ContractAddressBytes,
+		PrivateState:          ctx.PrivateState.(RuntimeValue),
+		CoinPublicKeyBytes:    ctx.CoinPublicKeyBytes,
+		CurrentTimeSecs:       ctx.CurrentTimeSecs,
+		LedgerParametersBytes: ledgerParams,
+	}
+	res, err := exec.ExecuteCircuit(circuitName, record, ctx.ContractStateBytes, args)
+	if err != nil {
+		return CircuitResults{}, err
+	}
+	nextCtx := ctx
+	nextCtx.ContractStateBytes = res.NextContractStateBytes
+	nextCtx.PrivateState = res.NextPrivateState
+	return CircuitResults{
+		Result:      res.Result,
+		Context:     nextCtx,
+		InputBytes:  res.InputBytes,
+		OutputBytes: res.OutputBytes,
+	}, nil
+}

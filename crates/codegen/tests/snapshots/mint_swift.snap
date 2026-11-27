@@ -30,19 +30,13 @@ public final class Mint {
     private let ledgerSchemas: LedgerSchemasHandle
     public let circuits: MintCircuits
 
-    /// Build a self-contained `Artifact` from this contract's embedded runtime IR.
     public static func artifact() throws -> Artifact {
-        guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {
-            throw NSError(domain: "moonproof.contract", code: 1)
-        }
-        return try artifactFromBytes(name: Self.contractName, runtimeIr: bytes, verifierKeys: [:])
+        try artifactFromBase64(name: Self.contractName, base64: Self.runtimeIrCborBase64)
     }
 
     public init(witnesses: any Witnesses) throws {
         self.witnessesCallback = witnesses
-        guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {
-            throw NSError(domain: "moonproof.contract", code: 1)
-        }
+        let bytes = try decodeEmbeddedIr(Self.runtimeIrCborBase64)
         self.runtimeIrCborBytes = bytes
         self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)
         self.ledgerSchemas = self.executable.ledgerSchemas()
@@ -50,16 +44,7 @@ public final class Mint {
     }
 
     public func initialState(ctx: ConstructorContext) async throws -> ConstructorResult {
-        let record = ConstructorContextRecord(
-            initialPrivateState: ctx.initialPrivateState as! RuntimeValue,
-            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
-            signingKeyBytes: ctx.signingKeyBytes
-        )
-        let res = try await executable.initialize(ctx: record, args: RuntimeValue.null)
-        return ConstructorResult(
-            initialContractStateBytes: res.initialContractStateBytes,
-            initialPrivateState: res.initialPrivateState
-        )
+        try await executable.runInitialize(ctx: ctx, args: RuntimeValue.null)
     }
 
     public func ledger(_ state: Data) throws -> MintLedger {
@@ -103,65 +88,25 @@ public final class Mint {
 }
 
 public extension Mint {
-    struct ZswapCoinPublicKey {
-        public let bytes: Data
-
-        public init(bytes: Data) {
-            self.bytes = bytes
-        }
-
-        public func toRuntimeValue() -> RuntimeValue {
-            RuntimeValue.object(entries: [
-                RuntimeValueEntry(key: "bytes", value: RuntimeValue.bytes(value: self.bytes)),
-            ])
-        }
-    }
-
+    typealias ZswapCoinPublicKey = CompactZswapCoinPublicKey
 }
 
 public final class MintCircuits {
     let executable: IrExecutable
     init(executable: IrExecutable) { self.executable = executable }
     public func mint(ctx: CircuitContext, domainSep: Data, value: UInt64, nonce: Data, recipient: Mint.ZswapCoinPublicKey) async throws -> CircuitResults {
-        let record = CircuitCallContextRecord(
-            contractAddressBytes: ctx.contractAddressBytes,
-            privateState: ctx.privateState as! RuntimeValue,
-            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
-            currentTimeSecs: ctx.currentTimeSecs,
-            ledgerParametersBytes: ctx.ledgerParametersBytes
-        )
-        let res = try await executable.executeCircuit(circuitName: "mint", ctx: record, contractStateBytes: ctx.contractStateBytes, args: RuntimeValue.array(items: [RuntimeValue.bytes(value: domainSep), RuntimeValue.int(value: String(value)), RuntimeValue.bytes(value: nonce), recipient.toRuntimeValue()]))
-        var nextCtx = ctx
-        nextCtx.contractStateBytes = res.nextContractStateBytes
-        nextCtx.privateState = res.nextPrivateState
-        return CircuitResults(
-            result: res.result,
-            context: nextCtx,
-            inputBytes: res.inputBytes,
-            outputBytes: res.outputBytes
-        )
+        try await executable.runCircuit("mint", ctx: ctx, args: RuntimeValue.array(items: [RuntimeValue.bytes(value: domainSep), RuntimeValue.int(value: String(value)), RuntimeValue.bytes(value: nonce), recipient.toRuntimeValue()]))
     }
 }
 
 /// Typed handle to a deployed or joined `Mint` contract on a `Chain`.
-public final class MintHandle {
-    public let contract: Contract
-
-    public init(contract: Contract) { self.contract = contract }
-
-    public var address: String { contract.address() }
-    public var name: String { contract.name() }
-
+public final class MintHandle: MoonproofContractHandle {
     public func asAccount(_ name: String) throws -> MintHandle {
         MintHandle(contract: try contract.asAccount(name: name))
     }
 
-    public func state() async throws -> RuntimeValue { try await contract.state() }
-    public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
-    public func publicState() async throws -> Data { try await contract.publicState() }
-
     public func mint(domainSep: Data, value: UInt64, nonce: Data, recipient: Mint.ZswapCoinPublicKey) async throws {
-        _ = try await contract.call(circuit: "mint", args: [RuntimeValue.bytes(value: domainSep), RuntimeValue.int(value: String(value)), RuntimeValue.bytes(value: nonce), recipient.toRuntimeValue()])
+        try await contract.callVoid("mint", args: [RuntimeValue.bytes(value: domainSep), RuntimeValue.int(value: String(value)), RuntimeValue.bytes(value: nonce), recipient.toRuntimeValue()])
     }
 
     public func mintTx(domainSep: Data, value: UInt64, nonce: Data, recipient: Mint.ZswapCoinPublicKey) async throws -> Receipt {

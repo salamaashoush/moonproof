@@ -77,10 +77,24 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     write_ledger_method(&mut s, &model)?;
     write_chain_helpers(&mut s, &model, cap)?;
 
-    // executable accessor (escape hatch for users wanting the underlying handle)
+    // shared circuit dispatch helper + executable accessor
     writeln!(
         s,
-        "  get rawExecutable(): IrExecutable {{ return this.executable; }}\n}}\n"
+        "  private async _exec<R>(name: string, context: CircuitContext<PS>, args: unknown): Promise<CircuitResults<PS, R>> {{\n    \
+           const res = await this.executable.executeCircuit(name, {{\n      \
+             contractAddressBytes: context.contractAddressBytes,\n      \
+             privateState: context.privateState as unknown as RuntimeValue,\n      \
+             coinPublicKeyBytes: context.coinPublicKeyBytes,\n      \
+             currentTimeSecs: Number(context.currentTimeSecs),\n      \
+             ledgerParametersBytes: context.ledgerParametersBytes,\n    \
+           }}, context.contractStateBytes, args as unknown as RuntimeValue);\n    \
+           return {{\n      \
+             result: res.result as unknown as R,\n      \
+             context: {{ ...context, contractStateBytes: res.nextContractStateBytes, privateState: res.nextPrivateState as unknown as PS }},\n      \
+             proofData: {{ input: res.inputBytes, output: res.outputBytes }},\n    \
+           }};\n  \
+         }}\n\n  \
+         get rawExecutable(): IrExecutable {{ return this.executable; }}\n}}\n"
     )
     .map_err(render_err)?;
 
@@ -839,24 +853,8 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<()> {
     };
     writeln!(
         s,
-        "      {n}: async (context: CircuitContext<PS>{args_decl}): Promise<CircuitResults<PS, {ret}>> => {{\n        \
-           const res = await this.executable.executeCircuit(\"{n}\", {{\n          \
-             contractAddressBytes: context.contractAddressBytes,\n          \
-             privateState: context.privateState as unknown as RuntimeValue,\n          \
-             coinPublicKeyBytes: context.coinPublicKeyBytes,\n          \
-             currentTimeSecs: Number(context.currentTimeSecs),\n          \
-             ledgerParametersBytes: context.ledgerParametersBytes,\n        \
-           }}, context.contractStateBytes, {args_payload} as unknown as RuntimeValue);\n        \
-           return {{\n          \
-             result: res.result as unknown as {ret},\n          \
-             context: {{\n            \
-               ...context,\n            \
-               contractStateBytes: res.nextContractStateBytes,\n            \
-               privateState: res.nextPrivateState as unknown as PS,\n          \
-             }},\n          \
-             proofData: {{ input: res.inputBytes, output: res.outputBytes }},\n        \
-           }};\n      \
-         }},",
+        "      {n}: (context: CircuitContext<PS>{args_decl}): Promise<CircuitResults<PS, {ret}>> =>\n        \
+           this._exec<{ret}>(\"{n}\", context, {args_payload}),",
         n = c.name,
         ret = descriptor_ts(c.result_type),
     )

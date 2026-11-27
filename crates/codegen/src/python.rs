@@ -31,11 +31,11 @@ use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedCont
 fn payload_py(payload: &PayloadShape<'_>, prefix: &str) -> String {
     match payload {
         PayloadShape::Null => "RuntimeValue.NULL()".to_owned(),
-        PayloadShape::Single(n) => format!("_to_runtime_value({prefix}{n})"),
+        PayloadShape::Single(n) => format!("to_runtime_value({prefix}{n})"),
         PayloadShape::Array(names) => {
             let items: Vec<String> = names
                 .iter()
-                .map(|n| format!("_to_runtime_value({prefix}{n})"))
+                .map(|n| format!("to_runtime_value({prefix}{n})"))
                 .collect();
             format!("RuntimeValue.ARRAY(items=[{}])", items.join(", "))
         }
@@ -55,7 +55,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let mut s = String::new();
 
     write_preamble(&mut s, &model)?;
-    write_coercion_helpers(&mut s, &model)?;
 
     // ----- nominal type emit (struct/enum/alias) -----
     let mut decls = String::new();
@@ -68,7 +67,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     }
 
     write_args_class(&mut s, &model, cap)?;
-    write_context_records(&mut s)?;
     write_ledger_class(&mut s, &model, cap)?;
     write_handle_class(&mut s, &model, cap)?;
     write_contract_class(&mut s, &model, name, cap)?;
@@ -119,7 +117,12 @@ fn write_preamble(s: &mut String, model: &BindingModel<'_>) -> Result<(), Render
     let mut runtime_imports = vec![
         "Account",
         "Chain",
+        "CircuitContext",
+        "CircuitResults",
+        "ConstructorContext",
+        "ConstructorResult",
         "Contract",
+        "ContractHandle",
         "ContractStateHandle",
         "HistoricMerkleTreeSnapshot",
         "IrExecutable",
@@ -127,8 +130,10 @@ fn write_preamble(s: &mut String, model: &BindingModel<'_>) -> Result<(), Render
         "MerkleTreeSnapshot",
         "Receipt",
         "RuntimeValue",
-        "RuntimeValueEntry",
         "Witnesses",
+        "run_circuit",
+        "run_initialize",
+        "to_runtime_value",
     ];
     runtime_imports.extend(model.curve_points.iter().copied());
     runtime_imports.sort_unstable();
@@ -141,106 +146,12 @@ fn write_preamble(s: &mut String, model: &BindingModel<'_>) -> Result<(), Render
         "from __future__ import annotations\n\
          \n\
          import base64\n\
-         from dataclasses import dataclass, fields, is_dataclass\n\
-         from typing import Any, Awaitable, List, Optional, Union\n\
+         from dataclasses import dataclass\n\
+         from typing import Any, List, Optional, Union\n\
          \n\
          from moonproof import (\n\
          {runtime_imports}\
          )\n"
-    )
-    .map_err(render_err)
-}
-
-fn write_coercion_helpers(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
-    // The runtime's curve-point records are dataclasses whose fields
-    // uniffi-bindgen does not declare, so `fields()` sees none and the
-    // dataclass branch below would lower a point to an empty object.
-    // Each point type the contract uses gets its own branch ahead of it.
-    let isinstance = |names: &[&str]| -> Option<String> {
-        let used: Vec<&str> = names
-            .iter()
-            .copied()
-            .filter(|n| model.curve_points.contains(n))
-            .collect();
-        match used.as_slice() {
-            [] => None,
-            [one] => Some(format!("({one},)")),
-            many => Some(format!("({})", many.join(", "))),
-        }
-    };
-    let coordinates = "            \
-        RuntimeValueEntry(key=\"x\", value=RuntimeValue.BYTES(value=bytes(v.x))),\n            \
-        RuntimeValueEntry(key=\"y\", value=RuntimeValue.BYTES(value=bytes(v.y))),\n";
-    let mut point_branches = String::new();
-    if let Some(types) = isinstance(&["Curve25519Point", "JubjubPoint"]) {
-        let _ = write!(
-            point_branches,
-            "    if isinstance(v, {types}):\n        \
-                 return RuntimeValue.OBJECT(entries=[\n\
-             {coordinates}        \
-                 ])\n"
-        );
-    }
-    if let Some(types) = isinstance(&["Secp256k1Point", "Secp256r1Point"]) {
-        let _ = write!(
-            point_branches,
-            "    if isinstance(v, {types}):\n        \
-                 return RuntimeValue.OBJECT(entries=[\n\
-             {coordinates}            \
-                     RuntimeValueEntry(key=\"identity\", value=RuntimeValue.BOOL(value=v.identity)),\n        \
-                 ])\n"
-        );
-    }
-
-    // ----- RuntimeValue <-> native coercion helpers -----
-    // Callers live in Python land; the typed RuntimeValue enum is an
-    // FFI wire shape. Private state crosses through these so hosts
-    // never construct RuntimeValue by hand.
-    writeln!(
-        s,
-        "def _to_runtime_value(v: Any) -> RuntimeValue:\n    \
-             if isinstance(v, RuntimeValue):\n        \
-                 return v\n    \
-             if v is None:\n        \
-                 return RuntimeValue.NULL()\n    \
-             if isinstance(v, bool):\n        \
-                 return RuntimeValue.BOOL(value=v)\n    \
-             if isinstance(v, int):\n        \
-                 return RuntimeValue.INT(value=str(v))\n    \
-             if isinstance(v, (bytes, bytearray)):\n        \
-                 return RuntimeValue.BYTES(value=bytes(v))\n    \
-             if isinstance(v, str):\n        \
-                 return RuntimeValue.STR(value=v)\n    \
-             if isinstance(v, (list, tuple)):\n        \
-                 return RuntimeValue.ARRAY(items=[_to_runtime_value(x) for x in v])\n    \
-             if isinstance(v, dict):\n        \
-                 return RuntimeValue.OBJECT(entries=[\n            \
-                     RuntimeValueEntry(key=str(k), value=_to_runtime_value(x)) for k, x in v.items()\n        \
-                 ])\n\
-         {point_branches}    \
-             if is_dataclass(v) and not isinstance(v, type):\n        \
-                 return RuntimeValue.OBJECT(entries=[\n            \
-                     RuntimeValueEntry(key=f.name, value=_to_runtime_value(getattr(v, f.name)))\n            \
-                     for f in fields(v)\n        \
-                 ])\n    \
-             raise TypeError(f\"cannot convert {{type(v).__name__}} to RuntimeValue\")\n\
-         \n\
-         def _from_runtime_value(v: RuntimeValue) -> Any:\n    \
-             if v.is_NULL():\n        \
-                 return None\n    \
-             if v.is_BOOL():\n        \
-                 return v.value\n    \
-             if v.is_INT():\n        \
-                 return int(v.value)\n    \
-             if v.is_BYTES():\n        \
-                 return v.value\n    \
-             if v.is_STR():\n        \
-                 return v.value\n    \
-             if v.is_ARRAY():\n        \
-                 return [_from_runtime_value(x) for x in v.items]\n    \
-             if v.is_OBJECT():\n        \
-                 return {{e.key: _from_runtime_value(e.value) for e in v.entries}}\n    \
-             return v\n"
     )
     .map_err(render_err)
 }
@@ -261,48 +172,6 @@ fn write_args_class(
         writeln!(s).map_err(render_err)?;
     }
     Ok(())
-}
-
-fn write_context_records(s: &mut String) -> Result<(), RenderError> {
-    // ----- generic context / result records (shared shapes) -----
-    writeln!(
-        s,
-        "@dataclass\nclass CircuitContext:\n    \
-             contract_address_bytes: bytes\n    \
-             contract_state_bytes: bytes\n    \
-             private_state: Any\n    \
-             coin_public_key_bytes: bytes\n    \
-             current_time_secs: int\n    \
-             ledger_parameters_bytes: Optional[bytes] = None\n"
-    )
-    .map_err(render_err)?;
-
-    writeln!(
-        s,
-        "@dataclass\nclass CircuitResults:\n    \
-             result: Any\n    \
-             context: CircuitContext\n    \
-             input_bytes: bytes\n    \
-             output_bytes: bytes\n"
-    )
-    .map_err(render_err)?;
-
-    writeln!(
-        s,
-        "@dataclass\nclass ConstructorContext:\n    \
-             initial_private_state: Any\n    \
-             coin_public_key_bytes: bytes\n    \
-             signing_key_bytes: Optional[bytes] = None\n"
-    )
-    .map_err(render_err)?;
-
-    writeln!(
-        s,
-        "@dataclass\nclass ConstructorResult:\n    \
-             initial_contract_state_bytes: bytes\n    \
-             initial_private_state: Any\n"
-    )
-    .map_err(render_err)
 }
 
 fn write_ledger_class(
@@ -397,17 +266,7 @@ fn write_contract_class(
         "    async def initial_state(\n        \
                  self, ctx: ConstructorContext{ctor_args_decl}\n    \
              ) -> ConstructorResult:\n        \
-             from moonproof import ConstructorContextRecord\n        \
-             record = ConstructorContextRecord(\n            \
-                 initial_private_state=_to_runtime_value(ctx.initial_private_state),\n            \
-                 coin_public_key_bytes=ctx.coin_public_key_bytes,\n            \
-                 signing_key_bytes=ctx.signing_key_bytes,\n        \
-             )\n        \
-             res = await self._executable.initialize(record, {ctor_args_payload})\n        \
-             return ConstructorResult(\n            \
-                 initial_contract_state_bytes=res.initial_contract_state_bytes,\n            \
-                 initial_private_state=_from_runtime_value(res.initial_private_state),\n        \
-             )\n"
+                 return await run_initialize(self._executable, ctx, {ctor_args_payload})\n"
     )
     .map_err(render_err)?;
 
@@ -486,29 +345,12 @@ fn write_handle_class(
 ) -> Result<(), RenderError> {
     writeln!(
         s,
-        "class {cap}Handle:\n    \
+        "class {cap}Handle(ContractHandle):\n    \
              \"\"\"Typed handle to a deployed or joined ``{cap}`` contract on a :class:`Chain`.\"\"\"\n\n    \
-             def __init__(self, contract: Contract) -> None:\n        \
-                 self._contract: Contract = contract\n\n    \
-             @property\n    \
-             def contract(self) -> Contract:\n        \
-                 return self._contract\n\n    \
-             @property\n    \
-             def address(self) -> str:\n        \
-                 return self._contract.address\n\n    \
-             @property\n    \
-             def name(self) -> str:\n        \
-                 return self._contract.name\n\n    \
              def as_(self, account: Union[str, Account]) -> {cap}Handle:\n        \
                  return {cap}Handle(self._contract.as_(account))\n\n    \
              def as_account(self, account: Union[str, Account]) -> {cap}Handle:\n        \
-                 return self.as_(account)\n\n    \
-             def state(self) -> dict[str, Any]:\n        \
-                 return self._contract.state()\n\n    \
-             def private_state(self) -> Any:\n        \
-                 return self._contract.private_state()\n\n    \
-             def public_state(self) -> bytes:\n        \
-                 return self._contract.public_state()\n"
+                 return self.as_(account)\n"
     )
     .map_err(render_err)?;
 
@@ -529,7 +371,7 @@ fn write_handle_class(
             let parts: Vec<String> = c
                 .arguments
                 .iter()
-                .map(|a| format!("_to_runtime_value({})", a.name))
+                .map(|a| format!("to_runtime_value({})", a.name))
                 .collect();
             format!(", {}", parts.join(", "))
         };
@@ -659,30 +501,7 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), R
     writeln!(
         s,
         "    async def {n}(self, ctx: CircuitContext{args_decl}) -> CircuitResults:\n        \
-             from moonproof import CircuitCallContextRecord\n        \
-             record = CircuitCallContextRecord(\n            \
-                 contract_address_bytes=ctx.contract_address_bytes,\n            \
-                 private_state=_to_runtime_value(ctx.private_state),\n            \
-                 coin_public_key_bytes=ctx.coin_public_key_bytes,\n            \
-                 current_time_secs=int(ctx.current_time_secs),\n            \
-                 ledger_parameters_bytes=ctx.ledger_parameters_bytes,\n        \
-             )\n        \
-             res = await self._executable.execute_circuit(\"{n}\", record, ctx.contract_state_bytes, {args_payload})\n        \
-             # Refresh ctx so callers see the rotated state. ret typing: {ret}\n        \
-             next_ctx = CircuitContext(\n            \
-                 contract_address_bytes=ctx.contract_address_bytes,\n            \
-                 contract_state_bytes=res.next_contract_state_bytes,\n            \
-                 private_state=_from_runtime_value(res.next_private_state),\n            \
-                 coin_public_key_bytes=ctx.coin_public_key_bytes,\n            \
-                 current_time_secs=ctx.current_time_secs,\n            \
-                 ledger_parameters_bytes=ctx.ledger_parameters_bytes,\n        \
-             )\n        \
-             return CircuitResults(\n            \
-                 result=res.result,\n            \
-                 context=next_ctx,\n            \
-                 input_bytes=res.input_bytes,\n            \
-                 output_bytes=res.output_bytes,\n        \
-             )\n",
+             return await run_circuit(self._executable, \"{n}\", ctx, {args_payload})  # returns {ret}\n",
         n = c.name,
         args_decl = args_decl,
         args_payload = args_payload,

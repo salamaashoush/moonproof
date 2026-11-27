@@ -126,24 +126,8 @@ export class Mint<PS, W extends Witnesses<PS> = Witnesses<PS>> {
     this.executable = IrExecutable.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);
     this.ledgerSchemas = this.executable.ledgerSchemas();
     this.circuits = {
-      mint: async (context: CircuitContext<PS>, domainSep: Uint8Array, value: bigint, nonce: Uint8Array, recipient: ZswapCoinPublicKey): Promise<CircuitResults<PS, []>> => {
-        const res = await this.executable.executeCircuit("mint", {
-          contractAddressBytes: context.contractAddressBytes,
-          privateState: context.privateState as unknown as RuntimeValue,
-          coinPublicKeyBytes: context.coinPublicKeyBytes,
-          currentTimeSecs: Number(context.currentTimeSecs),
-          ledgerParametersBytes: context.ledgerParametersBytes,
-        }, context.contractStateBytes, [domainSep, value, nonce, recipient] as unknown as RuntimeValue);
-        return {
-          result: res.result as unknown as [],
-          context: {
-            ...context,
-            contractStateBytes: res.nextContractStateBytes,
-            privateState: res.nextPrivateState as unknown as PS,
-          },
-          proofData: { input: res.inputBytes, output: res.outputBytes },
-        };
-      },
+      mint: (context: CircuitContext<PS>, domainSep: Uint8Array, value: bigint, nonce: Uint8Array, recipient: ZswapCoinPublicKey): Promise<CircuitResults<PS, []>> =>
+        this._exec<[]>("mint", context, [domainSep, value, nonce, recipient]),
     };
     this.impureCircuits = this.circuits;
     this.provableCircuits = this.circuits;
@@ -182,6 +166,21 @@ export class Mint<PS, W extends Witnesses<PS> = Witnesses<PS>> {
   /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */
   static adaptWitnesses<PS>(_witnesses: Witnesses<PS>): MintChainWitnesses<PS> {
     return {} as MintChainWitnesses<PS>;
+  }
+
+  private async _exec<R>(name: string, context: CircuitContext<PS>, args: unknown): Promise<CircuitResults<PS, R>> {
+    const res = await this.executable.executeCircuit(name, {
+      contractAddressBytes: context.contractAddressBytes,
+      privateState: context.privateState as unknown as RuntimeValue,
+      coinPublicKeyBytes: context.coinPublicKeyBytes,
+      currentTimeSecs: Number(context.currentTimeSecs),
+      ledgerParametersBytes: context.ledgerParametersBytes,
+    }, context.contractStateBytes, args as unknown as RuntimeValue);
+    return {
+      result: res.result as unknown as R,
+      context: { ...context, contractStateBytes: res.nextContractStateBytes, privateState: res.nextPrivateState as unknown as PS },
+      proofData: { input: res.inputBytes, output: res.outputBytes },
+    };
   }
 
   get rawExecutable(): IrExecutable { return this.executable; }

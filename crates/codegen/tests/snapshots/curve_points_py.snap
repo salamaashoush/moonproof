@@ -12,13 +12,18 @@ source: crates/codegen/tests/golden.rs
 from __future__ import annotations
 
 import base64
-from dataclasses import dataclass, fields, is_dataclass
-from typing import Any, Awaitable, List, Optional, Union
+from dataclasses import dataclass
+from typing import Any, List, Optional, Union
 
 from moonproof import (
     Account,
     Chain,
+    CircuitContext,
+    CircuitResults,
+    ConstructorContext,
+    ConstructorResult,
     Contract,
+    ContractHandle,
     ContractStateHandle,
     Curve25519Point,
     HistoricMerkleTreeSnapshot,
@@ -28,65 +33,13 @@ from moonproof import (
     MerkleTreeSnapshot,
     Receipt,
     RuntimeValue,
-    RuntimeValueEntry,
     Secp256k1Point,
     Secp256r1Point,
     Witnesses,
+    run_circuit,
+    run_initialize,
+    to_runtime_value,
 )
-
-def _to_runtime_value(v: Any) -> RuntimeValue:
-    if isinstance(v, RuntimeValue):
-        return v
-    if v is None:
-        return RuntimeValue.NULL()
-    if isinstance(v, bool):
-        return RuntimeValue.BOOL(value=v)
-    if isinstance(v, int):
-        return RuntimeValue.INT(value=str(v))
-    if isinstance(v, (bytes, bytearray)):
-        return RuntimeValue.BYTES(value=bytes(v))
-    if isinstance(v, str):
-        return RuntimeValue.STR(value=v)
-    if isinstance(v, (list, tuple)):
-        return RuntimeValue.ARRAY(items=[_to_runtime_value(x) for x in v])
-    if isinstance(v, dict):
-        return RuntimeValue.OBJECT(entries=[
-            RuntimeValueEntry(key=str(k), value=_to_runtime_value(x)) for k, x in v.items()
-        ])
-    if isinstance(v, (Curve25519Point, JubjubPoint)):
-        return RuntimeValue.OBJECT(entries=[
-            RuntimeValueEntry(key="x", value=RuntimeValue.BYTES(value=bytes(v.x))),
-            RuntimeValueEntry(key="y", value=RuntimeValue.BYTES(value=bytes(v.y))),
-        ])
-    if isinstance(v, (Secp256k1Point, Secp256r1Point)):
-        return RuntimeValue.OBJECT(entries=[
-            RuntimeValueEntry(key="x", value=RuntimeValue.BYTES(value=bytes(v.x))),
-            RuntimeValueEntry(key="y", value=RuntimeValue.BYTES(value=bytes(v.y))),
-            RuntimeValueEntry(key="identity", value=RuntimeValue.BOOL(value=v.identity)),
-        ])
-    if is_dataclass(v) and not isinstance(v, type):
-        return RuntimeValue.OBJECT(entries=[
-            RuntimeValueEntry(key=f.name, value=_to_runtime_value(getattr(v, f.name)))
-            for f in fields(v)
-        ])
-    raise TypeError(f"cannot convert {type(v).__name__} to RuntimeValue")
-
-def _from_runtime_value(v: RuntimeValue) -> Any:
-    if v.is_NULL():
-        return None
-    if v.is_BOOL():
-        return v.value
-    if v.is_INT():
-        return int(v.value)
-    if v.is_BYTES():
-        return v.value
-    if v.is_STR():
-        return v.value
-    if v.is_ARRAY():
-        return [_from_runtime_value(x) for x in v.items]
-    if v.is_OBJECT():
-        return {e.key: _from_runtime_value(e.value) for e in v.entries}
-    return v
 
 @dataclass
 class Ed25519Signature:
@@ -104,56 +57,14 @@ class CurvePointsArgs:
     pass
 
 @dataclass
-class CircuitContext:
-    contract_address_bytes: bytes
-    contract_state_bytes: bytes
-    private_state: Any
-    coin_public_key_bytes: bytes
-    current_time_secs: int
-    ledger_parameters_bytes: Optional[bytes] = None
-
-@dataclass
-class CircuitResults:
-    result: Any
-    context: CircuitContext
-    input_bytes: bytes
-    output_bytes: bytes
-
-@dataclass
-class ConstructorContext:
-    initial_private_state: Any
-    coin_public_key_bytes: bytes
-    signing_key_bytes: Optional[bytes] = None
-
-@dataclass
-class ConstructorResult:
-    initial_contract_state_bytes: bytes
-    initial_private_state: Any
-
-@dataclass
 class CurvePointsLedger:
     jubjub: RuntimeValue  # decoded shape: JubjubPoint
     k1: RuntimeValue  # decoded shape: Secp256k1Point
     r1: RuntimeValue  # decoded shape: Secp256r1Point
     ed: RuntimeValue  # decoded shape: Curve25519Point
 
-class CurvePointsHandle:
+class CurvePointsHandle(ContractHandle):
     """Typed handle to a deployed or joined ``CurvePoints`` contract on a :class:`Chain`."""
-
-    def __init__(self, contract: Contract) -> None:
-        self._contract: Contract = contract
-
-    @property
-    def contract(self) -> Contract:
-        return self._contract
-
-    @property
-    def address(self) -> str:
-        return self._contract.address
-
-    @property
-    def name(self) -> str:
-        return self._contract.name
 
     def as_(self, account: Union[str, Account]) -> CurvePointsHandle:
         return CurvePointsHandle(self._contract.as_(account))
@@ -161,68 +72,59 @@ class CurvePointsHandle:
     def as_account(self, account: Union[str, Account]) -> CurvePointsHandle:
         return self.as_(account)
 
-    def state(self) -> dict[str, Any]:
-        return self._contract.state()
-
-    def private_state(self) -> Any:
-        return self._contract.private_state()
-
-    def public_state(self) -> bytes:
-        return self._contract.public_state()
-
     def swapJubjub(self, p: JubjubPoint) -> Any:
-        return self._contract.call("swapJubjub", _to_runtime_value(p))
+        return self._contract.call("swapJubjub", to_runtime_value(p))
 
     def swapJubjub_tx(self, p: JubjubPoint) -> Receipt:
-        return self._contract.tx("swapJubjub", _to_runtime_value(p))
+        return self._contract.tx("swapJubjub", to_runtime_value(p))
 
     def prove_swapJubjub(self, p: JubjubPoint) -> bytes:
-        return self._contract.prove("swapJubjub", _to_runtime_value(p))
+        return self._contract.prove("swapJubjub", to_runtime_value(p))
 
     def swapK1(self, p: Secp256k1Point) -> Any:
-        return self._contract.call("swapK1", _to_runtime_value(p))
+        return self._contract.call("swapK1", to_runtime_value(p))
 
     def swapK1_tx(self, p: Secp256k1Point) -> Receipt:
-        return self._contract.tx("swapK1", _to_runtime_value(p))
+        return self._contract.tx("swapK1", to_runtime_value(p))
 
     def prove_swapK1(self, p: Secp256k1Point) -> bytes:
-        return self._contract.prove("swapK1", _to_runtime_value(p))
+        return self._contract.prove("swapK1", to_runtime_value(p))
 
     def swapR1(self, p: Secp256r1Point) -> Any:
-        return self._contract.call("swapR1", _to_runtime_value(p))
+        return self._contract.call("swapR1", to_runtime_value(p))
 
     def swapR1_tx(self, p: Secp256r1Point) -> Receipt:
-        return self._contract.tx("swapR1", _to_runtime_value(p))
+        return self._contract.tx("swapR1", to_runtime_value(p))
 
     def prove_swapR1(self, p: Secp256r1Point) -> bytes:
-        return self._contract.prove("swapR1", _to_runtime_value(p))
+        return self._contract.prove("swapR1", to_runtime_value(p))
 
     def swapEd(self, p: Curve25519Point) -> Any:
-        return self._contract.call("swapEd", _to_runtime_value(p))
+        return self._contract.call("swapEd", to_runtime_value(p))
 
     def swapEd_tx(self, p: Curve25519Point) -> Receipt:
-        return self._contract.tx("swapEd", _to_runtime_value(p))
+        return self._contract.tx("swapEd", to_runtime_value(p))
 
     def prove_swapEd(self, p: Curve25519Point) -> bytes:
-        return self._contract.prove("swapEd", _to_runtime_value(p))
+        return self._contract.prove("swapEd", to_runtime_value(p))
 
     def setEdFromSignature(self, sig: Ed25519Signature) -> None:
-        self._contract.call("setEdFromSignature", _to_runtime_value(sig))
+        self._contract.call("setEdFromSignature", to_runtime_value(sig))
 
     def setEdFromSignature_tx(self, sig: Ed25519Signature) -> Receipt:
-        return self._contract.tx("setEdFromSignature", _to_runtime_value(sig))
+        return self._contract.tx("setEdFromSignature", to_runtime_value(sig))
 
     def prove_setEdFromSignature(self, sig: Ed25519Signature) -> bytes:
-        return self._contract.prove("setEdFromSignature", _to_runtime_value(sig))
+        return self._contract.prove("setEdFromSignature", to_runtime_value(sig))
 
     def setWeierstrass(self, keys: WeierstrassKeys) -> None:
-        self._contract.call("setWeierstrass", _to_runtime_value(keys))
+        self._contract.call("setWeierstrass", to_runtime_value(keys))
 
     def setWeierstrass_tx(self, keys: WeierstrassKeys) -> Receipt:
-        return self._contract.tx("setWeierstrass", _to_runtime_value(keys))
+        return self._contract.tx("setWeierstrass", to_runtime_value(keys))
 
     def prove_setWeierstrass(self, keys: WeierstrassKeys) -> bytes:
-        return self._contract.prove("setWeierstrass", _to_runtime_value(keys))
+        return self._contract.prove("setWeierstrass", to_runtime_value(keys))
 
     def read_jubjub(self) -> Any:
         return self._contract.read("jubjub")
@@ -274,17 +176,7 @@ class CurvePoints:
     async def initial_state(
         self, ctx: ConstructorContext
     ) -> ConstructorResult:
-        from moonproof import ConstructorContextRecord
-        record = ConstructorContextRecord(
-            initial_private_state=_to_runtime_value(ctx.initial_private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            signing_key_bytes=ctx.signing_key_bytes,
-        )
-        res = await self._executable.initialize(record, RuntimeValue.NULL())
-        return ConstructorResult(
-            initial_contract_state_bytes=res.initial_contract_state_bytes,
-            initial_private_state=_from_runtime_value(res.initial_private_state),
-        )
+        return await run_initialize(self._executable, ctx, RuntimeValue.NULL())
 
     def ledger(self, state: Union[bytes, ContractStateHandle]) -> CurvePointsLedger:
         handle = state if isinstance(state, ContractStateHandle) else ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)
@@ -340,157 +232,19 @@ class _CurvePointsCircuits:
         self._executable = executable
 
     async def swapJubjub(self, ctx: CircuitContext, p: JubjubPoint) -> CircuitResults:
-        from moonproof import CircuitCallContextRecord
-        record = CircuitCallContextRecord(
-            contract_address_bytes=ctx.contract_address_bytes,
-            private_state=_to_runtime_value(ctx.private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=int(ctx.current_time_secs),
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        res = await self._executable.execute_circuit("swapJubjub", record, ctx.contract_state_bytes, _to_runtime_value(p))
-        # Refresh ctx so callers see the rotated state. ret typing: JubjubPoint
-        next_ctx = CircuitContext(
-            contract_address_bytes=ctx.contract_address_bytes,
-            contract_state_bytes=res.next_contract_state_bytes,
-            private_state=_from_runtime_value(res.next_private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=ctx.current_time_secs,
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        return CircuitResults(
-            result=res.result,
-            context=next_ctx,
-            input_bytes=res.input_bytes,
-            output_bytes=res.output_bytes,
-        )
+        return await run_circuit(self._executable, "swapJubjub", ctx, to_runtime_value(p))  # returns JubjubPoint
 
     async def swapK1(self, ctx: CircuitContext, p: Secp256k1Point) -> CircuitResults:
-        from moonproof import CircuitCallContextRecord
-        record = CircuitCallContextRecord(
-            contract_address_bytes=ctx.contract_address_bytes,
-            private_state=_to_runtime_value(ctx.private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=int(ctx.current_time_secs),
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        res = await self._executable.execute_circuit("swapK1", record, ctx.contract_state_bytes, _to_runtime_value(p))
-        # Refresh ctx so callers see the rotated state. ret typing: Secp256k1Point
-        next_ctx = CircuitContext(
-            contract_address_bytes=ctx.contract_address_bytes,
-            contract_state_bytes=res.next_contract_state_bytes,
-            private_state=_from_runtime_value(res.next_private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=ctx.current_time_secs,
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        return CircuitResults(
-            result=res.result,
-            context=next_ctx,
-            input_bytes=res.input_bytes,
-            output_bytes=res.output_bytes,
-        )
+        return await run_circuit(self._executable, "swapK1", ctx, to_runtime_value(p))  # returns Secp256k1Point
 
     async def swapR1(self, ctx: CircuitContext, p: Secp256r1Point) -> CircuitResults:
-        from moonproof import CircuitCallContextRecord
-        record = CircuitCallContextRecord(
-            contract_address_bytes=ctx.contract_address_bytes,
-            private_state=_to_runtime_value(ctx.private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=int(ctx.current_time_secs),
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        res = await self._executable.execute_circuit("swapR1", record, ctx.contract_state_bytes, _to_runtime_value(p))
-        # Refresh ctx so callers see the rotated state. ret typing: Secp256r1Point
-        next_ctx = CircuitContext(
-            contract_address_bytes=ctx.contract_address_bytes,
-            contract_state_bytes=res.next_contract_state_bytes,
-            private_state=_from_runtime_value(res.next_private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=ctx.current_time_secs,
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        return CircuitResults(
-            result=res.result,
-            context=next_ctx,
-            input_bytes=res.input_bytes,
-            output_bytes=res.output_bytes,
-        )
+        return await run_circuit(self._executable, "swapR1", ctx, to_runtime_value(p))  # returns Secp256r1Point
 
     async def swapEd(self, ctx: CircuitContext, p: Curve25519Point) -> CircuitResults:
-        from moonproof import CircuitCallContextRecord
-        record = CircuitCallContextRecord(
-            contract_address_bytes=ctx.contract_address_bytes,
-            private_state=_to_runtime_value(ctx.private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=int(ctx.current_time_secs),
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        res = await self._executable.execute_circuit("swapEd", record, ctx.contract_state_bytes, _to_runtime_value(p))
-        # Refresh ctx so callers see the rotated state. ret typing: Curve25519Point
-        next_ctx = CircuitContext(
-            contract_address_bytes=ctx.contract_address_bytes,
-            contract_state_bytes=res.next_contract_state_bytes,
-            private_state=_from_runtime_value(res.next_private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=ctx.current_time_secs,
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        return CircuitResults(
-            result=res.result,
-            context=next_ctx,
-            input_bytes=res.input_bytes,
-            output_bytes=res.output_bytes,
-        )
+        return await run_circuit(self._executable, "swapEd", ctx, to_runtime_value(p))  # returns Curve25519Point
 
     async def setEdFromSignature(self, ctx: CircuitContext, sig: Ed25519Signature) -> CircuitResults:
-        from moonproof import CircuitCallContextRecord
-        record = CircuitCallContextRecord(
-            contract_address_bytes=ctx.contract_address_bytes,
-            private_state=_to_runtime_value(ctx.private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=int(ctx.current_time_secs),
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        res = await self._executable.execute_circuit("setEdFromSignature", record, ctx.contract_state_bytes, _to_runtime_value(sig))
-        # Refresh ctx so callers see the rotated state. ret typing: tuple
-        next_ctx = CircuitContext(
-            contract_address_bytes=ctx.contract_address_bytes,
-            contract_state_bytes=res.next_contract_state_bytes,
-            private_state=_from_runtime_value(res.next_private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=ctx.current_time_secs,
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        return CircuitResults(
-            result=res.result,
-            context=next_ctx,
-            input_bytes=res.input_bytes,
-            output_bytes=res.output_bytes,
-        )
+        return await run_circuit(self._executable, "setEdFromSignature", ctx, to_runtime_value(sig))  # returns tuple
 
     async def setWeierstrass(self, ctx: CircuitContext, keys: WeierstrassKeys) -> CircuitResults:
-        from moonproof import CircuitCallContextRecord
-        record = CircuitCallContextRecord(
-            contract_address_bytes=ctx.contract_address_bytes,
-            private_state=_to_runtime_value(ctx.private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=int(ctx.current_time_secs),
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        res = await self._executable.execute_circuit("setWeierstrass", record, ctx.contract_state_bytes, _to_runtime_value(keys))
-        # Refresh ctx so callers see the rotated state. ret typing: tuple
-        next_ctx = CircuitContext(
-            contract_address_bytes=ctx.contract_address_bytes,
-            contract_state_bytes=res.next_contract_state_bytes,
-            private_state=_from_runtime_value(res.next_private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=ctx.current_time_secs,
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        return CircuitResults(
-            result=res.result,
-            context=next_ctx,
-            input_bytes=res.input_bytes,
-            output_bytes=res.output_bytes,
-        )
+        return await run_circuit(self._executable, "setWeierstrass", ctx, to_runtime_value(keys))  # returns tuple

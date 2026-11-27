@@ -16,16 +16,13 @@ source: crates/codegen/tests/golden.rs
 )]
 mod curve_points_impl {
     use ::moonproof::__codegen::runtime::IrExecutable;
-    use ::moonproof::__codegen::runtime::types::{CircuitId, VerifierKey};
-    use ::moonproof::__codegen::runtime::executable::{
-        CircuitCallContext, ConstructorContext,
-    };
+    use ::moonproof::__codegen::runtime::executable::CircuitCallContext;
     use ::moonproof::__codegen::runtime::witnesses::Witnesses as RuntimeWitnesses;
     use ::moonproof::__codegen::runtime::ledger;
+    use ::moonproof::__codegen::runtime::ledger_read;
     use ::moonproof::__codegen::runtime::compact_types as compact_rt;
-    use ::moonproof::__codegen::runtime::walker;
     use ::moonproof::__codegen::runtime::{
-        ContractRuntimeError, ContractState, InMemoryDB, IrResult,
+        ContractRuntimeError, ContractState, InMemoryDB,
     };
     use ::moonproof::__codegen::runtime::runtime_ir::value::RuntimeValue;
     ///Embedded runtime-ir CBOR for the `curve_points` contract — loaded by every deploy / join call so generated code is self-contained at runtime.
@@ -54,7 +51,6 @@ mod curve_points_impl {
     ///Manifest sha256 of the verifier key for circuit `swapR1`.
     pub const VK_DIGEST_SWAP_R1: &str = "276ea82208ba358b40966c63abf3216366b08cf3cd7f0d5d6da7ede0f8ce8e99";
     ///Compact struct/enum types declared by the contract.
-    ///Lives in a submodule to avoid colliding with runtime types.
     pub mod types {
         use ::moonproof::__codegen::serde::{Serialize, Deserialize};
         ///Compact struct `WeierstrassKeys` (canonical: `WeierstrassKeys`).
@@ -72,379 +68,74 @@ mod curve_points_impl {
             pub s: [u8; 32],
         }
     }
-    impl ::std::convert::From<types::WeierstrassKeys>
-    for ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue {
+    impl ::std::convert::From<types::WeierstrassKeys> for RuntimeValue {
         fn from(src: types::WeierstrassKeys) -> Self {
-            let mut __obj: ::std::collections::BTreeMap<
-                ::std::string::String,
-                ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-            > = ::std::collections::BTreeMap::new();
-            {
-                let x: ::moonproof::__codegen::runtime::JubjubPoint = src.jubjub;
-                __obj
-                    .insert(
-                        "jubjub".to_owned(),
-                        <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                            ::moonproof::__codegen::runtime::JubjubPoint,
-                        >>::from(x),
-                    );
-            }
-            {
-                let x: ::moonproof::__codegen::runtime::Secp256k1Point = src.k1;
-                __obj
-                    .insert(
-                        "k1".to_owned(),
-                        <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                            ::moonproof::__codegen::runtime::Secp256k1Point,
-                        >>::from(x),
-                    );
-            }
-            ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(__obj)
+            RuntimeValue::Object(
+                ::std::collections::BTreeMap::from([
+                    ("jubjub".to_owned(), RuntimeValue::from(src.jubjub)),
+                    ("k1".to_owned(), RuntimeValue::from(src.k1)),
+                ]),
+            )
         }
     }
-    impl ::std::convert::TryFrom<
-        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-    > for types::WeierstrassKeys {
+    impl ::std::convert::TryFrom<RuntimeValue> for types::WeierstrassKeys {
         type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
-        fn try_from(
-            value: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-        ) -> ::std::result::Result<Self, Self::Error> {
-            let mut __obj = match value {
-                ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(o) => o,
-                other => {
-                    return ::std::result::Result::Err(
-                        ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
-                            format!(
-                                "expected Object for `{}`, got {}",
-                                stringify!(types::WeierstrassKeys), other.type_label()
-                            ),
-                        ),
-                    );
-                }
-            };
-            ::std::result::Result::Ok(types::WeierstrassKeys {
-                jubjub: {
-                    let v: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue = __obj
-                        .remove("jubjub")
-                        .ok_or_else(|| ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
-                            format!(
-                                "missing struct field `{}` for `{}`", "jubjub",
-                                stringify!(types::WeierstrassKeys)
-                            ),
-                        ))?;
-                    <::moonproof::__codegen::runtime::JubjubPoint as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?
-                },
-                k1: {
-                    let v: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue = __obj
-                        .remove("k1")
-                        .ok_or_else(|| ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
-                            format!(
-                                "missing struct field `{}` for `{}`", "k1",
-                                stringify!(types::WeierstrassKeys)
-                            ),
-                        ))?;
-                    <::moonproof::__codegen::runtime::Secp256k1Point as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?
-                },
+        fn try_from(value: RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
+            let mut __obj = compact_rt::expect_object(value, "types::WeierstrassKeys")?;
+            Ok(types::WeierstrassKeys {
+                jubjub: compact_rt::take_field(
+                    &mut __obj,
+                    "jubjub",
+                    "types::WeierstrassKeys",
+                )?,
+                k1: compact_rt::take_field(&mut __obj, "k1", "types::WeierstrassKeys")?,
             })
         }
     }
-    impl ::std::convert::From<types::Ed25519Signature>
-    for ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue {
+    impl ::std::convert::From<types::Ed25519Signature> for RuntimeValue {
         fn from(src: types::Ed25519Signature) -> Self {
-            let mut __obj: ::std::collections::BTreeMap<
-                ::std::string::String,
-                ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-            > = ::std::collections::BTreeMap::new();
-            {
-                let x: ::moonproof::__codegen::runtime::Curve25519Point = src.r;
-                __obj
-                    .insert(
-                        "r".to_owned(),
-                        <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                            ::moonproof::__codegen::runtime::Curve25519Point,
-                        >>::from(x),
-                    );
-            }
-            {
-                let x: [u8; 32] = src.s;
-                __obj
-                    .insert(
-                        "s".to_owned(),
-                        <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                            [u8; 32],
-                        >>::from(x),
-                    );
-            }
-            ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(__obj)
+            RuntimeValue::Object(
+                ::std::collections::BTreeMap::from([
+                    ("r".to_owned(), RuntimeValue::from(src.r)),
+                    ("s".to_owned(), RuntimeValue::from(src.s)),
+                ]),
+            )
         }
     }
-    impl ::std::convert::TryFrom<
-        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-    > for types::Ed25519Signature {
+    impl ::std::convert::TryFrom<RuntimeValue> for types::Ed25519Signature {
         type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
-        fn try_from(
-            value: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-        ) -> ::std::result::Result<Self, Self::Error> {
-            let mut __obj = match value {
-                ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(o) => o,
-                other => {
-                    return ::std::result::Result::Err(
-                        ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
-                            format!(
-                                "expected Object for `{}`, got {}",
-                                stringify!(types::Ed25519Signature), other.type_label()
-                            ),
-                        ),
-                    );
-                }
-            };
-            ::std::result::Result::Ok(types::Ed25519Signature {
-                r: {
-                    let v: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue = __obj
-                        .remove("r")
-                        .ok_or_else(|| ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
-                            format!(
-                                "missing struct field `{}` for `{}`", "r",
-                                stringify!(types::Ed25519Signature)
-                            ),
-                        ))?;
-                    <::moonproof::__codegen::runtime::Curve25519Point as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?
-                },
-                s: {
-                    let v: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue = __obj
-                        .remove("s")
-                        .ok_or_else(|| ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
-                            format!(
-                                "missing struct field `{}` for `{}`", "s",
-                                stringify!(types::Ed25519Signature)
-                            ),
-                        ))?;
-                    <[u8; 32] as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?
-                },
+        fn try_from(value: RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
+            let mut __obj = compact_rt::expect_object(value, "types::Ed25519Signature")?;
+            Ok(types::Ed25519Signature {
+                r: compact_rt::take_field(&mut __obj, "r", "types::Ed25519Signature")?,
+                s: compact_rt::take_field(&mut __obj, "s", "types::Ed25519Signature")?,
             })
         }
     }
     ///Constructor arguments — this contract takes none.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
     pub struct CurvePointsArgs;
-    ///Encodes the (empty) constructor args as the runtime-IR payload `IrExecutable::initialize` consumes. Always `RuntimeValue::Null` for unit args.
-    impl ::std::convert::From<CurvePointsArgs>
-    for ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue {
+    impl ::std::convert::From<CurvePointsArgs> for RuntimeValue {
         fn from(_: CurvePointsArgs) -> Self {
-            ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Null
+            RuntimeValue::Null
         }
     }
-    ///Private-state type for the `curve_points` contract.  This contract declares no witnesses, so the private state is unit.
+    ///Private-state type for the `curve_points` contract (unit — no witnesses).
     pub type CurvePointsPrivateState = ();
-    ///Host-supplied witness callback for the `curve_points` contract.  Implementors implement [`moonproof_runtime::witnesses::Witnesses`]; this trait is a thin marker that scopes the implementation to one contract.  Witness-having contracts must supply a real impl; witness-free contracts can use [`DefaultCurvePointsWitnesses`].
+    ///Host-supplied witness callback marker for the `curve_points` contract.
     pub trait CurvePointsWitnesses: RuntimeWitnesses + 'static {}
     impl<T: RuntimeWitnesses + 'static> CurvePointsWitnesses for T {}
-    ///Witness-free default for the `curve_points` contract.  Returns an error if any witness is invoked — but the contract declares none, so the default is always safe.
-    #[derive(Debug, Clone, Copy, Default)]
-    pub struct DefaultCurvePointsWitnesses;
-    impl RuntimeWitnesses for DefaultCurvePointsWitnesses {
-        fn invoke(
-            &self,
-            witness_name: &str,
-            _args: &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-            _private_state: &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-        ) -> ::moonproof::__codegen::runtime::IrResult<
-            ::moonproof::__codegen::runtime::witnesses::WitnessResult,
-        > {
-            Err(
-                ::moonproof::__codegen::runtime::IrDriverError::Witness(
-                    format!(
-                        "default witnesses provider received invocation for '{witness_name}'; \
-                     supply a real Witnesses impl via deploy_with_witnesses / join_with_witnesses",
-                    ),
-                ),
-            )
-        }
-    }
-    ///Scripted-witnesses test helper for the `curve_points` contract. Register per-witness callbacks with [`MockCurvePointsWitnesses::with`] / [`MockCurvePointsWitnesses::with_const`]; unscripted witnesses fall through to the registered fallback (or error). For tests only — production code should implement [`CurvePointsWitnesses`] directly.
-    pub struct MockCurvePointsWitnesses {
-        scripts: ::std::collections::HashMap<
-            ::std::string::String,
-            ::std::sync::Arc<
-                dyn ::std::ops::Fn(
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                ) -> ::moonproof::__codegen::runtime::IrResult<
-                        ::moonproof::__codegen::runtime::witnesses::WitnessResult,
-                    > + ::std::marker::Send + ::std::marker::Sync,
-            >,
-        >,
-        fallback: ::std::option::Option<
-            ::std::sync::Arc<
-                dyn ::std::ops::Fn(
-                    &str,
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                ) -> ::moonproof::__codegen::runtime::IrResult<
-                        ::moonproof::__codegen::runtime::witnesses::WitnessResult,
-                    > + ::std::marker::Send + ::std::marker::Sync,
-            >,
-        >,
-    }
-    impl ::std::fmt::Debug for MockCurvePointsWitnesses {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            f.debug_struct(stringify!(MockCurvePointsWitnesses))
-                .field("scripts", &self.scripts.keys().collect::<::std::vec::Vec<_>>())
-                .field("has_fallback", &self.fallback.is_some())
-                .finish()
-        }
-    }
-    impl ::std::default::Default for MockCurvePointsWitnesses {
-        fn default() -> Self {
-            Self {
-                scripts: ::std::collections::HashMap::new(),
-                fallback: ::std::option::Option::None,
-            }
-        }
-    }
-    impl MockCurvePointsWitnesses {
-        ///Construct an empty mock — every witness invocation errors until scripted.
-        #[must_use]
-        pub fn new() -> Self {
-            ::std::default::Default::default()
-        }
-        ///Register a callback for `witness_name`. The callback receives the JSON-shaped circuit args + current private state and returns a `WitnessResult`.
-        #[must_use]
-        pub fn with<F>(
-            mut self,
-            witness_name: impl Into<::std::string::String>,
-            f: F,
-        ) -> Self
-        where
-            F: ::std::ops::Fn(
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                ) -> ::moonproof::__codegen::runtime::IrResult<
-                        ::moonproof::__codegen::runtime::witnesses::WitnessResult,
-                    > + ::std::marker::Send + ::std::marker::Sync + 'static,
-        {
-            self.scripts.insert(witness_name.into(), ::std::sync::Arc::new(f));
-            self
-        }
-        ///Register a constant-value callback for `witness_name` — returns `observed` to the circuit and threads `next_private_state` forward.
-        #[must_use]
-        pub fn with_const(
-            self,
-            witness_name: impl Into<::std::string::String>,
-            observed: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-            next_private_state: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-        ) -> Self {
-            self.with(
-                witness_name,
-                move |_args, _ps| {
-                    ::std::result::Result::Ok(::moonproof::__codegen::runtime::witnesses::WitnessResult {
-                        observed: observed.clone(),
-                        next_private_state: next_private_state.clone(),
-                    })
-                },
-            )
-        }
-        ///Register a fallback for any unscripted witness invocation.
-        #[must_use]
-        pub fn with_fallback<F>(mut self, f: F) -> Self
-        where
-            F: ::std::ops::Fn(
-                    &str,
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                ) -> ::moonproof::__codegen::runtime::IrResult<
-                        ::moonproof::__codegen::runtime::witnesses::WitnessResult,
-                    > + ::std::marker::Send + ::std::marker::Sync + 'static,
-        {
-            self.fallback = ::std::option::Option::Some(::std::sync::Arc::new(f));
-            self
-        }
-    }
-    impl RuntimeWitnesses for MockCurvePointsWitnesses {
-        fn invoke(
-            &self,
-            witness_name: &str,
-            args: &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-            private_state: &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-        ) -> ::moonproof::__codegen::runtime::IrResult<
-            ::moonproof::__codegen::runtime::witnesses::WitnessResult,
-        > {
-            if let ::std::option::Option::Some(f) = self.scripts.get(witness_name) {
-                return f(args, private_state);
-            }
-            if let ::std::option::Option::Some(f) = self.fallback.as_ref() {
-                return f(witness_name, args, private_state);
-            }
-            ::std::result::Result::Err(
-                ::moonproof::__codegen::runtime::IrDriverError::Witness(
-                    format!(
-                        "mock witnesses received invocation for '{witness_name}' but no script \
-                     or fallback was registered; call `.with(\"{witness_name}\", ...)` \
-                     before deploy"
-                    ),
-                ),
-            )
-        }
-    }
-    ///Typed front-end for the `curve_points` contract — wraps an `IrExecutable<W>` that runs circuits off-chain. Lifecycle (deploy / call / submit) lives in `moonproof_contracts`; pass `contract.executable()` into those host fns when you need to push state on-chain.
-    pub struct CurvePoints<W: CurvePointsWitnesses> {
-        witnesses: ::std::sync::Arc<W>,
-        executable: ::std::sync::Arc<IrExecutable<W>>,
+    ///Witness-free default for the `curve_points` contract.
+    pub use ::moonproof::__codegen::runtime::NoWitnesses as DefaultCurvePointsWitnesses;
+    ///Scripted-witnesses test helper for the `curve_points` contract.
+    pub use ::moonproof::__codegen::runtime::ScriptedWitnesses as MockCurvePointsWitnesses;
+    ::moonproof::__codegen::runtime::define_contract_wrapper! {
+        #[doc =
+        "Typed off-chain front-end for the `curve_points` contract wrapping `IrExecutable<W>`."]
+        pub struct CurvePoints < W : CurvePointsWitnesses >, cbor = RUNTIME_IR_CBOR
     }
     impl<W: CurvePointsWitnesses + Clone + 'static> CurvePoints<W> {
-        ///Construct from caller-supplied witnesses. The IR CBOR is bundled at codegen time.
-        pub fn new(witnesses: W) -> IrResult<Self> {
-            let witnesses = ::std::sync::Arc::new(witnesses);
-            let exec = IrExecutable::from_cbor_slice(
-                RUNTIME_IR_CBOR,
-                witnesses.clone(),
-            )?;
-            Ok(Self {
-                witnesses,
-                executable: ::std::sync::Arc::new(exec),
-            })
-        }
-        ///Attach verifier keys to the underlying executable.
-        #[must_use]
-        pub fn with_verifier_keys(
-            mut self,
-            keys: ::std::collections::HashMap<CircuitId, VerifierKey>,
-        ) -> Self {
-            let exec = ::std::sync::Arc::make_mut(&mut self.executable);
-            exec.set_verifier_keys(
-                keys.into_iter().map(|(id, vk)| (id.as_str().to_owned(), vk)).collect(),
-            );
-            self
-        }
-        ///Witnesses bundle bound to this contract instance.
-        #[must_use]
-        pub fn witnesses(&self) -> &::std::sync::Arc<W> {
-            &self.witnesses
-        }
-        ///Underlying IR executable. Pass into `moonproof_contracts::deploy_contract` / `find_deployed_contract` to drive on-chain lifecycle.
-        #[must_use]
-        pub fn executable(&self) -> &::std::sync::Arc<IrExecutable<W>> {
-            &self.executable
-        }
-        ///Run the contract constructor off-chain. Returns the initial state + private state + zswap local state.
-        pub async fn initial_state(
-            &self,
-            ctx: ConstructorContext,
-        ) -> ::std::result::Result<
-            ::moonproof::__codegen::runtime::executable::InitializeResult,
-            ContractRuntimeError,
-        > {
-            self.executable.initialize(ctx, RuntimeValue::Null).await
-        }
-        ///Run the `swapJubjub` circuit off-chain. Returns the transcripts + next-state bundle the host's call-tx pipeline will consume when it builds an UnprovenCallTx. Pure compute — no providers, no network.
+        ///Run the `swapJubjub` circuit off-chain.
         pub async fn swap_jubjub(
             &self,
             ctx: CircuitCallContext,
@@ -453,15 +144,11 @@ mod curve_points_impl {
             ::moonproof::__codegen::runtime::executable::ExecuteCircuitResult,
             ContractRuntimeError,
         > {
-            let args_value = {
-                let x: ::moonproof::__codegen::runtime::JubjubPoint = p;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            self.executable.execute_circuit("swapJubjub", ctx, args_value).await
+            self.executable()
+                .execute_circuit("swapJubjub", ctx, RuntimeValue::from(p))
+                .await
         }
-        ///Run the `swapK1` circuit off-chain. Returns the transcripts + next-state bundle the host's call-tx pipeline will consume when it builds an UnprovenCallTx. Pure compute — no providers, no network.
+        ///Run the `swapK1` circuit off-chain.
         pub async fn swap_k1(
             &self,
             ctx: CircuitCallContext,
@@ -470,15 +157,9 @@ mod curve_points_impl {
             ::moonproof::__codegen::runtime::executable::ExecuteCircuitResult,
             ContractRuntimeError,
         > {
-            let args_value = {
-                let x: ::moonproof::__codegen::runtime::Secp256k1Point = p;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            self.executable.execute_circuit("swapK1", ctx, args_value).await
+            self.executable().execute_circuit("swapK1", ctx, RuntimeValue::from(p)).await
         }
-        ///Run the `swapR1` circuit off-chain. Returns the transcripts + next-state bundle the host's call-tx pipeline will consume when it builds an UnprovenCallTx. Pure compute — no providers, no network.
+        ///Run the `swapR1` circuit off-chain.
         pub async fn swap_r1(
             &self,
             ctx: CircuitCallContext,
@@ -487,15 +168,9 @@ mod curve_points_impl {
             ::moonproof::__codegen::runtime::executable::ExecuteCircuitResult,
             ContractRuntimeError,
         > {
-            let args_value = {
-                let x: ::moonproof::__codegen::runtime::Secp256r1Point = p;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            self.executable.execute_circuit("swapR1", ctx, args_value).await
+            self.executable().execute_circuit("swapR1", ctx, RuntimeValue::from(p)).await
         }
-        ///Run the `swapEd` circuit off-chain. Returns the transcripts + next-state bundle the host's call-tx pipeline will consume when it builds an UnprovenCallTx. Pure compute — no providers, no network.
+        ///Run the `swapEd` circuit off-chain.
         pub async fn swap_ed(
             &self,
             ctx: CircuitCallContext,
@@ -504,15 +179,9 @@ mod curve_points_impl {
             ::moonproof::__codegen::runtime::executable::ExecuteCircuitResult,
             ContractRuntimeError,
         > {
-            let args_value = {
-                let x: ::moonproof::__codegen::runtime::Curve25519Point = p;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            self.executable.execute_circuit("swapEd", ctx, args_value).await
+            self.executable().execute_circuit("swapEd", ctx, RuntimeValue::from(p)).await
         }
-        ///Run the `setEdFromSignature` circuit off-chain. Returns the transcripts + next-state bundle the host's call-tx pipeline will consume when it builds an UnprovenCallTx. Pure compute — no providers, no network.
+        ///Run the `setEdFromSignature` circuit off-chain.
         pub async fn set_ed_from_signature(
             &self,
             ctx: CircuitCallContext,
@@ -521,15 +190,11 @@ mod curve_points_impl {
             ::moonproof::__codegen::runtime::executable::ExecuteCircuitResult,
             ContractRuntimeError,
         > {
-            let args_value = {
-                let x: types::Ed25519Signature = sig;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            self.executable.execute_circuit("setEdFromSignature", ctx, args_value).await
+            self.executable()
+                .execute_circuit("setEdFromSignature", ctx, RuntimeValue::from(sig))
+                .await
         }
-        ///Run the `setWeierstrass` circuit off-chain. Returns the transcripts + next-state bundle the host's call-tx pipeline will consume when it builds an UnprovenCallTx. Pure compute — no providers, no network.
+        ///Run the `setWeierstrass` circuit off-chain.
         pub async fn set_weierstrass(
             &self,
             ctx: CircuitCallContext,
@@ -538,285 +203,55 @@ mod curve_points_impl {
             ::moonproof::__codegen::runtime::executable::ExecuteCircuitResult,
             ContractRuntimeError,
         > {
-            let args_value = {
-                let x: types::WeierstrassKeys = keys;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            self.executable.execute_circuit("setWeierstrass", ctx, args_value).await
+            self.executable()
+                .execute_circuit("setWeierstrass", ctx, RuntimeValue::from(keys))
+                .await
         }
     }
-    ///Typed read-only view over the `curve_points` contract's ledger fields. Constructed via [`ledger`] from a `ContractState` already fetched by the caller.
+    ///Typed read-only view over the `curve_points` contract's ledger fields.
     pub struct CurvePointsLedger<'a, W: CurvePointsWitnesses> {
         state: &'a ContractState<InMemoryDB>,
         executable: ::std::sync::Arc<IrExecutable<W>>,
     }
     impl<'a, W: CurvePointsWitnesses> CurvePointsLedger<'a, W> {
-        ///Read the `jubjub` ledger field. Storage shape: `Cell`.
+        ///Read the `jubjub` ledger field (`Cell`).
         pub fn jubjub(
             &self,
         ) -> ::std::result::Result<
             ::moonproof::__codegen::runtime::JubjubPoint,
             ContractRuntimeError,
         > {
-            let cell = ledger::field_at(self.state, 0)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!(
-                        "fetching ledger field `{}` (storage `{}`): {e}", "jubjub",
-                        "Cell"
-                    ),
-                })?;
-            let buf = ledger::cell_atoms(&cell)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!(
-                        "fetching ledger field `{}` (storage `{}`): {e}", "jubjub",
-                        "Cell"
-                    ),
-                })?;
-            let __desc: &::moonproof::__codegen::runtime::runtime_ir::ir::TypeDescriptor = match self
-                .executable
-                .ledger_schema(0)
-            {
-                Some(
-                    ::moonproof::__codegen::runtime::ir_executable::LedgerFieldSchema::Cell {
-                        of,
-                    },
-                ) => of,
-                other => {
-                    return Err(ContractRuntimeError::Provider {
-                        provider: "codegen-rust",
-                        message: format!(
-                            "ledger field `{}` schema mismatch (expected Cell, got {other:?})",
-                            "jubjub"
-                        ),
-                    });
-                }
-            };
-            let v: RuntimeValue = walker::walk_cell(__desc, &buf)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!("decoding ledger field `{}`: {e}", "jubjub"),
-                })?;
-            let __out: ::moonproof::__codegen::runtime::JubjubPoint = (|
-                v: RuntimeValue,
-            | -> ::std::result::Result<
-                ::moonproof::__codegen::runtime::JubjubPoint,
-                ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError,
-            > {
-                ::std::result::Result::Ok(
-                    <::moonproof::__codegen::runtime::JubjubPoint as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?,
-                )
-            })(v)
-                .map_err(|
-                    e: ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError|
-                ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!("projecting ledger field `{}`: {e}", "jubjub"),
-                })?;
-            Ok(__out)
+            ledger_read::read_cell(self.state, &self.executable, 0, "jubjub")
         }
-        ///Read the `k1` ledger field. Storage shape: `Cell`.
+        ///Read the `k1` ledger field (`Cell`).
         pub fn k1(
             &self,
         ) -> ::std::result::Result<
             ::moonproof::__codegen::runtime::Secp256k1Point,
             ContractRuntimeError,
         > {
-            let cell = ledger::field_at(self.state, 1)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!(
-                        "fetching ledger field `{}` (storage `{}`): {e}", "k1", "Cell"
-                    ),
-                })?;
-            let buf = ledger::cell_atoms(&cell)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!(
-                        "fetching ledger field `{}` (storage `{}`): {e}", "k1", "Cell"
-                    ),
-                })?;
-            let __desc: &::moonproof::__codegen::runtime::runtime_ir::ir::TypeDescriptor = match self
-                .executable
-                .ledger_schema(1)
-            {
-                Some(
-                    ::moonproof::__codegen::runtime::ir_executable::LedgerFieldSchema::Cell {
-                        of,
-                    },
-                ) => of,
-                other => {
-                    return Err(ContractRuntimeError::Provider {
-                        provider: "codegen-rust",
-                        message: format!(
-                            "ledger field `{}` schema mismatch (expected Cell, got {other:?})",
-                            "k1"
-                        ),
-                    });
-                }
-            };
-            let v: RuntimeValue = walker::walk_cell(__desc, &buf)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!("decoding ledger field `{}`: {e}", "k1"),
-                })?;
-            let __out: ::moonproof::__codegen::runtime::Secp256k1Point = (|
-                v: RuntimeValue,
-            | -> ::std::result::Result<
-                ::moonproof::__codegen::runtime::Secp256k1Point,
-                ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError,
-            > {
-                ::std::result::Result::Ok(
-                    <::moonproof::__codegen::runtime::Secp256k1Point as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?,
-                )
-            })(v)
-                .map_err(|
-                    e: ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError|
-                ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!("projecting ledger field `{}`: {e}", "k1"),
-                })?;
-            Ok(__out)
+            ledger_read::read_cell(self.state, &self.executable, 1, "k1")
         }
-        ///Read the `r1` ledger field. Storage shape: `Cell`.
+        ///Read the `r1` ledger field (`Cell`).
         pub fn r1(
             &self,
         ) -> ::std::result::Result<
             ::moonproof::__codegen::runtime::Secp256r1Point,
             ContractRuntimeError,
         > {
-            let cell = ledger::field_at(self.state, 2)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!(
-                        "fetching ledger field `{}` (storage `{}`): {e}", "r1", "Cell"
-                    ),
-                })?;
-            let buf = ledger::cell_atoms(&cell)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!(
-                        "fetching ledger field `{}` (storage `{}`): {e}", "r1", "Cell"
-                    ),
-                })?;
-            let __desc: &::moonproof::__codegen::runtime::runtime_ir::ir::TypeDescriptor = match self
-                .executable
-                .ledger_schema(2)
-            {
-                Some(
-                    ::moonproof::__codegen::runtime::ir_executable::LedgerFieldSchema::Cell {
-                        of,
-                    },
-                ) => of,
-                other => {
-                    return Err(ContractRuntimeError::Provider {
-                        provider: "codegen-rust",
-                        message: format!(
-                            "ledger field `{}` schema mismatch (expected Cell, got {other:?})",
-                            "r1"
-                        ),
-                    });
-                }
-            };
-            let v: RuntimeValue = walker::walk_cell(__desc, &buf)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!("decoding ledger field `{}`: {e}", "r1"),
-                })?;
-            let __out: ::moonproof::__codegen::runtime::Secp256r1Point = (|
-                v: RuntimeValue,
-            | -> ::std::result::Result<
-                ::moonproof::__codegen::runtime::Secp256r1Point,
-                ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError,
-            > {
-                ::std::result::Result::Ok(
-                    <::moonproof::__codegen::runtime::Secp256r1Point as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?,
-                )
-            })(v)
-                .map_err(|
-                    e: ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError|
-                ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!("projecting ledger field `{}`: {e}", "r1"),
-                })?;
-            Ok(__out)
+            ledger_read::read_cell(self.state, &self.executable, 2, "r1")
         }
-        ///Read the `ed` ledger field. Storage shape: `Cell`.
+        ///Read the `ed` ledger field (`Cell`).
         pub fn ed(
             &self,
         ) -> ::std::result::Result<
             ::moonproof::__codegen::runtime::Curve25519Point,
             ContractRuntimeError,
         > {
-            let cell = ledger::field_at(self.state, 3)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!(
-                        "fetching ledger field `{}` (storage `{}`): {e}", "ed", "Cell"
-                    ),
-                })?;
-            let buf = ledger::cell_atoms(&cell)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!(
-                        "fetching ledger field `{}` (storage `{}`): {e}", "ed", "Cell"
-                    ),
-                })?;
-            let __desc: &::moonproof::__codegen::runtime::runtime_ir::ir::TypeDescriptor = match self
-                .executable
-                .ledger_schema(3)
-            {
-                Some(
-                    ::moonproof::__codegen::runtime::ir_executable::LedgerFieldSchema::Cell {
-                        of,
-                    },
-                ) => of,
-                other => {
-                    return Err(ContractRuntimeError::Provider {
-                        provider: "codegen-rust",
-                        message: format!(
-                            "ledger field `{}` schema mismatch (expected Cell, got {other:?})",
-                            "ed"
-                        ),
-                    });
-                }
-            };
-            let v: RuntimeValue = walker::walk_cell(__desc, &buf)
-                .map_err(|e| ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!("decoding ledger field `{}`: {e}", "ed"),
-                })?;
-            let __out: ::moonproof::__codegen::runtime::Curve25519Point = (|
-                v: RuntimeValue,
-            | -> ::std::result::Result<
-                ::moonproof::__codegen::runtime::Curve25519Point,
-                ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError,
-            > {
-                ::std::result::Result::Ok(
-                    <::moonproof::__codegen::runtime::Curve25519Point as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?,
-                )
-            })(v)
-                .map_err(|
-                    e: ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError|
-                ContractRuntimeError::Provider {
-                    provider: "codegen-rust",
-                    message: format!("projecting ledger field `{}`: {e}", "ed"),
-                })?;
-            Ok(__out)
+            ledger_read::read_cell(self.state, &self.executable, 3, "ed")
         }
     }
-    ///Decode the on-chain `ContractState` of the `curve_points` contract into a typed read-only view. Pure compute — no providers, no network.
+    ///Decode the on-chain `ContractState` of `curve_points` into a typed read-only view.
     pub fn ledger<'a, W: CurvePointsWitnesses>(
         state: &'a ContractState<InMemoryDB>,
         executable: ::std::sync::Arc<IrExecutable<W>>,
@@ -826,55 +261,13 @@ mod curve_points_impl {
             executable,
         }
     }
-    ///Build an in-memory [`Artifact`](::moonproof::__codegen::dapp::Artifact) for `curve_points` from its embedded `RUNTIME_IR_CBOR` (no disk files required).
-    pub fn artifact() -> ::moonproof::__codegen::dapp::SdkResult<
-        ::moonproof::__codegen::dapp::Artifact,
-    > {
-        ::moonproof::__codegen::dapp::Artifact::from_bytes(
-                CONTRACT_NAME,
-                RUNTIME_IR_CBOR,
-                ::std::collections::HashMap::new(),
-            )
-            .map_err(::moonproof::__codegen::dapp::SdkError::from)
-    }
-    fn shared_schema_executable() -> ::moonproof::__codegen::dapp::SdkResult<
-        ::std::sync::Arc<IrExecutable<DefaultCurvePointsWitnesses>>,
-    > {
-        static EXEC: ::std::sync::OnceLock<
-            ::std::sync::Arc<IrExecutable<DefaultCurvePointsWitnesses>>,
-        > = ::std::sync::OnceLock::new();
-        if let ::std::option::Option::Some(exec) = EXEC.get() {
-            return ::std::result::Result::Ok(::std::sync::Arc::clone(exec));
-        }
-        let exec = ::std::sync::Arc::new(
-            IrExecutable::from_cbor_slice(
-                    RUNTIME_IR_CBOR,
-                    ::std::sync::Arc::new(DefaultCurvePointsWitnesses),
-                )
-                .map_err(|e| {
-                    ::moonproof::__codegen::dapp::SdkError::Chain(
-                        format!("load embedded IR for `{CONTRACT_NAME}`: {e}"),
-                    )
-                })?,
-        );
-        ::std::result::Result::Ok(::std::sync::Arc::clone(EXEC.get_or_init(|| exec)))
-    }
-    ///Owned, `'static` typed ledger view over a `curve_points` `ContractState`. Constructed via [`ledger_from_state`] or [`CurvePointsClient::ledger`].
-    pub struct CurvePointsLedgerView {
-        state: ContractState<InMemoryDB>,
-        executable: ::std::sync::Arc<IrExecutable<DefaultCurvePointsWitnesses>>,
+    ::moonproof::__codegen::dapp::impl_typed_client_base! {
+        contract_name = CONTRACT_NAME, cbor = RUNTIME_IR_CBOR, args = CurvePointsArgs,
+        default_witnesses = DefaultCurvePointsWitnesses, ledger = CurvePointsLedger,
+        ledger_fn = ledger, ledger_view = CurvePointsLedgerView, client =
+        CurvePointsClient,
     }
     impl CurvePointsLedgerView {
-        ///Borrow the underlying ledger reader view.
-        #[must_use]
-        pub fn as_ledger(&self) -> CurvePointsLedger<'_, DefaultCurvePointsWitnesses> {
-            ledger(&self.state, ::std::sync::Arc::clone(&self.executable))
-        }
-        ///Inspect the underlying raw `ContractState`.
-        #[must_use]
-        pub fn state(&self) -> &ContractState<InMemoryDB> {
-            &self.state
-        }
         ///Read the `jubjub` ledger field (`Cell`).
         pub fn jubjub(
             &self,
@@ -912,434 +305,116 @@ mod curve_points_impl {
             self.as_ledger().ed()
         }
     }
-    ///Decode an owned `ContractState` for `curve_points` into a typed [`CurvePointsLedgerView`] using a lazily cached schema executable.
-    pub fn ledger_from_state(
-        state: ContractState<InMemoryDB>,
-    ) -> ::moonproof::__codegen::dapp::SdkResult<CurvePointsLedgerView> {
-        let executable = shared_schema_executable()?;
-        ::std::result::Result::Ok(CurvePointsLedgerView {
-            state,
-            executable,
-        })
-    }
-    ///Typed high-level handle for the `curve_points` contract over a Moonproof [`Client`](::moonproof::__codegen::dapp::Client) (simulator or live network).
-    #[derive(::std::fmt::Debug, ::std::clone::Clone)]
-    pub struct CurvePointsClient {
-        handle: ::moonproof::__codegen::dapp::ContractHandle,
-    }
     impl CurvePointsClient {
-        ///Deploy this contract on a simulator [`Client`](::moonproof::__codegen::dapp::Client) with custom witnesses using embedded `RUNTIME_IR_CBOR`.
-        pub async fn deploy<W: RuntimeWitnesses + 'static>(
-            client: &::moonproof::__codegen::dapp::Client,
-            args: CurvePointsArgs,
-            witnesses: W,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<Self> {
-            let handle = client
-                .deploy_from_ir(
-                    CONTRACT_NAME,
-                    RUNTIME_IR_CBOR,
-                    <RuntimeValue as ::std::convert::From<CurvePointsArgs>>::from(args),
-                    ::std::sync::Arc::new(witnesses),
-                )
-                .await?;
-            ::std::result::Result::Ok(Self { handle })
-        }
-        ///Deploy this contract on a simulator [`Client`](::moonproof::__codegen::dapp::Client) without witnesses.
-        pub async fn deploy_stateless(
-            client: &::moonproof::__codegen::dapp::Client,
-            args: CurvePointsArgs,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<Self> {
-            Self::deploy(client, args, ::moonproof::__codegen::dapp::NoWitnesses).await
-        }
-        ///Attach to a deployed contract address on a live network [`Client`](::moonproof::__codegen::dapp::Client) with custom witnesses using embedded `RUNTIME_IR_CBOR`.
-        pub fn attach<W: RuntimeWitnesses + 'static>(
-            client: &::moonproof::__codegen::dapp::Client,
-            address: impl ::std::convert::Into<::std::string::String>,
-            witnesses: W,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<Self> {
-            let handle = client
-                .attach(
-                    CONTRACT_NAME,
-                    address,
-                    RUNTIME_IR_CBOR,
-                    ::std::sync::Arc::new(witnesses),
-                )?;
-            ::std::result::Result::Ok(Self { handle })
-        }
-        ///Attach to a deployed contract address on a live network [`Client`](::moonproof::__codegen::dapp::Client) without witnesses.
-        pub fn attach_stateless(
-            client: &::moonproof::__codegen::dapp::Client,
-            address: impl ::std::convert::Into<::std::string::String>,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<Self> {
-            Self::attach(client, address, ::moonproof::__codegen::dapp::NoWitnesses)
-        }
-        ///Wrap an existing low-level [`ContractHandle`](::moonproof::__codegen::dapp::ContractHandle).
-        #[must_use]
-        pub fn from_handle(
-            handle: ::moonproof::__codegen::dapp::ContractHandle,
-        ) -> Self {
-            Self { handle }
-        }
-        ///Access the underlying low-level [`ContractHandle`](::moonproof::__codegen::dapp::ContractHandle).
-        #[must_use]
-        pub fn raw(&self) -> &::moonproof::__codegen::dapp::ContractHandle {
-            &self.handle
-        }
-        ///Lowercase 64-char hex contract address.
-        #[must_use]
-        pub fn address(&self) -> &str {
-            self.handle.address()
-        }
-        ///Decoded 32-byte contract address.
-        pub fn address_bytes(
-            &self,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<[u8; 32]> {
-            self.handle.address_bytes()
-        }
-        ///Fetch the contract's current on-chain `ContractState`.
-        pub async fn state(
-            &self,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<
-            ::std::option::Option<ContractState<InMemoryDB>>,
-        > {
-            self.handle.state().await
-        }
-        ///Fetch and decode the contract's current typed ledger view.
-        pub async fn ledger(
-            &self,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<
-            ::std::option::Option<CurvePointsLedgerView>,
-        > {
-            match self.handle.state().await? {
-                ::std::option::Option::Some(state) => {
-                    ::std::result::Result::Ok(
-                        ::std::option::Option::Some(ledger_from_state(state)?),
-                    )
-                }
-                ::std::option::Option::None => {
-                    ::std::result::Result::Ok(::std::option::Option::None)
-                }
-            }
-        }
-        ///Fetch a tagged-serialized snapshot for off-chain/holder proving.
-        pub async fn snapshot(
-            &self,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<
-            ::moonproof::__codegen::dapp::ContractSnapshot,
-        > {
-            self.handle.snapshot().await
-        }
-        ///Invoke the `swapJubjub` circuit (simulator or live network) and decode its typed result.
+        ///Invoke the `swapJubjub` circuit and decode its typed result.
         pub async fn swap_jubjub(
             &self,
             p: ::moonproof::__codegen::runtime::JubjubPoint,
         ) -> ::moonproof::__codegen::dapp::SdkResult<
             ::moonproof::__codegen::runtime::JubjubPoint,
         > {
-            let __args = {
-                let x: ::moonproof::__codegen::runtime::JubjubPoint = p;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            let __raw = self.handle.call("swapJubjub", __args).await?;
-            (|
-                v: RuntimeValue,
-            | -> ::std::result::Result<
-                ::moonproof::__codegen::runtime::JubjubPoint,
-                ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError,
-            > {
-                ::std::result::Result::Ok(
-                    <::moonproof::__codegen::runtime::JubjubPoint as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?,
-                )
-            })(__raw)
-                .map_err(|e| {
-                    ::moonproof::__codegen::dapp::SdkError::Chain(
-                        format!(
-                            "decoding return value of `{}.{}`: {e}", CONTRACT_NAME,
-                            "swapJubjub",
-                        ),
-                    )
-                })
+            self.handle.call_typed("swapJubjub", RuntimeValue::from(p)).await
         }
-        ///Generate an unbalanced ZK-proven transaction for the `swapJubjub` circuit without balancing fees or submitting.
+        ///Generate an unbalanced ZK-proven transaction for the `swapJubjub` circuit.
         pub async fn prove_swap_jubjub(
             &self,
             p: ::moonproof::__codegen::runtime::JubjubPoint,
         ) -> ::moonproof::__codegen::dapp::SdkResult<
             ::moonproof::__codegen::dapp::ProvenTx,
         > {
-            let __args = {
-                let x: ::moonproof::__codegen::runtime::JubjubPoint = p;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            self.handle.prove("swapJubjub", __args).await
+            self.handle.prove("swapJubjub", RuntimeValue::from(p)).await
         }
-        ///Invoke the `swapK1` circuit (simulator or live network) and decode its typed result.
+        ///Invoke the `swapK1` circuit and decode its typed result.
         pub async fn swap_k1(
             &self,
             p: ::moonproof::__codegen::runtime::Secp256k1Point,
         ) -> ::moonproof::__codegen::dapp::SdkResult<
             ::moonproof::__codegen::runtime::Secp256k1Point,
         > {
-            let __args = {
-                let x: ::moonproof::__codegen::runtime::Secp256k1Point = p;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            let __raw = self.handle.call("swapK1", __args).await?;
-            (|
-                v: RuntimeValue,
-            | -> ::std::result::Result<
-                ::moonproof::__codegen::runtime::Secp256k1Point,
-                ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError,
-            > {
-                ::std::result::Result::Ok(
-                    <::moonproof::__codegen::runtime::Secp256k1Point as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?,
-                )
-            })(__raw)
-                .map_err(|e| {
-                    ::moonproof::__codegen::dapp::SdkError::Chain(
-                        format!(
-                            "decoding return value of `{}.{}`: {e}", CONTRACT_NAME,
-                            "swapK1",
-                        ),
-                    )
-                })
+            self.handle.call_typed("swapK1", RuntimeValue::from(p)).await
         }
-        ///Generate an unbalanced ZK-proven transaction for the `swapK1` circuit without balancing fees or submitting.
+        ///Generate an unbalanced ZK-proven transaction for the `swapK1` circuit.
         pub async fn prove_swap_k1(
             &self,
             p: ::moonproof::__codegen::runtime::Secp256k1Point,
         ) -> ::moonproof::__codegen::dapp::SdkResult<
             ::moonproof::__codegen::dapp::ProvenTx,
         > {
-            let __args = {
-                let x: ::moonproof::__codegen::runtime::Secp256k1Point = p;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            self.handle.prove("swapK1", __args).await
+            self.handle.prove("swapK1", RuntimeValue::from(p)).await
         }
-        ///Invoke the `swapR1` circuit (simulator or live network) and decode its typed result.
+        ///Invoke the `swapR1` circuit and decode its typed result.
         pub async fn swap_r1(
             &self,
             p: ::moonproof::__codegen::runtime::Secp256r1Point,
         ) -> ::moonproof::__codegen::dapp::SdkResult<
             ::moonproof::__codegen::runtime::Secp256r1Point,
         > {
-            let __args = {
-                let x: ::moonproof::__codegen::runtime::Secp256r1Point = p;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            let __raw = self.handle.call("swapR1", __args).await?;
-            (|
-                v: RuntimeValue,
-            | -> ::std::result::Result<
-                ::moonproof::__codegen::runtime::Secp256r1Point,
-                ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError,
-            > {
-                ::std::result::Result::Ok(
-                    <::moonproof::__codegen::runtime::Secp256r1Point as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?,
-                )
-            })(__raw)
-                .map_err(|e| {
-                    ::moonproof::__codegen::dapp::SdkError::Chain(
-                        format!(
-                            "decoding return value of `{}.{}`: {e}", CONTRACT_NAME,
-                            "swapR1",
-                        ),
-                    )
-                })
+            self.handle.call_typed("swapR1", RuntimeValue::from(p)).await
         }
-        ///Generate an unbalanced ZK-proven transaction for the `swapR1` circuit without balancing fees or submitting.
+        ///Generate an unbalanced ZK-proven transaction for the `swapR1` circuit.
         pub async fn prove_swap_r1(
             &self,
             p: ::moonproof::__codegen::runtime::Secp256r1Point,
         ) -> ::moonproof::__codegen::dapp::SdkResult<
             ::moonproof::__codegen::dapp::ProvenTx,
         > {
-            let __args = {
-                let x: ::moonproof::__codegen::runtime::Secp256r1Point = p;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            self.handle.prove("swapR1", __args).await
+            self.handle.prove("swapR1", RuntimeValue::from(p)).await
         }
-        ///Invoke the `swapEd` circuit (simulator or live network) and decode its typed result.
+        ///Invoke the `swapEd` circuit and decode its typed result.
         pub async fn swap_ed(
             &self,
             p: ::moonproof::__codegen::runtime::Curve25519Point,
         ) -> ::moonproof::__codegen::dapp::SdkResult<
             ::moonproof::__codegen::runtime::Curve25519Point,
         > {
-            let __args = {
-                let x: ::moonproof::__codegen::runtime::Curve25519Point = p;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            let __raw = self.handle.call("swapEd", __args).await?;
-            (|
-                v: RuntimeValue,
-            | -> ::std::result::Result<
-                ::moonproof::__codegen::runtime::Curve25519Point,
-                ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError,
-            > {
-                ::std::result::Result::Ok(
-                    <::moonproof::__codegen::runtime::Curve25519Point as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?,
-                )
-            })(__raw)
-                .map_err(|e| {
-                    ::moonproof::__codegen::dapp::SdkError::Chain(
-                        format!(
-                            "decoding return value of `{}.{}`: {e}", CONTRACT_NAME,
-                            "swapEd",
-                        ),
-                    )
-                })
+            self.handle.call_typed("swapEd", RuntimeValue::from(p)).await
         }
-        ///Generate an unbalanced ZK-proven transaction for the `swapEd` circuit without balancing fees or submitting.
+        ///Generate an unbalanced ZK-proven transaction for the `swapEd` circuit.
         pub async fn prove_swap_ed(
             &self,
             p: ::moonproof::__codegen::runtime::Curve25519Point,
         ) -> ::moonproof::__codegen::dapp::SdkResult<
             ::moonproof::__codegen::dapp::ProvenTx,
         > {
-            let __args = {
-                let x: ::moonproof::__codegen::runtime::Curve25519Point = p;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            self.handle.prove("swapEd", __args).await
+            self.handle.prove("swapEd", RuntimeValue::from(p)).await
         }
-        ///Invoke the `setEdFromSignature` circuit (simulator or live network) and decode its typed result.
+        ///Invoke the `setEdFromSignature` circuit and decode its typed result.
         pub async fn set_ed_from_signature(
             &self,
             sig: types::Ed25519Signature,
         ) -> ::moonproof::__codegen::dapp::SdkResult<()> {
-            let __args = {
-                let x: types::Ed25519Signature = sig;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            let __raw = self.handle.call("setEdFromSignature", __args).await?;
-            let _ = __raw;
-            ::std::result::Result::Ok(())
+            self.handle.call_unit("setEdFromSignature", RuntimeValue::from(sig)).await
         }
-        ///Generate an unbalanced ZK-proven transaction for the `setEdFromSignature` circuit without balancing fees or submitting.
+        ///Generate an unbalanced ZK-proven transaction for the `setEdFromSignature` circuit.
         pub async fn prove_set_ed_from_signature(
             &self,
             sig: types::Ed25519Signature,
         ) -> ::moonproof::__codegen::dapp::SdkResult<
             ::moonproof::__codegen::dapp::ProvenTx,
         > {
-            let __args = {
-                let x: types::Ed25519Signature = sig;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            self.handle.prove("setEdFromSignature", __args).await
+            self.handle.prove("setEdFromSignature", RuntimeValue::from(sig)).await
         }
-        ///Invoke the `setWeierstrass` circuit (simulator or live network) and decode its typed result.
+        ///Invoke the `setWeierstrass` circuit and decode its typed result.
         pub async fn set_weierstrass(
             &self,
             keys: types::WeierstrassKeys,
         ) -> ::moonproof::__codegen::dapp::SdkResult<()> {
-            let __args = {
-                let x: types::WeierstrassKeys = keys;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            let __raw = self.handle.call("setWeierstrass", __args).await?;
-            let _ = __raw;
-            ::std::result::Result::Ok(())
+            self.handle.call_unit("setWeierstrass", RuntimeValue::from(keys)).await
         }
-        ///Generate an unbalanced ZK-proven transaction for the `setWeierstrass` circuit without balancing fees or submitting.
+        ///Generate an unbalanced ZK-proven transaction for the `setWeierstrass` circuit.
         pub async fn prove_set_weierstrass(
             &self,
             keys: types::WeierstrassKeys,
         ) -> ::moonproof::__codegen::dapp::SdkResult<
             ::moonproof::__codegen::dapp::ProvenTx,
         > {
-            let __args = {
-                let x: types::WeierstrassKeys = keys;
-                <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                    _,
-                >>::from(x)
-            };
-            self.handle.prove("setWeierstrass", __args).await
+            self.handle.prove("setWeierstrass", RuntimeValue::from(keys)).await
         }
     }
-    impl ::moonproof::__codegen::test::Contract
-    for CurvePoints<DefaultCurvePointsWitnesses> {
-        type Witnesses = DefaultCurvePointsWitnesses;
-        type ConstructorArgs = CurvePointsArgs;
-        type Ledger<'a> = CurvePointsLedger<'a, DefaultCurvePointsWitnesses>;
-        const NAME: &'static str = "curve_points";
-        const PROVABLE_CIRCUITS: &'static [&'static str] = PROVABLE_CIRCUITS;
-        fn build_executable() -> ::moonproof::__codegen::test::Result<
-            ::std::sync::Arc<
-                ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
-            >,
-        > {
-            let contract = CurvePoints::new(DefaultCurvePointsWitnesses)
-                .map_err(|e| ::moonproof::__codegen::test::TestError::BuildExecutable {
-                    contract: "curve_points",
-                    source: ::moonproof::__codegen::anyhow::anyhow!("{e}"),
-                })?;
-            Ok(contract.executable().clone())
-        }
-        fn build_executable_with_witnesses(
-            w: Self::Witnesses,
-        ) -> ::moonproof::__codegen::test::Result<
-            ::std::sync::Arc<
-                ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
-            >,
-        > {
-            let contract = CurvePoints::new(w)
-                .map_err(|e| ::moonproof::__codegen::test::TestError::BuildExecutable {
-                    contract: "curve_points",
-                    source: ::moonproof::__codegen::anyhow::anyhow!("{e}"),
-                })?;
-            Ok(contract.executable().clone())
-        }
-        fn ctor_args_to_runtime_value(
-            args: Self::ConstructorArgs,
-        ) -> ::moonproof::__codegen::test::ir::RuntimeValue {
-            <::moonproof::__codegen::test::ir::RuntimeValue as ::std::convert::From<
-                Self::ConstructorArgs,
-            >>::from(args)
-        }
-        fn ledger<'a>(
-            state: &'a ::moonproof::__codegen::test::chain::ContractState<
-                ::moonproof::__codegen::test::chain::InMemoryDB,
-            >,
-            executable: ::std::sync::Arc<
-                ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
-            >,
-        ) -> Self::Ledger<'a> {
-            ledger(state, executable)
-        }
+    ::moonproof::__codegen::test::impl_contract! {
+        CurvePoints < DefaultCurvePointsWitnesses >, args = CurvePointsArgs, ledger =
+        CurvePointsLedger, ledger_fn = ledger, name = "curve_points", provable_circuits =
+        PROVABLE_CIRCUITS,
     }
     ::moonproof::__codegen::test::impl_calls!(
         CurvePointsCalls for CurvePoints < DefaultCurvePointsWitnesses >,

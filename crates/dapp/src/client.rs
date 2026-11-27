@@ -848,6 +848,39 @@ impl ContractHandle {
         })
     }
 
+    /// Invoke `circuit` and discard its unit return value.
+    pub async fn call_unit(&self, circuit: &str, args: RuntimeValue) -> SdkResult<()> {
+        let _ = self.call(circuit, args).await?;
+        Ok(())
+    }
+
+    /// Invoke `circuit` and project its return value into `R`.
+    pub async fn call_typed<R>(&self, circuit: &str, args: RuntimeValue) -> SdkResult<R>
+    where
+        R: TryFrom<RuntimeValue, Error = moonproof_runtime_ir::value::ValueProjectionError>,
+    {
+        self.call_typed_with(circuit, args, R::try_from).await
+    }
+
+    /// Invoke `circuit` and decode its return value with a custom projector.
+    pub async fn call_typed_with<R, F>(
+        &self,
+        circuit: &str,
+        args: RuntimeValue,
+        decode: F,
+    ) -> SdkResult<R>
+    where
+        F: FnOnce(RuntimeValue) -> Result<R, moonproof_runtime_ir::value::ValueProjectionError>,
+    {
+        let raw = self.call(circuit, args).await?;
+        decode(raw).map_err(|e| {
+            SdkError::Chain(format!(
+                "decoding return value of `{}.{circuit}`: {e}",
+                self.contract_name,
+            ))
+        })
+    }
+
     /// Read the contract's current on-chain [`ContractState`] (works on both
     /// simulator and live network, feeding directly into codegen-emitted
     /// `<contract>::ledger(&state, ...)` views).

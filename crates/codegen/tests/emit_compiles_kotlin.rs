@@ -119,8 +119,52 @@ class Receipt
 
 const SDK_STUBS: &str = r#"package io.moonproof
 
+import uniffi.moonproof.IrExecutable
 import uniffi.moonproof.Receipt
+import uniffi.moonproof.RuntimeValue
 import uniffi.moonproof.Witnesses
+
+data class CircuitContext(
+    val contractAddressBytes: ByteArray,
+    val contractStateBytes: ByteArray,
+    val privateState: Any,
+    val coinPublicKeyBytes: ByteArray,
+    val currentTimeSecs: Long,
+    val ledgerParametersBytes: ByteArray? = null,
+)
+
+data class CircuitResults(
+    val result: Any,
+    val context: CircuitContext,
+    val inputBytes: ByteArray,
+    val outputBytes: ByteArray,
+)
+
+data class ConstructorContext(
+    val initialPrivateState: Any,
+    val coinPublicKeyBytes: ByteArray,
+    val signingKeyBytes: ByteArray? = null,
+)
+
+data class ConstructorResult(
+    val initialContractStateBytes: ByteArray,
+    val initialPrivateState: Any,
+)
+
+suspend fun IrExecutable.runInitialize(ctx: ConstructorContext, args: RuntimeValue): ConstructorResult =
+    ConstructorResult(ByteArray(0), RuntimeValue.Null)
+
+suspend fun IrExecutable.runCircuit(circuitName: String, ctx: CircuitContext, args: RuntimeValue): CircuitResults =
+    CircuitResults(RuntimeValue.Null, ctx, ByteArray(0), ByteArray(0))
+
+open class ContractHandle(val contract: Contract) : AutoCloseable {
+    val address: String get() = contract.address
+    val name: String get() = contract.name
+    suspend fun state(): Map<String, Any?> = contract.state()
+    suspend fun privateState(): Any? = contract.privateState()
+    suspend fun publicState(): ByteArray = contract.publicState()
+    override fun close() = contract.close()
+}
 
 class Contract : AutoCloseable {
     val address: String get() = ""
@@ -128,6 +172,8 @@ class Contract : AutoCloseable {
     fun asAccount(name: String): Contract = this
     suspend fun call(circuit: String, vararg args: Any?): Any? = null
     suspend fun tx(circuit: String, vararg args: Any?): Receipt = Receipt()
+    suspend fun prove(circuit: String, vararg args: Any?): ByteArray = ByteArray(0)
+    suspend fun merklePath(field: String, leaf: Any?, index: ULong? = null): RuntimeValue? = null
     suspend fun read(field: String): Any? = null
     suspend fun readLong(field: String): Long = 0L
     suspend fun state(): Map<String, Any?> = emptyMap()

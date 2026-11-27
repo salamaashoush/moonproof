@@ -262,34 +262,19 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
              private let executable: IrExecutable\n    \
              private let ledgerSchemas: LedgerSchemasHandle\n    \
              public let circuits: {cap}Circuits\n\n    \
-             /// Build a self-contained `Artifact` from this contract's embedded runtime IR.\n    \
              public static func artifact() throws -> Artifact {{\n        \
-                 guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {{\n            \
-                     throw NSError(domain: \"moonproof.contract\", code: 1)\n        \
-                 }}\n        \
-                 return try artifactFromBytes(name: Self.contractName, runtimeIr: bytes, verifierKeys: [:])\n    \
+                 try artifactFromBase64(name: Self.contractName, base64: Self.runtimeIrCborBase64)\n    \
              }}\n\n    \
              public init(witnesses: any Witnesses) throws {{\n        \
                  self.witnessesCallback = witnesses\n        \
-                 guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {{\n            \
-                     throw NSError(domain: \"moonproof.contract\", code: 1)\n        \
-                 }}\n        \
+                 let bytes = try decodeEmbeddedIr(Self.runtimeIrCborBase64)\n        \
                  self.runtimeIrCborBytes = bytes\n        \
                  self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)\n        \
                  self.ledgerSchemas = self.executable.ledgerSchemas()\n        \
                  self.circuits = {cap}Circuits(executable: self.executable)\n    \
              }}\n\n    \
              public func initialState(ctx: ConstructorContext{ctor_args_decl}) async throws -> ConstructorResult {{\n        \
-                 let record = ConstructorContextRecord(\n            \
-                     initialPrivateState: ctx.initialPrivateState as! RuntimeValue,\n            \
-                     coinPublicKeyBytes: ctx.coinPublicKeyBytes,\n            \
-                     signingKeyBytes: ctx.signingKeyBytes\n        \
-                 )\n        \
-                 let res = try await executable.initialize(ctx: record, args: {ctor_args_payload})\n        \
-                 return ConstructorResult(\n            \
-                     initialContractStateBytes: res.initialContractStateBytes,\n            \
-                     initialPrivateState: res.initialPrivateState\n        \
-                 )\n    \
+                 try await executable.runInitialize(ctx: ctx, args: {ctor_args_payload})\n    \
              }}\n\n    \
              public func ledger(_ state: Data) throws -> {cap}Ledger {{\n        \
                  {handle_binding} = try ContractStateHandle.fromBytesWithSchemas(bytes: state, schemas: ledgerSchemas)\n{ledger_body}    \
@@ -413,23 +398,7 @@ fn emit_circuit_dispatcher(
     writeln!(
         s,
         "    public func {n}(ctx: CircuitContext{args_decl}) async throws -> CircuitResults {{\n        \
-             let record = CircuitCallContextRecord(\n            \
-                 contractAddressBytes: ctx.contractAddressBytes,\n            \
-                 privateState: ctx.privateState as! RuntimeValue,\n            \
-                 coinPublicKeyBytes: ctx.coinPublicKeyBytes,\n            \
-                 currentTimeSecs: ctx.currentTimeSecs,\n            \
-                 ledgerParametersBytes: ctx.ledgerParametersBytes\n        \
-             )\n        \
-             let res = try await executable.executeCircuit(circuitName: \"{n}\", ctx: record, contractStateBytes: ctx.contractStateBytes, args: {args_payload})\n        \
-             var nextCtx = ctx\n        \
-             nextCtx.contractStateBytes = res.nextContractStateBytes\n        \
-             nextCtx.privateState = res.nextPrivateState\n        \
-             return CircuitResults(\n            \
-                 result: res.result,\n            \
-                 context: nextCtx,\n            \
-                 inputBytes: res.inputBytes,\n            \
-                 outputBytes: res.outputBytes\n        \
-             )\n    \
+             try await executable.runCircuit(\"{n}\", ctx: ctx, args: {args_payload})\n    \
          }}",
         n = c.name,
         args_decl = args_decl,
@@ -491,17 +460,10 @@ fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), Re
     writeln!(
         s,
         "/// Typed handle to a deployed or joined `{cap}` contract on a `Chain`.\n\
-         public final class {cap}Handle {{\n    \
-             public let contract: Contract\n\n    \
-             public init(contract: Contract) {{ self.contract = contract }}\n\n    \
-             public var address: String {{ contract.address() }}\n    \
-             public var name: String {{ contract.name() }}\n\n    \
+         public final class {cap}Handle: MoonproofContractHandle {{\n    \
              public func asAccount(_ name: String) throws -> {cap}Handle {{\n        \
                  {cap}Handle(contract: try contract.asAccount(name: name))\n    \
-             }}\n\n    \
-             public func state() async throws -> RuntimeValue {{ try await contract.state() }}\n    \
-             public func privateState() async throws -> RuntimeValue {{ try await contract.privateState() }}\n    \
-             public func publicState() async throws -> Data {{ try await contract.publicState() }}\n"
+             }}\n"
     )
     .map_err(render_err)?;
 
@@ -581,25 +543,6 @@ fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), Re
     writeln!(s, "}}\n").map_err(render_err)
 }
 
-fn swift_guard_decode(
-    cap: &str,
-    circuit_name: &str,
-    rv_arr: &str,
-    swift_ty: &str,
-    guard_cond: &str,
-) -> (String, String) {
-    (
-        format!(" -> {swift_ty}"),
-        format!(
-            "        let raw = try await contract.call(circuit: \"{circuit_name}\", args: {rv_arr})\n        \
-             guard {guard_cond} else {{\n            \
-                 throw TestkitError.Call(contract: {cap}.contractName, circuit: \"{circuit_name}\", details: \"expected {swift_ty} result, got \\(raw)\")\n        \
-             }}\n        \
-             return v\n"
-        ),
-    )
-}
-
 /// Render the Swift return type signature (including leading ` -> ...`, or
 /// empty string for `Void`) and method body decoding the `RuntimeValue`
 /// returned by `contract.call(...)`.
@@ -615,11 +558,12 @@ fn emit_swift_return_decode(
         }
         TypeDescriptor::Tuple { types } if types.is_empty() => (
             String::new(),
-            format!("        _ = try await contract.call(circuit: \"{circuit_name}\", args: {rv_arr})\n"),
+            format!("        try await contract.callVoid(\"{circuit_name}\", args: {rv_arr})\n"),
         ),
-        TypeDescriptor::Boolean => {
-            swift_guard_decode(cap, circuit_name, rv_arr, "Bool", "case .bool(let v) = raw")
-        }
+        TypeDescriptor::Boolean => (
+            " -> Bool".to_owned(),
+            format!("        try await contract.callBool({cap}.contractName, circuit: \"{circuit_name}\", args: {rv_arr})\n"),
+        ),
         TypeDescriptor::Bytes { .. }
         | TypeDescriptor::Field
         | TypeDescriptor::JubjubScalar
@@ -628,27 +572,29 @@ fn emit_swift_return_decode(
         | TypeDescriptor::Secp256r1Base
         | TypeDescriptor::Secp256r1Scalar
         | TypeDescriptor::Curve25519Base
-        | TypeDescriptor::Curve25519Scalar => {
-            swift_guard_decode(cap, circuit_name, rv_arr, "Data", "case .bytes(let v) = raw")
-        }
-        TypeDescriptor::Opaque { ts_type } if ts_type == "Uint8Array" => {
-            swift_guard_decode(cap, circuit_name, rv_arr, "Data", "case .bytes(let v) = raw")
-        }
-        TypeDescriptor::Opaque { ts_type } if ts_type == "string" => {
-            swift_guard_decode(cap, circuit_name, rv_arr, "String", "case .str(let v) = raw")
-        }
-        TypeDescriptor::Counter => swift_guard_decode(
-            cap,
-            circuit_name,
-            rv_arr,
-            "UInt64",
-            "case .int(let s) = raw, let v = UInt64(s)",
+        | TypeDescriptor::Curve25519Scalar => (
+            " -> Data".to_owned(),
+            format!("        try await contract.callData({cap}.contractName, circuit: \"{circuit_name}\", args: {rv_arr})\n"),
+        ),
+        TypeDescriptor::Opaque { ts_type } if ts_type == "Uint8Array" => (
+            " -> Data".to_owned(),
+            format!("        try await contract.callData({cap}.contractName, circuit: \"{circuit_name}\", args: {rv_arr})\n"),
+        ),
+        TypeDescriptor::Opaque { ts_type } if ts_type == "string" => (
+            " -> String".to_owned(),
+            format!("        try await contract.callString({cap}.contractName, circuit: \"{circuit_name}\", args: {rv_arr})\n"),
+        ),
+        TypeDescriptor::Counter => (
+            " -> UInt64".to_owned(),
+            format!("        try await contract.callUInt({cap}.contractName, circuit: \"{circuit_name}\", args: {rv_arr}, as: UInt64.self)\n"),
         ),
         TypeDescriptor::Uint { maxval, .. } => {
             let swift_ty = moonproof_codegen_core::host_leaves("swift").uint_for(maxval);
             if matches!(swift_ty, "UInt8" | "UInt16" | "UInt32" | "UInt64") {
-                let cond = format!("case .int(let s) = raw, let v = {swift_ty}(s)");
-                swift_guard_decode(cap, circuit_name, rv_arr, swift_ty, &cond)
+                (
+                    format!(" -> {swift_ty}"),
+                    format!("        try await contract.callUInt({cap}.contractName, circuit: \"{circuit_name}\", args: {rv_arr}, as: {swift_ty}.self)\n"),
+                )
             } else {
                 (
                     " -> RuntimeValue".to_owned(),
@@ -658,8 +604,10 @@ fn emit_swift_return_decode(
         }
         TypeDescriptor::Enum { name, .. } => {
             let ty = format!("{cap}.{name}");
-            let cond = format!("case .str(let s) = raw, let v = {ty}(rawValue: s)");
-            swift_guard_decode(cap, circuit_name, rv_arr, &ty, &cond)
+            (
+                format!(" -> {ty}"),
+                format!("        try await contract.callEnum({cap}.contractName, circuit: \"{circuit_name}\", args: {rv_arr}, as: {ty}.self)\n"),
+            )
         }
         _ => (
             " -> RuntimeValue".to_owned(),
@@ -749,11 +697,56 @@ fn descriptor_swift_scoped(d: &TypeDescriptor, scope: Option<&str>) -> String {
     }
 }
 
+fn canonical_swift_struct(
+    name: &str,
+    elements: &[moonproof_runtime_ir::ir::StructField],
+) -> Option<&'static str> {
+    match (name, elements) {
+        ("ZswapCoinPublicKey", [f])
+            if f.name == "bytes" && matches!(f.field_type, TypeDescriptor::Bytes { length: 32 }) =>
+        {
+            Some("CompactZswapCoinPublicKey")
+        }
+        ("ContractAddress", [f])
+            if f.name == "bytes" && matches!(f.field_type, TypeDescriptor::Bytes { length: 32 }) =>
+        {
+            Some("CompactContractAddress")
+        }
+        ("UserAddress", [f])
+            if f.name == "bytes" && matches!(f.field_type, TypeDescriptor::Bytes { length: 32 }) =>
+        {
+            Some("CompactUserAddress")
+        }
+        ("MerkleTreeDigest", [f])
+            if f.name == "field" && matches!(f.field_type, TypeDescriptor::Field) =>
+        {
+            Some("CompactMerkleTreeDigest")
+        }
+        ("MerkleTreePathEntry", [f0, f1])
+            if f0.name == "sibling"
+                && matches!(
+                    &f0.field_type,
+                    TypeDescriptor::Struct { name, .. } if name == "MerkleTreeDigest"
+                )
+                && f1.name == "goes_left"
+                && matches!(f1.field_type, TypeDescriptor::Boolean) =>
+        {
+            Some("CompactMerkleTreePathEntry")
+        }
+        _ if crate::is_oz_either_struct(name, elements) => Some("CompactEither"),
+        _ => None,
+    }
+}
+
 /// Render one nominal type inside `public extension <Cap>`.
 /// Collection order / dedup / recursion is the model's job ([`BindingModel::nominals`]).
 fn render_nominal(d: &TypeDescriptor, cap: &str, out: &mut String) {
     match d {
         TypeDescriptor::Struct { name, elements } => {
+            if let Some(shared) = canonical_swift_struct(name, elements) {
+                let _ = writeln!(out, "    typealias {name} = {shared}");
+                return;
+            }
             let _ = writeln!(out, "    struct {name} {{");
             for f in elements {
                 let _ = writeln!(
@@ -796,7 +789,6 @@ fn render_nominal(d: &TypeDescriptor, cap: &str, out: &mut String) {
                 );
             }
             let _ = writeln!(out, "            ])\n        }}");
-            emit_swift_oz_either_factories(name, elements, cap, out);
             let _ = writeln!(out, "    }}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
@@ -813,30 +805,4 @@ fn render_nominal(d: &TypeDescriptor, cap: &str, out: &mut String) {
         }
         _ => {}
     }
-}
-
-fn emit_swift_oz_either_factories(
-    name: &str,
-    elements: &[moonproof_runtime_ir::ir::StructField],
-    cap: &str,
-    out: &mut String,
-) {
-    if !crate::is_oz_either_struct(name, elements) {
-        return;
-    }
-    let _ = writeln!(
-        out,
-        "\n        public static func coinPublicKey(_ bytes: Data) -> Self {{\n            \
-             Self(\n                \
-                 is_left: true,\n                \
-                 left: {cap}.ZswapCoinPublicKey(bytes: bytes),\n                \
-                 right: {cap}.ContractAddress(bytes: Data(count: 32))\n            \
-             )\n        }}\n\n        \
-         public static func contract(_ bytes: Data) -> Self {{\n            \
-             Self(\n                \
-                 is_left: false,\n                \
-                 left: {cap}.ZswapCoinPublicKey(bytes: Data(count: 32)),\n                \
-                 right: {cap}.ContractAddress(bytes: bytes)\n            \
-             )\n        }}"
-    );
 }

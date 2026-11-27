@@ -12,7 +12,14 @@ source: crates/codegen/tests/golden.rs
 package app.contracts.vault
 
 import io.moonproof.Chain
+import io.moonproof.CircuitContext
+import io.moonproof.CircuitResults
+import io.moonproof.ConstructorContext
+import io.moonproof.ConstructorResult
 import io.moonproof.Contract
+import io.moonproof.ContractHandle
+import io.moonproof.runCircuit
+import io.moonproof.runInitialize
 import uniffi.moonproof.ContractStateHandle
 import uniffi.moonproof.HistoricMerkleTreeSnapshot
 import uniffi.moonproof.IrExecutable
@@ -86,33 +93,6 @@ fun ShieldedSendResult.toRuntimeValue(): RuntimeValue =
 
 class VaultArgs
 
-data class CircuitContext(
-    val contractAddressBytes: ByteArray,
-    val contractStateBytes: ByteArray,
-    val privateState: Any,
-    val coinPublicKeyBytes: ByteArray,
-    val currentTimeSecs: Long,
-    val ledgerParametersBytes: ByteArray? = null,
-)
-
-data class CircuitResults(
-    val result: Any,
-    val context: CircuitContext,
-    val inputBytes: ByteArray,
-    val outputBytes: ByteArray,
-)
-
-data class ConstructorContext(
-    val initialPrivateState: Any,
-    val coinPublicKeyBytes: ByteArray,
-    val signingKeyBytes: ByteArray? = null,
-)
-
-data class ConstructorResult(
-    val initialContractStateBytes: ByteArray,
-    val initialPrivateState: Any,
-)
-
 class VaultLedger
 
 class Vault(witnesses: Witnesses) {
@@ -152,18 +132,8 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     val impureCircuits: VaultCircuits = circuits
     val provableCircuits: VaultCircuits = circuits
 
-    suspend fun initialState(ctx: ConstructorContext): ConstructorResult {
-        val record = uniffi.moonproof.ConstructorContextRecord(
-            initialPrivateState = ctx.initialPrivateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            signingKeyBytes = ctx.signingKeyBytes,
-        )
-        val res = executable.initialize(record, RuntimeValue.Null)
-        return ConstructorResult(
-            initialContractStateBytes = res.initialContractStateBytes,
-            initialPrivateState = res.initialPrivateState,
-        )
-    }
+    suspend fun initialState(ctx: ConstructorContext): ConstructorResult =
+        executable.runInitialize(ctx, RuntimeValue.Null)
 
     fun ledger(state: ByteArray): VaultLedger {
         val handle = ContractStateHandle.fromBytesWithSchemas(state, ledgerSchemas)
@@ -172,58 +142,15 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
 }
 
 class VaultCircuits(private val executable: IrExecutable) {
-    suspend fun deposit(ctx: CircuitContext, coin: ShieldedCoinInfo): CircuitResults {
-        val record = uniffi.moonproof.CircuitCallContextRecord(
-            contractAddressBytes = ctx.contractAddressBytes,
-            privateState = ctx.privateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            currentTimeSecs = ctx.currentTimeSecs,
-            ledgerParametersBytes = ctx.ledgerParametersBytes,
-        )
-        val res = executable.executeCircuit("deposit", record, ctx.contractStateBytes, coin.toRuntimeValue())
-        val nextCtx = ctx.copy(
-            contractStateBytes = res.nextContractStateBytes,
-            privateState = res.nextPrivateState,
-        )
-        return CircuitResults(
-            result = res.result,
-            context = nextCtx,
-            inputBytes = res.inputBytes,
-            outputBytes = res.outputBytes,
-        )
-    }
-    suspend fun withdraw(ctx: CircuitContext, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: java.math.BigInteger): CircuitResults {
-        val record = uniffi.moonproof.CircuitCallContextRecord(
-            contractAddressBytes = ctx.contractAddressBytes,
-            privateState = ctx.privateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            currentTimeSecs = ctx.currentTimeSecs,
-            ledgerParametersBytes = ctx.ledgerParametersBytes,
-        )
-        val res = executable.executeCircuit("withdraw", record, ctx.contractStateBytes, RuntimeValue.Array(listOf(qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.Int(value.toString()))))
-        val nextCtx = ctx.copy(
-            contractStateBytes = res.nextContractStateBytes,
-            privateState = res.nextPrivateState,
-        )
-        return CircuitResults(
-            result = res.result,
-            context = nextCtx,
-            inputBytes = res.inputBytes,
-            outputBytes = res.outputBytes,
-        )
-    }
+    suspend fun deposit(ctx: CircuitContext, coin: ShieldedCoinInfo): CircuitResults =
+        executable.runCircuit("deposit", ctx, coin.toRuntimeValue())
+    suspend fun withdraw(ctx: CircuitContext, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: java.math.BigInteger): CircuitResults =
+        executable.runCircuit("withdraw", ctx, RuntimeValue.Array(listOf(qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.Int(value.toString()))))
 }
 
 /** Typed handle to a deployed or joined [Vault] contract on a [Chain]. */
-class VaultHandle(val contract: Contract) : AutoCloseable {
-    val address: String get() = contract.address
-    val name: String get() = contract.name
-
+class VaultHandle(contract: Contract) : ContractHandle(contract) {
     fun asAccount(name: String): VaultHandle = VaultHandle(contract.asAccount(name))
-
-    suspend fun state(): Map<String, Any?> = contract.state()
-    suspend fun privateState(): Any? = contract.privateState()
-    suspend fun publicState(): ByteArray = contract.publicState()
 
     suspend fun deposit(coin: ShieldedCoinInfo): Unit = run { contract.call("deposit", coin.toRuntimeValue()); Unit }
     suspend fun depositTx(coin: ShieldedCoinInfo): Receipt = contract.tx("deposit", coin.toRuntimeValue())
@@ -233,6 +160,4 @@ class VaultHandle(val contract: Contract) : AutoCloseable {
     suspend fun withdrawTx(qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: java.math.BigInteger): Receipt = contract.tx("withdraw", qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.Int(value.toString()))
     suspend fun proveWithdraw(qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: java.math.BigInteger): ByteArray = contract.prove("withdraw", qcoin.toRuntimeValue(), recipient.toRuntimeValue(), RuntimeValue.Int(value.toString()))
 
-
-    override fun close() = contract.close()
 }

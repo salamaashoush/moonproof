@@ -34,19 +34,13 @@ public final class Registry {
     private let ledgerSchemas: LedgerSchemasHandle
     public let circuits: RegistryCircuits
 
-    /// Build a self-contained `Artifact` from this contract's embedded runtime IR.
     public static func artifact() throws -> Artifact {
-        guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {
-            throw NSError(domain: "moonproof.contract", code: 1)
-        }
-        return try artifactFromBytes(name: Self.contractName, runtimeIr: bytes, verifierKeys: [:])
+        try artifactFromBase64(name: Self.contractName, base64: Self.runtimeIrCborBase64)
     }
 
     public init(witnesses: any Witnesses) throws {
         self.witnessesCallback = witnesses
-        guard let bytes = Data(base64Encoded: Self.runtimeIrCborBase64) else {
-            throw NSError(domain: "moonproof.contract", code: 1)
-        }
+        let bytes = try decodeEmbeddedIr(Self.runtimeIrCborBase64)
         self.runtimeIrCborBytes = bytes
         self.executable = try IrExecutable.fromCborSlice(cbor: bytes, witnesses: witnesses)
         self.ledgerSchemas = self.executable.ledgerSchemas()
@@ -54,16 +48,7 @@ public final class Registry {
     }
 
     public func initialState(ctx: ConstructorContext) async throws -> ConstructorResult {
-        let record = ConstructorContextRecord(
-            initialPrivateState: ctx.initialPrivateState as! RuntimeValue,
-            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
-            signingKeyBytes: ctx.signingKeyBytes
-        )
-        let res = try await executable.initialize(ctx: record, args: RuntimeValue.null)
-        return ConstructorResult(
-            initialContractStateBytes: res.initialContractStateBytes,
-            initialPrivateState: res.initialPrivateState
-        )
+        try await executable.runInitialize(ctx: ctx, args: RuntimeValue.null)
     }
 
     public func ledger(_ state: Data) throws -> RegistryLedger {
@@ -112,49 +97,18 @@ public final class RegistryCircuits {
     let executable: IrExecutable
     init(executable: IrExecutable) { self.executable = executable }
     public func incrementBy(ctx: CircuitContext, amount: UInt64) async throws -> CircuitResults {
-        let record = CircuitCallContextRecord(
-            contractAddressBytes: ctx.contractAddressBytes,
-            privateState: ctx.privateState as! RuntimeValue,
-            coinPublicKeyBytes: ctx.coinPublicKeyBytes,
-            currentTimeSecs: ctx.currentTimeSecs,
-            ledgerParametersBytes: ctx.ledgerParametersBytes
-        )
-        let res = try await executable.executeCircuit(circuitName: "incrementBy", ctx: record, contractStateBytes: ctx.contractStateBytes, args: RuntimeValue.int(value: String(amount)))
-        var nextCtx = ctx
-        nextCtx.contractStateBytes = res.nextContractStateBytes
-        nextCtx.privateState = res.nextPrivateState
-        return CircuitResults(
-            result: res.result,
-            context: nextCtx,
-            inputBytes: res.inputBytes,
-            outputBytes: res.outputBytes
-        )
+        try await executable.runCircuit("incrementBy", ctx: ctx, args: RuntimeValue.int(value: String(amount)))
     }
 }
 
 /// Typed handle to a deployed or joined `Registry` contract on a `Chain`.
-public final class RegistryHandle {
-    public let contract: Contract
-
-    public init(contract: Contract) { self.contract = contract }
-
-    public var address: String { contract.address() }
-    public var name: String { contract.name() }
-
+public final class RegistryHandle: MoonproofContractHandle {
     public func asAccount(_ name: String) throws -> RegistryHandle {
         RegistryHandle(contract: try contract.asAccount(name: name))
     }
 
-    public func state() async throws -> RuntimeValue { try await contract.state() }
-    public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
-    public func publicState() async throws -> Data { try await contract.publicState() }
-
     public func incrementBy(amount: UInt64) async throws -> UInt64 {
-        let raw = try await contract.call(circuit: "incrementBy", args: [RuntimeValue.int(value: String(amount))])
-        guard case .int(let s) = raw, let v = UInt64(s) else {
-            throw TestkitError.Call(contract: Registry.contractName, circuit: "incrementBy", details: "expected UInt64 result, got \(raw)")
-        }
-        return v
+        try await contract.callUInt(Registry.contractName, circuit: "incrementBy", args: [RuntimeValue.int(value: String(amount))], as: UInt64.self)
     }
 
     public func incrementByTx(amount: UInt64) async throws -> Receipt {

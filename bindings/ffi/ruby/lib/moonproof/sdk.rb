@@ -297,4 +297,67 @@ module Moonproof
     def owner_either_coin_pk(coin_public_key) = Moonproof.compact_owner_either_coin_pk(coin_public_key)
     def owner_either_contract(contract_address) = Moonproof.compact_owner_either_contract(contract_address)
   end
+
+  # Shared execution context records and base handle for codegen-emitted contracts.
+  CircuitContext = Struct.new(
+    :contract_address_bytes, :contract_state_bytes,
+    :private_state, :coin_public_key_bytes, :current_time_secs,
+    :ledger_parameters_bytes, keyword_init: true
+  )
+  CircuitResults = Struct.new(:result, :context, :input_bytes, :output_bytes, keyword_init: true)
+  ConstructorContext = Struct.new(:initial_private_state, :coin_public_key_bytes, :signing_key_bytes, keyword_init: true)
+  ConstructorResult = Struct.new(:initial_contract_state_bytes, :initial_private_state, keyword_init: true)
+
+  def self.run_initialize(executable, ctx, args)
+    record = ConstructorContextRecord.new(
+      initial_private_state: to_runtime_value(ctx.initial_private_state),
+      coin_public_key_bytes: ctx.coin_public_key_bytes,
+      signing_key_bytes: ctx.signing_key_bytes
+    )
+    res = executable.initialize_blocking(record, args)
+    ConstructorResult.new(
+      initial_contract_state_bytes: res.initial_contract_state_bytes,
+      initial_private_state: from_runtime_value(res.initial_private_state)
+    )
+  end
+
+  def self.run_circuit(executable, circuit_name, ctx, args)
+    record = CircuitCallContextRecord.new(
+      contract_address_bytes: ctx.contract_address_bytes,
+      private_state: to_runtime_value(ctx.private_state),
+      coin_public_key_bytes: ctx.coin_public_key_bytes,
+      current_time_secs: ctx.current_time_secs.to_i,
+      ledger_parameters_bytes: ctx.ledger_parameters_bytes
+    )
+    res = executable.execute_circuit_blocking(circuit_name, record, ctx.contract_state_bytes, args)
+    next_ctx = CircuitContext.new(
+      contract_address_bytes: ctx.contract_address_bytes,
+      contract_state_bytes: res.next_contract_state_bytes,
+      private_state: from_runtime_value(res.next_private_state),
+      coin_public_key_bytes: ctx.coin_public_key_bytes,
+      current_time_secs: ctx.current_time_secs,
+      ledger_parameters_bytes: ctx.ledger_parameters_bytes
+    )
+    CircuitResults.new(
+      result: res.result,
+      context: next_ctx,
+      input_bytes: res.input_bytes,
+      output_bytes: res.output_bytes
+    )
+  end
+
+  # Shared base class for codegen-emitted typed contract handles.
+  class ContractHandle
+    attr_reader :contract
+
+    def initialize(contract)
+      @contract = contract
+    end
+
+    def address = @contract.address
+    def name = @contract.name
+    def state = @contract.state
+    def private_state = @contract.private_state
+    def public_state = @contract.public_state
+  end
 end

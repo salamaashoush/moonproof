@@ -16,16 +16,13 @@ source: crates/codegen/tests/golden.rs
 )]
 mod mint_impl {
     use ::moonproof::__codegen::runtime::IrExecutable;
-    use ::moonproof::__codegen::runtime::types::{CircuitId, VerifierKey};
-    use ::moonproof::__codegen::runtime::executable::{
-        CircuitCallContext, ConstructorContext,
-    };
+    use ::moonproof::__codegen::runtime::executable::CircuitCallContext;
     use ::moonproof::__codegen::runtime::witnesses::Witnesses as RuntimeWitnesses;
     use ::moonproof::__codegen::runtime::ledger;
+    use ::moonproof::__codegen::runtime::ledger_read;
     use ::moonproof::__codegen::runtime::compact_types as compact_rt;
-    use ::moonproof::__codegen::runtime::walker;
     use ::moonproof::__codegen::runtime::{
-        ContractRuntimeError, ContractState, InMemoryDB, IrResult,
+        ContractRuntimeError, ContractState, InMemoryDB,
     };
     use ::moonproof::__codegen::runtime::runtime_ir::value::RuntimeValue;
     ///Embedded runtime-ir CBOR for the `mint` contract — loaded by every deploy / join call so generated code is self-contained at runtime.
@@ -37,286 +34,33 @@ mod mint_impl {
     ///Manifest sha256 of the verifier key for circuit `mint`.
     pub const VK_DIGEST_MINT: &str = "9646166e5a75da9c050bc2f544332710bf0b13ca02d4f30efec53b15f948c3ac";
     ///Compact struct/enum types declared by the contract.
-    ///Lives in a submodule to avoid colliding with runtime types.
     pub mod types {
-        use ::moonproof::__codegen::serde::{Serialize, Deserialize};
-        ///Compact struct `ZswapCoinPublicKey` (canonical: `ZswapCoinPublicKey`).
-        #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-        #[serde(crate = "::moonproof::__codegen::serde")]
-        pub struct ZswapCoinPublicKey {
-            pub bytes: [u8; 32],
-        }
-    }
-    impl ::std::convert::From<types::ZswapCoinPublicKey>
-    for ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue {
-        fn from(src: types::ZswapCoinPublicKey) -> Self {
-            let mut __obj: ::std::collections::BTreeMap<
-                ::std::string::String,
-                ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-            > = ::std::collections::BTreeMap::new();
-            {
-                let x: [u8; 32] = src.bytes;
-                __obj
-                    .insert(
-                        "bytes".to_owned(),
-                        <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<
-                            [u8; 32],
-                        >>::from(x),
-                    );
-            }
-            ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(__obj)
-        }
-    }
-    impl ::std::convert::TryFrom<
-        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-    > for types::ZswapCoinPublicKey {
-        type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
-        fn try_from(
-            value: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-        ) -> ::std::result::Result<Self, Self::Error> {
-            let mut __obj = match value {
-                ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(o) => o,
-                other => {
-                    return ::std::result::Result::Err(
-                        ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
-                            format!(
-                                "expected Object for `{}`, got {}",
-                                stringify!(types::ZswapCoinPublicKey), other.type_label()
-                            ),
-                        ),
-                    );
-                }
-            };
-            ::std::result::Result::Ok(types::ZswapCoinPublicKey {
-                bytes: {
-                    let v: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue = __obj
-                        .remove("bytes")
-                        .ok_or_else(|| ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
-                            format!(
-                                "missing struct field `{}` for `{}`", "bytes",
-                                stringify!(types::ZswapCoinPublicKey)
-                            ),
-                        ))?;
-                    <[u8; 32] as ::std::convert::TryFrom<
-                        ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    >>::try_from(v)?
-                },
-            })
-        }
+        pub use ::moonproof::__codegen::runtime::compact_types::ZswapCoinPublicKey;
     }
     ///Constructor arguments — this contract takes none.
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
     pub struct MintArgs;
-    ///Encodes the (empty) constructor args as the runtime-IR payload `IrExecutable::initialize` consumes. Always `RuntimeValue::Null` for unit args.
-    impl ::std::convert::From<MintArgs>
-    for ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue {
+    impl ::std::convert::From<MintArgs> for RuntimeValue {
         fn from(_: MintArgs) -> Self {
-            ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Null
+            RuntimeValue::Null
         }
     }
-    ///Private-state type for the `mint` contract.  This contract declares no witnesses, so the private state is unit.
+    ///Private-state type for the `mint` contract (unit — no witnesses).
     pub type MintPrivateState = ();
-    ///Host-supplied witness callback for the `mint` contract.  Implementors implement [`moonproof_runtime::witnesses::Witnesses`]; this trait is a thin marker that scopes the implementation to one contract.  Witness-having contracts must supply a real impl; witness-free contracts can use [`DefaultMintWitnesses`].
+    ///Host-supplied witness callback marker for the `mint` contract.
     pub trait MintWitnesses: RuntimeWitnesses + 'static {}
     impl<T: RuntimeWitnesses + 'static> MintWitnesses for T {}
-    ///Witness-free default for the `mint` contract.  Returns an error if any witness is invoked — but the contract declares none, so the default is always safe.
-    #[derive(Debug, Clone, Copy, Default)]
-    pub struct DefaultMintWitnesses;
-    impl RuntimeWitnesses for DefaultMintWitnesses {
-        fn invoke(
-            &self,
-            witness_name: &str,
-            _args: &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-            _private_state: &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-        ) -> ::moonproof::__codegen::runtime::IrResult<
-            ::moonproof::__codegen::runtime::witnesses::WitnessResult,
-        > {
-            Err(
-                ::moonproof::__codegen::runtime::IrDriverError::Witness(
-                    format!(
-                        "default witnesses provider received invocation for '{witness_name}'; \
-                     supply a real Witnesses impl via deploy_with_witnesses / join_with_witnesses",
-                    ),
-                ),
-            )
-        }
-    }
-    ///Scripted-witnesses test helper for the `mint` contract. Register per-witness callbacks with [`MockMintWitnesses::with`] / [`MockMintWitnesses::with_const`]; unscripted witnesses fall through to the registered fallback (or error). For tests only — production code should implement [`MintWitnesses`] directly.
-    pub struct MockMintWitnesses {
-        scripts: ::std::collections::HashMap<
-            ::std::string::String,
-            ::std::sync::Arc<
-                dyn ::std::ops::Fn(
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                ) -> ::moonproof::__codegen::runtime::IrResult<
-                        ::moonproof::__codegen::runtime::witnesses::WitnessResult,
-                    > + ::std::marker::Send + ::std::marker::Sync,
-            >,
-        >,
-        fallback: ::std::option::Option<
-            ::std::sync::Arc<
-                dyn ::std::ops::Fn(
-                    &str,
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                ) -> ::moonproof::__codegen::runtime::IrResult<
-                        ::moonproof::__codegen::runtime::witnesses::WitnessResult,
-                    > + ::std::marker::Send + ::std::marker::Sync,
-            >,
-        >,
-    }
-    impl ::std::fmt::Debug for MockMintWitnesses {
-        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-            f.debug_struct(stringify!(MockMintWitnesses))
-                .field("scripts", &self.scripts.keys().collect::<::std::vec::Vec<_>>())
-                .field("has_fallback", &self.fallback.is_some())
-                .finish()
-        }
-    }
-    impl ::std::default::Default for MockMintWitnesses {
-        fn default() -> Self {
-            Self {
-                scripts: ::std::collections::HashMap::new(),
-                fallback: ::std::option::Option::None,
-            }
-        }
-    }
-    impl MockMintWitnesses {
-        ///Construct an empty mock — every witness invocation errors until scripted.
-        #[must_use]
-        pub fn new() -> Self {
-            ::std::default::Default::default()
-        }
-        ///Register a callback for `witness_name`. The callback receives the JSON-shaped circuit args + current private state and returns a `WitnessResult`.
-        #[must_use]
-        pub fn with<F>(
-            mut self,
-            witness_name: impl Into<::std::string::String>,
-            f: F,
-        ) -> Self
-        where
-            F: ::std::ops::Fn(
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                ) -> ::moonproof::__codegen::runtime::IrResult<
-                        ::moonproof::__codegen::runtime::witnesses::WitnessResult,
-                    > + ::std::marker::Send + ::std::marker::Sync + 'static,
-        {
-            self.scripts.insert(witness_name.into(), ::std::sync::Arc::new(f));
-            self
-        }
-        ///Register a constant-value callback for `witness_name` — returns `observed` to the circuit and threads `next_private_state` forward.
-        #[must_use]
-        pub fn with_const(
-            self,
-            witness_name: impl Into<::std::string::String>,
-            observed: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-            next_private_state: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-        ) -> Self {
-            self.with(
-                witness_name,
-                move |_args, _ps| {
-                    ::std::result::Result::Ok(::moonproof::__codegen::runtime::witnesses::WitnessResult {
-                        observed: observed.clone(),
-                        next_private_state: next_private_state.clone(),
-                    })
-                },
-            )
-        }
-        ///Register a fallback for any unscripted witness invocation.
-        #[must_use]
-        pub fn with_fallback<F>(mut self, f: F) -> Self
-        where
-            F: ::std::ops::Fn(
-                    &str,
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                    &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-                ) -> ::moonproof::__codegen::runtime::IrResult<
-                        ::moonproof::__codegen::runtime::witnesses::WitnessResult,
-                    > + ::std::marker::Send + ::std::marker::Sync + 'static,
-        {
-            self.fallback = ::std::option::Option::Some(::std::sync::Arc::new(f));
-            self
-        }
-    }
-    impl RuntimeWitnesses for MockMintWitnesses {
-        fn invoke(
-            &self,
-            witness_name: &str,
-            args: &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-            private_state: &::moonproof::__codegen::runtime::runtime_ir::RuntimeValue,
-        ) -> ::moonproof::__codegen::runtime::IrResult<
-            ::moonproof::__codegen::runtime::witnesses::WitnessResult,
-        > {
-            if let ::std::option::Option::Some(f) = self.scripts.get(witness_name) {
-                return f(args, private_state);
-            }
-            if let ::std::option::Option::Some(f) = self.fallback.as_ref() {
-                return f(witness_name, args, private_state);
-            }
-            ::std::result::Result::Err(
-                ::moonproof::__codegen::runtime::IrDriverError::Witness(
-                    format!(
-                        "mock witnesses received invocation for '{witness_name}' but no script \
-                     or fallback was registered; call `.with(\"{witness_name}\", ...)` \
-                     before deploy"
-                    ),
-                ),
-            )
-        }
-    }
-    ///Typed front-end for the `mint` contract — wraps an `IrExecutable<W>` that runs circuits off-chain. Lifecycle (deploy / call / submit) lives in `moonproof_contracts`; pass `contract.executable()` into those host fns when you need to push state on-chain.
-    pub struct Mint<W: MintWitnesses> {
-        witnesses: ::std::sync::Arc<W>,
-        executable: ::std::sync::Arc<IrExecutable<W>>,
+    ///Witness-free default for the `mint` contract.
+    pub use ::moonproof::__codegen::runtime::NoWitnesses as DefaultMintWitnesses;
+    ///Scripted-witnesses test helper for the `mint` contract.
+    pub use ::moonproof::__codegen::runtime::ScriptedWitnesses as MockMintWitnesses;
+    ::moonproof::__codegen::runtime::define_contract_wrapper! {
+        #[doc =
+        "Typed off-chain front-end for the `mint` contract wrapping `IrExecutable<W>`."]
+        pub struct Mint < W : MintWitnesses >, cbor = RUNTIME_IR_CBOR
     }
     impl<W: MintWitnesses + Clone + 'static> Mint<W> {
-        ///Construct from caller-supplied witnesses. The IR CBOR is bundled at codegen time.
-        pub fn new(witnesses: W) -> IrResult<Self> {
-            let witnesses = ::std::sync::Arc::new(witnesses);
-            let exec = IrExecutable::from_cbor_slice(
-                RUNTIME_IR_CBOR,
-                witnesses.clone(),
-            )?;
-            Ok(Self {
-                witnesses,
-                executable: ::std::sync::Arc::new(exec),
-            })
-        }
-        ///Attach verifier keys to the underlying executable.
-        #[must_use]
-        pub fn with_verifier_keys(
-            mut self,
-            keys: ::std::collections::HashMap<CircuitId, VerifierKey>,
-        ) -> Self {
-            let exec = ::std::sync::Arc::make_mut(&mut self.executable);
-            exec.set_verifier_keys(
-                keys.into_iter().map(|(id, vk)| (id.as_str().to_owned(), vk)).collect(),
-            );
-            self
-        }
-        ///Witnesses bundle bound to this contract instance.
-        #[must_use]
-        pub fn witnesses(&self) -> &::std::sync::Arc<W> {
-            &self.witnesses
-        }
-        ///Underlying IR executable. Pass into `moonproof_contracts::deploy_contract` / `find_deployed_contract` to drive on-chain lifecycle.
-        #[must_use]
-        pub fn executable(&self) -> &::std::sync::Arc<IrExecutable<W>> {
-            &self.executable
-        }
-        ///Run the contract constructor off-chain. Returns the initial state + private state + zswap local state.
-        pub async fn initial_state(
-            &self,
-            ctx: ConstructorContext,
-        ) -> ::std::result::Result<
-            ::moonproof::__codegen::runtime::executable::InitializeResult,
-            ContractRuntimeError,
-        > {
-            self.executable.initialize(ctx, RuntimeValue::Null).await
-        }
-        ///Run the `mint` circuit off-chain. Returns the transcripts + next-state bundle the host's call-tx pipeline will consume when it builds an UnprovenCallTx. Pure compute — no providers, no network.
+        ///Run the `mint` circuit off-chain.
         pub async fn mint(
             &self,
             ctx: CircuitCallContext,
@@ -328,204 +72,40 @@ mod mint_impl {
             ::moonproof::__codegen::runtime::executable::ExecuteCircuitResult,
             ContractRuntimeError,
         > {
-            let args_value = ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Array(
-                ::std::vec![
-                    { let x : [u8; 32] = domain_sep; <
-                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as
-                    ::std::convert::From < _ >> ::from(x) }, { let x : u64 = value; <
-                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as
-                    ::std::convert::From < _ >> ::from(x) }, { let x : [u8; 32] = nonce;
-                    < ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as
-                    ::std::convert::From < _ >> ::from(x) }, { let x :
-                    types::ZswapCoinPublicKey = recipient; <
-                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as
-                    ::std::convert::From < _ >> ::from(x) }
-                ],
-            );
-            self.executable.execute_circuit("mint", ctx, args_value).await
+            self.executable()
+                .execute_circuit(
+                    "mint",
+                    ctx,
+                    RuntimeValue::Array(
+                        ::std::vec![
+                            RuntimeValue::from(domain_sep), RuntimeValue::from(value),
+                            RuntimeValue::from(nonce), RuntimeValue::from(recipient)
+                        ],
+                    ),
+                )
+                .await
         }
     }
-    ///Typed read-only view over the `mint` contract's ledger fields. Constructed via [`ledger`] from a `ContractState` already fetched by the caller.
+    ///Typed read-only view over the `mint` contract's ledger fields.
     pub struct MintLedger<'a, W: MintWitnesses> {
         state: &'a ContractState<InMemoryDB>,
         executable: ::std::sync::Arc<IrExecutable<W>>,
     }
     impl<'a, W: MintWitnesses> MintLedger<'a, W> {}
-    ///Decode the on-chain `ContractState` of the `mint` contract into a typed read-only view. Pure compute — no providers, no network.
+    ///Decode the on-chain `ContractState` of `mint` into a typed read-only view.
     pub fn ledger<'a, W: MintWitnesses>(
         state: &'a ContractState<InMemoryDB>,
         executable: ::std::sync::Arc<IrExecutable<W>>,
     ) -> MintLedger<'a, W> {
         MintLedger { state, executable }
     }
-    ///Build an in-memory [`Artifact`](::moonproof::__codegen::dapp::Artifact) for `mint` from its embedded `RUNTIME_IR_CBOR` (no disk files required).
-    pub fn artifact() -> ::moonproof::__codegen::dapp::SdkResult<
-        ::moonproof::__codegen::dapp::Artifact,
-    > {
-        ::moonproof::__codegen::dapp::Artifact::from_bytes(
-                CONTRACT_NAME,
-                RUNTIME_IR_CBOR,
-                ::std::collections::HashMap::new(),
-            )
-            .map_err(::moonproof::__codegen::dapp::SdkError::from)
-    }
-    fn shared_schema_executable() -> ::moonproof::__codegen::dapp::SdkResult<
-        ::std::sync::Arc<IrExecutable<DefaultMintWitnesses>>,
-    > {
-        static EXEC: ::std::sync::OnceLock<
-            ::std::sync::Arc<IrExecutable<DefaultMintWitnesses>>,
-        > = ::std::sync::OnceLock::new();
-        if let ::std::option::Option::Some(exec) = EXEC.get() {
-            return ::std::result::Result::Ok(::std::sync::Arc::clone(exec));
-        }
-        let exec = ::std::sync::Arc::new(
-            IrExecutable::from_cbor_slice(
-                    RUNTIME_IR_CBOR,
-                    ::std::sync::Arc::new(DefaultMintWitnesses),
-                )
-                .map_err(|e| {
-                    ::moonproof::__codegen::dapp::SdkError::Chain(
-                        format!("load embedded IR for `{CONTRACT_NAME}`: {e}"),
-                    )
-                })?,
-        );
-        ::std::result::Result::Ok(::std::sync::Arc::clone(EXEC.get_or_init(|| exec)))
-    }
-    ///Owned, `'static` typed ledger view over a `mint` `ContractState`. Constructed via [`ledger_from_state`] or [`MintClient::ledger`].
-    pub struct MintLedgerView {
-        state: ContractState<InMemoryDB>,
-        executable: ::std::sync::Arc<IrExecutable<DefaultMintWitnesses>>,
-    }
-    impl MintLedgerView {
-        ///Borrow the underlying ledger reader view.
-        #[must_use]
-        pub fn as_ledger(&self) -> MintLedger<'_, DefaultMintWitnesses> {
-            ledger(&self.state, ::std::sync::Arc::clone(&self.executable))
-        }
-        ///Inspect the underlying raw `ContractState`.
-        #[must_use]
-        pub fn state(&self) -> &ContractState<InMemoryDB> {
-            &self.state
-        }
-    }
-    ///Decode an owned `ContractState` for `mint` into a typed [`MintLedgerView`] using a lazily cached schema executable.
-    pub fn ledger_from_state(
-        state: ContractState<InMemoryDB>,
-    ) -> ::moonproof::__codegen::dapp::SdkResult<MintLedgerView> {
-        let executable = shared_schema_executable()?;
-        ::std::result::Result::Ok(MintLedgerView {
-            state,
-            executable,
-        })
-    }
-    ///Typed high-level handle for the `mint` contract over a Moonproof [`Client`](::moonproof::__codegen::dapp::Client) (simulator or live network).
-    #[derive(::std::fmt::Debug, ::std::clone::Clone)]
-    pub struct MintClient {
-        handle: ::moonproof::__codegen::dapp::ContractHandle,
+    ::moonproof::__codegen::dapp::impl_typed_client_base! {
+        contract_name = CONTRACT_NAME, cbor = RUNTIME_IR_CBOR, args = MintArgs,
+        default_witnesses = DefaultMintWitnesses, ledger = MintLedger, ledger_fn =
+        ledger, ledger_view = MintLedgerView, client = MintClient,
     }
     impl MintClient {
-        ///Deploy this contract on a simulator [`Client`](::moonproof::__codegen::dapp::Client) with custom witnesses using embedded `RUNTIME_IR_CBOR`.
-        pub async fn deploy<W: RuntimeWitnesses + 'static>(
-            client: &::moonproof::__codegen::dapp::Client,
-            args: MintArgs,
-            witnesses: W,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<Self> {
-            let handle = client
-                .deploy_from_ir(
-                    CONTRACT_NAME,
-                    RUNTIME_IR_CBOR,
-                    <RuntimeValue as ::std::convert::From<MintArgs>>::from(args),
-                    ::std::sync::Arc::new(witnesses),
-                )
-                .await?;
-            ::std::result::Result::Ok(Self { handle })
-        }
-        ///Deploy this contract on a simulator [`Client`](::moonproof::__codegen::dapp::Client) without witnesses.
-        pub async fn deploy_stateless(
-            client: &::moonproof::__codegen::dapp::Client,
-            args: MintArgs,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<Self> {
-            Self::deploy(client, args, ::moonproof::__codegen::dapp::NoWitnesses).await
-        }
-        ///Attach to a deployed contract address on a live network [`Client`](::moonproof::__codegen::dapp::Client) with custom witnesses using embedded `RUNTIME_IR_CBOR`.
-        pub fn attach<W: RuntimeWitnesses + 'static>(
-            client: &::moonproof::__codegen::dapp::Client,
-            address: impl ::std::convert::Into<::std::string::String>,
-            witnesses: W,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<Self> {
-            let handle = client
-                .attach(
-                    CONTRACT_NAME,
-                    address,
-                    RUNTIME_IR_CBOR,
-                    ::std::sync::Arc::new(witnesses),
-                )?;
-            ::std::result::Result::Ok(Self { handle })
-        }
-        ///Attach to a deployed contract address on a live network [`Client`](::moonproof::__codegen::dapp::Client) without witnesses.
-        pub fn attach_stateless(
-            client: &::moonproof::__codegen::dapp::Client,
-            address: impl ::std::convert::Into<::std::string::String>,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<Self> {
-            Self::attach(client, address, ::moonproof::__codegen::dapp::NoWitnesses)
-        }
-        ///Wrap an existing low-level [`ContractHandle`](::moonproof::__codegen::dapp::ContractHandle).
-        #[must_use]
-        pub fn from_handle(
-            handle: ::moonproof::__codegen::dapp::ContractHandle,
-        ) -> Self {
-            Self { handle }
-        }
-        ///Access the underlying low-level [`ContractHandle`](::moonproof::__codegen::dapp::ContractHandle).
-        #[must_use]
-        pub fn raw(&self) -> &::moonproof::__codegen::dapp::ContractHandle {
-            &self.handle
-        }
-        ///Lowercase 64-char hex contract address.
-        #[must_use]
-        pub fn address(&self) -> &str {
-            self.handle.address()
-        }
-        ///Decoded 32-byte contract address.
-        pub fn address_bytes(
-            &self,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<[u8; 32]> {
-            self.handle.address_bytes()
-        }
-        ///Fetch the contract's current on-chain `ContractState`.
-        pub async fn state(
-            &self,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<
-            ::std::option::Option<ContractState<InMemoryDB>>,
-        > {
-            self.handle.state().await
-        }
-        ///Fetch and decode the contract's current typed ledger view.
-        pub async fn ledger(
-            &self,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<
-            ::std::option::Option<MintLedgerView>,
-        > {
-            match self.handle.state().await? {
-                ::std::option::Option::Some(state) => {
-                    ::std::result::Result::Ok(
-                        ::std::option::Option::Some(ledger_from_state(state)?),
-                    )
-                }
-                ::std::option::Option::None => {
-                    ::std::result::Result::Ok(::std::option::Option::None)
-                }
-            }
-        }
-        ///Fetch a tagged-serialized snapshot for off-chain/holder proving.
-        pub async fn snapshot(
-            &self,
-        ) -> ::moonproof::__codegen::dapp::SdkResult<
-            ::moonproof::__codegen::dapp::ContractSnapshot,
-        > {
-            self.handle.snapshot().await
-        }
-        ///Invoke the `mint` circuit (simulator or live network) and decode its typed result.
+        ///Invoke the `mint` circuit and decode its typed result.
         pub async fn mint(
             &self,
             domain_sep: [u8; 32],
@@ -533,25 +113,19 @@ mod mint_impl {
             nonce: [u8; 32],
             recipient: types::ZswapCoinPublicKey,
         ) -> ::moonproof::__codegen::dapp::SdkResult<()> {
-            let __args = RuntimeValue::Array(
-                ::std::vec![
-                    { let x : [u8; 32] = domain_sep; <
-                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as
-                    ::std::convert::From < _ >> ::from(x) }, { let x : u64 = value; <
-                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as
-                    ::std::convert::From < _ >> ::from(x) }, { let x : [u8; 32] = nonce;
-                    < ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as
-                    ::std::convert::From < _ >> ::from(x) }, { let x :
-                    types::ZswapCoinPublicKey = recipient; <
-                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as
-                    ::std::convert::From < _ >> ::from(x) }
-                ],
-            );
-            let __raw = self.handle.call("mint", __args).await?;
-            let _ = __raw;
-            ::std::result::Result::Ok(())
+            self.handle
+                .call_unit(
+                    "mint",
+                    RuntimeValue::Array(
+                        ::std::vec![
+                            RuntimeValue::from(domain_sep), RuntimeValue::from(value),
+                            RuntimeValue::from(nonce), RuntimeValue::from(recipient)
+                        ],
+                    ),
+                )
+                .await
         }
-        ///Generate an unbalanced ZK-proven transaction for the `mint` circuit without balancing fees or submitting.
+        ///Generate an unbalanced ZK-proven transaction for the `mint` circuit.
         pub async fn prove_mint(
             &self,
             domain_sep: [u8; 32],
@@ -561,72 +135,22 @@ mod mint_impl {
         ) -> ::moonproof::__codegen::dapp::SdkResult<
             ::moonproof::__codegen::dapp::ProvenTx,
         > {
-            let __args = RuntimeValue::Array(
-                ::std::vec![
-                    { let x : [u8; 32] = domain_sep; <
-                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as
-                    ::std::convert::From < _ >> ::from(x) }, { let x : u64 = value; <
-                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as
-                    ::std::convert::From < _ >> ::from(x) }, { let x : [u8; 32] = nonce;
-                    < ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as
-                    ::std::convert::From < _ >> ::from(x) }, { let x :
-                    types::ZswapCoinPublicKey = recipient; <
-                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as
-                    ::std::convert::From < _ >> ::from(x) }
-                ],
-            );
-            self.handle.prove("mint", __args).await
+            self.handle
+                .prove(
+                    "mint",
+                    RuntimeValue::Array(
+                        ::std::vec![
+                            RuntimeValue::from(domain_sep), RuntimeValue::from(value),
+                            RuntimeValue::from(nonce), RuntimeValue::from(recipient)
+                        ],
+                    ),
+                )
+                .await
         }
     }
-    impl ::moonproof::__codegen::test::Contract for Mint<DefaultMintWitnesses> {
-        type Witnesses = DefaultMintWitnesses;
-        type ConstructorArgs = MintArgs;
-        type Ledger<'a> = MintLedger<'a, DefaultMintWitnesses>;
-        const NAME: &'static str = "mint";
-        const PROVABLE_CIRCUITS: &'static [&'static str] = PROVABLE_CIRCUITS;
-        fn build_executable() -> ::moonproof::__codegen::test::Result<
-            ::std::sync::Arc<
-                ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
-            >,
-        > {
-            let contract = Mint::new(DefaultMintWitnesses)
-                .map_err(|e| ::moonproof::__codegen::test::TestError::BuildExecutable {
-                    contract: "mint",
-                    source: ::moonproof::__codegen::anyhow::anyhow!("{e}"),
-                })?;
-            Ok(contract.executable().clone())
-        }
-        fn build_executable_with_witnesses(
-            w: Self::Witnesses,
-        ) -> ::moonproof::__codegen::test::Result<
-            ::std::sync::Arc<
-                ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
-            >,
-        > {
-            let contract = Mint::new(w)
-                .map_err(|e| ::moonproof::__codegen::test::TestError::BuildExecutable {
-                    contract: "mint",
-                    source: ::moonproof::__codegen::anyhow::anyhow!("{e}"),
-                })?;
-            Ok(contract.executable().clone())
-        }
-        fn ctor_args_to_runtime_value(
-            args: Self::ConstructorArgs,
-        ) -> ::moonproof::__codegen::test::ir::RuntimeValue {
-            <::moonproof::__codegen::test::ir::RuntimeValue as ::std::convert::From<
-                Self::ConstructorArgs,
-            >>::from(args)
-        }
-        fn ledger<'a>(
-            state: &'a ::moonproof::__codegen::test::chain::ContractState<
-                ::moonproof::__codegen::test::chain::InMemoryDB,
-            >,
-            executable: ::std::sync::Arc<
-                ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
-            >,
-        ) -> Self::Ledger<'a> {
-            ledger(state, executable)
-        }
+    ::moonproof::__codegen::test::impl_contract! {
+        Mint < DefaultMintWitnesses >, args = MintArgs, ledger = MintLedger, ledger_fn =
+        ledger, name = "mint", provable_circuits = PROVABLE_CIRCUITS,
     }
     ::moonproof::__codegen::test::impl_calls!(
         MintCalls for Mint < DefaultMintWitnesses >, [mint(self, domain_sep : [u8; 32],

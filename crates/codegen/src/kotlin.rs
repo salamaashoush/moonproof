@@ -161,7 +161,6 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     }
 
     write_args_class(&mut s, &model, &cap)?;
-    write_context_records(&mut s)?;
     write_ledger_class(&mut s, &model, &cap)?;
     write_contract_class(&mut s, &model, name, &cap)?;
 
@@ -235,7 +234,14 @@ fn write_preamble(
         s,
         "package {project_pkg}.contracts.{pkg_seg}\n\n\
          import io.moonproof.Chain\n\
+         import io.moonproof.CircuitContext\n\
+         import io.moonproof.CircuitResults\n\
+         import io.moonproof.ConstructorContext\n\
+         import io.moonproof.ConstructorResult\n\
          import io.moonproof.Contract\n\
+         import io.moonproof.ContractHandle\n\
+         import io.moonproof.runCircuit\n\
+         import io.moonproof.runInitialize\n\
          {runtime_imports}\
          import java.util.Base64\n"
     )
@@ -258,51 +264,6 @@ fn write_args_class(
         writeln!(s, ")\n").map_err(render_err)?;
     }
     Ok(())
-}
-
-fn write_context_records(s: &mut String) -> Result<(), RenderError> {
-    writeln!(
-        s,
-        "data class CircuitContext(\n    \
-             val contractAddressBytes: ByteArray,\n    \
-             val contractStateBytes: ByteArray,\n    \
-             val privateState: Any,\n    \
-             val coinPublicKeyBytes: ByteArray,\n    \
-             val currentTimeSecs: Long,\n    \
-             val ledgerParametersBytes: ByteArray? = null,\n\
-         )\n"
-    )
-    .map_err(render_err)?;
-
-    writeln!(
-        s,
-        "data class CircuitResults(\n    \
-             val result: Any,\n    \
-             val context: CircuitContext,\n    \
-             val inputBytes: ByteArray,\n    \
-             val outputBytes: ByteArray,\n\
-         )\n"
-    )
-    .map_err(render_err)?;
-
-    writeln!(
-        s,
-        "data class ConstructorContext(\n    \
-             val initialPrivateState: Any,\n    \
-             val coinPublicKeyBytes: ByteArray,\n    \
-             val signingKeyBytes: ByteArray? = null,\n\
-         )\n"
-    )
-    .map_err(render_err)?;
-
-    writeln!(
-        s,
-        "data class ConstructorResult(\n    \
-             val initialContractStateBytes: ByteArray,\n    \
-             val initialPrivateState: Any,\n\
-         )\n"
-    )
-    .map_err(render_err)
 }
 
 fn write_ledger_class(
@@ -398,18 +359,8 @@ fn write_contract_class(
              val circuits: {cap}Circuits = {cap}Circuits(executable)\n    \
              val impureCircuits: {cap}Circuits = circuits\n    \
              val provableCircuits: {cap}Circuits = circuits\n\n    \
-             suspend fun initialState(ctx: ConstructorContext{ctor_args_decl}): ConstructorResult {{\n        \
-                 val record = uniffi.moonproof.ConstructorContextRecord(\n            \
-                     initialPrivateState = ctx.initialPrivateState as RuntimeValue,\n            \
-                     coinPublicKeyBytes = ctx.coinPublicKeyBytes,\n            \
-                     signingKeyBytes = ctx.signingKeyBytes,\n        \
-                 )\n        \
-                 val res = executable.initialize(record, {ctor_args_payload})\n        \
-                 return ConstructorResult(\n            \
-                     initialContractStateBytes = res.initialContractStateBytes,\n            \
-                     initialPrivateState = res.initialPrivateState,\n        \
-                 )\n    \
-             }}\n\n    \
+             suspend fun initialState(ctx: ConstructorContext{ctor_args_decl}): ConstructorResult =\n        \
+                 executable.runInitialize(ctx, {ctor_args_payload})\n\n    \
              fun ledger(state: ByteArray): {cap}Ledger {{\n        \
                  val handle = ContractStateHandle.fromBytesWithSchemas(state, ledgerSchemas)\n{ledger_body}    \
              }}\n\
@@ -432,26 +383,8 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), R
     let args_payload = payload_kt(&c.payload, c.arguments, "")?;
     writeln!(
         s,
-        "    suspend fun {n}(ctx: CircuitContext{args_decl}): CircuitResults {{\n        \
-             val record = uniffi.moonproof.CircuitCallContextRecord(\n            \
-                 contractAddressBytes = ctx.contractAddressBytes,\n            \
-                 privateState = ctx.privateState as RuntimeValue,\n            \
-                 coinPublicKeyBytes = ctx.coinPublicKeyBytes,\n            \
-                 currentTimeSecs = ctx.currentTimeSecs,\n            \
-                 ledgerParametersBytes = ctx.ledgerParametersBytes,\n        \
-             )\n        \
-             val res = executable.executeCircuit(\"{n}\", record, ctx.contractStateBytes, {args_payload})\n        \
-             val nextCtx = ctx.copy(\n            \
-                 contractStateBytes = res.nextContractStateBytes,\n            \
-                 privateState = res.nextPrivateState,\n        \
-             )\n        \
-             return CircuitResults(\n            \
-                 result = res.result,\n            \
-                 context = nextCtx,\n            \
-                 inputBytes = res.inputBytes,\n            \
-                 outputBytes = res.outputBytes,\n        \
-             )\n    \
-         }}",
+        "    suspend fun {n}(ctx: CircuitContext{args_decl}): CircuitResults =\n        \
+             executable.runCircuit(\"{n}\", ctx, {args_payload})",
         n = c.name,
         args_decl = args_decl,
         args_payload = args_payload,
@@ -517,13 +450,8 @@ fn write_handle_class(
     writeln!(
         s,
         "/** Typed handle to a deployed or joined [{cap}] contract on a [Chain]. */\n\
-         class {cap}Handle(val contract: Contract) : AutoCloseable {{\n    \
-             val address: String get() = contract.address\n    \
-             val name: String get() = contract.name\n\n    \
-             fun asAccount(name: String): {cap}Handle = {cap}Handle(contract.asAccount(name))\n\n    \
-             suspend fun state(): Map<String, Any?> = contract.state()\n    \
-             suspend fun privateState(): Any? = contract.privateState()\n    \
-             suspend fun publicState(): ByteArray = contract.publicState()\n"
+         class {cap}Handle(contract: Contract) : ContractHandle(contract) {{\n    \
+             fun asAccount(name: String): {cap}Handle = {cap}Handle(contract.asAccount(name))\n"
     )
     .map_err(render_err)?;
 
@@ -587,7 +515,7 @@ fn write_handle_class(
         }
     }
 
-    writeln!(s, "\n    override fun close() = contract.close()\n}}\n").map_err(render_err)
+    writeln!(s, "}}\n").map_err(render_err)
 }
 
 fn kt_return_decode(

@@ -12,7 +12,14 @@ source: crates/codegen/tests/golden.rs
 package app.contracts.counter
 
 import io.moonproof.Chain
+import io.moonproof.CircuitContext
+import io.moonproof.CircuitResults
+import io.moonproof.ConstructorContext
+import io.moonproof.ConstructorResult
 import io.moonproof.Contract
+import io.moonproof.ContractHandle
+import io.moonproof.runCircuit
+import io.moonproof.runInitialize
 import uniffi.moonproof.ContractStateHandle
 import uniffi.moonproof.HistoricMerkleTreeSnapshot
 import uniffi.moonproof.IrExecutable
@@ -25,33 +32,6 @@ import uniffi.moonproof.Witnesses
 import java.util.Base64
 
 class CounterArgs
-
-data class CircuitContext(
-    val contractAddressBytes: ByteArray,
-    val contractStateBytes: ByteArray,
-    val privateState: Any,
-    val coinPublicKeyBytes: ByteArray,
-    val currentTimeSecs: Long,
-    val ledgerParametersBytes: ByteArray? = null,
-)
-
-data class CircuitResults(
-    val result: Any,
-    val context: CircuitContext,
-    val inputBytes: ByteArray,
-    val outputBytes: ByteArray,
-)
-
-data class ConstructorContext(
-    val initialPrivateState: Any,
-    val coinPublicKeyBytes: ByteArray,
-    val signingKeyBytes: ByteArray? = null,
-)
-
-data class ConstructorResult(
-    val initialContractStateBytes: ByteArray,
-    val initialPrivateState: Any,
-)
 
 data class CounterLedger(
     val round: ULong,
@@ -93,18 +73,8 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     val impureCircuits: CounterCircuits = circuits
     val provableCircuits: CounterCircuits = circuits
 
-    suspend fun initialState(ctx: ConstructorContext): ConstructorResult {
-        val record = uniffi.moonproof.ConstructorContextRecord(
-            initialPrivateState = ctx.initialPrivateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            signingKeyBytes = ctx.signingKeyBytes,
-        )
-        val res = executable.initialize(record, RuntimeValue.Null)
-        return ConstructorResult(
-            initialContractStateBytes = res.initialContractStateBytes,
-            initialPrivateState = res.initialPrivateState,
-        )
-    }
+    suspend fun initialState(ctx: ConstructorContext): ConstructorResult =
+        executable.runInitialize(ctx, RuntimeValue.Null)
 
     fun ledger(state: ByteArray): CounterLedger {
         val handle = ContractStateHandle.fromBytesWithSchemas(state, ledgerSchemas)
@@ -115,44 +85,17 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
 }
 
 class CounterCircuits(private val executable: IrExecutable) {
-    suspend fun increment(ctx: CircuitContext): CircuitResults {
-        val record = uniffi.moonproof.CircuitCallContextRecord(
-            contractAddressBytes = ctx.contractAddressBytes,
-            privateState = ctx.privateState as RuntimeValue,
-            coinPublicKeyBytes = ctx.coinPublicKeyBytes,
-            currentTimeSecs = ctx.currentTimeSecs,
-            ledgerParametersBytes = ctx.ledgerParametersBytes,
-        )
-        val res = executable.executeCircuit("increment", record, ctx.contractStateBytes, RuntimeValue.Null)
-        val nextCtx = ctx.copy(
-            contractStateBytes = res.nextContractStateBytes,
-            privateState = res.nextPrivateState,
-        )
-        return CircuitResults(
-            result = res.result,
-            context = nextCtx,
-            inputBytes = res.inputBytes,
-            outputBytes = res.outputBytes,
-        )
-    }
+    suspend fun increment(ctx: CircuitContext): CircuitResults =
+        executable.runCircuit("increment", ctx, RuntimeValue.Null)
 }
 
 /** Typed handle to a deployed or joined [Counter] contract on a [Chain]. */
-class CounterHandle(val contract: Contract) : AutoCloseable {
-    val address: String get() = contract.address
-    val name: String get() = contract.name
-
+class CounterHandle(contract: Contract) : ContractHandle(contract) {
     fun asAccount(name: String): CounterHandle = CounterHandle(contract.asAccount(name))
-
-    suspend fun state(): Map<String, Any?> = contract.state()
-    suspend fun privateState(): Any? = contract.privateState()
-    suspend fun publicState(): ByteArray = contract.publicState()
 
     suspend fun increment(): Unit = run { contract.call("increment"); Unit }
     suspend fun incrementTx(): Receipt = contract.tx("increment")
     suspend fun proveIncrement(): ByteArray = contract.prove("increment")
 
     suspend fun readRound(): Long = contract.readLong("round")
-
-    override fun close() = contract.close()
 }

@@ -281,16 +281,55 @@ weierstrass_point_value!(Secp256k1Point);
 weierstrass_point_value!(Secp256r1Point);
 
 /// Hash value of a Merkle tree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MerkleTreeDigest {
     pub field: [u8; 32],
 }
 
+impl From<MerkleTreeDigest> for RuntimeValue {
+    fn from(v: MerkleTreeDigest) -> Self {
+        RuntimeValue::Object(BTreeMap::from([(
+            "field".to_owned(),
+            RuntimeValue::from(v.field),
+        )]))
+    }
+}
+
+impl TryFrom<RuntimeValue> for MerkleTreeDigest {
+    type Error = ValueProjectionError;
+    fn try_from(value: RuntimeValue) -> Result<Self, Self::Error> {
+        let mut obj = expect_object(value, "MerkleTreeDigest")?;
+        Ok(Self {
+            field: take_field(&mut obj, "field", "MerkleTreeDigest")?,
+        })
+    }
+}
+
 /// Entry in a Merkle path.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MerkleTreePathEntry {
     pub sibling: MerkleTreeDigest,
     pub goes_left: bool,
+}
+
+impl From<MerkleTreePathEntry> for RuntimeValue {
+    fn from(v: MerkleTreePathEntry) -> Self {
+        RuntimeValue::Object(BTreeMap::from([
+            ("sibling".to_owned(), RuntimeValue::from(v.sibling)),
+            ("goes_left".to_owned(), RuntimeValue::from(v.goes_left)),
+        ]))
+    }
+}
+
+impl TryFrom<RuntimeValue> for MerkleTreePathEntry {
+    type Error = ValueProjectionError;
+    fn try_from(value: RuntimeValue) -> Result<Self, Self::Error> {
+        let mut obj = expect_object(value, "MerkleTreePathEntry")?;
+        Ok(Self {
+            sibling: take_field(&mut obj, "sibling", "MerkleTreePathEntry")?,
+            goes_left: take_field(&mut obj, "goes_left", "MerkleTreePathEntry")?,
+        })
+    }
 }
 
 /// Path demonstrating inclusion in a Merkle tree.
@@ -301,24 +340,194 @@ pub struct MerkleTreePath<A> {
 }
 
 /// Coin public-key wrapper.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ZswapCoinPublicKey {
     pub bytes: [u8; 32],
 }
 
+impl From<ZswapCoinPublicKey> for RuntimeValue {
+    fn from(v: ZswapCoinPublicKey) -> Self {
+        RuntimeValue::Object(BTreeMap::from([(
+            "bytes".to_owned(),
+            RuntimeValue::from(v.bytes),
+        )]))
+    }
+}
+
+impl TryFrom<RuntimeValue> for ZswapCoinPublicKey {
+    type Error = ValueProjectionError;
+    fn try_from(value: RuntimeValue) -> Result<Self, Self::Error> {
+        let mut obj = expect_object(value, "ZswapCoinPublicKey")?;
+        Ok(Self {
+            bytes: take_field(&mut obj, "bytes", "ZswapCoinPublicKey")?,
+        })
+    }
+}
+
 /// Contract-address wrapper (the descriptor-projection shape; distinct
 /// from [`moonproof_ledger::coin_structure::contract::ContractAddress`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContractAddress {
     pub bytes: [u8; 32],
 }
 
+impl From<ContractAddress> for RuntimeValue {
+    fn from(v: ContractAddress) -> Self {
+        RuntimeValue::Object(BTreeMap::from([(
+            "bytes".to_owned(),
+            RuntimeValue::from(v.bytes),
+        )]))
+    }
+}
+
+impl TryFrom<RuntimeValue> for ContractAddress {
+    type Error = ValueProjectionError;
+    fn try_from(value: RuntimeValue) -> Result<Self, Self::Error> {
+        let mut obj = expect_object(value, "ContractAddress")?;
+        Ok(Self {
+            bytes: take_field(&mut obj, "bytes", "ContractAddress")?,
+        })
+    }
+}
+
+/// Unshielded user-address wrapper.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserAddress {
+    pub bytes: [u8; 32],
+}
+
+impl From<UserAddress> for RuntimeValue {
+    fn from(v: UserAddress) -> Self {
+        RuntimeValue::Object(BTreeMap::from([(
+            "bytes".to_owned(),
+            RuntimeValue::from(v.bytes),
+        )]))
+    }
+}
+
+impl TryFrom<RuntimeValue> for UserAddress {
+    type Error = ValueProjectionError;
+    fn try_from(value: RuntimeValue) -> Result<Self, Self::Error> {
+        let mut obj = expect_object(value, "UserAddress")?;
+        Ok(Self {
+            bytes: take_field(&mut obj, "bytes", "UserAddress")?,
+        })
+    }
+}
+
+/// Canonical `OpenZeppelin` `Either<ZswapCoinPublicKey, ContractAddress>` shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnerEither {
+    pub is_left: bool,
+    pub left: ZswapCoinPublicKey,
+    pub right: ContractAddress,
+}
+
+impl OwnerEither {
+    /// Construct the `Left(ZswapCoinPublicKey)` variant (e.g. a wallet or account owner).
+    #[must_use]
+    pub const fn coin_public_key(bytes: [u8; 32]) -> Self {
+        Self {
+            is_left: true,
+            left: ZswapCoinPublicKey { bytes },
+            right: ContractAddress { bytes: [0u8; 32] },
+        }
+    }
+
+    /// Construct the `Right(ContractAddress)` variant (e.g. a contract owner).
+    #[must_use]
+    pub const fn contract(bytes: [u8; 32]) -> Self {
+        Self {
+            is_left: false,
+            left: ZswapCoinPublicKey { bytes: [0u8; 32] },
+            right: ContractAddress { bytes },
+        }
+    }
+}
+
+impl From<OwnerEither> for RuntimeValue {
+    fn from(v: OwnerEither) -> Self {
+        RuntimeValue::Object(BTreeMap::from([
+            ("is_left".to_owned(), RuntimeValue::from(v.is_left)),
+            ("left".to_owned(), RuntimeValue::from(v.left)),
+            ("right".to_owned(), RuntimeValue::from(v.right)),
+        ]))
+    }
+}
+
+impl TryFrom<RuntimeValue> for OwnerEither {
+    type Error = ValueProjectionError;
+    fn try_from(value: RuntimeValue) -> Result<Self, Self::Error> {
+        let mut obj = expect_object(value, "Either")?;
+        Ok(Self {
+            is_left: take_field(&mut obj, "is_left", "Either")?,
+            left: take_field(&mut obj, "left", "Either")?,
+            right: take_field(&mut obj, "right", "Either")?,
+        })
+    }
+}
+
 /// Shielded coin descriptor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShieldedCoinInfo {
     pub nonce: [u8; 32],
     pub color: [u8; 32],
     pub value: u128,
+}
+
+impl From<ShieldedCoinInfo> for RuntimeValue {
+    fn from(v: ShieldedCoinInfo) -> Self {
+        RuntimeValue::Object(BTreeMap::from([
+            ("nonce".to_owned(), RuntimeValue::from(v.nonce)),
+            ("color".to_owned(), RuntimeValue::from(v.color)),
+            ("value".to_owned(), RuntimeValue::from(v.value)),
+        ]))
+    }
+}
+
+impl TryFrom<RuntimeValue> for ShieldedCoinInfo {
+    type Error = ValueProjectionError;
+    fn try_from(value: RuntimeValue) -> Result<Self, Self::Error> {
+        let mut obj = expect_object(value, "ShieldedCoinInfo")?;
+        Ok(Self {
+            nonce: take_field(&mut obj, "nonce", "ShieldedCoinInfo")?,
+            color: take_field(&mut obj, "color", "ShieldedCoinInfo")?,
+            value: take_field(&mut obj, "value", "ShieldedCoinInfo")?,
+        })
+    }
+}
+
+/// Qualified shielded coin descriptor (coin + Merkle tree index).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QualifiedShieldedCoinInfo {
+    pub nonce: [u8; 32],
+    pub color: [u8; 32],
+    pub value: u128,
+    pub mt_index: u64,
+}
+
+impl From<QualifiedShieldedCoinInfo> for RuntimeValue {
+    fn from(v: QualifiedShieldedCoinInfo) -> Self {
+        RuntimeValue::Object(BTreeMap::from([
+            ("nonce".to_owned(), RuntimeValue::from(v.nonce)),
+            ("color".to_owned(), RuntimeValue::from(v.color)),
+            ("value".to_owned(), RuntimeValue::from(v.value)),
+            ("mt_index".to_owned(), RuntimeValue::from(v.mt_index)),
+        ]))
+    }
+}
+
+impl TryFrom<RuntimeValue> for QualifiedShieldedCoinInfo {
+    type Error = ValueProjectionError;
+    fn try_from(value: RuntimeValue) -> Result<Self, Self::Error> {
+        let mut obj = expect_object(value, "QualifiedShieldedCoinInfo")?;
+        Ok(Self {
+            nonce: take_field(&mut obj, "nonce", "QualifiedShieldedCoinInfo")?,
+            color: take_field(&mut obj, "color", "QualifiedShieldedCoinInfo")?,
+            value: take_field(&mut obj, "value", "QualifiedShieldedCoinInfo")?,
+            mt_index: take_field(&mut obj, "mt_index", "QualifiedShieldedCoinInfo")?,
+        })
+    }
 }
 
 /// Recipient of a coin produced by a circuit.
@@ -335,6 +544,188 @@ pub struct ShieldedCoinRecipient {
     pub is_left: bool,
     pub left: ZswapCoinPublicKey,
     pub right: ContractAddress,
+}
+
+// ---------------------------------------------------------------------------
+// Shared projection helpers used by codegen-emitted structs/enums/vectors
+// ---------------------------------------------------------------------------
+
+/// Extract the field map of a `RuntimeValue::Object` or report a typed error.
+pub fn expect_object(
+    value: RuntimeValue,
+    what: &str,
+) -> Result<BTreeMap<String, RuntimeValue>, ValueProjectionError> {
+    point_object(value, what)
+}
+
+/// Remove a raw field from an object map or report a missing-field error.
+pub fn take_raw_field(
+    obj: &mut BTreeMap<String, RuntimeValue>,
+    key: &str,
+    what: &str,
+) -> Result<RuntimeValue, ValueProjectionError> {
+    point_entry(obj, key, what)
+}
+
+/// Remove and project a typed field from an object map.
+pub fn take_field<T: TryFrom<RuntimeValue, Error = ValueProjectionError>>(
+    obj: &mut BTreeMap<String, RuntimeValue>,
+    key: &str,
+    what: &str,
+) -> Result<T, ValueProjectionError> {
+    take_raw_field(obj, key, what)?.try_into()
+}
+
+/// Extract a string from a `RuntimeValue::String` or report a typed error.
+pub fn expect_string(value: RuntimeValue, what: &str) -> Result<String, ValueProjectionError> {
+    match value {
+        RuntimeValue::String(s) => Ok(s),
+        other => Err(ValueProjectionError::new(format!(
+            "expected String for `{what}`, got {}",
+            other.type_label()
+        ))),
+    }
+}
+
+/// Construct an unknown-variant error for an enum projection.
+#[must_use]
+pub fn unknown_variant(variant: &str, what: &str) -> ValueProjectionError {
+    ValueProjectionError::new(format!("unknown variant `{variant}` for `{what}`"))
+}
+
+/// Encode a 32-byte contract address as `{ "bytes": Bytes(...) }`.
+#[must_use]
+pub fn encode_contract_address(bytes: [u8; 32]) -> RuntimeValue {
+    RuntimeValue::Object(BTreeMap::from([(
+        "bytes".to_owned(),
+        RuntimeValue::Bytes(bytes.to_vec()),
+    )]))
+}
+
+/// Decode a contract address from either `{ "bytes": Bytes(32) }` or raw `Bytes(32)`.
+pub fn decode_contract_address(value: RuntimeValue) -> Result<[u8; 32], ValueProjectionError> {
+    let raw = match value {
+        RuntimeValue::Object(mut obj) => obj.remove("bytes").ok_or_else(|| {
+            ValueProjectionError::new("expected `bytes` field in ContractAddress object".to_owned())
+        })?,
+        other @ RuntimeValue::Bytes(_) => other,
+        other => {
+            return Err(ValueProjectionError::new(format!(
+                "expected ContractAddress Object or Bytes, got {}",
+                other.type_label()
+            )));
+        }
+    };
+    <[u8; 32]>::try_from(raw)
+}
+
+/// Encode a fixed-size array into a `RuntimeValue::Array`.
+pub fn encode_array<T, const N: usize, F>(arr: [T; N], mut f: F) -> RuntimeValue
+where
+    F: FnMut(T) -> RuntimeValue,
+{
+    RuntimeValue::Array(arr.into_iter().map(&mut f).collect())
+}
+
+/// Decode a `RuntimeValue::Array` of exact length `N` into `[T; N]`.
+pub fn decode_array<T, const N: usize, F>(
+    value: RuntimeValue,
+    mut f: F,
+) -> Result<[T; N], ValueProjectionError>
+where
+    F: FnMut(RuntimeValue) -> Result<T, ValueProjectionError>,
+{
+    let items = match value {
+        RuntimeValue::Array(a) => a,
+        other => {
+            return Err(ValueProjectionError::new(format!(
+                "expected Vector array, got {}",
+                other.type_label()
+            )));
+        }
+    };
+    if items.len() != N {
+        return Err(ValueProjectionError::new(format!(
+            "Vector expected {N} elements, got {}",
+            items.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(N);
+    for item in items {
+        out.push(f(item)?);
+    }
+    out.try_into()
+        .map_err(|_| ValueProjectionError::new("Vector length mismatch after projection".to_owned()))
+}
+
+/// Define a typed contract front-end struct wrapping `IrExecutable<W>` plus its
+/// standard constructors and accessors (`new`, `with_verifier_keys`, `witnesses`,
+/// `executable`, `initial_state`).
+#[macro_export]
+macro_rules! define_contract_wrapper {
+    (
+        $(#[$meta:meta])*
+        pub struct $name:ident <W: $witness_trait:ident>,
+        cbor = $cbor:ident
+    ) => {
+        $(#[$meta])*
+        pub struct $name<W: $witness_trait> {
+            witnesses: ::std::sync::Arc<W>,
+            executable: ::std::sync::Arc<$crate::IrExecutable<W>>,
+        }
+
+        impl<W: $witness_trait + ::std::clone::Clone + 'static> $name<W> {
+            /// Construct from caller-supplied witnesses using the embedded IR CBOR.
+            pub fn new(witnesses: W) -> $crate::IrResult<Self> {
+                let witnesses = ::std::sync::Arc::new(witnesses);
+                let exec = $crate::IrExecutable::from_cbor_slice($cbor, witnesses.clone())?;
+                Ok(Self {
+                    witnesses,
+                    executable: ::std::sync::Arc::new(exec),
+                })
+            }
+
+            /// Attach verifier keys to the underlying executable.
+            #[must_use]
+            pub fn with_verifier_keys(
+                mut self,
+                keys: ::std::collections::HashMap<$crate::types::CircuitId, $crate::types::VerifierKey>,
+            ) -> Self {
+                let exec = ::std::sync::Arc::make_mut(&mut self.executable);
+                exec.set_verifier_keys(
+                    keys.into_iter()
+                        .map(|(id, vk)| (id.as_str().to_owned(), vk))
+                        .collect(),
+                );
+                self
+            }
+
+            /// Witnesses bundle bound to this contract instance.
+            #[must_use]
+            pub fn witnesses(&self) -> &::std::sync::Arc<W> {
+                &self.witnesses
+            }
+
+            /// Underlying IR executable.
+            #[must_use]
+            pub fn executable(&self) -> &::std::sync::Arc<$crate::IrExecutable<W>> {
+                &self.executable
+            }
+
+            /// Run the contract constructor off-chain.
+            pub async fn initial_state(
+                &self,
+                ctx: $crate::executable::ConstructorContext,
+            ) -> ::std::result::Result<
+                $crate::executable::InitializeResult,
+                $crate::ContractRuntimeError,
+            > {
+                self.executable
+                    .initialize(ctx, $crate::runtime_ir::RuntimeValue::Null)
+                    .await
+            }
+        }
+    };
 }
 
 #[cfg(test)]

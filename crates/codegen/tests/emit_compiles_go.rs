@@ -205,6 +205,42 @@ func (c *Contract) ReadSync(_ string) (RuntimeValue, error) {
 func (c *Contract) StateSync() (RuntimeValue, error) {
     return RuntimeValueNull{}, nil
 }
+func (c *Contract) ProveSync(_ string, _ []RuntimeValue) ([]byte, error) {
+    return nil, nil
+}
+func (c *Contract) MerklePathSync(_ string, _ RuntimeValue, _ *uint64) (*RuntimeValue, error) {
+    return nil, nil
+}
+
+type CircuitContext struct {
+    ContractAddressBytes  []byte
+    ContractStateBytes    []byte
+    PrivateState          interface{}
+    CoinPublicKeyBytes    []byte
+    CurrentTimeSecs       int64
+    LedgerParametersBytes []byte
+}
+type CircuitResults struct {
+    Result      interface{}
+    Context     CircuitContext
+    InputBytes  []byte
+    OutputBytes []byte
+}
+type ConstructorContext struct {
+    InitialPrivateState interface{}
+    CoinPublicKeyBytes  []byte
+    SigningKeyBytes     []byte
+}
+type ConstructorResult struct {
+    InitialContractStateBytes []byte
+    InitialPrivateState       interface{}
+}
+func RunInitialize(_ *IrExecutable, _ ConstructorContext, _ RuntimeValue) (ConstructorResult, error) {
+    return ConstructorResult{}, nil
+}
+func RunCircuit(_ *IrExecutable, _ string, _ CircuitContext, _ RuntimeValue) (CircuitResults, error) {
+    return CircuitResults{}, nil
+}
 "#;
 
 fn check_one(name: &str) {

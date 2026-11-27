@@ -93,33 +93,6 @@ func (v ShieldedSendResult) ToRuntimeValue() runtimeffi.RuntimeValue {
 type VaultArgs struct {
 }
 
-type CircuitContext struct {
-    ContractAddressBytes []byte
-    ContractStateBytes   []byte
-    PrivateState         interface{}
-    CoinPublicKeyBytes   []byte
-    CurrentTimeSecs      int64
-    LedgerParametersBytes []byte
-}
-
-type CircuitResults struct {
-    Result      interface{}
-    Context     CircuitContext
-    InputBytes  []byte
-    OutputBytes []byte
-}
-
-type ConstructorContext struct {
-    InitialPrivateState interface{}
-    CoinPublicKeyBytes  []byte
-    SigningKeyBytes     []byte
-}
-
-type ConstructorResult struct {
-    InitialContractStateBytes []byte
-    InitialPrivateState       interface{}
-}
-
 type VaultLedger struct {
 }
 
@@ -146,20 +119,8 @@ func NewVault(witnesses runtimeffi.Witnesses) (*Vault, error) {
     }, nil
 }
 
-func (c *Vault) InitialState(ctx ConstructorContext) (ConstructorResult, error) {
-    var signingKey *[]byte
-    if ctx.SigningKeyBytes != nil { signingKey = &ctx.SigningKeyBytes }
-    record := runtimeffi.ConstructorContextRecord{
-        InitialPrivateState: ctx.InitialPrivateState.(runtimeffi.RuntimeValue),
-        CoinPublicKeyBytes:  ctx.CoinPublicKeyBytes,
-        SigningKeyBytes:     signingKey,
-    }
-    res, err := c.executable.Initialize(record, runtimeffi.RuntimeValueNull{})
-    if err != nil { return ConstructorResult{}, err }
-    return ConstructorResult{
-        InitialContractStateBytes: res.InitialContractStateBytes,
-        InitialPrivateState:       res.InitialPrivateState,
-    }, nil
+func (c *Vault) InitialState(ctx runtimeffi.ConstructorContext) (runtimeffi.ConstructorResult, error) {
+    return runtimeffi.RunInitialize(c.executable, ctx, runtimeffi.RuntimeValueNull{})
 }
 
 func (c *Vault) Ledger(state []byte) (VaultLedger, error) {
@@ -173,49 +134,11 @@ type VaultCircuits struct {
     executable *runtimeffi.IrExecutable
 }
 
-func (cs *VaultCircuits) Deposit(ctx CircuitContext, Coin ShieldedCoinInfo) (CircuitResults, error) {
-    var ledgerParams *[]byte
-    if ctx.LedgerParametersBytes != nil { ledgerParams = &ctx.LedgerParametersBytes }
-    record := runtimeffi.CircuitCallContextRecord{
-        ContractAddressBytes: ctx.ContractAddressBytes,
-        PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
-        CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
-        CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: ledgerParams,
-    }
-    res, err := cs.executable.ExecuteCircuit("deposit", record, ctx.ContractStateBytes, Coin.ToRuntimeValue())
-    if err != nil { return CircuitResults{}, err }
-    nextCtx := ctx
-    nextCtx.ContractStateBytes = res.NextContractStateBytes
-    nextCtx.PrivateState = res.NextPrivateState
-    return CircuitResults{
-        Result:      res.Result,
-        Context:     nextCtx,
-        InputBytes:  res.InputBytes,
-        OutputBytes: res.OutputBytes,
-    }, nil
+func (cs *VaultCircuits) Deposit(ctx runtimeffi.CircuitContext, Coin ShieldedCoinInfo) (runtimeffi.CircuitResults, error) {
+    return runtimeffi.RunCircuit(cs.executable, "deposit", ctx, Coin.ToRuntimeValue())
 }
-func (cs *VaultCircuits) Withdraw(ctx CircuitContext, Qcoin QualifiedShieldedCoinInfo, Recipient ZswapCoinPublicKey, Value *big.Int) (CircuitResults, error) {
-    var ledgerParams *[]byte
-    if ctx.LedgerParametersBytes != nil { ledgerParams = &ctx.LedgerParametersBytes }
-    record := runtimeffi.CircuitCallContextRecord{
-        ContractAddressBytes: ctx.ContractAddressBytes,
-        PrivateState:         ctx.PrivateState.(runtimeffi.RuntimeValue),
-        CoinPublicKeyBytes:   ctx.CoinPublicKeyBytes,
-        CurrentTimeSecs:      ctx.CurrentTimeSecs,
-        LedgerParametersBytes: ledgerParams,
-    }
-    res, err := cs.executable.ExecuteCircuit("withdraw", record, ctx.ContractStateBytes, runtimeffi.RuntimeValueArray{Items: []runtimeffi.RuntimeValue{ Qcoin.ToRuntimeValue(), Recipient.ToRuntimeValue(), runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Value)} }})
-    if err != nil { return CircuitResults{}, err }
-    nextCtx := ctx
-    nextCtx.ContractStateBytes = res.NextContractStateBytes
-    nextCtx.PrivateState = res.NextPrivateState
-    return CircuitResults{
-        Result:      res.Result,
-        Context:     nextCtx,
-        InputBytes:  res.InputBytes,
-        OutputBytes: res.OutputBytes,
-    }, nil
+func (cs *VaultCircuits) Withdraw(ctx runtimeffi.CircuitContext, Qcoin QualifiedShieldedCoinInfo, Recipient ZswapCoinPublicKey, Value *big.Int) (runtimeffi.CircuitResults, error) {
+    return runtimeffi.RunCircuit(cs.executable, "withdraw", ctx, runtimeffi.RuntimeValueArray{Items: []runtimeffi.RuntimeValue{ Qcoin.ToRuntimeValue(), Recipient.ToRuntimeValue(), runtimeffi.RuntimeValueInt{Value: fmt.Sprintf("%d", Value)} }})
 }
 
 // VaultHandle is a typed handle to a deployed or joined Vault contract on a Chain.

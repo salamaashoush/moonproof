@@ -37,7 +37,7 @@ const STUBS: &str = r#"using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
-namespace uniffi.moonproof;
+namespace uniffi.moonproof {
 
 public interface Witnesses {}
 
@@ -119,6 +119,8 @@ public sealed class Contract : IDisposable {
     public Contract AsAccount(string name) => this;
     public Task<RuntimeValue> Call(string circuit, RuntimeValue[] args) => Task.FromResult<RuntimeValue>(new RuntimeValue.Null());
     public Task<Receipt> Tx(string circuit, RuntimeValue[] args) => Task.FromResult(new Receipt());
+    public Task<byte[]> Prove(string circuit, RuntimeValue[] args) => Task.FromResult(System.Array.Empty<byte>());
+    public Task<RuntimeValue> MerklePath(string field, RuntimeValue leaf, ulong? index) => Task.FromResult<RuntimeValue>(new RuntimeValue.Null());
     public Task<RuntimeValue> Read(string field) => Task.FromResult<RuntimeValue>(new RuntimeValue.Null());
     public Task<RuntimeValue> State() => Task.FromResult<RuntimeValue>(new RuntimeValue.Null());
     public Task<RuntimeValue> PrivateState() => Task.FromResult<RuntimeValue>(new RuntimeValue.Null());
@@ -131,6 +133,42 @@ public sealed class Chain {
     public Task<Contract> DeployWith(string contract, DeployOptions options, Witnesses witnesses) => Task.FromResult(new Contract());
     public Task<Contract> Join(string contract, string address) => Task.FromResult(new Contract());
     public Task<Contract> JoinWith(string contract, string address, RuntimeValue privateState, Witnesses witnesses) => Task.FromResult(new Contract());
+}
+}
+
+namespace Moonproof {
+using System;
+using System.Threading.Tasks;
+using uniffi.moonproof;
+
+public sealed record CircuitContext(
+    byte[] ContractAddressBytes,
+    byte[] ContractStateBytes,
+    object PrivateState,
+    byte[] CoinPublicKeyBytes,
+    long CurrentTimeSecs,
+    byte[] LedgerParametersBytes = null);
+public sealed record CircuitResults(object Result, CircuitContext Context, byte[] InputBytes, byte[] OutputBytes);
+public sealed record ConstructorContext(object InitialPrivateState, byte[] CoinPublicKeyBytes, byte[] SigningKeyBytes = null);
+public sealed record ConstructorResult(byte[] InitialContractStateBytes, object InitialPrivateState);
+
+public abstract class ContractHandleBase : IDisposable {
+    public Contract Contract { get; }
+    protected ContractHandleBase(Contract contract) { Contract = contract; }
+    public string Address => Contract.Address();
+    public string Name => Contract.Name();
+    public Task<RuntimeValue> StateAsync() => Contract.State();
+    public Task<RuntimeValue> PrivateStateAsync() => Contract.PrivateState();
+    public Task<byte[]> PublicStateAsync() => Contract.PublicState();
+    public void Dispose() => Contract.Dispose();
+}
+
+public static class MoonproofExtensions {
+    public static Task<ConstructorResult> RunInitializeAsync(this IrExecutable exec, ConstructorContext ctx, RuntimeValue args)
+        => Task.FromResult(new ConstructorResult(System.Array.Empty<byte>(), new RuntimeValue.Null()));
+    public static Task<CircuitResults> RunCircuitAsync(this IrExecutable exec, string circuitName, CircuitContext ctx, RuntimeValue args)
+        => Task.FromResult(new CircuitResults(new RuntimeValue.Null(), ctx, System.Array.Empty<byte>(), System.Array.Empty<byte>()));
+}
 }
 "#;
 

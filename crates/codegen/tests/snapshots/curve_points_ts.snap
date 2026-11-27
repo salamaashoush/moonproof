@@ -159,114 +159,18 @@ export class CurvePoints<PS, W extends Witnesses<PS> = Witnesses<PS>> {
     this.executable = IrExecutable.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);
     this.ledgerSchemas = this.executable.ledgerSchemas();
     this.circuits = {
-      swapJubjub: async (context: CircuitContext<PS>, p: JubjubPoint): Promise<CircuitResults<PS, JubjubPoint>> => {
-        const res = await this.executable.executeCircuit("swapJubjub", {
-          contractAddressBytes: context.contractAddressBytes,
-          privateState: context.privateState as unknown as RuntimeValue,
-          coinPublicKeyBytes: context.coinPublicKeyBytes,
-          currentTimeSecs: Number(context.currentTimeSecs),
-          ledgerParametersBytes: context.ledgerParametersBytes,
-        }, context.contractStateBytes, p as unknown as RuntimeValue);
-        return {
-          result: res.result as unknown as JubjubPoint,
-          context: {
-            ...context,
-            contractStateBytes: res.nextContractStateBytes,
-            privateState: res.nextPrivateState as unknown as PS,
-          },
-          proofData: { input: res.inputBytes, output: res.outputBytes },
-        };
-      },
-      swapK1: async (context: CircuitContext<PS>, p: Secp256k1Point): Promise<CircuitResults<PS, Secp256k1Point>> => {
-        const res = await this.executable.executeCircuit("swapK1", {
-          contractAddressBytes: context.contractAddressBytes,
-          privateState: context.privateState as unknown as RuntimeValue,
-          coinPublicKeyBytes: context.coinPublicKeyBytes,
-          currentTimeSecs: Number(context.currentTimeSecs),
-          ledgerParametersBytes: context.ledgerParametersBytes,
-        }, context.contractStateBytes, p as unknown as RuntimeValue);
-        return {
-          result: res.result as unknown as Secp256k1Point,
-          context: {
-            ...context,
-            contractStateBytes: res.nextContractStateBytes,
-            privateState: res.nextPrivateState as unknown as PS,
-          },
-          proofData: { input: res.inputBytes, output: res.outputBytes },
-        };
-      },
-      swapR1: async (context: CircuitContext<PS>, p: Secp256r1Point): Promise<CircuitResults<PS, Secp256r1Point>> => {
-        const res = await this.executable.executeCircuit("swapR1", {
-          contractAddressBytes: context.contractAddressBytes,
-          privateState: context.privateState as unknown as RuntimeValue,
-          coinPublicKeyBytes: context.coinPublicKeyBytes,
-          currentTimeSecs: Number(context.currentTimeSecs),
-          ledgerParametersBytes: context.ledgerParametersBytes,
-        }, context.contractStateBytes, p as unknown as RuntimeValue);
-        return {
-          result: res.result as unknown as Secp256r1Point,
-          context: {
-            ...context,
-            contractStateBytes: res.nextContractStateBytes,
-            privateState: res.nextPrivateState as unknown as PS,
-          },
-          proofData: { input: res.inputBytes, output: res.outputBytes },
-        };
-      },
-      swapEd: async (context: CircuitContext<PS>, p: Curve25519Point): Promise<CircuitResults<PS, Curve25519Point>> => {
-        const res = await this.executable.executeCircuit("swapEd", {
-          contractAddressBytes: context.contractAddressBytes,
-          privateState: context.privateState as unknown as RuntimeValue,
-          coinPublicKeyBytes: context.coinPublicKeyBytes,
-          currentTimeSecs: Number(context.currentTimeSecs),
-          ledgerParametersBytes: context.ledgerParametersBytes,
-        }, context.contractStateBytes, p as unknown as RuntimeValue);
-        return {
-          result: res.result as unknown as Curve25519Point,
-          context: {
-            ...context,
-            contractStateBytes: res.nextContractStateBytes,
-            privateState: res.nextPrivateState as unknown as PS,
-          },
-          proofData: { input: res.inputBytes, output: res.outputBytes },
-        };
-      },
-      setEdFromSignature: async (context: CircuitContext<PS>, sig: Ed25519Signature): Promise<CircuitResults<PS, []>> => {
-        const res = await this.executable.executeCircuit("setEdFromSignature", {
-          contractAddressBytes: context.contractAddressBytes,
-          privateState: context.privateState as unknown as RuntimeValue,
-          coinPublicKeyBytes: context.coinPublicKeyBytes,
-          currentTimeSecs: Number(context.currentTimeSecs),
-          ledgerParametersBytes: context.ledgerParametersBytes,
-        }, context.contractStateBytes, sig as unknown as RuntimeValue);
-        return {
-          result: res.result as unknown as [],
-          context: {
-            ...context,
-            contractStateBytes: res.nextContractStateBytes,
-            privateState: res.nextPrivateState as unknown as PS,
-          },
-          proofData: { input: res.inputBytes, output: res.outputBytes },
-        };
-      },
-      setWeierstrass: async (context: CircuitContext<PS>, keys: WeierstrassKeys): Promise<CircuitResults<PS, []>> => {
-        const res = await this.executable.executeCircuit("setWeierstrass", {
-          contractAddressBytes: context.contractAddressBytes,
-          privateState: context.privateState as unknown as RuntimeValue,
-          coinPublicKeyBytes: context.coinPublicKeyBytes,
-          currentTimeSecs: Number(context.currentTimeSecs),
-          ledgerParametersBytes: context.ledgerParametersBytes,
-        }, context.contractStateBytes, keys as unknown as RuntimeValue);
-        return {
-          result: res.result as unknown as [],
-          context: {
-            ...context,
-            contractStateBytes: res.nextContractStateBytes,
-            privateState: res.nextPrivateState as unknown as PS,
-          },
-          proofData: { input: res.inputBytes, output: res.outputBytes },
-        };
-      },
+      swapJubjub: (context: CircuitContext<PS>, p: JubjubPoint): Promise<CircuitResults<PS, JubjubPoint>> =>
+        this._exec<JubjubPoint>("swapJubjub", context, p),
+      swapK1: (context: CircuitContext<PS>, p: Secp256k1Point): Promise<CircuitResults<PS, Secp256k1Point>> =>
+        this._exec<Secp256k1Point>("swapK1", context, p),
+      swapR1: (context: CircuitContext<PS>, p: Secp256r1Point): Promise<CircuitResults<PS, Secp256r1Point>> =>
+        this._exec<Secp256r1Point>("swapR1", context, p),
+      swapEd: (context: CircuitContext<PS>, p: Curve25519Point): Promise<CircuitResults<PS, Curve25519Point>> =>
+        this._exec<Curve25519Point>("swapEd", context, p),
+      setEdFromSignature: (context: CircuitContext<PS>, sig: Ed25519Signature): Promise<CircuitResults<PS, []>> =>
+        this._exec<[]>("setEdFromSignature", context, sig),
+      setWeierstrass: (context: CircuitContext<PS>, keys: WeierstrassKeys): Promise<CircuitResults<PS, []>> =>
+        this._exec<[]>("setWeierstrass", context, keys),
     };
     this.impureCircuits = this.circuits;
     this.provableCircuits = this.circuits;
@@ -309,6 +213,21 @@ export class CurvePoints<PS, W extends Witnesses<PS> = Witnesses<PS>> {
   /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */
   static adaptWitnesses<PS>(_witnesses: Witnesses<PS>): CurvePointsChainWitnesses<PS> {
     return {} as CurvePointsChainWitnesses<PS>;
+  }
+
+  private async _exec<R>(name: string, context: CircuitContext<PS>, args: unknown): Promise<CircuitResults<PS, R>> {
+    const res = await this.executable.executeCircuit(name, {
+      contractAddressBytes: context.contractAddressBytes,
+      privateState: context.privateState as unknown as RuntimeValue,
+      coinPublicKeyBytes: context.coinPublicKeyBytes,
+      currentTimeSecs: Number(context.currentTimeSecs),
+      ledgerParametersBytes: context.ledgerParametersBytes,
+    }, context.contractStateBytes, args as unknown as RuntimeValue);
+    return {
+      result: res.result as unknown as R,
+      context: { ...context, contractStateBytes: res.nextContractStateBytes, privateState: res.nextPrivateState as unknown as PS },
+      proofData: { input: res.inputBytes, output: res.outputBytes },
+    };
   }
 
   get rawExecutable(): IrExecutable { return this.executable; }

@@ -8,37 +8,6 @@ require 'base64'
 require 'moonproof'
 
 module Registry
-  module_function
-
-  def to_runtime_value(v)
-    return v if v.is_a?(Moonproof::RuntimeValue)
-    case v
-    when nil then Moonproof::RuntimeValue::NULL.new
-    when true, false then Moonproof::RuntimeValue::BOOL.new(v)
-    when Integer then Moonproof::RuntimeValue::INT.new(v.to_s)
-    when String
-      if v.encoding == Encoding::BINARY
-        Moonproof::RuntimeValue::BYTES.new(v)
-      else
-        Moonproof::RuntimeValue::STR.new(v)
-      end
-    when Array then Moonproof::RuntimeValue::ARRAY.new(v.map { |x| to_runtime_value(x) })
-    when Hash
-      Moonproof::RuntimeValue::OBJECT.new(v.map { |k, x| Moonproof::RuntimeValueEntry.new(key: k.to_s, value: to_runtime_value(x)) })
-    else
-      raise TypeError, "cannot convert #{v.class} to RuntimeValue"
-    end
-  end
-
-  def from_runtime_value(v)
-    return nil if v.null?
-    return v.value if v.bool? || v.bytes? || v.str?
-    return v.value.to_i if v.int?
-    return v.items.map { |x| from_runtime_value(x) } if v.array?
-    return v.entries.to_h { |e| [e.key, from_runtime_value(e.value)] } if v.object?
-    v
-  end
-
   CONTRACT_NAME = 'registry'
   PROVABLE_CIRCUITS = ['incrementBy'].freeze
   VERIFIER_KEY_DIGESTS = {
@@ -49,23 +18,10 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
 
   Args = Struct.new(:_unused, keyword_init: true)
 
-  CircuitContext = Struct.new(
-    :contract_address_bytes, :contract_state_bytes,
-    :private_state, :coin_public_key_bytes, :current_time_secs,
-    :ledger_parameters_bytes, keyword_init: true
-  )
-
-  CircuitResults = Struct.new(
-    :result, :context, :input_bytes, :output_bytes, keyword_init: true
-  )
-
-  ConstructorContext = Struct.new(
-    :initial_private_state, :coin_public_key_bytes, :signing_key_bytes, keyword_init: true
-  )
-
-  ConstructorResult = Struct.new(
-    :initial_contract_state_bytes, :initial_private_state, keyword_init: true
-  )
+  CircuitContext = Moonproof::CircuitContext
+  CircuitResults = Moonproof::CircuitResults
+  ConstructorContext = Moonproof::ConstructorContext
+  ConstructorResult = Moonproof::ConstructorResult
 
   Ledger = Struct.new(
     :round,
@@ -86,16 +42,7 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
     end
 
     def initial_state(ctx)
-      record = Moonproof::ConstructorContextRecord.new(
-        initial_private_state: Registry.to_runtime_value(ctx.initial_private_state),
-        coin_public_key_bytes: ctx.coin_public_key_bytes,
-        signing_key_bytes: ctx.signing_key_bytes,
-      )
-      res = @executable.initialize_blocking(record, Moonproof::RuntimeValue::NULL.new)
-      ConstructorResult.new(
-        initial_contract_state_bytes: res.initial_contract_state_bytes,
-        initial_private_state: Registry.from_runtime_value(res.initial_private_state),
-      )
+      Moonproof.run_initialize(@executable, ctx, Moonproof::RuntimeValue::NULL.new)
     end
 
     def ledger(state)
@@ -113,97 +60,35 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
     end
 
     def incrementBy(ctx, amount)
-      record = Moonproof::CircuitCallContextRecord.new(
-        contract_address_bytes: ctx.contract_address_bytes,
-        private_state: Registry.to_runtime_value(ctx.private_state),
-        coin_public_key_bytes: ctx.coin_public_key_bytes,
-        current_time_secs: ctx.current_time_secs.to_i,
-        ledger_parameters_bytes: ctx.ledger_parameters_bytes,
-      )
-      res = @executable.execute_circuit_blocking('incrementBy', record, ctx.contract_state_bytes, Registry.to_runtime_value(amount))
-      next_ctx = CircuitContext.new(
-        contract_address_bytes: ctx.contract_address_bytes,
-        contract_state_bytes: res.next_contract_state_bytes,
-        private_state: Registry.from_runtime_value(res.next_private_state),
-        coin_public_key_bytes: ctx.coin_public_key_bytes,
-        current_time_secs: ctx.current_time_secs,
-        ledger_parameters_bytes: ctx.ledger_parameters_bytes,
-      )
-      CircuitResults.new(
-        result: res.result,
-        context: next_ctx,
-        input_bytes: res.input_bytes,
-        output_bytes: res.output_bytes,
-      )
+      Moonproof.run_circuit(@executable, 'incrementBy', ctx, Moonproof.to_runtime_value(amount))
     end
   end
 
   PURE_CIRCUITS = {}.freeze
 
   def self.deploy(chain, as: nil, args: nil, private_state: nil, witnesses: nil)
-    Handle.new(
-      chain.deploy(
-        CONTRACT_NAME,
-        as: as,
-        args: args,
-        private_state: private_state,
-        witnesses: witnesses,
-      )
-    )
+    Handle.new(chain.deploy(CONTRACT_NAME, as: as, args: args, private_state: private_state, witnesses: witnesses))
   end
 
   def self.join(chain, address, private_state: nil, witnesses: nil)
-    Handle.new(
-      chain.join(
-        CONTRACT_NAME,
-        address,
-        private_state: private_state,
-        witnesses: witnesses,
-      )
-    )
+    Handle.new(chain.join(CONTRACT_NAME, address, private_state: private_state, witnesses: witnesses))
   end
 
-  class Handle
-    attr_reader :contract
-
-    def initialize(contract)
-      @contract = contract
-    end
-
-    def address
-      @contract.address
-    end
-
-    def name
-      @contract.name
-    end
-
+  class Handle < Moonproof::ContractHandle
     def as_account(name)
       Handle.new(@contract.as_account(name))
     end
 
-    def state
-      @contract.state
-    end
-
-    def private_state
-      @contract.private_state
-    end
-
-    def public_state
-      @contract.public_state
-    end
-
     def incrementBy(amount)
-      @contract.call('incrementBy', Registry.to_runtime_value(amount))
+      @contract.call('incrementBy', Moonproof.to_runtime_value(amount))
     end
 
     def incrementBy_tx(amount)
-      @contract.tx('incrementBy', Registry.to_runtime_value(amount))
+      @contract.tx('incrementBy', Moonproof.to_runtime_value(amount))
     end
 
     def prove_incrementBy(amount)
-      @contract.prove('incrementBy', Registry.to_runtime_value(amount))
+      @contract.prove('incrementBy', Moonproof.to_runtime_value(amount))
     end
 
     def read_round

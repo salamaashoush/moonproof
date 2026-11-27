@@ -152,42 +152,10 @@ export class Vault<PS, W extends Witnesses<PS> = Witnesses<PS>> {
     this.executable = IrExecutable.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);
     this.ledgerSchemas = this.executable.ledgerSchemas();
     this.circuits = {
-      deposit: async (context: CircuitContext<PS>, coin: ShieldedCoinInfo): Promise<CircuitResults<PS, []>> => {
-        const res = await this.executable.executeCircuit("deposit", {
-          contractAddressBytes: context.contractAddressBytes,
-          privateState: context.privateState as unknown as RuntimeValue,
-          coinPublicKeyBytes: context.coinPublicKeyBytes,
-          currentTimeSecs: Number(context.currentTimeSecs),
-          ledgerParametersBytes: context.ledgerParametersBytes,
-        }, context.contractStateBytes, coin as unknown as RuntimeValue);
-        return {
-          result: res.result as unknown as [],
-          context: {
-            ...context,
-            contractStateBytes: res.nextContractStateBytes,
-            privateState: res.nextPrivateState as unknown as PS,
-          },
-          proofData: { input: res.inputBytes, output: res.outputBytes },
-        };
-      },
-      withdraw: async (context: CircuitContext<PS>, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: bigint): Promise<CircuitResults<PS, ShieldedSendResult>> => {
-        const res = await this.executable.executeCircuit("withdraw", {
-          contractAddressBytes: context.contractAddressBytes,
-          privateState: context.privateState as unknown as RuntimeValue,
-          coinPublicKeyBytes: context.coinPublicKeyBytes,
-          currentTimeSecs: Number(context.currentTimeSecs),
-          ledgerParametersBytes: context.ledgerParametersBytes,
-        }, context.contractStateBytes, [qcoin, recipient, value] as unknown as RuntimeValue);
-        return {
-          result: res.result as unknown as ShieldedSendResult,
-          context: {
-            ...context,
-            contractStateBytes: res.nextContractStateBytes,
-            privateState: res.nextPrivateState as unknown as PS,
-          },
-          proofData: { input: res.inputBytes, output: res.outputBytes },
-        };
-      },
+      deposit: (context: CircuitContext<PS>, coin: ShieldedCoinInfo): Promise<CircuitResults<PS, []>> =>
+        this._exec<[]>("deposit", context, coin),
+      withdraw: (context: CircuitContext<PS>, qcoin: QualifiedShieldedCoinInfo, recipient: ZswapCoinPublicKey, value: bigint): Promise<CircuitResults<PS, ShieldedSendResult>> =>
+        this._exec<ShieldedSendResult>("withdraw", context, [qcoin, recipient, value]),
     };
     this.impureCircuits = this.circuits;
     this.provableCircuits = this.circuits;
@@ -226,6 +194,21 @@ export class Vault<PS, W extends Witnesses<PS> = Witnesses<PS>> {
   /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */
   static adaptWitnesses<PS>(_witnesses: Witnesses<PS>): VaultChainWitnesses<PS> {
     return {} as VaultChainWitnesses<PS>;
+  }
+
+  private async _exec<R>(name: string, context: CircuitContext<PS>, args: unknown): Promise<CircuitResults<PS, R>> {
+    const res = await this.executable.executeCircuit(name, {
+      contractAddressBytes: context.contractAddressBytes,
+      privateState: context.privateState as unknown as RuntimeValue,
+      coinPublicKeyBytes: context.coinPublicKeyBytes,
+      currentTimeSecs: Number(context.currentTimeSecs),
+      ledgerParametersBytes: context.ledgerParametersBytes,
+    }, context.contractStateBytes, args as unknown as RuntimeValue);
+    return {
+      result: res.result as unknown as R,
+      context: { ...context, contractStateBytes: res.nextContractStateBytes, privateState: res.nextPrivateState as unknown as PS },
+      proofData: { input: res.inputBytes, output: res.outputBytes },
+    };
   }
 
   get rawExecutable(): IrExecutable { return this.executable; }

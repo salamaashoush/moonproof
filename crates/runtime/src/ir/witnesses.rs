@@ -71,3 +71,91 @@ impl Witnesses for NoWitnesses {
         )))
     }
 }
+
+type ScriptedHandler =
+    std::sync::Arc<dyn Fn(&Value, &Value) -> Result<WitnessResult> + Send + Sync>;
+type FallbackHandler =
+    std::sync::Arc<dyn Fn(&str, &Value, &Value) -> Result<WitnessResult> + Send + Sync>;
+
+/// Scripted-witnesses test helper. Register per-witness callbacks with
+/// [`Self::with`] / [`Self::with_const`]; unscripted witnesses fall through to
+/// the registered fallback (or error).
+#[derive(Clone, Default)]
+pub struct ScriptedWitnesses {
+    scripts: std::collections::HashMap<String, ScriptedHandler>,
+    fallback: Option<FallbackHandler>,
+}
+
+impl std::fmt::Debug for ScriptedWitnesses {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScriptedWitnesses")
+            .field("scripts", &self.scripts.keys().collect::<Vec<_>>())
+            .field("has_fallback", &self.fallback.is_some())
+            .finish()
+    }
+}
+
+impl ScriptedWitnesses {
+    /// Construct an empty mock — every witness invocation errors until scripted.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Register a callback for `witness_name`.
+    #[must_use]
+    pub fn with<F>(mut self, witness_name: impl Into<String>, f: F) -> Self
+    where
+        F: Fn(&Value, &Value) -> Result<WitnessResult> + Send + Sync + 'static,
+    {
+        self.scripts.insert(witness_name.into(), std::sync::Arc::new(f));
+        self
+    }
+
+    /// Register a constant-value callback for `witness_name`.
+    #[must_use]
+    pub fn with_const(
+        self,
+        witness_name: impl Into<String>,
+        observed: Value,
+        next_private_state: Value,
+    ) -> Self {
+        self.with(witness_name, move |_args, _ps| {
+            Ok(WitnessResult {
+                observed: observed.clone(),
+                next_private_state: next_private_state.clone(),
+            })
+        })
+    }
+
+    /// Register a fallback for any unscripted witness invocation.
+    #[must_use]
+    pub fn with_fallback<F>(mut self, f: F) -> Self
+    where
+        F: Fn(&str, &Value, &Value) -> Result<WitnessResult> + Send + Sync + 'static,
+    {
+        self.fallback = Some(std::sync::Arc::new(f));
+        self
+    }
+}
+
+impl Witnesses for ScriptedWitnesses {
+    fn invoke(
+        &self,
+        witness_name: &str,
+        args: &Value,
+        private_state: &Value,
+    ) -> Result<WitnessResult> {
+        if let Some(f) = self.scripts.get(witness_name) {
+            return f(args, private_state);
+        }
+        if let Some(f) = self.fallback.as_ref() {
+            return f(witness_name, args, private_state);
+        }
+        Err(super::error::IrDriverError::Witness(format!(
+            "mock witnesses received invocation for '{witness_name}' but no script \
+             or fallback was registered; call `.with(\"{witness_name}\", ...)` \
+             before deploy"
+        )))
+    }
+}

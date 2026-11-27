@@ -12,13 +12,18 @@ source: crates/codegen/tests/golden.rs
 from __future__ import annotations
 
 import base64
-from dataclasses import dataclass, fields, is_dataclass
-from typing import Any, Awaitable, List, Optional, Union
+from dataclasses import dataclass
+from typing import Any, List, Optional, Union
 
 from moonproof import (
     Account,
     Chain,
+    CircuitContext,
+    CircuitResults,
+    ConstructorContext,
+    ConstructorResult,
     Contract,
+    ContractHandle,
     ContractStateHandle,
     HistoricMerkleTreeSnapshot,
     IrExecutable,
@@ -26,105 +31,22 @@ from moonproof import (
     MerkleTreeSnapshot,
     Receipt,
     RuntimeValue,
-    RuntimeValueEntry,
     Witnesses,
+    run_circuit,
+    run_initialize,
+    to_runtime_value,
 )
-
-def _to_runtime_value(v: Any) -> RuntimeValue:
-    if isinstance(v, RuntimeValue):
-        return v
-    if v is None:
-        return RuntimeValue.NULL()
-    if isinstance(v, bool):
-        return RuntimeValue.BOOL(value=v)
-    if isinstance(v, int):
-        return RuntimeValue.INT(value=str(v))
-    if isinstance(v, (bytes, bytearray)):
-        return RuntimeValue.BYTES(value=bytes(v))
-    if isinstance(v, str):
-        return RuntimeValue.STR(value=v)
-    if isinstance(v, (list, tuple)):
-        return RuntimeValue.ARRAY(items=[_to_runtime_value(x) for x in v])
-    if isinstance(v, dict):
-        return RuntimeValue.OBJECT(entries=[
-            RuntimeValueEntry(key=str(k), value=_to_runtime_value(x)) for k, x in v.items()
-        ])
-    if is_dataclass(v) and not isinstance(v, type):
-        return RuntimeValue.OBJECT(entries=[
-            RuntimeValueEntry(key=f.name, value=_to_runtime_value(getattr(v, f.name)))
-            for f in fields(v)
-        ])
-    raise TypeError(f"cannot convert {type(v).__name__} to RuntimeValue")
-
-def _from_runtime_value(v: RuntimeValue) -> Any:
-    if v.is_NULL():
-        return None
-    if v.is_BOOL():
-        return v.value
-    if v.is_INT():
-        return int(v.value)
-    if v.is_BYTES():
-        return v.value
-    if v.is_STR():
-        return v.value
-    if v.is_ARRAY():
-        return [_from_runtime_value(x) for x in v.items]
-    if v.is_OBJECT():
-        return {e.key: _from_runtime_value(e.value) for e in v.entries}
-    return v
 
 @dataclass
 class RegistryArgs:
     pass
 
 @dataclass
-class CircuitContext:
-    contract_address_bytes: bytes
-    contract_state_bytes: bytes
-    private_state: Any
-    coin_public_key_bytes: bytes
-    current_time_secs: int
-    ledger_parameters_bytes: Optional[bytes] = None
-
-@dataclass
-class CircuitResults:
-    result: Any
-    context: CircuitContext
-    input_bytes: bytes
-    output_bytes: bytes
-
-@dataclass
-class ConstructorContext:
-    initial_private_state: Any
-    coin_public_key_bytes: bytes
-    signing_key_bytes: Optional[bytes] = None
-
-@dataclass
-class ConstructorResult:
-    initial_contract_state_bytes: bytes
-    initial_private_state: Any
-
-@dataclass
 class RegistryLedger:
     round: int
 
-class RegistryHandle:
+class RegistryHandle(ContractHandle):
     """Typed handle to a deployed or joined ``Registry`` contract on a :class:`Chain`."""
-
-    def __init__(self, contract: Contract) -> None:
-        self._contract: Contract = contract
-
-    @property
-    def contract(self) -> Contract:
-        return self._contract
-
-    @property
-    def address(self) -> str:
-        return self._contract.address
-
-    @property
-    def name(self) -> str:
-        return self._contract.name
 
     def as_(self, account: Union[str, Account]) -> RegistryHandle:
         return RegistryHandle(self._contract.as_(account))
@@ -132,23 +54,14 @@ class RegistryHandle:
     def as_account(self, account: Union[str, Account]) -> RegistryHandle:
         return self.as_(account)
 
-    def state(self) -> dict[str, Any]:
-        return self._contract.state()
-
-    def private_state(self) -> Any:
-        return self._contract.private_state()
-
-    def public_state(self) -> bytes:
-        return self._contract.public_state()
-
     def incrementBy(self, amount: int) -> int:
-        return int(self._contract.call("incrementBy", _to_runtime_value(amount)))
+        return int(self._contract.call("incrementBy", to_runtime_value(amount)))
 
     def incrementBy_tx(self, amount: int) -> Receipt:
-        return self._contract.tx("incrementBy", _to_runtime_value(amount))
+        return self._contract.tx("incrementBy", to_runtime_value(amount))
 
     def prove_incrementBy(self, amount: int) -> bytes:
-        return self._contract.prove("incrementBy", _to_runtime_value(amount))
+        return self._contract.prove("incrementBy", to_runtime_value(amount))
 
     def read_round(self) -> int:
         return int(self._contract.read("round"))
@@ -186,17 +99,7 @@ class Registry:
     async def initial_state(
         self, ctx: ConstructorContext
     ) -> ConstructorResult:
-        from moonproof import ConstructorContextRecord
-        record = ConstructorContextRecord(
-            initial_private_state=_to_runtime_value(ctx.initial_private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            signing_key_bytes=ctx.signing_key_bytes,
-        )
-        res = await self._executable.initialize(record, RuntimeValue.NULL())
-        return ConstructorResult(
-            initial_contract_state_bytes=res.initial_contract_state_bytes,
-            initial_private_state=_from_runtime_value(res.initial_private_state),
-        )
+        return await run_initialize(self._executable, ctx, RuntimeValue.NULL())
 
     def ledger(self, state: Union[bytes, ContractStateHandle]) -> RegistryLedger:
         handle = state if isinstance(state, ContractStateHandle) else ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)
@@ -249,27 +152,4 @@ class _RegistryCircuits:
         self._executable = executable
 
     async def incrementBy(self, ctx: CircuitContext, amount: int) -> CircuitResults:
-        from moonproof import CircuitCallContextRecord
-        record = CircuitCallContextRecord(
-            contract_address_bytes=ctx.contract_address_bytes,
-            private_state=_to_runtime_value(ctx.private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=int(ctx.current_time_secs),
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        res = await self._executable.execute_circuit("incrementBy", record, ctx.contract_state_bytes, _to_runtime_value(amount))
-        # Refresh ctx so callers see the rotated state. ret typing: int
-        next_ctx = CircuitContext(
-            contract_address_bytes=ctx.contract_address_bytes,
-            contract_state_bytes=res.next_contract_state_bytes,
-            private_state=_from_runtime_value(res.next_private_state),
-            coin_public_key_bytes=ctx.coin_public_key_bytes,
-            current_time_secs=ctx.current_time_secs,
-            ledger_parameters_bytes=ctx.ledger_parameters_bytes,
-        )
-        return CircuitResults(
-            result=res.result,
-            context=next_ctx,
-            input_bytes=res.input_bytes,
-            output_bytes=res.output_bytes,
-        )
+        return await run_circuit(self._executable, "incrementBy", ctx, to_runtime_value(amount))  # returns int

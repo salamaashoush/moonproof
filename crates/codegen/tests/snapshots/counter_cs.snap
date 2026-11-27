@@ -7,34 +7,12 @@ source: crates/codegen/tests/golden.rs
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Moonproof;
 using uniffi.moonproof;
 
 namespace App.Contracts.Counter;
 
 public sealed record CounterArgs();
-
-public sealed record CircuitContext(
-    byte[] ContractAddressBytes,
-    byte[] ContractStateBytes,
-    object PrivateState,
-    byte[] CoinPublicKeyBytes,
-    long CurrentTimeSecs,
-    byte[]? LedgerParametersBytes = null);
-
-public sealed record CircuitResults(
-    object Result,
-    CircuitContext Context,
-    byte[] InputBytes,
-    byte[] OutputBytes);
-
-public sealed record ConstructorContext(
-    object InitialPrivateState,
-    byte[] CoinPublicKeyBytes,
-    byte[]? SigningKeyBytes = null);
-
-public sealed record ConstructorResult(
-    byte[] InitialContractStateBytes,
-    object InitialPrivateState);
 
 public sealed class CounterLedger {
     public ulong Round { get; init; } = default!;
@@ -62,15 +40,8 @@ RuntimeIrCborBase64 = "<scrubbed>
         Circuits = new CounterCircuits(_executable);
     }
 
-    public async System.Threading.Tasks.Task<ConstructorResult> InitialState(ConstructorContext ctx) {
-        var record = new ConstructorContextRecord(
-            InitialPrivateState: (RuntimeValue)ctx.InitialPrivateState,
-            CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,
-            SigningKeyBytes: ctx.SigningKeyBytes
-        );
-        var res = await _executable.Initialize(record, new RuntimeValue.Null());
-        return new ConstructorResult(res.InitialContractStateBytes, res.InitialPrivateState);
-    }
+    public Task<ConstructorResult> InitialState(ConstructorContext ctx) =>
+        _executable.RunInitializeAsync(ctx, new RuntimeValue.Null());
 
     public CounterLedger Ledger(byte[] state) {
         var handle = ContractStateHandle.FromBytesWithSchemas(state, _ledgerSchemas);
@@ -107,36 +78,14 @@ RuntimeIrCborBase64 = "<scrubbed>
 public sealed class CounterCircuits {
     private readonly IrExecutable _executable;
     public CounterCircuits(IrExecutable executable) { _executable = executable; }
-    public async System.Threading.Tasks.Task<CircuitResults> Increment(CircuitContext ctx) {
-        var record = new CircuitCallContextRecord(
-            ContractAddressBytes: ctx.ContractAddressBytes,
-            PrivateState: (RuntimeValue)ctx.PrivateState,
-            CoinPublicKeyBytes: ctx.CoinPublicKeyBytes,
-            CurrentTimeSecs: ctx.CurrentTimeSecs,
-            LedgerParametersBytes: ctx.LedgerParametersBytes
-        );
-        var res = await _executable.ExecuteCircuit("increment", record, ctx.ContractStateBytes, new RuntimeValue.Null());
-        var nextCtx = ctx with {
-            ContractStateBytes = res.NextContractStateBytes,
-            PrivateState = res.NextPrivateState
-        };
-        return new CircuitResults(res.Result, nextCtx, res.InputBytes, res.OutputBytes);
-    }
+    public Task<CircuitResults> Increment(CircuitContext ctx) =>
+        _executable.RunCircuitAsync("increment", ctx, new RuntimeValue.Null());
 }
 
-public sealed class CounterHandle : IDisposable {
-    public Contract Contract { get; }
-
-    public CounterHandle(Contract contract) { Contract = contract; }
-
-    public string Address => Contract.Address();
-    public string Name => Contract.Name();
+public sealed class CounterHandle : ContractHandleBase {
+    public CounterHandle(Contract contract) : base(contract) {}
 
     public CounterHandle AsAccount(string name) => new CounterHandle(Contract.AsAccount(name));
-
-    public Task<RuntimeValue> StateAsync() => Contract.State();
-    public Task<RuntimeValue> PrivateStateAsync() => Contract.PrivateState();
-    public Task<byte[]> PublicStateAsync() => Contract.PublicState();
 
     public Task<RuntimeValue> IncrementAsync() =>
         Contract.Call("increment", System.Array.Empty<RuntimeValue>());
@@ -150,5 +99,4 @@ public sealed class CounterHandle : IDisposable {
     public async Task<ulong> ReadRoundAsync() =>
         ulong.Parse(((RuntimeValue.Int)(await Contract.Read("round"))).Value);
 
-    public void Dispose() => Contract.Dispose();
 }
