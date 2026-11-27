@@ -524,6 +524,102 @@ fn build_dart_cmd(args: &TestArgs, project_root: &Path) -> Command {
     cmd
 }
 
+fn build_cargo_cmd(args: &TestArgs, project_root: &Path, integration: bool) -> Command {
+    let mut cmd = Command::new("cargo");
+    cmd.current_dir(project_root).arg("test");
+
+    let (cargo_args, mut harness_args) = split_cargo_passthrough(&args.passthrough);
+    cmd.args(&cargo_args);
+    if let Some(filter) = &args.filter {
+        cmd.arg(filter);
+    }
+    if integration && !harness_args.iter().any(|a| a == "--ignored" || a == "--include-ignored") {
+        harness_args.insert(0, "--ignored".to_owned());
+    }
+    if !harness_args.is_empty() {
+        cmd.arg("--").args(&harness_args);
+    }
+    cmd
+}
+
+/// Partition `moonproof test -- <passthrough>` arguments for `cargo test`:
+/// - If `<passthrough>` contains a literal `--`, everything before it goes to
+///   `cargo test` and everything after it goes to the test harness binary.
+/// - Otherwise, known Cargo flags (`-p`/`--package`, `--test`, `--lib`,
+///   `--workspace`, `--features`, `--release`, etc.) go before `--`, and
+///   remaining flags (e.g. `--nocapture`, `--test-threads`) go after `--`.
+fn split_cargo_passthrough(passthrough: &[String]) -> (Vec<String>, Vec<String>) {
+    if let Some(sep) = passthrough.iter().position(|a| a == "--") {
+        return (
+            passthrough[..sep].to_vec(),
+            passthrough[sep + 1..].to_vec(),
+        );
+    }
+    const TAKES_VALUE: &[&str] = &[
+        "-p",
+        "--package",
+        "--test",
+        "--bin",
+        "--example",
+        "--bench",
+        "--features",
+        "-F",
+        "--profile",
+        "--target",
+        "--manifest-path",
+        "-j",
+        "--jobs",
+    ];
+    const BOOLEAN_FLAGS: &[&str] = &[
+        "--lib",
+        "--bins",
+        "--examples",
+        "--tests",
+        "--benches",
+        "--all-targets",
+        "--doc",
+        "--workspace",
+        "--all",
+        "--no-run",
+        "--no-fail-fast",
+        "--no-default-features",
+        "--all-features",
+        "--release",
+        "--offline",
+        "--locked",
+        "--frozen",
+        "--quiet",
+        "-q",
+        "--verbose",
+        "-v",
+    ];
+
+    let mut cargo_args = Vec::new();
+    let mut harness_args = Vec::new();
+    let mut i = 0;
+    while i < passthrough.len() {
+        let arg = &passthrough[i];
+        if TAKES_VALUE.contains(&arg.as_str()) {
+            cargo_args.push(arg.clone());
+            if let Some(val) = passthrough.get(i + 1) {
+                cargo_args.push(val.clone());
+                i += 2;
+                continue;
+            }
+        } else if TAKES_VALUE
+            .iter()
+            .any(|flag| arg.starts_with(&format!("{flag}=")))
+            || BOOLEAN_FLAGS.contains(&arg.as_str())
+        {
+            cargo_args.push(arg.clone());
+        } else {
+            harness_args.push(arg.clone());
+        }
+        i += 1;
+    }
+    (cargo_args, harness_args)
+}
+
 fn build_runner_cmd(
     runner: &External,
     args: &TestArgs,
@@ -542,25 +638,7 @@ fn build_runner_cmd(
                 .arg(expand_script(script, args, integration));
             cmd
         }
-        External::Cargo => {
-            let mut cmd = Command::new("cargo");
-            cmd.current_dir(project_root).arg("test");
-            if let Some(filter) = &args.filter {
-                cmd.arg(filter);
-            }
-            let mut after_dash: Vec<String> = Vec::new();
-            if integration {
-                after_dash.push("--ignored".to_owned());
-            }
-            after_dash.extend(args.passthrough.iter().cloned());
-            if !after_dash.is_empty() {
-                cmd.arg("--");
-                for a in after_dash {
-                    cmd.arg(a);
-                }
-            }
-            cmd
-        }
+        External::Cargo => build_cargo_cmd(args, project_root, integration),
         External::Pytest => {
             // Prefer pytest when installed; fall back to Python's stdlib
             // `unittest discover` so a fresh Python checkout works without
@@ -925,6 +1003,27 @@ mod tests {
         assert_eq!(
             pick_runner(&cfg).unwrap(),
             Runner::External(External::Shell("custom-runner".into()))
+        );
+    }
+
+    #[test]
+    fn split_cargo_passthrough_separates_cargo_and_harness_flags() {
+        let s = |xs: &[&str]| xs.iter().map(|v| (*v).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            split_cargo_passthrough(&s(&["-p", "owl-midnight", "--nocapture"])),
+            (s(&["-p", "owl-midnight"]), s(&["--nocapture"]))
+        );
+        assert_eq!(
+            split_cargo_passthrough(&s(&["--package=owl-midnight", "--lib"])),
+            (s(&["--package=owl-midnight", "--lib"]), s(&[]))
+        );
+        assert_eq!(
+            split_cargo_passthrough(&s(&["-p", "foo", "--", "--test-threads=1"])),
+            (s(&["-p", "foo"]), s(&["--test-threads=1"]))
+        );
+        assert_eq!(
+            split_cargo_passthrough(&s(&["--nocapture"])),
+            (s(&[]), s(&["--nocapture"]))
         );
     }
 }
