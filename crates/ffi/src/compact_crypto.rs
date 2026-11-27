@@ -50,9 +50,8 @@ pub struct TxInspection {
 }
 
 fn as_bytes32(label: &str, raw: &[u8]) -> Result<[u8; 32], RuntimeError> {
-    raw.try_into().map_err(|_| {
-        RuntimeError::runtime(format!("{label} must be 32 bytes, got {}", raw.len()))
-    })
+    raw.try_into()
+        .map_err(|_| RuntimeError::runtime(format!("{label} must be 32 bytes, got {}", raw.len())))
 }
 
 /// Convert a 32-byte persistent digest into a 32-byte little-endian BLS12-381

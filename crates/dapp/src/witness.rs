@@ -160,7 +160,9 @@ impl WitnessMap {
         B: AsRef<[u8]>,
         F: Fn() -> B + Send + Sync + 'static,
     {
-        self.on(name, move |_| Ok(RuntimeValue::Bytes(f().as_ref().to_vec())))
+        self.on(name, move |_| {
+            Ok(RuntimeValue::Bytes(f().as_ref().to_vec()))
+        })
     }
 
     /// Register a witness returning optional bytes (e.g. `Option<[u8; 32]>`).
@@ -210,7 +212,8 @@ impl WitnessMap {
         let label = name.into();
         let err_label = label.clone();
         self.on(label, move |_| {
-            let p = f().ok_or_else(|| format!("witness `{err_label}` has no Merkle path staged"))?;
+            let p =
+                f().ok_or_else(|| format!("witness `{err_label}` has no Merkle path staged"))?;
             Ok(p.to_runtime_value())
         })
     }
@@ -247,7 +250,9 @@ mod tests {
             .uint("kycLevel", || 3);
 
         let ps = RuntimeValue::Int(42);
-        let sk = map.invoke("ownerSecretKey", &RuntimeValue::Null, &ps).unwrap();
+        let sk = map
+            .invoke("ownerSecretKey", &RuntimeValue::Null, &ps)
+            .unwrap();
         assert_eq!(sk.observed, RuntimeValue::Bytes(vec![0x11u8; 32]));
         assert_eq!(sk.next_private_state, ps);
 

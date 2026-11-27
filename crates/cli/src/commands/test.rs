@@ -533,7 +533,11 @@ fn build_cargo_cmd(args: &TestArgs, project_root: &Path, integration: bool) -> C
     if let Some(filter) = &args.filter {
         cmd.arg(filter);
     }
-    if integration && !harness_args.iter().any(|a| a == "--ignored" || a == "--include-ignored") {
+    if integration
+        && !harness_args
+            .iter()
+            .any(|a| a == "--ignored" || a == "--include-ignored")
+    {
         harness_args.insert(0, "--ignored".to_owned());
     }
     if !harness_args.is_empty() {
@@ -550,10 +554,7 @@ fn build_cargo_cmd(args: &TestArgs, project_root: &Path, integration: bool) -> C
 ///   remaining flags (e.g. `--nocapture`, `--test-threads`) go after `--`.
 fn split_cargo_passthrough(passthrough: &[String]) -> (Vec<String>, Vec<String>) {
     if let Some(sep) = passthrough.iter().position(|a| a == "--") {
-        return (
-            passthrough[..sep].to_vec(),
-            passthrough[sep + 1..].to_vec(),
-        );
+        return (passthrough[..sep].to_vec(), passthrough[sep + 1..].to_vec());
     }
     const TAKES_VALUE: &[&str] = &[
         "-p",

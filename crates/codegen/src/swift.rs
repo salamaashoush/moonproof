@@ -145,8 +145,11 @@ fn write_header(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderEr
 fn write_args_struct(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
     let cap = &model.meta.pascal;
     if model.constructor.arguments.is_empty() {
-        writeln!(s, "public struct {cap}Args {{\n    public init() {{}}\n}}\n")
-            .map_err(render_err)?;
+        writeln!(
+            s,
+            "public struct {cap}Args {{\n    public init() {{}}\n}}\n"
+        )
+        .map_err(render_err)?;
     } else {
         writeln!(s, "public struct {cap}Args {{").map_err(render_err)?;
         for a in model.constructor.arguments {
@@ -290,7 +293,12 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
     )
     .map_err(render_err)?;
 
-    write_contract_deploy_join(s, cap, !model.constructor.arguments.is_empty(), &ctor_args_payload)?;
+    write_contract_deploy_join(
+        s,
+        cap,
+        !model.constructor.arguments.is_empty(),
+        &ctor_args_payload,
+    )?;
     writeln!(s, "}}\n").map_err(render_err)
 }
 
@@ -663,7 +671,10 @@ fn render_nominal(d: &TypeDescriptor, cap: &str, out: &mut String) {
                 let _ = writeln!(out, "            self.{} = {}", f.name, f.name);
             }
             let _ = writeln!(out, "        }}");
-            let _ = writeln!(out, "\n        public func toRuntimeValue() -> RuntimeValue {{");
+            let _ = writeln!(
+                out,
+                "\n        public func toRuntimeValue() -> RuntimeValue {{"
+            );
             let _ = writeln!(out, "            RuntimeValue.object(entries: [");
             for f in elements {
                 let member = format!("self.{}", f.name);

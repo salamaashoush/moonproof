@@ -172,9 +172,7 @@ impl NetworkBuilder {
     /// Configure the signing wallet from a BIP39 mnemonic phrase.
     #[must_use]
     pub fn wallet_mnemonic(mut self, phrase: Option<String>) -> Self {
-        self.wallet_mnemonic = phrase
-            .filter(|s| !s.trim().is_empty())
-            .map(Zeroizing::new);
+        self.wallet_mnemonic = phrase.filter(|s| !s.trim().is_empty()).map(Zeroizing::new);
         self
     }
 
@@ -379,7 +377,9 @@ impl Client {
             Backend::Simulator(sim) => Ok(owner_either_coin_pk(sim.owner.coin_public_key().0)),
             Backend::Network(net) => {
                 let connected = net.connected_wallet.as_ref().ok_or_else(|| {
-                    SdkError::Config("signing wallet required to derive owner coin public key".to_owned())
+                    SdkError::Config(
+                        "signing wallet required to derive owner coin public key".to_owned(),
+                    )
                 })?;
                 let cpk = connected
                     .session()
@@ -426,7 +426,13 @@ impl Client {
                 let _guard = sim.call_lock.lock().await;
                 let id = sim
                     .chain
-                    .deploy(artifact, args, witnesses.clone(), RuntimeValue::Null, &sim.owner)
+                    .deploy(
+                        artifact,
+                        args,
+                        witnesses.clone(),
+                        RuntimeValue::Null,
+                        &sim.owner,
+                    )
                     .await?;
                 let address = sim.chain.address(id).await?;
                 Ok(ContractHandle {
@@ -460,7 +466,8 @@ impl Client {
         contract_name: &str,
         args: RuntimeValue,
     ) -> SdkResult<ContractHandle> {
-        self.deploy(contract_name, args, Arc::new(NoWitnesses)).await
+        self.deploy(contract_name, args, Arc::new(NoWitnesses))
+            .await
     }
 
     /// Attach to an already-deployed contract on a live network, returning the
@@ -503,7 +510,9 @@ impl Client {
                 net.public_data
                     .query_contract_state(&addr, None)
                     .await
-                    .map_err(|e| SdkError::Chain(format!("query_contract_state({address_hex}): {e}")))
+                    .map_err(|e| {
+                        SdkError::Chain(format!("query_contract_state({address_hex}): {e}"))
+                    })
             }
         }
     }
@@ -598,8 +607,12 @@ pub struct ContractHandle {
 
 #[derive(Clone)]
 enum HandleTarget {
-    Simulator { id: ContractId },
-    Network { executable: Arc<IrExecutable<DynWitnesses>> },
+    Simulator {
+        id: ContractId,
+    },
+    Network {
+        executable: Arc<IrExecutable<DynWitnesses>>,
+    },
 }
 
 impl std::fmt::Debug for ContractHandle {
@@ -643,17 +656,12 @@ impl ContractHandle {
             }
             (Backend::Network(net), HandleTarget::Network { executable }) => {
                 let _guard = net.write_lock.lock().await;
-                let managed_dir = self
-                    .client
-                    .inner
-                    .managed_dir
-                    .as_deref()
-                    .ok_or_else(|| {
-                        SdkError::Config(format!(
-                            "managed_dir required to prove `{}.{circuit}` on network",
-                            self.contract_name
-                        ))
-                    })?;
+                let managed_dir = self.client.inner.managed_dir.as_deref().ok_or_else(|| {
+                    SdkError::Config(format!(
+                        "managed_dir required to prove `{}.{circuit}` on network",
+                        self.contract_name
+                    ))
+                })?;
                 net.submit_contract_call_unlocked(
                     managed_dir,
                     &self.contract_name,
@@ -818,9 +826,9 @@ impl NetworkState {
             Arc::new(FileSystemZkConfigProvider::new(contract_dir));
 
         let proof: Arc<dyn ProofProvider> = match &self.proving_backend {
-            ProvingBackend::HttpServer { base_url } => {
-                Arc::new(HttpProofProvider::new(base_url.clone()).with_zk_config(Arc::clone(&zk_config)))
-            }
+            ProvingBackend::HttpServer { base_url } => Arc::new(
+                HttpProofProvider::new(base_url.clone()).with_zk_config(Arc::clone(&zk_config)),
+            ),
             ProvingBackend::InProcess => {
                 let engine = Arc::new(
                     ProverEngine::from_env()
