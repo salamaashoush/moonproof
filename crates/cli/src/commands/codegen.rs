@@ -15,6 +15,7 @@ use crate::cli::{CodegenArgs, CodegenLang};
 use crate::commands::compactc;
 use crate::config::resolver::{resolve, ResolvedConfig};
 use crate::config::schema::ContractSection;
+use crate::output;
 
 pub fn run(args: &CodegenArgs) -> Result<()> {
     let cfg = resolve()?;
@@ -23,8 +24,18 @@ pub fn run(args: &CodegenArgs) -> Result<()> {
         .as_ref()
         .and_then(|p| p.parent().map(Path::to_path_buf))
         .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let json = output::is_json(false);
     if cfg.merged.contracts.is_empty() {
-        println!("no [contracts.*] in moonproof.toml — nothing to generate");
+        if json {
+            output::print_json(&serde_json::json!({
+                "lang": args.lang.as_id(),
+                "compiled": 0,
+                "up_to_date": 0,
+                "contracts": [],
+            }))?;
+        } else {
+            output::hint("no [contracts.*] in moonproof.toml — nothing to generate");
+        }
         return Ok(());
     }
     if args.watch {
@@ -39,6 +50,7 @@ fn run_once(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
     // mirrors `moonproof build`'s step 1. Users can call
     // `moonproof codegen --lang <lang>` directly without chaining
     // `moonproof build` for the compile step.
+    let json = output::is_json(false);
     let ir_source = compactc::resolve_ir_source(None, cfg.merged.toolchain.as_ref())?;
     let (compiled, up_to_date) = compactc::ensure_outputs(
         project_root,
@@ -46,11 +58,15 @@ fn run_once(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
         args.contract.as_deref(),
         ir_source,
     )?;
-    if compiled + up_to_date > 0 {
-        println!("compactc: compiled {compiled}, up-to-date {up_to_date}");
+    if compiled + up_to_date > 0 && !json {
+        println!(
+            "{} compactc: compiled {compiled}, up-to-date {up_to_date}",
+            output::badge::ok()
+        );
     }
 
     let mut errors: Vec<String> = Vec::new();
+    let mut reports: Vec<serde_json::Value> = Vec::new();
     let contracts: Vec<(String, ContractSection)> = cfg
         .merged
         .contracts
@@ -76,12 +92,30 @@ fn run_once(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
         std::fs::create_dir_all(&out_dir)
             .with_context(|| format!("creating {}", out_dir.display()))?;
         match emit_one(args, project_root, &out_dir, name, section, cfg) {
-            Ok(report) => println!("{report}"),
+            Ok(report) => {
+                if json {
+                    reports.push(serde_json::json!({
+                        "name": name,
+                        "out_dir": out_dir.display().to_string(),
+                        "summary": report,
+                    }));
+                } else {
+                    println!("{} {report}", output::badge::ok());
+                }
+            }
             Err(e) => errors.push(format!("{name}: {e:#}")),
         }
     }
     if !errors.is_empty() {
         bail!("codegen failed:\n  {}", errors.join("\n  "));
+    }
+    if json {
+        output::print_json(&serde_json::json!({
+            "lang": args.lang.as_id(),
+            "compiled": compiled,
+            "up_to_date": up_to_date,
+            "contracts": reports,
+        }))?;
     }
     Ok(())
 }

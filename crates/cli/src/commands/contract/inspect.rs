@@ -29,7 +29,7 @@ pub fn run(args: &ContractInspectArgs) -> Result<()> {
     let cache = deploy::read_cache(&deploy::deployment_cache_path(&project_root, &network.name))?;
     let cached = cache.contracts.get(&args.name);
 
-    if args.json {
+    if crate::output::is_json(args.json) {
         let mut report = serde_json::to_value(&summary)?;
         report["deployed"] = match cached {
             Some(e) => serde_json::json!({
@@ -41,7 +41,7 @@ pub fn run(args: &ContractInspectArgs) -> Result<()> {
             }),
             None => serde_json::Value::Null,
         };
-        println!("{}", serde_json::to_string_pretty(&report)?);
+        crate::output::print_json(&report)?;
         return Ok(());
     }
 

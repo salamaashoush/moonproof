@@ -11,23 +11,26 @@ use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use moonproof_compactc_runner::IrSource;
 
 use crate::logging::LogFormat;
+use crate::output::{ColorChoice, OutputMode};
 
 const LONG_ABOUT: &str = "\
 moonproof — single-binary toolchain for the Compact contract dev workflow on Midnight.
 
-Bring up the local harness, manage encrypted wallets (with optional
-OS keychain caching and Ledger hardware-wallet signing), fund local-dev
-accounts, install pinned compactc toolchains, and diagnose the lot —
-all from one binary, against Docker / Podman / Colima.
+Compile Compact contracts, generate typed bindings across 8 languages,
+run tests on native runners, manage encrypted wallets and local devnet
+containers, prove locally or remotely, and deploy or verify on chain.
 
 Run `moonproof <COMMAND> --help` for command-specific help.
 
 Environment variables:
-  MOONPROOF_WALLET_PASSWORD   When set, every wallet-password
-                                prompt reads this value instead of the
-                                TTY. Useful for CI / scripted flows.
-                                Pair with --no-keychain to bypass any
-                                cached OS-keychain unlock.";
+  MOONPROOF_OUTPUT            Default output mode: `human` or `json`
+                              (same as `--output`).
+  NO_COLOR                    When set, disables ANSI colors in human output.
+  MOONPROOF_WALLET_PASSWORD   Read wallet passwords from this env var instead
+                              of prompting on a TTY. Pair with `--no-keychain`
+                              in CI / scripted flows.
+  MOONPROOF_ASSUME_YES        When set to `1`, skips interactive confirmations
+                              (same as `--yes`).";
 
 #[derive(Debug, Parser)]
 #[command(
@@ -48,7 +51,22 @@ pub struct Cli {
     #[arg(short = 'q', long = "quiet", action = clap::ArgAction::Count, global = true)]
     pub quiet: u8,
 
-    /// Log output format.
+    /// Output format for command results (`human` or `json`).
+    #[arg(
+        id = "output_mode",
+        long = "output",
+        value_enum,
+        default_value_t = OutputMode::Human,
+        env = "MOONPROOF_OUTPUT",
+        global = true
+    )]
+    pub output: OutputMode,
+
+    /// When to use ANSI colors in human output (`auto`, `always`, `never`).
+    #[arg(long = "color", value_enum, default_value_t = ColorChoice::Auto, global = true)]
+    pub color: ColorChoice,
+
+    /// Diagnostic log format on stderr.
     #[arg(long = "log-format", value_enum, default_value_t = LogFormat::Human, global = true)]
     pub log_format: LogFormat,
 
@@ -77,13 +95,9 @@ pub enum Command {
     Init(InitArgs),
     /// Manage the local-dev container harness.
     Dev(DevArgs),
-    /// Generate proofs locally — same operations as the
-    /// `moonproof-server` HTTP endpoints, exposed as CLI subcommands.
-    /// Also lets you run the HTTP proof-server itself via
-    /// `moonproof prove serve`, removing the need for a separate
-    /// docker image for the prover.
+    /// Generate proofs locally or serve the Midnight HTTP proof-server.
     Prove(ProveArgs),
-    /// Create and manage wallets, accounts, balances, transfers.
+    /// Create and manage wallets, accounts, balances, and transfers.
     Wallet(WalletArgs),
     /// Manage network presets and the active default network.
     Network(NetworkArgs),
@@ -95,32 +109,25 @@ pub enum Command {
     Doctor(DoctorArgs),
     /// Read, write, and inspect layered moonproof configuration.
     Config(ConfigArgs),
-    /// Emit typed Rust bindings for the project's contracts.
+    /// Emit typed contract bindings for any supported language.
     Codegen(CodegenArgs),
-    /// Manage Compact contracts in the project.
+    /// Manage, call, read, and inspect Compact contracts.
     Contract(ContractArgs),
-    /// Compile contracts, regenerate bindings, and run cargo build.
+    /// Compile contracts, regenerate bindings, and build the project.
     Build(BuildArgs),
     /// Deploy contracts to the configured network.
     Deploy(DeployArgs),
-    /// Run the project's tests: TypeScript and JavaScript on the built-in
-    /// runner, other languages on their own test command.
+    /// Run contract tests on the project's native test runner.
     Test(TestArgs),
-    /// Re-run a command on file changes. Defaults to
-    /// `moonproof build && moonproof test` when no command is given.
+    /// Re-run a command on file changes (defaults to `moonproof build && moonproof test`).
     Watch(WatchArgs),
-    /// Verify a deployed contract's on-chain verifier keys match the
-    /// local build.
+    /// Verify a deployed contract's on-chain verifier keys match the local build.
     Verify(VerifyArgs),
     /// Balance, prove, submit, sign, and look up transactions.
     Tx(TxArgs),
-    /// Open an interactive Compact REPL backed by an embedded JS
-    /// engine. Loads `runtime-ir.cbor` files and drives deploy / call
-    /// against the active network.
+    /// Open an interactive Midnight REPL on Bun or Node with the `moonproof` module.
     Console(ConsoleArgs),
-    /// Run a TypeScript or JavaScript file once with the `moonproof`
-    /// module: deploy, call and inspect contracts on the project's
-    /// network or its in-process simulator.
+    /// Run a project script against the simulator or a configured network.
     Run(RunArgs),
     /// Generate shell completion scripts.
     Completions(CompletionsArgs),
@@ -961,8 +968,7 @@ pub struct TestArgs {
 
 #[derive(Debug, Args)]
 pub struct CodegenArgs {
-    /// Target language for the emitted bindings.  Only `rust` ships
-    /// today; other languages land alongside their FFI bindings.
+    /// Target language for the emitted bindings.
     #[arg(long = "lang", value_enum, default_value_t = CodegenLang::Rust)]
     pub lang: CodegenLang,
 

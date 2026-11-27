@@ -68,7 +68,7 @@ async fn status(args: TxStatusArgs) -> Result<()> {
         lookup_transaction(&client, &needle, &network.name).await?
     };
 
-    render_tx(&tx, args.json)
+    render_tx(&tx, crate::output::is_json(args.json))
 }
 
 // ---------------------------------------------------------------- balance
@@ -90,7 +90,11 @@ async fn balance(args: TxBalanceArgs, no_keychain: bool) -> Result<()> {
             "note: transaction already carries a dust-fee intent; passing through unchanged \
              (contract-runtime calls balance their own fee — `tx balance` targets wallet/dApp txs)"
         );
-        return emit_tx_artifact(&hex::encode(&bytes), args.out.as_deref(), args.json);
+        return emit_tx_artifact(
+            &hex::encode(&bytes),
+            args.out.as_deref(),
+            crate::output::is_json(args.json),
+        );
     }
 
     let cfg = resolve()?;
@@ -127,7 +131,11 @@ async fn balance(args: TxBalanceArgs, no_keychain: bool) -> Result<()> {
 
     let mut out = Vec::with_capacity(bytes.len() + 1024);
     tagged_serialize(&balanced, &mut out).map_err(|e| anyhow!("serialize balanced tx: {e}"))?;
-    emit_tx_artifact(&hex::encode(out), args.out.as_deref(), args.json)
+    emit_tx_artifact(
+        &hex::encode(out),
+        args.out.as_deref(),
+        crate::output::is_json(args.json),
+    )
 }
 
 // ---------------------------------------------------------------- prove
@@ -149,7 +157,11 @@ async fn prove(args: TxProveArgs) -> Result<()> {
         .context("prove transaction")?;
     let out =
         serialize_finalized(&finalized).map_err(|e| anyhow!("serialize finalized tx: {e}"))?;
-    emit_tx_artifact(&hex::encode(out), args.out.as_deref(), args.json)
+    emit_tx_artifact(
+        &hex::encode(out),
+        args.out.as_deref(),
+        crate::output::is_json(args.json),
+    )
 }
 
 // ---------------------------------------------------------------- submit
@@ -170,7 +182,13 @@ async fn submit(args: TxSubmitArgs) -> Result<()> {
         .map_err(|e| anyhow!("submit_finalized: {e}"))?;
     moonproof_wallet::session::wait_until_indexed(&network.indexer_http, &event).await?;
 
-    report_submission(&event, &network, args.watch, args.json).await
+    report_submission(
+        &event,
+        &network,
+        args.watch,
+        crate::output::is_json(args.json),
+    )
+    .await
 }
 
 // ---------------------------------------------------------------- sign
@@ -200,7 +218,7 @@ fn sign(args: &TxSignArgs, no_keychain: bool) -> Result<()> {
     })?;
 
     // Output is identical to `wallet sign` — same operation, same keys.
-    if args.json {
+    if crate::output::is_json(args.json) {
         println!(
             "{}",
             serde_json::json!({
@@ -273,7 +291,13 @@ async fn send(args: TxSendArgs, no_keychain: bool) -> Result<()> {
     let stage = resolve_stage(args.wait, &session.network);
     let event = chain::submit_signed_recipe(&session, recipe, stage).await?;
 
-    report_submission(&event, &session.network, args.watch, args.json).await
+    report_submission(
+        &event,
+        &session.network,
+        args.watch,
+        crate::output::is_json(args.json),
+    )
+    .await
 }
 
 // ---------------------------------------------------------------- output

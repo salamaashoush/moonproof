@@ -333,35 +333,32 @@ fn list(args: &WalletListArgs) -> Result<()> {
         }
     }
 
-    match args.format {
-        TableJson::Json => {
-            let payload = serde_json::json!(entries
-                .iter()
-                .map(|(scope, name, file)| serde_json::json!({
-                    "scope": format!("{scope:?}"),
-                    "name": name,
-                    "kind": kind_label(&file.body),
-                    "created_at": file.created_at,
-                }))
-                .collect::<Vec<_>>());
-            println!("{}", serde_json::to_string_pretty(&payload)?);
+    if crate::output::is_json(matches!(args.format, TableJson::Json)) {
+        let payload = serde_json::json!(entries
+            .iter()
+            .map(|(scope, name, file)| serde_json::json!({
+                "scope": format!("{scope:?}"),
+                "name": name,
+                "kind": kind_label(&file.body),
+                "created_at": file.created_at,
+            }))
+            .collect::<Vec<_>>());
+        crate::output::print_json(&payload)?;
+    } else {
+        if entries.is_empty() {
+            crate::output::hint("(no wallets)");
+            return Ok(());
         }
-        TableJson::Table => {
-            if entries.is_empty() {
-                println!("(no wallets)");
-                return Ok(());
-            }
-            println!("{:<8} {:<20} {:<16} created", "scope", "name", "kind");
-            for (scope, name, file) in entries {
-                println!(
-                    "{:<8} {:<20} {:<16} {}",
-                    format!("{scope:?}"),
-                    name,
-                    kind_label(&file.body),
-                    file.created_at,
-                );
-            }
+        let mut table = crate::output::Table::new(&["scope", "name", "kind", "created"]);
+        for (scope, name, file) in entries {
+            table.row([
+                crate::output::style::dim(&format!("{scope:?}")),
+                crate::output::style::bold(&name),
+                kind_label(&file.body).to_owned(),
+                crate::output::style::dim(&file.created_at.to_string()),
+            ]);
         }
+        table.print();
     }
     Ok(())
 }
@@ -371,40 +368,41 @@ fn list(args: &WalletListArgs) -> Result<()> {
 fn show(args: &WalletShowArgs) -> Result<()> {
     let (scope, path, file) = locate_keystore(&args.name)?;
 
-    match args.format {
-        TableJson::Json => {
-            let payload = serde_json::json!({
-                "scope": format!("{scope:?}"),
-                "name": file.name,
-                "kind": kind_label(&file.body),
-                "created_at": file.created_at,
-                "path": path.display().to_string(),
-                "addresses": addresses_for_show(&file.body),
-            });
-            println!("{}", serde_json::to_string_pretty(&payload)?);
-        }
-        TableJson::Table => {
-            println!("scope:      {scope:?}");
-            println!("name:       {}", file.name);
-            println!("kind:       {}", kind_label(&file.body));
-            println!("created_at: {}", file.created_at);
-            println!("path:       {}", path.display());
-            if let KeystoreBody::EncryptedSeed(body) = &file.body {
-                if let Some(a) = &body.addresses {
-                    println!();
-                    println!("network:    {}", a.network);
-                    if let Some(v) = &a.night_bech32 {
-                        println!("night:      {v}");
-                    }
-                    if let Some(v) = &a.dust_bech32 {
-                        println!("dust:       {v}");
-                    }
-                    if let Some(v) = &a.shielded_bech32 {
-                        println!("shielded:   {v}");
-                    }
-                    println!("coin pk:    {}", a.coin_pk_hex);
-                    println!("enc pk:     {}", a.enc_pk_hex);
+    if crate::output::is_json(matches!(args.format, TableJson::Json)) {
+        let payload = serde_json::json!({
+            "scope": format!("{scope:?}"),
+            "name": file.name,
+            "kind": kind_label(&file.body),
+            "created_at": file.created_at,
+            "path": path.display().to_string(),
+            "addresses": addresses_for_show(&file.body),
+        });
+        crate::output::print_json(&payload)?;
+    } else {
+        let mut kv = crate::output::Kv::new();
+        kv.row("scope", format!("{scope:?}"));
+        kv.row("name", crate::output::style::bold(&file.name));
+        kv.row("kind", kind_label(&file.body));
+        kv.row("created_at", file.created_at.to_string());
+        kv.row("path", path.display().to_string());
+        kv.print();
+        if let KeystoreBody::EncryptedSeed(body) = &file.body {
+            if let Some(a) = &body.addresses {
+                println!();
+                let mut addr_kv = crate::output::Kv::new();
+                addr_kv.row("network", &a.network);
+                if let Some(v) = &a.night_bech32 {
+                    addr_kv.row("night", v);
                 }
+                if let Some(v) = &a.dust_bech32 {
+                    addr_kv.row("dust", v);
+                }
+                if let Some(v) = &a.shielded_bech32 {
+                    addr_kv.row("shielded", v);
+                }
+                addr_kv.row("coin pk", &a.coin_pk_hex);
+                addr_kv.row("enc pk", &a.enc_pk_hex);
+                addr_kv.print();
             }
         }
     }
@@ -431,24 +429,29 @@ fn export_pubkeys(args: &WalletExportPubkeysArgs) -> Result<()> {
         )
     })?;
 
+    if crate::output::is_json(matches!(args.format, PubkeyFormat::Json)) {
+        crate::output::print_json(&addresses)?;
+        return Ok(());
+    }
     match args.format {
-        PubkeyFormat::Bech32 => {
+        PubkeyFormat::Bech32 | PubkeyFormat::Json => {
+            let mut kv = crate::output::Kv::new();
             if let Some(v) = &addresses.night_bech32 {
-                println!("night    {v}");
+                kv.row("night", v);
             }
             if let Some(v) = &addresses.dust_bech32 {
-                println!("dust     {v}");
+                kv.row("dust", v);
             }
             if let Some(v) = &addresses.shielded_bech32 {
-                println!("shielded {v}");
+                kv.row("shielded", v);
             }
+            kv.print();
         }
         PubkeyFormat::Hex => {
-            println!("coin_pk  {}", addresses.coin_pk_hex);
-            println!("enc_pk   {}", addresses.enc_pk_hex);
-        }
-        PubkeyFormat::Json => {
-            println!("{}", serde_json::to_string_pretty(&addresses)?);
+            let mut kv = crate::output::Kv::new();
+            kv.row("coin_pk", &addresses.coin_pk_hex);
+            kv.row("enc_pk", &addresses.enc_pk_hex);
+            kv.print();
         }
     }
     Ok(())
@@ -709,7 +712,12 @@ async fn balance(args: WalletBalanceArgs, no_keychain: bool) -> Result<()> {
     };
     let synced = chain::sync_wallet(&session).await?;
 
-    print_balance(&unlocked, &session, &synced, args.json);
+    print_balance(
+        &unlocked,
+        &session,
+        &synced,
+        crate::output::is_json(args.json),
+    );
     Ok(())
 }
 
@@ -1162,7 +1170,7 @@ fn export_seed(args: &WalletExportSeedArgs) -> Result<()> {
     let seed = ks_format::unlock_encrypted_seed(&file, &password)
         .map_err(|e| anyhow::anyhow!("unlocking wallet: {e}"))?;
     let seed_hex = seed.expose(|b| Ok::<_, std::convert::Infallible>(hex::encode(b.0)))?;
-    if args.json {
+    if crate::output::is_json(args.json) {
         println!(
             "{}",
             serde_json::json!({
@@ -1193,7 +1201,7 @@ fn sign_message(args: &WalletSignArgs, no_keychain: bool) -> Result<()> {
         sign_data(&sk, &payload).map_err(|e| anyhow::anyhow!("sign_data: {e}"))
     })?;
 
-    if args.json {
+    if crate::output::is_json(args.json) {
         println!(
             "{}",
             serde_json::json!({
@@ -1305,7 +1313,7 @@ async fn coins(args: WalletCoinsArgs, no_keychain: bool) -> Result<()> {
     }
     let _ = secret_keys; // reserved for future spent-via-nullifier check
 
-    if args.json {
+    if crate::output::is_json(args.json) {
         println!("{}", serde_json::to_string_pretty(&rows)?);
     } else if rows.is_empty() {
         println!("no shielded coins (network: {})", session.network.name);
@@ -1711,8 +1719,9 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
 
         let report_prior = had_prior_snapshot || !first_iteration;
         first_iteration = false;
+        let json = crate::output::is_json(args.json);
         print_sync_report(
-            args.json,
+            json,
             &session,
             &unlocked.file.name,
             &db_path,
@@ -1723,7 +1732,7 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
         if !args.watch {
             break;
         }
-        if !args.json {
+        if !json {
             println!(
                 "--- next sync in {}s (Ctrl-C to stop) ---",
                 args.interval.as_secs()
@@ -1906,7 +1915,7 @@ async fn pending_cmd(args: WalletPendingArgs, no_keychain: bool) -> Result<()> {
             .map_err(|e| anyhow::anyhow!("get_all: {e}"))?
     };
 
-    if args.json {
+    if crate::output::is_json(args.json) {
         println!("{}", serde_json::to_string(&entries)?);
         return Ok(());
     }
@@ -1985,7 +1994,7 @@ async fn history_cmd(args: WalletHistoryArgs, no_keychain: bool) -> Result<()> {
         .get_all()
         .await
         .map_err(|e| anyhow::anyhow!("get_all: {e}"))?;
-    if args.json {
+    if crate::output::is_json(args.json) {
         println!("{}", serde_json::to_string(&entries)?);
         return Ok(());
     }

@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use crate::cli::{DepMode, InitArgs, Language};
+use crate::output;
 
 mod deps;
 mod fetch;
@@ -119,17 +120,38 @@ pub fn run_at(parent: &Path, args: &InitArgs) -> Result<()> {
     render::render_tree(&template_dir, &dir, &vars)
         .with_context(|| format!("render template into {}", dir.display()))?;
 
-    println!(
-        "scaffolded {} at {} (templates: {}, deps: {:?})",
-        vars.name,
+    if output::is_json(false) {
+        output::print_json(&serde_json::json!({
+            "name": vars.name,
+            "path": dir.display().to_string(),
+            "language": lang_slug,
+            "template": args.template,
+            "source": source.describe(),
+            "deps": format!("{dep_mode:?}"),
+        }))?;
+        return Ok(());
+    }
+
+    output::success(&format!(
+        "scaffolded {} at {} {}",
+        output::style::bold(&vars.name),
         dir.display(),
-        source.describe(),
-        dep_mode,
-    );
-    println!("next steps:");
+        output::style::dim(&format!(
+            "(language: {lang_slug}, templates: {}, deps: {dep_mode:?})",
+            source.describe()
+        )),
+    ));
+    println!();
+    output::section("Next steps");
     println!("  cd {}", dir.display());
-    println!("  moonproof test        # build the contracts and run the tests");
-    println!("  moonproof dev start   # a local network to deploy to");
+    println!(
+        "  moonproof test        {}",
+        output::style::dim("# build the contracts and run the tests")
+    );
+    println!(
+        "  moonproof dev start   {}",
+        output::style::dim("# start a local network to deploy to")
+    );
     Ok(())
 }
 

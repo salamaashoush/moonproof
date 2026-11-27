@@ -9,6 +9,7 @@ use crate::cli::{
     NetworkArgs, NetworkCommand, NetworkFaucetArgs, NetworkListArgs, NetworkUseArgs, Scope,
 };
 use crate::config::{edit as config_edit, paths as config_paths, resolver};
+use crate::output;
 
 pub fn run(args: NetworkArgs) -> Result<()> {
     match args.command {
@@ -212,7 +213,7 @@ fn list(args: &NetworkListArgs) -> Result<()> {
         .as_ref()
         .and_then(|d| d.default_network.clone());
 
-    if args.json {
+    if output::is_json(args.json) {
         let entries: Vec<_> = cfg
             .merged
             .networks
@@ -228,24 +229,39 @@ fn list(args: &NetworkListArgs) -> Result<()> {
                 })
             })
             .collect();
-        println!("{}", serde_json::to_string_pretty(&entries)?);
+        output::print_json(&entries)?;
         return Ok(());
     }
 
     if cfg.merged.networks.is_empty() {
-        println!("no networks configured");
+        output::hint("no networks configured");
         return Ok(());
     }
+    let mut table = output::Table::new(&["", "network", "kind", "node", "indexer"]);
     for (name, sec) in &cfg.merged.networks {
-        let mark = if active.as_deref() == Some(name.as_str()) {
-            "*"
+        let is_active = active.as_deref() == Some(name.as_str());
+        let mark = if is_active {
+            output::style::green("*")
         } else {
-            " "
+            " ".to_owned()
+        };
+        let styled_name = if is_active {
+            output::style::bold(name)
+        } else {
+            name.clone()
         };
         let kind = sec.chain_kind.as_deref().unwrap_or("?");
-        let node = sec.node_ws.as_deref().unwrap_or("-");
-        println!("{mark} {name} ({kind}) {node}");
+        let node = sec.node_ws.as_deref().unwrap_or("—");
+        let indexer = sec.indexer_http.as_deref().unwrap_or("—");
+        table.row([
+            mark,
+            styled_name,
+            output::style::dim(kind),
+            node.to_owned(),
+            output::style::dim(indexer),
+        ]);
     }
+    table.print();
     Ok(())
 }
 
@@ -273,10 +289,18 @@ fn use_network(args: &NetworkUseArgs) -> Result<()> {
     };
     config_edit::set(&target, "dev.default_network", &args.name)
         .with_context(|| format!("writing dev.default_network in {}", target.display()))?;
-    println!(
-        "set [dev] default_network = {} in {}",
-        args.name,
-        target.display()
-    );
+    if output::is_json(false) {
+        output::print_json(&serde_json::json!({
+            "network": args.name,
+            "scope": format!("{:?}", args.scope).to_lowercase(),
+            "config_path": target.display().to_string(),
+        }))?;
+    } else {
+        output::success(&format!(
+            "active network set to {} {}",
+            output::style::bold(&args.name),
+            output::style::dim(&format!("({})", target.display()))
+        ));
+    }
     Ok(())
 }

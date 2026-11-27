@@ -10,6 +10,7 @@ use moonproof_testkit::Project;
 use crate::cli::VerifyArgs;
 use crate::commands::deploy;
 use crate::config::resolver::resolve;
+use crate::output;
 use crate::wallet::chain;
 
 pub fn run(args: VerifyArgs) -> Result<()> {
@@ -40,11 +41,19 @@ async fn run_async(args: VerifyArgs) -> Result<()> {
     } else {
         args.contracts.clone()
     };
+    let json = output::is_json(args.json);
     if names.is_empty() {
-        println!(
-            "no contracts to verify (cache empty for network `{}`)",
-            network.name
-        );
+        if json {
+            output::print_json(&serde_json::json!({
+                "network": network.name,
+                "contracts": [],
+            }))?;
+        } else {
+            output::hint(&format!(
+                "no contracts to verify (cache empty for network `{}`)",
+                network.name
+            ));
+        }
         return Ok(());
     }
 
@@ -64,11 +73,11 @@ async fn run_async(args: VerifyArgs) -> Result<()> {
                 if !report.ok {
                     any_mismatch = true;
                 }
-                emit_line(name, &report, args.json);
+                emit_line(name, &report, json);
             }
             Err(e) => {
                 any_mismatch = true;
-                emit_error(name, &e, args.json);
+                emit_error(name, &e, json);
             }
         }
     }
@@ -122,16 +131,23 @@ fn emit_line(name: &str, report: &Verification, json: bool) {
     }
     if report.ok {
         println!(
-            "{name}: ok ({} circuit(s) match at {})",
-            report.matched.len(),
-            report.address
+            "{} {} {} {}",
+            output::badge::ok(),
+            output::style::bold(name),
+            output::style::green(&format!("{} circuit(s) match", report.matched.len())),
+            output::style::dim(&format!("at {}", report.address)),
         );
     } else {
         println!(
-            "{name}: MISMATCH at {} — {} circuit(s) diverged: {}",
-            report.address,
-            report.mismatched.len(),
-            report.mismatched.join(", ")
+            "{} {} {} {}",
+            output::badge::fail(),
+            output::style::bold(name),
+            output::style::red(&format!(
+                "{} circuit(s) diverged: {}",
+                report.mismatched.len(),
+                report.mismatched.join(", ")
+            )),
+            output::style::dim(&format!("at {}", report.address)),
         );
     }
 }

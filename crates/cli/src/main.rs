@@ -6,10 +6,11 @@
 use std::process::ExitCode;
 
 use clap::Parser;
-use moonproof_cli::{cli, commands, logging};
+use moonproof_cli::{cli, commands, logging, output};
 
 fn main() -> ExitCode {
     let cli = cli::Cli::parse();
+    output::init(cli.output, cli.color);
     // A command running the user's own program leaves the terminal to
     // it: moonproof's progress logs start one level quieter there.
     let hosts_program = matches!(
@@ -22,13 +23,7 @@ fn main() -> ExitCode {
     match commands::dispatch(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            // Print the cause chain one per line so a wrapped lower
-            // error (e.g. `io::Error` under a bollard call) is visible
-            // instead of being flattened into the top-level message.
-            eprintln!("error: {err}");
-            for cause in err.chain().skip(1) {
-                eprintln!("       caused by: {cause}");
-            }
+            output::print_error(&err);
             ExitCode::FAILURE
         }
     }

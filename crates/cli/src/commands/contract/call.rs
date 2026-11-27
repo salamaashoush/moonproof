@@ -174,7 +174,7 @@ fn print_signature(args: &ContractCallArgs, contract_dir: &Path) -> Result<()> {
                 args.name
             )
         })?;
-    if args.json {
+    if crate::output::is_json(args.json) {
         let arg_objs: Vec<_> = circuit
             .arguments
             .iter()
@@ -431,7 +431,7 @@ fn print_call_result(
     block_height: u64,
     address: ContractAddress,
 ) {
-    if args.json {
+    if crate::output::is_json(args.json) {
         println!(
             "{}",
             serde_json::json!({

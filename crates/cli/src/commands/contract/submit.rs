@@ -103,7 +103,7 @@ async fn run_async(args: ContractSubmitArgs) -> Result<()> {
 
     let tx_hash = finalized.tx_hash.0.clone();
     let block_height = finalized.block_height;
-    if args.json {
+    if crate::output::is_json(args.json) {
         println!(
             "{}",
             serde_json::json!({

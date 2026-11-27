@@ -8,6 +8,7 @@ use bollard::Docker;
 use futures::StreamExt;
 
 use crate::cli::{DevArgs, DevCommand, DevLogsArgs, DevStartArgs, DevStatusArgs, DevStopArgs};
+use crate::output;
 use moonproof_harness::{health, orchestrator, spec};
 
 const READINESS_TIMEOUT: Duration = Duration::from_secs(180);
@@ -101,7 +102,7 @@ async fn status(args: DevStatusArgs) -> Result<()> {
     let spec = spec::default_spec();
     let summaries = orchestrator::list_harness_containers(&docker, &spec).await?;
 
-    if args.json {
+    if output::is_json(args.json) {
         let payload = serde_json::json!({
             "chain_network_id": spec.network_id,
             "docker_network": spec.docker_network,
@@ -114,19 +115,37 @@ async fn status(args: DevStatusArgs) -> Result<()> {
                 })
             }).collect::<Vec<_>>(),
         });
-        println!("{}", serde_json::to_string_pretty(&payload)?);
+        output::print_json(&payload)?;
     } else {
-        println!("chain network: {}", spec.network_id);
-        println!("docker network: {}", spec.docker_network);
+        let mut kv = output::Kv::new();
+        kv.row("chain network", &spec.network_id);
+        kv.row("docker network", &spec.docker_network);
+        kv.print();
+        println!();
+        let mut table = output::Table::new(&["service", "state", "status", "image"]);
         for svc in &spec.services {
             let summary = summaries
                 .iter()
                 .find(|c| matches_name(c, &svc.container_name));
-            let state = summary
+            let raw_state = summary
                 .and_then(|c| c.state.as_ref().map(ToString::to_string))
                 .unwrap_or_else(|| "absent".to_owned());
-            println!("{:<14} {state}", svc.container_name);
+            let styled_state = match raw_state.as_str() {
+                "running" => output::style::green(&raw_state),
+                "absent" => output::style::dim(&raw_state),
+                _ => output::style::yellow(&raw_state),
+            };
+            let status_txt = summary
+                .and_then(|c| c.status.clone())
+                .unwrap_or_else(|| "—".to_owned());
+            table.row([
+                svc.container_name.clone(),
+                styled_state,
+                status_txt,
+                output::style::dim(&svc.image_ref),
+            ]);
         }
+        table.print();
     }
 
     let any_down = spec.services.iter().any(|svc| {

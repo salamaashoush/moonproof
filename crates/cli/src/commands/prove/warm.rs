@@ -39,17 +39,21 @@ async fn run_async(args: WarmArgs) -> Result<()> {
         args.contracts.clone()
     };
 
-    let ks = collect_circuit_sizes(&cfg.merged.contracts, &project_root, &names, args.json)?;
+    let json = crate::output::is_json(args.json);
+    let ks = collect_circuit_sizes(&cfg.merged.contracts, &project_root, &names, json)?;
 
     if ks.is_empty() {
         bail!("found no .zkir files across {} contract(s)", names.len());
     }
 
-    println!(
-        "warming SRS for {} distinct circuit size(s): {:?}",
-        ks.len(),
-        ks.iter().copied().collect::<Vec<_>>()
-    );
+    if !json {
+        println!(
+            "{} warming SRS for {} distinct circuit size(s): {:?}",
+            crate::output::badge::info(),
+            ks.len(),
+            ks.iter().copied().collect::<Vec<_>>()
+        );
+    }
 
     let engine = Arc::new(
         moonproof_server::build_engine(None).map_err(|e| anyhow!("build prover engine: {e}"))?,
@@ -59,7 +63,6 @@ async fn run_async(args: WarmArgs) -> Result<()> {
     let mut handles = Vec::new();
     for k in ks {
         let eng = engine.clone();
-        let json = args.json;
         handles.push(tokio::spawn(async move {
             let started = std::time::Instant::now();
             let outcome = eng.fetch_srs(k).await;

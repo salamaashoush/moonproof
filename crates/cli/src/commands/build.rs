@@ -16,6 +16,7 @@ use moonproof_config::paths::managed_dir;
 use crate::cli::BuildArgs;
 use crate::commands::compactc;
 use crate::config::resolver::resolve;
+use crate::output;
 
 pub fn run(args: &BuildArgs) -> Result<()> {
     let cfg = resolve()?;
@@ -24,46 +25,75 @@ pub fn run(args: &BuildArgs) -> Result<()> {
         .as_ref()
         .and_then(|p| p.parent().map(Path::to_path_buf))
         .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let json = output::is_json(false);
     if cfg.merged.contracts.is_empty() {
-        println!("no [contracts.*] in moonproof.toml — nothing to build");
+        if json {
+            output::print_json(&serde_json::json!({
+                "compiled": 0,
+                "up_to_date": 0,
+                "generated": [],
+            }))?;
+        } else {
+            output::hint("no [contracts.*] in moonproof.toml — nothing to build");
+        }
         return Ok(());
     }
 
     let ir_source = compactc::resolve_ir_source(args.ir_source, cfg.merged.toolchain.as_ref())?;
-    println!("step 1/3: compactc ({ir_source})");
+    output::step(1, 3, &format!("compactc ({ir_source})"));
     let (compiled, up_to_date) = compactc::ensure_outputs(
         &project_root,
         &cfg.merged.contracts,
         args.contract.as_deref(),
         ir_source,
     )?;
-    println!("  compiled {compiled}, up-to-date {up_to_date}");
+    if !json {
+        println!(
+            "  {} compiled {compiled}, up-to-date {up_to_date}",
+            output::badge::ok()
+        );
+    }
 
+    let lang = project_lang(&cfg);
+    let mut generated = Vec::new();
+    let mut types_dir_written = None;
     if args.no_codegen {
-        println!("step 2/3: codegen (skipped, --no-codegen)");
+        output::step(2, 3, "codegen (skipped, --no-codegen)");
     } else {
-        let lang = project_lang(&cfg);
-        println!("step 2/3: codegen ({})", lang_label(lang));
-        run_codegen(&cfg, &project_root, args.contract.as_deref(), lang)?;
+        output::step(2, 3, &format!("codegen ({})", lang_label(lang)));
+        generated = run_codegen(&cfg, &project_root, args.contract.as_deref(), lang, json)?;
         if matches!(lang, moonproof_codegen::Lang::Ts) {
-            write_test_types(&cfg, &project_root)?;
+            types_dir_written = Some(write_test_types(&cfg, &project_root, json)?);
         }
     }
 
+    let mut native_built = false;
     if args.no_cargo {
-        println!("step 3/3: native build (skipped, --no-cargo)");
+        output::step(3, 3, "native build (skipped, --no-cargo)");
+    } else if matches!(lang, moonproof_codegen::Lang::Rust) {
+        output::step(3, 3, "cargo build");
+        run_cargo_build(&project_root)?;
+        native_built = true;
     } else {
-        let lang = project_lang(&cfg);
-        if matches!(lang, moonproof_codegen::Lang::Rust) {
-            println!("step 3/3: cargo build");
-            run_cargo_build(&project_root)?;
-        } else {
-            println!(
-                "step 3/3: native build (skipped — `[project] language = {}`; \
-                 use the host build tool to compile)",
+        output::step(
+            3,
+            3,
+            &format!(
+                "native build (skipped for `{}`; use the host build tool)",
                 lang_label(lang)
-            );
-        }
+            ),
+        );
+    }
+
+    if json {
+        output::print_json(&serde_json::json!({
+            "compiled": compiled,
+            "up_to_date": up_to_date,
+            "language": lang_label(lang),
+            "generated": generated,
+            "types_dir": types_dir_written,
+            "native_built": native_built,
+        }))?;
     }
     Ok(())
 }
@@ -73,7 +103,8 @@ fn run_codegen(
     project_root: &Path,
     contract_filter: Option<&str>,
     lang: moonproof_codegen::Lang,
-) -> Result<()> {
+    json: bool,
+) -> Result<Vec<serde_json::Value>> {
     let out_dir = cfg
         .merged
         .codegen
@@ -84,6 +115,7 @@ fn run_codegen(
             |d| project_root.join(d),
         );
     std::fs::create_dir_all(&out_dir).with_context(|| format!("creating {}", out_dir.display()))?;
+    let mut generated = Vec::new();
     for (name, section) in &cfg.merged.contracts {
         if let Some(want) = contract_filter {
             if want != name {
@@ -95,10 +127,10 @@ fn run_codegen(
             .as_ref()
             .map_or_else(|| managed_dir(project_root, name), |d| project_root.join(d));
         if !contract_dir.exists() {
-            eprintln!(
-                "  {name}: skipped (no compactc output at {})",
+            output::warn(&format!(
+                "{name}: skipped (no compactc output at {})",
                 contract_dir.display()
-            );
+            ));
             continue;
         }
         let mut typed = moonproof_codegen_core::load_typed_contract_ir(name, &contract_dir)
@@ -106,7 +138,8 @@ fn run_codegen(
         typed.project_name = project_name(cfg);
         let emitted = moonproof_codegen::emit(&typed, lang)
             .with_context(|| format!("emitting source for `{name}`"))?;
-        std::fs::write(out_dir.join(&emitted.source_filename), &emitted.source)?;
+        let dest = out_dir.join(&emitted.source_filename);
+        std::fs::write(&dest, &emitted.source)?;
         if !emitted.runtime_ir_cbor.is_empty() {
             std::fs::write(
                 out_dir.join(&emitted.runtime_ir_filename),
@@ -118,12 +151,20 @@ fn run_codegen(
             out_dir.join(format!("{name}.ir.lock.json")),
             lock.to_json_string().map_err(|e| anyhow!(e))?,
         )?;
-        println!(
-            "  {name}: -> {}",
-            out_dir.join(&emitted.source_filename).display()
-        );
+        generated.push(serde_json::json!({
+            "name": name,
+            "path": dest.display().to_string(),
+        }));
+        if !json {
+            println!(
+                "  {} {} {}",
+                output::badge::ok(),
+                output::style::bold(name),
+                output::style::dim(&format!("-> {}", dest.display()))
+            );
+        }
     }
-    Ok(())
+    Ok(generated)
 }
 
 /// Declarations for scripts and tests: the `moonproof` modules of the
@@ -131,17 +172,26 @@ fn run_codegen(
 fn write_test_types(
     cfg: &crate::config::resolver::ResolvedConfig,
     project_root: &Path,
-) -> Result<()> {
+    json: bool,
+) -> Result<String> {
     let dir = moonproof_config::paths::types_dir(project_root);
     let module = crate::js::module()
         .ok()
         .and_then(|index| index.parent().map(Path::to_path_buf));
     crate::ts_types::write(project_root, &cfg.merged, &dir, module.as_deref())?;
-    println!("  test types: -> {}", dir.display());
-    if module.is_none() {
-        println!("  (no @moonproof/node found: add it to the project to type `moonproof` and `moonproof/test`)");
+    if !json {
+        println!(
+            "  {} test types {}",
+            output::badge::ok(),
+            output::style::dim(&format!("-> {}", dir.display()))
+        );
+        if module.is_none() {
+            output::hint(
+                "add @moonproof/node to the project to type `moonproof` and `moonproof/test`",
+            );
+        }
     }
-    Ok(())
+    Ok(dir.display().to_string())
 }
 
 fn run_cargo_build(project_root: &Path) -> Result<()> {

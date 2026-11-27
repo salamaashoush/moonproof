@@ -150,13 +150,14 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
             private_state_cfg.as_ref(),
         ))
         .await;
+        let json = crate::output::is_json(args.json);
         match outcome {
             Ok(o) => {
-                emit_line(name, &o, args.json);
+                emit_line(name, &o, json);
                 report.results.push((name.clone(), o));
             }
             Err(e) => {
-                emit_failure_line(name, &e, args.json);
+                emit_failure_line(name, &e, json);
                 report.failed.push((name.clone(), format!("{e:#}")));
             }
         }

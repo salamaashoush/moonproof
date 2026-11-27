@@ -7,6 +7,7 @@
 //! fingerprint.
 
 use crate::cli::VersionArgs;
+use crate::output;
 
 const PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
 const GIT_SHA: &str = env!("VERGEN_GIT_SHA");
@@ -18,30 +19,53 @@ const CARGO_TARGET: &str = env!("VERGEN_CARGO_TARGET_TRIPLE");
 const CARGO_PROFILE: &str = env!("VERGEN_CARGO_DEBUG");
 
 pub fn run(_args: &VersionArgs, verbose: bool) {
+    let profile = if CARGO_PROFILE == "true" {
+        "debug"
+    } else {
+        "release"
+    };
+    if output::is_json(false) {
+        let payload = serde_json::json!({
+            "version": PKG_VERSION,
+            "git_sha": GIT_SHA,
+            "git_commit_time": GIT_COMMIT_TIMESTAMP,
+            "build_time": BUILD_TIMESTAMP,
+            "rustc": RUSTC_SEMVER,
+            "rustc_channel": RUSTC_CHANNEL,
+            "target": CARGO_TARGET,
+            "profile": profile,
+            "ledger_era": moonproof_ledger::ERA.as_str(),
+        });
+        let _ = output::print_json(&payload);
+        return;
+    }
     if verbose {
-        print_verbose();
+        print_verbose(profile);
     } else {
         print_short();
     }
 }
 
 fn print_short() {
-    println!("moonproof {PKG_VERSION} ({GIT_SHA})");
+    println!(
+        "{} {} {}",
+        output::style::bold("moonproof"),
+        PKG_VERSION,
+        output::style::dim(&format!("({GIT_SHA})"))
+    );
 }
 
-fn print_verbose() {
-    let profile = if CARGO_PROFILE == "true" {
-        "debug"
-    } else {
-        "release"
-    };
-    println!("moonproof {PKG_VERSION}");
-    println!("  git-sha:           {GIT_SHA}");
-    println!("  git-commit-time:   {GIT_COMMIT_TIMESTAMP}");
-    println!("  build-time:        {BUILD_TIMESTAMP}");
-    println!("  rustc:             {RUSTC_SEMVER} ({RUSTC_CHANNEL})");
-    println!("  target:            {CARGO_TARGET}");
-    println!("  profile:           {profile}");
+fn print_verbose(profile: &str) {
+    println!("{} {PKG_VERSION}", output::style::bold("moonproof"));
+    let mut kv = output::Kv::new().indent(2);
+    kv.row("git-sha", GIT_SHA);
+    kv.row("git-commit-time", GIT_COMMIT_TIMESTAMP);
+    kv.row("build-time", BUILD_TIMESTAMP);
+    kv.row("rustc", format!("{RUSTC_SEMVER} ({RUSTC_CHANNEL})"));
+    kv.row("target", CARGO_TARGET);
+    kv.row("profile", profile);
+    kv.row("ledger-era", moonproof_ledger::ERA.as_str());
+    kv.print();
 }
 
 #[cfg(test)]

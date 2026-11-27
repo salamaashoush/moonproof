@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use crate::cli::{DoctorArea, DoctorArgs};
 use crate::config::resolver;
+use crate::output;
 use crate::toolchain::paths as toolchain_paths;
 use crate::wallet::paths as wallet_paths;
 use moonproof_harness::{orchestrator, spec};
@@ -52,7 +53,7 @@ pub fn run(args: &DoctorArgs) -> Result<()> {
         results.extend(check_languages());
     }
 
-    if args.json {
+    if output::is_json(args.json) {
         print_json(&results)?;
     } else {
         print_human(&results);
@@ -290,12 +291,10 @@ fn check_languages() -> Vec<CheckResult> {
         .collect()
 }
 
-/// The first line `<cmd> --version` prints, if the command runs.
+/// The first informative line `<cmd> --version` (or `go version`) prints.
 fn tool_version(cmd: &str) -> Option<String> {
-    let out = std::process::Command::new(cmd)
-        .arg("--version")
-        .output()
-        .ok()?;
+    let flag = if cmd == "go" { "version" } else { "--version" };
+    let out = std::process::Command::new(cmd).arg(flag).output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -306,8 +305,9 @@ fn tool_version(cmd: &str) -> Option<String> {
     };
     String::from_utf8_lossy(&text)
         .lines()
-        .find(|l| !l.trim().is_empty())
-        .map(|l| l.trim().to_owned())
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.chars().all(|c| c == '-' || c == '='))
+        .map(ToOwned::to_owned)
 }
 
 fn fail(area: &str, name: &str, detail: String) -> CheckResult {
@@ -321,21 +321,63 @@ fn fail(area: &str, name: &str, detail: String) -> CheckResult {
 
 fn print_human(results: &[CheckResult]) {
     let mut current_area = "";
+    let mut ok_count = 0usize;
+    let mut warn_count = 0usize;
+    let mut fail_count = 0usize;
+    let name_width = results
+        .iter()
+        .map(|r| r.name.len())
+        .max()
+        .unwrap_or(16)
+        .max(16);
+
     for r in results {
         if r.area != current_area {
-            println!("\n[{}]", r.area);
+            if !current_area.is_empty() {
+                println!();
+            }
+            println!("{}", output::style::bold(&r.area));
             current_area = &r.area;
         }
         let symbol = match r.status {
-            Status::Ok => "✓",
-            Status::Warn => "!",
-            Status::Fail => "✗",
+            Status::Ok => {
+                ok_count += 1;
+                output::badge::ok()
+            }
+            Status::Warn => {
+                warn_count += 1;
+                output::badge::warn()
+            }
+            Status::Fail => {
+                fail_count += 1;
+                output::badge::fail()
+            }
         };
-        println!("  {symbol} {:<16} {}", r.name, r.detail);
+        let detail = match r.status {
+            Status::Ok => r.detail.clone(),
+            Status::Warn => output::style::yellow(&r.detail),
+            Status::Fail => output::style::red(&r.detail),
+        };
+        println!("  {symbol} {:<name_width$}  {detail}", r.name);
     }
+    println!();
+    println!(
+        "{}  {}, {}, {}",
+        output::style::dim("summary:"),
+        output::style::green(&format!("{ok_count} ok")),
+        if warn_count > 0 {
+            output::style::yellow(&format!("{warn_count} warn"))
+        } else {
+            output::style::dim("0 warn")
+        },
+        if fail_count > 0 {
+            output::style::red(&format!("{fail_count} fail"))
+        } else {
+            output::style::dim("0 fail")
+        },
+    );
 }
 
 fn print_json(results: &[CheckResult]) -> Result<()> {
-    println!("{}", serde_json::to_string_pretty(results)?);
-    Ok(())
+    output::print_json(results)
 }

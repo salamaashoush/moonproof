@@ -7,6 +7,7 @@ use crate::cli::{
     ConfigPathArgs, ConfigPathScope, ConfigSetArgs, ConfigUnsetArgs, Scope,
 };
 use crate::config::{edit, paths, resolver, schema, LayerSource};
+use crate::output;
 
 pub fn run(args: ConfigArgs) -> Result<()> {
     match args.command {
@@ -27,18 +28,45 @@ fn get(args: &ConfigGetArgs) -> Result<()> {
             Scope::User => resolved.user_layer.as_ref(),
         };
         let value = layer.and_then(|c| read_via_lookup(c, &args.key));
-        match value {
-            Some(v) => println!("{v}"),
-            None => println!("(unset in {scope:?})"),
+        if output::is_json(false) {
+            output::print_json(&serde_json::json!({
+                "key": args.key,
+                "scope": format!("{scope:?}").to_lowercase(),
+                "value": value,
+            }))?;
+        } else {
+            match value {
+                Some(v) => println!("{v}"),
+                None => println!("{}", output::style::dim(&format!("(unset in {scope:?})"))),
+            }
         }
         return Ok(());
     }
     match resolved.lookup(&args.key) {
         Some((value, source)) => {
-            println!("{value}\t# from {}", describe_source(&source));
+            if output::is_json(false) {
+                output::print_json(&serde_json::json!({
+                    "key": args.key,
+                    "value": value,
+                    "source": describe_source(&source),
+                }))?;
+            } else {
+                println!(
+                    "{value}  {}",
+                    output::style::dim(&format!("# from {}", describe_source(&source)))
+                );
+            }
         }
         None => {
-            println!("(unset)");
+            if output::is_json(false) {
+                output::print_json(&serde_json::json!({
+                    "key": args.key,
+                    "value": serde_json::Value::Null,
+                    "source": serde_json::Value::Null,
+                }))?;
+            } else {
+                println!("{}", output::style::dim("(unset)"));
+            }
         }
     }
     Ok(())
@@ -47,31 +75,58 @@ fn get(args: &ConfigGetArgs) -> Result<()> {
 fn set(args: &ConfigSetArgs) -> Result<()> {
     let path = scope_to_path(args.scope)?;
     edit::set(&path, &args.key, &args.value)?;
-    eprintln!("set {} in {}", args.key, path.display());
+    if output::is_json(false) {
+        output::print_json(&serde_json::json!({
+            "action": "set",
+            "key": args.key,
+            "value": args.value,
+            "path": path.display().to_string(),
+        }))?;
+    } else {
+        output::success(&format!(
+            "set {} = {} {}",
+            output::style::bold(&args.key),
+            args.value,
+            output::style::dim(&format!("({})", path.display()))
+        ));
+    }
     Ok(())
 }
 
 fn unset(args: &ConfigUnsetArgs) -> Result<()> {
     let path = scope_to_path(args.scope)?;
     edit::unset(&path, &args.key)?;
-    eprintln!("unset {} in {}", args.key, path.display());
+    if output::is_json(false) {
+        output::print_json(&serde_json::json!({
+            "action": "unset",
+            "key": args.key,
+            "path": path.display().to_string(),
+        }))?;
+    } else {
+        output::success(&format!(
+            "unset {} {}",
+            output::style::bold(&args.key),
+            output::style::dim(&format!("({})", path.display()))
+        ));
+    }
     Ok(())
 }
 
 fn list(args: &ConfigListArgs) -> Result<()> {
     let resolved = resolver::resolve()?;
+    if output::is_json(matches!(args.format, ConfigFormat::Json)) {
+        let value =
+            serde_json::to_value(&resolved.merged).context("serializing merged config to JSON")?;
+        output::print_json(&value)?;
+        return Ok(());
+    }
     match args.format {
-        ConfigFormat::Json => {
-            let value = serde_json::to_value(&resolved.merged)
-                .context("serializing merged config to JSON")?;
-            println!("{}", serde_json::to_string_pretty(&value)?);
-        }
         ConfigFormat::Toml => {
             let raw = toml::to_string_pretty(&resolved.merged)
                 .context("serializing merged config to TOML")?;
             println!("{raw}");
         }
-        ConfigFormat::Table => {
+        ConfigFormat::Table | ConfigFormat::Json => {
             print_table(&resolved);
         }
     }
@@ -79,20 +134,35 @@ fn list(args: &ConfigListArgs) -> Result<()> {
 }
 
 fn path(args: &ConfigPathArgs) -> Result<()> {
+    if output::is_json(false) {
+        let project = paths::project_path()?.map(|p| p.display().to_string());
+        let user = paths::user_path()?.display().to_string();
+        output::print_json(&serde_json::json!({
+            "scope": format!("{:?}", args.scope).to_lowercase(),
+            "project": project,
+            "user": user,
+        }))?;
+        return Ok(());
+    }
     match args.scope {
         ConfigPathScope::Project => match paths::project_path()? {
             Some(p) => println!("{}", p.display()),
-            None => println!("(no moonproof.toml in this directory tree)"),
+            None => println!(
+                "{}",
+                output::style::dim("(no moonproof.toml in this directory tree)")
+            ),
         },
         ConfigPathScope::User => println!("{}", paths::user_path()?.display()),
         ConfigPathScope::Effective => {
-            if let Some(p) = paths::project_path()? {
-                println!("{}", p.display());
-            } else {
-                println!("(no project config)");
-            }
-            println!("{}", paths::user_path()?.display());
-            println!("(built-in defaults)");
+            let mut kv = output::Kv::new();
+            kv.row(
+                "project",
+                paths::project_path()?
+                    .map_or_else(|| output::style::dim("(none)"), |p| p.display().to_string()),
+            );
+            kv.row("user", paths::user_path()?.display().to_string());
+            kv.row("defaults", output::style::dim("(built-in)"));
+            kv.print();
         }
     }
     Ok(())
@@ -144,21 +214,18 @@ fn print_table(resolved: &resolver::ResolvedConfig) {
     // layer. Hand-rolled rather than reflective to keep output stable
     // and avoid pulling in a reflection dep.
     let keys = enumerate_keys(&resolved.merged);
-    let max_key_len = keys.iter().map(std::string::String::len).max().unwrap_or(0);
+    let mut table = output::Table::new(&["key", "value", "source"]);
     for key in keys {
         match resolved.lookup(&key) {
             Some((value, source)) => {
-                println!(
-                    "{key:<width$}  {value}  ({})",
-                    describe_source(&source),
-                    width = max_key_len
-                );
+                table.row([key, value, output::style::dim(&describe_source(&source))]);
             }
             None => {
-                println!("{key:<max_key_len$}  (unset)");
+                table.row([key, output::style::dim("(unset)"), String::new()]);
             }
         }
     }
+    table.print();
 }
 
 fn enumerate_keys(cfg: &schema::Config) -> Vec<String> {

@@ -335,33 +335,58 @@ fn extract_zip(bytes: &[u8], target_dir: &Path) -> Result<()> {
 pub fn list() -> Result<()> {
     let active = read_active().unwrap_or_default();
     let dir = paths::versions_dir()?;
-    if !dir.is_dir() {
-        println!("(no compactc versions installed)");
-        return Ok(());
-    }
+    let json = crate::output::is_json(false);
     let mut entries = Vec::new();
-    for entry in fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
-        let entry = entry?;
-        if entry.file_type()?.is_dir() {
-            if let Some(name) = entry.file_name().to_str() {
-                entries.push(name.to_owned());
+    if dir.is_dir() {
+        for entry in fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                if let Some(name) = entry.file_name().to_str() {
+                    entries.push(name.to_owned());
+                }
             }
         }
     }
     entries.sort();
-    if entries.is_empty() {
-        println!("(no compactc versions installed)");
+    if json {
+        let items: Vec<_> = entries
+            .iter()
+            .map(|v| {
+                serde_json::json!({
+                    "version": v,
+                    "active": *v == active,
+                    "source": if Source::infer(v) == Source::Fork { "fork" } else { "upstream" },
+                })
+            })
+            .collect();
+        crate::output::print_json(&items)?;
         return Ok(());
     }
+    if entries.is_empty() {
+        crate::output::hint("(no compactc versions installed)");
+        return Ok(());
+    }
+    let mut table = crate::output::Table::new(&["", "version", "source"]);
     for v in entries {
-        let marker = if v == active { "*" } else { " " };
+        let is_active = v == active;
+        let marker = if is_active {
+            crate::output::style::green("*")
+        } else {
+            " ".to_owned()
+        };
+        let label = if is_active {
+            crate::output::style::bold(&v)
+        } else {
+            v.clone()
+        };
         let kind = if Source::infer(&v) == Source::Fork {
             "fork"
         } else {
             "upstream"
         };
-        println!("{marker} {v} ({kind})");
+        table.row([marker, label, crate::output::style::dim(kind)]);
     }
+    table.print();
     Ok(())
 }
 
