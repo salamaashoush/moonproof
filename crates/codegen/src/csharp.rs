@@ -237,7 +237,7 @@ fn write_ledger_class(
     cap: &str,
 ) -> Result<(), RenderError> {
     writeln!(s, "public sealed class {cap}Ledger {{").map_err(render_err)?;
-    for f in model.ledger {
+    for (_, f) in model.exported_ledger() {
         let ty = ledger_field_cs(&f.storage);
         writeln!(
             s,
@@ -275,7 +275,8 @@ fn write_contract_class(
         "args",
     )?;
 
-    let ledger_body = build_cs_ledger_body(model.ledger, cap)?;
+    let exported_ledger = model.exported_ledger();
+    let ledger_body = build_cs_ledger_body(&exported_ledger, cap)?;
 
     let mut vk_lines = String::new();
     for (k, v) in &model.meta.verifier_key_digests {
@@ -382,7 +383,7 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), R
 }
 
 fn build_cs_ledger_body(
-    ledger: &[moonproof_runtime_ir::ir::LedgerField],
+    ledger: &[(usize, &moonproof_runtime_ir::ir::LedgerField)],
     cap: &str,
 ) -> Result<String, RenderError> {
     let mut body = String::new();
@@ -391,7 +392,7 @@ fn build_cs_ledger_body(
         return Ok(body);
     }
     writeln!(body, "        return new {cap}Ledger {{").map_err(render_err)?;
-    for (idx, f) in ledger.iter().enumerate() {
+    for &(idx, f) in ledger {
         let n_pas = pascal(&f.name);
         let line = match &f.storage {
             // Counter is u128 on the Rust side; the FFI marshals it
@@ -468,7 +469,7 @@ fn write_handle_class(
         .map_err(render_err)?;
     }
 
-    for f in model.ledger {
+    for (_, f) in model.exported_ledger() {
         let f_pas = pascal(&f.name);
         match &f.storage {
             Storage::Counter => {

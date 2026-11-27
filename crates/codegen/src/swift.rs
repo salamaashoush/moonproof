@@ -210,7 +210,7 @@ fn write_context_structs(s: &mut String) -> Result<(), RenderError> {
 fn write_ledger_struct(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderError> {
     let cap = &model.meta.pascal;
     writeln!(s, "public struct {cap}Ledger {{").map_err(render_err)?;
-    for f in model.ledger {
+    for (_, f) in model.exported_ledger() {
         let ty = ledger_field_swift(&f.storage);
         writeln!(s, "    public let {}: {}", f.name, ty).map_err(render_err)?;
     }
@@ -240,7 +240,8 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
         "args",
     )?;
 
-    let ledger_body = build_swift_ledger_body(model.ledger, cap)?;
+    let exported_ledger = model.exported_ledger();
+    let ledger_body = build_swift_ledger_body(&exported_ledger, cap)?;
 
     let mut vk_lines = String::new();
     for (k, v) in &model.meta.verifier_key_digests {
@@ -367,7 +368,7 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), R
 }
 
 fn build_swift_ledger_body(
-    ledger: &[moonproof_runtime_ir::ir::LedgerField],
+    ledger: &[(usize, &moonproof_runtime_ir::ir::LedgerField)],
     cap: &str,
 ) -> Result<String, RenderError> {
     let mut body = String::new();
@@ -377,8 +378,8 @@ fn build_swift_ledger_body(
     }
     writeln!(body, "        return try {cap}Ledger(").map_err(render_err)?;
     let total = ledger.len();
-    for (idx, f) in ledger.iter().enumerate() {
-        let trailing = if idx + 1 == total { "" } else { "," };
+    for (pos, &(idx, f)) in ledger.iter().enumerate() {
+        let trailing = if pos + 1 == total { "" } else { "," };
         let n = &f.name;
         let line = match &f.storage {
             // The runtime-ffi Counter reader returns a decimal string
@@ -461,7 +462,7 @@ fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), Re
         .map_err(render_err)?;
     }
 
-    for f in model.ledger {
+    for (_, f) in model.exported_ledger() {
         let f_pas = crate::pascal_case(&f.name);
         match &f.storage {
             Storage::Counter => {

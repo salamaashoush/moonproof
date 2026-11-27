@@ -194,6 +194,19 @@ impl<'a> BindingModel<'a> {
             ledger: &ir.ledger,
         })
     }
+
+    /// Exported ledger fields paired with their true on-chain slot index
+    /// in `runtime_ir.ledger`. Private module fields (such as imported
+    /// modules' internal `_isInitialized` slots) are omitted while keeping
+    /// the exact slot indices intact for state reads.
+    #[must_use]
+    pub fn exported_ledger(&self) -> Vec<(usize, &'a LedgerField)> {
+        self.ledger
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.exported)
+            .collect()
+    }
 }
 
 fn payload_shape(args: &[Argument]) -> PayloadShape<'_> {

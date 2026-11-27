@@ -187,7 +187,7 @@ fn write_witnesses_alias(s: &mut String, model: &BindingModel<'_>) -> Result<()>
 fn write_ledger_alias(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
     // ----- Ledger alias -----
     writeln!(s, "export type Ledger = {{").map_err(render_err)?;
-    for f in model.ledger {
+    for (_, f) in model.exported_ledger() {
         let ty = ledger_field_ts(&f.storage);
         writeln!(s, "  readonly {n}: {ty};", n = f.name).map_err(render_err)?;
     }
@@ -415,7 +415,7 @@ fn write_ledger_method(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
            return {{"
     )
     .map_err(render_err)?;
-    for (idx, f) in model.ledger.iter().enumerate() {
+    for (idx, f) in model.exported_ledger() {
         emit_ledger_field_getter(s, idx, f)?;
     }
     writeln!(s, "    }};\n  }}\n").map_err(render_err)
@@ -460,7 +460,7 @@ fn write_chain_shape(
     writeln!(s, "  }};").map_err(render_err)?;
 
     writeln!(s, "  ledger: {{").map_err(render_err)?;
-    for f in model.ledger {
+    for (_, f) in model.exported_ledger() {
         writeln!(s, "    {}: {};", ts_key(&f.name), shape_storage(&f.storage))
             .map_err(render_err)?;
     }

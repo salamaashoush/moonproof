@@ -795,6 +795,9 @@ pub fn emit_ledger_reader(typed: &TypedContractIR) -> Result<TokenStream> {
 
     let mut field_methods = Vec::new();
     for (idx, f) in typed.runtime_ir.ledger.iter().enumerate() {
+        if !f.exported {
+            continue;
+        }
         field_methods.push(emit_one_ledger_field(idx, f, typed)?);
     }
 

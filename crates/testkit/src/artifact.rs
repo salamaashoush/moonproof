@@ -283,13 +283,20 @@ impl Artifact {
     pub fn circuit(&self, name: &str) -> Result<&CircuitBody> {
         self.circuits()
             .iter()
-            .find(|c| c.name == name)
+            .find(|c| c.name == name && c.exported && c.proof)
+            .or_else(|| {
+                self.circuits()
+                    .iter()
+                    .find(|c| c.name == name && c.exported)
+            })
+            .or_else(|| self.circuits().iter().find(|c| c.name == name))
             .ok_or_else(|| Error::UnknownCircuit {
                 contract: self.name.clone(),
                 circuit: name.to_owned(),
                 available: self
                     .circuits()
                     .iter()
+                    .filter(|c| c.exported)
                     .map(|c| c.name.as_str())
                     .collect::<Vec<_>>()
                     .join(", "),
@@ -304,13 +311,15 @@ impl Artifact {
     pub fn ledger_field(&self, name: &str) -> Result<&LedgerField> {
         self.ledger_fields()
             .iter()
-            .find(|f| f.name == name)
+            .find(|f| f.name == name && f.exported)
+            .or_else(|| self.ledger_fields().iter().find(|f| f.name == name))
             .ok_or_else(|| Error::UnknownField {
                 contract: self.name.clone(),
                 field: name.to_owned(),
                 available: self
                     .ledger_fields()
                     .iter()
+                    .filter(|f| f.exported)
                     .map(|f| f.name.as_str())
                     .collect::<Vec<_>>()
                     .join(", "),

@@ -311,11 +311,12 @@ fn write_ledger_class(
     cap: &str,
 ) -> Result<(), RenderError> {
     // ----- <Cap>Ledger dataclass -----
+    let exported = model.exported_ledger();
     writeln!(s, "@dataclass\nclass {cap}Ledger:").map_err(render_err)?;
-    if model.ledger.is_empty() {
+    if exported.is_empty() {
         writeln!(s, "    pass\n").map_err(render_err)?;
     } else {
-        for f in model.ledger {
+        for (_, f) in exported {
             let ty = ledger_field_py(&f.storage);
             writeln!(s, "    {}: {ty}", f.name).map_err(render_err)?;
         }
@@ -419,11 +420,12 @@ fn write_contract_class(
 ContractStateHandle.from_bytes_with_schemas(state, self._ledger_schemas)"
     )
     .map_err(render_err)?;
-    if model.ledger.is_empty() {
+    let exported = model.exported_ledger();
+    if exported.is_empty() {
         writeln!(s, "        return {cap}Ledger()\n").map_err(render_err)?;
     } else {
         writeln!(s, "        return {cap}Ledger(").map_err(render_err)?;
-        for (idx, f) in model.ledger.iter().enumerate() {
+        for (idx, f) in exported {
             emit_ledger_field_reader(s, idx, f)?;
         }
         writeln!(s, "        )\n").map_err(render_err)?;
@@ -542,7 +544,7 @@ fn write_handle_class(
         .map_err(render_err)?;
     }
 
-    for f in model.ledger {
+    for (_, f) in model.exported_ledger() {
         match &f.storage {
             Storage::Counter => {
                 writeln!(

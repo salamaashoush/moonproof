@@ -36,7 +36,7 @@ pub trait Contract: Sized + Send + Sync + 'static {
 
     /// Strongly-typed constructor argument bundle. Defaults to `()`
     /// for contracts whose `compactc` constructor takes no args.
-    type ConstructorArgs: Send + Default + 'static;
+    type ConstructorArgs: Send + 'static;
 
     /// Typed read-only ledger view over the on-chain `ContractState`.
     type Ledger<'a>;

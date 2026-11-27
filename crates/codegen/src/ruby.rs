@@ -181,14 +181,14 @@ fn write_records(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderE
     )
     .map_err(render_err)?;
 
+    let exported = model.exported_ledger();
     writeln!(s, "  Ledger = Struct.new(").map_err(render_err)?;
-    if model.ledger.is_empty() {
+    if exported.is_empty() {
         writeln!(s, "    :_unused, keyword_init: true\n  )\n").map_err(render_err)?;
     } else {
-        let parts: Vec<String> = model
-            .ledger
+        let parts: Vec<String> = exported
             .iter()
-            .map(|f| format!("    :{}", f.name))
+            .map(|(_, f)| format!("    :{}", f.name))
             .collect();
         writeln!(s, "{},", parts.join(",\n")).map_err(render_err)?;
         writeln!(s, "    keyword_init: true\n  )\n").map_err(render_err)?;
@@ -238,11 +238,12 @@ fn write_contract_class(
     )
     .map_err(render_err)?;
 
-    if model.ledger.is_empty() {
+    let exported = model.exported_ledger();
+    if exported.is_empty() {
         writeln!(s, "      Ledger.new\n    end\n  end\n").map_err(render_err)?;
     } else {
         writeln!(s, "      Ledger.new(").map_err(render_err)?;
-        for (idx, f) in model.ledger.iter().enumerate() {
+        for (idx, f) in exported {
             let line = ledger_field_reader_rb(idx, f);
             writeln!(s, "{line}").map_err(render_err)?;
         }
@@ -411,7 +412,7 @@ fn write_handle_class(
         .map_err(render_err)?;
     }
 
-    for f in model.ledger {
+    for (_, f) in model.exported_ledger() {
         writeln!(
             s,
             "\n    def read_{n}\n      \

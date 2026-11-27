@@ -264,7 +264,7 @@ fn write_handle_class(
         .map_err(render_err)?;
     }
 
-    for f in model.ledger {
+    for (_, f) in model.exported_ledger() {
         let f_pas = pascal_case(&f.name);
         match &f.storage {
             Storage::Counter => {

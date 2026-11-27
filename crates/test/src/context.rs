@@ -84,6 +84,7 @@ impl TestContext {
     /// + default witnesses. The default signer is `alice`.
     pub async fn deploy<C: Contract>(&mut self) -> Result<Deployed<C>>
     where
+        C::ConstructorArgs: Default,
         C::Witnesses: Clone,
     {
         self.deploy_with::<C>(C::ConstructorArgs::default()).await
