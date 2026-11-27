@@ -229,10 +229,16 @@ fn emit_one(
         .unwrap_or_default();
 
     let new_lock = IrLock::from_typed(&typed);
-    let lock_path = out_dir.join(format!("{name}.ir.lock.json"));
+    let lock_path = codegen_lock_path(project_root, args.lang.as_id(), name);
+    let legacy_lock_path = out_dir.join(format!("{name}.ir.lock.json"));
 
     if args.check {
-        return run_check(name, &new_lock, &lock_path);
+        let check_path = if lock_path.exists() {
+            &lock_path
+        } else {
+            &legacy_lock_path
+        };
+        return run_check(name, &new_lock, check_path);
     }
 
     // Single dispatcher: codegen crate maps `Lang` to its in-process
@@ -252,8 +258,16 @@ fn emit_one(
     };
     let emitted = moonproof_codegen::emit(&typed, lang)
         .with_context(|| format!("emitting `{}` source for `{name}`", args.lang.as_id()))?;
-    let source_path = out_dir.join(&emitted.source_filename);
-    let runtime_ir_path = out_dir.join(&emitted.runtime_ir_filename);
+    let target_dir = if matches!(lang, moonproof_codegen::Lang::Go)
+        && out_dir.file_name().and_then(|s| s.to_str()) != Some(name)
+        && out_dir.file_name().and_then(|s| s.to_str()) != Some("contract")
+    {
+        out_dir.join(name)
+    } else {
+        out_dir.to_path_buf()
+    };
+    let source_path = target_dir.join(&emitted.source_filename);
+    let runtime_ir_path = target_dir.join(&emitted.runtime_ir_filename);
 
     write_if_changed_bytes(&source_path, emitted.source.as_bytes())
         .with_context(|| format!("writing {}", source_path.display()))?;
@@ -371,6 +385,14 @@ fn resolve_out_dir(
         return project_root.join(configured);
     }
     managed_contract_dir(project_root, name)
+}
+
+pub(crate) fn codegen_lock_path(project_root: &Path, lang_id: &str, name: &str) -> PathBuf {
+    project_root
+        .join(".moonproof")
+        .join("codegen-locks")
+        .join(lang_id)
+        .join(format!("{name}.ir.lock.json"))
 }
 
 fn contract_output_dir(project_root: &Path, name: &str, section: &ContractSection) -> PathBuf {

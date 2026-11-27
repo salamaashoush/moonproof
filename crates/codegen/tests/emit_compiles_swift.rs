@@ -160,6 +160,10 @@ public struct ConstructorResult {
 
 public final class Receipt {}
 
+public enum TestkitError: Error {
+    case Call(contract: String, circuit: String, details: String)
+}
+
 public final class Contract {
     public func address() -> String { "" }
     public func name() -> String { "" }
@@ -168,6 +172,7 @@ public final class Contract {
     public func tx(circuit: String, args: [RuntimeValue]) async throws -> Receipt { Receipt() }
     public func read(field: String) async throws -> RuntimeValue { .null }
     public func readInt64(_ field: String) async throws -> Int64 { 0 }
+    public func merklePath(field: String, leaf: RuntimeValue, index: UInt64?) async throws -> RuntimeValue? { nil }
     public func state() async throws -> RuntimeValue { .null }
     public func privateState() async throws -> RuntimeValue { .null }
     public func publicState() async throws -> Data { Data() }

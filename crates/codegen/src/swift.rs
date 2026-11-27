@@ -519,11 +519,10 @@ fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), Re
             rv_items.push(arg_conv_swift(a, &a.name)?);
         }
         let rv_arr = format!("[{}]", rv_items.join(", "));
+        let (ret_sig, call_body) = emit_swift_return_decode(cap, c.name, c.result_type, &rv_arr);
         writeln!(
             s,
-            "    public func {n}({args_decl}) async throws -> RuntimeValue {{\n        \
-                 try await contract.call(circuit: \"{n}\", args: {rv_arr})\n    \
-             }}\n\n    \
+            "    public func {n}({args_decl}) async throws{ret_sig} {{\n{call_body}    }}\n\n    \
              public func {n}Tx({args_decl}) async throws -> Receipt {{\n        \
                  try await contract.tx(circuit: \"{n}\", args: {rv_arr})\n    \
              }}\n",
@@ -545,6 +544,19 @@ fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), Re
                 )
                 .map_err(render_err)?;
             }
+            Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. } => {
+                writeln!(
+                    s,
+                    "    public func read{f_pas}() async throws -> RuntimeValue {{\n        \
+                         try await contract.read(field: \"{n}\")\n    \
+                     }}\n\n    \
+                     public func {n}MerklePath(leaf: Data, index: UInt64? = nil) async throws -> RuntimeValue? {{\n        \
+                         try await contract.merklePath(field: \"{n}\", leaf: .bytes(value: leaf), index: index)\n    \
+                     }}\n",
+                    n = f.name,
+                )
+                .map_err(render_err)?;
+            }
             _ => {
                 writeln!(
                     s,
@@ -559,6 +571,93 @@ fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), Re
     }
 
     writeln!(s, "}}\n").map_err(render_err)
+}
+
+fn swift_guard_decode(
+    cap: &str,
+    circuit_name: &str,
+    rv_arr: &str,
+    swift_ty: &str,
+    guard_cond: &str,
+) -> (String, String) {
+    (
+        format!(" -> {swift_ty}"),
+        format!(
+            "        let raw = try await contract.call(circuit: \"{circuit_name}\", args: {rv_arr})\n        \
+             guard {guard_cond} else {{\n            \
+                 throw TestkitError.Call(contract: {cap}.contractName, circuit: \"{circuit_name}\", details: \"expected {swift_ty} result, got \\(raw)\")\n        \
+             }}\n        \
+             return v\n"
+        ),
+    )
+}
+
+/// Render the Swift return type signature (including leading ` -> ...`, or
+/// empty string for `Void`) and method body decoding the `RuntimeValue`
+/// returned by `contract.call(...)`.
+fn emit_swift_return_decode(
+    cap: &str,
+    circuit_name: &str,
+    result_type: &TypeDescriptor,
+    rv_arr: &str,
+) -> (String, String) {
+    match result_type {
+        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
+            emit_swift_return_decode(cap, circuit_name, of, rv_arr)
+        }
+        TypeDescriptor::Tuple { types } if types.is_empty() => (
+            String::new(),
+            format!("        _ = try await contract.call(circuit: \"{circuit_name}\", args: {rv_arr})\n"),
+        ),
+        TypeDescriptor::Boolean => {
+            swift_guard_decode(cap, circuit_name, rv_arr, "Bool", "case .bool(let v) = raw")
+        }
+        TypeDescriptor::Bytes { .. }
+        | TypeDescriptor::Field
+        | TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar => {
+            swift_guard_decode(cap, circuit_name, rv_arr, "Data", "case .bytes(let v) = raw")
+        }
+        TypeDescriptor::Opaque { ts_type } if ts_type == "Uint8Array" => {
+            swift_guard_decode(cap, circuit_name, rv_arr, "Data", "case .bytes(let v) = raw")
+        }
+        TypeDescriptor::Opaque { ts_type } if ts_type == "string" => {
+            swift_guard_decode(cap, circuit_name, rv_arr, "String", "case .str(let v) = raw")
+        }
+        TypeDescriptor::Counter => swift_guard_decode(
+            cap,
+            circuit_name,
+            rv_arr,
+            "UInt64",
+            "case .int(let s) = raw, let v = UInt64(s)",
+        ),
+        TypeDescriptor::Uint { maxval, .. } => {
+            let swift_ty = moonproof_codegen_core::host_leaves("swift").uint_for(maxval);
+            if matches!(swift_ty, "UInt8" | "UInt16" | "UInt32" | "UInt64") {
+                let cond = format!("case .int(let s) = raw, let v = {swift_ty}(s)");
+                swift_guard_decode(cap, circuit_name, rv_arr, swift_ty, &cond)
+            } else {
+                (
+                    " -> RuntimeValue".to_owned(),
+                    format!("        try await contract.call(circuit: \"{circuit_name}\", args: {rv_arr})\n"),
+                )
+            }
+        }
+        TypeDescriptor::Enum { name, .. } => {
+            let ty = format!("{cap}.{name}");
+            let cond = format!("case .str(let s) = raw, let v = {ty}(rawValue: s)");
+            swift_guard_decode(cap, circuit_name, rv_arr, &ty, &cond)
+        }
+        _ => (
+            " -> RuntimeValue".to_owned(),
+            format!("        try await contract.call(circuit: \"{circuit_name}\", args: {rv_arr})\n"),
+        ),
+    }
 }
 
 fn ledger_field_swift(storage: &Storage) -> String {
@@ -689,6 +788,7 @@ fn render_nominal(d: &TypeDescriptor, cap: &str, out: &mut String) {
                 );
             }
             let _ = writeln!(out, "            ])\n        }}");
+            emit_swift_oz_either_factories(name, elements, cap, out);
             let _ = writeln!(out, "    }}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
@@ -705,4 +805,53 @@ fn render_nominal(d: &TypeDescriptor, cap: &str, out: &mut String) {
         }
         _ => {}
     }
+}
+
+fn emit_swift_oz_either_factories(
+    name: &str,
+    elements: &[moonproof_runtime_ir::ir::StructField],
+    cap: &str,
+    out: &mut String,
+) {
+    if name != "Either" || elements.len() != 3 {
+        return;
+    }
+    let is_left_ok =
+        elements[0].name == "is_left" && matches!(elements[0].field_type, TypeDescriptor::Boolean);
+    let left_ok = elements[1].name == "left"
+        && matches!(
+            &elements[1].field_type,
+            TypeDescriptor::Struct { name, elements }
+                if name == "ZswapCoinPublicKey"
+                    && elements.len() == 1
+                    && elements[0].name == "bytes"
+                    && matches!(elements[0].field_type, TypeDescriptor::Bytes { length: 32 })
+        );
+    let right_ok = elements[2].name == "right"
+        && matches!(
+            &elements[2].field_type,
+            TypeDescriptor::Struct { name, elements }
+                if name == "ContractAddress"
+                    && elements.len() == 1
+                    && elements[0].name == "bytes"
+                    && matches!(elements[0].field_type, TypeDescriptor::Bytes { length: 32 })
+        );
+    if !is_left_ok || !left_ok || !right_ok {
+        return;
+    }
+    let _ = writeln!(
+        out,
+        "\n        public static func coinPublicKey(_ bytes: Data) -> Self {{\n            \
+             Self(\n                \
+                 is_left: true,\n                \
+                 left: {cap}.ZswapCoinPublicKey(bytes: bytes),\n                \
+                 right: {cap}.ContractAddress(bytes: Data(count: 32))\n            \
+             )\n        }}\n\n        \
+         public static func contract(_ bytes: Data) -> Self {{\n            \
+             Self(\n                \
+                 is_left: false,\n                \
+                 left: {cap}.ZswapCoinPublicKey(bytes: Data(count: 32)),\n                \
+                 right: {cap}.ContractAddress(bytes: bytes)\n            \
+             )\n        }}"
+    );
 }

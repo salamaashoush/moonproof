@@ -392,16 +392,16 @@ public final class CurvePointsHandle {
         try await contract.tx(circuit: "swapEd", args: [RuntimeValue.object(entries: [RuntimeValueEntry(key: "x", value: RuntimeValue.bytes(value: p.x)), RuntimeValueEntry(key: "y", value: RuntimeValue.bytes(value: p.y))])])
     }
 
-    public func setEdFromSignature(sig: CurvePoints.Ed25519Signature) async throws -> RuntimeValue {
-        try await contract.call(circuit: "setEdFromSignature", args: [sig.toRuntimeValue()])
+    public func setEdFromSignature(sig: CurvePoints.Ed25519Signature) async throws {
+        _ = try await contract.call(circuit: "setEdFromSignature", args: [sig.toRuntimeValue()])
     }
 
     public func setEdFromSignatureTx(sig: CurvePoints.Ed25519Signature) async throws -> Receipt {
         try await contract.tx(circuit: "setEdFromSignature", args: [sig.toRuntimeValue()])
     }
 
-    public func setWeierstrass(keys: CurvePoints.WeierstrassKeys) async throws -> RuntimeValue {
-        try await contract.call(circuit: "setWeierstrass", args: [keys.toRuntimeValue()])
+    public func setWeierstrass(keys: CurvePoints.WeierstrassKeys) async throws {
+        _ = try await contract.call(circuit: "setWeierstrass", args: [keys.toRuntimeValue()])
     }
 
     public func setWeierstrassTx(keys: CurvePoints.WeierstrassKeys) async throws -> Receipt {

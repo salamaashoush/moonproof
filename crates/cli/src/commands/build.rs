@@ -142,19 +142,32 @@ fn run_codegen(
         typed.project_name = project_name(cfg);
         let emitted = moonproof_codegen::emit(&typed, lang)
             .with_context(|| format!("emitting source for `{name}`"))?;
-        let dest = out_dir.join(&emitted.source_filename);
+        let target_dir = if matches!(lang, moonproof_codegen::Lang::Go)
+            && out_dir.file_name().and_then(|s| s.to_str()) != Some(name)
+            && out_dir.file_name().and_then(|s| s.to_str()) != Some("contract")
+        {
+            let sub = out_dir.join(name);
+            std::fs::create_dir_all(&sub).with_context(|| format!("creating {}", sub.display()))?;
+            sub
+        } else {
+            out_dir.clone()
+        };
+        let dest = target_dir.join(&emitted.source_filename);
         std::fs::write(&dest, &emitted.source)?;
         if !emitted.runtime_ir_cbor.is_empty() {
             std::fs::write(
-                out_dir.join(&emitted.runtime_ir_filename),
+                target_dir.join(&emitted.runtime_ir_filename),
                 &emitted.runtime_ir_cbor,
             )?;
         }
         let lock = moonproof_codegen_core::lock::IrLock::from_typed(&typed);
-        std::fs::write(
-            out_dir.join(format!("{name}.ir.lock.json")),
-            lock.to_json_string().map_err(|e| anyhow!(e))?,
-        )?;
+        let lock_path =
+            crate::commands::codegen::codegen_lock_path(project_root, lang_label(lang), name);
+        if let Some(parent) = lock_path.parent() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("creating {}", parent.display()))?;
+        }
+        std::fs::write(&lock_path, lock.to_json_string().map_err(|e| anyhow!(e))?)?;
         generated.push(serde_json::json!({
             "name": name,
             "path": dest.display().to_string(),

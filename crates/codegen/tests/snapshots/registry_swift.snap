@@ -217,8 +217,12 @@ public final class RegistryHandle {
     public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
     public func publicState() async throws -> Data { try await contract.publicState() }
 
-    public func incrementBy(amount: UInt64) async throws -> RuntimeValue {
-        try await contract.call(circuit: "incrementBy", args: [RuntimeValue.int(value: String(amount))])
+    public func incrementBy(amount: UInt64) async throws -> UInt64 {
+        let raw = try await contract.call(circuit: "incrementBy", args: [RuntimeValue.int(value: String(amount))])
+        guard case .int(let s) = raw, let v = UInt64(s) else {
+            throw TestkitError.Call(contract: Registry.contractName, circuit: "incrementBy", details: "expected UInt64 result, got \(raw)")
+        }
+        return v
     }
 
     public func incrementByTx(amount: UInt64) async throws -> Receipt {

@@ -217,8 +217,8 @@ public final class CounterHandle {
     public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
     public func publicState() async throws -> Data { try await contract.publicState() }
 
-    public func increment() async throws -> RuntimeValue {
-        try await contract.call(circuit: "increment", args: [])
+    public func increment() async throws {
+        _ = try await contract.call(circuit: "increment", args: [])
     }
 
     public func incrementTx() async throws -> Receipt {

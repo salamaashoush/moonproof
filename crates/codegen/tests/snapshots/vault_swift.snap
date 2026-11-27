@@ -227,6 +227,22 @@ public extension Vault {
                 RuntimeValueEntry(key: "right", value: self.right.toRuntimeValue()),
             ])
         }
+
+        public static func coinPublicKey(_ bytes: Data) -> Self {
+            Self(
+                is_left: true,
+                left: Vault.ZswapCoinPublicKey(bytes: bytes),
+                right: Vault.ContractAddress(bytes: Data(count: 32))
+            )
+        }
+
+        public static func contract(_ bytes: Data) -> Self {
+            Self(
+                is_left: false,
+                left: Vault.ZswapCoinPublicKey(bytes: Data(count: 32)),
+                right: Vault.ContractAddress(bytes: bytes)
+            )
+        }
     }
 
     struct CoinPreimage {
@@ -328,8 +344,8 @@ public final class VaultHandle {
     public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
     public func publicState() async throws -> Data { try await contract.publicState() }
 
-    public func deposit(coin: Vault.ShieldedCoinInfo) async throws -> RuntimeValue {
-        try await contract.call(circuit: "deposit", args: [coin.toRuntimeValue()])
+    public func deposit(coin: Vault.ShieldedCoinInfo) async throws {
+        _ = try await contract.call(circuit: "deposit", args: [coin.toRuntimeValue()])
     }
 
     public func depositTx(coin: Vault.ShieldedCoinInfo) async throws -> Receipt {

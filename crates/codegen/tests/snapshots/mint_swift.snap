@@ -169,6 +169,22 @@ public extension Mint {
                 RuntimeValueEntry(key: "right", value: self.right.toRuntimeValue()),
             ])
         }
+
+        public static func coinPublicKey(_ bytes: Data) -> Self {
+            Self(
+                is_left: true,
+                left: Mint.ZswapCoinPublicKey(bytes: bytes),
+                right: Mint.ContractAddress(bytes: Data(count: 32))
+            )
+        }
+
+        public static func contract(_ bytes: Data) -> Self {
+            Self(
+                is_left: false,
+                left: Mint.ZswapCoinPublicKey(bytes: Data(count: 32)),
+                right: Mint.ContractAddress(bytes: bytes)
+            )
+        }
     }
 
     struct CoinPreimage {
@@ -268,8 +284,8 @@ public final class MintHandle {
     public func privateState() async throws -> RuntimeValue { try await contract.privateState() }
     public func publicState() async throws -> Data { try await contract.publicState() }
 
-    public func mint(domainSep: Data, value: UInt64, nonce: Data, recipient: Mint.ZswapCoinPublicKey) async throws -> RuntimeValue {
-        try await contract.call(circuit: "mint", args: [RuntimeValue.bytes(value: domainSep), RuntimeValue.int(value: String(value)), RuntimeValue.bytes(value: nonce), recipient.toRuntimeValue()])
+    public func mint(domainSep: Data, value: UInt64, nonce: Data, recipient: Mint.ZswapCoinPublicKey) async throws {
+        _ = try await contract.call(circuit: "mint", args: [RuntimeValue.bytes(value: domainSep), RuntimeValue.int(value: String(value)), RuntimeValue.bytes(value: nonce), recipient.toRuntimeValue()])
     }
 
     public func mintTx(domainSep: Data, value: UInt64, nonce: Data, recipient: Mint.ZswapCoinPublicKey) async throws -> Receipt {
