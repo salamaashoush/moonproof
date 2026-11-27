@@ -354,6 +354,23 @@ pub enum IndexerError {
     InvalidUrl { details: String },
 }
 
+/// Errors raised by encrypted keystore operations (`keystore_*`, mnemonic generation).
+#[derive(Debug, Error, uniffi::Error)]
+pub enum KeystoreError {
+    #[error("keystore already exists: {details}")]
+    AlreadyExists { details: String },
+    #[error("keystore not found: {details}")]
+    NotFound { details: String },
+    #[error("wrong password or corrupted keystore: {details}")]
+    Decrypt { details: String },
+    #[error("invalid mnemonic: {details}")]
+    InvalidMnemonic { details: String },
+    #[error("keystore I/O error: {details}")]
+    Io { details: String },
+    #[error("keystore error: {details}")]
+    Other { details: String },
+}
+
 impl From<RustIndexerError> for IndexerError {
     fn from(err: RustIndexerError) -> Self {
         match err {

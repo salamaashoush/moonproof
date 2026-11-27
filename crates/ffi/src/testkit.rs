@@ -2,31 +2,24 @@
 //! language (`Python`, `Go`, `Kotlin`/`Java`, `Swift`, `C#`, `Ruby`).
 //!
 //! Mirrors `@moonproof/node`'s `Chain` / `Contract` / `Artifact` /
-//! `Receipt` surface over [`moonproof_testkit`], so tests and scripts
-//! written in any supported language share the exact same mental model
-//! as TypeScript and Rust:
+//! `Receipt` / `Account` / `DeployOptions` surface over
+//! [`moonproof_testkit`], exposing both:
 //!
-//! - [`simulator`] / [`simulator_at`] — in-process chain executing
-//!   circuits directly against ledger state (milliseconds, no proofs or
-//!   Docker).
-//! - [`connect`] / [`connect_at`] — live network chain signing through
-//!   a configured wallet.
-//! - [`chain_from_env`] — honors `MOONPROOF_CHAIN` (`simulator` by
-//!   default, or any configured network) so one test suite runs on both
-//!   the simulator and a live devnet without code changes.
-//! - [`load_artifact`] / [`artifact_from_bytes`] — compiled contract
-//!   artifacts from `.compact`, `managed/<name>/`, `runtime-ir.cbor`,
-//!   or raw bytes.
-//! - Automatic circuit coverage tracking when `MOONPROOF_COVERAGE_OUT`
-//!   is set by `moonproof test --coverage`.
+//! - **Async methods** (`#[uniffi::export(async_runtime = "tokio")]`) so
+//!   async-first ecosystems (Swift, Kotlin, C#, Python `AsyncChain`) never
+//!   block UI or event-loop threads on network calls.
+//! - **Sync counterparts (`*_sync`)** backed by the single shared Tokio
+//!   runtime in [`crate::rt`] so synchronous ecosystems (Go, Ruby, sync
+//!   Python `Chain` / `pytest`) work with zero async boilerplate.
 //!
-//! Methods are synchronous across the FFI boundary (driven on a shared
-//! multi-threaded Tokio runtime) so every host language — including
-//! Ruby, Go, `pytest`, `JUnit`, `XCTest`, and `xUnit` — gets the exact
-//! same clean API without async-runtime boilerplate.
+//! Performance notes:
+//! - Immutable contract metadata (`name`, `address`, `holder`, `account`)
+//!   is cached on [`Contract`] for zero-lock O(1) reads.
+//! - Circuit coverage (`MOONPROOF_COVERAGE_OUT`) is flushed on `Chain::drop`
+//!   and explicit [`flush_coverage`] rather than per-call, keeping hot
+//!   simulator loops allocation- and syscall-light.
 
 use std::collections::HashMap;
-use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
@@ -40,38 +33,13 @@ use moonproof_testkit::{
     Token as TkToken,
 };
 
+use crate::rt::block_on;
 use crate::runtime_value::{into_ir_value, RuntimeValue};
 use crate::witnesses::{rejecting_witnesses, Witnesses, WitnessesAdapter};
 
 // =====================================================================
-// Shared Tokio runtime + process-wide circuit coverage
+// Process-wide circuit coverage (flushed on Drop / explicit flush)
 // =====================================================================
-
-fn runtime() -> &'static tokio::runtime::Runtime {
-    static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
-    RT.get_or_init(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .expect("moonproof testkit tokio runtime")
-    })
-}
-
-fn block_on<F>(fut: F) -> F::Output
-where
-    F: Future + Send,
-    F::Output: Send,
-{
-    if tokio::runtime::Handle::try_current().is_ok() {
-        std::thread::scope(|s| {
-            s.spawn(|| runtime().block_on(fut))
-                .join()
-                .expect("testkit worker thread")
-        })
-    } else {
-        runtime().block_on(fut)
-    }
-}
 
 fn process_coverage() -> &'static Arc<Coverage> {
     static COV: OnceLock<Arc<Coverage>> = OnceLock::new();
@@ -276,19 +244,19 @@ fn invalid_arg(details: impl Into<String>) -> TestkitError {
 }
 
 // =====================================================================
-// Records and enums
+// Records and enums — canonical names matching @moonproof/node
 // =====================================================================
 
 /// A named party on a chain: public keys and bech32m address.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct ChainAccount {
+pub struct Account {
     pub name: String,
     pub address: String,
     pub coin_public_key_hex: String,
     pub user_address_hex: String,
 }
 
-impl From<&TkAccount> for ChainAccount {
+impl From<&TkAccount> for Account {
     fn from(account: &TkAccount) -> Self {
         Self {
             name: account.name().to_owned(),
@@ -520,7 +488,7 @@ impl From<Submitted> for LandedTx {
 
 /// Optional parameters when deploying a contract on a [`Chain`].
 #[derive(Clone, Debug, Default, uniffi::Record)]
-pub struct ChainDeployOptions {
+pub struct DeployOptions {
     /// Named account to deploy as; defaults to `alice` on the simulator
     /// or the signing wallet on a network.
     pub account: Option<String>,
@@ -690,7 +658,7 @@ impl Receipt {
 }
 
 // =====================================================================
-// Chain object
+// Chain object — async-first with sync `*_sync` counterparts
 // =====================================================================
 
 /// An in-process simulator or live network chain.
@@ -707,12 +675,12 @@ impl Drop for Chain {
 }
 
 impl Chain {
-    fn deploy_impl(
+    async fn deploy_impl(
         &self,
-        artifact: &TkArtifact,
-        options: ChainDeployOptions,
+        artifact: TkArtifact,
+        options: DeployOptions,
         witnesses: Option<Arc<dyn Witnesses>>,
-    ) -> Result<Arc<ChainContract>, TestkitError> {
+    ) -> Result<Arc<Contract>, TestkitError> {
         let account = match options.account.as_deref() {
             Some(name) => self.project.account_on(self.inner.as_ref(), name)?,
             None => self.project.default_account(self.inner.as_ref())?,
@@ -726,197 +694,60 @@ impl Chain {
             None => IrValue::Null,
         };
         let witnesses = make_witnesses(witnesses);
-        let chain = Arc::clone(&self.inner);
-        let (id, address) = block_on(async move {
-            let id = chain
-                .deploy(artifact, args, witnesses, private_state, &account)
-                .await?;
-            let address = chain.address(id).await?;
-            Ok::<_, TkError>((id, address))
-        })?;
-        maybe_flush_env_coverage();
-        let account = match options.account.as_deref() {
-            Some(name) => self.project.account_on(self.inner.as_ref(), name)?,
-            None => self.project.default_account(self.inner.as_ref())?,
-        };
-        Ok(Arc::new(ChainContract {
+        let id = self
+            .inner
+            .deploy(&artifact, args, witnesses, private_state, &account)
+            .await?;
+        let address = self.inner.address(id).await?;
+        let holder = self.inner.holder(id).await?.into();
+        Ok(Arc::new(Contract {
             project: Arc::clone(&self.project),
             chain: Arc::clone(&self.inner),
             id,
             name: artifact.name().to_owned(),
             address,
+            holder,
             account,
         }))
     }
 
-    fn join_impl(
+    async fn join_impl(
         &self,
-        artifact: &TkArtifact,
-        address_hex: &str,
+        artifact: TkArtifact,
+        address_hex: String,
         private_state: Option<RuntimeValue>,
         witnesses: Option<Arc<dyn Witnesses>>,
-    ) -> Result<Arc<ChainContract>, TestkitError> {
-        let address = moonproof_testkit::bytes32(address_hex).map_err(invalid_arg)?;
+    ) -> Result<Arc<Contract>, TestkitError> {
+        let address = moonproof_testkit::bytes32(&address_hex).map_err(invalid_arg)?;
         let private_state = match private_state {
             Some(v) => into_ir_value(v).map_err(|e| invalid_arg(e.to_string()))?,
             None => IrValue::Null,
         };
         let witnesses = make_witnesses(witnesses);
-        let chain = Arc::clone(&self.inner);
-        let (id, addr_str) = block_on(async move {
-            let id = chain
-                .join(artifact, address, witnesses, private_state)
-                .await?;
-            let addr_str = chain.address(id).await?;
-            Ok::<_, TkError>((id, addr_str))
-        })?;
+        let id = self
+            .inner
+            .join(&artifact, address, witnesses, private_state)
+            .await?;
+        let addr_str = self.inner.address(id).await?;
+        let holder = self.inner.holder(id).await?.into();
         let account = self.project.default_account(self.inner.as_ref())?;
-        Ok(Arc::new(ChainContract {
+        Ok(Arc::new(Contract {
             project: Arc::clone(&self.project),
             chain: Arc::clone(&self.inner),
             id,
             name: artifact.name().to_owned(),
             address: addr_str,
+            holder,
             account,
         }))
     }
 }
 
-#[uniffi::export]
+#[uniffi::export(async_runtime = "tokio")]
 impl Chain {
     /// `"simulator"`, or the connected network's name.
     pub fn kind(&self) -> String {
         self.inner.kind().to_owned()
-    }
-
-    /// Deploy a project contract declared in `moonproof.toml` with default options.
-    pub fn deploy(
-        &self,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        contract: String,
-    ) -> Result<Arc<ChainContract>, TestkitError> {
-        let artifact = self.project.artifact(&contract)?;
-        self.deploy_impl(&artifact, ChainDeployOptions::default(), None)
-    }
-
-    /// Deploy a project contract with custom account, constructor args,
-    /// initial private state, and/or witnesses.
-    pub fn deploy_with(
-        &self,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        contract: String,
-        options: ChainDeployOptions,
-        witnesses: Option<Arc<dyn Witnesses>>,
-    ) -> Result<Arc<ChainContract>, TestkitError> {
-        let artifact = self.project.artifact(&contract)?;
-        self.deploy_impl(&artifact, options, witnesses)
-    }
-
-    /// Deploy a loaded [`Artifact`] with default options.
-    pub fn deploy_artifact(
-        &self,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        artifact: Arc<Artifact>,
-    ) -> Result<Arc<ChainContract>, TestkitError> {
-        self.deploy_impl(&artifact.inner, ChainDeployOptions::default(), None)
-    }
-
-    /// Deploy a loaded [`Artifact`] with custom options and/or witnesses.
-    pub fn deploy_artifact_with(
-        &self,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        artifact: Arc<Artifact>,
-        options: ChainDeployOptions,
-        witnesses: Option<Arc<dyn Witnesses>>,
-    ) -> Result<Arc<ChainContract>, TestkitError> {
-        self.deploy_impl(&artifact.inner, options, witnesses)
-    }
-
-    /// Join a deployed project contract at `address` (64-char hex).
-    pub fn join(
-        &self,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        contract: String,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        address: String,
-    ) -> Result<Arc<ChainContract>, TestkitError> {
-        let artifact = self.project.artifact(&contract)?;
-        self.join_impl(&artifact, &address, None, None)
-    }
-
-    /// Join a deployed project contract at `address` with private state and witnesses.
-    pub fn join_with(
-        &self,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        contract: String,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        address: String,
-        private_state: Option<RuntimeValue>,
-        witnesses: Option<Arc<dyn Witnesses>>,
-    ) -> Result<Arc<ChainContract>, TestkitError> {
-        let artifact = self.project.artifact(&contract)?;
-        self.join_impl(&artifact, &address, private_state, witnesses)
-    }
-
-    /// Join a deployed contract described by `artifact` at `address`.
-    pub fn join_artifact(
-        &self,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        artifact: Arc<Artifact>,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        address: String,
-    ) -> Result<Arc<ChainContract>, TestkitError> {
-        self.join_impl(&artifact.inner, &address, None, None)
-    }
-
-    /// Join a deployed contract described by `artifact` at `address` with
-    /// private state and witnesses.
-    pub fn join_artifact_with(
-        &self,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        artifact: Arc<Artifact>,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        address: String,
-        private_state: Option<RuntimeValue>,
-        witnesses: Option<Arc<dyn Witnesses>>,
-    ) -> Result<Arc<ChainContract>, TestkitError> {
-        self.join_impl(&artifact.inner, &address, private_state, witnesses)
     }
 
     /// Resolve a named account on this chain.
@@ -927,12 +758,12 @@ impl Chain {
             reason = "UniFFI passes exported arguments by value"
         )]
         name: String,
-    ) -> Result<ChainAccount, TestkitError> {
+    ) -> Result<Account, TestkitError> {
         let acc = self.project.account_on(self.inner.as_ref(), &name)?;
         Ok((&acc).into())
     }
 
-    /// Convenience helper returning the [`HolderRef::User`] for a named account.
+    /// Convenience helper returning [`HolderRef::User`] for a named account.
     pub fn holder_for_account(
         &self,
         #[expect(
@@ -947,137 +778,305 @@ impl Chain {
         })
     }
 
-    /// Add `amount` (decimal `u128`) of `token` (NIGHT when `None`) to
-    /// `holder`'s balance. Simulator only.
-    pub fn fund(
+    // ---- Async API (Swift, Kotlin, C#, Python AsyncChain) ----
+
+    /// Deploy a project contract declared in `moonproof.toml`.
+    pub async fn deploy(&self, contract: String) -> Result<Arc<Contract>, TestkitError> {
+        let artifact = self.project.artifact(&contract)?;
+        self.deploy_impl(artifact, DeployOptions::default(), None)
+            .await
+    }
+
+    /// Deploy a project contract with custom options and/or witnesses.
+    pub async fn deploy_with(
+        &self,
+        contract: String,
+        options: DeployOptions,
+        witnesses: Option<Arc<dyn Witnesses>>,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        let artifact = self.project.artifact(&contract)?;
+        self.deploy_impl(artifact, options, witnesses).await
+    }
+
+    /// Deploy a loaded [`Artifact`] with default options.
+    pub async fn deploy_artifact(
+        &self,
+        artifact: Arc<Artifact>,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        self.deploy_impl(artifact.inner.clone(), DeployOptions::default(), None)
+            .await
+    }
+
+    /// Deploy a loaded [`Artifact`] with custom options and/or witnesses.
+    pub async fn deploy_artifact_with(
+        &self,
+        artifact: Arc<Artifact>,
+        options: DeployOptions,
+        witnesses: Option<Arc<dyn Witnesses>>,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        self.deploy_impl(artifact.inner.clone(), options, witnesses)
+            .await
+    }
+
+    /// Join a deployed project contract at `address` (64-char hex).
+    pub async fn join(
+        &self,
+        contract: String,
+        address: String,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        let artifact = self.project.artifact(&contract)?;
+        self.join_impl(artifact, address, None, None).await
+    }
+
+    /// Join a deployed project contract at `address` with private state and witnesses.
+    pub async fn join_with(
+        &self,
+        contract: String,
+        address: String,
+        private_state: Option<RuntimeValue>,
+        witnesses: Option<Arc<dyn Witnesses>>,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        let artifact = self.project.artifact(&contract)?;
+        self.join_impl(artifact, address, private_state, witnesses)
+            .await
+    }
+
+    /// Join a deployed contract described by `artifact` at `address`.
+    pub async fn join_artifact(
+        &self,
+        artifact: Arc<Artifact>,
+        address: String,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        self.join_impl(artifact.inner.clone(), address, None, None)
+            .await
+    }
+
+    /// Join a deployed contract described by `artifact` with private state and witnesses.
+    pub async fn join_artifact_with(
+        &self,
+        artifact: Arc<Artifact>,
+        address: String,
+        private_state: Option<RuntimeValue>,
+        witnesses: Option<Arc<dyn Witnesses>>,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        self.join_impl(artifact.inner.clone(), address, private_state, witnesses)
+            .await
+    }
+
+    /// Add `amount` (decimal `u128`) of `token` (NIGHT when `None`) to `holder`. Simulator only.
+    pub async fn fund(
         &self,
         holder: HolderRef,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
         amount: String,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
         token: Option<String>,
     ) -> Result<(), TestkitError> {
         let holder: TkHolder = holder.try_into()?;
         let amount = parse_u128(&amount, "amount")?;
         let token = parse_token(token.as_deref())?;
-        let chain = Arc::clone(&self.inner);
-        block_on(async move { chain.fund(holder, token, amount).await })?;
+        self.inner.fund(holder, token, amount).await?;
         Ok(())
     }
 
-    /// Current balance (decimal `u128`) of `holder` for `token` (NIGHT when `None`).
-    /// Simulator only.
-    pub fn balance(
+    /// Current balance (decimal `u128`) of `holder` for `token` (NIGHT when `None`). Simulator only.
+    pub async fn balance(
         &self,
         holder: HolderRef,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
         token: Option<String>,
     ) -> Result<String, TestkitError> {
         let holder: TkHolder = holder.try_into()?;
         let token = parse_token(token.as_deref())?;
-        let chain = Arc::clone(&self.inner);
-        let value = block_on(async move { chain.balance(holder, token).await })?;
+        let value = self.inner.balance(holder, token).await?;
         Ok(value.to_string())
     }
 
     /// Block time in seconds since the Unix epoch. Simulator only.
-    pub fn now(&self) -> Result<u64, TestkitError> {
-        let chain = Arc::clone(&self.inner);
-        let ts = block_on(async move { chain.now().await })?;
-        Ok(ts)
+    pub async fn now(&self) -> Result<u64, TestkitError> {
+        Ok(self.inner.now().await?)
     }
 
     /// Advance the chain clock by `seconds`. Simulator only.
-    pub fn advance(&self, seconds: u64) -> Result<(), TestkitError> {
-        let chain = Arc::clone(&self.inner);
-        block_on(async move { chain.advance(seconds).await })?;
+    pub async fn advance(&self, seconds: u64) -> Result<(), TestkitError> {
+        self.inner.advance(seconds).await?;
         Ok(())
     }
 
     /// Save a snapshot of the entire chain state. Simulator only.
-    pub fn snapshot(&self) -> Result<u64, TestkitError> {
-        let chain = Arc::clone(&self.inner);
-        let snap = block_on(async move { chain.snapshot().await })?;
-        Ok(snap.id())
+    pub async fn snapshot(&self) -> Result<u64, TestkitError> {
+        Ok(self.inner.snapshot().await?.id())
     }
 
     /// Revert the chain back to `snapshot_id`. Simulator only.
-    pub fn revert(&self, snapshot_id: u64) -> Result<(), TestkitError> {
-        let chain = Arc::clone(&self.inner);
-        block_on(async move { chain.revert(TkSnapshot::from_id(snapshot_id)).await })?;
+    pub async fn revert(&self, snapshot_id: u64) -> Result<(), TestkitError> {
+        self.inner.revert(TkSnapshot::from_id(snapshot_id)).await?;
         Ok(())
     }
 
     /// Start an atomic batch of calls.
-    pub fn begin_batch(&self) -> Result<u64, TestkitError> {
-        let chain = Arc::clone(&self.inner);
-        let batch = block_on(async move { chain.begin_batch().await })?;
-        Ok(batch.id())
+    pub async fn begin_batch(&self) -> Result<u64, TestkitError> {
+        Ok(self.inner.begin_batch().await?.id())
     }
 
-    /// Commit an open batch. Returns `Some(LandedTx)` on a network when
-    /// the batch made at least one call, or `None` on the simulator.
-    pub fn commit_batch(&self, batch_id: u64) -> Result<Option<LandedTx>, TestkitError> {
-        let chain = Arc::clone(&self.inner);
-        let landed =
-            block_on(async move { chain.commit_batch(TkBatch::from_id(batch_id)).await })?;
+    /// Commit an open batch.
+    pub async fn commit_batch(&self, batch_id: u64) -> Result<Option<LandedTx>, TestkitError> {
+        let landed = self.inner.commit_batch(TkBatch::from_id(batch_id)).await?;
         Ok(landed.map(Into::into))
     }
 
     /// Abort an open batch; none of its calls land.
-    pub fn abort_batch(&self, batch_id: u64) -> Result<(), TestkitError> {
-        let chain = Arc::clone(&self.inner);
-        block_on(async move { chain.abort_batch(TkBatch::from_id(batch_id)).await })?;
+    pub async fn abort_batch(&self, batch_id: u64) -> Result<(), TestkitError> {
+        self.inner.abort_batch(TkBatch::from_id(batch_id)).await?;
         Ok(())
+    }
+
+    // ---- Synchronous counterparts (Go, Ruby, sync Python) ----
+
+    pub fn deploy_sync(&self, contract: String) -> Result<Arc<Contract>, TestkitError> {
+        block_on(self.deploy(contract))
+    }
+
+    pub fn deploy_with_sync(
+        &self,
+        contract: String,
+        options: DeployOptions,
+        witnesses: Option<Arc<dyn Witnesses>>,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        block_on(self.deploy_with(contract, options, witnesses))
+    }
+
+    pub fn deploy_artifact_sync(
+        &self,
+        artifact: Arc<Artifact>,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        block_on(self.deploy_artifact(artifact))
+    }
+
+    pub fn deploy_artifact_with_sync(
+        &self,
+        artifact: Arc<Artifact>,
+        options: DeployOptions,
+        witnesses: Option<Arc<dyn Witnesses>>,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        block_on(self.deploy_artifact_with(artifact, options, witnesses))
+    }
+
+    pub fn join_sync(
+        &self,
+        contract: String,
+        address: String,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        block_on(self.join(contract, address))
+    }
+
+    pub fn join_with_sync(
+        &self,
+        contract: String,
+        address: String,
+        private_state: Option<RuntimeValue>,
+        witnesses: Option<Arc<dyn Witnesses>>,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        block_on(self.join_with(contract, address, private_state, witnesses))
+    }
+
+    pub fn join_artifact_sync(
+        &self,
+        artifact: Arc<Artifact>,
+        address: String,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        block_on(self.join_artifact(artifact, address))
+    }
+
+    pub fn join_artifact_with_sync(
+        &self,
+        artifact: Arc<Artifact>,
+        address: String,
+        private_state: Option<RuntimeValue>,
+        witnesses: Option<Arc<dyn Witnesses>>,
+    ) -> Result<Arc<Contract>, TestkitError> {
+        block_on(self.join_artifact_with(artifact, address, private_state, witnesses))
+    }
+
+    pub fn fund_sync(
+        &self,
+        holder: HolderRef,
+        amount: String,
+        token: Option<String>,
+    ) -> Result<(), TestkitError> {
+        block_on(self.fund(holder, amount, token))
+    }
+
+    pub fn balance_sync(
+        &self,
+        holder: HolderRef,
+        token: Option<String>,
+    ) -> Result<String, TestkitError> {
+        block_on(self.balance(holder, token))
+    }
+
+    pub fn now_sync(&self) -> Result<u64, TestkitError> {
+        block_on(self.now())
+    }
+
+    pub fn advance_sync(&self, seconds: u64) -> Result<(), TestkitError> {
+        block_on(self.advance(seconds))
+    }
+
+    pub fn snapshot_sync(&self) -> Result<u64, TestkitError> {
+        block_on(self.snapshot())
+    }
+
+    pub fn revert_sync(&self, snapshot_id: u64) -> Result<(), TestkitError> {
+        block_on(self.revert(snapshot_id))
+    }
+
+    pub fn begin_batch_sync(&self) -> Result<u64, TestkitError> {
+        block_on(self.begin_batch())
+    }
+
+    pub fn commit_batch_sync(&self, batch_id: u64) -> Result<Option<LandedTx>, TestkitError> {
+        block_on(self.commit_batch(batch_id))
+    }
+
+    pub fn abort_batch_sync(&self, batch_id: u64) -> Result<(), TestkitError> {
+        block_on(self.abort_batch(batch_id))
     }
 }
 
 // =====================================================================
-// ChainContract object
+// Contract object — zero-lock metadata + async/sync circuit operations
 // =====================================================================
 
 /// A contract deployed or joined on a [`Chain`], calling its circuits as
-/// one [`ChainAccount`].
+/// one [`Account`].
 #[derive(uniffi::Object)]
-pub struct ChainContract {
+pub struct Contract {
     project: Arc<Project>,
     chain: Arc<dyn ContractChain>,
     id: ContractId,
     name: String,
     address: String,
+    holder: HolderRef,
     account: TkAccount,
 }
 
-#[uniffi::export]
-impl ChainContract {
+#[uniffi::export(async_runtime = "tokio")]
+impl Contract {
+    /// Contract name (zero-lock O(1)).
     pub fn name(&self) -> String {
         self.name.clone()
     }
 
-    /// Hex-encoded 32-byte contract address.
+    /// Hex-encoded 32-byte contract address (zero-lock O(1)).
     pub fn address(&self) -> String {
         self.address.clone()
     }
 
-    /// This contract as a [`HolderRef::Contract`] for balance/funding queries.
-    pub fn holder(&self) -> Result<HolderRef, TestkitError> {
-        let chain = Arc::clone(&self.chain);
-        let id = self.id;
-        let holder = block_on(async move { chain.holder(id).await })?;
-        Ok(holder.into())
+    /// This contract as a [`HolderRef::Contract`] (zero-lock O(1)).
+    pub fn holder(&self) -> HolderRef {
+        self.holder.clone()
     }
 
-    /// The account circuits are currently called as.
-    pub fn account(&self) -> ChainAccount {
+    /// The account circuits are currently called as (zero-lock O(1)).
+    pub fn account(&self) -> Account {
         (&self.account).into()
     }
 
@@ -1089,182 +1088,154 @@ impl ChainContract {
             reason = "UniFFI passes exported arguments by value"
         )]
         name: String,
-    ) -> Result<Arc<ChainContract>, TestkitError> {
+    ) -> Result<Arc<Contract>, TestkitError> {
         let account = self.project.account_on(self.chain.as_ref(), &name)?;
-        Ok(Arc::new(ChainContract {
+        Ok(Arc::new(Contract {
             project: Arc::clone(&self.project),
             chain: Arc::clone(&self.chain),
             id: self.id,
             name: self.name.clone(),
             address: self.address.clone(),
+            holder: self.holder.clone(),
             account,
         }))
     }
 
+    // ---- Async API ----
+
     /// Call `circuit` with `args` and return the circuit's result value.
-    pub fn call(
+    pub async fn call(
         &self,
         circuit: String,
         args: Vec<RuntimeValue>,
     ) -> Result<RuntimeValue, TestkitError> {
-        let receipt = self.tx(circuit, args)?;
+        let receipt = self.tx(circuit, args).await?;
         Ok(receipt.result())
     }
 
     /// Call `circuit` with `args` and return the full [`Receipt`].
-    pub fn tx(
+    pub async fn tx(
         &self,
         circuit: String,
         args: Vec<RuntimeValue>,
     ) -> Result<Arc<Receipt>, TestkitError> {
         let ir_args = pack_args(args)?;
-        let chain = Arc::clone(&self.chain);
-        let id = self.id;
-        let caller = self.account.clone();
-        let outcome = block_on(async move { chain.call(id, &circuit, ir_args, &caller).await })?;
-        maybe_flush_env_coverage();
+        let outcome = self
+            .chain
+            .call(self.id, &circuit, ir_args, &self.account)
+            .await?;
         Ok(Arc::new(Receipt { inner: outcome }))
     }
 
     /// Call `circuit` within an open batch (`Chain::begin_batch`).
-    pub fn call_in_batch(
+    pub async fn call_in_batch(
         &self,
         batch_id: u64,
         circuit: String,
         args: Vec<RuntimeValue>,
     ) -> Result<Arc<Receipt>, TestkitError> {
         let ir_args = pack_args(args)?;
-        let chain = Arc::clone(&self.chain);
-        let id = self.id;
-        let caller = self.account.clone();
         let batch = TkBatch::from_id(batch_id);
-        let outcome =
-            block_on(async move { chain.call_in(&batch, id, &circuit, ir_args, &caller).await })?;
-        maybe_flush_env_coverage();
+        let outcome = self
+            .chain
+            .call_in(&batch, self.id, &circuit, ir_args, &self.account)
+            .await?;
         Ok(Arc::new(Receipt { inner: outcome }))
     }
 
     /// Read a single ledger field by name.
-    pub fn read(&self, field: String) -> Result<RuntimeValue, TestkitError> {
-        let chain = Arc::clone(&self.chain);
-        let id = self.id;
-        let value = block_on(async move { chain.read(id, &field).await })?;
+    pub async fn read(&self, field: String) -> Result<RuntimeValue, TestkitError> {
+        let value = self.chain.read(self.id, &field).await?;
         Ok(value.into())
     }
 
     /// Read all ledger fields as a `RuntimeValue::Object`.
-    pub fn state(&self) -> Result<RuntimeValue, TestkitError> {
-        let chain = Arc::clone(&self.chain);
-        let id = self.id;
-        let value = block_on(async move { chain.ledger(id).await })?;
+    pub async fn state(&self) -> Result<RuntimeValue, TestkitError> {
+        let value = self.chain.ledger(self.id).await?;
         Ok(value.into())
     }
 
     /// Read the contract handle's current private state.
-    pub fn private_state(&self) -> Result<RuntimeValue, TestkitError> {
-        let chain = Arc::clone(&self.chain);
-        let id = self.id;
-        let value = block_on(async move { chain.private_state(id).await })?;
+    pub async fn private_state(&self) -> Result<RuntimeValue, TestkitError> {
+        let value = self.chain.private_state(self.id).await?;
         Ok(value.into())
     }
 
     /// Serialized public ledger state bytes.
-    pub fn public_state(&self) -> Result<Vec<u8>, TestkitError> {
-        let chain = Arc::clone(&self.chain);
-        let id = self.id;
-        let bytes = block_on(async move { chain.public_state(id).await })?;
-        Ok(bytes)
+    pub async fn public_state(&self) -> Result<Vec<u8>, TestkitError> {
+        Ok(self.chain.public_state(self.id).await?)
     }
 
     /// Token string minted by this contract under the 32-byte `domain_sep`.
-    pub fn minted_token(
-        &self,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        domain_sep: Vec<u8>,
-    ) -> Result<String, TestkitError> {
+    pub async fn minted_token(&self, domain_sep: Vec<u8>) -> Result<String, TestkitError> {
         let sep: [u8; 32] = domain_sep.as_slice().try_into().map_err(|_| {
             invalid_arg(format!(
                 "domain_sep must be 32 bytes, got {}",
                 domain_sep.len()
             ))
         })?;
-        let chain = Arc::clone(&self.chain);
-        let id = self.id;
-        let token = block_on(async move { chain.minted_token(id, sep).await })?;
-        Ok(token.to_string())
+        Ok(self.chain.minted_token(self.id, sep).await?.to_string())
     }
 
     /// Merkle path to `leaf` in Merkle-tree ledger field `field`.
-    pub fn merkle_path(
+    pub async fn merkle_path(
         &self,
         field: String,
         leaf: RuntimeValue,
         index: Option<u64>,
     ) -> Result<Option<RuntimeValue>, TestkitError> {
         let ir_leaf = into_ir_value(leaf).map_err(|e| invalid_arg(e.to_string()))?;
-        let chain = Arc::clone(&self.chain);
-        let id = self.id;
-        let path = block_on(async move { chain.merkle_path(id, &field, &ir_leaf, index).await })?;
+        let path = self
+            .chain
+            .merkle_path(self.id, &field, &ir_leaf, index)
+            .await?;
         Ok(path.map(Into::into))
     }
 
     /// Whether `secret` bytes appear in this contract's serialized public state.
-    pub fn exposes_bytes(&self, secret: Vec<u8>) -> Result<bool, TestkitError> {
-        let state = self.public_state()?;
+    pub async fn exposes_bytes(&self, secret: Vec<u8>) -> Result<bool, TestkitError> {
+        let state = self.public_state().await?;
         moonproof_testkit::expect::exposes(&state, &Secret::Bytes(secret)).map_err(invalid_arg)
     }
 
     /// Whether `secret` UTF-8 text appears in this contract's serialized public state.
-    pub fn exposes_string(&self, secret: String) -> Result<bool, TestkitError> {
-        let state = self.public_state()?;
+    pub async fn exposes_string(&self, secret: String) -> Result<bool, TestkitError> {
+        let state = self.public_state().await?;
         moonproof_testkit::expect::exposes(&state, &Secret::Text(secret)).map_err(invalid_arg)
     }
 
     /// Whether `secret` (decimal `u128`) appears in this contract's serialized public state.
-    pub fn exposes_int(
-        &self,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
-        secret: String,
-    ) -> Result<bool, TestkitError> {
+    pub async fn exposes_int(&self, secret: String) -> Result<bool, TestkitError> {
         let n = parse_u128(&secret, "secret")?;
-        let state = self.public_state()?;
+        let state = self.public_state().await?;
         moonproof_testkit::expect::exposes(&state, &Secret::Integer(n)).map_err(invalid_arg)
     }
 
     /// Remove `circuit`'s verifier key as the contract's maintenance authority.
-    pub fn remove_verifier_key(&self, circuit: String) -> Result<Option<LandedTx>, TestkitError> {
-        let chain = Arc::clone(&self.chain);
-        let id = self.id;
-        let landed = block_on(async move { chain.remove_verifier_key(id, &circuit).await })?;
+    pub async fn remove_verifier_key(
+        &self,
+        circuit: String,
+    ) -> Result<Option<LandedTx>, TestkitError> {
+        let landed = self.chain.remove_verifier_key(self.id, &circuit).await?;
         Ok(landed.map(Into::into))
     }
 
     /// Insert a tagged-serialized verifier key for `circuit`.
-    pub fn insert_verifier_key(
+    pub async fn insert_verifier_key(
         &self,
         circuit: String,
         verifier_key: Vec<u8>,
     ) -> Result<Option<LandedTx>, TestkitError> {
-        let chain = Arc::clone(&self.chain);
-        let id = self.id;
-        let landed =
-            block_on(async move { chain.insert_verifier_key(id, &circuit, &verifier_key).await })?;
+        let landed = self
+            .chain
+            .insert_verifier_key(self.id, &circuit, &verifier_key)
+            .await?;
         Ok(landed.map(Into::into))
     }
 
     /// Replace the contract's maintenance authority with the 32-byte `signing_key`.
-    pub fn replace_authority(
+    pub async fn replace_authority(
         &self,
-        #[expect(
-            clippy::needless_pass_by_value,
-            reason = "UniFFI passes exported arguments by value"
-        )]
         signing_key: Vec<u8>,
     ) -> Result<Option<LandedTx>, TestkitError> {
         let key: [u8; 32] = signing_key.as_slice().try_into().map_err(|_| {
@@ -1273,10 +1244,98 @@ impl ChainContract {
                 signing_key.len()
             ))
         })?;
-        let chain = Arc::clone(&self.chain);
-        let id = self.id;
-        let landed = block_on(async move { chain.replace_authority(id, key).await })?;
+        let landed = self.chain.replace_authority(self.id, key).await?;
         Ok(landed.map(Into::into))
+    }
+
+    // ---- Synchronous counterparts (Go, Ruby, sync Python) ----
+
+    pub fn call_sync(
+        &self,
+        circuit: String,
+        args: Vec<RuntimeValue>,
+    ) -> Result<RuntimeValue, TestkitError> {
+        block_on(self.call(circuit, args))
+    }
+
+    pub fn tx_sync(
+        &self,
+        circuit: String,
+        args: Vec<RuntimeValue>,
+    ) -> Result<Arc<Receipt>, TestkitError> {
+        block_on(self.tx(circuit, args))
+    }
+
+    pub fn call_in_batch_sync(
+        &self,
+        batch_id: u64,
+        circuit: String,
+        args: Vec<RuntimeValue>,
+    ) -> Result<Arc<Receipt>, TestkitError> {
+        block_on(self.call_in_batch(batch_id, circuit, args))
+    }
+
+    pub fn read_sync(&self, field: String) -> Result<RuntimeValue, TestkitError> {
+        block_on(self.read(field))
+    }
+
+    pub fn state_sync(&self) -> Result<RuntimeValue, TestkitError> {
+        block_on(self.state())
+    }
+
+    pub fn private_state_sync(&self) -> Result<RuntimeValue, TestkitError> {
+        block_on(self.private_state())
+    }
+
+    pub fn public_state_sync(&self) -> Result<Vec<u8>, TestkitError> {
+        block_on(self.public_state())
+    }
+
+    pub fn minted_token_sync(&self, domain_sep: Vec<u8>) -> Result<String, TestkitError> {
+        block_on(self.minted_token(domain_sep))
+    }
+
+    pub fn merkle_path_sync(
+        &self,
+        field: String,
+        leaf: RuntimeValue,
+        index: Option<u64>,
+    ) -> Result<Option<RuntimeValue>, TestkitError> {
+        block_on(self.merkle_path(field, leaf, index))
+    }
+
+    pub fn exposes_bytes_sync(&self, secret: Vec<u8>) -> Result<bool, TestkitError> {
+        block_on(self.exposes_bytes(secret))
+    }
+
+    pub fn exposes_string_sync(&self, secret: String) -> Result<bool, TestkitError> {
+        block_on(self.exposes_string(secret))
+    }
+
+    pub fn exposes_int_sync(&self, secret: String) -> Result<bool, TestkitError> {
+        block_on(self.exposes_int(secret))
+    }
+
+    pub fn remove_verifier_key_sync(
+        &self,
+        circuit: String,
+    ) -> Result<Option<LandedTx>, TestkitError> {
+        block_on(self.remove_verifier_key(circuit))
+    }
+
+    pub fn insert_verifier_key_sync(
+        &self,
+        circuit: String,
+        verifier_key: Vec<u8>,
+    ) -> Result<Option<LandedTx>, TestkitError> {
+        block_on(self.insert_verifier_key(circuit, verifier_key))
+    }
+
+    pub fn replace_authority_sync(
+        &self,
+        signing_key: Vec<u8>,
+    ) -> Result<Option<LandedTx>, TestkitError> {
+        block_on(self.replace_authority(signing_key))
     }
 }
 
@@ -1320,57 +1379,71 @@ pub fn simulator_at(
     Ok(Arc::new(Chain { project, inner }))
 }
 
-/// Connect to a configured network (`MOONPROOF_NETWORK` / `[dev] default_network`
-/// when `None`), signing with `wallet` (`MOONPROOF_WALLET` / `[wallet] default_wallet`
-/// when `None`).
-#[uniffi::export]
-pub fn connect(
+/// Connect asynchronously to a configured network (`MOONPROOF_NETWORK` /
+/// `[dev] default_network` when `None`), signing with `wallet`.
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn connect(
     network: Option<String>,
     wallet: Option<String>,
 ) -> Result<Arc<Chain>, TestkitError> {
     let project = build_project(None)?;
-    let project_ref = Arc::clone(&project);
-    let inner: Arc<dyn ContractChain> = block_on(async move {
-        project_ref
-            .connect(network.as_deref(), wallet.as_deref(), None)
-            .await
-    })?;
+    let inner: Arc<dyn ContractChain> = project
+        .connect(network.as_deref(), wallet.as_deref(), None)
+        .await?;
     Ok(Arc::new(Chain { project, inner }))
 }
 
-/// Connect to a configured network using the project at `project_root`.
-#[uniffi::export]
-pub fn connect_at(
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "UniFFI passes exported arguments by value"
-    )]
+/// Connect asynchronously using the project at `project_root`.
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn connect_at(
     project_root: String,
     network: Option<String>,
     wallet: Option<String>,
 ) -> Result<Arc<Chain>, TestkitError> {
     let project = build_project(Some(Path::new(&project_root)))?;
-    let project_ref = Arc::clone(&project);
-    let inner: Arc<dyn ContractChain> = block_on(async move {
-        project_ref
-            .connect(network.as_deref(), wallet.as_deref(), None)
-            .await
-    })?;
+    let inner: Arc<dyn ContractChain> = project
+        .connect(network.as_deref(), wallet.as_deref(), None)
+        .await?;
     Ok(Arc::new(Chain { project, inner }))
 }
 
-/// Open the chain configured for the current test/script run: honors
+/// Open the chain configured for the current run asynchronously: honors
 /// `MOONPROOF_CHAIN` (`"simulator"` or unset -> [`simulator`]; any
 /// network name -> [`connect`]).
-#[uniffi::export]
-pub fn chain_from_env() -> Result<Arc<Chain>, TestkitError> {
+#[uniffi::export(async_runtime = "tokio")]
+pub async fn chain_from_env() -> Result<Arc<Chain>, TestkitError> {
     let chain = std::env::var("MOONPROOF_CHAIN")
         .ok()
         .filter(|v| !v.is_empty());
     match chain.as_deref() {
         None | Some("simulator") => simulator(),
-        Some(network) => connect(Some(network.to_owned()), None),
+        Some(network) => connect(Some(network.to_owned()), None).await,
     }
+}
+
+/// Synchronous [`connect`] for Go, Ruby, and sync Python.
+#[uniffi::export]
+pub fn connect_sync(
+    network: Option<String>,
+    wallet: Option<String>,
+) -> Result<Arc<Chain>, TestkitError> {
+    block_on(connect(network, wallet))
+}
+
+/// Synchronous [`connect_at`] for Go, Ruby, and sync Python.
+#[uniffi::export]
+pub fn connect_at_sync(
+    project_root: String,
+    network: Option<String>,
+    wallet: Option<String>,
+) -> Result<Arc<Chain>, TestkitError> {
+    block_on(connect_at(project_root, network, wallet))
+}
+
+/// Synchronous [`chain_from_env`] for Go, Ruby, and sync Python.
+#[uniffi::export]
+pub fn chain_from_env_sync() -> Result<Arc<Chain>, TestkitError> {
+    block_on(chain_from_env())
 }
 
 /// Load a compiled contract artifact from a `.compact` source, its
@@ -1494,62 +1567,67 @@ mod tests {
         let chain = simulator().expect("simulator");
         assert_eq!(chain.kind(), "simulator");
 
-        let counter = chain.deploy_artifact(artifact).expect("deploy");
+        let counter = chain.deploy_artifact_sync(artifact).expect("deploy");
         assert_eq!(counter.name(), "counter");
         assert_eq!(counter.address().len(), 64);
+        assert!(matches!(counter.holder(), HolderRef::Contract { .. }));
         assert_eq!(
-            counter.read("round".into()).expect("read"),
+            counter.read_sync("round".into()).expect("read"),
             RuntimeValue::Int { value: "0".into() }
         );
 
-        let receipt = counter.tx("increment".into(), vec![]).expect("increment");
+        let receipt = counter
+            .tx_sync("increment".into(), vec![])
+            .expect("increment");
         assert_eq!(receipt.tx_hash(), None);
         assert_eq!(
-            counter.read("round".into()).expect("read"),
+            counter.read_sync("round".into()).expect("read"),
             RuntimeValue::Int { value: "1".into() }
         );
 
-        let snap = chain.snapshot().expect("snapshot");
+        let snap = chain.snapshot_sync().expect("snapshot");
         let bob_counter = counter.as_account("bob".into()).expect("as bob");
         assert_eq!(bob_counter.account().name, "bob");
-        bob_counter.call("increment".into(), vec![]).expect("bob");
+        bob_counter
+            .call_sync("increment".into(), vec![])
+            .expect("bob");
         assert_eq!(
-            counter.read("round".into()).expect("read"),
+            counter.read_sync("round".into()).expect("read"),
             RuntimeValue::Int { value: "2".into() }
         );
 
-        chain.revert(snap).expect("revert");
+        chain.revert_sync(snap).expect("revert");
         assert_eq!(
-            counter.read("round".into()).expect("read"),
+            counter.read_sync("round".into()).expect("read"),
             RuntimeValue::Int { value: "1".into() }
         );
 
-        let batch = chain.begin_batch().expect("batch");
+        let batch = chain.begin_batch_sync().expect("batch");
         counter
-            .call_in_batch(batch, "increment".into(), vec![])
+            .call_in_batch_sync(batch, "increment".into(), vec![])
             .expect("call in batch");
         assert_eq!(
-            counter.read("round".into()).expect("live unchanged"),
+            counter.read_sync("round".into()).expect("live unchanged"),
             RuntimeValue::Int { value: "1".into() }
         );
-        assert!(chain.commit_batch(batch).expect("commit").is_none());
+        assert!(chain.commit_batch_sync(batch).expect("commit").is_none());
         assert_eq!(
-            counter.read("round".into()).expect("committed"),
+            counter.read_sync("round".into()).expect("committed"),
             RuntimeValue::Int { value: "2".into() }
         );
 
         let alice_holder = chain.holder_for_account("alice".into()).expect("holder");
         chain
-            .fund(alice_holder.clone(), "500".into(), None)
+            .fund_sync(alice_holder.clone(), "500".into(), None)
             .expect("fund");
         assert_eq!(
-            chain.balance(alice_holder, None).expect("balance"),
+            chain.balance_sync(alice_holder, None).expect("balance"),
             "500"
         );
 
-        let t0 = chain.now().expect("now");
-        chain.advance(60).expect("advance");
-        assert_eq!(chain.now().expect("now after"), t0 + 60);
+        let t0 = chain.now_sync().expect("now");
+        chain.advance_sync(60).expect("advance");
+        assert_eq!(chain.now_sync().expect("now after"), t0 + 60);
     }
 
     #[test]

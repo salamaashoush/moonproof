@@ -242,7 +242,7 @@ impl IrExecutable {
         ctx: ConstructorContextRecord,
         args: RuntimeValue,
     ) -> Result<InitializeResultRecord, RuntimeError> {
-        blocking_runtime().block_on(self.initialize(ctx, args))
+        crate::rt::block_on(self.initialize(ctx, args))
     }
 
     /// Synchronous [`Self::execute_circuit`]. For hosts whose bindgen
@@ -254,24 +254,13 @@ impl IrExecutable {
         contract_state_bytes: Vec<u8>,
         args: RuntimeValue,
     ) -> Result<ExecuteCircuitResultRecord, RuntimeError> {
-        blocking_runtime().block_on(self.execute_circuit(
+        crate::rt::block_on(self.execute_circuit(
             circuit_name,
             ctx,
             contract_state_bytes,
             args,
         ))
     }
-}
-
-fn blocking_runtime() -> &'static tokio::runtime::Runtime {
-    use std::sync::OnceLock;
-    static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
-    RT.get_or_init(|| {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("blocking runtime")
-    })
 }
 
 /// Attach per-circuit verifier keys before exposing the executable to

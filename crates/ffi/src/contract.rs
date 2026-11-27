@@ -68,7 +68,7 @@ pub struct PersistentStateInit {
 }
 
 #[derive(Clone, uniffi::Record)]
-pub struct DeployOptions {
+pub struct ProviderDeployOptions {
     pub constructor_args: RuntimeValue,
     pub initial_private_state: RuntimeValue,
     pub signing_key: Option<SigningKeyBytes>,
@@ -78,7 +78,7 @@ pub struct DeployOptions {
 }
 
 #[derive(Clone, uniffi::Record)]
-pub struct CallOptions {
+pub struct ProviderCallOptions {
     pub current_time_secs: u64,
     pub network_id: String,
     /// Override the circuit's initial private state. `None` loads from
@@ -87,7 +87,7 @@ pub struct CallOptions {
 }
 
 #[derive(Clone, uniffi::Record)]
-pub struct FindDeployedContractOptions {
+pub struct FindProviderContractOptions {
     pub contract_address: ContractAddressBytes,
     pub signing_key: Option<SigningKeyBytes>,
     pub private_state_id: Option<String>,
@@ -183,12 +183,12 @@ fn project_finalized(
 // =============================================================================
 
 #[derive(uniffi::Object)]
-pub struct CompiledContract {
+pub struct ProviderCompiledContract {
     pub(crate) inner: Arc<IrExecutable<WitnessesAdapter>>,
 }
 
 #[uniffi::export]
-impl CompiledContract {
+impl ProviderCompiledContract {
     #[uniffi::constructor]
     pub fn new(
         #[expect(
@@ -219,17 +219,16 @@ impl CompiledContract {
 }
 
 // =============================================================================
-// DeployedContract — single class collapsing the host's Deployed /
-// Found enum.
+// ProviderContract — low-level provider-backed contract handle.
 // =============================================================================
 
 #[derive(uniffi::Object)]
-pub struct DeployedContract {
+pub struct ProviderContract {
     pub(crate) inner: Arc<HostContract<WitnessesAdapter>>,
 }
 
 #[uniffi::export]
-impl DeployedContract {
+impl ProviderContract {
     pub fn is_deployed(&self) -> bool {
         self.inner.is_deployed()
     }
@@ -257,13 +256,13 @@ impl DeployedContract {
         self.inner.finalized_deploy_tx().clone().into()
     }
 
-    pub fn calls(&self) -> Arc<ContractCalls> {
+    pub fn calls(&self) -> Arc<ProviderContractCalls> {
         let calls: host::ContractCalls<WitnessesAdapter> = match &*self.inner {
             HostContract::Deployed { calls, .. } | HostContract::Found { calls, .. } => {
                 Clone::clone(calls)
             }
         };
-        Arc::new(ContractCalls {
+        Arc::new(ProviderContractCalls {
             inner: Arc::new(calls),
         })
     }
@@ -297,23 +296,23 @@ impl DeployedContract {
 }
 
 // =============================================================================
-// ContractCalls — staged call-tx pipeline
+// ProviderContractCalls — low-level staged call-tx pipeline
 // =============================================================================
 
 #[derive(uniffi::Object)]
-pub struct ContractCalls {
+pub struct ProviderContractCalls {
     pub(crate) inner: Arc<host::ContractCalls<WitnessesAdapter>>,
 }
 
-impl ContractCalls {
-    fn host_call_options(opts: CallOptions) -> Result<host::CallOptions, RuntimeError> {
+impl ProviderContractCalls {
+    fn host_call_options(opts: ProviderCallOptions) -> Result<host::CallOptions, RuntimeError> {
         Ok(host::CallOptions {
             current_time: timestamp_secs(opts.current_time_secs),
             network_id: opts.network_id,
             fee_balancing: None,
             initial_private_state: opt_lower_value(
                 opts.initial_private_state,
-                "CallOptions.initial_private_state",
+                "ProviderCallOptions.initial_private_state",
             )?,
             serialize_next_private_state: None,
             additional_coin_enc_public_key_mappings: None,
@@ -323,23 +322,23 @@ impl ContractCalls {
 }
 
 #[uniffi::export(async_runtime = "tokio")]
-impl ContractCalls {
+impl ProviderContractCalls {
     /// One-shot: build → prove → balance → submit → wait.
     pub async fn call(
         &self,
         circuit_id: CircuitId,
         args: RuntimeValue,
-        options: CallOptions,
+        options: ProviderCallOptions,
     ) -> Result<FinalizedCallTxData, RuntimeError> {
         let call_opts = Self::host_call_options(options)?;
-        let args_value = lower_value(args, "ContractCalls.call args")?;
+        let args_value = lower_value(args, "ProviderContractCalls.call args")?;
         let id = host::types::CircuitId::new(circuit_id.value);
         let inner = self.inner.clone();
         let mut rng = OsRng;
         let finalized = Box::pin(inner.call(&mut rng, id, args_value, call_opts))
             .await
             .map_err(|e| RuntimeError::Runtime {
-                details: format!("ContractCalls.call: {e}"),
+                details: format!("ProviderContractCalls.call: {e}"),
             })?;
         project_finalized(finalized)
     }
@@ -349,17 +348,17 @@ impl ContractCalls {
         &self,
         circuit_id: CircuitId,
         args: RuntimeValue,
-        options: CallOptions,
+        options: ProviderCallOptions,
     ) -> Result<UnsubmittedCallTxData, RuntimeError> {
         let call_opts = Self::host_call_options(options)?;
-        let args_value = lower_value(args, "ContractCalls.build_unproven args")?;
+        let args_value = lower_value(args, "ProviderContractCalls.build_unproven args")?;
         let id = host::types::CircuitId::new(circuit_id.value);
         let inner = self.inner.clone();
         let mut rng = OsRng;
         let unsubmitted = Box::pin(inner.build_unproven(&mut rng, id, args_value, call_opts))
             .await
             .map_err(|e| RuntimeError::Runtime {
-                details: format!("ContractCalls.build_unproven: {e}"),
+                details: format!("ProviderContractCalls.build_unproven: {e}"),
             })?;
         project_unsubmitted(&unsubmitted)
     }
@@ -372,7 +371,7 @@ impl ContractCalls {
             .prove(owned)
             .await
             .map_err(|e| RuntimeError::Runtime {
-                details: format!("ContractCalls.prove: {e}"),
+                details: format!("ProviderContractCalls.prove: {e}"),
             })?;
         Ok(ProvenTx::from_runtime(proven))
     }
@@ -390,7 +389,7 @@ impl ContractCalls {
             .balance(owned, ttl_ms)
             .await
             .map_err(|e| RuntimeError::Runtime {
-                details: format!("ContractCalls.balance: {e}"),
+                details: format!("ProviderContractCalls.balance: {e}"),
             })?;
         Ok(FinalizedTx::from_runtime(finalized))
     }
@@ -404,7 +403,7 @@ impl ContractCalls {
             .submit(owned)
             .await
             .map_err(|e| RuntimeError::Runtime {
-                details: format!("ContractCalls.submit: {e}"),
+                details: format!("ProviderContractCalls.submit: {e}"),
             })?;
         Ok(tx_id.0)
     }
@@ -421,7 +420,7 @@ impl ContractCalls {
                 .wait_for_finalization(&id)
                 .await
                 .map_err(|e| RuntimeError::Runtime {
-                    details: format!("ContractCalls.wait_for_finalization: {e}"),
+                    details: format!("ProviderContractCalls.wait_for_finalization: {e}"),
                 })?;
         Ok(finalized.into())
     }
@@ -437,7 +436,7 @@ impl ContractCalls {
             .submit_and_wait(owned)
             .await
             .map_err(|e| RuntimeError::Runtime {
-                details: format!("ContractCalls.submit_and_wait: {e}"),
+                details: format!("ProviderContractCalls.submit_and_wait: {e}"),
             })?;
         Ok(finalized.into())
     }
@@ -448,29 +447,30 @@ impl ContractCalls {
 // =============================================================================
 
 /// Compile a runtime-ir.cbor + witness dispatcher into a reusable
-/// `CompiledContract` handle. Convenience over `CompiledContract::new`.
+/// [`ProviderCompiledContract`] handle.
 #[uniffi::export]
 pub fn compile_contract(
     runtime_ir_cbor_bytes: Vec<u8>,
     witnesses: Arc<dyn Witnesses>,
-) -> Result<Arc<CompiledContract>, RuntimeError> {
-    CompiledContract::new(runtime_ir_cbor_bytes, witnesses)
+) -> Result<Arc<ProviderCompiledContract>, RuntimeError> {
+    ProviderCompiledContract::new(runtime_ir_cbor_bytes, witnesses)
 }
 
-/// Deploy a contract. Returns a [`DeployedContract`] whose
-/// `is_deployed()` is `true`. Deploy-only fields (initial private
-/// state, unproven tx) are populated.
+/// Deploy a contract through explicit low-level providers.
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn deploy_contract(
-    compiled: Arc<CompiledContract>,
+    compiled: Arc<ProviderCompiledContract>,
     providers: Arc<ContractProviders>,
-    options: DeployOptions,
-) -> Result<Arc<DeployedContract>, RuntimeError> {
+    options: ProviderDeployOptions,
+) -> Result<Arc<ProviderContract>, RuntimeError> {
     let executable = compiled.inner.clone();
-    let constructor_args = lower_value(options.constructor_args, "DeployOptions.constructor_args")?;
+    let constructor_args = lower_value(
+        options.constructor_args,
+        "ProviderDeployOptions.constructor_args",
+    )?;
     let initial_private_state = lower_value(
         options.initial_private_state,
-        "DeployOptions.initial_private_state",
+        "ProviderDeployOptions.initial_private_state",
     )?;
     let signing_key = options
         .signing_key
@@ -505,21 +505,18 @@ pub async fn deploy_contract(
     .map_err(|e| RuntimeError::Runtime {
         details: format!("deploy_contract: {e}"),
     })?;
-    Ok(Arc::new(DeployedContract {
+    Ok(Arc::new(ProviderContract {
         inner: Arc::new(deployed),
     }))
 }
 
-/// Look up a deployed contract by address, verify its on-chain
-/// operations match the compiled contract's verifier keys, and return a
-/// [`DeployedContract`] whose `is_joined()` is `true`. Deploy-only
-/// fields are `None` on this path.
+/// Look up a deployed contract by address through explicit low-level providers.
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn find_deployed_contract(
-    compiled: Arc<CompiledContract>,
+    compiled: Arc<ProviderCompiledContract>,
     providers: Arc<ContractProviders>,
-    options: FindDeployedContractOptions,
-) -> Result<Arc<DeployedContract>, RuntimeError> {
+    options: FindProviderContractOptions,
+) -> Result<Arc<ProviderContract>, RuntimeError> {
     let executable = compiled.inner.clone();
     let address = options
         .contract_address
@@ -545,7 +542,7 @@ pub async fn find_deployed_contract(
         .map_err(|e| RuntimeError::Runtime {
             details: format!("find_deployed_contract: {e}"),
         })?;
-    Ok(Arc::new(DeployedContract {
+    Ok(Arc::new(ProviderContract {
         inner: Arc::new(found),
     }))
 }
