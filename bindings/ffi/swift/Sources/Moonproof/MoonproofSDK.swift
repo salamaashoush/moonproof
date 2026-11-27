@@ -389,14 +389,14 @@ public final class WitnessMap: Witnesses, @unchecked Sendable {
         let handler = handlers[witnessName]
         lock.unlock()
         guard let handler else {
-            throw RuntimeError.Runtime(details: "unexpected witness `\(witnessName)`")
+            throw ContractRuntimeError.Runtime(details: "unexpected witness `\(witnessName)`")
         }
         do {
             return try handler(args, privateState)
-        } catch let err as RuntimeError {
+        } catch let err as ContractRuntimeError {
             throw err
         } catch {
-            throw RuntimeError.Runtime(details: "\(witnessName): \(error.localizedDescription)")
+            throw ContractRuntimeError.Runtime(details: "\(witnessName): \(error.localizedDescription)")
         }
     }
 }

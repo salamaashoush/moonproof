@@ -343,7 +343,7 @@ class WitnessMap : Witnesses {
         privateState: RuntimeValue,
     ): uniffi.moonproof.WitnessInvocation {
         val handler = handlers[witnessName]
-            ?: throw uniffi.moonproof.RuntimeException.Runtime("unexpected witness `$witnessName`")
+            ?: throw uniffi.moonproof.ContractRuntimeException.Runtime("unexpected witness `$witnessName`")
         return handler(args, privateState)
     }
 }

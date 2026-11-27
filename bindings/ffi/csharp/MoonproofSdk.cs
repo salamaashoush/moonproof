@@ -81,7 +81,7 @@ public sealed class WitnessMap : Witnesses {
 
     public WitnessInvocation Invoke(string witnessName, RuntimeValue args, RuntimeValue privateState) {
         if (!_handlers.TryGetValue(witnessName, out var handler)) {
-            throw new RuntimeException.Runtime($"unexpected witness `{witnessName}`");
+            throw new ContractRuntimeException.Runtime($"unexpected witness `{witnessName}`");
         }
         return handler(args, privateState);
     }

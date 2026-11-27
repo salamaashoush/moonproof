@@ -604,7 +604,7 @@ class WitnessMap(Witnesses):
         private_state: RuntimeValue,
     ) -> _native.WitnessInvocation:
         if witness_name not in self._handlers:
-            raise _native.RuntimeError.Runtime(details=f"unexpected witness `{witness_name}`")
+            raise _native.ContractRuntimeError.Runtime(details=f"unexpected witness `{witness_name}`")
         fn = self._handlers[witness_name]
         if callable(fn):
             import inspect
