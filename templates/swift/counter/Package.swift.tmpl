@@ -27,14 +27,26 @@ let package = Package(
             // under each — passing the contract dir wholesale would
             // suck in stale TS / lock-file leftovers from previous
             // codegen runs. List the .swift files explicitly so a
-            // mixed `managed/<name>/contract/` (e.g. left over from
-            // `moonproof codegen --lang typescript`) doesn't break
-            // the Swift build.
+            // mixed `managed/<name>/contract/` doesn't break the build.
             path: ".",
+            exclude: [
+                "contracts",
+                "Tests",
+                "moonproof.toml",
+                "README.md",
+                ".gitignore",
+            ],
             sources: [
                 "Sources",
                 "managed/counter/contract/counter.swift",
             ]
+        ),
+        .testTarget(
+            name: "{{name}}Tests",
+            dependencies: [
+                .product(name: "Moonproof", package: moonproofPackage),
+            ],
+            path: "Tests"
         ),
     ]
 )

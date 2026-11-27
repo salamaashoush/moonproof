@@ -1,21 +1,19 @@
 // {{name}} — moonproof C# dapp.
 //
-// Workflow:
-//   1. moonproof dev start
-//   2. moonproof wallet new dev
-//   3. moonproof faucet --wallet dev
-//   4. moonproof build              // compactc + codegen csharp
-//   5. moonproof deploy
-//   6. dotnet run                   // executes this file
-//
-// `moonproof build` writes `managed/counter/contract/Counter.cs`,
-// declaring `class Counter` under
-// `<Project>.Contracts.Counter`. Metadata lives as static fields
-// on the class — `Counter.ContractName`, `Counter.ProvableCircuits`,
-// etc. — so multi-contract projects coexist without collision.
+// Run via `moonproof run Program.cs` (simulator by default) or
+// `moonproof run --network localdev --wallet dev Program.cs`.
 
 using System;
+using Moonproof;
 using {{name_pascal}}.Contracts.Counter;
 
 Console.WriteLine($"hello from {{name}} — typed client for \"{Counter.ContractName}\"");
 Console.WriteLine($"provable circuits: {string.Join(", ", Counter.ProvableCircuits)}");
+
+using var chain = await MoonproofSdk.ChainFromEnvAsync();
+using var counter = await Counter.DeployAsync(chain);
+await counter.IncrementAsync();
+using var bob = counter.AsAccount("bob");
+await bob.IncrementAsync();
+var round = await counter.ReadRoundAsync();
+Console.WriteLine($"chain={chain.Kind()} address={counter.Address} round={round}");

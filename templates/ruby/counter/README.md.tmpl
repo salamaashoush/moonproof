@@ -1,30 +1,42 @@
 # {{name}}
 
 moonproof Ruby dapp — typed Counter contract bindings emitted by
-`moonproof build`.
+`moonproof build`, with unified simulator/network testing via `moonproof test`
+and script execution via `moonproof run`.
 
 ## Quick start
+
+```bash
+moonproof build                       # compactc + codegen ruby
+bundle install
+moonproof test                        # run Minitest simulator suite
+moonproof test --coverage             # run tests + circuit coverage report
+moonproof run scripts/simulate.rb     # deploy and increment in the simulator
+```
+
+### Against localdev
 
 ```bash
 moonproof dev start
 moonproof wallet new dev
 moonproof faucet --wallet dev
-moonproof build                # compactc + codegen ruby
 moonproof deploy
-ruby main.rb                   # executes main.rb
+moonproof run --network localdev --wallet dev scripts/simulate.rb
 ```
 
 ## Layout
 
 ```
-contracts/counter.compact      # the Compact source
-src/contracts/counter.rb       # codegen output (gitignored)
-main.rb                        # entry point
-Gemfile                        # ruby deps
-moonproof.toml                 # project + networks + contracts
+contracts/counter.compact                  # the Compact source
+managed/counter/contract/counter.rb        # codegen output (gitignored)
+tests/counter_test.rb                      # simulator/network tests (`moonproof test`)
+scripts/simulate.rb                        # runnable via `moonproof run`
+main.rb                                    # entry point
+Gemfile                                    # ruby deps
+moonproof.toml                             # project + networks + contracts
 ```
 
-`moonproof build` regenerates `src/contracts/counter.rb`. The
+`moonproof build` regenerates `managed/counter/contract/counter.rb`. The
 emitted `Contract` class depends on the `moonproof` gem, pinned to
 {{moonproof_version}} in the `Gemfile`.
 

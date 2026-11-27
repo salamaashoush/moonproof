@@ -1,28 +1,44 @@
 // {{name}} — moonproof Go dapp.
 //
-// Workflow:
-//   1. moonproof dev start
-//   2. moonproof wallet new dev
-//   3. moonproof faucet --wallet dev
-//   4. moonproof build           // compactc + codegen go
-//   5. moonproof deploy
-//   6. go run .                  // executes this file
-//
-// `moonproof build` writes `managed/counter/contract/counter.go`,
-// declaring `package counter` with type `Counter` and the metadata
-// constants. Per-contract Go package = directory name lets multi-
-// contract projects coexist (`counter`, `registry`, etc.).
+// Run via `moonproof run main.go` (simulator by default) or
+// `moonproof run --network localdev --wallet dev main.go`.
 
 package main
 
 import (
 	"fmt"
+	"log"
 	"strings"
 
+	moonproof "github.com/salamaashoush/moonproof-go"
 	counter "{{name}}/managed/counter/contract"
 )
 
 func main() {
 	fmt.Printf("hello from {{name}} — typed client for %q\n", counter.ContractName)
 	fmt.Printf("provable circuits: %s\n", strings.Join(counter.ProvableCircuits, ", "))
+
+	chain, err := moonproof.ChainFromEnvSync()
+	if err != nil {
+		log.Fatalf("ChainFromEnvSync: %v", err)
+	}
+	c, err := counter.Deploy(chain)
+	if err != nil {
+		log.Fatalf("counter.Deploy: %v", err)
+	}
+	if _, err := c.Increment(); err != nil {
+		log.Fatalf("Increment: %v", err)
+	}
+	bob, err := c.AsAccount("bob")
+	if err != nil {
+		log.Fatalf("AsAccount(bob): %v", err)
+	}
+	if _, err := bob.Increment(); err != nil {
+		log.Fatalf("bob.Increment: %v", err)
+	}
+	round, err := c.ReadRound()
+	if err != nil {
+		log.Fatalf("ReadRound: %v", err)
+	}
+	fmt.Printf("chain=%s address=%s round=%d\n", chain.Kind(), c.Address(), round)
 }

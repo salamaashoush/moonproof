@@ -1,36 +1,41 @@
 # {{name}}
 
 moonproof Kotlin dapp — typed Counter contract bindings emitted by
-`moonproof build`.
+`moonproof build`, with unified simulator/network testing via `moonproof test`
+and script execution via `moonproof run`.
 
 ## Quick start
 
 ```bash
-moonproof dev start                 # local node + indexer + prover
+moonproof build                           # compactc + codegen kotlin
+moonproof test                            # run JUnit simulator suite (`gradle test`)
+moonproof test --coverage                 # run tests + circuit coverage report
+moonproof run src/main/kotlin/Main.kt     # deploy and increment in the simulator
+```
+
+### Against localdev
+
+```bash
+moonproof dev start
 moonproof wallet new dev
 moonproof faucet --wallet dev
-moonproof build                     # compactc + codegen kotlin
 moonproof deploy
-gradle run                          # read the contract surface
+moonproof run --network localdev --wallet dev src/main/kotlin/Main.kt
 ```
 
 ## Layout
 
 ```
-contracts/counter.compact     # the Compact source
-src/main/kotlin/Main.kt       # entry point
-src/contracts/counter.kt      # codegen output (gitignored)
-build.gradle.kts              # gradle config — JNA + coroutines
-moonproof.toml                # project + networks + contracts
+contracts/counter.compact                  # the Compact source
+managed/counter/contract/counter.kt        # codegen output (gitignored)
+src/main/kotlin/Main.kt                    # entry point (`moonproof run`)
+src/test/kotlin/CounterTest.kt             # simulator/network tests (`moonproof test`)
+build.gradle.kts                           # gradle config
+moonproof.toml                             # project + networks + contracts
 ```
 
-`moonproof build` regenerates `src/contracts/counter.kt` whenever
-the `.compact` source changes. The emitted `Contract` class lives
-under `package moonproof.contracts` and depends only on
-`io.moonproof:ffi` (`package uniffi.moonproof`), pinned to
-{{moonproof_version}} and resolved from Maven Central.
-
-To build against an unreleased moonproof, run
+`io.moonproof:ffi` is pinned to {{moonproof_version}} and resolved from
+Maven Central. To build against an unreleased moonproof, run
 `scripts/generate-ffi-packages.sh` in your checkout and export
 `MOONPROOF_FFI_PACKAGES=/path/to/moonproof/bindings/ffi`; Gradle then
 substitutes the local binding for the published one.

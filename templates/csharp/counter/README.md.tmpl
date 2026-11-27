@@ -1,34 +1,40 @@
 # {{name}}
 
 moonproof C# / .NET dapp — typed Counter contract bindings emitted
-by `moonproof build`.
+by `moonproof build`, with unified simulator/network testing via
+`moonproof test` and script execution via `moonproof run`.
 
 ## Quick start
+
+```bash
+moonproof build                # compactc + codegen csharp
+moonproof test                 # run xUnit simulator suite (`dotnet test`)
+moonproof test --coverage      # run tests + circuit coverage report
+moonproof run Program.cs       # deploy and increment in the simulator
+```
+
+### Against localdev
 
 ```bash
 moonproof dev start
 moonproof wallet new dev
 moonproof faucet --wallet dev
-moonproof build                # compactc + codegen csharp
 moonproof deploy
-dotnet run                     # executes Program.cs
+moonproof run --network localdev --wallet dev Program.cs
 ```
 
 ## Layout
 
 ```
-contracts/counter.compact      # the Compact source
-Program.cs                     # entry point
-src/contracts/Counter.cs       # codegen output (gitignored)
-Counter.csproj                 # .NET project file
-moonproof.toml                 # project + networks + contracts
+contracts/counter.compact                  # the Compact source
+managed/counter/contract/Counter.cs        # codegen output (gitignored)
+Program.cs                                 # entry point (`moonproof run`)
+tests/CounterTests.cs                      # simulator/network tests (`moonproof test`)
+Counter.csproj                             # .NET project file
+moonproof.toml                             # project + networks + contracts
 ```
 
-`moonproof build` regenerates `src/contracts/Counter.cs`. The
-emitted `Counter` class depends on the `Moonproof.RuntimeFfi`
-NuGet package, pinned to {{moonproof_version}}.
-
-To build against an unreleased moonproof, run
-`scripts/generate-ffi-packages.sh` in your checkout and export
-`MOONPROOF_FFI_PACKAGES=/path/to/moonproof/bindings/ffi`; the project
-then references the local binding instead of the package.
+`Moonproof.RuntimeFfi` is pinned to {{moonproof_version}}. To build
+against an unreleased moonproof, run `scripts/generate-ffi-packages.sh`
+in your checkout and export `MOONPROOF_FFI_PACKAGES=/path/to/moonproof/bindings/ffi`;
+the project then references the local binding instead of the package.

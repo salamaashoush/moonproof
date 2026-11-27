@@ -8,3 +8,10 @@ if (packages = ENV["MOONPROOF_FFI_PACKAGES"])
 else
   gem "moonproof", "{{moonproof_version}}"
 end
+
+# Required by Ruby 3.4+ for generated contract facades.
+gem "base64"
+
+group :test do
+  gem "minitest"
+end

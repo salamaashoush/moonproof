@@ -1,19 +1,18 @@
 // {{name}} — moonproof Swift dapp.
 //
-// Workflow:
-//   1. moonproof dev start
-//   2. moonproof wallet new dev
-//   3. moonproof faucet --wallet dev
-//   4. moonproof build           // compactc + codegen swift
-//   5. moonproof deploy
-//   6. swift run                 // executes this file
-//
-// `moonproof build` writes `managed/counter/contract/counter.swift`,
-// exporting `public final class Counter` with metadata as static
-// `let`s (Counter.contractName, Counter.provableCircuits, ...).
+// Run via `moonproof run Sources/main.swift` (simulator by default) or
+// `moonproof run --network localdev --wallet dev Sources/main.swift`.
 
 import Foundation
+import Moonproof
 
 print("hello from {{name}} — typed client for \"\(Counter.contractName)\"")
 let circuits = Counter.provableCircuits.joined(separator: ", ")
 print("provable circuits: \(circuits)")
+
+let chain = try await chainFromEnv()
+let counter = try await Counter.deploy(on: chain)
+_ = try await counter.increment()
+_ = try await counter.asAccount("bob").increment()
+let round = try await counter.readRound()
+print("chain=\(chain.kind()) address=\(counter.address) round=\(round)")

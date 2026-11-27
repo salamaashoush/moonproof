@@ -209,10 +209,20 @@ mod tests {
     }
 
     #[test]
-    fn the_typescript_template_bundles_its_tests_and_scripts() {
+    fn every_language_template_bundles_its_tests() {
         for path in [
+            "rust/counter/tests/circuit_simulation.rs",
             "typescript/counter/tests/counter.test.ts",
             "typescript/counter/scripts/simulate.ts",
+            "python/counter/tests/test_counter.py",
+            "python/counter/scripts/simulate.py",
+            "go/counter/counter_test.go",
+            "go/counter/scripts/simulate/main.go",
+            "kotlin/counter/src/test/kotlin/CounterTest.kt",
+            "swift/counter/Tests/CounterTests.swift",
+            "csharp/counter/tests/CounterTests.cs",
+            "ruby/counter/tests/counter_test.rb",
+            "ruby/counter/scripts/simulate.rb",
         ] {
             assert!(
                 BUNDLED_TEMPLATES.get_file(path).is_some(),

@@ -1,8 +1,21 @@
 // {{name}} — moonproof Kotlin dapp.
+//
+// Run via `moonproof run src/main/kotlin/Main.kt` (simulator by default) or
+// `moonproof run --network localdev --wallet dev src/main/kotlin/Main.kt`.
 
+import io.moonproof.chainFromEnv
+import kotlinx.coroutines.runBlocking
 import {{name_snake}}.contracts.counter.Counter
 
-fun main() {
+fun main() = runBlocking {
     println("hello from {{name}} — typed client for \"${Counter.CONTRACT_NAME}\"")
     println("provable circuits: ${Counter.PROVABLE_CIRCUITS.joinToString(", ")}")
+
+    chainFromEnv().use { chain ->
+        Counter.deploy(chain).use { counter ->
+            counter.increment()
+            counter.asAccount("bob").increment()
+            println("chain=${chain.kind} address=${counter.address} round=${counter.readRound()}")
+        }
+    }
 }

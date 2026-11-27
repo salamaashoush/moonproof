@@ -1,27 +1,35 @@
 # {{name}}
 
 moonproof Go dapp — typed Counter contract bindings emitted by
-`moonproof build`.
+`moonproof build`, with unified simulator/network testing via `moonproof test`
+and script execution via `moonproof run`.
 
 ## Quick start
+
+```bash
+moonproof build                           # compactc + codegen go
+moonproof test                            # run simulator tests (`go test ./...`)
+moonproof test --coverage                 # Go + circuit coverage report
+moonproof run scripts/simulate/main.go    # deploy and increment in the simulator
+```
+
+### Against localdev
 
 ```bash
 moonproof dev start
 moonproof wallet new dev
 moonproof faucet --wallet dev
-moonproof build                # compactc + codegen go
 moonproof deploy
-go run .                       # executes main.go
+moonproof run --network localdev --wallet dev scripts/simulate/main.go
 ```
 
 `go.mod` pins `github.com/salamaashoush/moonproof-go` to
 v{{moonproof_version}}. The module carries the moonproof cdylib for
 linux (amd64, arm64), macOS (amd64, arm64) and windows (amd64), and
 cgo links against it with an rpath into the module cache, so `go run`
-works as is on Linux and macOS. Windows has no rpath: put the module's
-`lib/windows-amd64` on `PATH`, or copy `moonproof_ffi.dll` beside the
-`.exe`. A binary you ship to another machine needs the library from
-`lib/<os>-<arch>/` where its loader looks.
+and `go test` work as is on Linux and macOS. Windows has no rpath: put
+the module's `lib/windows-amd64` on `PATH`, or copy `moonproof_ffi.dll`
+beside the `.exe`.
 
 To build against an unreleased moonproof, generate the bindings with
 `scripts/generate-ffi-packages.sh` in your checkout and uncomment the
@@ -30,13 +38,11 @@ To build against an unreleased moonproof, generate the bindings with
 ## Layout
 
 ```
-contracts/counter.compact      # the Compact source
-contracts/counter.go           # codegen output (gitignored)
-main.go                        # entry point
-go.mod                         # module manifest
-moonproof.toml                 # project + networks + contracts
+contracts/counter.compact                  # the Compact source
+managed/counter/contract/counter.go        # codegen output (gitignored)
+counter_test.go                            # simulator/network tests (`moonproof test`)
+scripts/simulate/main.go                   # runnable via `moonproof run`
+main.go                                    # entry point
+go.mod                                     # module manifest
+moonproof.toml                             # project + networks + contracts
 ```
-
-`moonproof build` regenerates `contracts/counter.go`. You can also
-trigger codegen via `go generate ./...` — the `//go:generate`
-directive in `main.go` calls `moonproof codegen --lang go`.

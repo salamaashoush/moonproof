@@ -1,35 +1,41 @@
 # {{name}}
 
 moonproof Swift dapp — typed Counter contract bindings emitted by
-`moonproof build`.
+`moonproof build`, with unified simulator/network testing via `moonproof test`
+and script execution via `moonproof run`.
 
 ## Quick start
+
+```bash
+moonproof build                      # compactc + codegen swift
+moonproof test                       # run XCTest simulator suite (`swift test`)
+moonproof test --coverage            # run tests + circuit coverage report
+moonproof run Sources/main.swift     # deploy and increment in the simulator
+```
+
+### Against localdev
 
 ```bash
 moonproof dev start
 moonproof wallet new dev
 moonproof faucet --wallet dev
-moonproof build                # compactc + codegen swift
 moonproof deploy
-swift run                      # executes Sources/main.swift
+moonproof run --network localdev --wallet dev Sources/main.swift
 ```
 
 ## Layout
 
 ```
-contracts/counter.compact          # the Compact source
-Sources/main.swift                 # entry point
-Sources/contracts/counter.swift    # codegen output (gitignored)
-Package.swift                      # SwiftPM manifest
-moonproof.toml                     # project + networks + contracts
+contracts/counter.compact                  # the Compact source
+managed/counter/contract/counter.swift     # codegen output (gitignored)
+Sources/main.swift                         # entry point (`moonproof run`)
+Tests/CounterTests.swift                   # simulator/network tests (`moonproof test`)
+Package.swift                              # SwiftPM manifest
+moonproof.toml                             # project + networks + contracts
 ```
 
-`moonproof build` regenerates `Sources/contracts/counter.swift`. The
-emitted `Contract` class depends on the `Moonproof` product of
+The `Moonproof` product comes from
 [moonproof-swift](https://github.com/salamaashoush/moonproof-swift),
-pinned to {{moonproof_version}}. The released package ships the native
-library as a macOS xcframework.
-
-To build against an unreleased moonproof (or on Linux), run
-`scripts/generate-ffi-packages.sh` in your checkout and export
-`MOONPROOF_FFI_PACKAGES=/path/to/moonproof/bindings/ffi`.
+pinned to {{moonproof_version}}. To build against an unreleased
+moonproof (or on Linux), run `scripts/generate-ffi-packages.sh` in your
+checkout and export `MOONPROOF_FFI_PACKAGES=/path/to/moonproof/bindings/ffi`.

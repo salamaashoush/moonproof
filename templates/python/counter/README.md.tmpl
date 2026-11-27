@@ -1,19 +1,28 @@
 # {{name}}
 
 moonproof Python dapp — typed Counter contract bindings emitted by
-`moonproof build`.
+`moonproof build`, with unified simulator/network testing via `moonproof test`
+and script execution via `moonproof run`.
 
 ## Quick start
 
 ```bash
-moonproof dev start                 # local node + indexer + prover
-moonproof wallet new dev            # encrypted wallet
-moonproof faucet --wallet dev       # fund it from the genesis seed
-moonproof build                     # compactc + codegen python
-python -m venv .venv && source .venv/bin/activate
-pip install -e .                    # moonproof=={{moonproof_version}} from PyPI
-moonproof deploy                    # submit deploy tx
-python main.py                      # read the contract surface
+moonproof build                      # compactc + codegen python
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .                     # moonproof=={{moonproof_version}} from PyPI
+moonproof test                       # run simulator tests (milliseconds, no Docker)
+moonproof test --coverage            # run tests + circuit coverage report
+moonproof run scripts/simulate.py    # deploy and increment in the simulator
+```
+
+### Against localdev
+
+```bash
+moonproof dev start                  # local node + indexer + prover
+moonproof wallet new dev             # encrypted wallet
+moonproof faucet --wallet dev        # fund it from the genesis seed
+moonproof deploy                     # submit deploy tx
+moonproof run --network localdev --wallet dev scripts/simulate.py
 ```
 
 ### Against an unreleased moonproof
@@ -36,14 +45,9 @@ managed/counter/                           # all artifacts (gitignored)
   zkir/<circuit>.{zkir,bzkir}
   keys/<circuit>.{prover,verifier}
   contract/counter.py                      # codegen output
+tests/test_counter.py                      # simulator/network test suite
+scripts/simulate.py                        # runnable via `moonproof run`
 main.py                                    # entry point
 moonproof.toml                             # project + networks + contracts
 pyproject.toml                             # python deps
 ```
-
-`moonproof build` regenerates `managed/counter/contract/counter.py`
-whenever the `.compact` source changes. The emitted `Counter` class
-depends only on `moonproof`. Metadata lives as class
-statics — `Counter.CONTRACT_NAME`, `Counter.PROVABLE_CIRCUITS` —
-so adding a second contract (e.g. `managed/registry/contract/registry.py`
-exporting `Registry`) doesn't collide.
