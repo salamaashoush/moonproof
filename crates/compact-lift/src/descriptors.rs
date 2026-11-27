@@ -105,9 +105,17 @@ impl Descriptors {
         // Class identifier (`_Either_0`) → its resolved Struct/Enum
         // descriptor, available the moment `new _Either_0()` appears.
         let mut classes: IndexMap<String, (TypeDescriptor, Option<u32>)> = IndexMap::new();
+        // Exported TypeScript-style enum IIFEs (`export var State; (function (State) { ... })`)
+        // in source order, matched to `new CompactTypeEnum(maxVal, align)`.
+        let mut enums: Vec<(String, Vec<String>)> = Vec::new();
 
         for stmt in &program.body {
             match stmt {
+                Statement::ExpressionStatement(expr_stmt) => {
+                    if let Some((name, variants)) = extract_enum_iife(&expr_stmt.expression) {
+                        enums.push((name, variants));
+                    }
+                }
                 Statement::ClassDeclaration(class) => {
                     let Some(id) = class.id.as_ref() else {
                         continue;
@@ -133,7 +141,7 @@ impl Descriptors {
                                 "declaration has no initializer",
                             ));
                         };
-                        let (desc, align) = resolve_descriptor(init, &by_id, &classes)?;
+                        let (desc, align) = resolve_descriptor(init, &by_id, &classes, &mut enums)?;
                         ensure_index(&mut by_id, &mut align_bytes, id);
                         by_id[id] = desc;
                         align_bytes[id] = align;
@@ -304,6 +312,7 @@ fn resolve_descriptor(
     init: &Expression<'_>,
     by_id: &[TypeDescriptor],
     classes: &IndexMap<String, (TypeDescriptor, Option<u32>)>,
+    enums: &mut Vec<(String, Vec<String>)>,
 ) -> Result<(TypeDescriptor, Option<u32>)> {
     // Singleton form: `__compactRuntime.CompactTypeBoolean` / `…Field`.
     if let Some(chain) = ast::member_chain(init)
@@ -336,7 +345,7 @@ fn resolve_descriptor(
         if let [obj, ty] = chain.as_slice()
             && *obj == "__compactRuntime"
         {
-            return constructed_descriptor(ty, &new.arguments, by_id);
+            return constructed_descriptor(ty, &new.arguments, by_id, enums);
         }
 
         return Err(LiftError::shape(
@@ -359,6 +368,19 @@ fn scalar_descriptor(ty: &str) -> Result<(TypeDescriptor, Option<u32>)> {
         // Same single-atom alignment as `Field`; only the valid range
         // differs.
         "CompactTypeJubjubScalar" => Ok((TypeDescriptor::JubjubScalar, Some(32))),
+        // Opaque host types have dynamic/variable length, so no fixed scalar alignment.
+        "CompactTypeOpaqueString" => Ok((
+            TypeDescriptor::Opaque {
+                ts_type: "string".to_owned(),
+            },
+            None,
+        )),
+        "CompactTypeOpaqueUint8Array" => Ok((
+            TypeDescriptor::Opaque {
+                ts_type: "Uint8Array".to_owned(),
+            },
+            None,
+        )),
         // Curve points and secp field elements are composite (multiple
         // atoms), never a ledger-key scalar, so `align` is `None`.
         "CompactTypeJubjubPoint" => Ok((TypeDescriptor::JubjubPoint, None)),
@@ -384,8 +406,10 @@ fn constructed_descriptor(
     ty: &str,
     args: &[oxc_ast::ast::Argument<'_>],
     by_id: &[TypeDescriptor],
+    enums: &mut Vec<(String, Vec<String>)>,
 ) -> Result<(TypeDescriptor, Option<u32>)> {
     match ty {
+        "CompactTypeEnum" => enum_descriptor(args, enums),
         "CompactTypeBytes" => {
             let length =
                 u32::try_from(
@@ -465,4 +489,78 @@ fn constructed_descriptor(
             detail: "unknown CompactType constructor".into(),
         }),
     }
+}
+
+fn enum_descriptor(
+    args: &[oxc_ast::ast::Argument<'_>],
+    enums: &mut Vec<(String, Vec<String>)>,
+) -> Result<(TypeDescriptor, Option<u32>)> {
+    let max_val = usize::try_from(
+        ast::arg_as_int(
+            args.first()
+                .ok_or_else(|| LiftError::shape("CompactTypeEnum", "missing max value arg"))?,
+        )
+        .ok_or_else(|| LiftError::shape("CompactTypeEnum", "max value not an integer"))?,
+    )
+    .map_err(|_| LiftError::shape("CompactTypeEnum", "max value out of range"))?;
+    let align = args
+        .get(1)
+        .and_then(ast::arg_as_int)
+        .and_then(|n| u32::try_from(n).ok());
+    let expected_len = max_val + 1;
+    if let Some(pos) = enums.iter().position(|(_, v)| v.len() == expected_len) {
+        let (name, elements) = enums.remove(pos);
+        return Ok((TypeDescriptor::Enum { name, elements }, align));
+    }
+    let elements = (0..expected_len).map(|i| format!("VARIANT_{i}")).collect();
+    Ok((
+        TypeDescriptor::Enum {
+            name: format!("Enum{expected_len}"),
+            elements,
+        },
+        align,
+    ))
+}
+
+/// Extract a TypeScript-emitted enum IIFE:
+/// `(function (State) { State[State['VACANT'] = 0] = 'VACANT'; ... })(State || (State = {}));`
+fn extract_enum_iife(expr: &Expression<'_>) -> Option<(String, Vec<String>)> {
+    let call = ast::as_call(expr)?;
+    let Expression::FunctionExpression(func) = ast::unparen(&call.callee) else {
+        return None;
+    };
+    let param = func.params.items.first()?;
+    let enum_name = param.pattern.get_identifier_name()?.as_str().to_owned();
+    let body = func.body.as_ref()?;
+    let mut entries: Vec<(usize, String)> = Vec::new();
+    for stmt in &body.statements {
+        let Statement::ExpressionStatement(es) = stmt else {
+            continue;
+        };
+        let Expression::AssignmentExpression(outer) = ast::unparen(&es.expression) else {
+            continue;
+        };
+        let Expression::StringLiteral(lit) = ast::unparen(&outer.right) else {
+            continue;
+        };
+        let variant_name = lit.value.as_str()?.to_owned();
+        // Left side is `State[State['VACANT'] = 0]`: grab the numeric index.
+        let oxc_ast::ast::AssignmentTarget::ComputedMemberExpression(member) = &outer.left else {
+            continue;
+        };
+        let Expression::AssignmentExpression(inner) = ast::unparen(&member.expression) else {
+            continue;
+        };
+        let Expression::NumericLiteral(num) = ast::unparen(&inner.right) else {
+            continue;
+        };
+        let idx = ast::number_as::<usize>(num.value)?;
+        entries.push((idx, variant_name));
+    }
+    if entries.is_empty() {
+        return None;
+    }
+    entries.sort_by_key(|(idx, _)| *idx);
+    let variants = entries.into_iter().map(|(_, v)| v).collect();
+    Some((enum_name, variants))
 }

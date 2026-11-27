@@ -548,7 +548,7 @@ fn lift_align_or_ref(
 
     // otherwise → ref (descriptor type + the value as an IR expression)
     let type_value = descriptor_to_value(descriptor)?;
-    let value_expr = lift_arg_expr_value(arg)?;
+    let value_expr = lift_arg_expr_value(arg, descriptor)?;
     let mut map = BTreeMap::new();
     map.insert("vm".to_owned(), RuntimeValue::String("ref".to_owned()));
     map.insert("type".to_owned(), type_value);
@@ -559,7 +559,7 @@ fn lift_align_or_ref(
 /// The `toValue` argument of a `ref` unit as an IR-expression value
 /// (`{expr:"var", name}` / `{expr:"literal", value}`). compactc only
 /// ever passes a circuit local/argument or a constant literal here.
-fn lift_arg_expr_value(arg: &Argument<'_>) -> Result<RuntimeValue> {
+fn lift_arg_expr_value(arg: &Argument<'_>, descriptor: &TypeDescriptor) -> Result<RuntimeValue> {
     let expr_obj = |fields: [(&str, RuntimeValue); 2]| {
         let mut m = BTreeMap::new();
         for (k, v) in fields {
@@ -573,6 +573,12 @@ fn lift_arg_expr_value(arg: &Argument<'_>) -> Result<RuntimeValue> {
             ("value", v),
         ])
     };
+    if let TypeDescriptor::Enum { elements, .. } = crate::types::unwrap_alias(descriptor)
+        && let Some(idx) = ast::arg_as_int(arg).and_then(|i| usize::try_from(i).ok())
+        && let Some(variant) = elements.get(idx)
+    {
+        return Ok(literal(RuntimeValue::String(variant.clone())));
+    }
     match arg {
         Argument::Identifier(i) => Ok(expr_obj([
             ("expr", RuntimeValue::String("var".to_owned())),
@@ -653,6 +659,10 @@ fn is_js_default(e: &Expression<'_>, td: &TypeDescriptor) -> bool {
         T::Boolean => matches!(e, Expression::BooleanLiteral(b) if !b.value),
         T::Field | T::Uint { .. } | T::Counter | T::Enum { .. } => is_js_zero(e),
         T::Bytes { length } => is_zero_bytes(e, *length),
+        T::Opaque { ts_type } if ts_type == "string" => {
+            matches!(e, Expression::StringLiteral(s) if s.value.is_empty())
+        }
+        T::Opaque { ts_type } if ts_type == "Uint8Array" => is_zero_bytes(e, 0),
         T::Struct { elements, .. } => ast::as_object(e).is_some_and(|obj| {
             elements.iter().all(|f| {
                 ast::prop(obj, &f.name)

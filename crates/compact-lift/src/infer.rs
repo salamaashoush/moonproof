@@ -951,6 +951,20 @@ impl Inferrer<'_> {
         value: RuntimeValue,
         expected: Option<&TypeDescriptor>,
     ) -> (Expression, TypeDescriptor) {
+        if let Some(t) = expected
+            && let TypeDescriptor::Enum { elements, .. } = types::unwrap_alias(t)
+            && let RuntimeValue::Int(i) = value
+            && let Ok(idx) = usize::try_from(i)
+            && let Some(variant) = elements.get(idx)
+        {
+            return (
+                Expression::EnumRef {
+                    of_type: t.clone(),
+                    variant: variant.clone(),
+                },
+                t.clone(),
+            );
+        }
         let ty = literal_type(&value, expected);
         let lit = Expression::Literal { value };
         if let Some(t) = expected
@@ -1793,7 +1807,10 @@ fn opt(t: TypeDescriptor) -> Option<TypeDescriptor> {
 }
 
 fn pick_type(a: TypeDescriptor, b: TypeDescriptor) -> TypeDescriptor {
-    if matches!(a, TypeDescriptor::Unknown) {
+    if matches!(a, TypeDescriptor::Unknown)
+        || (matches!(types::unwrap_alias(&a), TypeDescriptor::Uint { .. })
+            && matches!(types::unwrap_alias(&b), TypeDescriptor::Enum { .. }))
+    {
         b
     } else {
         a

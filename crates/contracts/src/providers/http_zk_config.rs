@@ -96,6 +96,14 @@ impl HttpZkConfigProvider {
                 message: format!("GET {url} returned {status}"),
             });
         }
+        if resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|ct| ct.contains("text/html"))
+        {
+            return Ok(None);
+        }
         let bytes = resp
             .bytes()
             .await

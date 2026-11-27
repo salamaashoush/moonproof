@@ -15,6 +15,10 @@
       "require": "./index.js",
       "default": "./index.js"
     },
+    "./browser": {
+      "types": "./browser.d.ts",
+      "default": "./browser.js"
+    },
     "./test": {
       "types": "./test.d.ts",
       "bun": "./test-bun.mjs",

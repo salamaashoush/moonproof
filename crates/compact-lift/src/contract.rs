@@ -168,7 +168,7 @@ pub fn assemble(
 
     let circuits = method_bodies
         .iter()
-        .map(|m| typed_circuit(m, &circuit_uniqs, &sigs, &exported_methods))
+        .map(|m| typed_circuit(m, &circuit_uniqs, &sigs, &exported_methods, info))
         .collect();
 
     let constructor = type_constructor(ctor, info, &sigs);
@@ -223,6 +223,7 @@ fn typed_circuit(
     circuit_uniqs: &std::collections::HashMap<String, u64>,
     sigs: &Sigs,
     exported_methods: &HashSet<String>,
+    info: &ContractInfo,
 ) -> CircuitBody {
     let MethodBody {
         method,
@@ -270,6 +271,12 @@ fn typed_circuit(
     // registry dispatches to directly, and bare source names for the
     // pure ones it routes through `pureCircuits`.
     let is_exported = exported_methods.contains(method) || exported_methods.contains(name);
+    let is_proof = is_exported
+        && info
+            .circuits
+            .iter()
+            .find(|c| c.name == *name)
+            .map_or(!*pure, |c| c.proof);
     CircuitBody {
         name: name.clone(),
         internal_name: name.clone(),
@@ -278,7 +285,7 @@ fn typed_circuit(
         internal_uniq: uniq,
         exported: is_exported,
         pure: *pure,
-        proof: is_exported,
+        proof: is_proof,
         arguments,
         result_type,
         body: typed,

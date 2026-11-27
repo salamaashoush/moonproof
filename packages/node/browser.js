@@ -22,19 +22,23 @@ const handles = new WeakMap();
 async function fetched(url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`fetching ${url}: ${response.status} ${response.statusText}`);
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("text/html")) {
+    throw new Error(`fetching ${url}: received HTML instead of binary artifact (SPA fallback)`);
+  }
   return new Uint8Array(await response.arrayBuffer());
 }
 
 /**
  * Load the compiled contract served at `url`: the directory
- * `moonproof build` writes, holding `compiler/runtime-ir.cbor` (or
- * `runtime-ir.cbor`) and `keys/<circuit>.verifier`.
+ * `moonproof build` writes, holding `runtime-ir.cbor` (or
+ * `compiler/runtime-ir.cbor`) and `keys/<circuit>.verifier`.
  */
 export async function load(url, name) {
   const base = new URL(url.endsWith("/") ? url : `${url}/`, globalThis.location?.href);
   name ??= base.pathname.split("/").filter(Boolean).pop();
-  const ir = await fetched(new URL("compiler/runtime-ir.cbor", base)).catch(() =>
-    fetched(new URL("runtime-ir.cbor", base)),
+  const ir = await fetched(new URL("runtime-ir.cbor", base)).catch(() =>
+    fetched(new URL("compiler/runtime-ir.cbor", base)),
   );
   const probe = wasm.Artifact.fromBytes(name, ir, {});
   const keys = Object.fromEntries(
