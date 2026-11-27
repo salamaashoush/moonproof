@@ -29,6 +29,17 @@ pub fn from_cbor_slice(bytes: &[u8]) -> Result<RuntimeIr> {
     Ok(ir)
 }
 
+/// Encode a [`RuntimeIr`] into RFC 8949 CBOR bytes using the direct fast encoder.
+#[must_use]
+pub fn to_cbor_vec(ir: &RuntimeIr) -> Vec<u8> {
+    crate::cbor_fast::encode_runtime_ir_vec(ir)
+}
+
+/// Append a [`RuntimeIr`]'s RFC 8949 CBOR bytes into `out`.
+pub fn write_cbor(ir: &RuntimeIr, out: &mut Vec<u8>) {
+    crate::cbor_fast::encode_runtime_ir_into(ir, out);
+}
+
 /// Read + parse a runtime-ir CBOR file.
 pub fn from_path(path: impl AsRef<Path>) -> Result<RuntimeIr> {
     let bytes = std::fs::read(path.as_ref())?;

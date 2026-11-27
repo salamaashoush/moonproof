@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 
 use moonproof_runtime_ir::ir::{Argument, LedgerField, TypeDescriptor, Witness};
 
-use crate::error::{CodegenError, Result};
+use crate::error::Result;
 use crate::ir::TypedContractIR;
 
 /// Everything a facade printer needs, pre-decided.
@@ -88,9 +88,7 @@ impl<'a> BindingModel<'a> {
     pub fn build(typed: &'a TypedContractIR) -> Result<Self> {
         let ir = typed.runtime_ir.as_ref();
 
-        let mut cbor = Vec::with_capacity(2048);
-        ciborium::ser::into_writer(&ir, &mut cbor)
-            .map_err(|e| CodegenError::Other(format!("CBOR serialize: {e}")))?;
+        let cbor = moonproof_runtime_ir::to_cbor_vec(ir);
         let cbor_base64 = base64_encode(&cbor);
 
         let provable_circuits: Vec<String> = ir

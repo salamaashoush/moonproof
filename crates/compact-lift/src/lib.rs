@@ -38,8 +38,7 @@ use std::path::Path as StdPath;
 /// Lift a stock contract directory and write `runtime-ir.cbor`.
 pub fn lift_to_cbor(contract_dir: &StdPath, out: &StdPath) -> Result<()> {
     let ir = lift_index_js(contract_dir)?;
-    let mut buf = Vec::new();
-    ciborium::ser::into_writer(&ir, &mut buf).map_err(|e| LiftError::Cbor(e.to_string()))?;
+    let buf = moonproof_runtime_ir::to_cbor_vec(&ir);
     std::fs::write(out, buf).map_err(|source| LiftError::Io {
         path: out.to_path_buf(),
         source,

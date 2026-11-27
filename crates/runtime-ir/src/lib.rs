@@ -27,5 +27,5 @@ pub use ir::{
     AdtOpInvocation, Argument, CircuitBody, Constructor, Expression, FieldType, LedgerField,
     PathElement, RuntimeIr, Statement, TypeDescriptor, VmInstr, VmOp, Witness,
 };
-pub use loader::{from_cbor_slice, from_path};
+pub use loader::{from_cbor_slice, from_path, to_cbor_vec, write_cbor};
 pub use value::RuntimeValue;

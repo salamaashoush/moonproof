@@ -2113,3 +2113,1230 @@ fn decode_map_entry(d: &mut CborSlice<'_>) -> Result<MapEntry> {
         value: value.map_or_else(|| missing("MapEntry", "value"), Ok)?,
     })
 }
+
+// ===========================================================================
+// Direct zero-overhead RFC 8949 CBOR encoder (byte-compatible with ciborium)
+// ===========================================================================
+
+/// Encode a [`RuntimeIr`] directly to RFC 8949 CBOR bytes without Serde
+/// dispatch or `std::io::Write` overhead.
+#[must_use]
+pub fn encode_runtime_ir_vec(ir: &RuntimeIr) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4096);
+    encode_runtime_ir_into(ir, &mut out);
+    out
+}
+
+/// Append a [`RuntimeIr`]'s RFC 8949 CBOR encoding into `out`.
+pub fn encode_runtime_ir_into(ir: &RuntimeIr, out: &mut Vec<u8>) {
+    let mut enc = CborEncoder { out };
+    enc.write_runtime_ir(ir);
+}
+
+/// Encode a standalone [`RuntimeValue`] directly to RFC 8949 CBOR bytes.
+#[must_use]
+pub fn encode_runtime_value_vec(v: &RuntimeValue) -> Vec<u8> {
+    let mut out = Vec::with_capacity(64);
+    let mut enc = CborEncoder { out: &mut out };
+    enc.write_runtime_value(v);
+    out
+}
+
+/// Decode a standalone [`RuntimeValue`] directly from RFC 8949 CBOR bytes.
+pub fn decode_runtime_value_slice(bytes: &[u8]) -> Result<RuntimeValue> {
+    let mut dec = CborSlice::new(bytes);
+    dec.read_runtime_value()
+}
+
+struct CborEncoder<'a> {
+    out: &'a mut Vec<u8>,
+}
+
+impl CborEncoder<'_> {
+    #[inline]
+    fn write_type_and_arg(&mut self, major: u8, val: u64) {
+        let m = major << 5;
+        if val < 24 {
+            #[allow(clippy::cast_possible_truncation)]
+            self.out.push(m | (val as u8));
+        } else if let Ok(v) = u8::try_from(val) {
+            self.out.push(m | 0x18);
+            self.out.push(v);
+        } else if let Ok(v) = u16::try_from(val) {
+            self.out.push(m | 0x19);
+            self.out.extend_from_slice(&v.to_be_bytes());
+        } else if let Ok(v) = u32::try_from(val) {
+            self.out.push(m | 0x1a);
+            self.out.extend_from_slice(&v.to_be_bytes());
+        } else {
+            self.out.push(m | 0x1b);
+            self.out.extend_from_slice(&val.to_be_bytes());
+        }
+    }
+
+    #[inline]
+    fn write_u64(&mut self, v: u64) {
+        self.write_type_and_arg(0, v);
+    }
+
+    #[inline]
+    fn write_u32(&mut self, v: u32) {
+        self.write_type_and_arg(0, u64::from(v));
+    }
+
+    #[inline]
+    fn write_i64(&mut self, v: i64) {
+        if v >= 0 {
+            self.write_type_and_arg(0, v.cast_unsigned());
+        } else {
+            // CBOR major 1 encodes -1 - n, so n = -(v + 1) = (-1 - v) = !v as u64.
+            self.write_type_and_arg(1, (!v).cast_unsigned());
+        }
+    }
+
+    #[inline]
+    fn write_i128(&mut self, v: i128) {
+        if v >= 0 {
+            if let Ok(u) = u64::try_from(v) {
+                self.write_type_and_arg(0, u);
+            } else {
+                // RFC 8949 tag 2: positive bignum (minimal big-endian bytes).
+                self.write_type_and_arg(6, 2);
+                let be = v.cast_unsigned().to_be_bytes();
+                let first = be.iter().position(|&b| b != 0).unwrap_or(be.len() - 1);
+                self.write_bytes(&be[first..]);
+            }
+        } else {
+            let n = (!v).cast_unsigned();
+            if let Ok(u) = u64::try_from(n) {
+                self.write_type_and_arg(1, u);
+            } else {
+                // RFC 8949 tag 3: negative bignum (-1 - n).
+                self.write_type_and_arg(6, 3);
+                let be = n.to_be_bytes();
+                let first = be.iter().position(|&b| b != 0).unwrap_or(be.len() - 1);
+                self.write_bytes(&be[first..]);
+            }
+        }
+    }
+
+    #[inline]
+    fn write_bool(&mut self, v: bool) {
+        self.out.push(if v { 0xf5 } else { 0xf4 });
+    }
+
+    #[inline]
+    fn write_null(&mut self) {
+        self.out.push(0xf6);
+    }
+
+    #[inline]
+    fn write_bytes(&mut self, bytes: &[u8]) {
+        self.write_type_and_arg(2, bytes.len() as u64);
+        self.out.extend_from_slice(bytes);
+    }
+
+    #[inline]
+    fn write_str(&mut self, s: &str) {
+        self.write_type_and_arg(3, s.len() as u64);
+        self.out.extend_from_slice(s.as_bytes());
+    }
+
+    #[inline]
+    fn write_array_len(&mut self, len: usize) {
+        self.write_type_and_arg(4, len as u64);
+    }
+
+    #[inline]
+    fn write_map_len(&mut self, len: usize) {
+        self.write_type_and_arg(5, len as u64);
+    }
+
+    #[inline]
+    fn write_indef_map_start(&mut self) {
+        self.out.push(0xbf);
+    }
+
+    #[inline]
+    fn write_break(&mut self) {
+        self.out.push(0xff);
+    }
+
+    #[inline]
+    fn write_opt<T>(&mut self, opt: Option<&T>, f: impl FnOnce(&mut Self, &T)) {
+        match opt {
+            Some(v) => f(self, v),
+            None => self.write_null(),
+        }
+    }
+
+    #[inline]
+    fn write_slice<T>(&mut self, slice: &[T], mut f: impl FnMut(&mut Self, &T)) {
+        self.write_array_len(slice.len());
+        for item in slice {
+            f(self, item);
+        }
+    }
+
+    #[inline]
+    fn write_int_lit(&mut self, lit: &IntLit) {
+        if let Some(v) = lit.as_i128().and_then(|v| i64::try_from(v).ok()) {
+            self.write_i64(v);
+        } else {
+            let s = lit.0.to_string();
+            self.write_str(&s);
+        }
+    }
+
+    fn write_runtime_value(&mut self, v: &RuntimeValue) {
+        match v {
+            RuntimeValue::Null => self.write_null(),
+            RuntimeValue::Bool(b) => self.write_bool(*b),
+            RuntimeValue::Int(i) => self.write_i128(*i),
+            RuntimeValue::Bytes(b) => self.write_bytes(b),
+            RuntimeValue::String(s) => self.write_str(s),
+            RuntimeValue::Array(arr) => self.write_slice(arr, Self::write_runtime_value),
+            RuntimeValue::Object(map) => {
+                self.write_map_len(map.len());
+                for (k, val) in map {
+                    self.write_str(k);
+                    self.write_runtime_value(val);
+                }
+            }
+        }
+    }
+
+    fn write_runtime_ir(&mut self, ir: &RuntimeIr) {
+        self.write_map_len(13);
+        self.write_str("schema-version");
+        self.write_u32(ir.schema_version);
+        self.write_str("compiler-version");
+        self.write_str(&ir.compiler_version);
+        self.write_str("language-version");
+        self.write_str(&ir.language_version);
+        self.write_str("runtime-version");
+        self.write_str(&ir.runtime_version);
+        self.write_str("contracts");
+        self.write_slice(&ir.contracts, Self::write_type_descriptor);
+        self.write_str("ledger");
+        self.write_slice(&ir.ledger, Self::write_ledger_field);
+        self.write_str("witnesses");
+        self.write_slice(&ir.witnesses, Self::write_witness);
+        self.write_str("natives");
+        self.write_slice(&ir.natives, Self::write_native);
+        self.write_str("circuits");
+        self.write_slice(&ir.circuits, Self::write_circuit_body);
+        self.write_str("descriptors");
+        self.write_map_len(ir.descriptors.len());
+        for (k, td) in &ir.descriptors {
+            self.write_str(k);
+            self.write_type_descriptor(td);
+        }
+        self.write_str("constructor");
+        self.write_constructor(&ir.constructor);
+        self.write_str("external-contracts");
+        self.write_slice(&ir.external_contracts, Self::write_runtime_value);
+        self.write_str("pure-circuits");
+        self.write_slice(&ir.pure_circuits, Self::write_runtime_value);
+    }
+
+    fn write_field_type(&mut self, ft: FieldType) {
+        let s = match ft {
+            FieldType::Field => "Field",
+            FieldType::JubjubScalar => "JubjubScalar",
+            FieldType::Secp256k1Base => "Secp256k1Base",
+            FieldType::Secp256k1Scalar => "Secp256k1Scalar",
+            FieldType::Secp256r1Base => "Secp256r1Base",
+            FieldType::Secp256r1Scalar => "Secp256r1Scalar",
+            FieldType::Curve25519Base => "Curve25519Base",
+            FieldType::Curve25519Scalar => "Curve25519Scalar",
+        };
+        self.write_str(s);
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn write_type_descriptor(&mut self, td: &TypeDescriptor) {
+        let unit = |enc: &mut Self, name: &str| {
+            enc.write_map_len(1);
+            enc.write_str("type-name");
+            enc.write_str(name);
+        };
+        match td {
+            TypeDescriptor::Boolean => unit(self, "Boolean"),
+            TypeDescriptor::Field => unit(self, "Field"),
+            TypeDescriptor::JubjubScalar => unit(self, "JubjubScalar"),
+            TypeDescriptor::Secp256k1Base => unit(self, "Secp256k1Base"),
+            TypeDescriptor::Secp256k1Scalar => unit(self, "Secp256k1Scalar"),
+            TypeDescriptor::Secp256r1Base => unit(self, "Secp256r1Base"),
+            TypeDescriptor::Secp256r1Scalar => unit(self, "Secp256r1Scalar"),
+            TypeDescriptor::Curve25519Base => unit(self, "Curve25519Base"),
+            TypeDescriptor::Curve25519Scalar => unit(self, "Curve25519Scalar"),
+            TypeDescriptor::JubjubPoint => unit(self, "JubjubPoint"),
+            TypeDescriptor::Secp256k1Point => unit(self, "Secp256k1Point"),
+            TypeDescriptor::Secp256r1Point => unit(self, "Secp256r1Point"),
+            TypeDescriptor::Curve25519Point => unit(self, "Curve25519Point"),
+            TypeDescriptor::Unknown => unit(self, "Unknown"),
+            TypeDescriptor::Counter => unit(self, "Counter"),
+            TypeDescriptor::Uint {
+                maxval,
+                alignment_bytes,
+            } => {
+                self.write_map_len(3);
+                self.write_str("type-name");
+                self.write_str("Uint");
+                self.write_str("maxval");
+                self.write_int_lit(maxval);
+                self.write_str("alignment-bytes");
+                self.write_opt(alignment_bytes.as_ref(), |e, &v| e.write_u32(v));
+            }
+            TypeDescriptor::Bytes { length } => {
+                self.write_map_len(2);
+                self.write_str("type-name");
+                self.write_str("Bytes");
+                self.write_str("length");
+                self.write_u32(*length);
+            }
+            TypeDescriptor::Opaque { ts_type } => {
+                self.write_map_len(2);
+                self.write_str("type-name");
+                self.write_str("Opaque");
+                self.write_str("tsType");
+                self.write_str(ts_type);
+            }
+            TypeDescriptor::Vector { length, elt_type } => {
+                self.write_map_len(3);
+                self.write_str("type-name");
+                self.write_str("Vector");
+                self.write_str("length");
+                self.write_u32(*length);
+                self.write_str("type");
+                self.write_type_descriptor(elt_type);
+            }
+            TypeDescriptor::Tuple { types } => {
+                self.write_map_len(2);
+                self.write_str("type-name");
+                self.write_str("Tuple");
+                self.write_str("types");
+                self.write_slice(types, Self::write_type_descriptor);
+            }
+            TypeDescriptor::Struct { name, elements } => {
+                self.write_map_len(3);
+                self.write_str("type-name");
+                self.write_str("Struct");
+                self.write_str("name");
+                self.write_str(name);
+                self.write_str("elements");
+                self.write_slice(elements, Self::write_struct_field);
+            }
+            TypeDescriptor::Enum { name, elements } => {
+                self.write_map_len(3);
+                self.write_str("type-name");
+                self.write_str("Enum");
+                self.write_str("name");
+                self.write_str(name);
+                self.write_str("elements");
+                self.write_slice(elements, |e, s| e.write_str(s));
+            }
+            TypeDescriptor::Alias { name, of } => {
+                self.write_map_len(3);
+                self.write_str("type-name");
+                self.write_str("Alias");
+                self.write_str("name");
+                self.write_str(name);
+                self.write_str("type");
+                self.write_type_descriptor(of);
+            }
+            TypeDescriptor::Contract { name, circuits } => {
+                self.write_map_len(3);
+                self.write_str("type-name");
+                self.write_str("Contract");
+                self.write_str("name");
+                self.write_str(name);
+                self.write_str("circuits");
+                self.write_slice(circuits, Self::write_contract_circuit_sig);
+            }
+            TypeDescriptor::Cell { of } => {
+                self.write_map_len(2);
+                self.write_str("type-name");
+                self.write_str("Cell");
+                self.write_str("type");
+                self.write_type_descriptor(of);
+            }
+            TypeDescriptor::Map { key, value } => {
+                self.write_map_len(3);
+                self.write_str("type-name");
+                self.write_str("Map");
+                self.write_str("key");
+                self.write_type_descriptor(key);
+                self.write_str("value");
+                self.write_type_descriptor(value);
+            }
+            TypeDescriptor::Set { of } => {
+                self.write_map_len(2);
+                self.write_str("type-name");
+                self.write_str("Set");
+                self.write_str("type");
+                self.write_type_descriptor(of);
+            }
+            TypeDescriptor::List { of } => {
+                self.write_map_len(2);
+                self.write_str("type-name");
+                self.write_str("List");
+                self.write_str("type");
+                self.write_type_descriptor(of);
+            }
+            TypeDescriptor::MerkleTree { depth, of } => {
+                self.write_map_len(3);
+                self.write_str("type-name");
+                self.write_str("MerkleTree");
+                self.write_str("depth");
+                self.write_int_lit(depth);
+                self.write_str("type");
+                self.write_type_descriptor(of);
+            }
+            TypeDescriptor::HistoricMerkleTree { depth, of } => {
+                self.write_map_len(3);
+                self.write_str("type-name");
+                self.write_str("HistoricMerkleTree");
+                self.write_str("depth");
+                self.write_int_lit(depth);
+                self.write_str("type");
+                self.write_type_descriptor(of);
+            }
+        }
+    }
+
+    fn write_struct_field(&mut self, sf: &StructField) {
+        self.write_map_len(2);
+        self.write_str("name");
+        self.write_str(&sf.name);
+        self.write_str("type");
+        self.write_type_descriptor(&sf.field_type);
+    }
+
+    fn write_contract_circuit_sig(&mut self, sig: &ContractCircuitSig) {
+        self.write_map_len(3);
+        self.write_str("name");
+        self.write_str(&sig.name);
+        self.write_str("argument-types");
+        self.write_slice(&sig.argument_types, Self::write_type_descriptor);
+        self.write_str("result-type");
+        self.write_type_descriptor(&sig.result_type);
+    }
+
+    fn write_ledger_field(&mut self, lf: &LedgerField) {
+        // Serde's `#[serde(flatten)]` emits an indefinite-length map in CBOR;
+        // match byte-for-byte for `ir_sha256` stability.
+        self.write_indef_map_start();
+        self.write_str("name");
+        self.write_str(&lf.name);
+        self.write_str("index");
+        if lf.index.len() == 1 {
+            self.write_u32(lf.index[0]);
+        } else {
+            self.write_slice(&lf.index, |e, &n| e.write_u32(n));
+        }
+        self.write_str("exported");
+        self.write_bool(lf.exported);
+        self.write_str("storage");
+        match &lf.storage {
+            Storage::Counter => self.write_str("Counter"),
+            Storage::Cell { of } => {
+                self.write_str("Cell");
+                self.write_str("type");
+                self.write_type_descriptor(of);
+            }
+            Storage::Map { key, value } => {
+                self.write_str("Map");
+                self.write_str("key");
+                self.write_type_descriptor(key);
+                self.write_str("value");
+                self.write_type_descriptor(value);
+            }
+            Storage::Set { of } => {
+                self.write_str("Set");
+                self.write_str("type");
+                self.write_type_descriptor(of);
+            }
+            Storage::List { of } => {
+                self.write_str("List");
+                self.write_str("type");
+                self.write_type_descriptor(of);
+            }
+            Storage::MerkleTree { of } => {
+                self.write_str("MerkleTree");
+                self.write_str("type");
+                self.write_type_descriptor(of);
+            }
+            Storage::HistoricMerkleTree { of } => {
+                self.write_str("HistoricMerkleTree");
+                self.write_str("type");
+                self.write_type_descriptor(of);
+            }
+        }
+        self.write_break();
+    }
+
+    fn write_argument(&mut self, a: &Argument) {
+        self.write_map_len(2);
+        self.write_str("name");
+        self.write_str(&a.name);
+        self.write_str("type");
+        self.write_type_descriptor(&a.arg_type);
+    }
+
+    fn write_witness(&mut self, w: &Witness) {
+        self.write_map_len(3);
+        self.write_str("name");
+        self.write_str(&w.name);
+        self.write_str("arguments");
+        self.write_slice(&w.arguments, Self::write_argument);
+        self.write_str("result-type");
+        self.write_type_descriptor(&w.result_type);
+    }
+
+    fn write_native(&mut self, n: &Native) {
+        self.write_map_len(6);
+        self.write_str("name");
+        self.write_str(&n.name);
+        self.write_str("internal-uniq");
+        self.write_opt(n.internal_uniq.as_ref(), |e, &v| e.write_u64(v));
+        self.write_str("host-symbol");
+        self.write_str(&n.host_symbol);
+        self.write_str("class");
+        self.write_str(&n.class);
+        self.write_str("arguments");
+        self.write_slice(&n.arguments, Self::write_argument);
+        self.write_str("result-type");
+        self.write_type_descriptor(&n.result_type);
+    }
+
+    fn write_constructor(&mut self, c: &Constructor) {
+        self.write_map_len(5);
+        self.write_str("arguments");
+        self.write_slice(&c.arguments, Self::write_argument);
+        self.write_str("initial-state");
+        self.write_state_value(&c.initial_state);
+        self.write_str("init-ops");
+        self.write_slice(&c.init_ops, Self::write_expression);
+        self.write_str("register-operations");
+        self.write_slice(&c.register_operations, |e, s| e.write_str(s));
+        self.write_str("body");
+        self.write_statement(&c.body);
+    }
+
+    fn write_circuit_body(&mut self, c: &CircuitBody) {
+        self.write_map_len(9);
+        self.write_str("name");
+        self.write_str(&c.name);
+        self.write_str("internal-name");
+        self.write_str(&c.internal_name);
+        self.write_str("internal-uniq");
+        self.write_opt(c.internal_uniq.as_ref(), |e, &v| e.write_u64(v));
+        self.write_str("exported");
+        self.write_bool(c.exported);
+        self.write_str("pure");
+        self.write_bool(c.pure);
+        self.write_str("proof");
+        self.write_bool(c.proof);
+        self.write_str("arguments");
+        self.write_slice(&c.arguments, Self::write_argument);
+        self.write_str("result-type");
+        self.write_type_descriptor(&c.result_type);
+        self.write_str("body");
+        self.write_statement(&c.body);
+    }
+
+    fn write_binding_target(&mut self, b: &BindingTarget) {
+        self.write_map_len(2);
+        self.write_str("name");
+        self.write_str(&b.name);
+        self.write_str("type");
+        self.write_type_descriptor(&b.binding_type);
+    }
+
+    fn write_statement(&mut self, stmt: &Statement) {
+        match stmt {
+            Statement::Seq { items } => {
+                self.write_map_len(2);
+                self.write_str("stmt");
+                self.write_str("seq");
+                self.write_str("items");
+                self.write_slice(items, Self::write_statement);
+            }
+            Statement::If { cond, then, r#else } => {
+                self.write_map_len(4);
+                self.write_str("stmt");
+                self.write_str("if");
+                self.write_str("cond");
+                self.write_expression(cond);
+                self.write_str("then");
+                self.write_statement(then);
+                self.write_str("else");
+                self.write_opt(r#else.as_deref(), Self::write_statement);
+            }
+            Statement::Const { binding, value } => {
+                self.write_map_len(3);
+                self.write_str("stmt");
+                self.write_str("const");
+                self.write_str("binding");
+                self.write_binding_target(binding);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Statement::ConstDestructure { bindings } => {
+                self.write_map_len(2);
+                self.write_str("stmt");
+                self.write_str("const-destructure");
+                self.write_str("bindings");
+                self.write_slice(bindings, Self::write_binding_target);
+            }
+            Statement::Expr { value } => {
+                self.write_map_len(2);
+                self.write_str("stmt");
+                self.write_str("expr");
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Statement::Unimplemented => {
+                self.write_map_len(1);
+                self.write_str("stmt");
+                self.write_str("unimplemented");
+            }
+            Statement::Noop => {
+                self.write_map_len(1);
+                self.write_str("stmt");
+                self.write_str("noop");
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn write_expression(&mut self, expr: &Expression) {
+        match expr {
+            Expression::Literal { value } => {
+                self.write_map_len(2);
+                self.write_str("expr");
+                self.write_str("literal");
+                self.write_str("value");
+                self.write_runtime_value(value);
+            }
+            Expression::Var { name } => {
+                self.write_map_len(2);
+                self.write_str("expr");
+                self.write_str("var");
+                self.write_str("name");
+                self.write_str(name);
+            }
+            Expression::Default { of_type } => {
+                self.write_map_len(2);
+                self.write_str("expr");
+                self.write_str("default");
+                self.write_str("type");
+                self.write_type_descriptor(of_type);
+            }
+            Expression::If { cond, then, r#else } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("if");
+                self.write_str("cond");
+                self.write_expression(cond);
+                self.write_str("then");
+                self.write_expression(then);
+                self.write_str("else");
+                self.write_expression(r#else);
+            }
+            Expression::EltRef {
+                value,
+                field,
+                index,
+            } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("elt-ref");
+                self.write_str("value");
+                self.write_expression(value);
+                self.write_str("field");
+                self.write_str(field);
+                self.write_str("index");
+                self.write_int_lit(index);
+            }
+            Expression::EnumRef { of_type, variant } => {
+                self.write_map_len(3);
+                self.write_str("expr");
+                self.write_str("enum-ref");
+                self.write_str("type");
+                self.write_type_descriptor(of_type);
+                self.write_str("variant");
+                self.write_str(variant);
+            }
+            Expression::Tuple { items } => {
+                self.write_map_len(2);
+                self.write_str("expr");
+                self.write_str("tuple");
+                self.write_str("items");
+                self.write_slice(items, Self::write_tuple_item);
+            }
+            Expression::Vector { items } => {
+                self.write_map_len(2);
+                self.write_str("expr");
+                self.write_str("vector");
+                self.write_str("items");
+                self.write_slice(items, Self::write_tuple_item);
+            }
+            Expression::TupleRef { value, index } => {
+                self.write_map_len(3);
+                self.write_str("expr");
+                self.write_str("tuple-ref");
+                self.write_str("value");
+                self.write_expression(value);
+                self.write_str("index");
+                self.write_int_lit(index);
+            }
+            Expression::TupleSlice {
+                value,
+                start,
+                length,
+                result_type,
+            } => {
+                self.write_map_len(5);
+                self.write_str("expr");
+                self.write_str("tuple-slice");
+                self.write_str("value");
+                self.write_expression(value);
+                self.write_str("start");
+                self.write_int_lit(start);
+                self.write_str("length");
+                self.write_int_lit(length);
+                self.write_str("result-type");
+                self.write_type_descriptor(result_type);
+            }
+            Expression::VectorRef {
+                value,
+                index,
+                result_type,
+            } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("vector-ref");
+                self.write_str("value");
+                self.write_expression(value);
+                self.write_str("index");
+                self.write_expression(index);
+                self.write_str("result-type");
+                self.write_type_descriptor(result_type);
+            }
+            Expression::VectorSlice {
+                value,
+                start,
+                length,
+                result_type,
+            } => {
+                self.write_map_len(5);
+                self.write_str("expr");
+                self.write_str("vector-slice");
+                self.write_str("value");
+                self.write_expression(value);
+                self.write_str("start");
+                self.write_expression(start);
+                self.write_str("length");
+                self.write_int_lit(length);
+                self.write_str("result-type");
+                self.write_type_descriptor(result_type);
+            }
+            Expression::BytesRef {
+                value,
+                index,
+                result_type,
+            } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("bytes-ref");
+                self.write_str("value");
+                self.write_expression(value);
+                self.write_str("index");
+                self.write_expression(index);
+                self.write_str("result-type");
+                self.write_type_descriptor(result_type);
+            }
+            Expression::BytesSlice {
+                value,
+                start,
+                length,
+                result_type,
+            } => {
+                self.write_map_len(5);
+                self.write_str("expr");
+                self.write_str("bytes-slice");
+                self.write_str("value");
+                self.write_expression(value);
+                self.write_str("start");
+                self.write_expression(start);
+                self.write_str("length");
+                self.write_int_lit(length);
+                self.write_str("result-type");
+                self.write_type_descriptor(result_type);
+            }
+            Expression::Binop {
+                op,
+                bits,
+                of_type,
+                left,
+                right,
+            } => {
+                self.write_map_len(6);
+                self.write_str("expr");
+                self.write_str("binop");
+                self.write_str("op");
+                self.write_str(op);
+                self.write_str("bits");
+                self.write_opt(bits.as_ref(), |e, &v| e.write_u32(v));
+                self.write_str("type");
+                self.write_opt(of_type.as_ref(), Self::write_type_descriptor);
+                self.write_str("left");
+                self.write_expression(left);
+                self.write_str("right");
+                self.write_expression(right);
+            }
+            Expression::Eq {
+                of_type,
+                left,
+                right,
+            } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("eq");
+                self.write_str("type");
+                self.write_opt(of_type.as_ref(), Self::write_type_descriptor);
+                self.write_str("left");
+                self.write_expression(left);
+                self.write_str("right");
+                self.write_expression(right);
+            }
+            Expression::Neq {
+                of_type,
+                left,
+                right,
+            } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("neq");
+                self.write_str("type");
+                self.write_opt(of_type.as_ref(), Self::write_type_descriptor);
+                self.write_str("left");
+                self.write_expression(left);
+                self.write_str("right");
+                self.write_expression(right);
+            }
+            Expression::And { left, right } => {
+                self.write_map_len(3);
+                self.write_str("expr");
+                self.write_str("and");
+                self.write_str("left");
+                self.write_expression(left);
+                self.write_str("right");
+                self.write_expression(right);
+            }
+            Expression::Or { left, right } => {
+                self.write_map_len(3);
+                self.write_str("expr");
+                self.write_str("or");
+                self.write_str("left");
+                self.write_expression(left);
+                self.write_str("right");
+                self.write_expression(right);
+            }
+            Expression::Not { value } => {
+                self.write_map_len(2);
+                self.write_str("expr");
+                self.write_str("not");
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::Assign { name, value } => {
+                self.write_map_len(3);
+                self.write_str("expr");
+                self.write_str("assign");
+                self.write_str("name");
+                self.write_str(name);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::Call {
+                function,
+                function_uniq,
+                arguments,
+            } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("call");
+                self.write_str("function");
+                self.write_str(function);
+                self.write_str("function-uniq");
+                self.write_opt(function_uniq.as_ref(), |e, &v| e.write_u64(v));
+                self.write_str("arguments");
+                self.write_slice(arguments, Self::write_expression);
+            }
+            Expression::New { of_type, arguments } => {
+                self.write_map_len(3);
+                self.write_str("expr");
+                self.write_str("new");
+                self.write_str("type");
+                self.write_type_descriptor(of_type);
+                self.write_str("arguments");
+                self.write_slice(arguments, Self::write_expression);
+            }
+            Expression::Seq { items } => {
+                self.write_map_len(2);
+                self.write_str("expr");
+                self.write_str("seq");
+                self.write_str("items");
+                self.write_slice(items, Self::write_expression);
+            }
+            Expression::Cast { to, value } => {
+                self.write_map_len(3);
+                self.write_str("expr");
+                self.write_str("cast");
+                self.write_str("to");
+                self.write_type_descriptor(to);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::SafeCast { to, from, value } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("safe-cast");
+                self.write_str("to");
+                self.write_type_descriptor(to);
+                self.write_str("from");
+                self.write_type_descriptor(from);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::DowncastUnsigned {
+                from_bits,
+                to_bits,
+                value,
+            } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("downcast-unsigned");
+                self.write_str("from-bits");
+                self.write_opt(from_bits.as_ref(), Self::write_int_lit);
+                self.write_str("to-bits");
+                self.write_int_lit(to_bits);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::FieldToBytes {
+                length,
+                field_type,
+                value,
+            } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("field->bytes");
+                self.write_str("length");
+                self.write_u32(*length);
+                self.write_str("field-type");
+                self.write_opt(field_type.as_ref(), |e, &ft| e.write_field_type(ft));
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::CastToField {
+                field_type,
+                from,
+                value,
+            } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("cast-to-field");
+                self.write_str("field-type");
+                self.write_field_type(*field_type);
+                self.write_str("from");
+                self.write_type_descriptor(from);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::CastFromField {
+                maxval,
+                field_type,
+                value,
+            } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("cast-from-field");
+                self.write_str("maxval");
+                self.write_int_lit(maxval);
+                self.write_str("field-type");
+                self.write_field_type(*field_type);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::Emit {
+                event_version,
+                event_tag,
+                payload_length,
+                payload,
+                vm_ops,
+            } => {
+                self.write_map_len(6);
+                self.write_str("expr");
+                self.write_str("emit");
+                self.write_str("event-version");
+                self.write_u32(*event_version);
+                self.write_str("event-tag");
+                self.write_u32(*event_tag);
+                self.write_str("payload-length");
+                self.write_u32(*payload_length);
+                self.write_str("payload");
+                self.write_expression(payload);
+                self.write_str("vm-ops");
+                self.write_slice(vm_ops, Self::write_vm_instr);
+            }
+            Expression::CastFromBytes { to, length, value } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("cast-from-bytes");
+                self.write_str("to");
+                self.write_type_descriptor(to);
+                self.write_str("length");
+                self.write_u32(*length);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::VectorToBytes { length, value } => {
+                self.write_map_len(3);
+                self.write_str("expr");
+                self.write_str("vector->bytes");
+                self.write_str("length");
+                self.write_u32(*length);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::BytesToVector { length, value } => {
+                self.write_map_len(3);
+                self.write_str("expr");
+                self.write_str("bytes->vector");
+                self.write_str("length");
+                self.write_u32(*length);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::CastFromEnum { from, to, value } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("cast-from-enum");
+                self.write_str("from");
+                self.write_type_descriptor(from);
+                self.write_str("to");
+                self.write_type_descriptor(to);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::CastToEnum { from, to, value } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("cast-to-enum");
+                self.write_str("from");
+                self.write_type_descriptor(from);
+                self.write_str("to");
+                self.write_type_descriptor(to);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            Expression::Assert { cond, message } => {
+                self.write_map_len(3);
+                self.write_str("expr");
+                self.write_str("assert");
+                self.write_str("cond");
+                self.write_expression(cond);
+                self.write_str("message");
+                self.write_str(message);
+            }
+            Expression::Map {
+                length,
+                function,
+                arguments,
+            } => {
+                self.write_map_len(4);
+                self.write_str("expr");
+                self.write_str("map");
+                self.write_str("length");
+                self.write_int_lit(length);
+                self.write_str("function");
+                self.write_runtime_value(function);
+                self.write_str("arguments");
+                self.write_slice(arguments, Self::write_runtime_value);
+            }
+            Expression::Fold {
+                length,
+                function,
+                initial,
+                arguments,
+            } => {
+                self.write_map_len(5);
+                self.write_str("expr");
+                self.write_str("fold");
+                self.write_str("length");
+                self.write_int_lit(length);
+                self.write_str("function");
+                self.write_runtime_value(function);
+                self.write_str("initial");
+                self.write_runtime_value(initial);
+                self.write_str("arguments");
+                self.write_slice(arguments, Self::write_runtime_value);
+            }
+            Expression::AdtOp(inv) => {
+                // Definite map of 11 entries (tag + 10 AdtOpInvocation fields)
+                // matches serde's `TaggedSerializer::serialize_struct` (len + 1).
+                self.write_map_len(11);
+                self.write_str("expr");
+                self.write_str("adt-op");
+                self.write_str("adt");
+                self.write_str(&inv.adt);
+                self.write_str("operation");
+                self.write_str(&inv.operation);
+                self.write_str("op-class");
+                self.write_str(&inv.op_class);
+                self.write_str("op-class-coin-index");
+                self.write_opt(inv.op_class_coin_index.as_ref(), |e, &v| e.write_u32(v));
+                self.write_str("op-class-recipient-index");
+                self.write_opt(inv.op_class_recipient_index.as_ref(), |e, &v| {
+                    e.write_u32(v);
+                });
+                self.write_str("field");
+                self.write_opt(inv.field.as_ref(), |e, s| e.write_str(s));
+                self.write_str("field-path");
+                self.write_slice(&inv.field_path, Self::write_path_element);
+                self.write_str("arguments");
+                self.write_slice(&inv.arguments, Self::write_expression);
+                self.write_str("result-type");
+                self.write_type_descriptor(&inv.result_type);
+                self.write_str("vm-ops");
+                self.write_slice(&inv.vm_ops, Self::write_vm_instr);
+            }
+            Expression::ContractCall {
+                circuit,
+                address,
+                address_type,
+                arguments,
+            } => {
+                self.write_map_len(5);
+                self.write_str("expr");
+                self.write_str("contract-call");
+                self.write_str("circuit");
+                self.write_str(circuit);
+                self.write_str("address");
+                self.write_expression(address);
+                self.write_str("address-type");
+                self.write_type_descriptor(address_type);
+                self.write_str("arguments");
+                self.write_slice(arguments, Self::write_expression);
+            }
+            Expression::Unimplemented => {
+                self.write_map_len(1);
+                self.write_str("expr");
+                self.write_str("unimplemented");
+            }
+        }
+    }
+
+    fn write_tuple_item(&mut self, ti: &TupleItem) {
+        self.write_map_len(3);
+        self.write_str("kind");
+        self.write_str(&ti.kind);
+        self.write_str("length");
+        self.write_opt(ti.length.as_ref(), Self::write_int_lit);
+        self.write_str("value");
+        self.write_expression(&ti.value);
+    }
+
+    fn write_path_element(&mut self, pe: &PathElement) {
+        match pe {
+            PathElement::Literal { index } => {
+                self.write_map_len(2);
+                self.write_str("kind");
+                self.write_str("literal");
+                self.write_str("index");
+                self.write_u32(*index);
+            }
+            PathElement::Expr { of_type, value } => {
+                self.write_map_len(3);
+                self.write_str("kind");
+                self.write_str("expr");
+                self.write_str("type");
+                self.write_type_descriptor(of_type);
+                self.write_str("value");
+                self.write_expression(value);
+            }
+        }
+    }
+
+    fn write_vm_instr(&mut self, vm: &VmInstr) {
+        self.write_map_len(vm.0.len());
+        for (k, v) in &vm.0 {
+            self.write_str(k);
+            self.write_runtime_value(v);
+        }
+    }
+
+    fn write_state_value(&mut self, sv: &StateValue) {
+        match sv {
+            StateValue::Null => {
+                self.write_map_len(1);
+                self.write_str("kind");
+                self.write_str("null");
+            }
+            StateValue::Cell { descriptor, value } => {
+                self.write_map_len(3);
+                self.write_str("kind");
+                self.write_str("cell");
+                self.write_str("descriptor");
+                self.write_opt(descriptor.as_ref(), |e, s| e.write_str(s));
+                self.write_str("value");
+                self.write_runtime_value(value);
+            }
+            StateValue::CellExpr { descriptor, value } => {
+                self.write_map_len(3);
+                self.write_str("kind");
+                self.write_str("cell-expr");
+                self.write_str("descriptor");
+                self.write_opt(descriptor.as_ref(), |e, s| e.write_str(s));
+                self.write_str("value");
+                self.write_expression(value);
+            }
+            StateValue::Array { items } => {
+                self.write_map_len(2);
+                self.write_str("kind");
+                self.write_str("array");
+                self.write_str("items");
+                self.write_slice(items, Self::write_state_value);
+            }
+            StateValue::Map { entries } => {
+                self.write_map_len(2);
+                self.write_str("kind");
+                self.write_str("map");
+                self.write_str("entries");
+                self.write_slice(entries, Self::write_map_entry);
+            }
+            StateValue::MerkleTree { depth, entries } => {
+                self.write_map_len(3);
+                self.write_str("kind");
+                self.write_str("merkle-tree");
+                self.write_str("depth");
+                self.write_int_lit(depth);
+                self.write_str("entries");
+                self.write_slice(entries, Self::write_map_entry);
+            }
+        }
+    }
+
+    fn write_map_entry(&mut self, me: &MapEntry) {
+        self.write_map_len(2);
+        self.write_str("key");
+        self.write_state_value(&me.key);
+        self.write_str("value");
+        self.write_state_value(&me.value);
+    }
+}

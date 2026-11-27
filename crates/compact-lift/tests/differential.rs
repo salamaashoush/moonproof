@@ -820,8 +820,7 @@ fn full_assembly_produces_complete_ir() {
         "circuit count"
     );
     // Round-trips through CBOR back into a typed RuntimeIr.
-    let mut buf = Vec::new();
-    ciborium::ser::into_writer(&ir, &mut buf).unwrap();
+    let buf = moonproof_runtime_ir::to_cbor_vec(&ir);
     let _back = moonproof_runtime_ir::from_cbor_slice(&buf).expect("cbor round-trip");
 }
 

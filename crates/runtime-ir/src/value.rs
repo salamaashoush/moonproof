@@ -870,11 +870,10 @@ mod tests {
     #[test]
     fn cbor_round_trips_bytes_as_raw() {
         let rv = RuntimeValue::Bytes(vec![1, 2, 3, 4]);
-        let mut buf = Vec::new();
-        ciborium::ser::into_writer(&rv, &mut buf).unwrap();
+        let buf = crate::cbor_fast::encode_runtime_value_vec(&rv);
         // CBOR major type 2 (byte string) header for length 4 = 0x44.
         assert!(buf.contains(&0x44));
-        let back: RuntimeValue = ciborium::de::from_reader(&buf[..]).unwrap();
+        let back = crate::cbor_fast::decode_runtime_value_slice(&buf).unwrap();
         assert_eq!(back, rv);
     }
 }

@@ -71,30 +71,31 @@ where
     progress.applied_index = progress.applied_index.max(highest_applied);
     progress.is_connected = true;
 
-    // Second pass: advance the sub-wallet state.
-    let next_unshielded =
-        replay_unshielded_subscription(state.unshielded.clone(), owner_bytes, ticks)?;
+    // Second pass: advance the sub-wallet state in place without cloning.
+    let mut state = state;
+    let prev_unshielded = std::mem::replace(
+        &mut state.unshielded,
+        crate::unshielded::UnshieldedState::empty(),
+    );
+    state.unshielded = replay_unshielded_subscription(prev_unshielded, owner_bytes, ticks)?;
 
-    Ok(state
-        .with_unshielded(next_unshielded)
-        .with_unshielded_progress(progress))
+    Ok(state.with_unshielded_progress(progress))
 }
 
 /// Fold a batch of dust ledger events into the facade's dust
 /// sub-state. Returns the updated facade AND the per-tx
 /// [`DustStateChanges`] (useful for downstream tx-history hooks).
 pub fn fold_dust_events(
-    state: FacadeState,
+    mut state: FacadeState,
     secret_key: &DustSecretKey,
     event_hex_blobs: &[String],
     current_time: Timestamp,
 ) -> Result<(FacadeState, Vec<DustStateChanges>)> {
-    let (next_dust, changes) = replay_hex_events(
-        state.dust.clone(),
-        secret_key,
-        event_hex_blobs,
-        current_time,
-    )?;
+    let (next_dust, changes) = if event_hex_blobs.is_empty() {
+        (state.dust, Vec::new())
+    } else {
+        replay_hex_events(state.dust, secret_key, event_hex_blobs, current_time)?
+    };
 
     // Advance dust progress. We don't have per-event ids here (the
     // replay consumes raw Event blobs); the indexer-subscription-level
@@ -102,10 +103,9 @@ pub fn fold_dust_events(
     // `DustState::update_progress` separately before calling this
     // drain. Here we just flip `is_connected = true` to signal that
     // the replay batch succeeded.
-    let next_dust =
-        next_dust.update_progress(DustSyncProgressUpdate::new().with_is_connected(true));
+    state.dust = next_dust.update_progress(DustSyncProgressUpdate::new().with_is_connected(true));
 
-    Ok((state.with_dust(next_dust), changes))
+    Ok((state, changes))
 }
 
 /// Fold a batch of shielded subscription ticks into the facade's
@@ -117,16 +117,16 @@ pub fn fold_dust_events(
 /// loop — see
 /// `tests/shielded_submission_integration.rs::drain_shielded_subscription`.
 pub fn fold_shielded_ticks<I>(
-    state: FacadeState,
+    mut state: FacadeState,
     secret_keys: &ZswapSecretKeys,
     ticks: I,
 ) -> Result<FacadeState>
 where
     I: IntoIterator<Item = ShieldedTxRaw>,
 {
-    let next_shielded = replay_relevant_transactions(state.shielded.clone(), secret_keys, ticks)?;
-    let next_shielded = next_shielded.with_progress_update(None, None, None, None, Some(true));
-    Ok(state.with_shielded(next_shielded))
+    let next_shielded = replay_relevant_transactions(state.shielded, secret_keys, ticks)?;
+    state.shielded = next_shielded.with_progress_update(None, None, None, None, Some(true));
+    Ok(state)
 }
 
 #[cfg(test)]

@@ -140,16 +140,16 @@ impl Sigs {
         .or_else(|| self.get(name))
     }
 
-    fn for_def(&self, c: &CircuitDef) -> Option<&Sig> {
-        self.for_call(&c.name, c.uniq)
+    fn for_def(&self, c: &CircuitDefRef<'_>) -> Option<&Sig> {
+        self.for_call(c.name, c.uniq)
     }
 
     /// The entry a definition's inferred signature is written to: a
     /// helper's own, by uniq; otherwise the one its name shares.
-    fn def_entry(&mut self, c: &CircuitDef) -> &mut Sig {
+    fn def_entry(&mut self, c: &CircuitDefRef<'_>) -> &mut Sig {
         match (c.known.is_none(), c.uniq) {
-            (true, Some(u)) => self.2.entry((c.name.clone(), u)).or_default(),
-            _ => self.0.entry(c.name.clone()).or_default(),
+            (true, Some(u)) => self.2.entry((c.name.to_owned(), u)).or_default(),
+            _ => self.0.entry(c.name.to_owned()).or_default(),
         }
     }
 }
@@ -396,15 +396,26 @@ pub struct CircuitDef {
     pub known: Option<Sig>,
 }
 
-impl CircuitDef {
+/// Borrowed view of a circuit awaiting signature inference — lets
+/// `contract::assemble` run the fixed-point without cloning every circuit's
+/// `Statement` AST.
+pub(crate) struct CircuitDefRef<'a> {
+    pub name: &'a str,
+    pub uniq: Option<u64>,
+    pub params: &'a [String],
+    pub body: &'a Statement,
+    pub known: Option<&'a Sig>,
+}
+
+impl CircuitDefRef<'_> {
     fn key(&self) -> SigKey {
-        (self.name.clone(), self.uniq)
+        (self.name.to_owned(), self.uniq)
     }
 
     /// The keys its call sites file observations under: its own, and the
     /// bare name a call without a uniq (a fold's function reference) uses.
     fn observed_keys(&self) -> impl Iterator<Item = SigKey> + '_ {
-        std::iter::once(self.key()).chain(self.uniq.map(|_| (self.name.clone(), None)))
+        std::iter::once(self.key()).chain(self.uniq.map(|_| (self.name.to_owned(), None)))
     }
 }
 
@@ -412,7 +423,21 @@ impl CircuitDef {
 /// native signatures, repeatedly infer every body, propagating result
 /// types (bottom-up from the body) and argument types (from call sites +
 /// vm-op ref anchors) until the signature table stops changing.
-pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
+pub fn infer_signatures(circuits: &[CircuitDef], sigs: Sigs) -> Sigs {
+    let refs: Vec<CircuitDefRef<'_>> = circuits
+        .iter()
+        .map(|c| CircuitDefRef {
+            name: &c.name,
+            uniq: c.uniq,
+            params: &c.params,
+            body: &c.body,
+            known: c.known.as_ref(),
+        })
+        .collect();
+    infer_signatures_borrowed(&refs, sigs)
+}
+
+pub(crate) fn infer_signatures_borrowed(circuits: &[CircuitDefRef<'_>], mut sigs: Sigs) -> Sigs {
     // Ref-anchored type seeds (`{vm:"ref", type:T, value:var(P)}` ⇒ P:T)
     // depend only on each body, which is constant across fixed-point
     // iterations — compute them once instead of re-walking + re-parsing
@@ -421,7 +446,7 @@ pub fn infer_signatures(circuits: &[CircuitDef], mut sigs: Sigs) -> Sigs {
         .iter()
         .map(|c| {
             let mut e = Env::default();
-            seed_env_from_refs(&c.body, &mut e);
+            seed_env_from_refs(c.body, &mut e);
             e.into_iter().collect()
         })
         .collect();
@@ -451,7 +476,7 @@ struct PassObservations {
 }
 
 fn observe_pass(
-    circuits: &[CircuitDef],
+    circuits: &[CircuitDefRef<'_>],
     sigs: &Sigs,
     ref_seeds: &[Vec<(String, TypeDescriptor)>],
     local_hints: &HashMap<SigKey, Env>,
@@ -503,7 +528,7 @@ fn observe_pass(
 }
 
 fn apply_call_observations(
-    circuits: &[CircuitDef],
+    circuits: &[CircuitDefRef<'_>],
     sigs: &mut Sigs,
     obs: &PassObservations,
 ) -> bool {
@@ -557,7 +582,7 @@ fn apply_call_observations(
 }
 
 fn apply_use_sites(
-    circuits: &[CircuitDef],
+    circuits: &[CircuitDefRef<'_>],
     sigs: &mut Sigs,
     ref_seeds: &[Vec<(String, TypeDescriptor)>],
     obs: &PassObservations,

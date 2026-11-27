@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use moonproof_macros::async_trait;
-use tokio::sync::Mutex;
+use parking_lot::RwLock;
 
 use crate::error::{ContractRuntimeError, Result};
 use crate::providers::ZkConfigProvider;
@@ -36,7 +36,7 @@ struct Cache {
 pub struct HttpZkConfigProvider {
     base_url: Arc<String>,
     client: reqwest::Client,
-    cache: Arc<Mutex<Cache>>,
+    cache: Arc<RwLock<Cache>>,
 }
 
 impl std::fmt::Debug for HttpZkConfigProvider {
@@ -47,6 +47,21 @@ impl std::fmt::Debug for HttpZkConfigProvider {
     }
 }
 
+fn build_http_client() -> reqwest::Client {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        reqwest::Client::builder()
+            .tcp_nodelay(true)
+            .pool_max_idle_per_host(8)
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new())
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        reqwest::Client::new()
+    }
+}
+
 impl HttpZkConfigProvider {
     /// Construct a provider rooted at `base_url` (trailing slash optional).
     #[must_use]
@@ -54,8 +69,8 @@ impl HttpZkConfigProvider {
         let trimmed = base_url.into().trim_end_matches('/').to_owned();
         Self {
             base_url: Arc::new(trimmed),
-            client: reqwest::Client::new(),
-            cache: Arc::new(Mutex::new(Cache::default())),
+            client: build_http_client(),
+            cache: Arc::new(RwLock::new(Cache::default())),
         }
     }
 
@@ -63,9 +78,7 @@ impl HttpZkConfigProvider {
     /// when a browser loaded an `Artifact`), avoiding redundant requests.
     #[must_use]
     pub fn with_preloaded_verifier_keys(self, keys: HashMap<String, VerifierKey>) -> Self {
-        if let Ok(mut cache) = self.cache.try_lock() {
-            cache.verifier.extend(keys);
-        }
+        self.cache.write().verifier.extend(keys);
         self
     }
 
@@ -148,48 +161,45 @@ impl HttpZkConfigProvider {
 #[async_trait]
 impl ZkConfigProvider for HttpZkConfigProvider {
     async fn get_zkir(&self, circuit_id: &CircuitId) -> Result<Zkir> {
-        if let Some(cached) = self.cache.lock().await.zkir.get(circuit_id.as_str()) {
-            return Ok(cached.clone());
+        if let Some(cached) = self.cache.read().zkir.get(circuit_id.as_str()).cloned() {
+            return Ok(cached);
         }
         let bytes = self
             .fetch_artifact("zkir", circuit_id, &[".bzkir", ".zkir"])
             .await?;
         let zkir = Zkir::new(bytes);
         self.cache
-            .lock()
-            .await
+            .write()
             .zkir
             .insert(circuit_id.as_str().to_owned(), zkir.clone());
         Ok(zkir)
     }
 
     async fn get_prover_key(&self, circuit_id: &CircuitId) -> Result<ProverKey> {
-        if let Some(cached) = self.cache.lock().await.prover.get(circuit_id.as_str()) {
-            return Ok(cached.clone());
+        if let Some(cached) = self.cache.read().prover.get(circuit_id.as_str()).cloned() {
+            return Ok(cached);
         }
         let bytes = self
             .fetch_artifact("keys", circuit_id, &[".prover"])
             .await?;
         let pk = ProverKey::new(bytes);
         self.cache
-            .lock()
-            .await
+            .write()
             .prover
             .insert(circuit_id.as_str().to_owned(), pk.clone());
         Ok(pk)
     }
 
     async fn get_verifier_key(&self, circuit_id: &CircuitId) -> Result<VerifierKey> {
-        if let Some(cached) = self.cache.lock().await.verifier.get(circuit_id.as_str()) {
-            return Ok(cached.clone());
+        if let Some(cached) = self.cache.read().verifier.get(circuit_id.as_str()).cloned() {
+            return Ok(cached);
         }
         let bytes = self
             .fetch_artifact("keys", circuit_id, &[".verifier"])
             .await?;
         let vk = VerifierKey::new(bytes);
         self.cache
-            .lock()
-            .await
+            .write()
             .verifier
             .insert(circuit_id.as_str().to_owned(), vk.clone());
         Ok(vk)

@@ -26,4 +26,3 @@ indexmap   = { version = "2", features = ["serde"] }
 ethnum     = { workspace = true }
 
 [dev-dependencies]
-ciborium   = "0.2"

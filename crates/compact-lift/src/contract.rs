@@ -20,7 +20,7 @@ use crate::circuit;
 use crate::contract_info::ContractInfo;
 use crate::descriptors::Descriptors;
 use crate::error::{LiftError, Result};
-use crate::infer::{self, CircuitDef, Sig, Sigs};
+use crate::infer::{self, CircuitDefRef, Sig, Sigs};
 use crate::lift_ctx::LiftCtx;
 use crate::{parse, stmt};
 
@@ -87,8 +87,8 @@ pub fn assemble(
 
     // Lift natives from their wrapper methods.
     let mut natives = Vec::new();
-    // Lift circuit bodies + collect defs for the signature fixed-point.
-    let mut defs: Vec<CircuitDef> = Vec::new();
+    // Lift circuit bodies once; borrow them into the signature fixed-point
+    // without cloning any circuit AST.
     let mut method_bodies: Vec<MethodBody> = Vec::new();
 
     for el in &class.body.body {
@@ -119,46 +119,31 @@ pub fn assemble(
         let params = circuit::circuit_params(func);
         let pure = !threads_context(func);
         let known = known_signature(info, &exported, src, params.len());
-        defs.push(CircuitDef {
-            name: src.to_owned(),
-            uniq: circuit_uniqs.get(method).copied(),
-            params: params.clone(),
-            body: body.clone(),
-            known,
-        });
+        let uniq = circuit_uniqs.get(method).copied();
         method_bodies.push(MethodBody {
             method: method.to_owned(),
             name: src.to_owned(),
+            uniq,
             body,
             params,
             pure,
+            known,
         });
     }
 
     // The constructor body is a call site like any circuit body, and its
     // parameter types are only recoverable from their uses in it.
     let ctor = lift_constructor(class, &ctx, info)?;
-    defs.push(CircuitDef {
-        name: CONSTRUCTOR_SIG.to_owned(),
-        uniq: None,
-        params: ctor.params.clone(),
-        body: ctor.body.clone(),
-        known: None,
-    });
 
     // Recover every signature, then re-type each body with it.
-    let mut seeded = Sigs::from_contract_info(info)
-        .with_struct_natives(descriptors)
-        .with_natives(&natives);
-    for def in &defs {
-        if let Some(known) = &def.known {
-            seeded
-                .0
-                .entry(def.name.clone())
-                .or_insert_with(|| known.clone());
-        }
-    }
-    let sigs = infer::infer_signatures(&defs, seeded);
+    let sigs = infer_all_signatures(
+        &method_bodies,
+        &ctor.params,
+        &ctor.body,
+        descriptors,
+        &natives,
+        info,
+    );
 
     // The compiler emits a method per circuit — both the internal impl
     // (`_owner_0`, the read) and the exported wrapper (`_owner_1`,
@@ -167,8 +152,8 @@ pub fn assemble(
     let exported_methods = exported_method_names(class);
 
     let circuits = method_bodies
-        .iter()
-        .map(|m| typed_circuit(m, &circuit_uniqs, &sigs, &exported_methods, info))
+        .into_iter()
+        .map(|m| typed_circuit(m, &sigs, &exported_methods, info))
         .collect();
 
     let constructor = type_constructor(ctor, info, &sigs);
@@ -188,6 +173,43 @@ pub fn assemble(
         external_contracts: Vec::new(),
         pure_circuits: Vec::new(),
     })
+}
+
+fn infer_all_signatures(
+    method_bodies: &[MethodBody],
+    ctor_params: &[String],
+    ctor_body: &Statement,
+    descriptors: &Descriptors,
+    natives: &[Native],
+    info: &ContractInfo,
+) -> Sigs {
+    let mut seeded = Sigs::from_contract_info(info)
+        .with_struct_natives(descriptors)
+        .with_natives(natives);
+    let mut defs: Vec<CircuitDefRef<'_>> = Vec::with_capacity(method_bodies.len() + 1);
+    for m in method_bodies {
+        if let Some(known) = &m.known {
+            seeded
+                .0
+                .entry(m.name.clone())
+                .or_insert_with(|| known.clone());
+        }
+        defs.push(CircuitDefRef {
+            name: &m.name,
+            uniq: m.uniq,
+            params: &m.params,
+            body: &m.body,
+            known: m.known.as_ref(),
+        });
+    }
+    defs.push(CircuitDefRef {
+        name: CONSTRUCTOR_SIG,
+        uniq: None,
+        params: ctor_params,
+        body: ctor_body,
+        known: None,
+    });
+    infer::infer_signatures_borrowed(&defs, seeded)
 }
 
 fn known_signature(
@@ -213,14 +235,15 @@ fn known_signature(
 struct MethodBody {
     method: String,
     name: String,
+    uniq: Option<u64>,
     body: Statement,
     params: Vec<String>,
     pure: bool,
+    known: Option<Sig>,
 }
 
 fn typed_circuit(
-    m: &MethodBody,
-    circuit_uniqs: &std::collections::HashMap<String, u64>,
+    m: MethodBody,
     sigs: &Sigs,
     exported_methods: &HashSet<String>,
     info: &ContractInfo,
@@ -228,12 +251,13 @@ fn typed_circuit(
     let MethodBody {
         method,
         name,
+        uniq,
         body,
         params,
         pure,
+        known: _,
     } = m;
-    let uniq = circuit_uniqs.get(method).copied();
-    let sig = sigs.for_call(name, uniq);
+    let sig = sigs.for_call(&name, uniq);
     let arguments: Vec<Argument> = params
         .iter()
         .enumerate()
@@ -246,45 +270,41 @@ fn typed_circuit(
         })
         .collect();
     let result_type = sig.map_or(TypeDescriptor::Unknown, |s| s.result.clone());
-    let typed = infer::infer_body(
-        body.clone(),
-        &result_type,
-        &params
-            .iter()
-            .cloned()
-            .zip(arguments.iter().map(|a| a.arg_type.clone()))
-            .collect::<Vec<_>>(),
-        sigs,
-    );
+    let arg_env: Vec<(String, TypeDescriptor)> = params
+        .iter()
+        .cloned()
+        .zip(arguments.iter().map(|a| a.arg_type.clone()))
+        .collect();
+    let typed = infer::infer_body(body, &result_type, &arg_env, sigs);
     // Body var-refs name parameters by their JS-gensym local (`X_0`);
     // the executor binds arguments by the canonical descriptor name
     // (`X`). Rename every parameter reference to its canonical name so
     // the lifted IR is bindable, not just structurally faithful.
     let param_map: std::collections::HashMap<String, String> = params
-        .iter()
+        .into_iter()
         .zip(&arguments)
-        .map(|(p, a)| (p.clone(), a.name.clone()))
+        .map(|(p, a)| (p, a.name.clone()))
         .collect();
     let typed = rename_param_refs(typed, &param_map);
 
     // `exported_methods` holds `_X_N` method names for circuits the
     // registry dispatches to directly, and bare source names for the
     // pure ones it routes through `pureCircuits`.
-    let is_exported = exported_methods.contains(method) || exported_methods.contains(name);
+    let is_exported = exported_methods.contains(&method) || exported_methods.contains(&name);
     let is_proof = is_exported
         && info
             .circuits
             .iter()
-            .find(|c| c.name == *name)
-            .map_or(!*pure, |c| c.proof);
+            .find(|c| c.name == name)
+            .map_or(!pure, |c| c.proof);
     CircuitBody {
-        name: name.clone(),
         internal_name: name.clone(),
+        name,
         // Self-consistent uniq (the fork's gensym values are not in
         // the JS); call sites name the same one.
         internal_uniq: uniq,
         exported: is_exported,
-        pure: *pure,
+        pure,
         proof: is_proof,
         arguments,
         result_type,

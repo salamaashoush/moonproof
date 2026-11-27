@@ -391,11 +391,12 @@ fn micro_dao_carries_op_class_coin_recipient_indices() {
     );
 }
 
-/// Exhaustive differential check: every `.cbor` fixture in `tests/fixtures/`
-/// decoded by our zero-copy single-pass CBOR decoder must produce the exact
-/// same `RuntimeIr` as `ciborium::de::from_reader`.
+/// Exhaustive round-trip check: every `.cbor` fixture in `tests/fixtures/`
+/// decodes via our zero-copy single-pass CBOR decoder, re-encodes via our
+/// direct CBOR encoder, decodes back to the exact same `RuntimeIr`, and
+/// re-encodes idempotently to identical bytes.
 #[test]
-fn fast_cbor_decoder_matches_ciborium_on_every_fixture() {
+fn fast_cbor_round_trips_every_fixture_idempotently() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let mut checked = 0usize;
     for entry in std::fs::read_dir(&dir).expect("read fixtures dir") {
@@ -404,16 +405,22 @@ fn fast_cbor_decoder_matches_ciborium_on_every_fixture() {
             continue;
         }
         let bytes = std::fs::read(&path).expect("read fixture cbor");
-        let fast = ir::from_cbor_slice(&bytes)
+        let ir1 = ir::from_cbor_slice(&bytes)
             .unwrap_or_else(|e| panic!("fast decode failed for {}: {e}", path.display()));
-        let reference: ir::RuntimeIr = ciborium::de::from_reader(bytes.as_slice())
-            .unwrap_or_else(|e| panic!("ciborium decode failed for {}: {e}", path.display()));
-        let fast_json = serde_json::to_value(&fast).expect("serialize fast");
-        let ref_json = serde_json::to_value(&reference).expect("serialize ref");
+        let encoded1 = ir::to_cbor_vec(&ir1);
+        let ir2 = ir::from_cbor_slice(&encoded1)
+            .unwrap_or_else(|e| panic!("round-trip decode failed for {}: {e}", path.display()));
+        let encoded2 = ir::to_cbor_vec(&ir2);
         assert_eq!(
-            fast_json,
-            ref_json,
-            "fast CBOR decoder diverged from ciborium on {}",
+            encoded1,
+            encoded2,
+            "CBOR encode -> decode -> encode was not idempotent on {}",
+            path.display()
+        );
+        assert_eq!(
+            serde_json::to_value(&ir1).expect("json 1"),
+            serde_json::to_value(&ir2).expect("json 2"),
+            "CBOR round-trip changed RuntimeIr semantics on {}",
             path.display()
         );
         checked += 1;

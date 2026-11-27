@@ -125,7 +125,7 @@ pub type Salt = [u8; SALT_LENGTH];
 /// expect base64 envelopes.
 #[derive(Clone)]
 pub struct Cipher {
-    key: [u8; KEY_LENGTH],
+    aead: Aes256Gcm,
     salt: Salt,
 }
 
@@ -143,6 +143,7 @@ impl Cipher {
     /// `salt`. Always uses [`PBKDF2_ITERATIONS_V2`] — call
     /// [`Cipher::derive_with_salt_iter`] if you're decrypting a `V1`
     /// envelope.
+    #[allow(deprecated)]
     pub fn derive_with_salt(password: &str, salt: &Salt, iterations: u32) -> Self {
         let mut key = [0u8; KEY_LENGTH];
         // pbkdf2 returns Result<(), Error> — failure is impossible
@@ -152,7 +153,10 @@ impl Cipher {
         // the signature constraint is what makes the call infallible.
         pbkdf2::pbkdf2::<Hmac<Sha256>>(password.as_bytes(), salt, iterations, &mut key)
             .expect("PBKDF2 with a 32-byte key length is infallible");
-        Self { key, salt: *salt }
+        // Expand AES-256 key schedule + GHASH table once instead of on every
+        // encrypt/decrypt call.
+        let aead = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&key));
+        Self { aead, salt: *salt }
     }
 
     /// Helper for the importer path that reads the version byte off
@@ -185,17 +189,12 @@ impl Cipher {
         rng: &mut R,
         plaintext: &str,
     ) -> String {
-        // `aes_gcm` 0.10 still uses generic-array 0.14, which has
-        // started emitting deprecation warnings for its `from_slice`
-        // helpers in newer rustc. Suppress the warning at the call
-        // site — bumping aes_gcm is its own follow-up that has to
-        // chain with the rest of the workspace's crypto deps.
-        let aead = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&self.key));
         let mut iv = [0u8; IV_LENGTH];
         rng.fill_bytes(&mut iv);
         // GCM is safe with random 12-byte IVs up to ~2^32 invocations
         // per key — well above any export workload.
-        let ct_with_tag = aead
+        let ct_with_tag = self
+            .aead
             .encrypt(
                 Nonce::from_slice(&iv),
                 Payload {
@@ -238,7 +237,7 @@ impl Cipher {
             // here: the caller will collapse all variants.
             return Err(StorageEncryptionError::Decrypt);
         }
-        decrypt_with_key(&self.key, &parsed)
+        decrypt_with_aead(&self.aead, &parsed)
     }
 }
 
@@ -294,8 +293,15 @@ pub fn decrypt_with_key(
     key: &[u8; KEY_LENGTH],
     parts: &EnvelopeParts,
 ) -> Result<String, StorageEncryptionError> {
-    // See encrypt() comment for the deprecation note.
     let aead = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
+    decrypt_with_aead(&aead, parts)
+}
+
+#[allow(deprecated)]
+fn decrypt_with_aead(
+    aead: &Aes256Gcm,
+    parts: &EnvelopeParts,
+) -> Result<String, StorageEncryptionError> {
     // The aes_gcm crate's decrypt API expects ciphertext || tag, so
     // re-concatenate.
     let mut combined = Vec::with_capacity(parts.ciphertext.len() + AUTH_TAG_LENGTH);

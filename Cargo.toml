@@ -391,6 +391,32 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.moonproof-prover]
 opt-level = 3
+[profile.release.package.moonproof-compact-lift]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.sha3]
+opt-level = 3
+[profile.release.package.hmac]
+opt-level = 3
+[profile.release.package.pbkdf2]
+opt-level = 3
+[profile.release.package.aes]
+opt-level = 3
+[profile.release.package.aes-gcm]
+opt-level = 3
+[profile.release.package.ghash]
+opt-level = 3
+[profile.release.package.argon2]
+opt-level = 3
+[profile.release.package.blake2]
+opt-level = 3
+[profile.release.package.curve25519-dalek]
+opt-level = 3
+[profile.release.package.k256]
+opt-level = 3
+[profile.release.package.p256]
+opt-level = 3
 
 [profile.release-fast]
 inherits = "release"

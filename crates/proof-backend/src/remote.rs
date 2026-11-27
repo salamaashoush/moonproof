@@ -44,6 +44,8 @@ impl RemoteBackend {
     pub fn new(base_url: String) -> Self {
         let client = Client::builder()
             .timeout(std::time::Duration::from_mins(5))
+            .tcp_nodelay(true)
+            .pool_max_idle_per_host(8)
             .build()
             .expect("failed to build HTTP client");
         Self { client, base_url }

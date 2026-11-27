@@ -6144,7 +6144,6 @@ name = "moonproof-codegen"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
- "ciborium",
  "ethnum",
  "heck",
  "hex",
@@ -6183,7 +6182,6 @@ name = "moonproof-codegen-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
- "ciborium",
  "ethnum",
  "hex",
  "indexmap",
@@ -6201,7 +6199,6 @@ dependencies = [
 name = "moonproof-compact-lift"
 version = "0.1.0"
 dependencies = [
- "ciborium",
  "criterion",
  "ethnum",
  "indexmap",
@@ -6628,7 +6625,6 @@ dependencies = [
 name = "moonproof-runtime-ir"
 version = "0.1.0"
 dependencies = [
- "ciborium",
  "ethnum",
  "hex",
  "indexmap",

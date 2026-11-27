@@ -62,10 +62,15 @@ impl HttpIndexerClient {
 
     /// Build a client pointing at an exact GraphQL endpoint URL.
     pub fn with_endpoint(endpoint: Url) -> Self {
-        Self {
-            http: reqwest::Client::new(),
-            endpoint,
-        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let http = reqwest::Client::builder()
+            .tcp_nodelay(true)
+            .pool_max_idle_per_host(8)
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        #[cfg(target_arch = "wasm32")]
+        let http = reqwest::Client::new();
+        Self { http, endpoint }
     }
 
     async fn execute<Q>(&self, variables: Q::Variables) -> Result<Q::ResponseData, IndexerError>

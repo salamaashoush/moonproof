@@ -79,9 +79,10 @@ impl IndexerEndpoint {
             value.set_sensitive(true);
             headers.insert(PROJECT_ID, value);
         }
-        Ok(reqwest::Client::builder()
-            .default_headers(headers)
-            .build()?)
+        let builder = reqwest::Client::builder().default_headers(headers);
+        #[cfg(not(target_arch = "wasm32"))]
+        let builder = builder.tcp_nodelay(true).pool_max_idle_per_host(8);
+        Ok(builder.build()?)
     }
 
     /// The endpoint with the project id back in the query, for the
