@@ -55,17 +55,12 @@ pub fn run(args: &BuildArgs) -> Result<()> {
     }
 
     let lang = project_lang(&cfg);
-    let mut generated = Vec::new();
-    let mut types_dir_written = None;
-    if args.no_codegen {
+    let (generated, types_dir_written) = if args.no_codegen {
         output::step(2, 3, "codegen (skipped, --no-codegen)");
+        (Vec::new(), None)
     } else {
-        output::step(2, 3, &format!("codegen ({})", lang_label(lang)));
-        generated = run_codegen(&cfg, &project_root, args.contract.as_deref(), lang, json)?;
-        if matches!(lang, moonproof_codegen::Lang::Ts) {
-            types_dir_written = Some(write_test_types(&cfg, &project_root, json)?);
-        }
-    }
+        run_codegen_step(&cfg, &project_root, args.contract.as_deref(), lang, json)?
+    };
 
     let mut native_built = false;
     if args.no_cargo {
@@ -98,19 +93,82 @@ pub fn run(args: &BuildArgs) -> Result<()> {
     Ok(())
 }
 
+fn run_codegen_step(
+    cfg: &crate::config::resolver::ResolvedConfig,
+    project_root: &Path,
+    contract_filter: Option<&str>,
+    default_lang: moonproof_codegen::Lang,
+    json: bool,
+) -> Result<(Vec<serde_json::Value>, Option<String>)> {
+    let multi_targets = cfg
+        .merged
+        .codegen
+        .as_ref()
+        .map_or_default(|c| c.targets.clone());
+    if multi_targets.is_empty() {
+        output::step(2, 3, &format!("codegen ({})", lang_label(default_lang)));
+        let generated = run_codegen(cfg, project_root, contract_filter, default_lang, None, json)?;
+        let types_dir = if matches!(default_lang, moonproof_codegen::Lang::Ts) {
+            Some(write_test_types(cfg, project_root, json)?)
+        } else {
+            None
+        };
+        return Ok((generated, types_dir));
+    }
+
+    let labels: Vec<&str> = multi_targets.iter().map(|t| t.lang.as_str()).collect();
+    output::step(2, 3, &format!("codegen ({})", labels.join(", ")));
+    let mut generated = Vec::new();
+    let mut has_ts = false;
+    for target in &multi_targets {
+        let target_lang = match crate::commands::codegen::parse_codegen_lang(&target.lang)? {
+            crate::cli::CodegenLang::Rust => moonproof_codegen::Lang::Rust,
+            crate::cli::CodegenLang::Ts => moonproof_codegen::Lang::Ts,
+            crate::cli::CodegenLang::Python => moonproof_codegen::Lang::Python,
+            crate::cli::CodegenLang::Kotlin => moonproof_codegen::Lang::Kotlin,
+            crate::cli::CodegenLang::Swift => moonproof_codegen::Lang::Swift,
+            crate::cli::CodegenLang::Go => moonproof_codegen::Lang::Go,
+            crate::cli::CodegenLang::Csharp => moonproof_codegen::Lang::Csharp,
+            crate::cli::CodegenLang::Ruby => moonproof_codegen::Lang::Ruby,
+            crate::cli::CodegenLang::Dart => moonproof_codegen::Lang::Dart,
+        };
+        if matches!(target_lang, moonproof_codegen::Lang::Ts) {
+            has_ts = true;
+        }
+        let out_override = target.out.as_ref().map(|d| project_root.join(d));
+        let mut part = run_codegen(
+            cfg,
+            project_root,
+            contract_filter,
+            target_lang,
+            out_override,
+            json,
+        )?;
+        generated.append(&mut part);
+    }
+    let types_dir = if has_ts {
+        Some(write_test_types(cfg, project_root, json)?)
+    } else {
+        None
+    };
+    Ok((generated, types_dir))
+}
+
 fn run_codegen(
     cfg: &crate::config::resolver::ResolvedConfig,
     project_root: &Path,
     contract_filter: Option<&str>,
     lang: moonproof_codegen::Lang,
+    out_dir_override: Option<PathBuf>,
     json: bool,
 ) -> Result<Vec<serde_json::Value>> {
-    let explicit_out_dir = cfg
-        .merged
-        .codegen
-        .as_ref()
-        .and_then(|c| c.out_dir.clone())
-        .map(|d| project_root.join(d));
+    let explicit_out_dir = out_dir_override.or_else(|| {
+        cfg.merged
+            .codegen
+            .as_ref()
+            .and_then(|c| c.out_dir.clone())
+            .map(|d| project_root.join(d))
+    });
     let mut generated = Vec::new();
     for (name, section) in &cfg.merged.contracts {
         if let Some(want) = contract_filter {

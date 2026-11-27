@@ -1,6 +1,7 @@
 //! `moonproof contract` — manage Compact contracts in the project.
 
 mod call;
+mod env;
 mod inspect;
 mod list;
 mod read;
@@ -17,6 +18,7 @@ pub fn run(args: ContractArgs) -> Result<()> {
         ContractCommand::Call(a) => call::run(a),
         ContractCommand::Read(a) => read::run(a),
         ContractCommand::List(a) => list::run(&a),
+        ContractCommand::Env(a) => env::run(&a),
         ContractCommand::Submit(a) => submit::run(a),
         ContractCommand::Inspect(a) => inspect::run(&a),
     }

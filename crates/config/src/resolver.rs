@@ -255,6 +255,9 @@ fn merge_contract(dst: &mut ContractSection, src: &ContractSection) {
     if src.runtime_ir_sha256.is_some() {
         dst.runtime_ir_sha256.clone_from(&src.runtime_ir_sha256);
     }
+    if src.env_var.is_some() {
+        dst.env_var.clone_from(&src.env_var);
+    }
 }
 
 fn merge_codegen(dst: &mut CodegenSection, src: &CodegenSection) {
@@ -263,6 +266,9 @@ fn merge_codegen(dst: &mut CodegenSection, src: &CodegenSection) {
     }
     if src.out_dir.is_some() {
         dst.out_dir.clone_from(&src.out_dir);
+    }
+    if !src.targets.is_empty() {
+        dst.targets.clone_from(&src.targets);
     }
 }
 
@@ -547,6 +553,7 @@ mod tests {
             codegen: Some(CodegenSection {
                 commit: Some(true),
                 out_dir: Some("src/old".to_owned()),
+                targets: vec![],
             }),
             private_state: Some(PrivateStateSection {
                 path: Some("old.redb".to_owned()),
@@ -559,6 +566,7 @@ mod tests {
             codegen: Some(CodegenSection {
                 commit: None,
                 out_dir: Some("crates/owl-midnight/src/contracts".to_owned()),
+                targets: vec![],
             }),
             private_state: Some(PrivateStateSection {
                 path: None,

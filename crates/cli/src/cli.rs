@@ -123,8 +123,10 @@ pub enum Command {
     Watch(WatchArgs),
     /// Verify a deployed contract's on-chain verifier keys match the local build.
     Verify(VerifyArgs),
-    /// Balance, prove, submit, sign, and look up transactions.
+    /// Balance, prove, submit, sign, inspect, and look up transactions.
     Tx(TxArgs),
+    /// Inspect Midnight artifacts such as proven transactions.
+    Inspect(InspectArgs),
     /// Open an interactive Midnight REPL on Bun or Node with the `moonproof` module.
     Console(ConsoleArgs),
     /// Run a project script against the simulator or a configured network.
@@ -302,6 +304,8 @@ pub enum ContractCommand {
     Read(ContractReadArgs),
     /// List contracts cached at `.moonproof/deployments/<network>.toml`.
     List(ContractListArgs),
+    /// Export deployed contract addresses as `.env` lines, `export` lines, or JSON.
+    Env(ContractEnvArgs),
     /// Submit a pre-built transaction emitted by `contract call
     /// --emit-{proven,balanced}-tx` (or any tagged-serialized
     /// `ProvenTx` / `FinalizedTx`). Closes the offline-build loop:
@@ -503,6 +507,19 @@ pub struct ContractListArgs {
 }
 
 #[derive(Debug, Args)]
+pub struct ContractEnvArgs {
+    /// Network preset (defaults to `[dev] default_network`).
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Prefix each line with `export ` for shell evaluation (`eval "$(moonproof contract env --export)"`).
+    #[arg(long)]
+    pub export: bool,
+    /// JSON output (object mapping environment variable name to address).
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
 pub struct ContractNewArgs {
     /// Contract identifier — also the `[contracts.<name>]` key.
     pub name: String,
@@ -653,6 +670,34 @@ pub enum TxCommand {
     /// Balance, sign, prove, and submit an unproven transaction in one
     /// pass. Input is the unproven tx (hex); output is the tx hash.
     Send(TxSendArgs),
+    /// Decode and inspect a tagged-serialized `ProvenTx` (intents, contract
+    /// calls, deploy/maintenance actions, and byte size).
+    Inspect(TxInspectArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct InspectArgs {
+    #[command(subcommand)]
+    pub command: InspectCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum InspectCommand {
+    /// Decode and inspect a tagged-serialized `ProvenTx` (hex, file, or stdin).
+    Tx(TxInspectArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct TxInspectArgs {
+    /// Hex-encoded `ProvenTx` payload (with or without `0x`), path to a file
+    /// containing hex or raw bytes, or `-` to read from stdin.
+    pub tx: Option<String>,
+    /// Read the `ProvenTx` payload from a file (hex text or raw tagged bytes).
+    #[arg(long)]
+    pub file: Option<PathBuf>,
+    /// JSON output.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -968,15 +1013,24 @@ pub struct TestArgs {
     /// Node (with vitest).
     #[arg(long)]
     pub runtime: Option<String>,
+    /// Print per-circuit simulator execution traces (`MOONPROOF_TRACE=1`).
+    #[arg(long)]
+    pub trace: bool,
+    /// Fail any simulator call whose witness output appears in the resulting
+    /// public transcript (`MOONPROOF_PRIVACY_AUDIT=1`).
+    #[arg(long = "privacy-audit")]
+    pub privacy_audit: bool,
 }
 
 // ---------- codegen ----------
 
 #[derive(Debug, Args)]
 pub struct CodegenArgs {
-    /// Target language for the emitted bindings.
-    #[arg(long = "lang", value_enum, default_value_t = CodegenLang::Rust)]
-    pub lang: CodegenLang,
+    /// Target language for the emitted bindings. When omitted, emits every
+    /// entry in `[[codegen.targets]]` (falling back to `[project] language`
+    /// or `rust`).
+    #[arg(long = "lang", value_enum)]
+    pub lang: Option<CodegenLang>,
 
     /// Restrict emission to one named contract from `[contracts.*]`
     /// in moonproof.toml.  When omitted, every declared contract

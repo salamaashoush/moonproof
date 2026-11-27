@@ -28,7 +28,7 @@ pub fn run(args: &CodegenArgs) -> Result<()> {
     if cfg.merged.contracts.is_empty() {
         if json {
             output::print_json(&serde_json::json!({
-                "lang": args.lang.as_id(),
+                "lang": args.lang.map_or("auto", |l| l.as_id()),
                 "compiled": 0,
                 "up_to_date": 0,
                 "contracts": [],
@@ -65,6 +65,7 @@ fn run_once(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
         );
     }
 
+    let targets = resolve_targets(args, cfg, project_root)?;
     let mut errors: Vec<String> = Vec::new();
     let mut reports: Vec<serde_json::Value> = Vec::new();
     let contracts: Vec<(String, ContractSection)> = cfg
@@ -83,41 +84,138 @@ fn run_once(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
             args.contract.as_deref().unwrap_or("<all>")
         );
     }
-    for (name, section) in &contracts {
-        // Per-contract output dir (managed/<name>/contract/) unless
-        // the user pinned an explicit shared dir on the CLI / in
-        // [codegen]. Lets multi-contract projects coexist cleanly
-        // and matches midnight's `managed/` layout.
-        let out_dir = resolve_out_dir(args, cfg, project_root, name);
-        std::fs::create_dir_all(&out_dir)
-            .with_context(|| format!("creating {}", out_dir.display()))?;
-        match emit_one(args, project_root, &out_dir, name, section, cfg) {
-            Ok(report) => {
-                if json {
-                    reports.push(serde_json::json!({
-                        "name": name,
-                        "out_dir": out_dir.display().to_string(),
-                        "summary": report,
-                    }));
-                } else {
-                    println!("{} {report}", output::badge::ok());
+    for target in &targets {
+        for (name, section) in &contracts {
+            let out_dir = target
+                .out_dir
+                .clone()
+                .unwrap_or_else(|| managed_contract_dir(project_root, name));
+            std::fs::create_dir_all(&out_dir)
+                .with_context(|| format!("creating {}", out_dir.display()))?;
+            match emit_one(
+                target.lang,
+                args.check,
+                project_root,
+                &out_dir,
+                name,
+                section,
+                cfg,
+            ) {
+                Ok(report) => {
+                    if json {
+                        reports.push(serde_json::json!({
+                            "name": name,
+                            "lang": target.lang.as_id(),
+                            "out_dir": out_dir.display().to_string(),
+                            "summary": report,
+                        }));
+                    } else {
+                        println!("{} [{}] {report}", output::badge::ok(), target.lang.as_id());
+                    }
                 }
+                Err(e) => errors.push(format!("{name} ({}): {e:#}", target.lang.as_id())),
             }
-            Err(e) => errors.push(format!("{name}: {e:#}")),
         }
     }
     if !errors.is_empty() {
         bail!("codegen failed:\n  {}", errors.join("\n  "));
     }
     if json {
+        let langs: Vec<&str> = targets.iter().map(|t| t.lang.as_id()).collect();
         output::print_json(&serde_json::json!({
-            "lang": args.lang.as_id(),
+            "langs": langs,
             "compiled": compiled,
             "up_to_date": up_to_date,
             "contracts": reports,
         }))?;
     }
     Ok(())
+}
+
+#[derive(Debug, Clone)]
+struct ResolvedTarget {
+    lang: CodegenLang,
+    out_dir: Option<PathBuf>,
+}
+
+pub(crate) fn parse_codegen_lang(raw: &str) -> Result<CodegenLang> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "rust" | "rs" => Ok(CodegenLang::Rust),
+        "typescript" | "ts" | "javascript" | "js" => Ok(CodegenLang::Ts),
+        "python" | "py" => Ok(CodegenLang::Python),
+        "kotlin" | "kt" => Ok(CodegenLang::Kotlin),
+        "swift" => Ok(CodegenLang::Swift),
+        "go" | "golang" => Ok(CodegenLang::Go),
+        "csharp" | "c#" | "cs" | "dotnet" => Ok(CodegenLang::Csharp),
+        "ruby" | "rb" => Ok(CodegenLang::Ruby),
+        "dart" | "flutter" => Ok(CodegenLang::Dart),
+        other => bail!(
+            "unsupported codegen target language `{other}` \
+             (expected rust, ts, python, kotlin, swift, go, csharp, ruby, or dart)"
+        ),
+    }
+}
+
+fn resolve_targets(
+    args: &CodegenArgs,
+    cfg: &ResolvedConfig,
+    project_root: &Path,
+) -> Result<Vec<ResolvedTarget>> {
+    // Explicit CLI `--lang` or `--out` overrides `[[codegen.targets]]`.
+    if args.lang.is_some() || args.out.is_some() {
+        let lang = match args.lang {
+            Some(l) => l,
+            None => default_project_codegen_lang(cfg),
+        };
+        let out_dir = args
+            .out
+            .as_ref()
+            .map(|p| {
+                if p.is_absolute() {
+                    p.clone()
+                } else {
+                    project_root.join(p)
+                }
+            })
+            .or_else(|| {
+                cfg.merged
+                    .codegen
+                    .as_ref()
+                    .and_then(|c| c.out_dir.as_ref())
+                    .map(|d| project_root.join(d))
+            });
+        return Ok(vec![ResolvedTarget { lang, out_dir }]);
+    }
+
+    if let Some(codegen) = cfg.merged.codegen.as_ref() {
+        if !codegen.targets.is_empty() {
+            let mut out = Vec::with_capacity(codegen.targets.len());
+            for t in &codegen.targets {
+                let lang = parse_codegen_lang(&t.lang)?;
+                let out_dir = t.out.as_ref().map(|d| project_root.join(d));
+                out.push(ResolvedTarget { lang, out_dir });
+            }
+            return Ok(out);
+        }
+    }
+
+    let lang = default_project_codegen_lang(cfg);
+    let out_dir = cfg
+        .merged
+        .codegen
+        .as_ref()
+        .and_then(|c| c.out_dir.as_ref())
+        .map(|d| project_root.join(d));
+    Ok(vec![ResolvedTarget { lang, out_dir }])
+}
+
+fn default_project_codegen_lang(cfg: &ResolvedConfig) -> CodegenLang {
+    cfg.merged
+        .project
+        .as_ref()
+        .and_then(|p| p.language.as_deref())
+        .and_then(|raw| parse_codegen_lang(raw).ok())
+        .unwrap_or(CodegenLang::Rust)
 }
 
 fn run_watch(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Result<()> {
@@ -205,7 +303,8 @@ fn wait_for_event(
 /// One contract's emit: load typed IR, build new lock, compare against
 /// the committed lock (or write source).
 fn emit_one(
-    args: &CodegenArgs,
+    target_lang: CodegenLang,
+    check_only: bool,
     project_root: &Path,
     out_dir: &Path,
     name: &str,
@@ -229,10 +328,10 @@ fn emit_one(
         .unwrap_or_default();
 
     let new_lock = IrLock::from_typed(&typed);
-    let lock_path = codegen_lock_path(project_root, args.lang.as_id(), name);
+    let lock_path = codegen_lock_path(project_root, target_lang.as_id(), name);
     let legacy_lock_path = out_dir.join(format!("{name}.ir.lock.json"));
 
-    if args.check {
+    if check_only {
         let check_path = if lock_path.exists() {
             &lock_path
         } else {
@@ -245,7 +344,7 @@ fn emit_one(
     // emitter submodule (`rust/`, `ts/`, …). One process, one binary,
     // no plugin protocol — adding a language is a new submodule in
     // `crates/codegen/src/<lang>/` plus a new `Lang` variant.
-    let lang = match args.lang {
+    let lang = match target_lang {
         CodegenLang::Rust => moonproof_codegen::Lang::Rust,
         CodegenLang::Ts => moonproof_codegen::Lang::Ts,
         CodegenLang::Python => moonproof_codegen::Lang::Python,
@@ -257,7 +356,7 @@ fn emit_one(
         CodegenLang::Dart => moonproof_codegen::Lang::Dart,
     };
     let emitted = moonproof_codegen::emit(&typed, lang)
-        .with_context(|| format!("emitting `{}` source for `{name}`", args.lang.as_id()))?;
+        .with_context(|| format!("emitting `{}` source for `{name}`", target_lang.as_id()))?;
     let target_dir = if matches!(lang, moonproof_codegen::Lang::Go)
         && out_dir.file_name().and_then(|s| s.to_str()) != Some(name)
         && out_dir.file_name().and_then(|s| s.to_str()) != Some("contract")
@@ -362,31 +461,6 @@ fn write_if_changed_bytes(path: &Path, content: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// Resolve the per-contract output dir.
-///
-/// Priority:
-/// 1. Explicit CLI `--out` flag (legacy: shared across all contracts)
-/// 2. `[codegen] out_dir` in moonproof.toml (legacy: shared)
-/// 3. `managed/<name>/contract/` (default — matches midnight's
-///    `managed/` layout; one tree per contract)
-fn resolve_out_dir(
-    args: &CodegenArgs,
-    cfg: &ResolvedConfig,
-    project_root: &Path,
-    name: &str,
-) -> PathBuf {
-    if let Some(out) = &args.out {
-        if out.is_absolute() {
-            return out.clone();
-        }
-        return project_root.join(out);
-    }
-    if let Some(configured) = cfg.merged.codegen.as_ref().and_then(|c| c.out_dir.clone()) {
-        return project_root.join(configured);
-    }
-    managed_contract_dir(project_root, name)
-}
-
 pub(crate) fn codegen_lock_path(project_root: &Path, lang_id: &str, name: &str) -> PathBuf {
     project_root
         .join(".moonproof")
@@ -415,13 +489,23 @@ mod tests {
     }
 
     #[test]
-    fn resolve_out_dir_prefers_cli_then_config_then_default() {
+    fn resolve_targets_supports_multi_target_and_cli_override() {
         let tmp = TempDir::new().unwrap();
         let cfg = ResolvedConfig {
             merged: crate::config::schema::Config {
                 codegen: Some(crate::config::schema::CodegenSection {
                     commit: Some(true),
                     out_dir: Some("custom/out".to_owned()),
+                    targets: vec![
+                        crate::config::schema::CodegenTargetSection {
+                            lang: "rust".to_owned(),
+                            out: Some("crates/sdk/src/contracts".to_owned()),
+                        },
+                        crate::config::schema::CodegenTargetSection {
+                            lang: "swift".to_owned(),
+                            out: Some("apps/wallet/Contracts".to_owned()),
+                        },
+                    ],
                 }),
                 ..Default::default()
             },
@@ -431,59 +515,44 @@ mod tests {
             user_layer: None,
         };
         let cli = CodegenArgs {
-            lang: CodegenLang::Rust,
+            lang: None,
             contract: None,
             out: None,
             check: false,
             watch: false,
         };
-        let resolved = resolve_out_dir(&cli, &cfg, tmp.path(), "counter");
-        assert!(resolved.ends_with("custom/out"), "{}", resolved.display());
+        let targets = resolve_targets(&cli, &cfg, tmp.path()).unwrap();
+        assert_eq!(targets.len(), 2);
+        assert_eq!(targets[0].lang, CodegenLang::Rust);
+        assert!(targets[0]
+            .out_dir
+            .as_ref()
+            .unwrap()
+            .ends_with("crates/sdk/src/contracts"));
+        assert_eq!(targets[1].lang, CodegenLang::Swift);
+        assert!(targets[1]
+            .out_dir
+            .as_ref()
+            .unwrap()
+            .ends_with("apps/wallet/Contracts"));
 
-        let cli = CodegenArgs {
-            lang: CodegenLang::Rust,
+        let cli_override = CodegenArgs {
+            lang: Some(CodegenLang::Ts),
             contract: None,
             out: Some(PathBuf::from("explicit")),
             check: false,
             watch: false,
         };
-        let resolved = resolve_out_dir(&cli, &cfg, tmp.path(), "counter");
-        assert!(resolved.ends_with("explicit"));
-
-        let cfg_no_codegen = ResolvedConfig {
-            merged: crate::config::schema::Config::default(),
-            project_path: None,
-            user_path: PathBuf::new(),
-            project_layer: None,
-            user_layer: None,
-        };
-        let cli = CodegenArgs {
-            lang: CodegenLang::Rust,
-            contract: None,
-            out: None,
-            check: false,
-            watch: false,
-        };
-        let resolved = resolve_out_dir(&cli, &cfg_no_codegen, tmp.path(), "counter");
-        // No `[codegen]` section -> per-contract `managed/<name>/contract/`.
-        assert!(
-            resolved.ends_with("managed/counter/contract"),
-            "{}",
-            resolved.display()
-        );
+        let single = resolve_targets(&cli_override, &cfg, tmp.path()).unwrap();
+        assert_eq!(single.len(), 1);
+        assert_eq!(single[0].lang, CodegenLang::Ts);
+        assert!(single[0].out_dir.as_ref().unwrap().ends_with("explicit"));
     }
 
     #[test]
     fn missing_contract_dir_surfaces_typed_error() {
         let tmp = TempDir::new().unwrap();
         let project = tmp.path();
-        let args = CodegenArgs {
-            lang: CodegenLang::Rust,
-            contract: None,
-            out: None,
-            check: false,
-            watch: false,
-        };
         let section = ContractSection {
             output_dir: None,
             ..ContractSection::default()
@@ -496,7 +565,8 @@ mod tests {
             user_layer: None,
         };
         let err = emit_one(
-            &args,
+            CodegenLang::Rust,
+            false,
             project,
             &project.join("src/contracts"),
             "nonexistent",

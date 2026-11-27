@@ -741,6 +741,12 @@ fn apply_common_env(
     if let Some(dir) = coverage_dir {
         cmd.env("MOONPROOF_COVERAGE_OUT", dir);
     }
+    if args.trace {
+        cmd.env("MOONPROOF_TRACE", "1");
+    }
+    if args.privacy_audit {
+        cmd.env("MOONPROOF_PRIVACY_AUDIT", "1");
+    }
 }
 
 fn run_status(mut cmd: Command, label: &str) -> Result<()> {

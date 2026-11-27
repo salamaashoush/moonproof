@@ -24,6 +24,7 @@ use crate::coverage::{Coverage, Outcome};
 use crate::effects::{self, BalanceChange, CallEffects, Holder, Token};
 use crate::error::{Error, Result};
 use crate::events::Event;
+use crate::expect::{exposes, Secret};
 
 /// The witnesses a contract's circuits call into, supplied by the host
 /// (a JavaScript object of functions, a Rust implementation).
@@ -32,6 +33,90 @@ pub type Witnesses = Arc<dyn moonproof_runtime::witnesses::Witnesses>;
 /// The block time a chain starts at: fixed, so a test that reads the
 /// clock sees the same value on every run.
 const GENESIS_TIME_SECS: u64 = 1_767_225_600;
+
+type WitnessAuditLog = Arc<std::sync::Mutex<Vec<(String, Secret)>>>;
+
+#[derive(Clone)]
+struct RecordingWitnesses {
+    inner: Witnesses,
+    log: WitnessAuditLog,
+    enabled: bool,
+}
+
+impl std::fmt::Debug for RecordingWitnesses {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.inner.fmt(f)
+    }
+}
+
+impl moonproof_runtime::witnesses::Witnesses for RecordingWitnesses {
+    fn invoke(
+        &self,
+        witness_name: &str,
+        args: &RuntimeValue,
+        private_state: &RuntimeValue,
+    ) -> moonproof_runtime::ir::error::Result<WitnessResult> {
+        let res = self.inner.invoke(witness_name, args, private_state)?;
+        if self.enabled {
+            let mut secrets = Vec::new();
+            collect_witness_secrets(witness_name, &res.observed, &mut secrets);
+            if !secrets.is_empty() {
+                if let Ok(mut guard) = self.log.lock() {
+                    guard.extend(secrets);
+                }
+            }
+        }
+        Ok(res)
+    }
+}
+
+fn collect_witness_secrets(name: &str, val: &RuntimeValue, out: &mut Vec<(String, Secret)>) {
+    match val {
+        RuntimeValue::Bytes(bytes) => {
+            let mut trimmed = bytes.clone();
+            while trimmed.last() == Some(&0) {
+                trimmed.pop();
+            }
+            if trimmed.len() >= 4 {
+                out.push((name.to_owned(), Secret::Bytes(bytes.clone())));
+            }
+        }
+        RuntimeValue::String(text) if text.len() >= 4 => {
+            out.push((name.to_owned(), Secret::Text(text.clone())));
+        }
+        RuntimeValue::Int(n) if *n >= 0 => {
+            let u = u128::try_from(*n).unwrap_or(0);
+            let mut le = u.to_le_bytes().to_vec();
+            while le.last() == Some(&0) {
+                le.pop();
+            }
+            if le.len() >= 4 {
+                out.push((name.to_owned(), Secret::Integer(u)));
+            }
+        }
+        RuntimeValue::Array(items) => {
+            for item in items {
+                collect_witness_secrets(name, item, out);
+            }
+        }
+        RuntimeValue::Object(map) => {
+            // Skip MerkleTreePath objects (`{ leaf, path }`) whose leaves and
+            // sibling hashes are public tree nodes rather than raw secrets.
+            if map.contains_key("leaf") && map.contains_key("path") {
+                return;
+            }
+            for (k, v) in map {
+                collect_witness_secrets(&format!("{name}.{k}"), v, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn env_flag_enabled(var: &str) -> bool {
+    std::env::var(var)
+        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
 
 #[derive(Clone)]
 pub(crate) struct HostWitnesses(pub(crate) Witnesses);
@@ -206,6 +291,9 @@ struct State {
 pub struct Chain {
     state: Mutex<State>,
     coverage: Option<Arc<Coverage>>,
+    trace: bool,
+    privacy_audit: bool,
+    witness_log: WitnessAuditLog,
 }
 
 impl Default for Chain {
@@ -225,6 +313,9 @@ impl Chain {
     pub fn simulator() -> Self {
         Self {
             coverage: None,
+            trace: env_flag_enabled("MOONPROOF_TRACE"),
+            privacy_audit: env_flag_enabled("MOONPROOF_PRIVACY_AUDIT"),
+            witness_log: Arc::new(std::sync::Mutex::new(Vec::new())),
             state: Mutex::new(State {
                 now: Timestamp::from_secs(GENESIS_TIME_SECS),
                 contracts: Vec::new(),
@@ -242,6 +333,36 @@ impl Chain {
     pub fn with_coverage(mut self, coverage: Arc<Coverage>) -> Self {
         self.coverage = Some(coverage);
         self
+    }
+
+    /// Enable or disable per-call execution tracing to stderr (also controlled
+    /// by `MOONPROOF_TRACE=1`).
+    #[must_use]
+    pub fn with_trace(mut self, enabled: bool) -> Self {
+        self.trace = enabled;
+        self
+    }
+
+    /// Enable or disable automatic witness privacy-leak auditing after every
+    /// circuit call (also controlled by `MOONPROOF_PRIVACY_AUDIT=1`). When
+    /// enabled, any value returned by a witness callback that appears in the
+    /// resulting public transcript causes the call to fail loudly.
+    #[must_use]
+    pub fn with_privacy_audit(mut self, enabled: bool) -> Self {
+        self.privacy_audit = enabled;
+        self
+    }
+
+    fn wrap_witnesses(&self, witnesses: Witnesses) -> Witnesses {
+        if self.privacy_audit || self.trace {
+            Arc::new(RecordingWitnesses {
+                inner: witnesses,
+                log: Arc::clone(&self.witness_log),
+                enabled: true,
+            })
+        } else {
+            witnesses
+        }
     }
 
     /// Deploy `artifact`, running its constructor with `args` as
@@ -265,7 +386,7 @@ impl Chain {
         };
         let executable = IrExecutable::new(
             Arc::clone(artifact.ir()),
-            Arc::new(HostWitnesses(witnesses)),
+            Arc::new(HostWitnesses(self.wrap_witnesses(witnesses))),
         )
         .with_verifier_keys(artifact.verifier_keys().clone());
         let mut state = self.state.lock().await;
@@ -336,7 +457,7 @@ impl Chain {
         matches_artifact(artifact, deployed.sim.contract_state()).map_err(fail)?;
         let executable = IrExecutable::new(
             Arc::clone(artifact.ir()),
-            Arc::new(HostWitnesses(witnesses)),
+            Arc::new(HostWitnesses(self.wrap_witnesses(witnesses))),
         )
         .with_verifier_keys(artifact.verifier_keys().clone());
         let sim = CircuitSimulator::from_state(
@@ -373,6 +494,9 @@ impl Chain {
         caller: &Account,
     ) -> Result<CallOutcome> {
         let mut state = self.state.lock().await;
+        if let Ok(mut log) = self.witness_log.lock() {
+            log.clear();
+        }
         let ran = call_tree(&mut state, id, circuit, args, caller).await;
         self.record(circuit, ran)
     }
@@ -507,6 +631,11 @@ impl Chain {
     }
 
     fn record(&self, circuit: &str, ran: Result<(CallOutcome, CallNames)>) -> Result<CallOutcome> {
+        let recorded_witnesses: Vec<(String, Secret)> = self
+            .witness_log
+            .lock()
+            .map_or_default(|mut g| std::mem::take(&mut *g));
+
         if let Some(coverage) = &self.coverage {
             match &ran {
                 Ok((outcome, names)) => {
@@ -524,7 +653,39 @@ impl Chain {
                 Err(_) => {}
             }
         }
-        ran.map(|(outcome, _)| outcome)
+
+        if self.trace {
+            match &ran {
+                Ok((outcome, names)) => {
+                    eprintln!(
+                        "[moonproof::trace] {}.{circuit} -> ok (public_bytes={}, events={}, witnesses={})",
+                        names.root,
+                        outcome.public_data.len(),
+                        outcome.events.len(),
+                        recorded_witnesses.len()
+                    );
+                }
+                Err(err) => {
+                    eprintln!("[moonproof::trace] {circuit} -> err: {err}");
+                }
+            }
+        }
+
+        let (outcome, names) = ran?;
+        if self.privacy_audit {
+            for (witness_name, secret) in &recorded_witnesses {
+                if exposes(&outcome.public_data, secret) == Ok(true) {
+                    return Err(Error::Call {
+                        contract: names.root,
+                        circuit: circuit.to_owned(),
+                        message: format!(
+                            "PRIVACY LEAK DETECTED: witness `{witness_name}` value appeared in public transcript"
+                        ),
+                    });
+                }
+            }
+        }
+        Ok(outcome)
     }
 }
 

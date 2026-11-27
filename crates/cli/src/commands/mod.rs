@@ -65,6 +65,9 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Watch(args) => watch::run(&args),
         Command::Verify(args) => verify::run(args),
         Command::Tx(args) => tx::run(args, no_keychain),
+        Command::Inspect(args) => match args.command {
+            crate::cli::InspectCommand::Tx(tx_args) => tx::inspect_proven_tx_cmd(&tx_args),
+        },
         Command::Console(args) => console::run(&args),
         Command::Run(args) => console::run_file(&args),
         Command::Prove(args) => prove::run(args),

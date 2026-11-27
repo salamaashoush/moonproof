@@ -6100,6 +6100,7 @@ dependencies = [
  "moonproof-compactc-runner",
  "moonproof-config",
  "moonproof-contracts",
+ "moonproof-dapp",
  "moonproof-harness",
  "moonproof-indexer-client",
  "moonproof-keystore",

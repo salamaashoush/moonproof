@@ -165,6 +165,11 @@ pub struct ContractSection {
     /// bytes out from under callers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime_ir_sha256: Option<String>,
+    /// Optional environment variable name emitted by `moonproof contract env`
+    /// for this contract's deployed address (defaults to
+    /// `MIDNIGHT_<UPPER_SNAKE_NAME>_ADDRESS`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env_var: Option<String>,
 }
 
 /// `[toolchain]` — how the compact dev loop produces `runtime-ir.cbor`.
@@ -176,6 +181,19 @@ pub struct ToolchainSection {
     /// compactc, lift the stock compactc output, or pick automatically.
     /// Parsed into `moonproof_compactc_runner::IrSource` at the use site.
     pub ir_source: Option<String>,
+}
+
+/// One entry in `[[codegen.targets]]` for polyglot projects that emit bindings
+/// for multiple host languages (e.g. Rust backend + Swift/TypeScript wallet) in
+/// a single `moonproof build` or `moonproof codegen` run.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CodegenTargetSection {
+    /// Target language (`rust`, `ts`, `swift`, `kotlin`, `python`, `go`, `csharp`, `ruby`, `dart`).
+    pub lang: String,
+    /// Output directory relative to project root (defaults to `managed/<contract>/contract/`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +208,11 @@ pub struct CodegenSection {
     /// Where to write committed output when `commit = true`.  Default
     /// `src/contracts/`.
     pub out_dir: Option<String>,
+    /// Optional list of multi-language codegen targets (`[[codegen.targets]]`).
+    /// When non-empty, `moonproof build` and `moonproof codegen` (without
+    /// `--lang`) emit every target in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<CodegenTargetSection>,
 }
 
 /// Built-in defaults used when neither the project nor user layer

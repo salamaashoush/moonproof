@@ -25,8 +25,8 @@ use moonproof_node_client::{SubmissionEvent, SubmissionStage};
 use moonproof_wallet::FinalizedTxHandles;
 
 use crate::cli::{
-    TxArgs, TxBalanceArgs, TxCommand, TxProveArgs, TxSendArgs, TxSignArgs, TxStatusArgs,
-    TxSubmitArgs, WaitMode,
+    TxArgs, TxBalanceArgs, TxCommand, TxInspectArgs, TxProveArgs, TxSendArgs, TxSignArgs,
+    TxStatusArgs, TxSubmitArgs, WaitMode,
 };
 use crate::config::resolver::resolve;
 use crate::wallet::{chain, unlock as ks_unlock};
@@ -50,8 +50,156 @@ pub fn run(args: TxArgs, no_keychain: bool) -> Result<()> {
             TxCommand::Submit(a) => submit(a).await,
             TxCommand::Sign(a) => sign(&a, no_keychain),
             TxCommand::Send(a) => Box::pin(send(a, no_keychain)).await,
+            TxCommand::Inspect(a) => inspect_proven_tx_cmd(&a),
         }
     })
+}
+
+// ---------------------------------------------------------------- inspect
+
+/// Decode and inspect a tagged-serialized `ProvenTx` from hex, a file path
+/// (hex text or raw binary), or stdin (`-`).
+pub fn inspect_proven_tx_cmd(args: &TxInspectArgs) -> Result<()> {
+    let raw_bytes = read_proven_tx_input(args.tx.as_deref(), args.file.as_deref())?;
+    let tx = moonproof_dapp::tx::decode_proven_tx_bytes(&raw_bytes)
+        .map_err(|e| anyhow!("decode ProvenTx: {e}"))?;
+    let inspection = moonproof_dapp::tx::inspect_proven_tx(&tx);
+    let json = crate::output::is_json(args.json);
+
+    if json {
+        let intents_json: Vec<serde_json::Value> = inspection
+            .intents
+            .iter()
+            .enumerate()
+            .map(|(index, intent)| {
+                let actions: Vec<serde_json::Value> = intent
+                    .actions
+                    .iter()
+                    .map(|a| match a {
+                        moonproof_dapp::tx::TxActionSummary::Call {
+                            address,
+                            entry_point,
+                        } => serde_json::json!({
+                            "kind": "call",
+                            "contract_address": hex::encode(address),
+                            "entry_point": entry_point,
+                        }),
+                        moonproof_dapp::tx::TxActionSummary::Deploy => {
+                            serde_json::json!({ "kind": "deploy" })
+                        }
+                        moonproof_dapp::tx::TxActionSummary::Maintain => {
+                            serde_json::json!({ "kind": "maintain" })
+                        }
+                    })
+                    .collect();
+                serde_json::json!({
+                    "index": index,
+                    "has_unshielded_offer": intent.has_unshielded_offer,
+                    "has_dust_actions": intent.has_dust_actions,
+                    "actions": actions,
+                })
+            })
+            .collect();
+        crate::output::print_json(&serde_json::json!({
+            "kind": "ProvenTx",
+            "byte_len": raw_bytes.len(),
+            "is_claim_rewards": inspection.is_claim_rewards,
+            "has_shielded_offers": inspection.has_shielded_offers,
+            "intent_count": inspection.intents.len(),
+            "intents": intents_json,
+        }))?;
+        return Ok(());
+    }
+
+    let mut kv = crate::output::Kv::new();
+    kv.row("kind", "ProvenTx");
+    kv.row("bytes", raw_bytes.len().to_string());
+    kv.row("claim_rewards", inspection.is_claim_rewards.to_string());
+    kv.row(
+        "shielded_offers",
+        inspection.has_shielded_offers.to_string(),
+    );
+    kv.row("intents", inspection.intents.len().to_string());
+    kv.print();
+
+    for (intent_idx, intent) in inspection.intents.iter().enumerate() {
+        println!();
+        crate::output::section(&format!(
+            "Intent #{intent_idx} ({} action(s), unshielded_offer={}, dust_actions={})",
+            intent.actions.len(),
+            intent.has_unshielded_offer,
+            intent.has_dust_actions,
+        ));
+        for (idx, action) in intent.actions.iter().enumerate() {
+            match action {
+                moonproof_dapp::tx::TxActionSummary::Call {
+                    address,
+                    entry_point,
+                } => {
+                    let ep = entry_point.as_deref().unwrap_or("<non-utf8>");
+                    println!(
+                        "  [{idx}] call {}::{}",
+                        crate::output::style::bold(&hex::encode(address)),
+                        ep
+                    );
+                }
+                moonproof_dapp::tx::TxActionSummary::Deploy => {
+                    println!("  [{idx}] deploy");
+                }
+                moonproof_dapp::tx::TxActionSummary::Maintain => {
+                    println!("  [{idx}] maintain");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn read_proven_tx_input(
+    positional: Option<&str>,
+    file: Option<&std::path::Path>,
+) -> Result<Vec<u8>> {
+    if let Some(path) = file {
+        let raw = std::fs::read(path)
+            .with_context(|| format!("reading proven tx from {}", path.display()))?;
+        return decode_hex_or_raw(&raw);
+    }
+    match positional {
+        Some("-") | None => {
+            let mut buf = Vec::new();
+            std::io::stdin()
+                .read_to_end(&mut buf)
+                .context("reading proven tx from stdin")?;
+            if buf.is_empty() {
+                bail!("no transaction provided — pass hex, a file path, --file <path>, or stdin");
+            }
+            decode_hex_or_raw(&buf)
+        }
+        Some(value) => {
+            let path = std::path::Path::new(value);
+            if path.is_file() {
+                let raw = std::fs::read(path)
+                    .with_context(|| format!("reading proven tx from {}", path.display()))?;
+                return decode_hex_or_raw(&raw);
+            }
+            let trimmed = value.trim().trim_start_matches("0x");
+            hex::decode(trimmed)
+                .map_err(|e| anyhow!("input is neither an existing file nor valid hex: {e}"))
+        }
+    }
+}
+
+fn decode_hex_or_raw(raw: &[u8]) -> Result<Vec<u8>> {
+    if let Ok(text) = std::str::from_utf8(raw) {
+        let trimmed = text.trim().trim_start_matches("0x");
+        if !trimmed.is_empty()
+            && trimmed.len().is_multiple_of(2)
+            && trimmed.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return hex::decode(trimmed).context("decoding hex transaction payload");
+        }
+    }
+    Ok(raw.to_vec())
 }
 
 // ---------------------------------------------------------------- status

@@ -35,6 +35,7 @@ moonproof-indexer-client = { workspace = true }
 moonproof-node-client = { workspace = true }
 moonproof-runtime = { workspace = true }
 moonproof-contracts = { workspace = true }
+moonproof-dapp = { workspace = true }
 moonproof-runtime-ir = { workspace = true }
 moonproof-codegen-core = { workspace = true }
 moonproof-codegen = { workspace = true }
