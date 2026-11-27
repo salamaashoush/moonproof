@@ -6053,6 +6053,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "moonproof"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "moonproof-dapp",
+ "moonproof-runtime",
+ "moonproof-test",
+ "serde",
+]
+
+[[package]]
 name = "moonproof-backend"
 version = "0.1.0"
 dependencies = [

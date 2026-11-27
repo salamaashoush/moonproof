@@ -62,7 +62,7 @@ pub fn emit_types_module(typed: &TypedContractIR) -> Result<TokenStream> {
         #[doc = "Compact struct/enum types declared by the contract."]
         #[doc = "Lives in a submodule to avoid colliding with runtime types."]
         pub mod types {
-            use ::serde::{Serialize, Deserialize};
+            use ::moonproof::__codegen::serde::{Serialize, Deserialize};
             #( #decl_items )*
         }
         // Conversion impls live OUTSIDE the `types` module so they can
@@ -84,6 +84,7 @@ fn emit_struct_decl(decl: &NominalDecl) -> Result<TokenStream> {
         return Ok(quote! {
             #[doc = #ir_name_doc]
             #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+            #[serde(crate = "::moonproof::__codegen::serde")]
             pub struct #name;
         });
     }
@@ -95,13 +96,80 @@ fn emit_struct_decl(decl: &NominalDecl) -> Result<TokenStream> {
         fields.push(quote! { pub #n: #t });
     }
 
+    let oz_either_factories = emit_oz_either_factories(decl, &name);
+
     Ok(quote! {
         #[doc = #ir_name_doc]
         #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(crate = "::moonproof::__codegen::serde")]
         pub struct #name {
             #( #fields ),*
         }
+        #oz_either_factories
     })
+}
+
+/// Emit `coin_public_key([u8; 32])` and `contract([u8; 32])` factory helpers
+/// when a Compact struct matches the `OpenZeppelin` `Either<ZswapCoinPublicKey,
+/// ContractAddress>` owner shape.
+fn emit_oz_either_factories(decl: &NominalDecl, name: &proc_macro2::Ident) -> TokenStream {
+    if decl.ir_name != "Either" || decl.fields.len() != 3 {
+        return TokenStream::new();
+    }
+    let f0 = &decl.fields[0];
+    let f1 = &decl.fields[1];
+    let f2 = &decl.fields[2];
+    if f0.name != "is_left"
+        || f0.binding.rendered != "bool"
+        || f1.name != "left"
+        || f2.name != "right"
+    {
+        return TokenStream::new();
+    }
+    let left_is_zswap = matches!(
+        &f1.binding.kind,
+        BindingKind::Struct(d)
+            if d.ir_name == "ZswapCoinPublicKey"
+                && d.fields.len() == 1
+                && d.fields[0].name == "bytes"
+                && d.fields[0].binding.rendered == "[u8; 32]"
+    );
+    let right_is_contract = matches!(
+        &f2.binding.kind,
+        BindingKind::Struct(d)
+            if d.ir_name == "ContractAddress"
+                && d.fields.len() == 1
+                && d.fields[0].name == "bytes"
+                && d.fields[0].binding.rendered == "[u8; 32]"
+    );
+    if !left_is_zswap || !right_is_contract {
+        return TokenStream::new();
+    }
+    let left_ty = ident(&f1.binding.rendered);
+    let right_ty = ident(&f2.binding.rendered);
+    quote! {
+        impl #name {
+            #[doc = "Construct the `Left(ZswapCoinPublicKey)` variant (e.g. a wallet or account owner)."]
+            #[must_use]
+            pub const fn coin_public_key(bytes: [u8; 32]) -> Self {
+                Self {
+                    is_left: true,
+                    left: #left_ty { bytes },
+                    right: #right_ty { bytes: [0u8; 32] },
+                }
+            }
+
+            #[doc = "Construct the `Right(ContractAddress)` variant (e.g. a contract owner)."]
+            #[must_use]
+            pub const fn contract(bytes: [u8; 32]) -> Self {
+                Self {
+                    is_left: false,
+                    left: #left_ty { bytes: [0u8; 32] },
+                    right: #right_ty { bytes },
+                }
+            }
+        }
+    }
 }
 
 fn emit_struct_conversions(
@@ -113,14 +181,14 @@ fn emit_struct_conversions(
 
     if decl.fields.is_empty() {
         return Ok(quote! {
-            impl ::std::convert::From<types::#name> for ::moonproof_runtime::runtime_ir::RuntimeValue {
+            impl ::std::convert::From<types::#name> for ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue {
                 fn from(_: types::#name) -> Self {
-                    ::moonproof_runtime::runtime_ir::RuntimeValue::Object(::std::collections::BTreeMap::new())
+                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(::std::collections::BTreeMap::new())
                 }
             }
-            impl ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue> for types::#name {
-                type Error = ::moonproof_runtime::runtime_ir::value::ValueProjectionError;
-                fn try_from(_: ::moonproof_runtime::runtime_ir::RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
+            impl ::std::convert::TryFrom<::moonproof::__codegen::runtime::runtime_ir::RuntimeValue> for types::#name {
+                type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
+                fn try_from(_: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
                     ::std::result::Result::Ok(types::#name)
                 }
             }
@@ -155,10 +223,10 @@ fn emit_struct_conversions(
             ),
             _ => (
                 quote! {
-                    <::moonproof_runtime::runtime_ir::RuntimeValue as ::std::convert::From<#qualified_t>>::from(x)
+                    <::moonproof::__codegen::runtime::runtime_ir::RuntimeValue as ::std::convert::From<#qualified_t>>::from(x)
                 },
                 quote! {
-                    <#qualified_t as ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue>>::try_from(v)?
+                    <#qualified_t as ::std::convert::TryFrom<::moonproof::__codegen::runtime::runtime_ir::RuntimeValue>>::try_from(v)?
                 },
             ),
         };
@@ -169,8 +237,8 @@ fn emit_struct_conversions(
         }});
         field_projections.push(quote! {
             #n_id: {
-                let v: ::moonproof_runtime::runtime_ir::RuntimeValue = __obj.remove(#n_lit).ok_or_else(||
-                    ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
+                let v: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue = __obj.remove(#n_lit).ok_or_else(||
+                    ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
                         format!("missing struct field `{}` for `{}`", #n_lit, stringify!(types::#name))
                     )
                 )?;
@@ -180,24 +248,24 @@ fn emit_struct_conversions(
     }
 
     Ok(quote! {
-        impl ::std::convert::From<types::#name> for ::moonproof_runtime::runtime_ir::RuntimeValue {
+        impl ::std::convert::From<types::#name> for ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue {
             fn from(src: types::#name) -> Self {
-                let mut __obj: ::std::collections::BTreeMap<::std::string::String, ::moonproof_runtime::runtime_ir::RuntimeValue> =
+                let mut __obj: ::std::collections::BTreeMap<::std::string::String, ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue> =
                     ::std::collections::BTreeMap::new();
                 #( #field_encodes )*
-                ::moonproof_runtime::runtime_ir::RuntimeValue::Object(__obj)
+                ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(__obj)
             }
         }
 
-        impl ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue> for types::#name {
-            type Error = ::moonproof_runtime::runtime_ir::value::ValueProjectionError;
-            fn try_from(value: ::moonproof_runtime::runtime_ir::RuntimeValue)
+        impl ::std::convert::TryFrom<::moonproof::__codegen::runtime::runtime_ir::RuntimeValue> for types::#name {
+            type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
+            fn try_from(value: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue)
                 -> ::std::result::Result<Self, Self::Error>
             {
                 let mut __obj = match value {
-                    ::moonproof_runtime::runtime_ir::RuntimeValue::Object(o) => o,
+                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::Object(o) => o,
                     other => return ::std::result::Result::Err(
-                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
                             format!("expected Object for `{}`, got {}", stringify!(types::#name), other.type_label())
                         )
                     ),
@@ -225,6 +293,7 @@ fn emit_enum_decl(decl: &NominalDecl) -> TokenStream {
     quote! {
         #[doc = #ir_name_doc]
         #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(crate = "::moonproof::__codegen::serde")]
         pub enum #name {
             #( #variants ),*
         }
@@ -239,7 +308,7 @@ fn emit_enum_conversions(decl: &NominalDecl) -> TokenStream {
         .map(|v| {
             let id = ident(v);
             let lit = Literal::string(v);
-            quote! { types::#name::#id => ::moonproof_runtime::runtime_ir::RuntimeValue::String(#lit.to_owned()) }
+            quote! { types::#name::#id => ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::String(#lit.to_owned()) }
         })
         .collect();
     let proj_arms: Vec<TokenStream> = decl
@@ -253,7 +322,7 @@ fn emit_enum_conversions(decl: &NominalDecl) -> TokenStream {
         .collect();
 
     quote! {
-        impl ::std::convert::From<types::#name> for ::moonproof_runtime::runtime_ir::RuntimeValue {
+        impl ::std::convert::From<types::#name> for ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue {
             fn from(src: types::#name) -> Self {
                 match src {
                     #( #enc_arms ),*
@@ -261,15 +330,15 @@ fn emit_enum_conversions(decl: &NominalDecl) -> TokenStream {
             }
         }
 
-        impl ::std::convert::TryFrom<::moonproof_runtime::runtime_ir::RuntimeValue> for types::#name {
-            type Error = ::moonproof_runtime::runtime_ir::value::ValueProjectionError;
-            fn try_from(value: ::moonproof_runtime::runtime_ir::RuntimeValue)
+        impl ::std::convert::TryFrom<::moonproof::__codegen::runtime::runtime_ir::RuntimeValue> for types::#name {
+            type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
+            fn try_from(value: ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue)
                 -> ::std::result::Result<Self, Self::Error>
             {
                 let s = match value {
-                    ::moonproof_runtime::runtime_ir::RuntimeValue::String(s) => s,
+                    ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue::String(s) => s,
                     other => return ::std::result::Result::Err(
-                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
                             format!("expected String for `{}`, got {}", stringify!(types::#name), other.type_label())
                         )
                     ),
@@ -277,7 +346,7 @@ fn emit_enum_conversions(decl: &NominalDecl) -> TokenStream {
                 match s.as_str() {
                     #( #proj_arms ),* ,
                     other => ::std::result::Result::Err(
-                        ::moonproof_runtime::runtime_ir::value::ValueProjectionError::new(
+                        ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError::new(
                             format!("unknown variant `{}` for `{}`", other, stringify!(types::#name))
                         )
                     ),

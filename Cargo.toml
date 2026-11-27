@@ -14,6 +14,7 @@ members = [
     "crates/runtime-ir",
     "crates/contracts",
     "crates/dapp",
+    "crates/moonproof",
     "crates/codegen-core",
     "crates/codegen",
     "crates/codegen-build",
@@ -73,6 +74,7 @@ moonproof-witness-adapters = { path = "crates/witness-adapters" }
 moonproof-dapp-bridge = { path = "crates/dapp-bridge" }
 moonproof-simulator = { path = "crates/simulator" }
 moonproof-harness = { path = "crates/harness" }
+moonproof-test = { path = "crates/test", default-features = false }
 moonproof-test-macros = { path = "crates/test-macros" }
 moonproof-config = { path = "crates/config" }
 moonproof-utils = { path = "crates/utils" }

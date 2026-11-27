@@ -1,0 +1,23 @@
+[package]
+name = "moonproof"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Single-crate Rust SDK for building, testing, and deploying Midnight Compact contracts with Moonproof."
+
+[lints]
+workspace = true
+
+[features]
+default = []
+test-simulator = ["moonproof-test/simulator"]
+test-sandbox = ["moonproof-test/sandbox"]
+
+[dependencies]
+moonproof-dapp = { workspace = true }
+moonproof-runtime = { workspace = true }
+moonproof-test = { workspace = true, default-features = false }
+anyhow = { workspace = true }
+serde = { workspace = true }

@@ -36,6 +36,9 @@ use crate::cli::DepMode;
 /// paths and needs the crate name on the rust scaffold's classpath.
 const SCAFFOLD_CRATES: &[CrateInfo] = &[
     CrateInfo {
+        directory: "moonproof",
+    },
+    CrateInfo {
         directory: "runtime",
     },
     CrateInfo { directory: "dapp" },
@@ -65,6 +68,7 @@ struct CrateInfo {
 /// Specs the renderer substitutes into `Cargo.toml.tmpl`.
 #[derive(Debug, Clone)]
 pub struct ScaffoldDeps {
+    pub moonproof: String,
     pub runtime: String,
     pub dapp: String,
     pub codegen_build: String,
@@ -118,12 +122,13 @@ pub fn compute(
         &[("features", "[\"sandbox\"]")],
     )?;
     Ok(ScaffoldDeps {
-        runtime: emitted[0].clone(),
-        dapp: emitted[1].clone(),
-        codegen_build: emitted[2].clone(),
-        simulator: emitted[3].clone(),
-        harness: emitted[4].clone(),
-        test: emitted[5].clone(),
+        moonproof: emitted[0].clone(),
+        runtime: emitted[1].clone(),
+        dapp: emitted[2].clone(),
+        codegen_build: emitted[3].clone(),
+        simulator: emitted[4].clone(),
+        harness: emitted[5].clone(),
+        test: emitted[6].clone(),
         test_sandbox,
     })
 }

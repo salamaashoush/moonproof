@@ -9,6 +9,7 @@
 //! environment-dependent breaks, so two runs against the same IR
 //! produce byte-identical sources.
 
+pub(crate) mod client_handle;
 pub(crate) mod decls;
 pub(crate) mod error;
 pub(crate) mod header;
@@ -45,6 +46,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     let private_state = surface::emit_private_state_alias(typed);
     let zst_block = surface::emit_contract_struct_and_methods(typed, "")?;
     let ledger_view = surface::emit_ledger_reader(typed)?;
+    let client_handle = client_handle::emit_client_handle(typed)?;
     let test_handles = test_handles::emit_test_handles(typed);
 
     // Everything generated lives inside `mod <contract>_impl { ... }`
@@ -77,6 +79,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
 
             #zst_block
             #ledger_view
+            #client_handle
 
             #test_handles
         }
@@ -108,6 +111,6 @@ fn emit_runtime_ir_constant(contract_name: &str) -> TokenStream {
     );
     quote! {
         #[doc = #doc]
-        const RUNTIME_IR_CBOR: &[u8] = include_bytes!(#filename);
+        pub const RUNTIME_IR_CBOR: &[u8] = include_bytes!(#filename);
     }
 }

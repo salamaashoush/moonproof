@@ -74,3 +74,6 @@ pub mod chain {
 }
 
 pub use moonproof_test_macros::test;
+
+#[doc(hidden)]
+pub use anyhow as __anyhow;

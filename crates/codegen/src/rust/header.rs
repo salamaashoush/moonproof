@@ -68,15 +68,15 @@ pub fn emit_header(typed: &TypedContractIR, ir_json_bytes: &[u8]) -> TokenStream
 /// generated module's top.
 pub fn emit_use_block() -> TokenStream {
     quote! {
-        use ::moonproof_runtime::IrExecutable;
-        use ::moonproof_runtime::types::{CircuitId, VerifierKey};
-        use ::moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
-        use ::moonproof_runtime::witnesses::Witnesses as RuntimeWitnesses;
-        use ::moonproof_runtime::ledger;
-        use ::moonproof_runtime::compact_types as compact_rt;
-        use ::moonproof_runtime::walker;
-        use ::moonproof_runtime::{ContractRuntimeError, ContractState, InMemoryDB, IrResult};
-        use ::moonproof_runtime::runtime_ir::value::RuntimeValue;
+        use ::moonproof::__codegen::runtime::IrExecutable;
+        use ::moonproof::__codegen::runtime::types::{CircuitId, VerifierKey};
+        use ::moonproof::__codegen::runtime::executable::{CircuitCallContext, ConstructorContext};
+        use ::moonproof::__codegen::runtime::witnesses::Witnesses as RuntimeWitnesses;
+        use ::moonproof::__codegen::runtime::ledger;
+        use ::moonproof::__codegen::runtime::compact_types as compact_rt;
+        use ::moonproof::__codegen::runtime::walker;
+        use ::moonproof::__codegen::runtime::{ContractRuntimeError, ContractState, InMemoryDB, IrResult};
+        use ::moonproof::__codegen::runtime::runtime_ir::value::RuntimeValue;
     }
 }
 

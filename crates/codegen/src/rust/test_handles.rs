@@ -46,7 +46,7 @@ pub fn emit_test_handles(typed: &TypedContractIR) -> TokenStream {
         .unwrap_or_default();
 
     quote! {
-        impl ::moonproof_test::Contract for #zst<#default_w> {
+        impl ::moonproof::__codegen::test::Contract for #zst<#default_w> {
             type Witnesses = #default_w;
             type ConstructorArgs = #args;
             type Ledger<'a> = #ledger<'a, #default_w>;
@@ -54,51 +54,51 @@ pub fn emit_test_handles(typed: &TypedContractIR) -> TokenStream {
             const NAME: &'static str = #name_lit;
             const PROVABLE_CIRCUITS: &'static [&'static str] = PROVABLE_CIRCUITS;
 
-            fn build_executable() -> ::moonproof_test::Result<
-                ::std::sync::Arc<::moonproof_test::ir::IrExecutable<Self::Witnesses>>,
+            fn build_executable() -> ::moonproof::__codegen::test::Result<
+                ::std::sync::Arc<::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>>,
             > {
                 let contract = #zst::new(#default_w)
-                    .map_err(|e| ::moonproof_test::TestError::BuildExecutable {
+                    .map_err(|e| ::moonproof::__codegen::test::TestError::BuildExecutable {
                         contract: #name_lit,
-                        source: ::anyhow::anyhow!("{e}"),
+                        source: ::moonproof::__codegen::anyhow::anyhow!("{e}"),
                     })?;
                 Ok(contract.executable().clone())
             }
 
             fn build_executable_with_witnesses(
                 w: Self::Witnesses,
-            ) -> ::moonproof_test::Result<
-                ::std::sync::Arc<::moonproof_test::ir::IrExecutable<Self::Witnesses>>,
+            ) -> ::moonproof::__codegen::test::Result<
+                ::std::sync::Arc<::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>>,
             > {
                 let contract = #zst::new(w)
-                    .map_err(|e| ::moonproof_test::TestError::BuildExecutable {
+                    .map_err(|e| ::moonproof::__codegen::test::TestError::BuildExecutable {
                         contract: #name_lit,
-                        source: ::anyhow::anyhow!("{e}"),
+                        source: ::moonproof::__codegen::anyhow::anyhow!("{e}"),
                     })?;
                 Ok(contract.executable().clone())
             }
 
             fn ctor_args_to_runtime_value(
                 args: Self::ConstructorArgs,
-            ) -> ::moonproof_test::ir::RuntimeValue {
-                <::moonproof_test::ir::RuntimeValue as ::std::convert::From<
+            ) -> ::moonproof::__codegen::test::ir::RuntimeValue {
+                <::moonproof::__codegen::test::ir::RuntimeValue as ::std::convert::From<
                     Self::ConstructorArgs,
                 >>::from(args)
             }
 
             fn ledger<'a>(
-                state: &'a ::moonproof_test::chain::ContractState<
-                    ::moonproof_test::chain::InMemoryDB,
+                state: &'a ::moonproof::__codegen::test::chain::ContractState<
+                    ::moonproof::__codegen::test::chain::InMemoryDB,
                 >,
                 executable: ::std::sync::Arc<
-                    ::moonproof_test::ir::IrExecutable<Self::Witnesses>,
+                    ::moonproof::__codegen::test::ir::IrExecutable<Self::Witnesses>,
                 >,
             ) -> Self::Ledger<'a> {
                 ledger(state, executable)
             }
         }
 
-        ::moonproof_test::impl_calls!(
+        ::moonproof::__codegen::test::impl_calls!(
             #calls_trait for #zst<#default_w>,
             [
                 #(#impl_calls_entries),*

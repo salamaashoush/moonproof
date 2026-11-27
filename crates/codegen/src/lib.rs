@@ -260,14 +260,14 @@ mod tests {
         assert!(out.source.contains("pub type CounterPrivateState = ();"));
         assert!(out.source.contains("pub fn ledger<"));
         assert!(out.source.contains("pub struct CounterLedger"));
+        assert!(out.source.contains("pub struct CounterLedgerView"));
+        assert!(out.source.contains("pub struct CounterClient"));
+        assert!(out.source.contains("pub fn ledger_from_state"));
+        assert!(out.source.contains("pub const RUNTIME_IR_CBOR: &[u8]"));
         assert!(out.source.contains("pub async fn increment"));
+        assert!(out.source.contains("pub async fn prove_increment"));
         assert!(out.source.contains("pub fn round"));
         assert!(out.source.contains("PROVABLE_CIRCUITS"));
-        // Generated code must NOT pull in moonproof_contracts as a dep —
-        // pure compute only, mirrors upstream compactc TS emit. Doc
-        // comments may mention host (as guidance for the caller); the
-        // load-bearing check is that no `use ::moonproof_contracts` import
-        // and no `::moonproof_contracts::` path expression appears.
         assert!(!out.source.contains("use ::moonproof_contracts"));
         assert!(!out.source.contains("::moonproof_contracts::"));
     }
@@ -277,7 +277,7 @@ mod tests {
         let typed = load_typed_contract_ir("registry", &fixture_dir("registry")).unwrap();
         let out = emit(&typed, Lang::Rust).unwrap();
         assert!(out.source.contains(
-            "pub type RegistryPrivateState = ::moonproof_runtime::runtime_ir::RuntimeValue;"
+            "pub type RegistryPrivateState = ::moonproof::__codegen::runtime::runtime_ir::RuntimeValue;"
         ));
         assert!(out.source.contains("pub async fn increment_by"));
     }
@@ -288,6 +288,7 @@ mod tests {
         let out = emit(&typed, Lang::Rust).unwrap();
         assert!(out.source.contains("pub async fn mint"));
         assert!(out.source.contains("[u8; 32]"));
+        assert!(out.source.contains("pub const fn coin_public_key"));
         assert!(
             out.source.contains("types :: ZswapCoinPublicKey")
                 || out.source.contains("types::ZswapCoinPublicKey")

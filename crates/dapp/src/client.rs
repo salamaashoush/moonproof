@@ -6,25 +6,30 @@
 //! [`Client::network`] and interact through [`ContractHandle`] without ever
 //! importing internal Moonproof crates or duplicating simulator/network code.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 
 use futures_util::{Stream, StreamExt};
 use moonproof_contracts::providers::{
-    ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, HttpProofProvider,
+    ContractModuleProvider, ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider,
+    HasContractModules, HasPrivateState, HasPublicData, HasWallet, HttpProofProvider,
     InMemoryPrivateStateProvider, InProcessProofProvider, IndexerPublicDataProvider,
-    NodeClientMidnightProvider, ProofProvider, PublicDataProvider, ZkConfigProvider,
+    NodeClientMidnightProvider, PrivateStateProvider, ProofProvider, ProveTxConfig,
+    PublicDataProvider, WalletProvider, ZkConfigProvider,
 };
 use moonproof_contracts::tx_interfaces::CallOptions;
 use moonproof_contracts::types::{
     CircuitId, CoinPublicKey, ContractAddress, ContractStateStreamStart, EncPublicKey,
     TransactionId, TxStatus,
 };
+use moonproof_contracts::unproven_call_tx::{create_unproven_call_tx, BuildCallOptions};
 use moonproof_contracts::{
     find_deployed_contract, FeeBalancingConfig, FindDeployedContractOptions, ProvenTx,
 };
 use moonproof_ledger::base_crypto::hash::HashOutput;
+use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::serialize::{tagged_serialize, Serializable as _};
@@ -237,6 +242,7 @@ impl NetworkBuilder {
             None
         };
 
+        let network_id = network_cfg.network_id.to_string();
         let connected_wallet = if let Some(seed_bytes) = seed {
             let wallet = derive_wallet(&seed_bytes, &network_cfg)
                 .map_err(|e| SdkError::Config(format!("derive wallet: {e}")))?;
@@ -261,6 +267,7 @@ impl NetworkBuilder {
                 managed_dir: self.managed_dir,
                 backend: Backend::Network(Box::new(NetworkState {
                     indexer_uri: self.indexer_uri,
+                    network_id,
                     public_data,
                     connected_wallet,
                     proving_backend,
@@ -305,6 +312,7 @@ struct SimulatorState {
 
 struct NetworkState {
     indexer_uri: String,
+    network_id: String,
     public_data: Arc<IndexerPublicDataProvider>,
     connected_wallet: Option<Arc<ConnectedWallet>>,
     proving_backend: ProvingBackend,
@@ -370,27 +378,31 @@ impl Client {
         }
     }
 
-    /// `OpenZeppelin` `Either<ZswapCoinPublicKey, ContractAddress>` constructor
-    /// argument naming this client's default owner/wallet coin public key.
-    pub fn owner_either_arg(&self) -> SdkResult<RuntimeValue> {
+    /// The 32-byte coin public key of this client's default owner/wallet account.
+    pub fn owner_coin_public_key(&self) -> SdkResult<[u8; 32]> {
         match &self.inner.backend {
-            Backend::Simulator(sim) => Ok(owner_either_coin_pk(sim.owner.coin_public_key().0)),
+            Backend::Simulator(sim) => Ok(sim.owner.coin_public_key().0),
             Backend::Network(net) => {
                 let connected = net.connected_wallet.as_ref().ok_or_else(|| {
                     SdkError::Config(
                         "signing wallet required to derive owner coin public key".to_owned(),
                     )
                 })?;
-                let cpk = connected
+                Ok(connected
                     .session()
                     .wallet
                     .zswap_secret_keys()
                     .coin_public_key()
                     .0
-                     .0;
-                Ok(owner_either_coin_pk(cpk))
+                     .0)
             }
         }
+    }
+
+    /// `OpenZeppelin` `Either<ZswapCoinPublicKey, ContractAddress>` constructor
+    /// argument naming this client's default owner/wallet coin public key.
+    pub fn owner_either_arg(&self) -> SdkResult<RuntimeValue> {
+        Ok(owner_either_coin_pk(self.owner_coin_public_key()?))
     }
 
     /// Load a compiled contract [`Artifact`] from `<managed_dir>/<name>`.
@@ -447,6 +459,27 @@ impl Client {
                 operation: "deploy_artifact (use `moonproof deploy` and `Client::attach`)",
             }),
         }
+    }
+
+    /// Deploy a contract from embedded `runtime-ir.cbor` bytes on the simulator
+    /// and return a unified [`ContractHandle`].
+    ///
+    /// If `managed_dir` is configured and contains `<managed_dir>/<contract_name>`,
+    /// loads the full artifact (including verifier keys) from disk; otherwise
+    /// constructs the [`Artifact`] purely in memory from `runtime_ir_cbor` with
+    /// zero disk files required.
+    pub async fn deploy_from_ir(
+        &self,
+        contract_name: &str,
+        runtime_ir_cbor: &[u8],
+        args: RuntimeValue,
+        witnesses: Arc<dyn Witnesses>,
+    ) -> SdkResult<ContractHandle> {
+        let artifact = match &self.inner.managed_dir {
+            Some(dir) if dir.join(contract_name).is_dir() => self.load_artifact(contract_name)?,
+            _ => Artifact::from_bytes(contract_name, runtime_ir_cbor, HashMap::new())?,
+        };
+        self.deploy_artifact(&artifact, args, witnesses).await
     }
 
     /// Deploy a contract by name from `managed_dir` on the simulator.
@@ -625,6 +658,12 @@ impl std::fmt::Debug for ContractHandle {
 }
 
 impl ContractHandle {
+    /// Underlying [`Client`] backing this contract handle.
+    #[must_use]
+    pub fn client(&self) -> &Client {
+        &self.client
+    }
+
     /// Contract name.
     #[must_use]
     pub fn name(&self) -> &str {
@@ -670,6 +709,41 @@ impl ContractHandle {
                     circuit,
                     args,
                 )
+                .await
+            }
+            _ => Err(SdkError::Config(
+                "contract handle does not match client backend".to_owned(),
+            )),
+        }
+    }
+
+    /// Generate an unbalanced, ZK-proven [`ProvenTx`] for `circuit` without
+    /// balancing fees or submitting to the node.
+    ///
+    /// Useful for holder-side proving flows where an untrusted relayer or
+    /// server later balances DUST fees and submits the transaction. Works in
+    /// read-only network mode (no signing wallet required).
+    pub async fn prove(&self, circuit: &str, args: RuntimeValue) -> SdkResult<ProvenTx> {
+        match (&self.client.inner.backend, &self.target) {
+            (Backend::Simulator(_), _) => Err(SdkError::Unsupported {
+                backend: "simulator",
+                operation: "prove (simulator executes directly without ZK proofs)",
+            }),
+            (Backend::Network(net), HandleTarget::Network { executable }) => {
+                let managed_dir = self.client.inner.managed_dir.as_deref().ok_or_else(|| {
+                    SdkError::Config(format!(
+                        "managed_dir required to prove `{}.{circuit}` on network",
+                        self.contract_name
+                    ))
+                })?;
+                Box::pin(net.prove_contract_call(
+                    managed_dir,
+                    &self.contract_name,
+                    &self.address,
+                    Arc::clone(executable),
+                    circuit,
+                    args,
+                ))
                 .await
             }
             _ => Err(SdkError::Config(
@@ -907,6 +981,126 @@ impl NetworkState {
             .call(&mut rng, CircuitId::new(circuit.to_owned()), args, options)
             .await?;
         Ok(finalized.result.private.result)
+    }
+
+    async fn prove_contract_call(
+        &self,
+        managed_dir: &Path,
+        contract_name: &str,
+        address_hex: &str,
+        executable: Arc<IrExecutable<DynWitnesses>>,
+        circuit: &str,
+        args: RuntimeValue,
+    ) -> SdkResult<ProvenTx> {
+        let addr_bytes = decode_hex32(contract_name, address_hex)?;
+        let contract_dir = managed_dir.join(contract_name);
+        let zk_config: Arc<dyn ZkConfigProvider> =
+            Arc::new(FileSystemZkConfigProvider::new(contract_dir));
+
+        let proof: Arc<dyn ProofProvider> = match &self.proving_backend {
+            ProvingBackend::HttpServer { base_url } => Arc::new(
+                HttpProofProvider::new(base_url.clone()).with_zk_config(Arc::clone(&zk_config)),
+            ),
+            ProvingBackend::InProcess => {
+                let engine = Arc::new(
+                    ProverEngine::from_env()
+                        .map_err(|e| SdkError::Chain(format!("init ProverEngine: {e}")))?,
+                );
+                Arc::new(
+                    InProcessProofProvider::new(EngineProvingProvider::new(engine))
+                        .with_zk_config(Arc::clone(&zk_config)),
+                )
+            }
+        };
+
+        let (coin_pk, enc_pk, current_time) = if let Some(connected) = &self.connected_wallet {
+            let zswap = connected.session().wallet.zswap_secret_keys();
+            let mut enc_bytes = Vec::new();
+            zswap
+                .enc_public_key()
+                .serialize(&mut enc_bytes)
+                .map_err(|e| SdkError::Chain(format!("serialize enc public key: {e}")))?;
+            let enc: [u8; 32] = enc_bytes
+                .try_into()
+                .map_err(|_| SdkError::Chain("unexpected enc public key length".to_owned()))?;
+            let ts = connected.facade().await.chain_tip_ts();
+            (
+                CoinPublicKey(zswap.coin_public_key().0 .0),
+                EncPublicKey(enc),
+                ts,
+            )
+        } else {
+            let now_secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            (
+                CoinPublicKey([0u8; 32]),
+                EncPublicKey([0u8; 32]),
+                Timestamp::from_secs(now_secs),
+            )
+        };
+
+        let providers = ProveOnlyProviders {
+            public_data: Arc::clone(&self.public_data) as Arc<dyn PublicDataProvider>,
+            private_state: Arc::new(InMemoryPrivateStateProvider::new()),
+            wallet: Arc::new(FacadeWalletProvider::new(coin_pk, enc_pk)),
+        };
+
+        let mut rng = OsRng;
+        let unproven = Box::pin(create_unproven_call_tx(
+            &mut rng,
+            executable.as_ref(),
+            &providers,
+            BuildCallOptions {
+                contract_address: ContractAddress(HashOutput(addr_bytes)),
+                circuit_id: CircuitId::new(circuit.to_owned()),
+                args,
+                initial_private_state: Some(RuntimeValue::Null),
+                network_id: self.network_id.clone(),
+                current_time,
+                ..BuildCallOptions::default()
+            },
+        ))
+        .await?;
+
+        let proven = proof
+            .prove_tx(unproven.tx.unproven_tx, &ProveTxConfig::default())
+            .await?;
+        Ok(proven)
+    }
+}
+
+struct ProveOnlyProviders {
+    public_data: Arc<dyn PublicDataProvider>,
+    private_state: Arc<dyn PrivateStateProvider>,
+    wallet: Arc<dyn WalletProvider>,
+}
+
+impl HasPublicData for ProveOnlyProviders {
+    type PublicData = dyn PublicDataProvider;
+    fn public_data(&self) -> &Self::PublicData {
+        self.public_data.as_ref()
+    }
+}
+
+impl HasPrivateState for ProveOnlyProviders {
+    type PrivateState = dyn PrivateStateProvider;
+    fn private_state(&self) -> &Self::PrivateState {
+        self.private_state.as_ref()
+    }
+}
+
+impl HasWallet for ProveOnlyProviders {
+    type Wallet = dyn WalletProvider;
+    fn wallet(&self) -> &Self::Wallet {
+        self.wallet.as_ref()
+    }
+}
+
+impl HasContractModules for ProveOnlyProviders {
+    type ContractModules = dyn ContractModuleProvider;
+    fn contract_modules(&self) -> Option<&Self::ContractModules> {
+        None
     }
 }
 

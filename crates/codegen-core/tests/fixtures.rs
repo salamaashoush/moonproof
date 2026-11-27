@@ -110,10 +110,10 @@ fn curve_points_resolves_every_point_to_its_host_type() {
         .map(|b| b.rendered.as_str())
         .collect();
     for host in [
-        "::moonproof_runtime::JubjubPoint",
-        "::moonproof_runtime::Secp256k1Point",
-        "::moonproof_runtime::Secp256r1Point",
-        "::moonproof_runtime::Curve25519Point",
+        "::moonproof::__codegen::runtime::JubjubPoint",
+        "::moonproof::__codegen::runtime::Secp256k1Point",
+        "::moonproof::__codegen::runtime::Secp256r1Point",
+        "::moonproof::__codegen::runtime::Curve25519Point",
     ] {
         assert!(rendered.contains(&host), "{host} not among {rendered:?}");
     }

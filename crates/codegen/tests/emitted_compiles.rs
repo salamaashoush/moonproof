@@ -36,20 +36,13 @@ fn check_one(name: &str) {
     let crate_dir = scratch.path();
 
     let workspace = workspace_root();
-    let runtime_path = workspace.join("crates/runtime");
-    let runtime_ir_path = workspace.join("crates/runtime-ir");
-    let test_path = workspace.join("crates/test");
+    let moonproof_path = workspace.join("crates/moonproof");
 
     std::fs::create_dir_all(crate_dir.join("src")).unwrap();
 
-    // Mirrors `templates/rust/counter/Cargo.toml.tmpl`'s
-    // `[dependencies]`, minus the lifecycle crates the emit does not
-    // name. `moonproof-runtime` + `moonproof-runtime-ir` back the
-    // compute surface (Contract + circuits + initial_state + ledger);
-    // `moonproof-test` + `anyhow` back the `Contract` impl and
-    // `impl_calls!` expansion that `rust/test_handles.rs` emits.
-    // Deploy/call/submit stay out — they live in moonproof-contracts
-    // and are reached through `contract.executable()`.
+    // Consumer crates depend ONLY on the single top-level `moonproof`
+    // umbrella crate — zero internal `moonproof-*`, `serde`, or `anyhow`
+    // dependencies required for codegen output to compile.
     let cargo_toml = format!(
         r#"[package]
 name = "emit_{name}"
@@ -58,20 +51,17 @@ edition = "2024"
 publish = false
 
 [dependencies]
-moonproof-runtime = {{ path = "{rt}" }}
-moonproof-runtime-ir = {{ path = "{rt_ir}" }}
-moonproof-test = {{ path = "{test}" }}
-anyhow = "1"
-serde = {{ version = "1", features = ["derive"] }}
-serde_json = "1"
+moonproof = {{ path = "{mp}" }}
 
 [workspace]
 "#,
-        rt = runtime_path.display(),
-        rt_ir = runtime_ir_path.display(),
-        test = test_path.display(),
+        mp = moonproof_path.display(),
     );
     std::fs::write(crate_dir.join("Cargo.toml"), cargo_toml).unwrap();
+    let ws_lock = workspace.join("Cargo.lock");
+    if ws_lock.is_file() {
+        let _ = std::fs::copy(&ws_lock, crate_dir.join("Cargo.lock"));
+    }
 
     let runtime_ir_filename = out.runtime_ir_filename.clone();
     if !out.runtime_ir_cbor.is_empty() {
@@ -88,6 +78,7 @@ serde_json = "1"
     let target_dir = workspace.join("target/codegen-emit-check");
     let status = Command::new(env!("CARGO"))
         .arg("check")
+        .arg("--offline")
         .arg("--manifest-path")
         .arg(crate_dir.join("Cargo.toml"))
         .arg("--target-dir")

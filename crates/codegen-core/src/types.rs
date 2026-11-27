@@ -288,19 +288,19 @@ impl<'a> Resolver<'a> {
                 kind: BindingKind::Primitive,
             }),
             TypeDescriptor::JubjubPoint => Ok(RustBinding {
-                rendered: "::moonproof_runtime::JubjubPoint".to_owned(),
+                rendered: "::moonproof::__codegen::runtime::JubjubPoint".to_owned(),
                 kind: BindingKind::Primitive,
             }),
             TypeDescriptor::Secp256k1Point => Ok(RustBinding {
-                rendered: "::moonproof_runtime::Secp256k1Point".to_owned(),
+                rendered: "::moonproof::__codegen::runtime::Secp256k1Point".to_owned(),
                 kind: BindingKind::Primitive,
             }),
             TypeDescriptor::Secp256r1Point => Ok(RustBinding {
-                rendered: "::moonproof_runtime::Secp256r1Point".to_owned(),
+                rendered: "::moonproof::__codegen::runtime::Secp256r1Point".to_owned(),
                 kind: BindingKind::Primitive,
             }),
             TypeDescriptor::Curve25519Point => Ok(RustBinding {
-                rendered: "::moonproof_runtime::Curve25519Point".to_owned(),
+                rendered: "::moonproof::__codegen::runtime::Curve25519Point".to_owned(),
                 kind: BindingKind::Primitive,
             }),
             TypeDescriptor::Counter => Ok(RustBinding {
@@ -501,7 +501,7 @@ fn resolve_opaque(ts_type: &str) -> Result<RustBinding> {
     let rendered = match ts_type {
         "string" => "String",
         "Uint8Array" => "Vec<u8>",
-        "JubjubPoint" => "::moonproof_runtime::JubjubPoint",
+        "JubjubPoint" => "::moonproof::__codegen::runtime::JubjubPoint",
         other => {
             return Err(CodegenError::UnsupportedOpaque {
                 ts_type: other.to_owned(),
@@ -578,19 +578,19 @@ mod tests {
         for (d, rendered) in [
             (
                 TypeDescriptor::JubjubPoint,
-                "::moonproof_runtime::JubjubPoint",
+                "::moonproof::__codegen::runtime::JubjubPoint",
             ),
             (
                 TypeDescriptor::Secp256k1Point,
-                "::moonproof_runtime::Secp256k1Point",
+                "::moonproof::__codegen::runtime::Secp256k1Point",
             ),
             (
                 TypeDescriptor::Secp256r1Point,
-                "::moonproof_runtime::Secp256r1Point",
+                "::moonproof::__codegen::runtime::Secp256r1Point",
             ),
             (
                 TypeDescriptor::Curve25519Point,
-                "::moonproof_runtime::Curve25519Point",
+                "::moonproof::__codegen::runtime::Curve25519Point",
             ),
         ] {
             assert_eq!(r.resolve("0", &d).unwrap().rendered, rendered, "{d:?}");

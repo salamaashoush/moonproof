@@ -76,7 +76,7 @@ macro_rules! impl_calls {
                         let __args_value = $crate::__impl_calls_build_args!(
                             $( $arg ),*
                         );
-                        let __result_value: ::moonproof_runtime::runtime_ir::RuntimeValue =
+                        let __result_value: $crate::ir::RuntimeValue =
                             self.call_named($circuit, __args_value).await?;
                         $crate::__impl_calls_decode_ret!(
                             __result_value,
@@ -108,15 +108,15 @@ macro_rules! __impl_calls_ret_ty {
 #[macro_export]
 macro_rules! __impl_calls_build_args {
     () => {
-        ::moonproof_runtime::runtime_ir::RuntimeValue::Null
+        $crate::ir::RuntimeValue::Null
     };
     ($only:ident) => {
-        <::moonproof_runtime::runtime_ir::RuntimeValue as ::core::convert::From<_>>::from($only)
+        <$crate::ir::RuntimeValue as ::core::convert::From<_>>::from($only)
     };
     ($($arg:ident),+ $(,)?) => {
-        ::moonproof_runtime::runtime_ir::RuntimeValue::Array(::std::vec![
+        $crate::ir::RuntimeValue::Array(::std::vec![
             $(
-                <::moonproof_runtime::runtime_ir::RuntimeValue as ::core::convert::From<_>>::from($arg)
+                <$crate::ir::RuntimeValue as ::core::convert::From<_>>::from($arg)
             ),+
         ])
     };
@@ -136,7 +136,10 @@ macro_rules! __impl_calls_decode_ret {
         decoded.map_err(|e| $crate::TestError::Call {
             contract: "<unknown>",
             circuit: $circuit.to_owned(),
-            source: ::anyhow::anyhow!("decode return value as `{}`: {e:?}", ::core::stringify!($t)),
+            source: $crate::__anyhow::anyhow!(
+                "decode return value as `{}`: {e:?}",
+                ::core::stringify!($t)
+            ),
         })
     }};
 }

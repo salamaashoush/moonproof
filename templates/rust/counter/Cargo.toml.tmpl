@@ -5,20 +5,13 @@ edition = "2021"
 build = "build.rs"
 
 [dependencies]
-# Codegen-emitted contract code (under `src/contracts/`) expands
-# `::moonproof_runtime::*` paths — this dep gives the compiler the
-# crate name to resolve them against.
+# Single-crate Moonproof SDK — backs both codegen-emitted contract modules
+# (`src/contracts/`) and the dApp client / prelude API.
+moonproof = {{dep_moonproof}}
+
+# Legacy direct imports still used by the template examples below.
 moonproof-runtime = {{dep_runtime}}
-
-# Dapp-facing facade. Single import surface: providers framework,
-# deploy / find_deployed / ContractCalls, project + wallet + cache
-# helpers.
 moonproof-dapp = {{dep_dapp}}
-
-# moonproof-test's trait + macro surface — the codegen-emitted
-# `Contract` impl + `impl_calls!`-emitted typed circuit methods on
-# `Deployed<C>` reach for it. Bare spec (no `sandbox` feature); the
-# docker-driven SandboxBackend is opted in via `[dev-dependencies]`.
 moonproof-test = {{dep_test}}
 
 serde = { version = "1", features = ["derive"] }
