@@ -35,3 +35,4 @@ the numbers stay reserved so old references resolve unambiguously.
 | [0009](0009-contract-testing.md) | Contract testing harness | Draft |
 | [0010](0010-test-and-automation-runner.md) | Test and automation runner | Accepted |
 | [0011](0011-circuit-cost-profiler-and-snapshot.md) | Circuit cost, block-budget & DUST profiler (`moonproof profile`) | Implemented |
+| [0012](0012-differential-conformance-harness.md) | Differential conformance harness (`IrExecutable` & `compact-lift` vs. upstream `compact-runtime`) | Implemented |

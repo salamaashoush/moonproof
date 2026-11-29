@@ -24,12 +24,9 @@ Tracked, research-first backlog of high-value framework capabilities for Midnigh
 - **Verified against:** `counter`, `vault`, `extracted_foreign_curves_provable` (real `bytes_written` incremental split), and `../OwlID` (`identity_registry`, `predicate_registry` `attestAgeGte` at 99.8% / 28-row headroom, `trust_registry` 3-tx incremental split).
 
 ### P1 — Real Differential Conformance Harness against Upstream `compactc` JS (`@midnight-ntwrk/compact-runtime`)
-- **Status:** Planned (needs RFC 0012)
-- **Why it matters:** Moonproof's IR executor (`crates/runtime`) and stock-output lifter (`crates/compact-lift`) must agree **byte-for-byte** with upstream `compactc`-emitted `contract/index.js` running on `@midnight-ntwrk/compact-runtime`. Any divergence in field arithmetic, alignment padding, Merkle updates, or zswap transcripts breaks real proofs on chain.
-- **Research prerequisites:**
-  - Pin exact `@midnight-ntwrk/compact-runtime` version matching `compactc 0.36.1` (`runtime 0.21.0`).
-  - Design a persistent Node/Bun worker protocol that loads upstream `contract/index.js`, constructs real `CircuitContext` / `ContractState` / `QueryContext` from the same initial state bytes, executes randomized sequences + scripted witnesses, and returns canonical `nextContractStateBytes`, `result`, `publicTranscript`, `privateTranscriptOutputs`, and revert diagnostics for byte-level diffing against `IrExecutable`.
-  - Exercise across all 15+ fixtures in `crates/test-fixtures/contracts/` (including `curve_points`, `members`, `predicate_registry`, `token_deposit`, `unshielded_payout`, `adder_caller`).
+- **Status:** Implemented — [RFC 0012](rfcs/0012-differential-conformance-harness.md) (`scripts/conformance-worker.mjs`, `crates/compact-lift/tests/upstream_conformance.rs`, `just conformance`)
+- **Verified across:** 14 real fixtures (`counter`, `adder`, `caller_probe`, `registry`, `members`, `curve_points`, `schnorr`, `schnorr_gate`, `timelock`, `mint`, `token_deposit`, `vault`, `unshielded_payout`, `predicate_registry`) running 3-way (Upstream `@midnight-ntwrk/compact-runtime@0.21.0` == Fork IR == Lifted IR) in ~0.6s, asserting byte-for-byte `ChargedState`, `input`/`output` `AlignedValue`, `privateTranscriptOutputs`, `publicTranscript` + `popeq` results, `ZswapLocalState`, witness logs, and revert parity.
+- **Real bug caught & fixed on first run:** `crates/compact-lift/src/contract.rs::rename_param_refs` previously round-tripped lifted circuit bodies through `serde_json::Value`, silently degrading `RuntimeValue::Bytes` literals (e.g. `new Uint8Array([...])` in `sendShielded`/`evolveNonce`) into hex `RuntimeValue::String` and breaking `vault::withdraw` on lifted IR; replaced with a direct byte-honest in-place AST renamer.
 
 ### P2 — Non-Node Compact Package Manager (`moonproof pkg`)
 - **Status:** Planned (needs RFC 0013)

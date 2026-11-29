@@ -10,8 +10,10 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use moonproof_runtime_ir::ir::{
-    Argument, CircuitBody, Constructor, Native, RuntimeIr, StateValue, Statement, TypeDescriptor,
+    Argument, CircuitBody, Constructor, Expression, Native, PathElement, RuntimeIr, StateValue,
+    Statement, TupleItem, TypeDescriptor,
 };
+use moonproof_runtime_ir::RuntimeValue;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{Class, ClassElement, Function, Program, Statement as JsStmt};
 
@@ -316,40 +318,187 @@ fn typed_circuit(
 /// local name to the canonical argument name. Targets only `var` reads,
 /// `assign` writes, and the `var` expressions embedded in vm-op `ref`
 /// units — local `const` bindings keep their self-consistent JS names.
-/// Operating over the serialized form covers all those positions
-/// (including the dynamically-typed vm-op bag) without per-variant churn.
+///
+/// Walks the AST in place (instead of round-tripping through
+/// `serde_json::Value`) so `RuntimeValue::Bytes` literals stay raw bytes
+/// and are never degraded into hex strings.
 fn rename_param_refs(
-    body: Statement,
+    mut body: Statement,
     map: &std::collections::HashMap<String, String>,
 ) -> Statement {
-    if map.is_empty() {
-        return body;
+    if !map.is_empty() {
+        rename_stmt(&mut body, map);
     }
-    let mut v = serde_json::to_value(&body).expect("serialize lifted body");
-    rename_var_names(&mut v, map);
-    serde_json::from_value(v).expect("deserialize renamed body")
+    body
 }
 
-fn rename_var_names(v: &mut serde_json::Value, map: &std::collections::HashMap<String, String>) {
+fn rename_stmt(stmt: &mut Statement, map: &std::collections::HashMap<String, String>) {
+    match stmt {
+        Statement::Seq { items } => {
+            for item in items {
+                rename_stmt(item, map);
+            }
+        }
+        Statement::If { cond, then, r#else } => {
+            rename_expr(cond, map);
+            rename_stmt(then, map);
+            if let Some(el) = r#else {
+                rename_stmt(el, map);
+            }
+        }
+        Statement::Const { value, .. } | Statement::Expr { value } => rename_expr(value, map),
+        Statement::ConstDestructure { .. } | Statement::Unimplemented | Statement::Noop => {}
+    }
+}
+
+fn rename_tuple_items(items: &mut [TupleItem], map: &std::collections::HashMap<String, String>) {
+    for item in items {
+        rename_expr(&mut item.value, map);
+    }
+}
+
+fn rename_exprs(exprs: &mut [Expression], map: &std::collections::HashMap<String, String>) {
+    for expr in exprs {
+        rename_expr(expr, map);
+    }
+}
+
+fn rename_rvs(rvs: &mut [RuntimeValue], map: &std::collections::HashMap<String, String>) {
+    for rv in rvs {
+        rename_rv(rv, map);
+    }
+}
+
+fn rename_expr(expr: &mut Expression, map: &std::collections::HashMap<String, String>) {
+    match expr {
+        Expression::Var { name } => {
+            if let Some(canon) = map.get(name.as_str()) {
+                *name = canon.clone();
+            }
+        }
+        Expression::Assign { name, value } => {
+            if let Some(canon) = map.get(name.as_str()) {
+                *name = canon.clone();
+            }
+            rename_expr(value, map);
+        }
+        Expression::If { cond, then, r#else } => {
+            rename_expr(cond, map);
+            rename_expr(then, map);
+            rename_expr(r#else, map);
+        }
+        Expression::Tuple { items } | Expression::Vector { items } => {
+            rename_tuple_items(items, map);
+        }
+        Expression::EltRef { value, .. }
+        | Expression::TupleRef { value, .. }
+        | Expression::TupleSlice { value, .. }
+        | Expression::Not { value }
+        | Expression::Cast { value, .. }
+        | Expression::SafeCast { value, .. }
+        | Expression::DowncastUnsigned { value, .. }
+        | Expression::FieldToBytes { value, .. }
+        | Expression::CastToField { value, .. }
+        | Expression::CastFromField { value, .. }
+        | Expression::CastFromBytes { value, .. }
+        | Expression::VectorToBytes { value, .. }
+        | Expression::BytesToVector { value, .. }
+        | Expression::CastFromEnum { value, .. }
+        | Expression::CastToEnum { value, .. }
+        | Expression::Assert { cond: value, .. } => rename_expr(value, map),
+        Expression::VectorRef { value: a, index: b, .. }
+        | Expression::BytesRef { value: a, index: b, .. }
+        | Expression::VectorSlice { value: a, start: b, .. }
+        | Expression::BytesSlice { value: a, start: b, .. }
+        | Expression::Binop { left: a, right: b, .. }
+        | Expression::Eq { left: a, right: b, .. }
+        | Expression::Neq { left: a, right: b, .. }
+        | Expression::And { left: a, right: b }
+        | Expression::Or { left: a, right: b } => {
+            rename_expr(a, map);
+            rename_expr(b, map);
+        }
+        Expression::Call { arguments: items, .. }
+        | Expression::New { arguments: items, .. }
+        | Expression::Seq { items } => rename_exprs(items, map),
+        Expression::Emit { payload, vm_ops, .. } => {
+            rename_expr(payload, map);
+            rename_vm_ops(vm_ops, map);
+        }
+        Expression::Map { function, arguments, .. } => {
+            rename_rv(function, map);
+            rename_rvs(arguments, map);
+        }
+        Expression::Fold { function, initial, arguments, .. } => {
+            rename_rv(function, map);
+            rename_rv(initial, map);
+            rename_rvs(arguments, map);
+        }
+        Expression::AdtOp(inv) => rename_adt_op(inv, map),
+        Expression::ContractCall { address, arguments, .. } => {
+            rename_expr(address, map);
+            rename_exprs(arguments, map);
+        }
+        Expression::Literal { .. }
+        | Expression::Default { .. }
+        | Expression::EnumRef { .. }
+        | Expression::Unimplemented => {}
+    }
+}
+
+fn rename_vm_ops(
+    vm_ops: &mut [moonproof_runtime_ir::ir::VmInstr],
+    map: &std::collections::HashMap<String, String>,
+) {
+    for op in vm_ops {
+        for val in op.0.values_mut() {
+            rename_rv(val, map);
+        }
+    }
+}
+
+fn rename_adt_op(
+    inv: &mut moonproof_runtime_ir::ir::AdtOpInvocation,
+    map: &std::collections::HashMap<String, String>,
+) {
+    for elt in &mut inv.field_path {
+        if let PathElement::Expr { value, .. } = elt {
+            rename_expr(value, map);
+        }
+    }
+    for arg in &mut inv.arguments {
+        rename_expr(arg, map);
+    }
+    rename_vm_ops(&mut inv.vm_ops, map);
+}
+
+fn rename_rv(v: &mut RuntimeValue, map: &std::collections::HashMap<String, String>) {
     match v {
-        serde_json::Value::Object(o) => {
+        RuntimeValue::Object(o) => {
             let is_ref = matches!(
-                o.get("expr").and_then(serde_json::Value::as_str),
+                o.get("expr").and_then(RuntimeValue::as_str),
                 Some("var" | "assign")
             );
             if is_ref
-                && let Some(serde_json::Value::String(name)) = o.get("name")
-                && let Some(canon) = map.get(name)
+                && let Some(RuntimeValue::String(name)) = o.get("name")
+                && let Some(canon) = map.get(name.as_str())
             {
-                let canon = canon.clone();
-                o.insert("name".to_owned(), serde_json::Value::String(canon));
+                o.insert("name".to_owned(), RuntimeValue::String(canon.clone()));
             }
             for val in o.values_mut() {
-                rename_var_names(val, map);
+                rename_rv(val, map);
             }
         }
-        serde_json::Value::Array(a) => a.iter_mut().for_each(|x| rename_var_names(x, map)),
-        _ => {}
+        RuntimeValue::Array(a) => {
+            for x in a {
+                rename_rv(x, map);
+            }
+        }
+        RuntimeValue::Null
+        | RuntimeValue::Bool(_)
+        | RuntimeValue::Int(_)
+        | RuntimeValue::Bytes(_)
+        | RuntimeValue::String(_) => {}
     }
 }
 

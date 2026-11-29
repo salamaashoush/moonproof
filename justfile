@@ -30,6 +30,10 @@ runtime-check:
     cargo xtask check-runtime-boundary
     cd packages/runtime && bun test
 
+# Run 3-way differential conformance (Upstream compact-runtime JS == Fork IR == Lifted IR).
+conformance:
+    MOONPROOF_REQUIRE_CONFORMANCE=1 cargo test -p moonproof-compact-lift --test upstream_conformance -- --nocapture
+
 # Build profile-guided optimized production binaries (requires rustup llvm-tools).
 pgo:
     bash scripts/pgo-build.sh
