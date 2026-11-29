@@ -9,7 +9,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use moonproof_codegen_core::{load_typed_contract_ir, lock::IrLock, ContentAddressedManifest};
 use notify::{EventKind, RecursiveMode, Watcher};
 
-use moonproof_config::paths::{managed_contract_dir, managed_dir};
+use moonproof_config::paths::{contract_output_dir, managed_contract_dir};
 
 use crate::cli::{CodegenArgs, CodegenLang};
 use crate::commands::compactc;
@@ -19,11 +19,7 @@ use crate::output;
 
 pub fn run(args: &CodegenArgs) -> Result<()> {
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let project_root = cfg.project_root()?;
     let json = output::is_json(false);
     if cfg.merged.contracts.is_empty() {
         if json {
@@ -469,13 +465,6 @@ pub(crate) fn codegen_lock_path(project_root: &Path, lang_id: &str, name: &str) 
         .join(format!("{name}.ir.lock.json"))
 }
 
-fn contract_output_dir(project_root: &Path, name: &str, section: &ContractSection) -> PathBuf {
-    if let Some(d) = &section.output_dir {
-        return project_root.join(d);
-    }
-    managed_dir(project_root, name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -483,7 +472,7 @@ mod tests {
     use tempfile::TempDir;
 
     fn touch_contract_dir(root: &Path, name: &str) {
-        let dir = managed_dir(root, name);
+        let dir = moonproof_config::paths::managed_dir(root, name);
         std::fs::create_dir_all(dir.join("keys")).unwrap();
         std::fs::create_dir_all(dir.join("zkir")).unwrap();
     }

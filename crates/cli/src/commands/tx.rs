@@ -676,12 +676,7 @@ fn normalize(raw: &str) -> String {
 /// Map the CLI `--wait` flag to a node-client submission stage,
 /// defaulting to the network-appropriate stage when omitted.
 fn resolve_stage(wait: Option<WaitMode>, network: &chain::NetworkConfig) -> SubmissionStage {
-    match wait {
-        Some(WaitMode::Submitted) => SubmissionStage::Submitted,
-        Some(WaitMode::InBlock) => SubmissionStage::InBlock,
-        Some(WaitMode::Finalized) => SubmissionStage::Finalized,
-        None => moonproof_wallet::session::default_submission_stage(network),
-    }
+    super::deploy::resolve_wait_stage(wait, network)
 }
 
 /// Resolve a status needle from the argument, reading stdin when it is

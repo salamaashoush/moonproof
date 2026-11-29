@@ -31,6 +31,21 @@ pub struct ResolvedConfig {
 }
 
 impl ResolvedConfig {
+    /// Resolve the project root directory (the parent directory of
+    /// `moonproof.toml`), falling back to the current working directory when
+    /// invoked outside a project.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if no project config was found and the current working
+    /// directory cannot be determined.
+    pub fn project_root(&self) -> Result<PathBuf> {
+        if let Some(root) = self.project_path.as_ref().and_then(|p| p.parent()) {
+            return Ok(root.to_path_buf());
+        }
+        std::env::current_dir().context("getting current working directory")
+    }
+
     /// Walk every layer in priority order and report the source of
     /// the first non-`None` value for `key` (a dotted path like
     /// `wallet.default_wallet` or `networks.localdev.node_ws`).

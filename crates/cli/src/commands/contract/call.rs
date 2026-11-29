@@ -40,11 +40,7 @@ pub fn run(args: ContractCallArgs) -> Result<()> {
 
 async fn run_async(args: ContractCallArgs) -> Result<()> {
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let project_root = cfg.project_root()?;
 
     let section = cfg
         .merged
@@ -90,6 +86,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         cfg.merged.private_state.as_ref(),
         &extra_zk_configs,
         contract_modules,
+        args.wait,
     )?;
 
     // Pick witness backend per CLI flags.  Order: cdylib > script >
@@ -166,7 +163,6 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
         outcome.finalized.block_height,
         address,
     );
-    let _ = args.wait; // wait stage not yet plumbed into runtime call surface
     Ok(())
 }
 
@@ -432,7 +428,6 @@ async fn run_staged(
         .await
         .with_context(|| format!("submit `{}.{}`", args.name, args.circuit))?;
     print_call_result(args, &finalized.tx_hash.0, finalized.block_height, address);
-    let _ = args.wait;
     Ok(())
 }
 

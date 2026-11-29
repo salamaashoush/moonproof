@@ -1,13 +1,14 @@
-//! `moonproof deploy` — submit one or more contract deploys to the
-//! configured network.
+//! `moonproof deploy` — thin CLI I/O shell over the sans-I/O
+//! [`moonproof_session::deploy::DeployMachine`].
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
 use moonproof_codegen_core::{load_typed_contract_ir, TypedContractIR};
+pub(crate) use moonproof_config::paths::{contract_output_dir, locate_runtime_ir};
 use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, InProcessProofProvider,
     IndexerPublicDataProvider, NodeClientMidnightProvider,
@@ -18,17 +19,24 @@ use moonproof_contracts::{
     FeeBalancingConfig, IncrementalDeployOptions, PassFee, PassFees, PlannedCircuit,
     TransactionBudget, DEFAULT_MAX_TX_BYTES,
 };
+use moonproof_node_client::SubmissionStage;
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_runtime::IrExecutable;
+use moonproof_session::deploy::{
+    build_deploy_plan, resolve_targets, toml_to_runtime, DeployAction, DeployMachine,
+    DeployMachineConfig, DeployPlan, DeployTargetPlan, SkipReason, DEFAULT_MAX_DUST_RETRIES,
+};
+pub(crate) use moonproof_session::deployments::{
+    deployment_cache_path, read_cache, update_cache, write_journal, DeploymentCache,
+};
 use moonproof_wallet::TokenType;
 use url::Url;
 
-use crate::cli::DeployArgs;
+use crate::cli::{DeployArgs, WaitMode};
 use crate::config::resolver::resolve;
 use crate::config::schema::{ContractSection, PrivateStateSection};
 use crate::wallet::{chain, private_state as wallet_private_state, unlock as ks_unlock};
 
-const REGISTER_DUST_RETRIES: u32 = 5;
 const REGISTER_DUST_BACKOFF: Duration = Duration::from_secs(6);
 
 pub fn run(args: DeployArgs, no_keychain: bool) -> Result<()> {
@@ -41,11 +49,7 @@ pub fn run(args: DeployArgs, no_keychain: bool) -> Result<()> {
 
 async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let project_root = cfg.project_root()?;
 
     let network = chain::resolve_network(args.network.as_deref())?;
     moonproof_session::wallet::confirm::confirm_irreversible_op(
@@ -53,35 +57,18 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
         "deploy contract(s) on mainnet",
     )?;
 
-    let mut target_sections = resolve_targets(&cfg.merged.contracts, &args.contracts)?;
+    let target_sections = resolve_targets(&cfg.merged.contracts, &args.contracts)?;
     if target_sections.is_empty() {
         println!("no contracts matched — nothing to deploy");
         return Ok(());
     }
 
-    // `--build` compiles each target's `.compact` source first (the
-    // compactc step of `moonproof build`). Runs before plan_hash /
-    // reconciliation so those see the freshly-emitted artifacts. A
-    // target with no `source` (pre-compiled only) is skipped.
     if args.build {
         compile_targets(&args, &cfg, &project_root, &target_sections)?;
     }
 
     let cache_path = deployment_cache_path(&project_root, &network.name);
-
-    // `--plan` walks every contract's local inputs, computes
-    // hashes + plan_hash + cache_state, emits one JSON object per
-    // contract, exits without touching the network. Useful as a CI
-    // gate ("would this deploy do anything?") and as the canonical
-    // input to `--resume`'s reconciliation check.
-    if args.plan {
-        let cache = read_cache(&cache_path)?;
-        for (name, section) in &target_sections {
-            let plan = build_deploy_plan(&project_root, &network.name, name, section, &cache)?;
-            println!("{}", serde_json::to_string_pretty(&plan)?);
-        }
-        return Ok(());
-    }
+    let cache = read_cache(&cache_path)?;
 
     if args.dry_run {
         for (name, section) in &target_sections {
@@ -95,32 +82,43 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
         return Ok(());
     }
 
-    // `--resume` filters targets to those that are not yet completed
-    // in the journal. Anything missing from the journal is left in —
-    // resuming a partial run also picks up newly-added contracts.
-    if args.resume {
-        let cache = read_cache(&cache_path)?;
-        target_sections.retain(|(name, _)| match cache.journal.get(name) {
-            Some(j) => j.state != JournalState::Completed,
-            None => true,
-        });
-        if target_sections.is_empty() {
-            println!("nothing to resume — every requested contract is already `completed`");
-            return Ok(());
+    let mut planned_targets = Vec::with_capacity(target_sections.len());
+    let mut section_map: BTreeMap<String, ContractSection> = BTreeMap::new();
+    for (name, section) in &target_sections {
+        let plan = build_deploy_plan(&project_root, &network.name, name, section, &cache)
+            .with_context(|| format!("planning {name}"))?;
+        if args.plan {
+            println!("{}", serde_json::to_string_pretty(&plan)?);
+        } else {
+            planned_targets.push(DeployTargetPlan {
+                plan,
+                depends_on: section.depends_on.clone(),
+            });
+            section_map.insert(name.clone(), section.clone());
         }
     }
-
-    // Reconciliation pre-flight. Walks every target's local plan
-    // against the cache, bails before unlocking the keystore /
-    // touching the network when a hash diverged without --force.
-    // Same check `deploy_one` performs internally; surfacing it here
-    // means a stale-cache run aborts in milliseconds instead of after
-    // a docker harness wait.
-    if !args.force {
-        preflight_reconcile(&project_root, &network.name, &cache_path, &target_sections)?;
+    if args.plan {
+        return Ok(());
     }
 
-    // Keystore + node + sync.
+    let machine = DeployMachine::new(
+        planned_targets,
+        cache,
+        DeployMachineConfig {
+            force: args.force,
+            resume: args.resume,
+            max_dust_retries: DEFAULT_MAX_DUST_RETRIES,
+        },
+    );
+
+    if machine.all_completed_for_resume() {
+        println!("nothing to resume — every requested contract is already `completed`");
+        return Ok(());
+    }
+
+    // Fail fast on hash/journal divergence before unlocking keystore or hitting network.
+    machine.preflight()?;
+
     let ks_name = resolve_keystore_name(&cfg, args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&ks_name, no_keychain)?;
     let wallet =
@@ -135,9 +133,10 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     check_wallet_funded(&synced, &session)?;
 
     let private_state_cfg = cfg.merged.private_state.clone();
-    Box::pin(deploy_all_targets(
+    Box::pin(drive_machine(
+        machine,
+        &section_map,
         &project_root,
-        &target_sections,
         &session,
         synced,
         &cache_path,
@@ -147,53 +146,300 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     .await
 }
 
-async fn deploy_all_targets(
+#[allow(clippy::too_many_arguments)]
+async fn drive_machine(
+    mut machine: DeployMachine,
+    sections: &BTreeMap<String, ContractSection>,
     project_root: &Path,
-    target_sections: &[(String, ContractSection)],
     session: &chain::WalletSession,
     mut synced: chain::FacadeState,
     cache_path: &Path,
     args: &DeployArgs,
     private_state_cfg: Option<&PrivateStateSection>,
 ) -> Result<()> {
-    // Re-sync the wallet after any contract submits a transaction so the next
-    // contract sees fresh unspent dust and never double-spends a prior deploy's
-    // dust UTXO.
-    let mut report = DeployReport::default();
-    let mut needs_resync = false;
-    for (name, section) in target_sections {
-        if needs_resync {
-            synced = chain::sync_wallet(session).await?;
-            needs_resync = false;
-        }
-        let outcome = Box::pin(deploy_one(
-            project_root,
-            name,
-            section,
-            session,
-            &synced,
-            cache_path,
-            args,
-            private_state_cfg,
-        ))
-        .await;
-        let json = crate::output::is_json(args.json);
-        match outcome {
-            Ok(o) => {
-                if !matches!(o, ContractOutcome::AlreadyDeployed { .. }) {
-                    needs_resync = true;
-                }
-                emit_line(name, &o, json);
-                report.results.push((name.clone(), o));
+    let json = crate::output::is_json(args.json);
+
+    loop {
+        match machine.next_action() {
+            DeployAction::Skip {
+                name,
+                address,
+                reason,
+            } => {
+                let outcome = ContractOutcome::AlreadyDeployed {
+                    address: address.unwrap_or_default(),
+                    cached: matches!(
+                        reason,
+                        SkipReason::CacheHit | SkipReason::ResumeAlreadyCompleted
+                    ),
+                };
+                emit_line(&name, &outcome, json);
             }
-            Err(e) => {
-                emit_failure_line(name, &e, json);
-                report.failed.push((name.clone(), format!("{e:#}")));
+            DeployAction::SkipBlockedByDependency {
+                name,
+                failed_dependency,
+            } => {
+                emit_blocked_line(&name, &failed_dependency, json);
+            }
+            DeployAction::RetryAfterDustBackoff {
+                name,
+                attempt,
+                max_retries,
+            } => {
+                eprintln!(
+                    "  dust-accrual race on attempt {attempt}/{max_retries} for `{name}`; retrying in {}s",
+                    REGISTER_DUST_BACKOFF.as_secs(),
+                );
+                tokio::time::sleep(REGISTER_DUST_BACKOFF).await;
+                synced = chain::sync_wallet(session).await?;
+            }
+            DeployAction::Deploy {
+                name,
+                plan,
+                attempt,
+                needs_wallet_resync,
+            } => {
+                if needs_wallet_resync {
+                    synced = chain::sync_wallet(session).await?;
+                }
+                let section = &sections[&name];
+                let started_at = chrono::Utc::now().to_rfc3339();
+                write_journal(
+                    cache_path,
+                    &name,
+                    machine.make_step_journal(&name, "build-providers", &started_at, attempt, None),
+                )?;
+                let outcome = Box::pin(execute_deploy_attempt(
+                    project_root,
+                    &plan,
+                    section,
+                    session,
+                    &synced,
+                    args,
+                    private_state_cfg,
+                ))
+                .await;
+                record_attempt_outcome(
+                    &mut machine,
+                    cache_path,
+                    &name,
+                    &started_at,
+                    attempt,
+                    outcome,
+                    json,
+                )?;
+            }
+            DeployAction::Done(summary) => return summary.into_result(),
+        }
+    }
+}
+
+fn record_attempt_outcome(
+    machine: &mut DeployMachine,
+    cache_path: &Path,
+    name: &str,
+    started_at: &str,
+    attempt: u32,
+    outcome: std::result::Result<ContractOutcome, AttemptError>,
+    json: bool,
+) -> Result<()> {
+    let finished_at = chrono::Utc::now().to_rfc3339();
+    match outcome {
+        Ok(ok) => {
+            let (entry, journal) = machine.record_deployed(
+                name,
+                ok.address(),
+                ok.tx_hash(),
+                ok.step_label(),
+                started_at,
+                &finished_at,
+                attempt,
+            );
+            update_cache(cache_path, name, entry)?;
+            write_journal(cache_path, name, journal)?;
+            emit_line(name, &ok, json);
+        }
+        Err(err) => {
+            let msg = format!("{:#}", err.err);
+            let (will_retry, journal) = machine.record_failed(
+                name,
+                err.step,
+                &msg,
+                started_at,
+                &finished_at,
+                err.retryable_dust,
+            );
+            write_journal(cache_path, name, journal)?;
+            if !will_retry {
+                emit_failure_line(name, &err.err, json);
             }
         }
     }
+    Ok(())
+}
 
-    report.into_result()
+struct AttemptError {
+    step: &'static str,
+    err: anyhow::Error,
+    retryable_dust: bool,
+}
+
+impl AttemptError {
+    fn fatal(step: &'static str, err: anyhow::Error) -> Self {
+        Self {
+            step,
+            err,
+            retryable_dust: false,
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn execute_deploy_attempt(
+    project_root: &Path,
+    plan: &DeployPlan,
+    section: &ContractSection,
+    session: &chain::WalletSession,
+    synced: &chain::FacadeState,
+    args: &DeployArgs,
+    private_state_cfg: Option<&PrivateStateSection>,
+) -> std::result::Result<ContractOutcome, AttemptError> {
+    let name = &plan.name;
+    let contract_dir = &plan.contract_dir;
+    let typed = load_typed_contract_ir(name, contract_dir)
+        .with_context(|| format!("loading typed IR for `{name}`"))
+        .map_err(|e| AttemptError::fatal("load-ir", e))?;
+    let providers = build_providers_with_callees(
+        session,
+        contract_dir,
+        project_root,
+        private_state_cfg,
+        &[],
+        None,
+        args.wait,
+    )
+    .map_err(|e| AttemptError::fatal("build-providers", e))?;
+    let sentinels = build_deploy_sentinels(project_root, &session.network.name, session, synced)
+        .map_err(|e| AttemptError::fatal("build-sentinels", e))?;
+    let constructor_args = build_constructor_args(section, &typed, &sentinels)
+        .map_err(|e| AttemptError::fatal("encode-constructor-args", e))?;
+    let executable =
+        IrExecutable::from_path(&plan.runtime_ir_path, Arc::new(moonproof_runtime::NoWitnesses))
+            .with_context(|| format!("loading IrExecutable for `{name}`"))
+            .map_err(|e| AttemptError::fatal("load-executable", e))?;
+    let planned = load_planned_circuits(&typed, &providers)
+        .await
+        .map_err(|e| AttemptError::fatal("load-verifier-keys", e))?;
+    let executable = Arc::new(attach_verifier_keys(executable, &planned));
+
+    let dust_sk = session.wallet.dust_secret_key();
+    let block_ts = synced.chain_tip_ts();
+    let ttl = chain::ttl_from(block_ts);
+    let fee_balancing = FeeBalancingConfig::from_synced(synced, dust_sk, ttl);
+
+    let deploy_opts = DeployOptions {
+        constructor_args,
+        initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        signing_key: None,
+        additional_coin_enc_public_key_mappings: None,
+        current_time: block_ts,
+        network_id: session.network.network_id.to_string(),
+        persistent_state: None,
+        fee_balancing: Some(fee_balancing),
+        register_circuits: None,
+    };
+
+    let max_tx_bytes = args.max_tx_bytes.unwrap_or(DEFAULT_MAX_TX_BYTES);
+    let ledger_parameters = synced.ledger_parameters().clone();
+    if args.incremental || section.incremental.unwrap_or(false) {
+        return submit_incremental(
+            name,
+            session,
+            executable,
+            providers,
+            deploy_opts,
+            planned,
+            max_tx_bytes,
+            ledger_parameters,
+        )
+        .await;
+    }
+
+    let budget = TransactionBudget::new(&ledger_parameters, max_tx_bytes);
+    ensure_single_shot_fits(
+        name,
+        &executable,
+        &providers,
+        &deploy_opts,
+        &planned,
+        &budget,
+        &ledger_parameters,
+    )
+    .await
+    .map_err(|e| AttemptError::fatal("oversize-precheck", e))?;
+
+    let mut rng = new_entropy_rng();
+    match Box::pin(deploy_contract(&mut rng, executable, providers, deploy_opts)).await {
+        Ok(deployed) => Ok(ContractOutcome::Deployed {
+            address: moonproof_runtime::state::contract_address_to_hex(
+                deployed.contract_address(),
+            ),
+            tx_hash: deployed.finalized_deploy_tx().tx_hash.0.clone(),
+        }),
+        Err(e) => {
+            let retryable_dust = format!("{e}").to_lowercase().contains("dust");
+            Err(AttemptError {
+                step: "submit-deploy",
+                err: anyhow!(e),
+                retryable_dust,
+            })
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn submit_incremental(
+    name: &str,
+    session: &chain::WalletSession,
+    executable: Arc<IrExecutable<moonproof_runtime::NoWitnesses>>,
+    providers: Arc<ErasedProviders>,
+    deploy: DeployOptions,
+    circuits: Vec<PlannedCircuit>,
+    max_tx_bytes: usize,
+    ledger_parameters: moonproof_ledger::ledger::structure::LedgerParameters,
+) -> std::result::Result<ContractOutcome, AttemptError> {
+    let pass_fees = CliPassFees { session };
+    let opts = IncrementalDeployOptions {
+        deploy,
+        circuits,
+        max_tx_bytes,
+        ledger_parameters,
+        network_id: session.network.network_id.to_string(),
+        pass_fees: &pass_fees,
+        sync_timeout: Duration::from_secs(180),
+    };
+    let mut rng = new_entropy_rng();
+    match Box::pin(deploy_contract_incremental(
+        &mut rng, executable, providers, opts,
+    ))
+    .await
+    {
+        Ok(outcome) => Ok(ContractOutcome::DeployedIncremental {
+            address: moonproof_runtime::state::contract_address_to_hex(
+                outcome.contract.contract_address(),
+            ),
+            tx_hash: outcome.contract.finalized_deploy_tx().tx_hash.0.clone(),
+            maintenance_passes: outcome.maintenance_passes.len(),
+            circuits: outcome.plan.total_circuits(),
+        }),
+        Err(e) => Err(AttemptError {
+            step: "incremental-deploy",
+            err: anyhow!(e).context(format!(
+                "incremental deploy of `{name}` failed (re-run with --incremental to resume; already-installed circuits are skipped)"
+            )),
+            retryable_dust: false,
+        }),
+    }
 }
 
 fn compile_targets(
@@ -223,51 +469,6 @@ fn compile_targets(
     Ok(())
 }
 
-fn preflight_reconcile(
-    project_root: &Path,
-    network_name: &str,
-    cache_path: &Path,
-    target_sections: &[(String, ContractSection)],
-) -> Result<()> {
-    let cache = read_cache(cache_path)?;
-    for (name, section) in target_sections {
-        let plan = build_deploy_plan(project_root, network_name, name, section, &cache)
-            .with_context(|| format!("planning {name}"))?;
-        if plan.cache_state == PlanCacheState::Diverged {
-            bail!(
-                "{name}: deployed at {} but local inputs diverged \
-                 (runtime_ir or keys hash changed); \
-                 re-run with `--force` to redeploy under the new hashes",
-                plan.cached_address.unwrap_or_default()
-            );
-        }
-    }
-    Ok(())
-}
-
-#[derive(Debug, Default)]
-struct DeployReport {
-    results: Vec<(String, ContractOutcome)>,
-    failed: Vec<(String, String)>,
-}
-
-impl DeployReport {
-    fn into_result(self) -> Result<()> {
-        if !self.failed.is_empty() {
-            bail!(
-                "{} contract(s) failed: {}",
-                self.failed.len(),
-                self.failed
-                    .iter()
-                    .map(|(n, _)| n.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            );
-        }
-        Ok(())
-    }
-}
-
 #[derive(Debug, Clone)]
 enum ContractOutcome {
     AlreadyDeployed {
@@ -284,6 +485,31 @@ enum ContractOutcome {
         maintenance_passes: usize,
         circuits: usize,
     },
+}
+
+impl ContractOutcome {
+    fn address(&self) -> &str {
+        match self {
+            Self::AlreadyDeployed { address, .. }
+            | Self::Deployed { address, .. }
+            | Self::DeployedIncremental { address, .. } => address,
+        }
+    }
+
+    fn tx_hash(&self) -> &str {
+        match self {
+            Self::AlreadyDeployed { .. } => "",
+            Self::Deployed { tx_hash, .. } | Self::DeployedIncremental { tx_hash, .. } => tx_hash,
+        }
+    }
+
+    fn step_label(&self) -> &'static str {
+        match self {
+            Self::AlreadyDeployed { .. } => "cache-hit",
+            Self::Deployed { .. } => "submit-deploy",
+            Self::DeployedIncremental { .. } => "incremental-deploy",
+        }
+    }
 }
 
 fn emit_line(name: &str, outcome: &ContractOutcome, json: bool) {
@@ -365,6 +591,21 @@ fn emit_line(name: &str, outcome: &ContractOutcome, json: bool) {
     }
 }
 
+fn emit_blocked_line(name: &str, failed_dependency: &str, json: bool) {
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "name": name,
+                "status": "blocked",
+                "blocked_by": failed_dependency,
+            })
+        );
+    } else {
+        eprintln!("{name}: skipped (dependency `{failed_dependency}` failed)");
+    }
+}
+
 fn emit_failure_line(name: &str, err: &anyhow::Error, json: bool) {
     if json {
         println!(
@@ -380,263 +621,8 @@ fn emit_failure_line(name: &str, err: &anyhow::Error, json: bool) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn deploy_one(
-    project_root: &Path,
-    name: &str,
-    section: &ContractSection,
-    session: &chain::WalletSession,
-    synced: &chain::FacadeState,
-    cache_path: &Path,
-    args: &DeployArgs,
-    private_state_cfg: Option<&PrivateStateSection>,
-) -> Result<ContractOutcome> {
-    let contract_dir = contract_output_dir(project_root, name, section);
-    if !contract_dir.exists() {
-        bail!(
-            "contract output dir not found at {} — run `moonproof build` first",
-            contract_dir.display()
-        );
-    }
-    let typed = load_typed_contract_ir(name, &contract_dir)
-        .with_context(|| format!("loading typed IR for `{name}`"))?;
-    let ir_path = locate_runtime_ir(&contract_dir);
-    let runtime_ir_hash = sha256_file(&ir_path)?;
-    let manifest_hash = sha256_dir(&contract_dir.join("keys"))?;
-    let raw_args = raw_constructor_args_json(section)?;
-    let plan_hash = compute_plan_hash(
-        &session.network.name,
-        &runtime_ir_hash,
-        &manifest_hash,
-        &raw_args,
-    );
-
-    let cache = read_cache(cache_path)?;
-    if !args.force {
-        if let Some(outcome) =
-            reconcile_with_cache(&cache, name, &runtime_ir_hash, &manifest_hash, &plan_hash)?
-        {
-            return Ok(outcome);
-        }
-    }
-
-    let target = DeployTarget {
-        name,
-        cache_path,
-        runtime_ir_hash,
-        manifest_hash,
-        plan_hash,
-        started_at: chrono::Utc::now().to_rfc3339(),
-    };
-    target.journal(JournalState::InFlight, 0, "build-providers", None)?;
-
-    // Build providers + executable.
-    let providers = build_providers(session, &contract_dir, project_root, private_state_cfg)?;
-    let sentinels = build_deploy_sentinels(project_root, &session.network.name, session, synced)?;
-    let constructor_args = build_constructor_args(section, &typed, &sentinels)?;
-    let executable = Arc::new(
-        IrExecutable::from_path(&ir_path, Arc::new(moonproof_runtime::NoWitnesses))
-            .with_context(|| format!("loading IrExecutable for `{name}`"))?,
-    );
-    let planned = load_planned_circuits(&typed, &providers).await?;
-    let executable = attach_verifier_keys(executable, &planned);
-
-    let dust_sk = session.wallet.dust_secret_key();
-    let block_ts = synced.chain_tip_ts();
-    let ttl = chain::ttl_from(block_ts);
-    let fee_balancing = FeeBalancingConfig::from_synced(synced, dust_sk, ttl);
-
-    let deploy_opts = DeployOptions {
-        constructor_args,
-        initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
-        signing_key: None,
-        additional_coin_enc_public_key_mappings: None,
-        current_time: block_ts,
-        network_id: session.network.network_id.to_string(),
-        persistent_state: None,
-        fee_balancing: Some(fee_balancing),
-        register_circuits: None,
-    };
-
-    let max_tx_bytes = args.max_tx_bytes.unwrap_or(DEFAULT_MAX_TX_BYTES);
-    let ledger_parameters = synced.ledger_parameters().clone();
-    let budget = TransactionBudget::new(&ledger_parameters, max_tx_bytes);
-
-    // ── Incremental deploy ──────────────────────────────────────────
-    // Split the contract across a deploy + maintenance transactions when
-    // requested on the CLI (`--incremental`) or declaratively in
-    // `[contracts.<name>] incremental = true`.
-    if args.incremental || section.incremental.unwrap_or(false) {
-        let pass_fees = CliPassFees { session };
-        let opts = IncrementalDeployOptions {
-            deploy: deploy_opts,
-            circuits: planned,
-            max_tx_bytes,
-            ledger_parameters,
-            network_id: session.network.network_id.to_string(),
-            pass_fees: &pass_fees,
-            sync_timeout: Duration::from_secs(180),
-        };
-        return deploy_incremental(&target, executable, providers, opts).await;
-    }
-
-    ensure_single_shot_fits(
-        &target,
-        &executable,
-        &providers,
-        &deploy_opts,
-        &planned,
-        &budget,
-        &ledger_parameters,
-    )
-    .await?;
-
-    let _ = args.wait;
-    submit_with_dust_retry(&target, &executable, &providers, &deploy_opts).await
-}
-
-/// Cache + journal lookup. Three reconciliation cases:
-///   1. Cache hit, hashes match → skip (idempotent re-run).
-///   2. Cache hit, hashes diverged → bail with typed error
-///      pointing at `--force`. Silent re-deploy is the footgun
-///      every CI war story warns against.
-///   3. No cache hit, journal records a prior failure with a
-///      different `plan_hash` → bail with the same `--force` ask
-///      so a "fix the args, retry" workflow doesn't accidentally
-///      lose track of the original attempt.
-fn reconcile_with_cache(
-    cache: &DeploymentCache,
-    name: &str,
-    runtime_ir_hash: &str,
-    manifest_hash: &str,
-    plan_hash: &str,
-) -> Result<Option<ContractOutcome>> {
-    if let Some(existing) = cache.contracts.get(name) {
-        if existing.runtime_ir_hash == runtime_ir_hash && existing.manifest_hash == manifest_hash {
-            return Ok(Some(ContractOutcome::AlreadyDeployed {
-                address: existing.address.clone(),
-                cached: true,
-            }));
-        }
-        bail!(
-            "{name}: deployed at {} but local inputs diverged (runtime_ir or keys hash changed); \
-             re-run with `--force` to redeploy under the new hashes",
-            existing.address
-        );
-    }
-    if let Some(j) = cache.journal.get(name) {
-        if j.state == JournalState::Failed && j.plan_hash != plan_hash {
-            bail!(
-                "{name}: prior attempt failed under a different plan_hash ({}); \
-                 re-run with `--force` to discard the old journal entry and submit fresh",
-                &j.plan_hash[..8.min(j.plan_hash.len())]
-            );
-        }
-    }
-    Ok(None)
-}
-
-struct DeployTarget<'a> {
-    name: &'a str,
-    cache_path: &'a Path,
-    runtime_ir_hash: String,
-    manifest_hash: String,
-    plan_hash: String,
-    started_at: String,
-}
-
-impl DeployTarget<'_> {
-    fn journal(
-        &self,
-        state: JournalState,
-        retry_count: u32,
-        last_step: &str,
-        last_error: Option<String>,
-    ) -> Result<()> {
-        let finished_at =
-            (state != JournalState::InFlight).then(|| chrono::Utc::now().to_rfc3339());
-        write_journal(
-            self.cache_path,
-            self.name,
-            JournalEntry {
-                state,
-                plan_hash: self.plan_hash.clone(),
-                started_at: self.started_at.clone(),
-                finished_at,
-                retry_count,
-                last_step: Some(last_step.to_owned()),
-                last_error,
-            },
-        )
-    }
-
-    fn record_deployed(
-        &self,
-        address: &str,
-        tx_hash: &str,
-        retry_count: u32,
-        last_step: &str,
-    ) -> Result<()> {
-        update_cache(
-            self.cache_path,
-            self.name,
-            DeploymentEntry {
-                address: address.to_owned(),
-                tx_hash: tx_hash.to_owned(),
-                runtime_ir_hash: self.runtime_ir_hash.clone(),
-                manifest_hash: self.manifest_hash.clone(),
-            },
-        )?;
-        self.journal(JournalState::Completed, retry_count, last_step, None)
-    }
-}
-
-async fn deploy_incremental(
-    target: &DeployTarget<'_>,
-    executable: Arc<IrExecutable<moonproof_runtime::NoWitnesses>>,
-    providers: Arc<ErasedProviders>,
-    opts: IncrementalDeployOptions<'_>,
-) -> Result<ContractOutcome> {
-    let name = target.name;
-    let mut rng = rand::rngs::StdRng::from_entropy_compat();
-    match Box::pin(deploy_contract_incremental(
-        &mut rng, executable, providers, opts,
-    ))
-    .await
-    {
-        Ok(outcome) => {
-            let address = moonproof_runtime::state::contract_address_to_hex(
-                outcome.contract.contract_address(),
-            );
-            let tx_hash = outcome.contract.finalized_deploy_tx().tx_hash.0.clone();
-            target.record_deployed(&address, &tx_hash, 0, "incremental-deploy")?;
-            Ok(ContractOutcome::DeployedIncremental {
-                address,
-                tx_hash,
-                maintenance_passes: outcome.maintenance_passes.len(),
-                circuits: outcome.plan.total_circuits(),
-            })
-        }
-        Err(e) => {
-            target.journal(
-                JournalState::Failed,
-                0,
-                "incremental-deploy",
-                Some(format!("{e}")),
-            )?;
-            Err(anyhow!(e)).with_context(|| {
-                format!("incremental deploy of `{name}` failed (re-run with --incremental to resume; already-installed circuits are skipped)")
-            })
-        }
-    }
-}
-
-/// Before attempting a one-transaction deploy, measure it as the
-/// node will price it. If it would exceed the per-transaction limits,
-/// stop with a hint to use --incremental rather than submit a doomed
-/// transaction.
 async fn ensure_single_shot_fits(
-    target: &DeployTarget<'_>,
+    name: &str,
     executable: &Arc<IrExecutable<moonproof_runtime::NoWitnesses>>,
     providers: &Arc<ErasedProviders>,
     deploy_opts: &DeployOptions,
@@ -644,8 +630,7 @@ async fn ensure_single_shot_fits(
     budget: &TransactionBudget,
     ledger_parameters: &moonproof_ledger::ledger::structure::LedgerParameters,
 ) -> Result<()> {
-    let name = target.name;
-    let mut rng = rand::rngs::StdRng::from_entropy_compat();
+    let mut rng = new_entropy_rng();
     let single_shot = measure_deploy_tx(
         &mut rng,
         executable.as_ref(),
@@ -657,7 +642,7 @@ async fn ensure_single_shot_fits(
     .await
     .with_context(|| format!("measuring single-shot deploy for `{name}`"))?;
     if let Some(excess) = budget.excess(&single_shot) {
-        let mut rng = rand::rngs::StdRng::from_entropy_compat();
+        let mut rng = new_entropy_rng();
         let plan = plan_deploy(
             &mut rng,
             executable.as_ref(),
@@ -669,12 +654,6 @@ async fn ensure_single_shot_fits(
         )
         .await
         .with_context(|| format!("planning incremental deploy for `{name}`"))?;
-        target.journal(
-            JournalState::Failed,
-            0,
-            "oversize-precheck",
-            Some("deploy exceeds the per-transaction limits".to_owned()),
-        )?;
         bail!(
             "contract `{name}`: a single-shot deploy needs {excess} ({} circuit(s)), so the \
              node would refuse it. Re-run with `--incremental` to deploy across {} \
@@ -688,91 +667,21 @@ async fn ensure_single_shot_fits(
     Ok(())
 }
 
-/// Submit with dust-accrual retry.
-async fn submit_with_dust_retry(
-    target: &DeployTarget<'_>,
-    executable: &Arc<IrExecutable<moonproof_runtime::NoWitnesses>>,
-    providers: &Arc<ErasedProviders>,
-    deploy_opts: &DeployOptions,
-) -> Result<ContractOutcome> {
-    let name = target.name;
-    let mut last_err: Option<anyhow::Error> = None;
-    for attempt in 0..=REGISTER_DUST_RETRIES {
-        let mut rng = rand::rngs::StdRng::from_entropy_compat();
-        match Box::pin(deploy_contract(
-            &mut rng,
-            executable.clone(),
-            providers.clone(),
-            DeployOptions {
-                constructor_args: deploy_opts.constructor_args.clone(),
-                initial_private_state: deploy_opts.initial_private_state.clone(),
-                signing_key: deploy_opts.signing_key.clone(),
-                additional_coin_enc_public_key_mappings: deploy_opts
-                    .additional_coin_enc_public_key_mappings
-                    .clone(),
-                current_time: deploy_opts.current_time,
-                network_id: deploy_opts.network_id.clone(),
-                persistent_state: None,
-                fee_balancing: deploy_opts.fee_balancing.clone(),
-                register_circuits: deploy_opts.register_circuits.clone(),
-            },
-        ))
-        .await
-        {
-            Ok(deployed) => {
-                let address =
-                    moonproof_runtime::state::contract_address_to_hex(deployed.contract_address());
-                // Inner string is the indexer-resolvable hash; the
-                // `{:?}` Debug form wrapped it in `TransactionHash("…")`.
-                let tx_hash = deployed.finalized_deploy_tx().tx_hash.0.clone();
-                target.record_deployed(&address, &tx_hash, attempt, "submit-deploy")?;
-                return Ok(ContractOutcome::Deployed { address, tx_hash });
-            }
-            Err(e) => {
-                let msg = format!("{e}");
-                if attempt < REGISTER_DUST_RETRIES && msg.to_lowercase().contains("dust") {
-                    eprintln!(
-                        "  dust-accrual race on attempt {}/{REGISTER_DUST_RETRIES} for `{name}`; retrying in {}s",
-                        attempt + 1,
-                        REGISTER_DUST_BACKOFF.as_secs(),
-                    );
-                    target.journal(
-                        JournalState::InFlight,
-                        attempt + 1,
-                        "dust-accrual-retry",
-                        Some(msg.clone()),
-                    )?;
-                    tokio::time::sleep(REGISTER_DUST_BACKOFF).await;
-                    last_err = Some(anyhow!(e));
-                    continue;
-                }
-                target.journal(JournalState::Failed, attempt, "submit-deploy", Some(msg))?;
-                return Err(anyhow!(e));
-            }
-        }
+/// Map the CLI `--wait` flag to a node-client [`SubmissionStage`], defaulting
+/// to the network-appropriate stage when omitted.
+pub(crate) fn resolve_wait_stage(
+    wait: Option<WaitMode>,
+    network: &chain::NetworkConfig,
+) -> SubmissionStage {
+    match wait {
+        Some(WaitMode::Submitted) => SubmissionStage::Submitted,
+        Some(WaitMode::InBlock) => SubmissionStage::InBlock,
+        Some(WaitMode::Finalized) => SubmissionStage::Finalized,
+        None => moonproof_wallet::session::default_submission_stage(network),
     }
-    let err_msg = last_err.as_ref().map_or_else(
-        || "deploy retries exhausted".to_owned(),
-        |e| format!("{e:#}"),
-    );
-    target.journal(
-        JournalState::Failed,
-        REGISTER_DUST_RETRIES,
-        "dust-accrual-retry-exhausted",
-        Some(err_msg),
-    )?;
-    Err(last_err.unwrap_or_else(|| anyhow!("deploy retries exhausted")))
 }
 
-/// Compose a `ContractProviders` bundle from the synced wallet
-/// session.  `ZkConfig` points at the contract's compactc output dir
-/// (where `keys/<circuit>.{prover,verifier}` live).
-///
-/// `private_state_cfg` and `project_root` drive the disk-backed
-/// private-state provider lookup. Pass `None` for `private_state_cfg`
-/// to fall back to the legacy in-memory provider; the same effect can
-/// be achieved with `[private_state] disabled = true` in the project
-/// config.
+/// Compose a `ContractProviders` bundle from the synced wallet session.
 pub(crate) fn build_providers(
     session: &chain::WalletSession,
     contract_dir: &Path,
@@ -786,11 +695,13 @@ pub(crate) fn build_providers(
         private_state_cfg,
         &[],
         None,
+        None,
     )
 }
 
-/// Like [`build_providers`], additionally attaching sibling contract ZK configs
-/// and a [`ContractModuleProvider`] for cross-contract calls.
+/// Like [`build_providers`], additionally attaching sibling contract ZK configs,
+/// a `ContractModuleProvider` for cross-contract calls, and the requested
+/// `--wait` submission stage.
 pub(crate) fn build_providers_with_callees(
     session: &chain::WalletSession,
     contract_dir: &Path,
@@ -798,6 +709,7 @@ pub(crate) fn build_providers_with_callees(
     private_state_cfg: Option<&PrivateStateSection>,
     extra_zk_configs: &[Arc<dyn moonproof_contracts::providers::ZkConfigProvider>],
     contract_modules: Option<Arc<dyn moonproof_contracts::providers::ContractModuleProvider>>,
+    wait: Option<WaitMode>,
 ) -> Result<Arc<ErasedProviders>> {
     let private_state = wallet_private_state::build(project_root, private_state_cfg, session)?;
     let public_data = Arc::new(
@@ -821,7 +733,10 @@ pub(crate) fn build_providers_with_callees(
     let wallet_provider = Arc::new(FacadeWalletProvider::new(coin_pk, enc_pk));
 
     let _node_url = Url::parse(&session.network.node_ws).context("parsing node WebSocket URL")?;
-    let midnight = Arc::new(NodeClientMidnightProvider::new(session.node.clone()));
+    let wait_stage = resolve_wait_stage(wait, &session.network);
+    let midnight = Arc::new(
+        NodeClientMidnightProvider::new(session.node.clone()).with_wait_stage(wait_stage),
+    );
 
     let mut providers = ErasedProviders::builder()
         .private_state(private_state)
@@ -837,9 +752,6 @@ pub(crate) fn build_providers_with_callees(
     Ok(Arc::new(providers))
 }
 
-/// Load every provable circuit's verifier key from the contract's
-/// `keys/` dir, paired with its id. Drives both the executable's
-/// verifier-key table and the incremental planner (key sizes).
 async fn load_planned_circuits(
     typed: &TypedContractIR,
     providers: &ErasedProviders,
@@ -859,30 +771,17 @@ async fn load_planned_circuits(
     Ok(out)
 }
 
-/// Attach the loaded verifier keys to the executable so its deploy
-/// embeds them (or the subset an incremental deploy registers).
 fn attach_verifier_keys(
-    exec: Arc<IrExecutable<moonproof_runtime::NoWitnesses>>,
+    exec: IrExecutable<moonproof_runtime::NoWitnesses>,
     planned: &[PlannedCircuit],
-) -> Arc<IrExecutable<moonproof_runtime::NoWitnesses>> {
+) -> IrExecutable<moonproof_runtime::NoWitnesses> {
     let keys: std::collections::HashMap<String, VerifierKey> = planned
         .iter()
         .map(|c| (c.id.as_str().to_owned(), c.vk.clone()))
         .collect();
-    let exec_with_keys = match Arc::try_unwrap(exec) {
-        Ok(e) => e.with_verifier_keys(keys),
-        Err(arc) => {
-            // Already shared — re-build by re-loading.  Cheap, IR
-            // already in memory.
-            (*arc).clone_with_verifier_keys(keys)
-        }
-    };
-    Arc::new(exec_with_keys)
+    exec.with_verifier_keys(keys)
 }
 
-/// Fee source for incremental maintenance passes. Re-syncs the wallet
-/// before each pass so the returned dust reflects prior passes' spends
-/// (reusing one snapshot would double-spend).
 struct CliPassFees<'a> {
     session: &'a chain::WalletSession,
 }
@@ -917,97 +816,6 @@ fn encode_enc_pk(keys: &moonproof_ledger::zswap::keys::SecretKeys) -> Result<Enc
         .try_into()
         .map_err(|_| anyhow!("encryption public key is {} bytes, expected 32", buf.len()))?;
     Ok(EncPublicKey(arr))
-}
-
-pub(crate) fn contract_output_dir(
-    project_root: &Path,
-    name: &str,
-    section: &ContractSection,
-) -> PathBuf {
-    if let Some(d) = &section.output_dir {
-        return project_root.join(d);
-    }
-    moonproof_config::paths::managed_dir(project_root, name)
-}
-
-/// Resolve which contracts to deploy and order them so dependencies
-/// land before their dependents. When `requested` is empty, deploy
-/// every contract. Otherwise, deploy the requested set plus the
-/// transitive closure of their `depends_on` chain — deploying a
-/// dependent without its deps would fail at call time.
-fn resolve_targets(
-    all: &BTreeMap<String, ContractSection>,
-    requested: &[String],
-) -> Result<Vec<(String, ContractSection)>> {
-    // First: error early on unknown explicit names so the user gets a
-    // typo report instead of a silent skip.
-    for n in requested {
-        if !all.contains_key(n) {
-            bail!("contract `{n}` is not declared in [contracts.*] of moonproof.toml");
-        }
-    }
-
-    // Validate every declared depends_on resolves to a sibling — same
-    // check whether the user requested a specific subset or all. A
-    // missing dep is always a config bug; never wait until a partial
-    // deploy to surface it.
-    for (name, s) in all {
-        for dep in &s.depends_on {
-            if !all.contains_key(dep) {
-                bail!(
-                    "contract `{name}` depends_on unknown contract `{dep}` (no \
-                     [contracts.{dep}] section in moonproof.toml)",
-                );
-            }
-        }
-    }
-
-    // Wanted set: explicit list expanded via depends_on closure, or
-    // every contract when no explicit list.
-    let mut wanted: std::collections::BTreeSet<String> = if requested.is_empty() {
-        all.keys().cloned().collect()
-    } else {
-        let mut out = std::collections::BTreeSet::new();
-        let mut stack: Vec<String> = requested.to_vec();
-        while let Some(n) = stack.pop() {
-            if !out.insert(n.clone()) {
-                continue;
-            }
-            if let Some(s) = all.get(&n) {
-                for dep in &s.depends_on {
-                    if all.contains_key(dep) {
-                        stack.push(dep.clone());
-                    } else {
-                        bail!(
-                            "contract `{n}` depends_on unknown contract `{dep}` (no \
-                             [contracts.{dep}] section in moonproof.toml)",
-                        );
-                    }
-                }
-            }
-        }
-        out
-    };
-
-    // Build a synthetic Config with only the wanted contracts so we
-    // can reuse moonproof_config's topo sort. Cheap — clones only the
-    // relevant ContractSections.
-    let mut sub = moonproof_config::schema::Config::default();
-    for name in &wanted {
-        sub.contracts.insert(name.clone(), all[name].clone());
-    }
-    let order = moonproof_config::contracts_graph::topological_order(&sub)
-        .map_err(|e| anyhow!("contract dependency graph error: {e}"))?;
-
-    // Drop names we don't want (defensive; topological_order returns
-    // exactly the wanted set since `sub` only contains them).
-    wanted.retain(|n| order.contains(n));
-    let _ = wanted;
-
-    Ok(order
-        .into_iter()
-        .map(|n| (n.clone(), all[&n].clone()))
-        .collect())
 }
 
 pub(crate) fn resolve_keystore_name(
@@ -1052,10 +860,6 @@ pub(crate) fn check_wallet_funded(
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Constructor args (toml::Value -> serde_json::Value)
-// ---------------------------------------------------------------------------
-
 pub(crate) fn build_constructor_args(
     section: &ContractSection,
     typed: &TypedContractIR,
@@ -1099,9 +903,6 @@ pub(crate) fn build_constructor_args(
     Ok(RuntimeValue::Array(values))
 }
 
-/// Build the sentinel resolver for `moonproof deploy` — same shape
-/// as the one `contract call` uses, minus the per-network deployment
-/// cache pre-load (deploy is itself populating the cache).
 fn build_deploy_sentinels(
     project_root: &Path,
     network_name: &str,
@@ -1154,291 +955,14 @@ fn build_deploy_sentinels(
     })
 }
 
-fn toml_to_json(v: &toml::Value) -> Result<serde_json::Value> {
-    use serde_json::Value as J;
-    Ok(match v {
-        toml::Value::String(s) => J::String(s.clone()),
-        toml::Value::Integer(i) => J::Number((*i).into()),
-        toml::Value::Float(f) => serde_json::Number::from_f64(*f).map_or(J::Null, J::Number),
-        toml::Value::Boolean(b) => J::Bool(*b),
-        toml::Value::Datetime(d) => J::String(d.to_string()),
-        toml::Value::Array(arr) => J::Array(arr.iter().map(toml_to_json).collect::<Result<_>>()?),
-        toml::Value::Table(t) => {
-            let mut m = serde_json::Map::with_capacity(t.len());
-            for (k, v) in t {
-                m.insert(k.clone(), toml_to_json(v)?);
-            }
-            J::Object(m)
-        }
-    })
-}
-
-/// Direct `toml::Value` → [`moonproof_runtime_ir::RuntimeValue`]
-/// conversion used by [`build_constructor_args`]. Skips the
-/// `serde_json::Value` intermediate the CLI used to thread through
-/// the encoder. Floats — Compact has no float type — surface as
-/// strings so the encoder's typed coercion can decide what to do
-/// with them, matching the behaviour of `From<JsonValue> for
-/// RuntimeValue` for `Number(f64)`.
-fn toml_to_runtime(v: &toml::Value) -> Result<moonproof_runtime_ir::RuntimeValue> {
-    use moonproof_runtime_ir::RuntimeValue as R;
-    Ok(match v {
-        toml::Value::String(s) => R::String(s.clone()),
-        toml::Value::Integer(i) => R::Int(i128::from(*i)),
-        toml::Value::Float(f) => R::String(format!("{f}")),
-        toml::Value::Boolean(b) => R::Bool(*b),
-        toml::Value::Datetime(d) => R::String(d.to_string()),
-        toml::Value::Array(arr) => {
-            R::Array(arr.iter().map(toml_to_runtime).collect::<Result<_>>()?)
-        }
-        toml::Value::Table(t) => {
-            let mut m = std::collections::BTreeMap::new();
-            for (k, v) in t {
-                m.insert(k.clone(), toml_to_runtime(v)?);
-            }
-            R::Object(m)
-        }
-    })
-}
-
-// ---------------------------------------------------------------------------
-// .moonproof/deployments/<network>.toml cache
-//
-// Types + read/write helpers live in `moonproof_session::deployments`
-// — shared by CLI deploy, REPL deploy host fn, and any future surface
-// that touches the cache. Re-exported here so the rest of this file
-// can keep its internal `pub(crate)` references without prefix churn.
-// ---------------------------------------------------------------------------
-
-pub(crate) use moonproof_session::deployments::{
-    compute_plan_hash, deployment_cache_path, read_cache, update_cache, write_journal,
-    DeploymentCache, DeploymentEntry, JournalEntry, JournalState,
-};
-
-/// Resolve the location of `runtime-ir.cbor` — accept compactc's
-/// nested `compiler/runtime-ir.cbor` layout as well as the
-/// fixture-style flat layout.
-pub(crate) fn locate_runtime_ir(contract_dir: &Path) -> PathBuf {
-    let nested = contract_dir.join("compiler").join("runtime-ir.cbor");
-    if nested.exists() {
-        return nested;
-    }
-    contract_dir.join("runtime-ir.cbor")
-}
-
-/// Snapshot of a single contract's deploy plan. Emitted as JSON by
-/// `moonproof deploy --plan` for CI gating; the same struct drives the
-/// reconciliation check inside `deploy_one`.
-#[derive(Debug, Clone, serde::Serialize)]
-pub(crate) struct DeployPlan {
-    pub name: String,
-    pub network: String,
-    pub contract_dir: PathBuf,
-    pub runtime_ir_path: PathBuf,
-    pub runtime_ir_hash: String,
-    pub manifest_hash: String,
-    pub constructor_args: serde_json::Value,
-    pub plan_hash: String,
-    pub cached_address: Option<String>,
-    pub cache_state: PlanCacheState,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum PlanCacheState {
-    /// No prior deployment recorded.
-    Fresh,
-    /// Cache hit; `runtime_ir` + manifest hashes match → would skip.
-    UpToDate,
-    /// Cache hit but inputs diverged → `--force` required to redeploy.
-    Diverged,
-}
-
-/// Raw, un-resolved constructor args. Used for `plan_hash` so the same
-/// project produces the same hash across runs without needing the
-/// wallet/sentinels available — `@wallet` stays `@wallet` here, the
-/// resolved bytes only matter at submission time.
-pub(crate) fn raw_constructor_args_json(section: &ContractSection) -> Result<serde_json::Value> {
-    if section.constructor_args.is_empty() {
-        return Ok(serde_json::Value::Null);
-    }
-    let mut map = serde_json::Map::new();
-    for (k, v) in &section.constructor_args {
-        map.insert(k.clone(), toml_to_json(v)?);
-    }
-    Ok(serde_json::Value::Object(map))
-}
-
-pub(crate) fn build_deploy_plan(
-    project_root: &Path,
-    network: &str,
-    name: &str,
-    section: &ContractSection,
-    cache: &DeploymentCache,
-) -> Result<DeployPlan> {
-    let contract_dir = contract_output_dir(project_root, name, section);
-    if !contract_dir.exists() {
-        bail!(
-            "contract output dir not found at {} — run `moonproof build` first",
-            contract_dir.display()
-        );
-    }
-    let ir_path = locate_runtime_ir(&contract_dir);
-    let runtime_ir_hash = sha256_file(&ir_path)?;
-    let manifest_hash = sha256_dir(&contract_dir.join("keys"))?;
-    let constructor_args = raw_constructor_args_json(section)?;
-    let plan_hash = compute_plan_hash(network, &runtime_ir_hash, &manifest_hash, &constructor_args);
-    let (cached_address, cache_state) = match cache.contracts.get(name) {
-        Some(e) if e.runtime_ir_hash == runtime_ir_hash && e.manifest_hash == manifest_hash => {
-            (Some(e.address.clone()), PlanCacheState::UpToDate)
-        }
-        Some(e) => (Some(e.address.clone()), PlanCacheState::Diverged),
-        None => (None, PlanCacheState::Fresh),
-    };
-    Ok(DeployPlan {
-        name: name.to_owned(),
-        network: network.to_owned(),
-        contract_dir,
-        runtime_ir_path: ir_path,
-        runtime_ir_hash,
-        manifest_hash,
-        constructor_args,
-        plan_hash,
-        cached_address,
-        cache_state,
-    })
-}
-
-// ---------------------------------------------------------------------------
-// Hashing helpers — identify whether the local artifacts match the
-// last-deployed-from set.
-// ---------------------------------------------------------------------------
-
-fn sha256_file(path: &Path) -> Result<String> {
-    moonproof_utils::sha256_file_hex(path).with_context(|| format!("reading {}", path.display()))
-}
-
-fn sha256_dir(path: &Path) -> Result<String> {
-    moonproof_utils::sha256_dir(path).with_context(|| format!("hashing {}", path.display()))
-}
-
-// ---------------------------------------------------------------------------
-// rand StdRng compat — older rand's `from_entropy` is the right
-// constructor on the version pinned by midnight crates.
-// ---------------------------------------------------------------------------
-
-trait StdRngExt: Sized {
-    fn from_entropy_compat() -> Self;
-}
-
-impl StdRngExt for rand::rngs::StdRng {
-    fn from_entropy_compat() -> Self {
-        use rand::SeedableRng;
-        rand::rngs::StdRng::from_entropy()
-    }
-}
-
-// ---------------------------------------------------------------------------
-// IrExecutable cloning helper.
-// ---------------------------------------------------------------------------
-
-trait IrExecutableExt {
-    fn clone_with_verifier_keys(
-        &self,
-        keys: std::collections::HashMap<String, moonproof_contracts::types::VerifierKey>,
-    ) -> Self;
-}
-
-impl IrExecutableExt for IrExecutable<moonproof_runtime::NoWitnesses> {
-    fn clone_with_verifier_keys(
-        &self,
-        keys: std::collections::HashMap<String, moonproof_contracts::types::VerifierKey>,
-    ) -> Self {
-        // IrExecutable doesn't expose a clone — re-build from the
-        // already-loaded IR by serialising and reloading is too
-        // heavy.  Instead the deploy path below holds the unique
-        // executable Arc, so the `try_unwrap` branch always
-        // succeeds in practice; this fallback is only reached if a
-        // future refactor shares the Arc.
-        let _ = keys;
-        unreachable!(
-            "IrExecutable Arc was already shared before deploy could attach verifier keys; \
-             this is a programming error in commands::deploy"
-        )
-    }
+fn new_entropy_rng() -> rand::rngs::StdRng {
+    use rand::SeedableRng as _;
+    rand::rngs::StdRng::from_entropy()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn section_with_deps(deps: &[&str]) -> ContractSection {
-        ContractSection {
-            depends_on: deps.iter().map(std::string::ToString::to_string).collect(),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn resolve_targets_topo_sorts_full_set() {
-        let mut all: BTreeMap<String, ContractSection> = BTreeMap::new();
-        all.insert("router".into(), section_with_deps(&["market", "token"]));
-        all.insert("market".into(), section_with_deps(&["token"]));
-        all.insert("token".into(), section_with_deps(&[]));
-        let order = resolve_targets(&all, &[]).unwrap();
-        let names: Vec<&str> = order.iter().map(|(n, _)| n.as_str()).collect();
-        let token_idx = names.iter().position(|n| *n == "token").unwrap();
-        let market_idx = names.iter().position(|n| *n == "market").unwrap();
-        let router_idx = names.iter().position(|n| *n == "router").unwrap();
-        assert!(token_idx < market_idx);
-        assert!(market_idx < router_idx);
-    }
-
-    #[test]
-    fn resolve_targets_pulls_in_transitive_deps_for_explicit_request() {
-        let mut all: BTreeMap<String, ContractSection> = BTreeMap::new();
-        all.insert("token".into(), section_with_deps(&[]));
-        all.insert("market".into(), section_with_deps(&["token"]));
-        all.insert("router".into(), section_with_deps(&["market"]));
-        // Request only `router` — `token` + `market` should pull in.
-        let order = resolve_targets(&all, &["router".to_string()]).unwrap();
-        let names: Vec<&str> = order.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, vec!["token", "market", "router"]);
-    }
-
-    #[test]
-    fn resolve_targets_errors_on_unknown_explicit_name() {
-        let all: BTreeMap<String, ContractSection> = BTreeMap::new();
-        let err = resolve_targets(&all, &["ghost".to_string()]).unwrap_err();
-        assert!(format!("{err}").contains("ghost"));
-    }
-
-    #[test]
-    fn resolve_targets_errors_on_missing_dep() {
-        let mut all: BTreeMap<String, ContractSection> = BTreeMap::new();
-        all.insert("market".into(), section_with_deps(&["ghost"]));
-        let err = resolve_targets(&all, &[]).unwrap_err();
-        assert!(format!("{err}").contains("ghost"));
-    }
-
-    #[test]
-    fn resolve_targets_errors_on_dependency_cycle() {
-        let mut all: BTreeMap<String, ContractSection> = BTreeMap::new();
-        all.insert("a".into(), section_with_deps(&["b"]));
-        all.insert("b".into(), section_with_deps(&["a"]));
-        let err = resolve_targets(&all, &[]).unwrap_err();
-        assert!(format!("{err}").to_lowercase().contains("cycle"));
-    }
-
-    #[test]
-    fn toml_to_json_handles_primitives() {
-        let v = toml::Value::Integer(42);
-        assert_eq!(toml_to_json(&v).unwrap(), serde_json::json!(42));
-        let v = toml::Value::Boolean(true);
-        assert_eq!(toml_to_json(&v).unwrap(), serde_json::json!(true));
-        let v = toml::Value::String("hi".into());
-        assert_eq!(toml_to_json(&v).unwrap(), serde_json::json!("hi"));
-    }
 
     fn typed_with_args(
         name: &str,
@@ -1479,7 +1003,6 @@ mod tests {
     #[test]
     fn build_constructor_args_returns_null_when_empty() {
         let s = ContractSection::default();
-        assert!(s.constructor_args.is_empty());
         let typed = typed_with_args("test", Vec::new());
         let sentinels = crate::contract_args::NoSentinels;
         assert_eq!(
@@ -1532,171 +1055,5 @@ mod tests {
         );
         let sentinels = crate::contract_args::NoSentinels;
         assert!(build_constructor_args(&s, &typed, &sentinels).is_err());
-    }
-
-    #[test]
-    fn cache_round_trips_through_toml() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let p = dir.path().join("cache.toml");
-        update_cache(
-            &p,
-            "counter",
-            DeploymentEntry {
-                address: "0x1234".into(),
-                tx_hash: "0xabcd".into(),
-                runtime_ir_hash: "ir".into(),
-                manifest_hash: "mf".into(),
-            },
-        )
-        .unwrap();
-        let c = read_cache(&p).unwrap();
-        assert_eq!(c.contracts["counter"].address, "0x1234");
-    }
-
-    #[test]
-    fn journal_round_trips_through_toml_alongside_contracts() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let p = dir.path().join("cache.toml");
-        update_cache(
-            &p,
-            "counter",
-            DeploymentEntry {
-                address: "0x1234".into(),
-                tx_hash: "0xabcd".into(),
-                runtime_ir_hash: "ir".into(),
-                manifest_hash: "mf".into(),
-            },
-        )
-        .unwrap();
-        write_journal(
-            &p,
-            "counter",
-            JournalEntry {
-                state: JournalState::Completed,
-                plan_hash: "plan".into(),
-                started_at: "2026-05-03T10:00:00Z".into(),
-                finished_at: Some("2026-05-03T10:00:30Z".into()),
-                retry_count: 1,
-                last_step: Some("submit-deploy".into()),
-                last_error: None,
-            },
-        )
-        .unwrap();
-        let c = read_cache(&p).unwrap();
-        assert_eq!(c.contracts["counter"].address, "0x1234");
-        assert_eq!(c.journal["counter"].state, JournalState::Completed);
-        assert_eq!(c.journal["counter"].plan_hash, "plan");
-        assert_eq!(c.journal["counter"].retry_count, 1);
-    }
-
-    #[test]
-    fn plan_hash_stable_across_input_orders() {
-        let h1 = compute_plan_hash("localdev", "ir", "mf", &serde_json::json!({"a": 1, "b": 2}));
-        let h2 = compute_plan_hash("localdev", "ir", "mf", &serde_json::json!({"a": 1, "b": 2}));
-        assert_eq!(h1, h2);
-        // Diverged inputs produce a different hash so reconciliation
-        // can spot drift between runs.
-        let h3 = compute_plan_hash(
-            "localdev",
-            "ir",
-            "mf2",
-            &serde_json::json!({"a": 1, "b": 2}),
-        );
-        assert_ne!(h1, h3);
-        let h4 = compute_plan_hash("localdev", "ir", "mf", &serde_json::json!({"a": 9}));
-        assert_ne!(h1, h4);
-        let h5 = compute_plan_hash("testnet", "ir", "mf", &serde_json::json!({"a": 1, "b": 2}));
-        assert_ne!(h1, h5);
-    }
-
-    #[test]
-    fn raw_constructor_args_returns_null_for_empty_section() {
-        let s = ContractSection::default();
-        assert_eq!(
-            raw_constructor_args_json(&s).unwrap(),
-            serde_json::Value::Null
-        );
-    }
-
-    #[test]
-    fn raw_constructor_args_carries_unresolved_sentinels() {
-        // `@wallet` etc. stay symbolic in the raw JSON so the plan
-        // hash stays stable without touching the wallet provider.
-        let mut s = ContractSection::default();
-        s.constructor_args
-            .insert("admin".into(), toml::Value::String("@wallet".into()));
-        let v = raw_constructor_args_json(&s).unwrap();
-        assert_eq!(v, serde_json::json!({"admin": "@wallet"}));
-    }
-
-    #[test]
-    fn build_deploy_plan_marks_diverged_on_hash_drift() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let project = dir.path();
-        let contract_dir = project.join("managed").join("widget");
-        std::fs::create_dir_all(contract_dir.join("keys")).unwrap();
-        std::fs::write(contract_dir.join("runtime-ir.cbor"), b"v1-bytes").unwrap();
-        std::fs::write(contract_dir.join("keys").join("k.verifier"), b"vk").unwrap();
-
-        // Pre-populate a cache entry with a stale ir_hash to trigger
-        // the diverged branch.
-        let cache = DeploymentCache {
-            contracts: BTreeMap::from([(
-                "widget".into(),
-                DeploymentEntry {
-                    address: "0xstale".into(),
-                    tx_hash: "0xtx".into(),
-                    runtime_ir_hash: "stale-ir".into(),
-                    manifest_hash: "stale-mf".into(),
-                },
-            )]),
-            journal: BTreeMap::new(),
-        };
-        let section = ContractSection {
-            output_dir: Some("managed/widget".into()),
-            ..ContractSection::default()
-        };
-        let plan = build_deploy_plan(project, "localdev", "widget", &section, &cache).unwrap();
-        assert_eq!(plan.cache_state, PlanCacheState::Diverged);
-        assert_eq!(plan.cached_address.as_deref(), Some("0xstale"));
-    }
-
-    #[test]
-    fn build_deploy_plan_marks_up_to_date_when_hashes_match() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let project = dir.path();
-        let contract_dir = project.join("managed").join("widget");
-        std::fs::create_dir_all(contract_dir.join("keys")).unwrap();
-        std::fs::write(contract_dir.join("runtime-ir.cbor"), b"v1-bytes").unwrap();
-        std::fs::write(contract_dir.join("keys").join("k.verifier"), b"vk").unwrap();
-
-        // Compute the actual hashes the plan uses, then store them as
-        // a "matching" cache entry.
-        let section = ContractSection {
-            output_dir: Some("managed/widget".into()),
-            ..ContractSection::default()
-        };
-        let probe = build_deploy_plan(
-            project,
-            "localdev",
-            "widget",
-            &section,
-            &DeploymentCache::default(),
-        )
-        .unwrap();
-        let cache = DeploymentCache {
-            contracts: BTreeMap::from([(
-                "widget".into(),
-                DeploymentEntry {
-                    address: "0xfresh".into(),
-                    tx_hash: "0xtx".into(),
-                    runtime_ir_hash: probe.runtime_ir_hash.clone(),
-                    manifest_hash: probe.manifest_hash.clone(),
-                },
-            )]),
-            journal: BTreeMap::new(),
-        };
-        let plan = build_deploy_plan(project, "localdev", "widget", &section, &cache).unwrap();
-        assert_eq!(plan.cache_state, PlanCacheState::UpToDate);
     }
 }

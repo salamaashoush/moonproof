@@ -74,8 +74,42 @@ pub fn scope_path(scope: Scope) -> Result<Option<PathBuf>> {
 // upstream codegen) emits natively.
 
 /// `<project_root>/managed/<contract_name>/` — the per-contract root.
+#[must_use]
 pub fn managed_dir(project_root: &Path, contract_name: &str) -> PathBuf {
     project_root.join("managed").join(contract_name)
+}
+
+/// Resolve a contract's compiled output directory: `[contracts.<name>].output_dir`
+/// when configured, otherwise `<project_root>/managed/<name>/`.
+#[must_use]
+pub fn contract_output_dir(
+    project_root: &Path,
+    name: &str,
+    section: &crate::schema::ContractSection,
+) -> PathBuf {
+    if let Some(dir) = &section.output_dir {
+        return project_root.join(dir);
+    }
+    managed_dir(project_root, name)
+}
+
+/// Resolve the path to `runtime-ir.cbor` inside `contract_dir`, preferring
+/// compactc's nested `compiler/runtime-ir.cbor` layout and falling back to
+/// the flat `runtime-ir.cbor` layout.
+#[must_use]
+pub fn locate_runtime_ir(contract_dir: &Path) -> PathBuf {
+    let nested = contract_dir.join("compiler").join("runtime-ir.cbor");
+    if nested.exists() {
+        return nested;
+    }
+    contract_dir.join("runtime-ir.cbor")
+}
+
+/// Like [`locate_runtime_ir`], returning `None` when neither path exists on disk.
+#[must_use]
+pub fn find_runtime_ir(contract_dir: &Path) -> Option<PathBuf> {
+    let path = locate_runtime_ir(contract_dir);
+    path.is_file().then_some(path)
 }
 
 /// `<project_root>/managed/<contract_name>/compiler/` — compactc

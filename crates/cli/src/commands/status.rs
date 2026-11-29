@@ -67,11 +67,7 @@ struct ContractRow {
 
 pub fn run(args: &StatusArgs) -> Result<()> {
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let project_root = cfg.project_root()?;
 
     let network = chain::resolve_network(args.network.as_deref())?;
     let cache_path = deploy::deployment_cache_path(&project_root, &network.name);

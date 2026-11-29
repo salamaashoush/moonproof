@@ -1,8 +1,6 @@
 //! `moonproof contract list` — show every cached deployment.
 
-use std::path::Path;
-
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 use crate::cli::ContractListArgs;
 use crate::commands::deploy;
@@ -11,11 +9,7 @@ use crate::wallet::chain;
 
 pub fn run(args: &ContractListArgs) -> Result<()> {
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().context("getting cwd").unwrap());
+    let project_root = cfg.project_root()?;
 
     let network = chain::resolve_network(args.network.as_deref())?;
     let cache_path = deploy::deployment_cache_path(&project_root, &network.name);

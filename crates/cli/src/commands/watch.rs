@@ -19,11 +19,7 @@ use crate::config::resolver::resolve;
 
 pub fn run(args: &WatchArgs) -> Result<()> {
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let project_root = cfg.project_root()?;
 
     let cmd_str = command_to_run(args);
     println!("moonproof watch: command = `{cmd_str}`");

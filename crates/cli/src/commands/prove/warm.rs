@@ -3,7 +3,7 @@
 //! S3 download cost mid-build.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -23,11 +23,7 @@ pub fn run(args: WarmArgs) -> Result<()> {
 
 async fn run_async(args: WarmArgs) -> Result<()> {
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let project_root = cfg.project_root()?;
 
     if cfg.merged.contracts.is_empty() {
         bail!("no [contracts.*] in moonproof.toml");
@@ -126,7 +122,7 @@ fn collect_circuit_sizes(
         let section = contracts
             .get(name)
             .ok_or_else(|| anyhow!("no [contracts.{name}] in moonproof.toml"))?;
-        let dir = contract_output_dir(project_root, name, section);
+        let dir = moonproof_config::paths::contract_output_dir(project_root, name, section);
         let zkir_dir = dir.join("zkir");
         if !zkir_dir.is_dir() {
             bail!(
@@ -162,11 +158,4 @@ fn collect_circuit_sizes(
         }
     }
     Ok(ks)
-}
-
-fn contract_output_dir(project_root: &Path, name: &str, section: &ContractSection) -> PathBuf {
-    if let Some(d) = &section.output_dir {
-        return project_root.join(d);
-    }
-    moonproof_config::paths::managed_dir(project_root, name)
 }

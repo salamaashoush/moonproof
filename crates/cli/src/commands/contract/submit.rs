@@ -38,11 +38,7 @@ pub fn run(args: ContractSubmitArgs) -> Result<()> {
 
 async fn run_async(args: ContractSubmitArgs) -> Result<()> {
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let project_root = cfg.project_root()?;
 
     let bytes = read_input(&args.file).with_context(|| format!("read tx file `{}`", args.file))?;
 

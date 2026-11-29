@@ -2,8 +2,6 @@
 //! (`Artifact::summary`, as every binding shows it) and where it is
 //! deployed.
 
-use std::path::Path;
-
 use anyhow::{Context, Result};
 use moonproof_testkit::Project;
 
@@ -14,11 +12,7 @@ use crate::wallet::chain;
 
 pub fn run(args: &ContractInspectArgs) -> Result<()> {
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let project_root = cfg.project_root()?;
     let project = Project::new(project_root.clone(), cfg.merged.clone());
     let summary = project
         .artifact(&args.name)

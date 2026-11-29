@@ -61,14 +61,7 @@ async fn serve(args: crate::cli::WalletServeArgs, no_keychain: bool) -> Result<(
     use moonproof_wallet_server::{HostPersistence, ServerConfig};
 
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
-        .map_or_else(
-            || std::env::current_dir().context("resolving current directory"),
-            Ok,
-        )?;
+    let project_root = cfg.project_root()?;
 
     let name = resolve_keystore_name(args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
@@ -1645,17 +1638,9 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
     use crate::wallet::{chain, private_state as wallet_private_state, unlock as ks_unlock};
     use moonproof_contracts::providers::{WalletStore, WalletStoreConfig};
     use moonproof_wallet::WalletSnapshot;
-    use std::path::Path;
 
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .map_or_else(
-            || std::env::current_dir().context("resolving current directory"),
-            Ok,
-        )?;
+    let project_root = cfg.project_root()?;
 
     let name = resolve_keystore_name(args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
@@ -1860,17 +1845,9 @@ async fn pending_cmd(args: WalletPendingArgs, no_keychain: bool) -> Result<()> {
         DiskPendingTransactionsConfig, DiskPendingTransactionsStorage,
     };
     use moonproof_wallet::pending_tx::PendingTransactionsStorage;
-    use std::path::Path;
 
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .map_or_else(
-            || std::env::current_dir().context("resolving current directory"),
-            Ok,
-        )?;
+    let project_root = cfg.project_root()?;
 
     let name = resolve_keystore_name(args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
@@ -1948,17 +1925,9 @@ async fn history_cmd(args: WalletHistoryArgs, no_keychain: bool) -> Result<()> {
         DiskTransactionHistoryConfig, DiskTransactionHistoryStorage,
     };
     use moonproof_wallet::tx_history::TransactionHistoryStorage;
-    use std::path::Path;
 
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .map_or_else(
-            || std::env::current_dir().context("resolving current directory"),
-            Ok,
-        )?;
+    let project_root = cfg.project_root()?;
 
     let name = resolve_keystore_name(args.keystore.as_deref())?;
     let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;

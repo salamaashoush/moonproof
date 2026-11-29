@@ -14,6 +14,7 @@
 //! pulls them in.
 
 pub mod contract_args;
+pub mod deploy;
 pub mod deployments;
 pub mod session;
 pub mod signer;

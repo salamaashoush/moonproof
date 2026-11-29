@@ -20,11 +20,7 @@ use crate::output;
 
 pub fn run(args: &BuildArgs) -> Result<()> {
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let project_root = cfg.project_root()?;
     let json = output::is_json(false);
     if cfg.merged.contracts.is_empty() {
         if json {

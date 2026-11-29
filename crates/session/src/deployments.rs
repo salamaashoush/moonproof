@@ -24,10 +24,14 @@
 //! module instead. The file format is the canonical contract.
 
 use std::collections::BTreeMap;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Top-level shape on disk. `contracts` carries the latest
 /// successful deployment per contract; `journal` carries the
@@ -116,15 +120,45 @@ pub fn read_cache(path: &Path) -> Result<DeploymentCache> {
     Ok(cache)
 }
 
-/// Persist `cache` back to `path`, creating the parent dir if
-/// missing. Pretty-prints so humans can hand-edit if needed.
+/// Persist `cache` back to `path` atomically (write to a sibling temp file,
+/// flush/sync, then rename into place), creating the parent dir if missing.
+/// Pretty-prints so humans can inspect or hand-edit if needed.
 pub fn write_cache(path: &Path, cache: &DeploymentCache) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("creating {}", parent.display()))?;
-    }
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
     let body = toml::to_string_pretty(cache).context("serializing deployment cache")?;
-    std::fs::write(path, body).with_context(|| format!("writing {}", path.display()))?;
+
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("deployments.toml");
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = parent.join(format!(".{file_name}.tmp.{}.{seq}", std::process::id()));
+
+    let write_res = (|| -> Result<()> {
+        let mut file = std::fs::File::create(&tmp_path)
+            .with_context(|| format!("creating temp cache {}", tmp_path.display()))?;
+        file.write_all(body.as_bytes())
+            .with_context(|| format!("writing temp cache {}", tmp_path.display()))?;
+        file.sync_all()
+            .with_context(|| format!("syncing temp cache {}", tmp_path.display()))?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+
+    if let Err(err) = std::fs::rename(&tmp_path, path) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(err).with_context(|| {
+            format!(
+                "atomically replacing {} from {}",
+                path.display(),
+                tmp_path.display()
+            )
+        });
+    }
     Ok(())
 }
 
@@ -342,5 +376,32 @@ mod tests {
         let h1 = compute_plan_hash("localdev", "ir", "mf", &serde_json::json!({"a": 1}));
         let h2 = compute_plan_hash("localdev", "ir", "mf", &serde_json::json!({"a": 2}));
         assert_ne!(h1, h2);
+    }
+
+    #[test]
+    fn atomic_write_leaves_no_temp_files_on_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("localdev.toml");
+        for i in 0..3 {
+            update_cache(
+                &path,
+                "counter",
+                DeploymentEntry {
+                    address: format!("0x{i}"),
+                    tx_hash: format!("0xtx{i}"),
+                    runtime_ir_hash: "ir".into(),
+                    manifest_hash: "mf".into(),
+                },
+            )
+            .unwrap();
+        }
+        let entries: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(std::result::Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["localdev.toml"]);
+        let cache = read_cache(&path).unwrap();
+        assert_eq!(cache.contracts["counter"].address, "0x2");
     }
 }

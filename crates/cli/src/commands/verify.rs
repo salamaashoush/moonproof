@@ -1,8 +1,6 @@
 //! `moonproof verify` — reconcile deployed contracts' on-chain
 //! verifier keys against the local build's `keys/<circuit>.verifier`.
 
-use std::path::Path;
-
 use anyhow::{anyhow, bail, Context, Result};
 use moonproof_testkit::verify::{verify_deployment, Verification};
 use moonproof_testkit::Project;
@@ -23,11 +21,7 @@ pub fn run(args: VerifyArgs) -> Result<()> {
 
 async fn run_async(args: VerifyArgs) -> Result<()> {
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let project_root = cfg.project_root()?;
 
     let network = chain::resolve_network(args.network.as_deref())?;
     let cache_path = deploy::deployment_cache_path(&project_root, &network.name);
