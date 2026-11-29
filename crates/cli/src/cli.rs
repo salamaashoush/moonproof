@@ -124,7 +124,7 @@ pub enum Command {
     /// Verify a deployed contract's on-chain verifier keys match the local build.
     Verify(VerifyArgs),
     /// Profile circuit ZK constraints (k/rows), 5D block-budget usage, and DUST deploy fees.
-    Snapshot(SnapshotArgs),
+    Profile(ProfileArgs),
     /// Balance, prove, submit, sign, inspect, and look up transactions.
     Tx(TxArgs),
     /// Inspect Midnight artifacts such as proven transactions, addresses, and contracts.
@@ -2213,15 +2213,15 @@ fn parse_duration(s: &str) -> Result<Duration, String> {
     clippy::struct_excessive_bools,
     reason = "each bool is an independent clap `--flag`"
 )]
-pub struct SnapshotArgs {
+pub struct ProfileArgs {
     /// Contract name(s) from `[contracts.*]` to profile (defaults to all).
     #[arg(long = "contract", short = 'c')]
     pub contracts: Vec<String>,
     /// Profile a standalone compiled contract output directory instead of reading `moonproof.toml`.
     #[arg(long, conflicts_with = "contracts")]
     pub dir: Option<PathBuf>,
-    /// Path to the snapshot file to write or compare against.
-    #[arg(long, default_value = ".moonproof-snapshot")]
+    /// Path to the profile baseline file to write or compare against.
+    #[arg(long, default_value = ".moonproof-profile")]
     pub file: PathBuf,
     /// Include per-opcode ZKIR instruction histograms from `.zkir` JSON files.
     #[arg(long)]
@@ -2233,10 +2233,10 @@ pub struct SnapshotArgs {
     /// Optional tighter per-transaction byte cap for incremental-deploy planning.
     #[arg(long = "max-tx-bytes")]
     pub max_tx_bytes: Option<usize>,
-    /// Compare the current build against the committed snapshot file without overwriting it.
+    /// Compare the current build against the committed profile baseline without overwriting it.
     #[arg(long, conflicts_with = "check")]
     pub diff: bool,
-    /// CI regression gate: compare against the snapshot file and exit non-zero on regressions.
+    /// CI regression gate: compare against the profile baseline and exit non-zero on regressions.
     #[arg(long)]
     pub check: bool,
     /// Maximum allowed circuit row growth percentage for `--check` (default: `0`).
@@ -3027,14 +3027,14 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_parses_default_and_check_flags() {
-        let cli = Cli::try_parse_from(["moonproof", "snapshot"]).unwrap();
-        let Command::Snapshot(args) = cli.command else {
+    fn profile_parses_default_and_check_flags() {
+        let cli = Cli::try_parse_from(["moonproof", "profile"]).unwrap();
+        let Command::Profile(args) = cli.command else {
             panic!()
         };
         assert_eq!(args.contracts, [] as [std::string::String; 0]);
         assert!(args.dir.is_none());
-        assert_eq!(args.file, PathBuf::from(".moonproof-snapshot"));
+        assert_eq!(args.file, PathBuf::from(".moonproof-profile"));
         assert!(!args.diff);
         assert!(!args.check);
         assert!(!args.opcodes);
@@ -3042,7 +3042,7 @@ mod tests {
 
         let cli = Cli::try_parse_from([
             "moonproof",
-            "snapshot",
+            "profile",
             "--check",
             "--max-row-growth-pct",
             "5",
@@ -3052,7 +3052,7 @@ mod tests {
             "--json",
         ])
         .unwrap();
-        let Command::Snapshot(args) = cli.command else {
+        let Command::Profile(args) = cli.command else {
             panic!()
         };
         assert!(args.check);
@@ -3062,11 +3062,11 @@ mod tests {
         assert!(args.json);
 
         // --diff and --check are mutually exclusive.
-        assert!(Cli::try_parse_from(["moonproof", "snapshot", "--diff", "--check"]).is_err());
+        assert!(Cli::try_parse_from(["moonproof", "profile", "--diff", "--check"]).is_err());
         // --dir and --contract are mutually exclusive.
         assert!(Cli::try_parse_from([
             "moonproof",
-            "snapshot",
+            "profile",
             "--dir",
             "managed/counter",
             "--contract",

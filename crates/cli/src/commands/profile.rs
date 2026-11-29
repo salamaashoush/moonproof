@@ -1,7 +1,7 @@
-//! `moonproof snapshot` — profile compiled Compact circuits (Halo2 `k`,
+//! `moonproof profile` — profile compiled Compact circuits (Halo2 `k`,
 //! rows, headroom, key sizes, ZKIR opcode histograms), 5-dimensional
 //! block-budget usage, incremental deploy passes, and exact ledger DUST
-//! fees, with deterministic `.moonproof-snapshot` diffing and CI gating.
+//! fees, with deterministic `.moonproof-profile` diffing and CI gating.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -19,7 +19,7 @@ use moonproof_runtime_ir::ir::TypeDescriptor;
 use moonproof_wallet::format_dust;
 use sha2::{Digest, Sha256};
 
-use crate::cli::SnapshotArgs;
+use crate::cli::ProfileArgs;
 use crate::commands::deploy;
 use crate::config::resolver::resolve;
 use crate::contract_args::{
@@ -27,7 +27,7 @@ use crate::contract_args::{
 };
 use crate::wallet::chain;
 
-pub fn run(args: SnapshotArgs) -> Result<()> {
+pub fn run(args: ProfileArgs) -> Result<()> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -35,7 +35,7 @@ pub fn run(args: SnapshotArgs) -> Result<()> {
     rt.block_on(run_async(args))
 }
 
-async fn run_async(args: SnapshotArgs) -> Result<()> {
+async fn run_async(args: ProfileArgs) -> Result<()> {
     let (params, params_source, network_id) = resolve_ledger_parameters(args.network.as_deref())
         .await?;
     let max_tx_bytes = args.max_tx_bytes.unwrap_or(DEFAULT_MAX_TX_BYTES);
@@ -105,13 +105,13 @@ async fn run_async(args: SnapshotArgs) -> Result<()> {
         return handle_diff_or_check(&args, &snapshot);
     }
 
-    let write_file = args.dir.is_none() || args.file != Path::new(".moonproof-snapshot");
+    let write_file = args.dir.is_none() || args.file != Path::new(".moonproof-profile");
     if write_file {
         let json_text = snapshot
             .to_pretty_json()
-            .context("serializing snapshot JSON")?;
+            .context("serializing profile JSON")?;
         std::fs::write(&args.file, &json_text)
-            .with_context(|| format!("writing snapshot to {}", args.file.display()))?;
+            .with_context(|| format!("writing profile to {}", args.file.display()))?;
     }
 
     if crate::output::is_json(args.json) {
@@ -119,22 +119,22 @@ async fn run_async(args: SnapshotArgs) -> Result<()> {
     } else {
         print_snapshot_human(&snapshot, args.opcodes);
         if write_file {
-            println!("Wrote snapshot to {}", args.file.display());
+            println!("Wrote profile to {}", args.file.display());
         }
     }
 
     Ok(())
 }
 
-fn handle_diff_or_check(args: &SnapshotArgs, current: &SnapshotFile) -> Result<()> {
+fn handle_diff_or_check(args: &ProfileArgs, current: &SnapshotFile) -> Result<()> {
     let raw = std::fs::read_to_string(&args.file).with_context(|| {
         format!(
-            "reading baseline snapshot at {} — run `moonproof snapshot` first to generate one",
+            "reading baseline profile at {} — run `moonproof profile` first to generate one",
             args.file.display()
         )
     })?;
     let baseline = SnapshotFile::from_json(&raw)
-        .with_context(|| format!("parsing baseline snapshot at {}", args.file.display()))?;
+        .with_context(|| format!("parsing baseline profile at {}", args.file.display()))?;
 
     let policy = SnapshotPolicy {
         max_row_growth_pct: Some(args.max_row_growth_pct),

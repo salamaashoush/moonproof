@@ -19,8 +19,8 @@ Tracked, research-first backlog of high-value framework capabilities for Midnigh
 
 ## Prioritized Wishlist
 
-### P0 — Circuit Cost, Block-Budget & DUST Profiler (`moonproof snapshot`)
-- **Status:** Implemented — [RFC 0011](rfcs/0011-circuit-cost-profiler-and-snapshot.md) (`crates/contracts/src/profile.rs`, `crates/cli/src/commands/snapshot.rs`, `VersionedIr::k_and_rows`)
+### P0 — Circuit Cost, Block-Budget & DUST Profiler (`moonproof profile`)
+- **Status:** Implemented — [RFC 0011](rfcs/0011-circuit-cost-profiler-and-snapshot.md) (`crates/contracts/src/profile.rs`, `crates/cli/src/commands/profile.rs`, `VersionedIr::k_and_rows`)
 - **Verified against:** `counter`, `vault`, `extracted_foreign_curves_provable` (real `bytes_written` incremental split), and `../OwlID` (`identity_registry`, `predicate_registry` `attestAgeGte` at 99.8% / 28-row headroom, `trust_registry` 3-tx incremental split).
 
 ### P1 — Real Differential Conformance Harness against Upstream `compactc` JS (`@midnight-ntwrk/compact-runtime`)
