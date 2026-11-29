@@ -937,23 +937,16 @@ impl NetworkChain {
         }
         let public_data = transcript_bytes(&result.public.partitioned_transcript)
             .map_err(|e| fail(format!("serializing the transcript: {e}")))?;
-        Ok(CallOutcome {
-            result: result.private.result.clone(),
-            effects: transcript_effects(&result.public.partitioned_transcript),
-            events: result
-                .public
-                .events
-                .iter()
-                .map(|e| Event::from_runtime(&e.event))
-                .collect(),
-            calls: Vec::new(),
-            balance_changes: Vec::new(),
+        Ok(network_call_outcome(
+            result.private.result.clone(),
+            transcript_effects(&result.public.partitioned_transcript),
+            result.public.events.iter().map(|e| Event::from_runtime(&e.event)).collect(),
             public_data,
-            submitted: outcome.finalized.as_ref().map(|f| Submitted {
+            outcome.finalized.as_ref().map(|f| Submitted {
                 tx_hash: f.finalized.tx_hash.as_str().to_owned(),
                 block_height: f.finalized.block_height,
             }),
-        })
+        ))
     }
 
     /// What maintaining contract `id` needs: its name, providers and
@@ -1017,5 +1010,25 @@ impl NetworkChain {
             network: self.signer.network().name.clone(),
             message: error.to_string(),
         }
+    }
+}
+
+fn network_call_outcome(
+    result: RuntimeValue,
+    effects: CallEffects,
+    events: Vec<Event>,
+    public_data: Vec<u8>,
+    submitted: Option<Submitted>,
+) -> CallOutcome {
+    CallOutcome {
+        result,
+        effects,
+        events,
+        calls: Vec::new(),
+        balance_changes: Vec::new(),
+        public_data,
+        submitted,
+        trace: None,
+        exposure_findings: Vec::new(),
     }
 }

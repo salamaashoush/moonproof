@@ -36,13 +36,9 @@ use crate::commands::build;
 use crate::config::resolver::{resolve, ResolvedConfig};
 use crate::output;
 
-pub fn run(args: &TestArgs) -> Result<()> {
+pub fn run(args: &TestArgs, verbose: u8) -> Result<()> {
     let cfg = resolve()?;
-    let project_root = cfg
-        .project_path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .unwrap_or_else(|| std::env::current_dir().expect("current dir"));
+    let project_root = cfg.project_root()?;
 
     if !args.no_build {
         // Preflight: ensure compactc has run + codegen output is
@@ -59,9 +55,26 @@ pub fn run(args: &TestArgs) -> Result<()> {
     }
 
     if args.watch {
-        return run_watch(args, &cfg, &project_root);
+        return run_watch(args, &cfg, &project_root, verbose);
     }
-    run_once(args, &cfg, &project_root)
+    run_once(args, &cfg, &project_root, verbose)
+}
+
+/// Resolve the `MOONPROOF_TRACE` env value from `--trace` and global `-v`
+/// verbosity (`-vv` → `calls`, `-vvv` or `--trace` → `full`).
+fn effective_trace_env(args: &TestArgs, verbose: u8) -> Option<&'static str> {
+    if args.trace || verbose >= 3 {
+        Some("full")
+    } else if verbose == 2 {
+        Some("calls")
+    } else {
+        None
+    }
+}
+
+/// Resolve the `MOONPROOF_PRIVACY_AUDIT` env value from `--privacy-audit`.
+fn effective_privacy_audit_env(args: &TestArgs) -> Option<&'static str> {
+    args.privacy_audit.then_some("fail")
 }
 
 /// Per-language test runner. Order: `[scripts.test]` override → language
@@ -174,18 +187,18 @@ fn prepare_coverage_dir(output_dir: &Path) -> Result<PathBuf> {
     Ok(dir)
 }
 
-fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Result<()> {
+fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbose: u8) -> Result<()> {
     let runner = match pick_runner(cfg)? {
-        Runner::Builtin => return run_builtin(args, cfg, project_root),
+        Runner::Builtin => return run_builtin(args, cfg, project_root, verbose),
         Runner::External(external) => external,
     };
 
     if args.coverage {
-        return run_coverage(args, &runner, cfg, project_root);
+        return run_coverage(args, &runner, cfg, project_root, verbose);
     }
 
     if args.integration {
-        return run_integration(args, &runner, cfg, project_root);
+        return run_integration(args, &runner, cfg, project_root, verbose);
     }
 
     let cmd = build_runner_cmd(
@@ -195,6 +208,7 @@ fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resul
         project_root,
         /*integration=*/ false,
         None,
+        verbose,
     );
     eprintln!(
         "{}",
@@ -208,13 +222,14 @@ fn run_coverage(
     runner: &External,
     cfg: &ResolvedConfig,
     project_root: &Path,
+    verbose: u8,
 ) -> Result<()> {
     let out_dir = output_dir(cfg, project_root);
     let cov_dir = prepare_coverage_dir(&out_dir)?;
 
     let status_res = match runner {
-        External::Cargo => run_coverage_cargo(args, cfg, project_root, &cov_dir),
-        External::Pytest => run_coverage_pytest(args, cfg, project_root, &cov_dir),
+        External::Cargo => run_coverage_cargo(args, cfg, project_root, &cov_dir, verbose),
+        External::Pytest => run_coverage_pytest(args, cfg, project_root, &cov_dir, verbose),
         External::Go => {
             let mut cmd = Command::new("go");
             cmd.current_dir(project_root)
@@ -222,7 +237,7 @@ fn run_coverage(
             if let Some(filter) = &args.filter {
                 cmd.arg("-run").arg(filter);
             }
-            apply_common_env(&mut cmd, args, cfg, project_root, Some(&cov_dir));
+            apply_common_env(&mut cmd, args, cfg, project_root, Some(&cov_dir), verbose);
             cmd.args(&args.passthrough);
             let res = run_status(cmd, "go test -coverprofile");
             if res.is_ok() {
@@ -240,7 +255,8 @@ fn run_coverage(
         | External::Ruby
         | External::Dart
         | External::Shell(_) => {
-            let cmd = build_runner_cmd(runner, args, cfg, project_root, false, Some(&cov_dir));
+            let cmd =
+                build_runner_cmd(runner, args, cfg, project_root, false, Some(&cov_dir), verbose);
             eprintln!(
                 "{}",
                 output::style::dim(&format!(
@@ -263,6 +279,7 @@ fn run_coverage_cargo(
     cfg: &ResolvedConfig,
     project_root: &Path,
     cov_dir: &Path,
+    verbose: u8,
 ) -> Result<()> {
     let has_llvm_cov = Command::new("cargo")
         .args(["llvm-cov", "--version"])
@@ -282,6 +299,7 @@ fn run_coverage_cargo(
             project_root,
             false,
             Some(cov_dir),
+            verbose,
         );
         return run_status(cmd, External::Cargo.label());
     }
@@ -295,7 +313,7 @@ fn run_coverage_cargo(
     if let Some(filter) = &args.filter {
         cmd.arg(filter);
     }
-    apply_common_env(&mut cmd, args, cfg, project_root, Some(cov_dir));
+    apply_common_env(&mut cmd, args, cfg, project_root, Some(cov_dir), verbose);
     if !args.passthrough.is_empty() {
         cmd.arg("--").args(&args.passthrough);
     }
@@ -311,6 +329,7 @@ fn run_coverage_pytest(
     cfg: &ResolvedConfig,
     project_root: &Path,
     cov_dir: &Path,
+    verbose: u8,
 ) -> Result<()> {
     let has_pytest_cov = Command::new(python_binary())
         .args(["-c", "import pytest_cov"])
@@ -330,6 +349,7 @@ fn run_coverage_pytest(
             project_root,
             false,
             Some(cov_dir),
+            verbose,
         );
         return run_status(cmd, External::Pytest.label());
     }
@@ -338,7 +358,7 @@ fn run_coverage_pytest(
     if let Some(filter) = &args.filter {
         cmd.arg("-k").arg(filter);
     }
-    apply_common_env(&mut cmd, args, cfg, project_root, Some(cov_dir));
+    apply_common_env(&mut cmd, args, cfg, project_root, Some(cov_dir), verbose);
     cmd.args(&args.passthrough);
     let res = run_status(cmd, "pytest --cov");
     if res.is_ok() {
@@ -352,6 +372,7 @@ fn run_integration(
     runner: &External,
     cfg: &ResolvedConfig,
     project_root: &Path,
+    verbose: u8,
 ) -> Result<()> {
     eprintln!(
         "{}",
@@ -391,6 +412,7 @@ fn run_integration(
         project_root,
         /*integration=*/ true,
         None,
+        verbose,
     );
     cmd.env("MOONPROOF_NODE_URL", node_url)
         .env("MOONPROOF_INDEXER_URL", indexer_url)
@@ -622,6 +644,7 @@ fn split_cargo_passthrough(passthrough: &[String]) -> (Vec<String>, Vec<String>)
     (cargo_args, harness_args)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_runner_cmd(
     runner: &External,
     args: &TestArgs,
@@ -629,6 +652,7 @@ fn build_runner_cmd(
     project_root: &Path,
     integration: bool,
     coverage_dir: Option<&Path>,
+    verbose: u8,
 ) -> Command {
     let mut cmd = match runner {
         External::Shell(script) => {
@@ -705,7 +729,7 @@ fn build_runner_cmd(
         External::Ruby => build_ruby_cmd(args, project_root),
         External::Dart => build_dart_cmd(args, project_root),
     };
-    apply_common_env(&mut cmd, args, cfg, project_root, coverage_dir);
+    apply_common_env(&mut cmd, args, cfg, project_root, coverage_dir, verbose);
     cmd
 }
 
@@ -725,6 +749,7 @@ fn apply_common_env(
     cfg: &ResolvedConfig,
     project_root: &Path,
     coverage_dir: Option<&Path>,
+    verbose: u8,
 ) {
     cmd.env("MOONPROOF_PROJECT_ROOT", project_root);
     let chain = resolved_chain(args, cfg);
@@ -741,11 +766,11 @@ fn apply_common_env(
     if let Some(dir) = coverage_dir {
         cmd.env("MOONPROOF_COVERAGE_OUT", dir);
     }
-    if args.trace {
-        cmd.env("MOONPROOF_TRACE", "1");
+    if let Some(trace) = effective_trace_env(args, verbose) {
+        cmd.env("MOONPROOF_TRACE", trace);
     }
-    if args.privacy_audit {
-        cmd.env("MOONPROOF_PRIVACY_AUDIT", "1");
+    if let Some(audit) = effective_privacy_audit_env(args) {
+        cmd.env("MOONPROOF_PRIVACY_AUDIT", audit);
     }
 }
 
@@ -757,12 +782,12 @@ fn run_status(mut cmd: Command, label: &str) -> Result<()> {
     Ok(())
 }
 
-fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Result<()> {
+fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbose: u8) -> Result<()> {
     eprintln!(
         "{}",
         output::style::dim("moonproof test --watch: initial pass")
     );
-    let _ = run_once(args, cfg, project_root);
+    let _ = run_once(args, cfg, project_root, verbose);
 
     let (tx, rx) = channel();
     let mut watcher =
@@ -816,7 +841,7 @@ fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Resu
         let deadline = Instant::now() + debounce;
         while let Some(_extra) = wait_for_event(&rx, deadline) {}
         eprintln!("{}", output::style::dim("change detected; re-running"));
-        if let Err(e) = run_once(args, cfg, project_root) {
+        if let Err(e) = run_once(args, cfg, project_root, verbose) {
             eprintln!("test error: {e:#}");
         }
     }
@@ -858,7 +883,7 @@ fn wait_for_event(
 /// runner (`bun test`, or vitest under Node) with `moonproof/test` bound,
 /// as `[test]` and the command line describe. With `--coverage`, each
 /// worker writes its circuit counts and the run reports their sum.
-fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Result<()> {
+fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbose: u8) -> Result<()> {
     if args.integration {
         bail!(
             "`--integration` drives an external test command; \
@@ -902,6 +927,8 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
         chain,
         wallet: args.wallet.clone(),
         coverage_dir: coverage_dir.clone(),
+        trace: effective_trace_env(args, verbose).map(str::to_owned),
+        privacy_audit: effective_privacy_audit_env(args).map(str::to_owned),
         passthrough: args
             .reporter
             .iter()
@@ -1033,5 +1060,38 @@ mod tests {
             split_cargo_passthrough(&s(&["--nocapture"])),
             (s(&[]), s(&["--nocapture"]))
         );
+    }
+
+    #[test]
+    fn verbosity_and_trace_flags_map_to_trace_levels() {
+        let mut args = TestArgs {
+            filter: None,
+            integration: false,
+            coverage: false,
+            watch: false,
+            fuzz_runs: None,
+            passthrough: Vec::new(),
+            no_build: false,
+            workers: None,
+            reporter: Vec::new(),
+            retries: None,
+            shard: None,
+            update_snapshots: false,
+            chain: None,
+            wallet: None,
+            runtime: None,
+            trace: false,
+            privacy_audit: false,
+        };
+        assert_eq!(effective_trace_env(&args, 0), None);
+        assert_eq!(effective_trace_env(&args, 1), None);
+        assert_eq!(effective_trace_env(&args, 2), Some("calls"));
+        assert_eq!(effective_trace_env(&args, 3), Some("full"));
+        assert_eq!(effective_privacy_audit_env(&args), None);
+
+        args.trace = true;
+        args.privacy_audit = true;
+        assert_eq!(effective_trace_env(&args, 0), Some("full"));
+        assert_eq!(effective_privacy_audit_env(&args), Some("fail"));
     }
 }

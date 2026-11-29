@@ -12,6 +12,7 @@
 
 mod account;
 mod artifact;
+pub mod audit;
 mod chain;
 mod contract_chain;
 mod coverage;
@@ -29,11 +30,13 @@ pub mod verify;
 
 pub use account::Account;
 pub use artifact::{Artifact, ArtifactSummary};
+pub use audit::{AuditReport, ExposureFinding, PrivacyAudit, PrivacyAuditMode};
 pub use chain::{
     Batch, CallOutcome, CalleeOutcome, Chain, ContractId, Snapshot, Submitted, Witnesses,
 };
 pub use contract_chain::ContractChain;
 pub use coverage::{CircuitCoverage, Coverage, Outcome};
+pub use moonproof_runtime::{ExecutionTrace, TraceEvent, TraceLevel};
 pub use effects::{bytes32, BalanceChange, CallEffects, ClaimedCall, Holder, Token};
 pub use error::{Error, Result};
 pub use events::Event;

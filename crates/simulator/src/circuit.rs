@@ -50,7 +50,7 @@ use moonproof_runtime_ir::RuntimeValue as Value;
 use moonproof_contracts::types::CoinPublicKey;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
-use moonproof_runtime::{IrExecutable, Witnesses};
+use moonproof_runtime::{ExecutionTrace, IrExecutable, TraceLevel, Witnesses};
 
 use crate::error::{Result, SimulatorError};
 
@@ -70,6 +70,8 @@ pub struct CircuitSimulator<W: Witnesses + 'static> {
     coin_public_key: CoinPublicKey,
     block_time: Timestamp,
     coverage: crate::cheats::Coverage,
+    trace_level: TraceLevel,
+    last_trace: Option<ExecutionTrace>,
 }
 
 impl<W: Witnesses + 'static> std::fmt::Debug for CircuitSimulator<W> {
@@ -131,6 +133,8 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             coin_public_key,
             block_time,
             coverage: crate::cheats::Coverage::default(),
+            trace_level: TraceLevel::Off,
+            last_trace: None,
         })
     }
 
@@ -153,7 +157,29 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             coin_public_key,
             block_time: Timestamp::from_secs(0),
             coverage: crate::cheats::Coverage::default(),
+            trace_level: TraceLevel::Off,
+            last_trace: None,
         }
+    }
+
+    /// Enable or disable execution tracing for subsequent calls.
+    #[must_use]
+    pub fn with_trace_level(mut self, level: TraceLevel) -> Self {
+        self.trace_level = level;
+        self
+    }
+
+    /// Update the execution trace verbosity for subsequent calls.
+    pub fn set_trace_level(&mut self, level: TraceLevel) {
+        self.trace_level = level;
+    }
+
+    /// Execution trace captured by the most recent [`Self::call`] or
+    /// [`Self::call_tree`] invocation, including partial traces captured up
+    /// to an assertion revert.
+    #[must_use]
+    pub fn last_trace(&self) -> Option<&ExecutionTrace> {
+        self.last_trace.as_ref()
     }
 
     /// Set the contract address used in subsequent circuit calls.
@@ -242,12 +268,15 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             coin_public_key: self.coin_public_key,
             tblock: self.block_time,
         };
+        let mut trace = self.trace_level.is_enabled().then(ExecutionTrace::new);
         let outcome = self
             .executable
-            .execute_circuit(circuit_name, ctx, args)
+            .execute_circuit_traced(circuit_name, ctx, args, self.trace_level, trace.as_mut())
             .await;
+        self.last_trace.clone_from(&trace);
         self.coverage.record(circuit_name, outcome.is_ok());
-        let result = outcome.map_err(|e| circuit_error(circuit_name, e))?;
+        let mut result = outcome.map_err(|e| circuit_error(circuit_name, e))?;
+        result.trace = trace;
         self.contract_state = result.next_contract_state.clone();
         self.private_state = result.next_private_state.clone();
         self.zswap_local_state = result.next_zswap_local_state.clone();
@@ -278,19 +307,25 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         // clock, so a test replays the same transcript.
         let mut rng = rand::rngs::StdRng::seed_from_u64(self.block_time.to_secs());
         let mut session = moonproof_runtime::CrossContractSession::new();
+        let mut trace = self.trace_level.is_enabled().then(ExecutionTrace::new);
         let outcome = loop {
             match self
                 .executable
-                .execute_call_tree(
+                .execute_call_tree_traced(
                     &mut rng,
                     circuit_name,
                     ctx.clone(),
                     args.clone(),
                     &mut session,
+                    self.trace_level,
+                    trace.as_mut(),
                 )
                 .await
             {
-                Ok(moonproof_runtime::CallTreeOutcome::Executed(tree)) => break Ok(*tree),
+                Ok(moonproof_runtime::CallTreeOutcome::Executed(mut tree)) => {
+                    tree.root.trace.clone_from(&trace);
+                    break Ok(*tree);
+                }
                 Ok(moonproof_runtime::CallTreeOutcome::CalleeRequired(address)) => {
                     let hex = moonproof_runtime::contract_address_to_hex(&address);
                     if session.callee(&address).is_some() {
@@ -310,6 +345,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
                 Err(e) => break Err(circuit_error(circuit_name, e)),
             }
         };
+        self.last_trace = trace;
         self.coverage.record(circuit_name, outcome.is_ok());
         let tree = outcome?;
         self.contract_state = tree.root.next_contract_state.clone();

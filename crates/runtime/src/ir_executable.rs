@@ -72,6 +72,11 @@ pub struct IrExecutable<W: Witnesses + 'static> {
     /// Required for circuits using `update-with-coin-check`
     /// op-classes (e.g. `Cell.writeCoin`).
     coin_commitments: Vec<(moonproof_ledger::coin_structure::coin::Commitment, u64)>,
+    /// Optional human-readable contract name for execution trace output.
+    contract_name: Option<String>,
+    /// Default execution trace verbosity for [`Self::execute_circuit`] and
+    /// [`Self::execute_call_tree`].
+    trace_level: crate::trace::TraceLevel,
 }
 
 impl<W: Witnesses + 'static> std::fmt::Debug for IrExecutable<W> {
@@ -94,6 +99,8 @@ impl<W: Witnesses + 'static> Clone for IrExecutable<W> {
             ledger_schemas: self.ledger_schemas.clone(),
             verifier_keys: self.verifier_keys.clone(),
             coin_commitments: self.coin_commitments.clone(),
+            contract_name: self.contract_name.clone(),
+            trace_level: self.trace_level,
         }
     }
 }
@@ -112,6 +119,8 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             ledger_schemas: Arc::new(ledger_schemas),
             verifier_keys: std::collections::HashMap::new(),
             coin_commitments: Vec::new(),
+            contract_name: None,
+            trace_level: crate::trace::TraceLevel::Off,
         }
     }
 
@@ -198,6 +207,22 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         commitments: Vec<(moonproof_ledger::coin_structure::coin::Commitment, u64)>,
     ) -> Self {
         self.coin_commitments = commitments;
+        self
+    }
+
+    /// Attach a human-readable contract name used when rendering execution
+    /// traces (falls back to a short contract address hex when omitted).
+    #[must_use]
+    pub fn with_contract_name(mut self, name: impl Into<String>) -> Self {
+        self.contract_name = Some(name.into());
+        self
+    }
+
+    /// Configure the default [`crate::trace::TraceLevel`] for circuit
+    /// executions on this executable.
+    #[must_use]
+    pub fn with_trace_level(mut self, level: crate::trace::TraceLevel) -> Self {
+        self.trace_level = level;
         self
     }
 
@@ -326,6 +351,14 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                 caller: None,
                 call_tree: None,
                 effects: moonproof_ledger::onchain_runtime::context::Effects::default(),
+                contract_label: self
+                    .contract_name
+                    .clone()
+                    .unwrap_or_else(|| crate::trace::short_address(&dummy_address)),
+                circuit_name: "constructor".to_owned(),
+                trace: None,
+                trace_level: crate::trace::TraceLevel::Off,
+                trace_depth: 0,
             };
             crate::ir::interp::run_statement(&mut state, body).map_err(driver_to_runtime_err)?;
             contract_state = state.contract_state;
@@ -442,12 +475,49 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         ctx: CircuitCallContext,
         args: Value,
     ) -> RuntimeResult<ExecuteCircuitResult> {
+        let mut local_trace = self
+            .trace_level
+            .is_enabled()
+            .then(crate::trace::ExecutionTrace::new);
+        let mut res = self
+            .run_circuit(
+                circuit_name,
+                ctx,
+                &args,
+                self.witnesses.clone() as Arc<dyn Witnesses>,
+                None,
+                self.trace_level,
+                local_trace.as_mut(),
+            )
+            .map_err(driver_to_runtime_err)?;
+        res.trace = local_trace;
+        Ok(res)
+    }
+
+    /// Like [`Self::execute_circuit`], recording into a caller-supplied
+    /// [`crate::trace::ExecutionTrace`] so partial traces remain available
+    /// even when execution reverts.
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "public async API matching execute_circuit"
+    )]
+    pub async fn execute_circuit_traced(
+        &self,
+        circuit_name: &str,
+        ctx: CircuitCallContext,
+        args: Value,
+        trace_level: crate::trace::TraceLevel,
+        trace: Option<&mut crate::trace::ExecutionTrace>,
+    ) -> RuntimeResult<ExecuteCircuitResult> {
         self.run_circuit(
             circuit_name,
             ctx,
             &args,
             self.witnesses.clone() as Arc<dyn Witnesses>,
             None,
+            trace_level,
+            trace,
         )
         .map_err(driver_to_runtime_err)
     }
@@ -461,11 +531,6 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     /// [`CrossContractSession::bind_callee`] and call this again with
     /// the same `ctx` and `args`. Witness results observed by an earlier
     /// run are replayed rather than asked for again.
-    #[expect(
-        clippy::unused_async,
-        clippy::unused_async_trait_impl,
-        reason = "public async API that callers and generated bindings await; a plain fn returning a ready future would run the body eagerly at call time"
-    )]
     pub async fn execute_call_tree<R: Rng + CryptoRng>(
         &self,
         rng: &mut R,
@@ -473,6 +538,49 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         ctx: CircuitCallContext,
         args: Value,
         session: &mut CrossContractSession,
+    ) -> RuntimeResult<CallTreeOutcome> {
+        let mut local_trace = self
+            .trace_level
+            .is_enabled()
+            .then(crate::trace::ExecutionTrace::new);
+        let outcome = self
+            .execute_call_tree_traced(
+                rng,
+                circuit_name,
+                ctx,
+                args,
+                session,
+                self.trace_level,
+                local_trace.as_mut(),
+            )
+            .await?;
+        match outcome {
+            CallTreeOutcome::Executed(mut tree) => {
+                tree.root.trace = local_trace;
+                Ok(CallTreeOutcome::Executed(tree))
+            }
+            other @ CallTreeOutcome::CalleeRequired(_) => Ok(other),
+        }
+    }
+
+    /// Like [`Self::execute_call_tree`], recording into a caller-supplied
+    /// [`crate::trace::ExecutionTrace`] so partial call trees remain
+    /// available even when a root or callee circuit reverts.
+    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "public async API matching execute_call_tree"
+    )]
+    pub async fn execute_call_tree_traced<R: Rng + CryptoRng>(
+        &self,
+        rng: &mut R,
+        circuit_name: &str,
+        ctx: CircuitCallContext,
+        args: Value,
+        session: &mut CrossContractSession,
+        trace_level: crate::trace::TraceLevel,
+        mut trace: Option<&mut crate::trace::ExecutionTrace>,
     ) -> RuntimeResult<CallTreeOutcome> {
         let seed = StdRng::from_rng(rng).map_err(|e| {
             driver_to_runtime_err(IrDriverError::CrossContract(format!(
@@ -482,12 +590,17 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         let (mut run, witnesses) =
             session.start_run(self.witnesses.clone() as Arc<dyn Witnesses>, seed);
         run.active.push(ctx.contract_address);
+        if let Some(t) = trace.as_deref_mut() {
+            t.clear();
+        }
         let outcome = self.run_circuit(
             circuit_name,
             ctx,
             &args,
             witnesses.clone() as Arc<dyn Witnesses>,
             Some(&mut run),
+            trace_level,
+            trace,
         );
         session
             .finish_run(&witnesses)
@@ -502,6 +615,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         })))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn run_circuit(
         &self,
         circuit_name: &str,
@@ -509,6 +623,8 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         args: &Value,
         witnesses: Arc<dyn Witnesses>,
         call_tree: Option<&mut CallTreeRun>,
+        trace_level: crate::trace::TraceLevel,
+        mut trace: Option<&mut crate::trace::ExecutionTrace>,
     ) -> Result<ExecuteCircuitResult> {
         let circuit = self
             .index
@@ -516,6 +632,23 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             .ok_or_else(|| IrDriverError::UnknownCircuit(circuit_name.to_string()))?;
 
         let args_map = bind_args(&circuit.arguments, args, &circuit.name)?;
+        let contract_label = self
+            .contract_name
+            .clone()
+            .unwrap_or_else(|| crate::trace::short_address(&ctx.contract_address));
+        let active_trace = if trace_level.is_enabled() {
+            if let Some(t) = trace.as_deref_mut() {
+                t.push(crate::trace::TraceEvent::CircuitEnter {
+                    contract: contract_label.clone(),
+                    circuit: circuit.name.clone(),
+                    args: args.clone(),
+                    depth: 0,
+                });
+            }
+            trace
+        } else {
+            None
+        };
 
         let mut state = InterpState {
             ir: &self.ir,
@@ -538,9 +671,23 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             caller: None,
             call_tree,
             effects: moonproof_ledger::onchain_runtime::context::Effects::default(),
+            contract_label: contract_label.clone(),
+            circuit_name: circuit.name.clone(),
+            trace: active_trace,
+            trace_level,
+            trace_depth: 0,
         };
 
         let result_value = run_statement(&mut state, &circuit.body)?;
+
+        if let Some(t) = state.trace.as_deref_mut() {
+            t.push(crate::trace::TraceEvent::CircuitExit {
+                contract: contract_label,
+                circuit: circuit.name.clone(),
+                result: result_value.clone(),
+                depth: 0,
+            });
+        }
 
         let input_av = encode_input(circuit, &state.args)?;
         let output_av = encode_output(&circuit.result_type, &result_value)?;
@@ -557,6 +704,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             private_transcript_outputs: state.private_transcript_outputs,
             popeq_read_results: state.popeq_read_results,
             effects: state.effects,
+            trace: None,
         })
     }
 }

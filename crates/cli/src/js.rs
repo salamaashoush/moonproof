@@ -154,6 +154,12 @@ impl Runtime {
         if let Some(dir) = &run.coverage_dir {
             command.env("MOONPROOF_COVERAGE_DIR", dir);
         }
+        if let Some(trace) = &run.trace {
+            command.env("MOONPROOF_TRACE", trace);
+        }
+        if let Some(audit) = &run.privacy_audit {
+            command.env("MOONPROOF_PRIVACY_AUDIT", audit);
+        }
         Ok(command)
     }
 
@@ -239,6 +245,10 @@ pub struct TestRun {
     pub wallet: Option<String>,
     /// Where each process writes its circuit coverage, when counted.
     pub coverage_dir: Option<PathBuf>,
+    /// Execution trace level forwarded as `MOONPROOF_TRACE` (`calls` or `full`).
+    pub trace: Option<String>,
+    /// Privacy audit mode forwarded as `MOONPROOF_PRIVACY_AUDIT` (`report` or `fail`).
+    pub privacy_audit: Option<String>,
     /// Extra arguments for the runner.
     pub passthrough: Vec<String>,
 }

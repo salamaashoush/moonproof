@@ -89,6 +89,16 @@ pub struct InterpState<'a> {
     /// from it and leaves its additions here, as one call's queries share
     /// one effects record on the ledger.
     pub effects: moonproof_ledger::onchain_runtime::context::Effects<InMemoryDB>,
+    /// Human-readable contract label for execution traces.
+    pub contract_label: String,
+    /// Currently executing circuit name for execution traces.
+    pub circuit_name: String,
+    /// Optional execution trace sink (`None` when tracing is disabled).
+    pub trace: Option<&'a mut crate::trace::ExecutionTrace>,
+    /// Trace verbosity level when `trace` is `Some`.
+    pub trace_level: crate::trace::TraceLevel,
+    /// Call nesting depth (`0` for root, `+1` per cross-contract hop).
+    pub trace_depth: usize,
 }
 
 /// The query context VM ops run in, filled the way compact-runtime's
@@ -628,6 +638,14 @@ fn eval_assert(state: &mut InterpState<'_>, cond: &Expression, message: &str) ->
         .as_bool()
         .ok_or_else(|| IrDriverError::TypeMismatch(format!("assert cond not bool: {c}")))?;
     if !cb {
+        if let Some(trace) = state.trace.as_deref_mut() {
+            trace.push(crate::trace::TraceEvent::AssertFailed {
+                contract: state.contract_label.clone(),
+                circuit: state.circuit_name.clone(),
+                message: message.to_owned(),
+                depth: state.trace_depth,
+            });
+        }
         return Err(IrDriverError::AssertionFailed(message.to_owned()));
     }
     // The assert returns a unit (empty tuple). Use null to
@@ -756,6 +774,14 @@ fn eval_emit(
                 tag: event_tag,
                 value: moonproof_ledger::log_item_state(&item).clone(),
             });
+            if let Some(trace) = state.trace.as_deref_mut() {
+                trace.push(crate::trace::TraceEvent::EmitEvent {
+                    contract: state.contract_label.clone(),
+                    version: event_version,
+                    tag: event_tag,
+                    depth: state.trace_depth,
+                });
+            }
         }
     }
     // `emit` is a statement in Compact — its value is unit.
@@ -1635,6 +1661,18 @@ fn eval_call(
         let result = state
             .witnesses
             .invoke(function, &args_json, &state.private_state)?;
+        if state.trace_level.includes_details() {
+            if let Some(trace) = state.trace.as_deref_mut() {
+                trace.push(crate::trace::TraceEvent::WitnessCall {
+                    contract: state.contract_label.clone(),
+                    circuit: state.circuit_name.clone(),
+                    witness: function.to_owned(),
+                    args: args_json,
+                    observed: result.observed.clone(),
+                    depth: state.trace_depth,
+                });
+            }
+        }
         let observed_av = encode_literal(&witness_def.result_type, &result.observed)?;
         state.private_transcript_outputs.push(observed_av);
         state.private_state = result.next_private_state;
@@ -2016,15 +2054,74 @@ fn eval_contract_call(
         .iter()
         .find(|c| c.exported && c.name == circuit)
         .ok_or_else(|| IrDriverError::UnknownCircuit(circuit.to_owned()))?;
+    let trace_args = state.trace.as_ref().map(|_| Value::Array(arg_values.clone()));
     let args = bind_callee_args(body, arg_values, &describe)?;
 
+    let callee_label = format!("{interface}@{}", crate::trace::short_address(&callee_address));
+    let callee_depth = state.trace_depth + 1;
+    let trace_level = state.trace_level;
+    record_cross_contract_enter(
+        state.trace.as_deref_mut(),
+        &state.contract_label,
+        &callee_label,
+        circuit,
+        trace_args,
+        state.trace_depth,
+    );
+    let (result, finished) = execute_callee_frame(
+        run,
+        &callee,
+        body,
+        callee_address,
+        own_address,
+        args,
+        state.next_zswap_local_state.coin_public_key,
+        std::mem::take(&mut state.emitted_events),
+        state.tblock,
+        callee_label,
+        circuit,
+        state.trace.as_deref_mut(),
+        trace_level,
+        callee_depth,
+        &describe,
+    )?;
+    state.emitted_events = finished.emitted_events;
+    state.private_transcript_outputs.push(finished.output);
+    state
+        .private_transcript_outputs
+        .push(AlignedValue::from(finished.rand));
+    run_ops(
+        state,
+        claim_contract_call_ops(callee_address, circuit, finished.comm)?,
+    )
+    .map_err(|e| IrDriverError::CrossContract(format!("{}: claiming the call: {e}", describe())))?;
+    Ok(result)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_callee_frame(
+    run: &mut CallTreeRun,
+    callee: &crate::cross_contract::CalleeContract,
+    body: &CircuitBody,
+    callee_address: ContractAddress,
+    own_address: ContractAddress,
+    args: VarMap,
+    coin_public_key: crate::types::CoinPublicKey,
+    emitted_events: Vec<EmittedEvent>,
+    tblock: Timestamp,
+    callee_label: String,
+    circuit: &str,
+    trace: Option<&mut crate::trace::ExecutionTrace>,
+    trace_level: crate::trace::TraceLevel,
+    callee_depth: usize,
+    describe: &dyn Fn() -> String,
+) -> Result<(Value, FinishedCall)> {
     // A second call to the same callee sees what the first left behind.
     let initial_contract_state = run
         .states
         .get(&callee_address)
         .cloned()
         .unwrap_or_else(|| callee.state.clone());
-    let coin_public_key = state.next_zswap_local_state.coin_public_key;
     let zswap = run
         .zswap
         .remove(&callee_address)
@@ -2046,32 +2143,60 @@ fn eval_contract_call(
         }),
         coin_commitments: Vec::new(),
         next_zswap_local_state: zswap,
-        emitted_events: std::mem::take(&mut state.emitted_events),
-        tblock: state.tblock,
+        emitted_events,
+        tblock,
         caller: Some(own_address),
         call_tree: Some(run),
         effects: moonproof_ledger::onchain_runtime::context::Effects::default(),
+        contract_label: callee_label.clone(),
+        circuit_name: circuit.to_owned(),
+        trace,
+        trace_level,
+        trace_depth: callee_depth,
     };
     let result = run_statement(&mut callee_state, &body.body)?;
+    if let Some(t) = callee_state.trace.as_deref_mut() {
+        t.push(crate::trace::TraceEvent::CircuitExit {
+            contract: callee_label,
+            circuit: circuit.to_owned(),
+            result: result.clone(),
+            depth: callee_depth,
+        });
+    }
     let finished = finish_callee_run(
         callee_state,
         body,
         &result,
         own_address,
         initial_contract_state,
-        &describe,
+        describe,
     )?;
-    state.emitted_events = finished.emitted_events;
-    state.private_transcript_outputs.push(finished.output);
-    state
-        .private_transcript_outputs
-        .push(AlignedValue::from(finished.rand));
-    run_ops(
-        state,
-        claim_contract_call_ops(callee_address, circuit, finished.comm)?,
-    )
-    .map_err(|e| IrDriverError::CrossContract(format!("{}: claiming the call: {e}", describe())))?;
-    Ok(result)
+    Ok((result, finished))
+}
+
+fn record_cross_contract_enter(
+    trace: Option<&mut crate::trace::ExecutionTrace>,
+    caller: &str,
+    target: &str,
+    circuit: &str,
+    args: Option<Value>,
+    caller_depth: usize,
+) {
+    if let (Some(trace), Some(traced_args)) = (trace, args) {
+        trace.push(crate::trace::TraceEvent::CrossContractCall {
+            caller: caller.to_owned(),
+            callee: target.to_owned(),
+            circuit: circuit.to_owned(),
+            args: traced_args.clone(),
+            depth: caller_depth,
+        });
+        trace.push(crate::trace::TraceEvent::CircuitEnter {
+            contract: target.to_owned(),
+            circuit: circuit.to_owned(),
+            args: traced_args,
+            depth: caller_depth + 1,
+        });
+    }
 }
 
 /// The interface name and declared circuits of a contract type, seen
@@ -3139,6 +3264,7 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
         })?;
     // Move the post-query state in rather than clone it — `result`
     // owns it and is only read for its `events` afterward.
+    let vm_op_count = ops.len();
     state.contract_state.data = result.context.state;
     state.effects = result.context.effects;
     state.public_transcript.extend(ops);
@@ -3159,6 +3285,18 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
         TypeDescriptor::Tuple { types } if types.is_empty()
     );
     if return_is_unit {
+        if state.trace_level.includes_details() {
+            if let Some(trace) = state.trace.as_deref_mut() {
+                trace.push(crate::trace::TraceEvent::LedgerOp {
+                    contract: state.contract_label.clone(),
+                    adt: invocation.adt.clone(),
+                    operation: invocation.operation.clone(),
+                    vm_op_count,
+                    result: None,
+                    depth: state.trace_depth,
+                });
+            }
+        }
         return Ok(Value::Null);
     }
     if state.popeq_read_results.len() == reads_start {
@@ -3171,7 +3309,20 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
         .popeq_read_results
         .last()
         .expect("len > reads_start guarantees at least one read");
-    decode_aligned_value_full(&invocation.result_type, av)
+    let decoded = decode_aligned_value_full(&invocation.result_type, av)?;
+    if state.trace_level.includes_details() {
+        if let Some(trace) = state.trace.as_deref_mut() {
+            trace.push(crate::trace::TraceEvent::LedgerOp {
+                contract: state.contract_label.clone(),
+                adt: invocation.adt.clone(),
+                operation: invocation.operation.clone(),
+                vm_op_count,
+                result: Some(decoded.clone()),
+                depth: state.trace_depth,
+            });
+        }
+    }
+    Ok(decoded)
 }
 
 /// Encode the circuit's input arguments as a single concatenated

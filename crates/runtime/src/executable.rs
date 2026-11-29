@@ -74,6 +74,9 @@ pub struct ExecuteCircuitResult {
     /// every `Op::Popeq` in `public_transcript` consumes one entry
     /// from this `Vec` when the gather→verify translation runs.
     pub popeq_read_results: Vec<AlignedValue>,
+    /// Structured execution trace recorded when tracing was enabled on the
+    /// executor; `None` when tracing is [`crate::TraceLevel::Off`].
+    pub trace: Option<crate::trace::ExecutionTrace>,
 }
 
 /// The result of running a contract's constructor.

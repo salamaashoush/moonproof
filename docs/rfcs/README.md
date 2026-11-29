@@ -37,3 +37,5 @@ the numbers stay reserved so old references resolve unambiguously.
 | [0011](0011-circuit-cost-profiler-and-snapshot.md) | Circuit cost, block-budget & DUST profiler (`moonproof profile`) | Implemented |
 | [0012](0012-differential-conformance-harness.md) | Differential conformance harness (`IrExecutable` & `compact-lift` vs. upstream `compact-runtime`) | Implemented |
 | [0013](0013-compact-package-manager.md) | Non-Node Compact package manager (`moonproof pkg` via `COMPACT_PATH` + `moonproof.lock`) | Implemented |
+| [0014](0014-ir-execution-tracer-and-privacy-audit.md) | First-class IR execution tracer & runtime witness-exposure auditor | Implemented |
+| [0015](0015-sans-io-deploy-engine-and-cli-refactor.md) | Sans-I/O deploy engine, atomic journal & CLI structural cleanup | Implemented |

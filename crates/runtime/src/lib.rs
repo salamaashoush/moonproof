@@ -45,6 +45,7 @@ pub mod ir_executable;
 pub mod ledger;
 pub mod ledger_read;
 pub mod state;
+pub mod trace;
 pub mod types;
 pub mod walker;
 pub mod zswap_local;
@@ -76,6 +77,7 @@ pub use cross_contract::{
 };
 
 pub use state::{contract_address_to_hex, ContractRuntimeState};
+pub use trace::{ExecutionTrace, TraceEvent, TraceLevel};
 
 pub use zswap_local::{CompactZswapLocalState, CompactZswapOutput};
 

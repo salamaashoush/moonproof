@@ -12,7 +12,7 @@ use moonproof_ledger::onchain_runtime::state::{
 use moonproof_ledger::signatures::{self, SigningKey};
 use moonproof_ledger::Db;
 use moonproof_runtime::witnesses::WitnessResult;
-use moonproof_runtime::{CalleeContract, IrExecutable};
+use moonproof_runtime::{CalleeContract, ExecutionTrace, IrExecutable, TraceLevel};
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_simulator::CircuitSimulator;
 use sha2::{Digest, Sha256};
@@ -20,11 +20,13 @@ use tokio::sync::Mutex;
 
 use crate::account::Account;
 use crate::artifact::Artifact;
+use crate::audit::{
+    audit_trace_against_public_data, ExposureFinding, PrivacyAudit, PrivacyAuditMode,
+};
 use crate::coverage::{Coverage, Outcome};
 use crate::effects::{self, BalanceChange, CallEffects, Holder, Token};
 use crate::error::{Error, Result};
 use crate::events::Event;
-use crate::expect::{exposes, Secret};
 
 /// The witnesses a contract's circuits call into, supplied by the host
 /// (a JavaScript object of functions, a Rust implementation).
@@ -33,90 +35,6 @@ pub type Witnesses = Arc<dyn moonproof_runtime::witnesses::Witnesses>;
 /// The block time a chain starts at: fixed, so a test that reads the
 /// clock sees the same value on every run.
 const GENESIS_TIME_SECS: u64 = 1_767_225_600;
-
-type WitnessAuditLog = Arc<std::sync::Mutex<Vec<(String, Secret)>>>;
-
-#[derive(Clone)]
-struct RecordingWitnesses {
-    inner: Witnesses,
-    log: WitnessAuditLog,
-    enabled: bool,
-}
-
-impl std::fmt::Debug for RecordingWitnesses {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.inner.fmt(f)
-    }
-}
-
-impl moonproof_runtime::witnesses::Witnesses for RecordingWitnesses {
-    fn invoke(
-        &self,
-        witness_name: &str,
-        args: &RuntimeValue,
-        private_state: &RuntimeValue,
-    ) -> moonproof_runtime::ir::error::Result<WitnessResult> {
-        let res = self.inner.invoke(witness_name, args, private_state)?;
-        if self.enabled {
-            let mut secrets = Vec::new();
-            collect_witness_secrets(witness_name, &res.observed, &mut secrets);
-            if !secrets.is_empty() {
-                if let Ok(mut guard) = self.log.lock() {
-                    guard.extend(secrets);
-                }
-            }
-        }
-        Ok(res)
-    }
-}
-
-fn collect_witness_secrets(name: &str, val: &RuntimeValue, out: &mut Vec<(String, Secret)>) {
-    match val {
-        RuntimeValue::Bytes(bytes) => {
-            let mut trimmed = bytes.clone();
-            while trimmed.last() == Some(&0) {
-                trimmed.pop();
-            }
-            if trimmed.len() >= 4 {
-                out.push((name.to_owned(), Secret::Bytes(bytes.clone())));
-            }
-        }
-        RuntimeValue::String(text) if text.len() >= 4 => {
-            out.push((name.to_owned(), Secret::Text(text.clone())));
-        }
-        RuntimeValue::Int(n) if *n >= 0 => {
-            let u = u128::try_from(*n).unwrap_or(0);
-            let mut le = u.to_le_bytes().to_vec();
-            while le.last() == Some(&0) {
-                le.pop();
-            }
-            if le.len() >= 4 {
-                out.push((name.to_owned(), Secret::Integer(u)));
-            }
-        }
-        RuntimeValue::Array(items) => {
-            for item in items {
-                collect_witness_secrets(name, item, out);
-            }
-        }
-        RuntimeValue::Object(map) => {
-            // Skip MerkleTreePath objects (`{ leaf, path }`) whose leaves and
-            // sibling hashes are public tree nodes rather than raw secrets.
-            if map.contains_key("leaf") && map.contains_key("path") {
-                return;
-            }
-            for (k, v) in map {
-                collect_witness_secrets(&format!("{name}.{k}"), v, out);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn env_flag_enabled(var: &str) -> bool {
-    std::env::var(var)
-        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
-}
 
 #[derive(Clone)]
 pub(crate) struct HostWitnesses(pub(crate) Witnesses);
@@ -217,6 +135,13 @@ pub struct CallOutcome {
     pub public_data: Vec<u8>,
     /// The transaction that carried the call, on a network.
     pub submitted: Option<Submitted>,
+    /// Structured IR execution trace captured when tracing is enabled on the
+    /// chain (`MOONPROOF_TRACE` or [`Chain::with_trace_level`]).
+    pub trace: Option<ExecutionTrace>,
+    /// Witness values whose bytes appeared in `public_data` when privacy
+    /// auditing is enabled (`MOONPROOF_PRIVACY_AUDIT` or
+    /// [`Chain::with_privacy_audit_mode`]).
+    pub exposure_findings: Vec<ExposureFinding>,
 }
 
 /// A transaction a network accepted.
@@ -291,9 +216,9 @@ struct State {
 pub struct Chain {
     state: Mutex<State>,
     coverage: Option<Arc<Coverage>>,
-    trace: bool,
-    privacy_audit: bool,
-    witness_log: WitnessAuditLog,
+    trace_level: TraceLevel,
+    privacy_audit: PrivacyAuditMode,
+    audit: Option<Arc<PrivacyAudit>>,
 }
 
 impl Default for Chain {
@@ -313,9 +238,9 @@ impl Chain {
     pub fn simulator() -> Self {
         Self {
             coverage: None,
-            trace: env_flag_enabled("MOONPROOF_TRACE"),
-            privacy_audit: env_flag_enabled("MOONPROOF_PRIVACY_AUDIT"),
-            witness_log: Arc::new(std::sync::Mutex::new(Vec::new())),
+            trace_level: TraceLevel::from_env(),
+            privacy_audit: PrivacyAuditMode::from_env(),
+            audit: None,
             state: Mutex::new(State {
                 now: Timestamp::from_secs(GENESIS_TIME_SECS),
                 contracts: Vec::new(),
@@ -335,33 +260,62 @@ impl Chain {
         self
     }
 
-    /// Enable or disable per-call execution tracing to stderr (also controlled
-    /// by `MOONPROOF_TRACE=1`).
+    /// Enable or disable full execution tracing to stderr (also controlled by
+    /// `MOONPROOF_TRACE`).
     #[must_use]
     pub fn with_trace(mut self, enabled: bool) -> Self {
-        self.trace = enabled;
+        self.trace_level = if enabled {
+            TraceLevel::Full
+        } else {
+            TraceLevel::Off
+        };
         self
     }
 
-    /// Enable or disable automatic witness privacy-leak auditing after every
-    /// circuit call (also controlled by `MOONPROOF_PRIVACY_AUDIT=1`). When
-    /// enabled, any value returned by a witness callback that appears in the
-    /// resulting public transcript causes the call to fail loudly.
+    /// Set the IR execution trace verbosity (`Off`, `Calls`, or `Full`).
+    #[must_use]
+    pub fn with_trace_level(mut self, level: TraceLevel) -> Self {
+        self.trace_level = level;
+        self
+    }
+
+    /// Enable or disable strict witness privacy-leak auditing after every
+    /// circuit call (also controlled by `MOONPROOF_PRIVACY_AUDIT`).
     #[must_use]
     pub fn with_privacy_audit(mut self, enabled: bool) -> Self {
-        self.privacy_audit = enabled;
+        self.privacy_audit = if enabled {
+            PrivacyAuditMode::Fail
+        } else {
+            PrivacyAuditMode::Off
+        };
         self
     }
 
-    fn wrap_witnesses(&self, witnesses: Witnesses) -> Witnesses {
-        if self.privacy_audit || self.trace {
-            Arc::new(RecordingWitnesses {
-                inner: witnesses,
-                log: Arc::clone(&self.witness_log),
-                enabled: true,
-            })
+    /// Configure the witness privacy-audit mode (`Off`, `Report`, or `Fail`).
+    #[must_use]
+    pub fn with_privacy_audit_mode(mut self, mode: PrivacyAuditMode) -> Self {
+        self.privacy_audit = mode;
+        self
+    }
+
+    /// Attach a shared [`PrivacyAudit`] accumulator (with optional allowlisted
+    /// disclosures and multi-process reporting).
+    #[must_use]
+    pub fn with_audit(mut self, audit: Arc<PrivacyAudit>) -> Self {
+        if !self.privacy_audit.is_enabled() {
+            self.privacy_audit = PrivacyAuditMode::Report;
+        }
+        self.audit = Some(audit);
+        self
+    }
+
+    fn effective_trace_level(&self) -> TraceLevel {
+        if self.privacy_audit.is_enabled() {
+            // Privacy auditing inspects witness observations recorded by the
+            // interpreter, which requires full trace capture during execution.
+            TraceLevel::Full
         } else {
-            witnesses
+            self.trace_level
         }
     }
 
@@ -386,8 +340,9 @@ impl Chain {
         };
         let executable = IrExecutable::new(
             Arc::clone(artifact.ir()),
-            Arc::new(HostWitnesses(self.wrap_witnesses(witnesses))),
+            Arc::new(HostWitnesses(witnesses)),
         )
+        .with_contract_name(artifact.name())
         .with_verifier_keys(artifact.verifier_keys().clone());
         let mut state = self.state.lock().await;
         let id = ContractId(state.contracts.len());
@@ -457,8 +412,9 @@ impl Chain {
         matches_artifact(artifact, deployed.sim.contract_state()).map_err(fail)?;
         let executable = IrExecutable::new(
             Arc::clone(artifact.ir()),
-            Arc::new(HostWitnesses(self.wrap_witnesses(witnesses))),
+            Arc::new(HostWitnesses(witnesses)),
         )
+        .with_contract_name(artifact.name())
         .with_verifier_keys(artifact.verifier_keys().clone());
         let sim = CircuitSimulator::from_state(
             Arc::new(executable),
@@ -494,11 +450,9 @@ impl Chain {
         caller: &Account,
     ) -> Result<CallOutcome> {
         let mut state = self.state.lock().await;
-        if let Ok(mut log) = self.witness_log.lock() {
-            log.clear();
-        }
-        let ran = call_tree(&mut state, id, circuit, args, caller).await;
-        self.record(circuit, ran)
+        let trace_level = self.effective_trace_level();
+        let (ran, err_trace) = call_tree(&mut state, id, circuit, args, caller, trace_level).await;
+        self.record(circuit, ran, err_trace.as_ref())
     }
 
     /// Start a batch: calls made in it with [`Self::call_in`] see each
@@ -547,7 +501,8 @@ impl Chain {
         for (deployed, snapshot) in state.contracts.iter_mut().zip(&working.contracts) {
             deployed.sim.revert_to(snapshot.clone());
         }
-        let ran = call_tree(&mut state, id, circuit, args, caller).await;
+        let trace_level = self.effective_trace_level();
+        let (ran, err_trace) = call_tree(&mut state, id, circuit, args, caller, trace_level).await;
         if let Ok((outcome, _)) = &ran {
             working.touched.insert(id.0);
             working.touched.insert(state.contracts[id.0].on);
@@ -585,7 +540,7 @@ impl Chain {
         state.accounts = live_accounts;
         state.batches.insert(batch.0, working);
         drop(state);
-        self.record(circuit, ran)
+        self.record(circuit, ran, err_trace.as_ref())
     }
 
     /// Land `batch`'s calls in the chain: every contract and balance they
@@ -630,12 +585,12 @@ impl Chain {
         Ok(())
     }
 
-    fn record(&self, circuit: &str, ran: Result<(CallOutcome, CallNames)>) -> Result<CallOutcome> {
-        let recorded_witnesses: Vec<(String, Secret)> = self
-            .witness_log
-            .lock()
-            .map_or_default(|mut g| std::mem::take(&mut *g));
-
+    fn record(
+        &self,
+        circuit: &str,
+        ran: Result<(CallOutcome, CallNames)>,
+        err_trace: Option<&ExecutionTrace>,
+    ) -> Result<CallOutcome> {
         if let Some(coverage) = &self.coverage {
             match &ran {
                 Ok((outcome, names)) => {
@@ -654,36 +609,52 @@ impl Chain {
             }
         }
 
-        if self.trace {
+        if self.trace_level.is_enabled() {
             match &ran {
-                Ok((outcome, names)) => {
-                    eprintln!(
-                        "[moonproof::trace] {}.{circuit} -> ok (public_bytes={}, events={}, witnesses={})",
-                        names.root,
-                        outcome.public_data.len(),
-                        outcome.events.len(),
-                        recorded_witnesses.len()
-                    );
+                Ok((outcome, _)) => {
+                    if let Some(trace) = &outcome.trace {
+                        eprint!("{}", trace.render());
+                    }
                 }
                 Err(err) => {
-                    eprintln!("[moonproof::trace] {circuit} -> err: {err}");
+                    if let Some(trace) = err_trace {
+                        eprint!("{}", trace.render());
+                    } else {
+                        eprintln!("[trace] {circuit} -> err: {err}");
+                    }
                 }
             }
         }
 
-        let (outcome, names) = ran?;
-        if self.privacy_audit {
-            for (witness_name, secret) in &recorded_witnesses {
-                if exposes(&outcome.public_data, secret) == Ok(true) {
+        let (mut outcome, names) = ran?;
+        if self.privacy_audit.is_enabled() {
+            let findings = match (&outcome.trace, &self.audit) {
+                (Some(trace), Some(audit)) => audit.record_trace(trace, &outcome.public_data),
+                (Some(trace), None) => audit_trace_against_public_data(
+                    trace,
+                    &outcome.public_data,
+                    &BTreeSet::new(),
+                ),
+                (None, _) => Vec::new(),
+            };
+            outcome.exposure_findings = findings;
+            if self.privacy_audit == PrivacyAuditMode::Fail {
+                if let Some(first) = outcome.exposure_findings.first() {
                     return Err(Error::Call {
                         contract: names.root,
                         circuit: circuit.to_owned(),
                         message: format!(
-                            "PRIVACY LEAK DETECTED: witness `{witness_name}` value appeared in public transcript"
+                            "privacy leak detected: witness `{}` ({} significant bytes) appeared in public transcript",
+                            first.field_path, first.significant_bytes
                         ),
                     });
                 }
             }
+        }
+        if !self.trace_level.is_enabled() {
+            // Trace was captured solely for privacy auditing; keep CallOutcome.trace
+            // unset when the caller did not request tracing.
+            outcome.trace = None;
         }
         Ok(outcome)
     }
@@ -695,28 +666,34 @@ async fn call_tree(
     circuit: &str,
     args: RuntimeValue,
     caller: &Account,
-) -> Result<(CallOutcome, CallNames)> {
+    trace_level: TraceLevel,
+) -> (Result<(CallOutcome, CallNames)>, Option<ExecutionTrace>) {
     let State {
         now,
         contracts,
         accounts,
         ..
     } = state;
-    let on = contracts
-        .get(id.0)
-        .ok_or_else(|| Error::UnknownContractId(id.to_string()))?
-        .on;
+    let on = match contracts.get(id.0) {
+        Some(deployed) => deployed.on,
+        None => return (Err(Error::UnknownContractId(id.to_string())), None),
+    };
     let name = contracts[id.0].artifact.name().to_owned();
-    contracts[id.0].artifact.circuit(circuit)?;
+    if let Err(err) = contracts[id.0].artifact.circuit(circuit) {
+        return (Err(err), None);
+    }
     let fail = |message: String| Error::Call {
         contract: name.clone(),
         circuit: circuit.to_owned(),
         message,
     };
     if !has_operation(contracts[on].sim.contract_state(), circuit) {
-        return Err(fail(format!(
-            "operation `{circuit}` has no verifier key on chain, so the ledger rejects the call"
-        )));
+        return (
+            Err(fail(format!(
+                "operation `{circuit}` has no verifier key on chain, so the ledger rejects the call"
+            ))),
+            None,
+        );
     }
     let callees = callees_of(contracts, on);
     let before: Vec<moonproof_simulator::Snapshot> =
@@ -731,20 +708,28 @@ async fn call_tree(
     let deployed = &mut contracts[id.0];
     deployed.sim.prank(caller.coin_public_key());
     deployed.sim.warp(*now);
-    let tree = deployed
+    deployed.sim.set_trace_level(trace_level);
+    let tree = match deployed
         .sim
         .call_tree(circuit, args, &|address| {
             callees.get(address).map(|(_, c)| c.clone())
         })
         .await
-        .map_err(|e| match e {
-            moonproof_simulator::SimulatorError::Reverted { reason, .. } => Error::Reverted {
-                contract: name.clone(),
-                circuit: circuit.to_owned(),
-                reason,
-            },
-            other => fail(other.to_string()),
-        })?;
+    {
+        Ok(tree) => tree,
+        Err(e) => {
+            let err_trace = deployed.sim.last_trace().cloned();
+            let mapped = match e {
+                moonproof_simulator::SimulatorError::Reverted { reason, .. } => Error::Reverted {
+                    contract: name.clone(),
+                    circuit: circuit.to_owned(),
+                    reason,
+                },
+                other => fail(other.to_string()),
+            };
+            return (Err(mapped), err_trace);
+        }
+    };
     let root_address = *deployed.sim.contract_address();
     sync_handle(contracts, on, id.0);
     for call in &tree.callees {
@@ -755,8 +740,10 @@ async fn call_tree(
         }
     }
 
-    let public_data =
-        public_data(&tree).map_err(|e| fail(format!("serializing the transcript: {e}")))?;
+    let public_data = match public_data(&tree) {
+        Ok(bytes) => bytes,
+        Err(e) => return (Err(fail(format!("serializing the transcript: {e}"))), None),
+    };
     let effects = CallEffects::from_ledger(&tree.root.effects);
     let callee_effects: Vec<([u8; 32], CallEffects)> = tree
         .callees
@@ -774,13 +761,23 @@ async fn call_tree(
         Ok(changes) => changes,
         Err(message) => {
             restore(contracts);
-            return Err(fail(message));
+            return (Err(fail(message)), tree.root.trace);
         }
     };
-    let names = CallNames {
-        root: name.clone(),
-        callees: tree
-            .callees
+    let names = build_call_names(name, &tree.callees, &callees, contracts);
+    let outcome = outcome_of(tree, effects, callee_effects, balance_changes, public_data);
+    (Ok((outcome, names)), None)
+}
+
+fn build_call_names(
+    root: String,
+    calls: &[moonproof_runtime::CalleeCall],
+    callees: &HashMap<ContractAddress, (usize, CalleeContract)>,
+    contracts: &[Deployed],
+) -> CallNames {
+    CallNames {
+        root,
+        callees: calls
             .iter()
             .map(|call| {
                 callees
@@ -790,9 +787,7 @@ async fn call_tree(
                     })
             })
             .collect(),
-    };
-    let outcome = outcome_of(tree, effects, callee_effects, balance_changes, public_data);
-    Ok((outcome, names))
+    }
 }
 
 /// What a call tree did, as the call's receipt reports it.
@@ -825,6 +820,8 @@ fn outcome_of(
         balance_changes,
         public_data,
         submitted: None,
+        trace: tree.root.trace,
+        exposure_findings: Vec::new(),
     }
 }
 

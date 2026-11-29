@@ -16,7 +16,7 @@ use crate::output::{ColorChoice, OutputMode};
 const LONG_ABOUT: &str = "\
 moonproof — single-binary toolchain for the Compact contract dev workflow on Midnight.
 
-Compile Compact contracts, generate typed bindings across 8 languages,
+Compile Compact contracts, generate typed bindings across 9 languages,
 run tests on native runners, manage encrypted wallets and local devnet
 containers, prove locally or remotely, and deploy or verify on chain.
 
@@ -43,7 +43,7 @@ Environment variables:
     disable_help_subcommand = true,
 )]
 pub struct Cli {
-    /// Increase log verbosity (-v = debug, -vv = trace).
+    /// Increase log verbosity (-v = debug, -vv = trace + circuit call traces in `moonproof test`, -vvv = full IR execution traces).
     #[arg(short = 'v', long = "verbose", action = clap::ArgAction::Count, global = true)]
     pub verbose: u8,
 

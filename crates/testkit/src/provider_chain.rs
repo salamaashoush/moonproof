@@ -271,6 +271,8 @@ impl ProviderChain {
                 tx_hash: f.finalized.tx_hash.as_str().to_owned(),
                 block_height: f.finalized.block_height,
             }),
+            trace: None,
+            exposure_findings: Vec::new(),
         })
     }
 

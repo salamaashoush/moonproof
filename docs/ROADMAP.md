@@ -41,13 +41,10 @@ Tracked, research-first backlog of high-value framework capabilities for Midnigh
   - Design `moonproof fmt` / `moonproof fixup` as first-class wrappers around the active pinned `format-compact` / `fixup-compact` binaries in `moonproof-compactc-runner` (adding `--check` for CI and automatic `--compact-path` forwarding).
   - Design `moonproof lsp` combining official `tree-sitter-compact` grammar (for accurate syntax trees, symbols, folding, semantic tokens, hover) + debounced `compactc --skip-zk --vscode` for real type/disclosure/constraint diagnostics + `format-compact` for formatting + CodeLens running `moonproof test` / `moonproof snapshot`.
 
-### P4 — Real IR Execution Tracer (`-vvv`) & Runtime Witness-Exposure / `disclose` Auditor
-- **Status:** Planned (needs RFC 0015)
-- **Verified codebase facts:** Moonproof already has `CallOutcome::exposes(&Secret)` in `crates/testkit/src/expect.rs` (checking whether secret bytes appear in on-chain public data). Meanwhile, Compact enforces explicit `disclose(...)` at compile time, and community tools (*Nightshade*, *Tell*) analyze implicit disclosure leaks.
-- **Research prerequisites:**
-  - Inspect how `compactc 0.36.1` lowers `disclose(...)`, `witness` calls, and conditional branches into `runtime-ir.cbor` across real fixtures (`registry`, `vault`, `predicate_registry`, `members`).
-  - Design a zero-cost-when-off trace sink directly inside `crates/runtime/src/ir/interp.rs` emitting real circuit calls, cross-contract hops, witness inputs/outputs, VM ledger ops, and exact revert sites.
-  - Combine static IR flow analysis (distinguishing explicit `disclose()` vs implicit control-flow leaks) with **runtime witness-byte exposure auditing** (automatically feeding every witness return value into `testkit::expect::exposes(&public_transcript_bytes, ...)` during `moonproof test`).
+### P4 — Real IR Execution Tracer (`-vv` / `-vvv` / `--trace`) & Runtime Witness-Exposure Auditor
+- **Status:** Implemented — [RFC 0014](rfcs/0014-ir-execution-tracer-and-privacy-audit.md) (`crates/runtime/src/trace.rs`, `crates/runtime/src/ir/interp.rs`, `crates/simulator/src/circuit.rs`, `crates/testkit/src/audit.rs`, `crates/testkit/src/chain.rs`, `crates/cli/src/commands/test.rs`, `crates/cli/src/js.rs`)
+- **Capabilities:** Zero-cost-when-off `ExecutionTrace` & `TraceLevel` (`Off` / `Calls` / `Full`) directly inside the runtime IR interpreter recording circuit enter/exit, witness calls + observed values, ledger ADT ops + VM op counts, event emissions, cross-contract call hierarchies, and partial traces up to exact `assert` reverts; `PrivacyAudit` (`Off` / `Report` / `Fail`, allowlists, multi-process merge/summary) in `moonproof-testkit` replacing the old bolted-on `Chain` wrapper; unified `-vv` / `-vvv` / `--trace` / `--privacy-audit` propagation across both external runners and Bun/Vitest (`js::TestRun`).
+- **Verified against:** `counter`, `registry` (witness + ledger op trace & privacy audit), `timelock` (partial trace up to `assert` revert), and `caller_proxy` → `caller_probe` (nested cross-contract call tree).
 
 ### P5 — Zero-Docker Local Midnight Devnet (Protocol Architecture Study)
 - **Status:** Planned (needs deep protocol RFC 0016 before any code)
@@ -58,9 +55,9 @@ Tracked, research-first backlog of high-value framework capabilities for Midnigh
   - **Option A — Protocol-faithful in-process devnet over `moonproof-simulator`:** Minimal Substrate WS server (serving static SCALE metadata for `pallet_midnight` + `author_submitAndWatchExtrinsic`) + real `async-graphql` Indexer v4 server backed by `Simulator` + SQLite + embedded `moonproof-server`.
   - **Option B — Native (Docker-free) process orchestrator:** Download & run native `midnight-node` + `midnight-indexer` (standalone SQLite mode, which upstream already ships in Rust!) + `moonproof-server` directly as managed child processes with instant snapshot/reset via SQLite directory cloning.
 
-### P6 — Sans-I/O Deploy Engine Refactor (Single Unified Journal)
-- **Status:** Planned (needs RFC 0017)
-- **Why:** `crates/cli/src/commands/deploy.rs` (1,700 lines) currently intertwines CLI I/O, wallet sync, and reconciliation. Refactoring it into a pure sans-I/O state machine inside `crates/session` over the **single existing** `.moonproof/deployments/<network>.toml` journal/cache (with atomic temp-file + rename persistence for crash safety, NOT a second `.journal.jsonl` format) makes multi-contract deploy planning, dependency failure gating, dust retry, and `--resume` 100% unit-testable and reusable from `moonproof run` scripts.
+### P6 — Sans-I/O Deploy Engine, Atomic Journal & CLI Structural Cleanup
+- **Status:** Implemented — [RFC 0015](rfcs/0015-sans-io-deploy-engine-and-cli-refactor.md) (`crates/config/src/{paths.rs,resolver.rs}`, `crates/session/src/{deployments.rs,deploy.rs}`, `crates/cli/src/commands/deploy.rs`, `crates/cli/src/commands/contract/call.rs`, and CLI commands)
+- **Capabilities:** Pure sans-I/O `DeployMachine` in `moonproof-session` over the single canonical `.moonproof/deployments/<network>.toml` with crash-safe atomic temp-file + `sync_all` + `rename` writes, transitive dependency-failure gating (failed `A` cleanly blocks dependents `B` → `C`), dust-retry budgeting, wallet resync scheduling, and `--resume` / `--force` reconciliation; `crates/cli/src/commands/deploy.rs` reduced from 1,702 lines to ~600-line I/O shell; `--wait` wired through `NodeClientMidnightProvider::with_wait_stage` in both `deploy` and `contract call`; canonical `ResolvedConfig::project_root()` and `moonproof_config::paths::{contract_output_dir, locate_runtime_ir}` deduplicating 15+ CLI copy-pastes.
 
 ### P7 — Real Browser Playground (Zero Mocks)
 - **Status:** Planned (depends on P3 + WASM compilation story; needs RFC 0018)

@@ -31,7 +31,7 @@ mod wallet;
 mod watch;
 
 pub fn dispatch(cli: Cli) -> Result<()> {
-    let verbose = cli.verbose > 0;
+    let verbose = cli.verbose;
     let no_keychain = cli.no_keychain;
 
     // Surface the global `--yes` to every confirm-prompt site via a
@@ -49,7 +49,7 @@ pub fn dispatch(cli: Cli) -> Result<()> {
             Ok(())
         }
         Command::Version(args) => {
-            version::run(&args, verbose);
+            version::run(&args, verbose > 0);
             Ok(())
         }
         Command::Init(args) => init::run(&args),
@@ -65,7 +65,7 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Contract(args) => contract::run(args),
         Command::Build(args) => build::run(&args),
         Command::Deploy(args) => deploy::run(args, no_keychain),
-        Command::Test(args) => test::run(&args),
+        Command::Test(args) => test::run(&args, verbose),
         Command::Watch(args) => watch::run(&args),
         Command::Verify(args) => verify::run(args),
         Command::Profile(args) => profile::run(args),
