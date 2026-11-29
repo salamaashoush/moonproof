@@ -128,6 +128,9 @@ fn merge_into(base: &mut Config, incoming: &Config) {
         let dst = base.contracts.entry(key.clone()).or_default();
         merge_contract(dst, val);
     }
+    for (key, val) in &incoming.dependencies {
+        base.dependencies.insert(key.clone(), val.clone());
+    }
     if let Some(c) = &incoming.codegen {
         let dst = base.codegen.get_or_insert_with(CodegenSection::default);
         merge_codegen(dst, c);
@@ -401,6 +404,7 @@ mod tests {
             }),
             dev: None,
             contracts: BTreeMap::new(),
+            dependencies: BTreeMap::new(),
             codegen: None,
             private_state: None,
             toolchain: None,

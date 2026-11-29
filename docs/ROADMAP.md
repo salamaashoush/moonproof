@@ -29,13 +29,9 @@ Tracked, research-first backlog of high-value framework capabilities for Midnigh
 - **Real bug caught & fixed on first run:** `crates/compact-lift/src/contract.rs::rename_param_refs` previously round-tripped lifted circuit bodies through `serde_json::Value`, silently degrading `RuntimeValue::Bytes` literals (e.g. `new Uint8Array([...])` in `sendShielded`/`evolveNonce`) into hex `RuntimeValue::String` and breaking `vault::withdraw` on lifted IR; replaced with a direct byte-honest in-place AST renamer.
 
 ### P2 — Non-Node Compact Package Manager (`moonproof pkg`)
-- **Status:** Planned (needs RFC 0013)
-- **Why it matters:** OpenZeppelin Compact contracts (`@openzeppelin/compact-contracts`) currently require Node/yarn and brittle relative paths like `import "./node_modules/@openzeppelin/compact-contracts/access/Ownable" prefix Ownable_;` — breaking pure Rust, Swift, Go, Python, Kotlin, C#, Ruby, and Dart projects.
-- **Verified upstream facts:** `compactc.bin --help` confirms native `--compact-path <colon/semicolon list>` and `COMPACT_PATH` support (searching relative to the importing file first, then left-to-right across `COMPACT_PATH`), and `fixup-compact` supports the exact same `--compact-path`.
-- **Research prerequisites:**
-  - Audit `@openzeppelin/compact-contracts` actual npm tarball & git repository layout (how its internal relative `import`s resolve when placed on `COMPACT_PATH`!).
-  - Define `pragma language_version` compatibility checks against `compactc --language-version`.
-  - Design `moonproof.toml` `[dependencies]` + deterministic `moonproof.lock` (SHA-256 content hashes, git/npm-tarball/path sources, offline cache) + `COMPACT_PATH` injection in `moonproof-compactc-runner`.
+- **Status:** Implemented — [RFC 0013](rfcs/0013-compact-package-manager.md) (`crates/config`, `crates/compactc-runner`, `crates/cli/src/pkg.rs`, `crates/cli/src/commands/pkg.rs`)
+- **Capabilities:** `[dependencies]` in `moonproof.toml` supporting `path`, `git` (`tag`/`branch`/`rev`), and Node-free HTTPS `npm` tarballs (with `subdir` support and traversal/symlink rejection), deterministic `moonproof.lock` with canonical tree SHA-256 hashes, global content-addressed cache, `pragma language_version` compatibility checks against `compactc --language-version`, `--locked` / `verify`, and automatic `--compact-path <project>/.moonproof/deps` injection + dependency-aware staleness invalidation in `moonproof-compactc-runner`.
+- **Verified against:** real `compactc 0.36.1` compilation of contracts importing `"openzeppelin/security/Gate"` with nested relative imports (`../utils/Helper`) — zero Node.js, zero `node_modules`.
 
 ### P3 — Canonical Compact Formatting, Migration & Real Compiler-Backed LSP (`moonproof fmt`, `moonproof fixup`, `moonproof lsp`)
 - **Status:** Planned (needs RFC 0014)

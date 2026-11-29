@@ -7,6 +7,7 @@ pub mod commands;
 pub mod js;
 pub mod logging;
 pub mod output;
+pub mod pkg;
 pub mod toolchain;
 pub mod ts_types;
 

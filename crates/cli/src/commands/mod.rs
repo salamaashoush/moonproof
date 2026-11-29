@@ -18,6 +18,7 @@ mod faucet;
 pub mod init;
 mod inspect;
 mod network;
+mod pkg;
 mod profile;
 mod prove;
 mod status;
@@ -68,6 +69,7 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Watch(args) => watch::run(&args),
         Command::Verify(args) => verify::run(args),
         Command::Profile(args) => profile::run(args),
+        Command::Pkg(args) => pkg::run(args),
         Command::Tx(args) => tx::run(args, no_keychain),
         Command::Inspect(args) => match args.command {
             crate::cli::InspectCommand::Tx(tx_args) => tx::inspect_proven_tx_cmd(&tx_args),

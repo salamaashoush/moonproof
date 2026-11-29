@@ -25,6 +25,10 @@ pub struct Config {
     pub dev: Option<DevSection>,
     #[serde(default)]
     pub contracts: BTreeMap<String, ContractSection>,
+    /// Compact contract library dependencies (`[dependencies]`), materialized
+    /// under `.moonproof/deps/<name>/` and forwarded to `compactc --compact-path`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub dependencies: BTreeMap<String, DependencySpec>,
     pub codegen: Option<CodegenSection>,
     pub private_state: Option<PrivateStateSection>,
     pub toolchain: Option<ToolchainSection>,
@@ -177,6 +181,42 @@ pub struct ContractSection {
     pub incremental: Option<bool>,
 }
 
+/// One entry in `[dependencies]` declaring an external Compact contract
+/// library (local path, Git repository, or npm registry tarball).
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DependencySpec {
+    /// Local filesystem directory path (resolved relative to the project root).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Git repository URL (`https://...`, `ssh://...`, `file://...`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git: Option<String>,
+    /// Optional git tag to check out (mutually exclusive with `branch` / `rev`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
+    /// Optional git branch to track (mutually exclusive with `tag` / `rev`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// Optional exact git commit SHA (mutually exclusive with `tag` / `branch`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rev: Option<String>,
+    /// npm package name (e.g. `"@openzeppelin/compact-contracts"`), fetched
+    /// natively as a `.tgz` tarball without requiring Node.js.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub npm: Option<String>,
+    /// Exact version for an `npm` dependency (e.g. `"0.0.1-alpha.1"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Optional npm registry base URL (defaults to `"https://registry.npmjs.org"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registry: Option<String>,
+    /// Optional relative subdirectory inside the fetched source containing the
+    /// `.compact` module root (e.g. `"contracts/src"` for `OpenZeppelin`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subdir: Option<String>,
+}
+
 /// `[toolchain]` — how the compact dev loop produces `runtime-ir.cbor`.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -259,6 +299,7 @@ pub fn defaults() -> Config {
             accounts: BTreeMap::new(),
         }),
         contracts: BTreeMap::new(),
+        dependencies: BTreeMap::new(),
         codegen: None,
         private_state: None,
         toolchain: None,

@@ -15,9 +15,11 @@
 //! prepending its directory; this crate just exec's the binary the
 //! launcher resolves to.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::str::FromStr;
+use std::time::SystemTime;
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -80,18 +82,94 @@ impl std::fmt::Display for IrSource {
     }
 }
 
+/// Options forwarded to `compactc` when compiling `.compact` sources.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CompileOptions {
+    /// Additional search directories passed via `--compact-path` (prepended
+    /// ahead of any `COMPACT_PATH` environment variable entries).
+    pub compact_paths: Vec<PathBuf>,
+    /// Forward `--skip-zk` to skip proving key generation (useful for fast
+    /// typechecking or stock JS-only lifts).
+    pub skip_zk: bool,
+}
+
+/// Join `compact_paths` with any pre-existing `COMPACT_PATH` environment
+/// variable using the platform's path-list separator (`:` on Unix, `;` on
+/// Windows). Returns `None` when the effective list is empty.
+///
+/// # Errors
+///
+/// Fails if any path contains the platform path separator (rejected by
+/// [`std::env::join_paths`]).
+pub fn build_compact_path(extra_paths: &[PathBuf]) -> Result<Option<OsString>> {
+    let mut dirs: Vec<PathBuf> = extra_paths.to_vec();
+    if let Some(existing) = std::env::var_os("COMPACT_PATH") {
+        for dir in std::env::split_paths(&existing) {
+            if !dir.as_os_str().is_empty() && !dirs.contains(&dir) {
+                dirs.push(dir);
+            }
+        }
+    }
+    if dirs.is_empty() {
+        return Ok(None);
+    }
+    let joined = std::env::join_paths(&dirs).context("joining COMPACT_PATH entries")?;
+    Ok(Some(joined))
+}
+
+/// Query the active `compactc` binary's Compact language version
+/// (`compactc --language-version`), e.g. `"0.28.0"`. Returns `Ok(None)`
+/// when no `compactc` binary is installed.
+///
+/// # Errors
+///
+/// Propagates execution errors when `compactc` is present but fails.
+pub fn query_language_version() -> Result<Option<String>> {
+    let Some(compactc) = resolve_compactc() else {
+        return Ok(None);
+    };
+    let out = Command::new(&compactc)
+        .arg("--language-version")
+        .output()
+        .with_context(|| format!("invoking {} --language-version", compactc.display()))?;
+    if !out.status.success() {
+        bail!(
+            "{} --language-version exited with {}",
+            compactc.display(),
+            out.status
+        );
+    }
+    let ver = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if ver.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(ver))
+    }
+}
+
 /// Compile `<source>.compact` into `<out_dir>/`. Returns whether a
 /// fresh compile happened, the output was already up-to-date, or
 /// the source was missing (skip).
 pub fn compile_if_stale(source: &Path, out_dir: &Path) -> Result<CompileOutcome> {
+    compile_if_stale_with_options(source, out_dir, &CompileOptions::default())
+}
+
+/// Like [`compile_if_stale`], forwarding [`CompileOptions`] (`--compact-path`,
+/// `--skip-zk`) and invalidating outputs when any `.compact` file under
+/// `options.compact_paths` is newer than the compiled output.
+pub fn compile_if_stale_with_options(
+    source: &Path,
+    out_dir: &Path,
+    options: &CompileOptions,
+) -> Result<CompileOutcome> {
     if !source.exists() {
         return Ok(CompileOutcome::NoSource);
     }
     let cbor = out_dir.join("runtime-ir.cbor");
-    if up_to_date(source, &cbor)? {
+    if up_to_date_with_deps(source, &cbor, &options.compact_paths)? {
         return Ok(CompileOutcome::UpToDate);
     }
-    run_compactc(source, out_dir)?;
+    run_compactc(source, out_dir, options)?;
     if !cbor.is_file() {
         bail!(
             "compactc ran but emitted no runtime-ir.cbor at {} — the active compactc \
@@ -108,7 +186,7 @@ pub fn compile_if_stale(source: &Path, out_dir: &Path) -> Result<CompileOutcome>
 /// Works with either toolchain: the runtime-ir fork writes
 /// `runtime-ir.cbor` directly; the upstream build writes the stock
 /// `contract/index.js` that [`lift_stock_output`] turns into cbor.
-fn run_compactc(source: &Path, out_dir: &Path) -> Result<()> {
+fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Result<()> {
     let compactc = resolve_compactc().ok_or_else(|| {
         anyhow!(
             "no `compactc` on PATH and no `moonproof toolchain` version active — \
@@ -117,7 +195,14 @@ fn run_compactc(source: &Path, out_dir: &Path) -> Result<()> {
         )
     })?;
     std::fs::create_dir_all(out_dir).with_context(|| format!("create {}", out_dir.display()))?;
-    let status = Command::new(&compactc)
+    let mut cmd = Command::new(&compactc);
+    if options.skip_zk {
+        cmd.arg("--skip-zk");
+    }
+    if let Some(compact_path) = build_compact_path(&options.compact_paths)? {
+        cmd.arg("--compact-path").arg(compact_path);
+    }
+    let status = cmd
         .arg(source)
         .arg(out_dir)
         .status()
@@ -142,33 +227,49 @@ fn run_compactc(source: &Path, out_dir: &Path) -> Result<()> {
 /// path — the directory holding `contract/index.js` +
 /// `compiler/contract-info.json`.
 pub fn ensure_runtime_ir(out_dir: &Path, source: &Path, mode: IrSource) -> Result<CompileOutcome> {
+    ensure_runtime_ir_with_options(out_dir, source, mode, &CompileOptions::default())
+}
+
+/// Like [`ensure_runtime_ir`], forwarding [`CompileOptions`] (`--compact-path`,
+/// `--skip-zk`) to `compactc` and checking dependency `.compact` freshness.
+pub fn ensure_runtime_ir_with_options(
+    out_dir: &Path,
+    source: &Path,
+    mode: IrSource,
+    options: &CompileOptions,
+) -> Result<CompileOutcome> {
     match mode {
-        IrSource::Fork => compile_if_stale(source, out_dir),
-        IrSource::Lift => lift_stock_output(out_dir, source),
+        IrSource::Fork => compile_if_stale_with_options(source, out_dir, options),
+        IrSource::Lift => lift_stock_output(out_dir, source, options),
         IrSource::Auto => {
             let cbor = out_dir.join("runtime-ir.cbor");
-            // A `runtime-ir.cbor` that is current (newer than the source,
-            // or with no source at all) is used as-is.
-            if cbor.is_file() && (!source.exists() || up_to_date(source, &cbor)?) {
+            // A `runtime-ir.cbor` that is current (newer than the source and
+            // installed deps, or with no source at all) is used as-is.
+            if cbor.is_file()
+                && (!source.exists()
+                    || up_to_date_with_deps(source, &cbor, &options.compact_paths)?)
+            {
                 return Ok(CompileOutcome::UpToDate);
             }
             // Compile from source with whatever compactc is reachable.
             // The fork emits runtime-ir.cbor directly; the upstream build
             // emits stock JS, which we then lift — no fork required.
             if source.exists() && resolve_compactc().is_some() {
-                run_compactc(source, out_dir)?;
+                run_compactc(source, out_dir, options)?;
                 // Only a fork writes runtime-ir.cbor; after an upstream
                 // compile the one on disk is still the stale one.
-                if cbor.is_file() && up_to_date(source, &cbor)? {
+                if cbor.is_file()
+                    && up_to_date_with_deps(source, &cbor, &options.compact_paths)?
+                {
                     return Ok(CompileOutcome::Compiled);
                 }
                 if stock_index_js(out_dir).is_file() {
-                    return lift_stock_output(out_dir, source);
+                    return lift_stock_output(out_dir, source, options);
                 }
             }
             // No source / no compactc — lift a pre-existing stock output.
             if stock_index_js(out_dir).is_file() {
-                return lift_stock_output(out_dir, source);
+                return lift_stock_output(out_dir, source, options);
             }
             Ok(CompileOutcome::NoSource)
         }
@@ -181,10 +282,17 @@ pub fn ensure_runtime_ir(out_dir: &Path, source: &Path, mode: IrSource) -> Resul
 /// to produce it first — so `lift` works straight from `.compact` source
 /// without the runtime-ir fork. Skips when already current, or when no
 /// stock output exists and none can be produced.
-fn lift_stock_output(out_dir: &Path, source: &Path) -> Result<CompileOutcome> {
+fn lift_stock_output(
+    out_dir: &Path,
+    source: &Path,
+    options: &CompileOptions,
+) -> Result<CompileOutcome> {
     let index_js = stock_index_js(out_dir);
-    if source.exists() && !up_to_date(source, &index_js)? && resolve_compactc().is_some() {
-        run_compactc(source, out_dir)?;
+    if source.exists()
+        && !up_to_date_with_deps(source, &index_js, &options.compact_paths)?
+        && resolve_compactc().is_some()
+    {
+        run_compactc(source, out_dir, options)?;
     }
     if !index_js.is_file() {
         return Ok(CompileOutcome::NoSource);
@@ -221,16 +329,46 @@ pub fn resolve_compactc() -> Option<PathBuf> {
 }
 
 fn up_to_date(source: &Path, output: &Path) -> Result<bool> {
+    up_to_date_with_deps(source, output, &[])
+}
+
+fn up_to_date_with_deps(source: &Path, output: &Path, compact_paths: &[PathBuf]) -> Result<bool> {
     if !output.exists() {
         return Ok(false);
     }
-    let s = std::fs::metadata(source)
+    let mut latest = std::fs::metadata(source)
         .with_context(|| format!("stat {}", source.display()))?
         .modified()?;
+    for dir in compact_paths {
+        if let Some(dep_mtime) = max_compact_mtime(dir) {
+            if dep_mtime > latest {
+                latest = dep_mtime;
+            }
+        }
+    }
     let o = std::fs::metadata(output)
         .with_context(|| format!("stat {}", output.display()))?
         .modified()?;
-    Ok(o >= s)
+    Ok(o >= latest)
+}
+
+fn max_compact_mtime(dir: &Path) -> Option<SystemTime> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut best: Option<SystemTime> = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let cand = if path.is_dir() {
+            max_compact_mtime(&path)
+        } else if path.extension().and_then(|e| e.to_str()) == Some("compact") {
+            entry.metadata().ok().and_then(|m| m.modified().ok())
+        } else {
+            None
+        };
+        if let Some(t) = cand {
+            best = Some(best.map_or(t, |cur| cur.max(t)));
+        }
+    }
+    best
 }
 
 fn which(bin: &str) -> Option<PathBuf> {

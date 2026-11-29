@@ -112,6 +112,21 @@ pub fn types_dir(project_root: &Path) -> PathBuf {
     project_root.join(".moonproof").join("types")
 }
 
+/// `<project_root>/.moonproof/deps/` — materialized Compact library
+/// dependencies installed by `moonproof pkg` and forwarded to
+/// `compactc --compact-path`.
+#[must_use]
+pub fn deps_dir(project_root: &Path) -> PathBuf {
+    project_root.join(".moonproof").join("deps")
+}
+
+/// `<project_root>/moonproof.lock` — deterministic lockfile pinning
+/// installed Compact package revisions and SHA-256 tree hashes.
+#[must_use]
+pub fn lockfile_path(project_root: &Path) -> PathBuf {
+    project_root.join("moonproof.lock")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

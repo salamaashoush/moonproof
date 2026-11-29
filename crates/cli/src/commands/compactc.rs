@@ -8,8 +8,10 @@ use std::path::Path;
 use std::str::FromStr;
 
 use anyhow::{Context, Result};
-use moonproof_compactc_runner::{ensure_runtime_ir, CompileOutcome, IrSource};
-use moonproof_config::paths::managed_dir;
+use moonproof_compactc_runner::{
+    ensure_runtime_ir_with_options, CompileOptions, CompileOutcome, IrSource,
+};
+use moonproof_config::paths::{deps_dir, managed_dir};
 
 use crate::config::schema::{ContractSection, ToolchainSection};
 
@@ -39,6 +41,11 @@ pub fn ensure_outputs(
 ) -> Result<(usize, usize)> {
     let mut compiled = 0usize;
     let mut up_to_date_count = 0usize;
+    let mut compile_opts = CompileOptions::default();
+    let project_deps = deps_dir(project_root);
+    if project_deps.is_dir() {
+        compile_opts.compact_paths.push(project_deps);
+    }
     for (name, section) in contracts {
         if let Some(want) = contract_filter {
             if want != name {
@@ -54,7 +61,7 @@ pub fn ensure_outputs(
             .output_dir
             .as_ref()
             .map_or_else(|| managed_dir(project_root, name), |d| project_root.join(d));
-        match ensure_runtime_ir(&out_dir, &source, ir_source)
+        match ensure_runtime_ir_with_options(&out_dir, &source, ir_source, &compile_opts)
             .with_context(|| format!("compactc step failed for `{name}`"))?
         {
             CompileOutcome::Compiled => compiled += 1,

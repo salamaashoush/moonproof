@@ -125,6 +125,8 @@ pub enum Command {
     Verify(VerifyArgs),
     /// Profile circuit ZK constraints (k/rows), 5D block-budget usage, and DUST deploy fees.
     Profile(ProfileArgs),
+    /// Manage Compact contract library dependencies via `COMPACT_PATH` and `moonproof.lock`.
+    Pkg(PkgArgs),
     /// Balance, prove, submit, sign, inspect, and look up transactions.
     Tx(TxArgs),
     /// Inspect Midnight artifacts such as proven transactions, addresses, and contracts.
@@ -2256,6 +2258,106 @@ pub struct ProfileArgs {
     pub json: bool,
 }
 
+#[derive(Debug, Args)]
+pub struct PkgArgs {
+    #[command(subcommand)]
+    pub command: PkgCommand,
+}
+
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Subcommand)]
+pub enum PkgCommand {
+    /// Resolve and materialize all `[dependencies]` into `.moonproof/deps/` and update `moonproof.lock`.
+    Install(PkgInstallArgs),
+    /// Add a Compact library dependency to `moonproof.toml` and install it.
+    Add(PkgAddArgs),
+    /// Remove a Compact library dependency from `moonproof.toml`, `moonproof.lock`, and `.moonproof/deps/`.
+    Remove(PkgRemoveArgs),
+    /// List declared and installed Compact library dependencies.
+    List(PkgListArgs),
+    /// Verify `.moonproof/deps/` integrity against `moonproof.lock` SHA-256 digests offline.
+    Verify(PkgVerifyArgs),
+    /// Print the resolved `COMPACT_PATH` for scripts, editors, and `format-compact`.
+    Path(PkgPathArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct PkgInstallArgs {
+    /// Fail if `moonproof.lock` is missing, out of date, or content hashes diverge.
+    #[arg(long)]
+    pub locked: bool,
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+#[command(disable_version_flag = true)]
+pub struct PkgAddArgs {
+    /// Package import namespace under `.moonproof/deps/` (e.g. `openzeppelin`).
+    pub name: String,
+    /// Local path dependency (relative to project root).
+    #[arg(long, conflicts_with_all = ["git", "npm"])]
+    pub path: Option<String>,
+    /// Git repository URL (`https://...`, `ssh://...`, `file://...`).
+    #[arg(long, conflicts_with_all = ["path", "npm"])]
+    pub git: Option<String>,
+    /// Git tag to pin (for `--git`).
+    #[arg(long, requires = "git", conflicts_with_all = ["branch", "rev"])]
+    pub tag: Option<String>,
+    /// Git branch to track (for `--git`).
+    #[arg(long, requires = "git", conflicts_with_all = ["tag", "rev"])]
+    pub branch: Option<String>,
+    /// Exact git commit SHA (for `--git`).
+    #[arg(long, requires = "git", conflicts_with_all = ["tag", "branch"])]
+    pub rev: Option<String>,
+    /// npm package name (e.g. `@openzeppelin/compact-contracts`), fetched without Node.js.
+    #[arg(long, conflicts_with_all = ["path", "git"], requires = "version")]
+    pub npm: Option<String>,
+    /// Exact npm package version (for `--npm`).
+    #[arg(long, requires = "npm")]
+    pub version: Option<String>,
+    /// Custom npm registry base URL (defaults to `https://registry.npmjs.org`).
+    #[arg(long, requires = "npm")]
+    pub registry: Option<String>,
+    /// Subdirectory within the package containing the `.compact` root (e.g. `contracts/src`).
+    #[arg(long)]
+    pub subdir: Option<String>,
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct PkgRemoveArgs {
+    /// Package name to remove from `[dependencies]`.
+    pub name: String,
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct PkgListArgs {
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct PkgVerifyArgs {
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct PkgPathArgs {
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3071,6 +3173,54 @@ mod tests {
             "managed/counter",
             "--contract",
             "counter",
+        ])
+        .is_err());
+    }
+
+    #[test]
+    fn pkg_subcommands_parse_git_path_npm_and_locked() {
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "pkg",
+            "add",
+            "openzeppelin",
+            "--git",
+            "https://github.com/OpenZeppelin/compact-contracts",
+            "--tag",
+            "v0.0.1-alpha.1",
+            "--subdir",
+            "contracts/src",
+        ])
+        .unwrap();
+        let Command::Pkg(PkgArgs {
+            command: PkgCommand::Add(a),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert_eq!(a.name, "openzeppelin");
+        assert_eq!(a.tag.as_deref(), Some("v0.0.1-alpha.1"));
+        assert_eq!(a.subdir.as_deref(), Some("contracts/src"));
+
+        let cli = Cli::try_parse_from(["moonproof", "pkg", "install", "--locked"]).unwrap();
+        let Command::Pkg(PkgArgs {
+            command: PkgCommand::Install(i),
+        }) = cli.command
+        else {
+            panic!()
+        };
+        assert!(i.locked);
+
+        // --path and --git conflict.
+        assert!(Cli::try_parse_from([
+            "moonproof",
+            "pkg",
+            "add",
+            "foo",
+            "--path",
+            "../foo",
+            "--git",
+            "https://example.com/foo.git",
         ])
         .is_err());
     }
