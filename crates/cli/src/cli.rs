@@ -123,6 +123,8 @@ pub enum Command {
     Watch(WatchArgs),
     /// Verify a deployed contract's on-chain verifier keys match the local build.
     Verify(VerifyArgs),
+    /// Profile circuit ZK constraints (k/rows), 5D block-budget usage, and DUST deploy fees.
+    Snapshot(SnapshotArgs),
     /// Balance, prove, submit, sign, inspect, and look up transactions.
     Tx(TxArgs),
     /// Inspect Midnight artifacts such as proven transactions, addresses, and contracts.
@@ -2206,6 +2208,54 @@ fn parse_duration(s: &str) -> Result<Duration, String> {
     Ok(Duration::from_secs(secs))
 }
 
+#[derive(Debug, Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is an independent clap `--flag`"
+)]
+pub struct SnapshotArgs {
+    /// Contract name(s) from `[contracts.*]` to profile (defaults to all).
+    #[arg(long = "contract", short = 'c')]
+    pub contracts: Vec<String>,
+    /// Profile a standalone compiled contract output directory instead of reading `moonproof.toml`.
+    #[arg(long, conflicts_with = "contracts")]
+    pub dir: Option<PathBuf>,
+    /// Path to the snapshot file to write or compare against.
+    #[arg(long, default_value = ".moonproof-snapshot")]
+    pub file: PathBuf,
+    /// Include per-opcode ZKIR instruction histograms from `.zkir` JSON files.
+    #[arg(long)]
+    pub opcodes: bool,
+    /// Price against live network `LedgerParameters` fetched from the network's indexer
+    /// instead of deterministic offline `INITIAL_PARAMETERS`.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Optional tighter per-transaction byte cap for incremental-deploy planning.
+    #[arg(long = "max-tx-bytes")]
+    pub max_tx_bytes: Option<usize>,
+    /// Compare the current build against the committed snapshot file without overwriting it.
+    #[arg(long, conflicts_with = "check")]
+    pub diff: bool,
+    /// CI regression gate: compare against the snapshot file and exit non-zero on regressions.
+    #[arg(long)]
+    pub check: bool,
+    /// Maximum allowed circuit row growth percentage for `--check` (default: `0`).
+    #[arg(long = "max-row-growth-pct", default_value_t = 0.0)]
+    pub max_row_growth_pct: f64,
+    /// Maximum allowed deploy DUST fee growth percentage for `--check` (unlimited if omitted).
+    #[arg(long = "max-dust-growth-pct")]
+    pub max_dust_growth_pct: Option<f64>,
+    /// Allow Halo2 `k` increases under `--check`.
+    #[arg(long = "allow-k-increase")]
+    pub allow_k_increase: bool,
+    /// Allow deploy transaction / maintenance pass increases under `--check`.
+    #[arg(long = "allow-pass-increase")]
+    pub allow_pass_increase: bool,
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2974,6 +3024,55 @@ mod tests {
 
         // --plan and --dry-run are mutually exclusive (clap conflicts).
         assert!(Cli::try_parse_from(["moonproof", "deploy", "--plan", "--dry-run"]).is_err());
+    }
+
+    #[test]
+    fn snapshot_parses_default_and_check_flags() {
+        let cli = Cli::try_parse_from(["moonproof", "snapshot"]).unwrap();
+        let Command::Snapshot(args) = cli.command else {
+            panic!()
+        };
+        assert_eq!(args.contracts, [] as [std::string::String; 0]);
+        assert!(args.dir.is_none());
+        assert_eq!(args.file, PathBuf::from(".moonproof-snapshot"));
+        assert!(!args.diff);
+        assert!(!args.check);
+        assert!(!args.opcodes);
+        assert!(!args.json);
+
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "snapshot",
+            "--check",
+            "--max-row-growth-pct",
+            "5",
+            "--max-dust-growth-pct",
+            "10",
+            "--opcodes",
+            "--json",
+        ])
+        .unwrap();
+        let Command::Snapshot(args) = cli.command else {
+            panic!()
+        };
+        assert!(args.check);
+        assert!((args.max_row_growth_pct - 5.0).abs() < f64::EPSILON);
+        assert_eq!(args.max_dust_growth_pct, Some(10.0));
+        assert!(args.opcodes);
+        assert!(args.json);
+
+        // --diff and --check are mutually exclusive.
+        assert!(Cli::try_parse_from(["moonproof", "snapshot", "--diff", "--check"]).is_err());
+        // --dir and --contract are mutually exclusive.
+        assert!(Cli::try_parse_from([
+            "moonproof",
+            "snapshot",
+            "--dir",
+            "managed/counter",
+            "--contract",
+            "counter",
+        ])
+        .is_err());
     }
 
     #[test]

@@ -18,6 +18,7 @@ pub mod get_unshielded_balances;
 pub mod incremental_deploy;
 pub mod key_location;
 pub mod maintenance;
+pub mod profile;
 pub mod providers;
 pub mod state_fold;
 pub mod submit_call_tx;
@@ -82,6 +83,13 @@ pub use incremental_deploy::{
     IncrementalDeployOutcome, MaintenancePassResult, PackBudget, PassFee, PassFees, PlannedCircuit,
     TransactionBudget, TxMeasure, DEFAULT_MAX_TX_BYTES, LEDGER_TX_BYTE_LIMIT,
     NORMAL_TRANSACTION_SHARE_PPM,
+};
+
+pub use profile::{
+    diff_snapshots, ledger_era_name, profile_circuit, profile_contract_dir, CircuitDiff,
+    CircuitProfile, ContractDiff, ContractProfile, CostDimension, DeployDiff, DeployProfile,
+    ProfileOptions, Regression, SnapshotDiff, SnapshotFile, SnapshotPolicy,
+    NEAR_CLIFF_THRESHOLD_BPS, SNAPSHOT_SCHEMA_VERSION, STANDARD_FEE_MARGIN_BLOCKS,
 };
 
 pub use tx_interfaces::{

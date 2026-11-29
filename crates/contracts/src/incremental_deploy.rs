@@ -61,7 +61,7 @@ use crate::contract::{deploy_contract, Contract};
 use crate::error::{ContractRuntimeError, Result};
 use crate::fee_balancing::FeeBalancingConfig;
 use crate::maintenance::{build_unproven_maintenance_tx, MaintenanceTxOptions};
-use crate::providers::{ErasedProviders, Providers, PublicDataProvider};
+use crate::providers::{ErasedProviders, HasWallet, HasZkConfig, Providers, PublicDataProvider};
 use crate::submit_insert_vk_tx::{
     submit_insert_verifier_keys_tx, SubmitInsertVerifierKeysTxOptions,
 };
@@ -476,10 +476,10 @@ where
 /// Propagates measurement (tx-build) errors and
 /// [`plan_incremental_deploy`] errors; errors when even an empty deploy,
 /// or a lone circuit's maintenance transaction, exceeds the budget.
-pub async fn plan_deploy<W>(
+pub async fn plan_deploy<W, C>(
     rng: &mut (impl Rng + CryptoRng),
     executable: &IrExecutable<W>,
-    providers: &ErasedProviders,
+    providers: &C,
     base: &DeployOptions,
     circuits: &[PlannedCircuit],
     budget: &TransactionBudget,
@@ -487,6 +487,7 @@ pub async fn plan_deploy<W>(
 ) -> Result<DeployPlan>
 where
     W: Witnesses + 'static,
+    C: HasWallet + HasZkConfig + ?Sized,
 {
     let deploy_overhead =
         measure_deploy_tx(rng, executable, providers, base, Some(Vec::new()), params).await?;
@@ -567,10 +568,10 @@ where
 /// Shrink the deploy batch, lightest circuit first, until the deploy
 /// fits `budget` as the ledger prices it. Returns the batch kept and the
 /// circuits moved out of it.
-async fn verify_deploy_batch<W>(
+async fn verify_deploy_batch<W, C>(
     rng: &mut (impl Rng + CryptoRng),
     executable: &IrExecutable<W>,
-    providers: &ErasedProviders,
+    providers: &C,
     base: &DeployOptions,
     budget: &TransactionBudget,
     params: &LedgerParameters,
@@ -578,6 +579,7 @@ async fn verify_deploy_batch<W>(
 ) -> Result<(Vec<CircuitId>, Vec<CircuitId>)>
 where
     W: Witnesses + 'static,
+    C: HasWallet + HasZkConfig + ?Sized,
 {
     let mut spilled = Vec::new();
     while !batch.is_empty() {
@@ -665,16 +667,17 @@ fn verify_maintenance_batches(
 /// # Errors
 ///
 /// Propagates tx-build, serialization and cost-model errors.
-pub async fn measure_deploy_tx<W>(
+pub async fn measure_deploy_tx<W, C>(
     rng: &mut (impl Rng + CryptoRng),
     executable: &IrExecutable<W>,
-    providers: &ErasedProviders,
+    providers: &C,
     base: &DeployOptions,
     register_circuits: Option<Vec<CircuitId>>,
     params: &LedgerParameters,
 ) -> Result<TxMeasure>
 where
     W: Witnesses + 'static,
+    C: HasWallet + HasZkConfig + ?Sized,
 {
     let sizing = DeployOptions {
         constructor_args: base.constructor_args.clone(),
@@ -702,18 +705,13 @@ where
     measure_tx(tx, params)
 }
 
-/// Build a maintenance transaction installing `circuits` against a
-/// synthetic state and measure it. The cost model prices a transaction
-/// from the transaction alone, so the state it would apply to does not
-/// change the measure.
-fn measure_maintenance_tx(
+pub(crate) fn build_sizing_maintenance_tx(
     rng: &mut (impl Rng + CryptoRng),
     circuits: &[PlannedCircuit],
     network_id: &str,
     current_time: Timestamp,
     fee_balancing: Option<&FeeBalancingConfig>,
-    params: &LedgerParameters,
-) -> Result<TxMeasure> {
+) -> Result<crate::tx_phase::UnprovenTx> {
     // A throwaway authority whose committee accepts the signature — the
     // transaction's serialized size is independent of which key signs.
     let sizing_sk = moonproof_ledger::signatures::schnorr_signing_key(&[0x01u8; 32])
@@ -744,7 +742,7 @@ fn measure_maintenance_tx(
             moonproof_ledger::versioned_verifier_key(ledger_vk),
         ));
     }
-    let unproven = build_unproven_maintenance_tx(
+    build_unproven_maintenance_tx(
         rng,
         MaintenanceTxOptions {
             contract_address: moonproof_ledger::coin_structure::contract::ContractAddress(
@@ -757,7 +755,23 @@ fn measure_maintenance_tx(
             network_id: network_id.to_owned(),
             fee_balancing: fee_balancing.cloned(),
         },
-    )?;
+    )
+}
+
+/// Build a maintenance transaction installing `circuits` against a
+/// synthetic state and measure it. The cost model prices a transaction
+/// from the transaction alone, so the state it would apply to does not
+/// change the measure.
+fn measure_maintenance_tx(
+    rng: &mut (impl Rng + CryptoRng),
+    circuits: &[PlannedCircuit],
+    network_id: &str,
+    current_time: Timestamp,
+    fee_balancing: Option<&FeeBalancingConfig>,
+    params: &LedgerParameters,
+) -> Result<TxMeasure> {
+    let unproven =
+        build_sizing_maintenance_tx(rng, circuits, network_id, current_time, fee_balancing)?;
     measure_tx(&unproven, params)
 }
 

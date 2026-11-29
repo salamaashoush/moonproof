@@ -19,10 +19,9 @@ Tracked, research-first backlog of high-value framework capabilities for Midnigh
 
 ## Prioritized Wishlist
 
-### P0 — Circuit Cost, Block-Budget & DUST Profiler (`moonproof snapshot` / `moonproof profile`)
-- **Status:** Research complete — [RFC 0011](rfcs/0011-circuit-cost-profiler-and-snapshot.md) (Draft, ready for review)
-- **Why it is #1:** Midnight's biggest production footgun is silent circuit bloat (especially when importing OpenZeppelin Compact modules): crossing a Halo2 `2^k` cliff doubles proving latency and RAM on client devices, and exceeding Midnight's 5-dimensional `SyntheticCost` per-tx share (`NORMAL_TRANSACTION_SHARE_PPM`) causes node rejection at deploy time unless split into incremental maintenance passes. Nothing in the Midnight ecosystem gives developers a Foundry-grade `snapshot` backed by the **real** Midnight ledger cost model.
-- **Real primitives already in Moonproof:** `VersionedIr::{k, rows, major}` (ZKIR v2 + v3), `.zkir` instruction histograms, `moonproof_contracts::{measure_deploy_tx, plan_deploy, TransactionBudget}`, `tx.cost(&params, true)` (`SyntheticCost`), and `tx.fees_with_margin(&params, FEE_BLOCKS_MARGIN)` against `INITIAL_PARAMETERS` (offline deterministic CI) or live network `LedgerParameters`.
+### P0 — Circuit Cost, Block-Budget & DUST Profiler (`moonproof snapshot`)
+- **Status:** Implemented — [RFC 0011](rfcs/0011-circuit-cost-profiler-and-snapshot.md) (`crates/contracts/src/profile.rs`, `crates/cli/src/commands/snapshot.rs`, `VersionedIr::k_and_rows`)
+- **Verified against:** `counter`, `vault`, `extracted_foreign_curves_provable` (real `bytes_written` incremental split), and `../OwlID` (`identity_registry`, `predicate_registry` `attestAgeGte` at 99.8% / 28-row headroom, `trust_registry` 3-tx incremental split).
 
 ### P1 — Real Differential Conformance Harness against Upstream `compactc` JS (`@midnight-ntwrk/compact-runtime`)
 - **Status:** Planned (needs RFC 0012)

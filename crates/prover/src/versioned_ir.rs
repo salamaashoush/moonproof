@@ -43,25 +43,37 @@ impl VersionedIr {
         }
     }
 
+    /// Compute both `k` and `rows` from a single `IrSource::model()` pass.
+    ///
+    /// Prefer this over calling [`Self::k`] and [`Self::rows`] separately,
+    /// because `IrSource::model()` synthesizes the full circuit layout on
+    /// every call.
+    #[must_use]
+    pub fn k_and_rows(&self) -> (u8, usize) {
+        match self {
+            VersionedIr::V2(ir) => {
+                let model = ir.model();
+                (model.k(), model.rows())
+            }
+            #[cfg(not(feature = "ledger8"))]
+            VersionedIr::V3(ir) => {
+                let model = ir.model();
+                (model.k(), model.rows())
+            }
+        }
+    }
+
     /// Circuit size parameter `k`. Mirrors `IrSource::model().k()`
     /// (v2) and `IrSource::k()` (v3).
     #[must_use]
     pub fn k(&self) -> u8 {
-        match self {
-            VersionedIr::V2(ir) => ir.model().k(),
-            #[cfg(not(feature = "ledger8"))]
-            VersionedIr::V3(ir) => ir.model().k(),
-        }
+        self.k_and_rows().0
     }
 
     /// Number of rows in the circuit (constraint count proxy).
     #[must_use]
     pub fn rows(&self) -> usize {
-        match self {
-            VersionedIr::V2(ir) => ir.model().rows(),
-            #[cfg(not(feature = "ledger8"))]
-            VersionedIr::V3(ir) => ir.model().rows(),
-        }
+        self.k_and_rows().1
     }
 
     /// Validate the witness without producing a proof.

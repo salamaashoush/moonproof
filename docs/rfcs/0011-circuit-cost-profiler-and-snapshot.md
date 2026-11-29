@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft |
+| Status | Implemented |
 | Created | 2026-11-27 |
 | Related | `crates/prover`, `crates/contracts/src/incremental_deploy.rs`, `crates/wallet/src/facade/transfer.rs`, `crates/cli` |
 

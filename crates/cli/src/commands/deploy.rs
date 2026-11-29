@@ -1056,7 +1056,7 @@ pub(crate) fn check_wallet_funded(
 // Constructor args (toml::Value -> serde_json::Value)
 // ---------------------------------------------------------------------------
 
-fn build_constructor_args(
+pub(crate) fn build_constructor_args(
     section: &ContractSection,
     typed: &TypedContractIR,
     sentinels: &dyn crate::contract_args::SentinelContext,
