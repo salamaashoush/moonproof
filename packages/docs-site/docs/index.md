@@ -1,0 +1,85 @@
+---
+pageType: doc
+sidebar: false
+---
+
+<div class="mp-hero">
+  <div class="mp-eyebrow">MIDNIGHT DEVELOPER FRAMEWORK · SINGLE BINARY</div>
+  <h1 class="mp-h1">Build, audit &amp; deploy Midnight contracts at <span class="mp-gradient">native speed</span></h1>
+  <p class="mp-hero-sub">
+    Moonproof is a high-performance Rust toolchain for the Midnight blockchain: millisecond in-process simulation, deep IR coverage, static &amp; dynamic privacy auditing, 5D circuit/DUST profiling, a Node-free Compact package manager, incremental deployment, and typed SDKs for 9 languages.
+  </p>
+  <div class="mp-cta-row">
+    <a href="./getting-started/quickstart" class="mp-btn mp-btn--primary">60-Second Quickstart →</a>
+    <a href="./reference/cli" class="mp-btn mp-btn--outline">CLI Reference</a>
+    <a href="./guides/configuration" class="mp-btn mp-btn--outline">moonproof.toml</a>
+  </div>
+  <div class="mp-install-bar">
+    <span class="mp-install-prompt">$</span>
+    <span>curl -sSfL https://github.com/salamaashoush/moonproof/releases/latest/download/install.sh | sh</span>
+  </div>
+</div>
+
+## Everything you need to ship Compact contracts
+
+<div class="mp-cards">
+  <a href="./guides/testing-and-coverage" class="mp-card">
+    <span class="mp-card__badge">SIMULATOR · COVERAGE</span>
+    <div class="mp-card__title">Zero-Docker Simulator &amp; Deep IR Coverage</div>
+    <div class="mp-card__desc">Execute Compact IR in milliseconds with snapshots, multi-account impersonation, <code>-vvv</code> execution traces, and per-branch / per-assert pass-and-revert coverage exported to JSON and LCOV.</div>
+  </a>
+  <a href="./guides/privacy-auditing" class="mp-card">
+    <span class="mp-card__badge">MP001 – MP005 · SARIF</span>
+    <div class="mp-card__title">Static &amp; Dynamic Privacy Auditing</div>
+    <div class="mp-card__desc">Catch witness disclosures, derived leaks, implicit control-flow leaks, weak commitment randomness, and unconstrained witnesses before deployment — statically via IR taint analysis and dynamically during tests.</div>
+  </a>
+  <a href="./guides/profiling" class="mp-card">
+    <span class="mp-card__badge">ZKIR · 5D BUDGET · DUST</span>
+    <div class="mp-card__title">Circuit Cost &amp; Block-Budget Profiler</div>
+    <div class="mp-card__desc">Measure exact Halo2 <code>k</code>/rows, 85% <code>k</code>-cliff warnings, 5D block-budget bottlenecks, DUST deploy fees, and automatic incremental pass splits with <code>.moonproof-profile</code> CI regression checks.</div>
+  </a>
+  <a href="./guides/package-manager" class="mp-card">
+    <span class="mp-card__badge">ZERO NODE_MODULES</span>
+    <div class="mp-card__title">Node-Free Compact Package Manager</div>
+    <div class="mp-card__desc">Pin OpenZeppelin or internal Compact libraries from Git, local paths, or npm tarballs in <code>moonproof.toml</code> with SHA-256 <code>moonproof.lock</code> verification and automatic <code>COMPACT_PATH</code> wiring.</div>
+  </a>
+  <a href="./guides/deployment-and-contracts" class="mp-card">
+    <span class="mp-card__badge">SANS-I/O · RESUMABLE</span>
+    <div class="mp-card__title">DAG &amp; Incremental Deployment Engine</div>
+    <div class="mp-card__desc">Deploy multi-contract dependency graphs with <code>@contract:&lt;name&gt;</code> sentinels, automatic multi-tx splitting for oversized verifier keys, atomic crash-safe journaling, and on-chain VK verification.</div>
+  </a>
+  <a href="./sdks/overview" class="mp-card">
+    <span class="mp-card__badge">NAPI · WASM · UNIFFI</span>
+    <div class="mp-card__title">9-Language Bindings &amp; Local Prover</div>
+    <div class="mp-card__desc">Generate strongly typed contract handles for Rust, TypeScript, Python, Go, Kotlin, Swift, C#, Ruby, and Dart — backed by native proving, browser WASM (&lt;800 KB gzip), and an HTTP proof server.</div>
+  </a>
+</div>
+
+## One CLI across every language
+
+<div class="mp-lang-strip">
+  <a href="./sdks/rust" class="mp-lang-pill">Rust</a>
+  <a href="./sdks/typescript" class="mp-lang-pill">TypeScript / Bun / Node</a>
+  <a href="./sdks/typescript#browser-wasm" class="mp-lang-pill">Browser WASM</a>
+  <a href="./sdks/ffi-languages#python" class="mp-lang-pill">Python</a>
+  <a href="./sdks/ffi-languages#go" class="mp-lang-pill">Go</a>
+  <a href="./sdks/ffi-languages#kotlin" class="mp-lang-pill">Kotlin / JVM</a>
+  <a href="./sdks/ffi-languages#swift" class="mp-lang-pill">Swift</a>
+  <a href="./sdks/ffi-languages#c" class="mp-lang-pill">C# / .NET</a>
+  <a href="./sdks/ffi-languages#ruby" class="mp-lang-pill">Ruby</a>
+  <a href="./sdks/overview#supported-targets" class="mp-lang-pill">Dart / Flutter</a>
+</div>
+
+## Daily workflow at a glance
+
+| Step | Command | What it does |
+| --- | --- | --- |
+| Scaffold | `moonproof init my-app --language rust` | Creates a project with `moonproof.toml`, contracts, tests, `README.md`, and `AGENTS.md`. |
+| Dependencies | `moonproof pkg install --locked` | Materializes pinned Compact libraries into `.moonproof/deps/` and verifies SHA-256 hashes. |
+| Build | `moonproof build` | Compiles `.compact` circuits via pinned `compactc`, runs multi-target codegen, and builds host code. |
+| Test & Audit | `moonproof test --coverage --privacy-audit=fail` | Runs native tests against the in-process simulator with deep IR coverage and leak detection. |
+| CI Gate | `moonproof check --json` | Validates `moonproof.toml`, contract dependency DAG, and static IR privacy rules in one command. |
+| Profile | `moonproof profile --check` | Computes exact `k`/rows, 5D block budget, DUST fees, and guards against cost regressions. |
+| Deploy | `moonproof deploy --network preprod` | Executes the DAG plan with atomic resume journaling and incremental VK passes. |
+
+Next steps: [Overview](/getting-started/overview) · [Installation](/getting-started/installation) · [60-Second Quickstart](/getting-started/quickstart) · [AI Agents & `llms.txt`](/reference/ai-agents)

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="mp-grad" x1="4" y1="4" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818cf8" />
+      <stop offset="100%" stop-color="#2dd4bf" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="32" height="32" rx="9" fill="#0d111a" stroke="url(#mp-grad)" stroke-width="1.75" />
+  <path
+    d="M22.8 11.2a7.8 7.8 0 1 0 2 11.8A6.3 6.3 0 0 1 18 11.3c1.7 0 3.3.5 4.8-.1Z"
+    fill="url(#mp-grad)"
+  />
+  <path
+    d="M22.5 15.5l1.6 1.6 3.4-3.6"
+    stroke="#2dd4bf"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

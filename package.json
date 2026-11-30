@@ -9,6 +9,7 @@
     "packages/node",
     "packages/sdk",
     "packages/midnight-js-provider",
+    "packages/docs-site",
     "examples/in-process",
     "examples/loopback-dapp",
     "examples/midnight-js-dapp"
@@ -22,6 +23,10 @@
     "test:runtime": "cd packages/runtime && bun test",
     "test:node": "cd packages/node && bun test",
     "test:sdk": "cd packages/sdk && bun test",
+    "docs:dev": "cd packages/docs-site && bun run dev",
+    "docs:build": "cd packages/docs-site && bun run build",
+    "docs:generate": "cd packages/docs-site && bun run generate",
+    "docs:check": "cd packages/docs-site && bun run check",
     "schema:indexer": "bash scripts/sync-indexer-schema.sh"
   },
   "license": "MIT"

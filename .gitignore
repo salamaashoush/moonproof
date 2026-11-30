@@ -81,3 +81,6 @@ bindings/ffi/swift/Package.resolved
 # wasm-pack output of the browser backends; their build scripts write it.
 packages/node/wasm/
 packages/runtime/wasm/
+
+# Rspress developer documentation build output
+packages/docs-site/doc_build/

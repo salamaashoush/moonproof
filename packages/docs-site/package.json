@@ -1,0 +1,23 @@
+{
+  "name": "@moonproof/docs-site",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Developer documentation site for the Moonproof Midnight framework (Rspress v2).",
+  "scripts": {
+    "dev": "rspress dev --port 4100",
+    "build": "rspress build",
+    "preview": "rspress preview",
+    "generate": "bun run scripts/generate-docs.ts",
+    "check": "bun run scripts/check-docs.ts"
+  },
+  "dependencies": {
+    "@rspress/core": "^2.0.10",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0"
+  }
+}

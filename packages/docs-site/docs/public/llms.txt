@@ -1,0 +1,32 @@
+# Moonproof
+
+> High-performance single-binary developer framework, zero-Docker simulator, static & dynamic privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, sans-I/O incremental deployer, and 9-language SDK for the Midnight blockchain.
+
+Full concatenated documentation for LLMs: /llms-full.txt
+
+## Getting Started
+
+- [Overview](/getting-started/overview): Moonproof is an independent, community-built Rust developer framework and zero-knowledge toolchain for the Midnight blockchain.
+- [Installation & Toolchain](/getting-started/installation): Moonproof ships as a single self-contained native binary with zero Node.js runtime requirement.
+- [60-Second Quickstart](/getting-started/quickstart): Go from zero to a compiled, tested, privacy-audited, profiled, and deployed Midnight Compact contract in under a minute.
+## Core Workflows
+
+- [Configuration (moonproof.toml)](/guides/configuration): Moonproof is configured through a single, strictly typed, schema-validated `moonproof.toml` manifest at the root of your project. Unknown fields are rejected (`deny_unknown_fields`
+- [Testing, Tracing & Coverage](/guides/testing-and-coverage): Moonproof separates fast unit/contract testing from heavy Docker/network integration testing while keeping the **exact same contract API** across all execution layers.
+- [Privacy Auditing](/guides/privacy-auditing): Midnight contracts mix **private off-chain witnesses** with **public on-chain ledger state**. A single accidental `disclose(...)`, arithmetic transform, secret-dependent branch, or
+- [Circuit & DUST Profiling](/guides/profiling): On Midnight, ZK circuits scale in discrete power-of-two Halo2 domains (`2^k`), and deployment transactions must fit inside **five independent per-transaction block budget dimension
+- [Compact Package Manager](/guides/package-manager): Moonproof includes a built-in, **Node-free Compact package manager** that replaces manual `contracts/lib/` copy-pasting and heavy `node_modules/` trees with deterministic, SHA-256-
+- [Deployment & Contracts](/guides/deployment-and-contracts): Moonproof's deployment engine is built around a **pure sans-I/O `DeployMachine`** with dependency ordering, constructor argument sentinels, automatic incremental multi-transaction 
+- [Wallets, Faucet & Networks](/guides/wallets-and-networks): Moonproof includes a native Rust Midnight wallet (`moonproof-wallet`) with encrypted keystores (`moonproof-keystore`), OS keychain caching, unshielded + shielded + DUST sub-wallets
+## SDKs & Languages
+
+- [Multi-Language Overview](/sdks/overview): Moonproof generates strongly typed contract bindings for **9 target languages** from a single compiled Compact contract (`runtime-ir.cbor` or lifted `contract/index.js`), backed by
+- [Rust SDK](/sdks/rust): Moonproof exposes a single top-level Rust crate (`moonproof`) so application crates never need to depend on internal `moonproof-*` sub-crates.
+- [TypeScript, Node & WASM](/sdks/typescript): Moonproof ships three complementary npm packages for Bun, Node.js, and browsers:
+- [Python, Go, Kotlin, Swift, C#, Ruby](/sdks/ffi-languages): All six UniFFI host languages ship prebuilt native binaries for Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `arm64`), and Windows (`x86_64`), and share the exact same simulator, 
+## Reference
+
+- [CLI Reference](/reference/cli): Every subcommand supports global `--json` (shorthand for `--output json`), `--color`, `-v`/`-q` verbosity levels, `--yes`, and `--no-keychain`.
+- [HTTP Proof Server API](/reference/proof-server): Moonproof ships a drop-in, protocol-compatible replacement for the official Midnight proof server (default port `6300`), powered directly by the native Rust `moonproof-prover` engi
+- [Architecture & Conformance](/reference/architecture): Moonproof is structured as a modular Rust workspace with strict dependency boundaries enforced automatically in CI via `cargo xtask`.
+- [AI Agents & llms.txt](/reference/ai-agents): Moonproof is designed from the ground up to work seamlessly with AI coding agents (Claude Code, Codex, Antigravity, Cursor, Windsurf, and custom CI bots).

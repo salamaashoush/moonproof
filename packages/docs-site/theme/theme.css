@@ -1,0 +1,296 @@
+/* ============================================================
+   Moonproof Developer Docs — Design System
+   Lunar Indigo + Midnight Teal · Dark & Light modes
+   Inter Tight + Inter + JetBrains Mono
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+/* ── Light Mode (Default when not .rp-dark) ────────────────── */
+:root {
+  --mp-bg: #ffffff;
+  --mp-bg-soft: #f8fafc;
+  --mp-bg-card: #ffffff;
+  --mp-bg-code: #f1f5f9;
+  --mp-text-0: #0f172a;
+  --mp-text-1: #1e293b;
+  --mp-text-2: #475569;
+  --mp-text-3: #64748b;
+  --mp-border: rgba(15, 23, 42, 0.1);
+  --mp-border-strong: rgba(15, 23, 42, 0.18);
+
+  --mp-brand: #4f46e5;
+  --mp-brand-hi: #6366f1;
+  --mp-brand-lo: #3730a3;
+  --mp-brand-soft: rgba(79, 70, 229, 0.08);
+  --mp-teal: #0d9488;
+  --mp-teal-soft: rgba(13, 148, 136, 0.09);
+
+  --rp-c-bg: var(--mp-bg);
+  --rp-c-bg-soft: var(--mp-bg-soft);
+  --rp-c-bg-mute: #f1f5f9;
+  --rp-c-brand: var(--mp-brand);
+  --rp-c-brand-light: var(--mp-brand-hi);
+  --rp-c-brand-lighter: var(--mp-brand-soft);
+  --rp-c-brand-dark: var(--mp-brand-lo);
+  --rp-c-brand-tint: var(--mp-brand-soft);
+
+  --rp-font-family-base:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --mp-font-display:
+    'Inter Tight', 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --rp-font-family-mono:
+    'JetBrains Mono', 'SF Mono', 'Menlo', monospace;
+}
+
+/* ── Dark Mode ─────────────────────────────────────────────── */
+html.rp-dark {
+  --mp-bg: #070910;
+  --mp-bg-soft: #0d111a;
+  --mp-bg-card: #111624;
+  --mp-bg-code: #121826;
+  --mp-text-0: #ffffff;
+  --mp-text-1: #eef2ff;
+  --mp-text-2: #a5b4cf;
+  --mp-text-3: #6b7a99;
+  --mp-border: rgba(148, 163, 184, 0.14);
+  --mp-border-strong: rgba(148, 163, 184, 0.24);
+
+  --mp-brand: #818cf8;
+  --mp-brand-hi: #a5b4fc;
+  --mp-brand-lo: #6366f1;
+  --mp-brand-soft: rgba(129, 140, 248, 0.12);
+  --mp-teal: #2dd4bf;
+  --mp-teal-soft: rgba(45, 212, 191, 0.11);
+
+  --rp-c-bg: var(--mp-bg);
+  --rp-c-bg-soft: var(--mp-bg-soft);
+  --rp-c-bg-mute: #161d2e;
+  --rp-c-bg-alt: #0b0e17;
+  --rp-c-brand: var(--mp-brand);
+  --rp-c-brand-light: var(--mp-brand-hi);
+  --rp-c-brand-lighter: var(--mp-brand-soft);
+  --rp-c-brand-dark: var(--mp-brand-lo);
+  --rp-c-brand-tint: var(--mp-brand-soft);
+  --rp-c-text-code: #c7d2fe;
+  --rp-c-text-code-bg: var(--mp-bg-code);
+  --rp-c-divider: var(--mp-border);
+  --rp-c-divider-light: rgba(148, 163, 184, 0.08);
+}
+
+/* ── Typography polish ─────────────────────────────────────── */
+.rspress-doc h1,
+.rspress-doc h2,
+.rspress-doc h3 {
+  font-family: var(--mp-font-display);
+  letter-spacing: -0.02em;
+}
+
+.rspress-doc code {
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.875em;
+}
+
+/* ── Hero Landing Section ──────────────────────────────────── */
+.mp-hero {
+  position: relative;
+  padding: 2.75rem 0 2.25rem;
+  border-bottom: 1px solid var(--mp-border);
+  margin-bottom: 2.25rem;
+}
+
+.mp-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mp-teal);
+  background: var(--mp-teal-soft);
+  border: 1px solid rgba(45, 212, 191, 0.25);
+  border-radius: 999px;
+  padding: 0.3rem 0.85rem;
+  margin-bottom: 1.25rem;
+}
+
+.mp-h1 {
+  font-family: var(--mp-font-display) !important;
+  font-size: clamp(2.25rem, 4.4vw, 3.4rem) !important;
+  font-weight: 700 !important;
+  line-height: 1.08 !important;
+  letter-spacing: -0.03em !important;
+  color: var(--mp-text-0) !important;
+  margin: 0 0 1.1rem !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+.mp-gradient {
+  background: linear-gradient(120deg, var(--mp-brand) 0%, var(--mp-teal) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.mp-hero-sub {
+  font-size: 1.1rem;
+  line-height: 1.65;
+  color: var(--mp-text-2);
+  max-width: 44rem;
+  margin: 0 0 1.75rem;
+}
+
+.mp-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.75rem;
+}
+
+.mp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1.25rem;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.92rem;
+  text-decoration: none !important;
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.mp-btn--primary {
+  background: linear-gradient(135deg, #4f46e5 0%, #0d9488 100%);
+  color: #ffffff !important;
+  box-shadow: 0 4px 18px rgba(79, 70, 229, 0.28);
+}
+
+.mp-btn--primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(79, 70, 229, 0.36);
+}
+
+.mp-btn--outline {
+  background: var(--mp-bg-card);
+  color: var(--mp-text-1) !important;
+  border: 1px solid var(--mp-border-strong);
+}
+
+.mp-btn--outline:hover {
+  border-color: var(--mp-brand);
+  color: var(--mp-brand) !important;
+}
+
+.mp-install-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  background: var(--mp-bg-code);
+  border: 1px solid var(--mp-border-strong);
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.84rem;
+  color: var(--mp-text-1);
+  overflow-x: auto;
+}
+
+.mp-install-prompt {
+  color: var(--mp-teal);
+  font-weight: 600;
+  user-select: none;
+}
+
+/* ── Capability Cards Grid ─────────────────────────────────── */
+.mp-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1rem;
+  margin: 1.25rem 0 2.25rem;
+}
+
+.mp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 1.2rem 1.25rem;
+  background: var(--mp-bg-card);
+  border: 1px solid var(--mp-border);
+  border-radius: 12px;
+  text-decoration: none !important;
+  transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+.mp-card:hover {
+  border-color: var(--mp-brand);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px rgba(79, 70, 229, 0.12);
+}
+
+.mp-card__badge {
+  display: inline-flex;
+  align-self: flex-start;
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--mp-brand);
+  background: var(--mp-brand-soft);
+  border-radius: 6px;
+  padding: 0.2rem 0.55rem;
+}
+
+.mp-card__title {
+  font-family: var(--mp-font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--mp-text-0);
+}
+
+.mp-card__desc {
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--mp-text-2);
+}
+
+/* ── Language Pill Strip ───────────────────────────────────── */
+.mp-lang-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 2rem;
+}
+
+.mp-lang-pill {
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  background: var(--mp-bg-soft);
+  border: 1px solid var(--mp-border-strong);
+  color: var(--mp-text-1);
+  text-decoration: none !important;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.mp-lang-pill:hover {
+  border-color: var(--mp-teal);
+  color: var(--mp-teal) !important;
+}
+
+/* ── Tables polish ─────────────────────────────────────────── */
+.rspress-doc table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.92rem;
+}
+
+.rspress-doc th {
+  font-family: var(--mp-font-display);
+  font-weight: 600;
+  text-align: left;
+}
