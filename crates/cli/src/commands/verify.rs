@@ -35,7 +35,7 @@ async fn run_async(args: VerifyArgs) -> Result<()> {
     } else {
         args.contracts.clone()
     };
-    let json = output::is_json(args.json);
+    let json = output::is_json(false);
     if names.is_empty() {
         if json {
             output::print_json(&serde_json::json!({

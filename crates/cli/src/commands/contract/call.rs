@@ -67,7 +67,7 @@ async fn run_async(args: ContractCallArgs) -> Result<()> {
 
     // Keystore unlock + sync.
     let ks_name = deploy::resolve_keystore_name(&cfg, args.keystore.as_deref())?;
-    let (session, synced) = open_synced_session(&ks_name, &network).await?;
+    let (session, synced) = Box::pin(open_synced_session(&ks_name, &network)).await?;
 
     // Load typed IR + verifier keys.
     let typed = load_typed_contract_ir(&args.name, &contract_dir)
@@ -181,7 +181,7 @@ fn print_signature(args: &ContractCallArgs, contract_dir: &Path) -> Result<()> {
                 args.name
             )
         })?;
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         let arg_objs: Vec<_> = circuit
             .arguments
             .iter()
@@ -437,7 +437,7 @@ fn print_call_result(
     block_height: u64,
     address: ContractAddress,
 ) {
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         println!(
             "{}",
             serde_json::json!({

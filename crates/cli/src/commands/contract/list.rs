@@ -14,7 +14,7 @@ pub fn run(args: &ContractListArgs) -> Result<()> {
     let network = chain::resolve_network(args.network.as_deref())?;
     let cache_path = deploy::deployment_cache_path(&project_root, &network.name);
     let cache = deploy::read_cache(&cache_path)?;
-    let json = crate::output::is_json(args.json);
+    let json = crate::output::is_json(false);
     if cache.contracts.is_empty() {
         if json {
             crate::output::print_json(&Vec::<serde_json::Value>::new())?;

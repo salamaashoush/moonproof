@@ -709,7 +709,7 @@ async fn balance(args: WalletBalanceArgs, no_keychain: bool) -> Result<()> {
         &unlocked,
         &session,
         &synced,
-        crate::output::is_json(args.json),
+        crate::output::is_json(false),
     );
     Ok(())
 }
@@ -1163,7 +1163,7 @@ fn export_seed(args: &WalletExportSeedArgs) -> Result<()> {
     let seed = ks_format::unlock_encrypted_seed(&file, &password)
         .map_err(|e| anyhow::anyhow!("unlocking wallet: {e}"))?;
     let seed_hex = seed.expose(|b| Ok::<_, std::convert::Infallible>(hex::encode(b.0)))?;
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         println!(
             "{}",
             serde_json::json!({
@@ -1194,7 +1194,7 @@ fn sign_message(args: &WalletSignArgs, no_keychain: bool) -> Result<()> {
         sign_data(&sk, &payload).map_err(|e| anyhow::anyhow!("sign_data: {e}"))
     })?;
 
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         println!(
             "{}",
             serde_json::json!({
@@ -1306,7 +1306,7 @@ async fn coins(args: WalletCoinsArgs, no_keychain: bool) -> Result<()> {
     }
     let _ = secret_keys; // reserved for future spent-via-nullifier check
 
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         println!("{}", serde_json::to_string_pretty(&rows)?);
     } else if rows.is_empty() {
         println!("no shielded coins (network: {})", session.network.name);
@@ -1381,15 +1381,15 @@ fn account_add(args: &WalletAccountAddArgs) -> Result<()> {
     let path = config_path_for(args.scope)?;
     // Exactly one source is enforced by clap's ArgGroup; just pick.
     if let Some(m) = &args.mnemonic {
-        config_edit::set(&path, &format!("dev.accounts.{}.mnemonic", args.name), m)?;
+        config_edit::set(&path, &format!("accounts.{}.mnemonic", args.name), m)?;
     } else if let Some(env) = &args.mnemonic_env {
         config_edit::set(
             &path,
-            &format!("dev.accounts.{}.mnemonic-env", args.name),
+            &format!("accounts.{}.mnemonic_env", args.name),
             env,
         )?;
     } else if let Some(ks) = &args.keystore {
-        config_edit::set(&path, &format!("dev.accounts.{}.wallet", args.name), ks)?;
+        config_edit::set(&path, &format!("accounts.{}.wallet", args.name), ks)?;
     } else {
         anyhow::bail!(
             "clap should have enforced exactly one of --mnemonic / --mnemonic-env / --wallet"
@@ -1403,25 +1403,22 @@ fn account_list(args: &WalletAccountListArgs) -> Result<()> {
     let resolved = resolver::resolve()?;
     let mut printed = false;
     for (scope, layer) in scopes_for_listing(args.scope, &resolved) {
-        let dev = layer.dev.as_ref();
-        if let Some(dev) = dev {
-            for (name, acct) in &dev.accounts {
-                let kind = if acct.mnemonic.is_some() {
-                    "mnemonic"
-                } else if acct.mnemonic_env.is_some() {
-                    "mnemonic-env"
-                } else if acct.wallet.is_some() {
-                    "wallet"
-                } else {
-                    "(empty)"
-                };
-                if args.show_resolution {
-                    println!("{name:<16} {kind:<14} {scope}");
-                } else {
-                    println!("{name:<16} {kind}");
-                }
-                printed = true;
+        for (name, acct) in &layer.accounts {
+            let kind = if acct.mnemonic.is_some() {
+                "mnemonic"
+            } else if acct.mnemonic_env.is_some() {
+                "mnemonic_env"
+            } else if acct.wallet.is_some() {
+                "wallet"
+            } else {
+                "(empty)"
+            };
+            if args.show_resolution {
+                println!("{name:<16} {kind:<14} {scope}");
+            } else {
+                println!("{name:<16} {kind}");
             }
+            printed = true;
         }
     }
     if !printed {
@@ -1437,22 +1434,20 @@ fn account_show(args: &WalletAccountShowArgs) -> Result<()> {
         ("user", resolved.user_layer.as_ref()),
     ] {
         if let Some(layer) = layer {
-            if let Some(dev) = &layer.dev {
-                if let Some(acct) = dev.accounts.get(&args.name) {
-                    println!("name:    {}", args.name);
-                    println!("scope:   {scope}");
-                    if let Some(m) = &acct.mnemonic {
-                        println!("source:  inline mnemonic");
-                        println!("words:   {} word(s)", m.split_whitespace().count());
-                    } else if let Some(env) = &acct.mnemonic_env {
-                        println!("source:  env var {env}");
-                    } else if let Some(ks) = &acct.wallet {
-                        println!("source:  wallet reference {ks}");
-                    } else {
-                        println!("source:  (empty record)");
-                    }
-                    return Ok(());
+            if let Some(acct) = layer.accounts.get(&args.name) {
+                println!("name:    {}", args.name);
+                println!("scope:   {scope}");
+                if let Some(m) = &acct.mnemonic {
+                    println!("source:  inline mnemonic");
+                    println!("words:   {} word(s)", m.split_whitespace().count());
+                } else if let Some(env) = &acct.mnemonic_env {
+                    println!("source:  env var {env}");
+                } else if let Some(ks) = &acct.wallet {
+                    println!("source:  wallet reference {ks}");
+                } else {
+                    println!("source:  (empty record)");
                 }
+                return Ok(());
             }
         }
     }
@@ -1468,7 +1463,7 @@ fn account_remove(args: &WalletAccountRemoveArgs) -> Result<()> {
     let path = config_path_for(args.scope)?;
     // Removing the table itself zaps every source style for the
     // account; toml_edit handles missing keys idempotently.
-    config_edit::unset(&path, &format!("dev.accounts.{}", args.name))?;
+    config_edit::unset(&path, &format!("accounts.{}", args.name))?;
     eprintln!("removed account {} from {}", args.name, path.display());
     Ok(())
 }
@@ -1704,7 +1699,7 @@ async fn sync_wallet_cmd(args: WalletSyncArgs, no_keychain: bool) -> Result<()> 
 
         let report_prior = had_prior_snapshot || !first_iteration;
         first_iteration = false;
-        let json = crate::output::is_json(args.json);
+        let json = crate::output::is_json(false);
         print_sync_report(
             json,
             &session,
@@ -1892,7 +1887,7 @@ async fn pending_cmd(args: WalletPendingArgs, no_keychain: bool) -> Result<()> {
             .map_err(|e| anyhow::anyhow!("get_all: {e}"))?
     };
 
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         println!("{}", serde_json::to_string(&entries)?);
         return Ok(());
     }
@@ -1963,7 +1958,7 @@ async fn history_cmd(args: WalletHistoryArgs, no_keychain: bool) -> Result<()> {
         .get_all()
         .await
         .map_err(|e| anyhow::anyhow!("get_all: {e}"))?;
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         println!("{}", serde_json::to_string(&entries)?);
         return Ok(());
     }

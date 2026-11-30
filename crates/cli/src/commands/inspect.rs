@@ -37,7 +37,7 @@ pub fn inspect_address(args: &InspectAddressArgs) -> Result<()> {
         inspect_hex(raw, args.network.as_deref())?
     };
 
-    if output::is_json(args.json) {
+    if output::is_json(false) {
         output::print_json(&inspection)?;
         return Ok(());
     }

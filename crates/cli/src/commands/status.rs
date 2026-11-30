@@ -140,7 +140,7 @@ pub fn run(args: &StatusArgs) -> Result<()> {
         contracts: contracts_map.into_values().collect(),
     };
 
-    if output::is_json(args.json) {
+    if output::is_json(false) {
         output::print_json(&report)?;
         return Ok(());
     }

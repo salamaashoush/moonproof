@@ -1,41 +1,73 @@
 # {{name}}
 
-moonproof Kotlin dapp — typed Counter contract bindings emitted by
-`moonproof build`, with unified simulator/network testing via `moonproof test`
-and script execution via `moonproof run`.
+Midnight Compact contract project (Kotlin), built, tested, audited, and
+deployed with [`moonproof`](https://moonproof.dev).
 
-## Quick start
+## Quick Start
 
 ```bash
-moonproof build                           # compactc + codegen kotlin
-moonproof test                            # run JUnit simulator suite (`gradle test`)
-moonproof test --coverage                 # run tests + circuit coverage report
-moonproof run src/main/kotlin/Main.kt     # deploy and increment in the simulator
+moonproof build                     # compactc + codegen kotlin
+moonproof test                      # run JUnit simulator suite (`gradle test`)
+moonproof check                     # validate config, contract graph, and static privacy rules
+moonproof run src/main/kotlin/Main.kt # deploy and increment in the simulator
 ```
 
-### Against localdev
+## Coverage, Traces, Privacy Auditing & Profiling
 
 ```bash
-moonproof dev start
-moonproof wallet new dev
-moonproof faucet --wallet dev
-moonproof deploy
+# Deep IR coverage (circuits, branches, assert pass/revert, ledger ops, emits)
+moonproof test --coverage
+moonproof test --coverage --coverage-format lcov --coverage-min 80
+
+# Runtime witness-leak auditing during simulator tests
+moonproof test --privacy-audit
+
+# Structured IR execution traces (-vv = calls, -vvv / --trace = witnesses + ledger ops)
+moonproof test -vvv
+
+# Static IR taint & privacy audit (human, JSON, or SARIF 2.1.0 for CI)
+moonproof audit
+moonproof audit --format sarif --out audit.sarif
+
+# Circuit ZK constraint (k/rows), 5D block-budget, and DUST fee profiling
+moonproof profile
+moonproof profile --check           # CI regression gate against .moonproof-profile
+```
+
+## Local Network & Deployment
+
+```bash
+moonproof dev start                 # local node + indexer + proof server
+moonproof wallet new dev            # create encrypted wallet
+moonproof faucet --wallet dev       # fund on localdev (or public faucet on preview/preprod)
+moonproof deploy                    # deploy contracts in topological dependency order
 moonproof run --network localdev --wallet dev src/main/kotlin/Main.kt
+moonproof contract call counter increment
+moonproof contract read counter round
+moonproof inspect contract counter  # inspect schema, circuits, and deployed address
+moonproof status                    # unified project, deployment, and network dashboard
 ```
 
-## Layout
+### Using an unreleased local moonproof checkout
 
-```
-contracts/counter.compact                  # the Compact source
-managed/counter/contract/counter.kt        # codegen output (gitignored)
-src/main/kotlin/Main.kt                    # entry point (`moonproof run`)
-src/test/kotlin/CounterTest.kt             # simulator/network tests (`moonproof test`)
-build.gradle.kts                           # gradle config
-moonproof.toml                             # project + networks + contracts
+`build.gradle.kts` pins `io.moonproof:ffi:{{moonproof_version}}`. To substitute
+a local checkout, run `scripts/generate-ffi-packages.sh` and export
+`MOONPROOF_FFI_PACKAGES=/path/to/moonproof/bindings/ffi`.
+
+## Project Layout
+
+```text
+contracts/counter.compact           # Compact contract source
+managed/counter/contract/           # generated Kotlin bindings (gitignored)
+src/main/kotlin/Main.kt             # entry point (`moonproof run`)
+src/test/kotlin/CounterTest.kt      # simulator/network tests (`moonproof test`)
+moonproof.toml                      # project, contract, test, and audit config
+AGENTS.md                           # instructions for AI coding agents
+build.gradle.kts                    # Gradle build script
 ```
 
-`io.moonproof:ffi` is pinned to {{moonproof_version}} and resolved from
-Maven Central. To build against an unreleased moonproof, run
-`scripts/generate-ffi-packages.sh` in your checkout and export
-`MOONPROOF_FFI_PACKAGES=/path/to/moonproof/bindings/ffi`; Gradle then
-substitutes the local binding for the published one.
+## Configuration
+
+All project settings live declaratively in [`moonproof.toml`](moonproof.toml).
+Run `moonproof config list` to inspect the merged config across project, user,
+and built-in defaults, or `moonproof check` to validate it.

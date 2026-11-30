@@ -157,7 +157,7 @@ async fn drive_machine(
     args: &DeployArgs,
     private_state_cfg: Option<&PrivateStateSection>,
 ) -> Result<()> {
-    let json = crate::output::is_json(args.json);
+    let json = crate::output::is_json(false);
 
     loop {
         match machine.next_action() {

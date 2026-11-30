@@ -81,7 +81,7 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
     let cell = ledger::field_at(&state, field_index)?;
     let value = project_field(&storage, &cell)?;
 
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         println!(
             "{}",
             serde_json::json!({

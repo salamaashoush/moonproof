@@ -16,21 +16,21 @@ use crate::output::{ColorChoice, OutputMode};
 const LONG_ABOUT: &str = "\
 moonproof — single-binary toolchain for the Compact contract dev workflow on Midnight.
 
-Compile Compact contracts, generate typed bindings across 9 languages,
-run tests on native runners, manage encrypted wallets and local devnet
-containers, prove locally or remotely, and deploy or verify on chain.
+Command groups:
+  Contracts & Quality:  init, build, test, check, audit, profile, deploy, verify,
+                        contract, pkg, codegen, watch
+  Runtime & Network:    dev, console, run, status, faucet, network, tx, inspect
+  Wallets & Keys:       wallet
+  Toolchain & Setup:    toolchain, doctor, config, prove, completions, version
 
 Run `moonproof <COMMAND> --help` for command-specific help.
 
-Environment variables:
-  MOONPROOF_OUTPUT            Default output mode: `human` or `json`
-                              (same as `--output`).
-  NO_COLOR                    When set, disables ANSI colors in human output.
-  MOONPROOF_WALLET_PASSWORD   Read wallet passwords from this env var instead
-                              of prompting on a TTY. Pair with `--no-keychain`
-                              in CI / scripted flows.
-  MOONPROOF_ASSUME_YES        When set to `1`, skips interactive confirmations
-                              (same as `--yes`).";
+Global output & automation:
+  --json / --output json      Machine-readable JSON on stdout (diagnostics on stderr).
+  MOONPROOF_OUTPUT            Default output mode: `human` or `json`.
+  NO_COLOR                    Disable ANSI colors in human output.
+  MOONPROOF_WALLET_PASSWORD   Read wallet passwords from env instead of TTY prompt.
+  MOONPROOF_ASSUME_YES        Skip interactive confirmations (same as `--yes`).";
 
 #[derive(Debug, Parser)]
 #[command(
@@ -61,6 +61,10 @@ pub struct Cli {
         global = true
     )]
     pub output: OutputMode,
+
+    /// Shorthand for `--output json` (applies to every subcommand).
+    #[arg(long = "json", global = true)]
+    pub json: bool,
 
     /// When to use ANSI colors in human output (`auto`, `always`, `never`).
     #[arg(long = "color", value_enum, default_value_t = ColorChoice::Auto, global = true)]
@@ -101,7 +105,7 @@ pub enum Command {
     Wallet(WalletArgs),
     /// Manage network presets and the active default network.
     Network(NetworkArgs),
-    /// Fund a local-dev wallet, account, or address from the genesis seed.
+    /// Fund a wallet, account, or address (localdev genesis mint or testnet faucet).
     Faucet(FaucetArgs),
     /// Install and select pinned compactc toolchain versions.
     Toolchain(ToolchainArgs),
@@ -111,10 +115,12 @@ pub enum Command {
     Config(ConfigArgs),
     /// Emit typed contract bindings for any supported language.
     Codegen(CodegenArgs),
-    /// Manage, call, read, and inspect Compact contracts.
+    /// Manage, call, and read Compact contracts.
     Contract(ContractArgs),
     /// Compile contracts, regenerate bindings, and build the project.
     Build(BuildArgs),
+    /// Validate moonproof.toml, contract dependency graph, and static privacy rules.
+    Check(CheckArgs),
     /// Deploy contracts to the configured network.
     Deploy(DeployArgs),
     /// Run contract tests on the project's native test runner.
@@ -129,7 +135,7 @@ pub enum Command {
     Audit(AuditArgs),
     /// Manage Compact contract library dependencies via `COMPACT_PATH` and `moonproof.lock`.
     Pkg(PkgArgs),
-    /// Balance, prove, submit, sign, inspect, and look up transactions.
+    /// Balance, prove, submit, and look up transactions.
     Tx(TxArgs),
     /// Inspect Midnight artifacts such as proven transactions, addresses, and contracts.
     Inspect(InspectArgs),
@@ -314,15 +320,6 @@ pub enum ContractCommand {
     List(ContractListArgs),
     /// Export deployed contract addresses as `.env` lines, `export` lines, or JSON.
     Env(ContractEnvArgs),
-    /// Submit a pre-built transaction emitted by `contract call
-    /// --emit-{proven,balanced}-tx` (or any tagged-serialized
-    /// `ProvenTx` / `FinalizedTx`). Closes the offline-build loop:
-    /// build on one machine, prove on another, submit from a third.
-    Submit(ContractSubmitArgs),
-    /// Print compactc version, IR hash, manifest digests, ledger
-    /// schema, circuit signatures, and deployed address (if any) for
-    /// a project contract.
-    Inspect(ContractInspectArgs),
 }
 
 #[derive(Debug, Args)]
@@ -332,36 +329,9 @@ pub struct ContractInspectArgs {
     /// Network preset for the deployed-address lookup.
     #[arg(long)]
     pub network: Option<String>,
-    /// JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
-#[derive(Debug, Args)]
-pub struct ContractSubmitArgs {
-    /// Path to a tagged-serialized transaction file. Use `-` for stdin.
-    pub file: String,
-    /// What stage the input is at. `finalized` (default) is the
-    /// post-balance form `--emit-tx` produces — submitted as-is.
-    /// `proven` is the post-prove, pre-balance form `--emit-proven-tx`
-    /// produces — needs the wallet to fee-balance before submission.
-    #[arg(long, value_enum, default_value_t = SubmitStage::Finalized)]
-    pub stage: SubmitStage,
-    /// Network preset.
-    #[arg(long)]
-    pub network: Option<String>,
-    /// Wallet name. Required when `--stage proven` since balancing
-    /// needs the wallet's dust + zswap secrets. Optional for
-    /// `--stage finalized` (used only to scope the chain connection;
-    /// any wallet works).
-    #[arg(long = "wallet")]
-    pub keystore: Option<String>,
-    /// JSON output.
-    #[arg(long)]
-    pub json: bool,
-}
-
-#[derive(Debug, Default, Clone, Copy, ValueEnum)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, ValueEnum)]
 #[value(rename_all = "kebab-case")]
 pub enum SubmitStage {
     /// Tagged `ProvenTx` — runs balance + submit + wait.
@@ -372,10 +342,6 @@ pub enum SubmitStage {
 }
 
 #[derive(Debug, Args)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each bool is an independent clap `--flag`; folding them into an enum would change the CLI"
-)]
 pub struct ContractCallArgs {
     /// Contract name (key in `[contracts.*]`).
     pub name: String,
@@ -459,9 +425,6 @@ pub struct ContractCallArgs {
     /// (mainnet, preprod), `in-block` for everything else.
     #[arg(long, value_enum)]
     pub wait: Option<WaitMode>,
-    /// JSON output (one object per call).
-    #[arg(long)]
-    pub json: bool,
     /// Build the unproven transaction and stop. Does not prove,
     /// balance, or submit. Implies `--no-submit`. The output file gets
     /// the tagged-serialized `UnprovenTx` bytes — feed it to
@@ -499,24 +462,18 @@ pub struct ContractReadArgs {
     /// Network preset.
     #[arg(long)]
     pub network: Option<String>,
-    /// JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct ContractListArgs {
-    /// Network preset (defaults to `[dev] default_network`).
+    /// Network preset (defaults to `default_network`).
     #[arg(long)]
     pub network: Option<String>,
-    /// JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct ContractEnvArgs {
-    /// Network preset (defaults to `[dev] default_network`).
+    /// Network preset (defaults to `default_network`).
     #[arg(long)]
     pub network: Option<String>,
     /// Prefix each line with `export ` for shell evaluation (`eval "$(moonproof contract env --export)"`).
@@ -525,9 +482,6 @@ pub struct ContractEnvArgs {
     /// Write the generated environment lines directly to a file (e.g. `.env.midnight`).
     #[arg(long)]
     pub write: Option<PathBuf>,
-    /// JSON output (object mapping environment variable name to address).
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -574,7 +528,7 @@ pub struct DeployArgs {
     /// in `[contracts.*]` is considered.
     pub contracts: Vec<String>,
     /// Network preset name from `[networks.<name>]` (defaults to
-    /// `[dev] default_network`).
+    /// `default_network`).
     #[arg(long)]
     pub network: Option<String>,
     /// Wallet to use for the deployer signing keys.  Defaults to
@@ -633,9 +587,6 @@ pub struct DeployArgs {
     /// (lift the stock compactc output). Overrides `[toolchain] ir_source`.
     #[arg(long = "ir-source")]
     pub ir_source: Option<IrSource>,
-    /// Emit one JSON object per contract for tooling consumers.
-    #[arg(long)]
-    pub json: bool,
 }
 
 // ---------- warm ----------
@@ -645,9 +596,6 @@ pub struct WarmArgs {
     /// Names of contracts to warm. Empty → every contract in
     /// `[contracts.*]`.
     pub contracts: Vec<String>,
-    /// Emit one JSON object per fetched k for tooling consumers.
-    #[arg(long)]
-    pub json: bool,
 }
 
 // ---------- tx ----------
@@ -671,19 +619,12 @@ pub enum TxCommand {
     /// ready for `tx submit`. Routes through the network's HTTP
     /// proof-server when one is configured, otherwise proves in-process.
     Prove(TxProveArgs),
-    /// Submit a sealed transaction to the node and wait for the
-    /// requested stage. Input is the finalized tx (hex); output is the
-    /// tx hash.
+    /// Submit a finalized or proven transaction (`--stage finalized|proven`)
+    /// to the node and wait for the requested stage.
     Submit(TxSubmitArgs),
-    /// Sign an arbitrary message payload with the wallet's signing key
-    /// (the `signData` primitive — NOT transaction-offer signing).
-    Sign(TxSignArgs),
     /// Balance, sign, prove, and submit an unproven transaction in one
     /// pass. Input is the unproven tx (hex); output is the tx hash.
     Send(TxSendArgs),
-    /// Decode and inspect a tagged-serialized `ProvenTx` (intents, contract
-    /// calls, deploy/maintenance actions, and byte size).
-    Inspect(TxInspectArgs),
 }
 
 #[derive(Debug, Args)]
@@ -709,22 +650,16 @@ pub struct InspectAddressArgs {
     /// Network preset used when matching hex addresses against `.moonproof/deployments/<net>.toml`.
     #[arg(long)]
     pub network: Option<String>,
-    /// JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct StatusArgs {
-    /// Network preset (defaults to `[dev] default_network`).
+    /// Network preset (defaults to `default_network`).
     #[arg(long)]
     pub network: Option<String>,
     /// Skip live HTTP reachability probes against indexer and proof server.
     #[arg(long)]
     pub offline: bool,
-    /// JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -735,9 +670,6 @@ pub struct TxInspectArgs {
     /// Read the `ProvenTx` payload from a file (hex text or raw tagged bytes).
     #[arg(long)]
     pub file: Option<PathBuf>,
-    /// JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -747,7 +679,7 @@ pub struct TxStatusArgs {
     /// the block explorer. Pass `-` to read the value from stdin.
     #[arg(value_name = "HASH_OR_ID")]
     pub hash: String,
-    /// Network preset name; defaults to `[dev] default_network`.
+    /// Network preset name; defaults to `default_network`.
     #[arg(long)]
     pub network: Option<String>,
     /// Poll the indexer until the transaction is indexed (or
@@ -759,9 +691,6 @@ pub struct TxStatusArgs {
     /// Poll budget for `--watch` (e.g. `30s`, `2m`). Default `2m`.
     #[arg(long, value_parser = parse_humantime, default_value = "2m")]
     pub timeout: Duration,
-    /// JSON output instead of human text.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -780,12 +709,9 @@ pub struct TxBalanceArgs {
     /// Wallet name; defaults to `[wallet] default_wallet`.
     #[arg(long = "wallet")]
     pub keystore: Option<String>,
-    /// Network preset name; defaults to `[dev] default_network`.
+    /// Network preset name; defaults to `default_network`.
     #[arg(long)]
     pub network: Option<String>,
-    /// Emit JSON `{ "tx": "<hex>" }` instead of bare hex on stdout.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -801,26 +727,30 @@ pub struct TxProveArgs {
     /// stdout.
     #[arg(long)]
     pub out: Option<String>,
-    /// Network preset name; defaults to `[dev] default_network`.
+    /// Network preset name; defaults to `default_network`.
     /// Selects the proving backend (in-process unless the preset sets
     /// `proof_server_url`).
     #[arg(long)]
     pub network: Option<String>,
-    /// Emit JSON `{ "tx": "<hex>" }` instead of bare hex on stdout.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct TxSubmitArgs {
-    /// Tagged-serialized finalized transaction, hex-encoded. Omit to
-    /// read from `--file` or stdin.
+    /// Tagged-serialized transaction, hex-encoded. Omit to read from
+    /// `--file` or stdin.
     pub tx: Option<String>,
-    /// Read the hex transaction from a file (`-` for stdin) instead of
-    /// the positional argument.
+    /// Read the transaction from a file (`-` for stdin) instead of the
+    /// positional argument.
     #[arg(long, conflicts_with = "tx")]
     pub file: Option<String>,
-    /// Network preset name; defaults to `[dev] default_network`.
+    /// Input stage: `finalized` (default) submits as-is; `proven` runs
+    /// wallet fee-balancing before submission.
+    #[arg(long, value_enum, default_value_t = SubmitStage::Finalized)]
+    pub stage: SubmitStage,
+    /// Wallet name (used for fee balancing when `--stage proven`).
+    #[arg(long = "wallet")]
+    pub keystore: Option<String>,
+    /// Network preset name; defaults to `default_network`.
     #[arg(long)]
     pub network: Option<String>,
     /// Submission wait-stage. Defaults to the network-appropriate
@@ -832,35 +762,6 @@ pub struct TxSubmitArgs {
     /// indexed and print its decoded status.
     #[arg(long)]
     pub watch: bool,
-    /// Emit JSON (`tx_hash`, identifiers, `extrinsic_hash`, block, stage)
-    /// instead of human text.
-    #[arg(long)]
-    pub json: bool,
-}
-
-#[derive(Debug, Args)]
-pub struct TxSignArgs {
-    /// Message payload. Interpretation depends on `--encoding`. Omit to
-    /// read from `--file` or stdin.
-    pub payload: Option<String>,
-    /// Read the payload from a file (`-` for stdin) instead of the
-    /// positional argument.
-    #[arg(long, conflicts_with = "payload")]
-    pub file: Option<String>,
-    /// Payload encoding: `text` (default) signs the UTF-8 bytes,
-    /// `hex` / `base64` decode first.
-    #[arg(long, default_value = "text")]
-    pub encoding: String,
-    /// Key type to sign with. Only `unshielded` is supported.
-    #[arg(long = "key-type", default_value = "unshielded")]
-    pub key_type: String,
-    /// Wallet name; defaults to `[wallet] default_wallet`.
-    #[arg(long = "wallet")]
-    pub keystore: Option<String>,
-    /// Emit JSON `{ "data_hex", "signature_hex", "verifying_key_hex", "scheme" }`
-    /// (same shape as `wallet sign`) instead of human text.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -875,7 +776,7 @@ pub struct TxSendArgs {
     /// Wallet name; defaults to `[wallet] default_wallet`.
     #[arg(long = "wallet")]
     pub keystore: Option<String>,
-    /// Network preset name; defaults to `[dev] default_network`.
+    /// Network preset name; defaults to `default_network`.
     #[arg(long)]
     pub network: Option<String>,
     /// Submission wait-stage. Defaults to the network-appropriate
@@ -887,10 +788,6 @@ pub struct TxSendArgs {
     /// indexed and print its decoded status.
     #[arg(long)]
     pub watch: bool,
-    /// Emit JSON (`tx_hash`, identifiers, `extrinsic_hash`, block, stage)
-    /// instead of human text.
-    #[arg(long)]
-    pub json: bool,
 }
 
 // ---------- console ----------
@@ -898,7 +795,7 @@ pub struct TxSendArgs {
 #[derive(Debug, Args)]
 pub struct ConsoleArgs {
     /// Network preset name from `[networks.<name>]`. Defaults to
-    /// `[dev] default_network`.
+    /// `default_network`.
     #[arg(long)]
     pub network: Option<String>,
     /// Wallet name to unlock for the session.
@@ -949,12 +846,9 @@ pub struct VerifyArgs {
     #[arg(long)]
     pub address: Option<String>,
     /// Network preset name from `[networks.<name>]`. Defaults to
-    /// `[dev] default_network`.
+    /// `default_network`.
     #[arg(long)]
     pub network: Option<String>,
-    /// Emit one JSON object per contract for tooling consumers.
-    #[arg(long)]
-    pub json: bool,
 }
 
 // ---------- watch ----------
@@ -1361,9 +1255,6 @@ pub struct ProveCircuitInfoArgs {
     /// Path to a ZKIR JSON payload (compactc `circuit-info` input).
     #[arg(long = "ir")]
     pub ir: String,
-    /// Emit JSON (default). Currently the only supported format.
-    #[arg(long, default_value_t = true)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1442,8 +1333,6 @@ pub struct DevStopArgs {
 
 #[derive(Debug, Args)]
 pub struct DevStatusArgs {
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1500,7 +1389,7 @@ pub enum WalletCommand {
     /// List the wallet's shielded coins (nonce, color, value,
     /// `mt_index`).
     Coins(WalletCoinsArgs),
-    /// Manage the project-level [dev.accounts] aliases.
+    /// Manage the project-level [accounts] aliases.
     Account(WalletAccountArgs),
     /// Sync the wallet against the indexer and persist a snapshot to
     /// the disk private-state store. Loads any prior snapshot,
@@ -1559,7 +1448,7 @@ pub struct WalletServeArgs {
     #[arg(long = "wallet")]
     pub keystore: Option<String>,
     /// Network preset name from `[networks.<name>]`. Defaults to
-    /// `[dev] default_network`.
+    /// `default_network`.
     #[arg(long)]
     pub network: Option<String>,
     /// Bind address (`host:port`).
@@ -1603,9 +1492,6 @@ pub struct WalletExportSeedArgs {
     /// is sensitive material. Without this flag the command refuses.
     #[arg(long)]
     pub confirm: bool,
-    /// Emit JSON instead of `seed_hex=...` text.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1619,10 +1505,6 @@ pub struct WalletSignArgs {
     pub encoding: SignEncoding,
     #[arg(long = "wallet")]
     pub keystore: Option<String>,
-    /// Emit JSON `{ "data_hex", "signature_hex", "verifying_key_hex", "scheme" }`
-    /// instead of human text.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1673,9 +1555,6 @@ pub struct WalletPendingArgs {
     /// Filter to only entries still in flight (no chain result yet).
     #[arg(long)]
     pub only_pending: bool,
-    /// Emit JSON instead of human text.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1684,9 +1563,6 @@ pub struct WalletHistoryArgs {
     pub keystore: Option<String>,
     #[arg(long)]
     pub network: Option<String>,
-    /// Emit JSON instead of human text.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1695,12 +1571,9 @@ pub struct WalletSyncArgs {
     #[arg(long = "wallet")]
     pub keystore: Option<String>,
     /// Network preset name from `[networks.<name>]`. Defaults to
-    /// `[dev] default_network`.
+    /// `default_network`.
     #[arg(long)]
     pub network: Option<String>,
-    /// Emit a JSON summary of the synced state instead of human text.
-    #[arg(long)]
-    pub json: bool,
     /// Continuously re-sync at `--interval` until interrupted (Ctrl-C).
     /// Without this flag the command runs one sync and exits.
     #[arg(long)]
@@ -1735,7 +1608,7 @@ pub struct WalletNewArgs {
     #[arg(long = "cache-in-keychain")]
     pub cache_in_keychain: bool,
     /// Network preset to encode the displayed addresses for. Defaults
-    /// to `[dev] default_network` (`moonproof network use <NAME>`).
+    /// to `default_network` (`moonproof network use <NAME>`).
     /// The wallet itself stores only the seed and works on any
     /// network at sync time — this flag only affects what's printed
     /// at creation.
@@ -1831,10 +1704,6 @@ pub struct WalletBalanceArgs {
     /// Network preset name from `[networks.<name>]` in config.
     #[arg(long)]
     pub network: Option<String>,
-    /// Emit JSON instead of human text. Token amounts are raw atomic
-    /// units (Stars / Specks) as strings.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1877,15 +1746,12 @@ pub struct WalletCoinsArgs {
     /// Restrict to one token color (`NIGHT` or hex `ShieldedTokenType`).
     #[arg(long, default_value = "all")]
     pub token: String,
-    /// Network preset name; defaults to `[dev] default_network`.
+    /// Network preset name; defaults to `default_network`.
     #[arg(long)]
     pub network: Option<String>,
     /// Include locally-pending spent coins in the listing.
     #[arg(long = "include-spent")]
     pub include_spent: bool,
-    /// JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1896,7 +1762,7 @@ pub struct WalletAccountArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum WalletAccountCommand {
-    /// Add a named test account to [dev.accounts].
+    /// Add a named test account to [accounts].
     Add(WalletAccountAddArgs),
     /// List configured test accounts (resolved across config layers).
     List(WalletAccountListArgs),
@@ -1962,26 +1828,14 @@ pub struct NetworkArgs {
 #[derive(Debug, Subcommand)]
 pub enum NetworkCommand {
     /// List configured networks across all layers (project, user,
-    /// defaults). Marks the current `[dev] default_network` with `*`.
+    /// defaults). Marks the active `default_network` with `*`.
     List(NetworkListArgs),
-    /// Set the active default network for subsequent commands. Writes
-    /// `[dev] default_network` to the user-scope config so every later
-    /// `--network`-defaulting command picks the chosen preset without
-    /// re-typing it.
+    /// Set the active `default_network` for subsequent commands.
     Use(NetworkUseArgs),
-    /// Request test tokens from the active network's public faucet.
-    /// The faucet endpoint is Cloudflare-Turnstile-gated, so this prints
-    /// the address + browser URL for you to submit the drip, then polls
-    /// the indexer until the funds arrive.
-    Faucet(NetworkFaucetArgs),
 }
 
 #[derive(Debug, Args)]
-pub struct NetworkListArgs {
-    /// Emit JSON instead of human text.
-    #[arg(long)]
-    pub json: bool,
-}
+pub struct NetworkListArgs {}
 
 #[derive(Debug, Args)]
 pub struct NetworkUseArgs {
@@ -1993,28 +1847,6 @@ pub struct NetworkUseArgs {
     pub scope: Scope,
 }
 
-#[derive(Debug, Args)]
-pub struct NetworkFaucetArgs {
-    /// Bech32m address to receive tokens. Defaults to the active
-    /// `--wallet`'s NIGHT address.
-    #[arg(long = "address")]
-    pub address: Option<String>,
-    /// Wallet name to resolve the address from when `--address` is
-    /// omitted.
-    #[arg(long = "wallet")]
-    pub keystore: Option<String>,
-    /// Network preset name. Defaults to `[dev] default_network`.
-    #[arg(long = "network")]
-    pub network: Option<String>,
-    /// Print the address + faucet URL and exit without waiting for the
-    /// drip to land (skips the indexer poll).
-    #[arg(long = "no-wait")]
-    pub no_wait: bool,
-    /// Seconds to poll the indexer for the drip before giving up.
-    #[arg(long = "timeout", default_value_t = 180)]
-    pub timeout: u64,
-}
-
 // ---------- faucet ----------
 
 #[derive(Debug, Args)]
@@ -2024,16 +1856,16 @@ pub struct NetworkFaucetArgs {
         .args(["keystore", "account", "address", "batch"]),
 ))]
 pub struct FaucetArgs {
-    /// Fund a moonproof-managed encrypted wallet (NIGHT + auto-DUST).
+    /// Fund a moonproof-managed encrypted wallet (NIGHT + auto-DUST on localdev).
     #[arg(long = "wallet")]
     pub keystore: Option<String>,
-    /// Fund a single account from `[dev.accounts]` in moonproof.toml.
+    /// Fund a single account from `[accounts]` in moonproof.toml (localdev).
     #[arg(long = "account")]
     pub account: Option<String>,
-    /// Fund an arbitrary bech32 address (NIGHT only; recipient handles DUST).
+    /// Fund an arbitrary bech32 address.
     #[arg(long = "address")]
     pub address: Option<String>,
-    /// Fund the first N accounts from `[dev.accounts]` (default 3).
+    /// Fund the first N accounts from `[accounts]` (localdev, default 3).
     #[arg(long = "batch")]
     pub batch: bool,
     /// Number of accounts to fund when `--batch` is used.
@@ -2043,9 +1875,20 @@ pub struct FaucetArgs {
         conflicts_with_all = ["keystore", "account", "address"],
     )]
     pub count: u32,
-    /// Amount in smallest NIGHT units; defaults to the binary's audited constant.
+    /// Amount in smallest NIGHT units (localdev); defaults to the built-in constant.
     #[arg(long)]
     pub amount: Option<u128>,
+    /// Network preset name (defaults to `default_network`). Automatically
+    /// uses the local genesis mint on `localdev` and the public testnet faucet
+    /// on `preview` / `preprod`.
+    #[arg(long)]
+    pub network: Option<String>,
+    /// Skip polling the indexer for drip arrival (public testnet faucet only).
+    #[arg(long = "no-wait")]
+    pub no_wait: bool,
+    /// Seconds to poll the indexer for drip arrival (public testnet faucet only).
+    #[arg(long, default_value_t = 180)]
+    pub timeout: u64,
 }
 
 // ---------- toolchain ----------
@@ -2116,8 +1959,6 @@ pub struct ToolchainUseArgs {
 
 #[derive(Debug, Args)]
 pub struct DoctorArgs {
-    #[arg(long)]
-    pub json: bool,
     /// Run a focused deep-dive on a specific subsystem.
     #[arg(long = "deep", value_enum)]
     pub deep: Option<DoctorArea>,
@@ -2297,9 +2138,6 @@ pub struct ProfileArgs {
     /// Allow deploy transaction / maintenance pass increases under `--check`.
     #[arg(long = "allow-pass-increase")]
     pub allow_pass_increase: bool,
-    /// Emit machine-readable JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 /// Output format for `moonproof audit`.
@@ -2320,6 +2158,20 @@ pub enum AuditFailOn {
     Medium,
     Low,
     None,
+}
+
+#[derive(Debug, Args)]
+pub struct CheckArgs {
+    /// Skip static privacy auditing (validate config and contract graph only).
+    #[arg(long = "no-audit")]
+    pub no_audit: bool,
+    /// Minimum privacy finding severity that fails the check
+    /// (`high`, `medium`, `low`, `none`). Defaults to `[audit] fail_on` or `high`.
+    #[arg(long = "fail-on", value_enum)]
+    pub fail_on: Option<AuditFailOn>,
+    /// Also treat exported circuit arguments as taint sources during privacy auditing.
+    #[arg(long = "taint-args")]
+    pub taint_args: bool,
 }
 
 #[derive(Debug, Args)]
@@ -2351,9 +2203,6 @@ pub struct AuditArgs {
     /// Force lifting from stock `contract/index.js` even if `runtime-ir.cbor` exists.
     #[arg(long = "ir-source", value_enum)]
     pub ir_source: Option<IrSource>,
-    /// Emit machine-readable JSON output (shorthand for `--format json`).
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -2384,9 +2233,6 @@ pub struct PkgInstallArgs {
     /// Fail if `moonproof.lock` is missing, out of date, or content hashes diverge.
     #[arg(long)]
     pub locked: bool,
-    /// Emit machine-readable JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -2421,39 +2267,24 @@ pub struct PkgAddArgs {
     /// Subdirectory within the package containing the `.compact` root (e.g. `contracts/src`).
     #[arg(long)]
     pub subdir: Option<String>,
-    /// Emit machine-readable JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct PkgRemoveArgs {
     /// Package name to remove from `[dependencies]`.
     pub name: String,
-    /// Emit machine-readable JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct PkgListArgs {
-    /// Emit machine-readable JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct PkgVerifyArgs {
-    /// Emit machine-readable JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[derive(Debug, Args)]
 pub struct PkgPathArgs {
-    /// Emit machine-readable JSON output.
-    #[arg(long)]
-    pub json: bool,
 }
 
 #[cfg(test)]
@@ -2544,26 +2375,24 @@ mod tests {
     }
 
     #[test]
-    fn contract_submit_parses_with_default_stage() {
-        let cli = Cli::try_parse_from(["moonproof", "contract", "submit", "tx.bin"]).unwrap();
-        let Command::Contract(ContractArgs {
-            command: ContractCommand::Submit(args),
+    fn tx_submit_parses_with_default_and_proven_stage() {
+        let cli = Cli::try_parse_from(["moonproof", "tx", "submit", "--file", "tx.bin"]).unwrap();
+        let Command::Tx(TxArgs {
+            command: TxCommand::Submit(args),
         }) = cli.command
         else {
             panic!()
         };
-        assert_eq!(args.file, "tx.bin");
-        assert!(matches!(args.stage, SubmitStage::Finalized));
+        assert_eq!(args.file.as_deref(), Some("tx.bin"));
+        assert_eq!(args.stage, SubmitStage::Finalized);
         assert!(args.keystore.is_none());
-        assert!(!args.json);
-    }
+        assert!(!cli.json);
 
-    #[test]
-    fn contract_submit_parses_with_proven_stage() {
         let cli = Cli::try_parse_from([
             "moonproof",
-            "contract",
+            "tx",
             "submit",
+            "--file",
             "pt.bin",
             "--stage",
             "proven",
@@ -2572,16 +2401,16 @@ mod tests {
             "--json",
         ])
         .unwrap();
-        let Command::Contract(ContractArgs {
-            command: ContractCommand::Submit(args),
+        let Command::Tx(TxArgs {
+            command: TxCommand::Submit(args),
         }) = cli.command
         else {
             panic!()
         };
-        assert_eq!(args.file, "pt.bin");
-        assert!(matches!(args.stage, SubmitStage::Proven));
+        assert_eq!(args.file.as_deref(), Some("pt.bin"));
+        assert_eq!(args.stage, SubmitStage::Proven);
         assert_eq!(args.keystore.as_deref(), Some("submitter"));
-        assert!(args.json);
+        assert!(cli.json);
     }
 
     #[test]
@@ -2863,7 +2692,7 @@ mod tests {
         };
         assert_eq!(args.message, "hello");
         assert_eq!(args.keystore.as_deref(), Some("tester"));
-        assert!(args.json);
+        assert!(cli.json);
         assert!(matches!(args.encoding, SignEncoding::Text));
 
         let cli = Cli::try_parse_from([
@@ -3005,12 +2834,12 @@ mod tests {
     fn network_list_parses() {
         let cli = Cli::try_parse_from(["moonproof", "network", "list", "--json"]).unwrap();
         let Command::Network(NetworkArgs {
-            command: NetworkCommand::List(args),
+            command: NetworkCommand::List(_),
         }) = cli.command
         else {
             panic!()
         };
-        assert!(args.json);
+        assert!(cli.json);
     }
 
     #[test]
@@ -3062,7 +2891,7 @@ mod tests {
             panic!()
         };
         assert_eq!(args.contracts, [] as [std::string::String; 0]);
-        assert!(!args.json);
+        assert!(!cli.json);
     }
 
     #[test]
@@ -3086,7 +2915,7 @@ mod tests {
             args.contracts,
             vec!["counter".to_owned(), "registry".to_owned()]
         );
-        assert!(args.json);
+        assert!(cli.json);
     }
 
     #[test]
@@ -3100,7 +2929,7 @@ mod tests {
             panic!()
         };
         assert_eq!(args.hash, "0xdeadbeef");
-        assert!(args.json);
+        assert!(cli.json);
     }
 
     #[test]
@@ -3127,16 +2956,45 @@ mod tests {
     }
 
     #[test]
-    fn contract_inspect_parses_with_name() {
-        let cli = Cli::try_parse_from(["moonproof", "contract", "inspect", "counter"]).unwrap();
-        let Command::Contract(ContractArgs {
-            command: ContractCommand::Inspect(args),
+    fn inspect_contract_parses_with_name() {
+        let cli = Cli::try_parse_from(["moonproof", "inspect", "contract", "counter"]).unwrap();
+        let Command::Inspect(InspectArgs {
+            command: InspectCommand::Contract(args),
         }) = cli.command
         else {
             panic!()
         };
         assert_eq!(args.name, "counter");
-        assert!(!args.json);
+        assert!(!cli.json);
+    }
+
+    #[test]
+    fn check_and_unified_faucet_flags_parse() {
+        let cli = Cli::try_parse_from(["moonproof", "check", "--fail-on", "medium", "--json"])
+            .unwrap();
+        let Command::Check(c) = cli.command else {
+            panic!()
+        };
+        assert_eq!(c.fail_on, Some(AuditFailOn::Medium));
+        assert!(!c.no_audit);
+        assert!(cli.json);
+
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "faucet",
+            "--wallet",
+            "dev",
+            "--network",
+            "preview",
+            "--no-wait",
+        ])
+        .unwrap();
+        let Command::Faucet(f) = cli.command else {
+            panic!()
+        };
+        assert_eq!(f.keystore.as_deref(), Some("dev"));
+        assert_eq!(f.network.as_deref(), Some("preview"));
+        assert!(f.no_wait);
     }
 
     #[test]
@@ -3147,7 +3005,7 @@ mod tests {
         };
         assert_eq!(args.contracts, [] as [std::string::String; 0]);
         assert!(args.address.is_none());
-        assert!(!args.json);
+        assert!(!cli.json);
     }
 
     #[test]
@@ -3169,7 +3027,7 @@ mod tests {
         assert_eq!(args.contracts, vec!["counter".to_owned()]);
         assert_eq!(args.address.as_deref(), Some("0xCAFE"));
         assert_eq!(args.network.as_deref(), Some("preview"));
-        assert!(args.json);
+        assert!(cli.json);
     }
 
     #[test]
@@ -3238,7 +3096,7 @@ mod tests {
         assert!(!args.diff);
         assert!(!args.check);
         assert!(!args.opcodes);
-        assert!(!args.json);
+        assert!(!cli.json);
 
         let cli = Cli::try_parse_from([
             "moonproof",
@@ -3259,7 +3117,7 @@ mod tests {
         assert!((args.max_row_growth_pct - 5.0).abs() < f64::EPSILON);
         assert_eq!(args.max_dust_growth_pct, Some(10.0));
         assert!(args.opcodes);
-        assert!(args.json);
+        assert!(cli.json);
 
         // --diff and --check are mutually exclusive.
         assert!(Cli::try_parse_from(["moonproof", "profile", "--diff", "--check"]).is_err());

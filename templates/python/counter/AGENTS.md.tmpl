@@ -1,0 +1,69 @@
+# AGENTS.md — {{name}}
+
+Guide for AI coding agents working on this Midnight Compact (Python) repository.
+
+## Golden Rule: Use the `moonproof` CLI
+
+Always drive builds, tests, privacy audits, profiling, and deployments through
+`moonproof`. Pass `--json` on any command when you want structured,
+machine-readable output on stdout (diagnostics stay on stderr).
+
+## Verification Loop (Run Before Finishing Any Change)
+
+```bash
+moonproof build
+moonproof test --coverage --privacy-audit
+moonproof check --json
+moonproof profile --json
+```
+
+If a test fails or a circuit reverts unexpectedly, inspect the exact IR
+execution trace (witness outputs, ledger ops, and failing `assert` message):
+
+```bash
+moonproof test -vvv
+```
+
+## Repository Map
+
+```text
+contracts/counter.compact           # Compact contract source
+managed/counter/                    # compiled IR, ZKIR, keys, contract/counter.py (gitignored)
+tests/test_counter.py               # simulator/network test suite (`moonproof test`)
+scripts/simulate.py                 # runnable via `moonproof run`
+main.py                             # entry point
+moonproof.toml                      # project, contract, test, and audit config
+AGENTS.md                           # instructions for AI coding agents
+pyproject.toml                      # Python dependencies
+```
+
+## Language & Test Conventions (Python)
+
+- **Bindings**: `moonproof build` regenerates `managed/<name>/contract/<name>.py`. Never hand-edit generated files under `managed/`.
+- **Virtualenv**: Ensure `.venv` is activated before running `moonproof test` or `moonproof run`.
+- **Test runner**: `moonproof test` wraps `pytest` and aggregates deep IR coverage (`test-results/coverage.json`) plus runtime witness-exposure findings (`test-results/privacy-audit.json`).
+- **Contract inspection**: Run `moonproof inspect contract <name> --json` to inspect circuit signatures, ledger fields, witnesses, and deployed addresses without reading generated artifacts.
+
+## Compact Privacy & Soundness Rules
+
+`moonproof audit` (and `moonproof check`) runs static inter-procedural taint
+analysis over compiled `RuntimeIr` and enforces five rules:
+
+| Rule | Severity | Meaning | Fix |
+|---|---|---|---|
+| `MP001` | High | Raw witness flows directly into a ledger op, event emit, cross-contract call, or exported return | Hash (`persistentHash` / `transientHash`) or commit (`persistentCommit`) before disclosing |
+| `MP002` | High | Derived witness value (arithmetic, cast, slice, non-sanitizing curve op) reaches a public sink | Pass secret-derived data through a one-way cryptographic primitive first |
+| `MP003` | Medium | Secret witness condition guards a public side effect (ledger write, emit, or cross-contract call) | Avoid branching public state changes on secret booleans |
+| `MP004` | High | `persistentCommit` / `transientCommit` uses a constant or `default` opening | Pass fresh secret witness randomness as the commitment opening |
+| `MP005` | Low | Witness is never constrained by any `assert` | Constrain the witness or its commitment/hash via `assert(...)` |
+
+For **intentional** public disclosures (verified by design), add scoped patterns
+to `[audit] allow` in `moonproof.toml` (e.g. `"counter.circuit::witness:field"`).
+Both static `moonproof audit` and dynamic `moonproof test --privacy-audit` honor
+this allowlist.
+
+## Hard Constraints
+
+- **Never** edit generated files under `managed/` or `.moonproof/`; edit `contracts/*.compact` and re-run `moonproof build`.
+- **Never** commit raw mnemonics, seeds, or wallet passwords into `moonproof.toml` or source files. Use `[accounts.<name>] mnemonic_env = "ENV_VAR"` or encrypted `moonproof wallet` keystores.
+- **Never** bypass `moonproof check` or disable `[audit]` rules without documenting why in `[audit] allow`.

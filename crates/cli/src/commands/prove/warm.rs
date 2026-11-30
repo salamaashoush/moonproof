@@ -35,7 +35,7 @@ async fn run_async(args: WarmArgs) -> Result<()> {
         args.contracts.clone()
     };
 
-    let json = crate::output::is_json(args.json);
+    let json = crate::output::is_json(false);
     let ks = collect_circuit_sizes(&cfg.merged.contracts, &project_root, &names, json)?;
 
     if ks.is_empty() {

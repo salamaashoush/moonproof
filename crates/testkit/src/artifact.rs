@@ -339,7 +339,7 @@ fn hex_digest(bytes: &[u8]) -> String {
         })
 }
 
-/// What a compiled contract declares, as `moonproof contract inspect` and
+/// What a compiled contract declares, as `moonproof inspect contract` and
 /// every binding show it.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

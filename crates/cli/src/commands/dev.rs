@@ -97,12 +97,12 @@ async fn stop(args: DevStopArgs) -> Result<()> {
     orchestrator::stop_and_remove_all(&docker, &spec, args.volumes).await
 }
 
-async fn status(args: DevStatusArgs) -> Result<()> {
+async fn status(_args: DevStatusArgs) -> Result<()> {
     let docker = orchestrator::connect()?;
     let spec = spec::default_spec();
     let summaries = orchestrator::list_harness_containers(&docker, &spec).await?;
 
-    if output::is_json(args.json) {
+    if output::is_json(false) {
         let payload = serde_json::json!({
             "chain_network_id": spec.network_id,
             "docker_network": spec.docker_network,

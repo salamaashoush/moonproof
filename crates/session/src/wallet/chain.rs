@@ -28,19 +28,18 @@ use moonproof_config::resolver;
 use moonproof_wallet::UnprovenTransactionRecipe;
 
 /// Resolve a network preset by name (e.g. `--network localdev`) or
-/// fall back to `[dev] default_network` from the merged config.
+/// fall back to `default_network` from the merged config.
 pub fn resolve_network(name: Option<&str>) -> Result<NetworkConfig> {
     let resolved = resolver::resolve().context("loading layered config")?;
     let merged = &resolved.merged;
     let network_name = match name {
         Some(n) => n.to_owned(),
         None => merged
-            .dev
-            .as_ref()
-            .and_then(|d| d.default_network.clone())
+            .default_network
+            .clone()
             .ok_or_else(|| {
                 anyhow!(
-                    "no network selected; pass --network <name> or set [dev] default_network in moonproof.toml"
+                    "no network selected; pass --network <name> or set `default_network` in moonproof.toml"
                 )
             })?,
     };

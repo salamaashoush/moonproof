@@ -1,48 +1,74 @@
 # {{name}}
 
-moonproof Go dapp — typed Counter contract bindings emitted by
-`moonproof build`, with unified simulator/network testing via `moonproof test`
-and script execution via `moonproof run`.
+Midnight Compact contract project (Go), built, tested, audited, and
+deployed with [`moonproof`](https://moonproof.dev).
 
-## Quick start
+## Quick Start
 
 ```bash
-moonproof build                           # compactc + codegen go
-moonproof test                            # run simulator tests (`go test ./...`)
-moonproof test --coverage                 # Go + circuit coverage report
-moonproof run scripts/simulate/main.go    # deploy and increment in the simulator
+moonproof build                     # compactc + codegen go
+moonproof test                      # run simulator tests (`go test ./...`)
+moonproof check                     # validate config, contract graph, and static privacy rules
+moonproof run scripts/simulate/main.go # deploy and increment in the simulator
 ```
 
-### Against localdev
+## Coverage, Traces, Privacy Auditing & Profiling
 
 ```bash
-moonproof dev start
-moonproof wallet new dev
-moonproof faucet --wallet dev
-moonproof deploy
+# Deep IR coverage (circuits, branches, assert pass/revert, ledger ops, emits)
+moonproof test --coverage
+moonproof test --coverage --coverage-format lcov --coverage-min 80
+
+# Runtime witness-leak auditing during simulator tests
+moonproof test --privacy-audit
+
+# Structured IR execution traces (-vv = calls, -vvv / --trace = witnesses + ledger ops)
+moonproof test -vvv
+
+# Static IR taint & privacy audit (human, JSON, or SARIF 2.1.0 for CI)
+moonproof audit
+moonproof audit --format sarif --out audit.sarif
+
+# Circuit ZK constraint (k/rows), 5D block-budget, and DUST fee profiling
+moonproof profile
+moonproof profile --check           # CI regression gate against .moonproof-profile
+```
+
+## Local Network & Deployment
+
+```bash
+moonproof dev start                 # local node + indexer + proof server
+moonproof wallet new dev            # create encrypted wallet
+moonproof faucet --wallet dev       # fund on localdev (or public faucet on preview/preprod)
+moonproof deploy                    # deploy contracts in topological dependency order
 moonproof run --network localdev --wallet dev scripts/simulate/main.go
+moonproof contract call counter increment
+moonproof contract read counter round
+moonproof inspect contract counter  # inspect schema, circuits, and deployed address
+moonproof status                    # unified project, deployment, and network dashboard
 ```
 
-`go.mod` pins `github.com/salamaashoush/moonproof-go` to
-v{{moonproof_version}}. The module carries the moonproof cdylib for
-linux (amd64, arm64), macOS (amd64, arm64) and windows (amd64), and
-cgo links against it with an rpath into the module cache, so `go run`
-and `go test` work as is on Linux and macOS. Windows has no rpath: put
-the module's `lib/windows-amd64` on `PATH`, or copy `moonproof_ffi.dll`
-beside the `.exe`.
+### Using an unreleased local moonproof checkout
 
-To build against an unreleased moonproof, generate the bindings with
-`scripts/generate-ffi-packages.sh` in your checkout and uncomment the
-`replace` directive in `go.mod`.
+`go.mod` pins `github.com/salamaashoush/moonproof-go` to `v{{moonproof_version}}`.
+To test against a local checkout, run `scripts/generate-ffi-packages.sh` and
+uncomment the `replace` directive in `go.mod`.
 
-## Layout
+## Project Layout
 
+```text
+contracts/counter.compact           # Compact contract source
+managed/counter/contract/counter.go # codegen output (gitignored)
+counter_test.go                     # simulator/network tests (`moonproof test`)
+scripts/simulate/main.go            # runnable via `moonproof run`
+main.go                             # entry point
+moonproof.toml                      # project, contract, test, and audit config
+AGENTS.md                           # instructions for AI coding agents
+go.mod                              # Go module manifest
 ```
-contracts/counter.compact                  # the Compact source
-managed/counter/contract/counter.go        # codegen output (gitignored)
-counter_test.go                            # simulator/network tests (`moonproof test`)
-scripts/simulate/main.go                   # runnable via `moonproof run`
-main.go                                    # entry point
-go.mod                                     # module manifest
-moonproof.toml                             # project + networks + contracts
-```
+
+## Configuration
+
+All project settings live declaratively in [`moonproof.toml`](moonproof.toml).
+Run `moonproof config list` to inspect the merged config across project, user,
+and built-in defaults, or `moonproof check` to validate it.

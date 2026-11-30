@@ -1,4 +1,4 @@
-//! `moonproof contract inspect <name>`: what a project contract declares
+//! `moonproof inspect contract <name>`: what a project contract declares
 //! (`Artifact::summary`, as every binding shows it) and where it is
 //! deployed.
 
@@ -23,7 +23,7 @@ pub fn run(args: &ContractInspectArgs) -> Result<()> {
     let cache = deploy::read_cache(&deploy::deployment_cache_path(&project_root, &network.name))?;
     let cached = cache.contracts.get(&args.name);
 
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         let mut report = serde_json::to_value(&summary)?;
         report["deployed"] = match cached {
             Some(e) => serde_json::json!({

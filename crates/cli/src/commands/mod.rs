@@ -6,6 +6,7 @@ use crate::cli::{Cli, Command};
 
 mod audit;
 mod build;
+mod check;
 mod codegen;
 mod compactc;
 mod completions;
@@ -65,6 +66,7 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Codegen(args) => codegen::run(&args),
         Command::Contract(args) => contract::run(args),
         Command::Build(args) => build::run(&args),
+        Command::Check(args) => check::run(&args),
         Command::Deploy(args) => deploy::run(args, no_keychain),
         Command::Test(args) => test::run(&args, verbose),
         Command::Watch(args) => watch::run(&args),

@@ -227,8 +227,7 @@ fn circuit_info(args: &ProveCircuitInfoArgs) -> Result<()> {
     let ir = ProverEngine::parse_zkir(&json)
         .map_err(|e| anyhow!("parse ZKIR JSON from --ir {}: {e}", args.ir))?;
     let k = ProverEngine::circuit_k(&ir);
-    let _ = args.json; // currently the only supported format
-    println!("{{\"k\":{k},\"version\":\"v{}\"}}", ir.major());
+        println!("{{\"k\":{k},\"version\":\"v{}\"}}", ir.major());
     Ok(())
 }
 

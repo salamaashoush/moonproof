@@ -45,6 +45,7 @@ fn rust_counter_scaffold_emits_expected_files() {
         "build.rs",
         "moonproof.toml",
         "README.md",
+        "AGENTS.md",
         ".gitignore",
         "src/main.rs",
         "src/contracts/mod.rs",
@@ -383,6 +384,7 @@ fn typescript_counter_scaffold_emits_expected_files() {
         "tsconfig.json",
         "moonproof.toml",
         "README.md",
+        "AGENTS.md",
         ".gitignore",
         "src/index.ts",
         "contracts/counter.compact",
@@ -446,6 +448,40 @@ fn every_shipping_language_scaffolds_a_counter() {
             .expect("read project dir")
             .collect();
         assert!(!entries.is_empty(), "scaffold for {lang:?} is non-empty");
+
+        for rel in ["moonproof.toml", "README.md", "AGENTS.md", ".gitignore"] {
+            assert!(
+                project.join(rel).is_file(),
+                "scaffold for {lang:?} missing {rel}"
+            );
+        }
+
+        let toml_text = std::fs::read_to_string(project.join("moonproof.toml")).unwrap();
+        assert!(
+            !toml_text.contains("{{"),
+            "scaffold for {lang:?} left unresolved placeholder in moonproof.toml:\n{toml_text}"
+        );
+        let parsed: moonproof_config::Config = toml::from_str(&toml_text)
+            .unwrap_or_else(|e| panic!("scaffold {lang:?} emitted invalid moonproof.toml: {e}\n{toml_text}"));
+        parsed
+            .validate()
+            .unwrap_or_else(|e| panic!("scaffold {lang:?} failed Config::validate(): {e:?}"));
+
+        let agents = std::fs::read_to_string(project.join("AGENTS.md")).unwrap();
+        assert!(
+            !agents.contains("{{"),
+            "scaffold for {lang:?} left unresolved placeholder in AGENTS.md"
+        );
+        let readme = std::fs::read_to_string(project.join("README.md")).unwrap();
+        assert!(
+            !readme.contains("{{"),
+            "scaffold for {lang:?} left unresolved placeholder in README.md"
+        );
+        let gitignore = std::fs::read_to_string(project.join(".gitignore")).unwrap();
+        assert!(
+            gitignore.contains("test-results/"),
+            "scaffold for {lang:?} .gitignore should ignore test-results/"
+        );
     }
 }
 

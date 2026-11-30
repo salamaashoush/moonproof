@@ -10,17 +10,6 @@ use toml_edit::{value, DocumentMut, Item, Table};
 
 use crate::schema::Config;
 
-/// Map accepted key spellings onto their canonical dotted path so
-/// writes always land in the section the schema expects.
-/// `default_network` is the one key users reach for without a section
-/// prefix; its home is `[dev]`.
-fn canonical_key(key: &str) -> &str {
-    match key {
-        "default_network" => "dev.default_network",
-        other => other,
-    }
-}
-
 /// Read a TOML document from `path`, returning a fresh empty
 /// document if the file doesn't exist yet.
 fn load(path: &Path) -> Result<DocumentMut> {
@@ -56,7 +45,6 @@ fn write_atomic(path: &Path, doc: &DocumentMut) -> Result<()> {
 /// created on demand. The updated document must parse against the
 /// config schema; on failure the file is left untouched.
 pub fn set(path: &Path, key: &str, string_value: &str) -> Result<()> {
-    let key = canonical_key(key);
     let mut doc = load(path)?;
     let parts: Vec<&str> = key.split('.').collect();
     let (leaf, parents) = parts
@@ -65,13 +53,20 @@ pub fn set(path: &Path, key: &str, string_value: &str) -> Result<()> {
     let table = ensure_table(&mut doc, parents)?;
     let parsed_value = parse_scalar(string_value);
     table[*leaf] = parsed_value;
-    toml::from_str::<Config>(&doc.to_string()).with_context(|| {
+    let parsed = toml::from_str::<Config>(&doc.to_string()).with_context(|| {
         format!(
             "refusing to write {}: setting {key:?} = {string_value:?} produces a config \
              the schema rejects; the file was left unchanged",
             path.display()
         )
     })?;
+    if let Err(errs) = parsed.validate() {
+        anyhow::bail!(
+            "refusing to write {}: {}; the file was left unchanged",
+            path.display(),
+            errs.join("; ")
+        );
+    }
     write_atomic(path, &doc)
 }
 
@@ -81,7 +76,6 @@ pub fn unset(path: &Path, key: &str) -> Result<()> {
     if !path.exists() {
         return Ok(());
     }
-    let key = canonical_key(key);
     let mut doc = load(path)?;
     let parts: Vec<&str> = key.split('.').collect();
     let (leaf, parents) = parts
@@ -200,17 +194,13 @@ mod tests {
     }
 
     #[test]
-    fn set_bare_default_network_lands_in_dev_section() {
+    fn set_default_network_lands_at_top_level() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("moonproof.toml");
         set(&path, "default_network", "localdev").unwrap();
         let raw = std::fs::read_to_string(&path).unwrap();
-        assert!(raw.contains("[dev]"));
         let cfg: Config = toml::from_str(&raw).unwrap();
-        assert_eq!(
-            cfg.dev.unwrap().default_network.as_deref(),
-            Some("localdev")
-        );
+        assert_eq!(cfg.default_network.as_deref(), Some("localdev"));
     }
 
     #[test]
@@ -227,20 +217,14 @@ mod tests {
         .unwrap();
         set(&project, "default_network", "localdev").unwrap();
         let cfg: Config = toml::from_str(&std::fs::read_to_string(&project).unwrap()).unwrap();
-        assert_eq!(
-            cfg.dev.unwrap().default_network.as_deref(),
-            Some("localdev")
-        );
+        assert_eq!(cfg.default_network.as_deref(), Some("localdev"));
 
         // User scope: ~/.config/moonproof/config.toml shape.
         let user = dir.path().join("config.toml");
-        std::fs::write(&user, "[dev]\ndefault_network = \"preview\"\n").unwrap();
-        set(&user, "dev.default_network", "undeployed").unwrap();
+        std::fs::write(&user, "default_network = \"preview\"\n").unwrap();
+        set(&user, "default_network", "undeployed").unwrap();
         let cfg: Config = toml::from_str(&std::fs::read_to_string(&user).unwrap()).unwrap();
-        assert_eq!(
-            cfg.dev.unwrap().default_network.as_deref(),
-            Some("undeployed")
-        );
+        assert_eq!(cfg.default_network.as_deref(), Some("undeployed"));
     }
 
     #[test]

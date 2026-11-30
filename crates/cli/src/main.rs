@@ -10,7 +10,12 @@ use moonproof_cli::{cli, commands, logging, output};
 
 fn main() -> ExitCode {
     let cli = cli::Cli::parse();
-    output::init(cli.output, cli.color);
+    let mode = if cli.json {
+        output::OutputMode::Json
+    } else {
+        cli.output
+    };
+    output::init(mode, cli.color);
     // A command running the user's own program leaves the terminal to
     // it: moonproof's progress logs start one level quieter there.
     let hosts_program = matches!(

@@ -1,18 +1,41 @@
 # {{name}}
 
-A Compact contract with TypeScript tests, built and tested by moonproof.
+Midnight Compact contract project (TypeScript), built, tested, audited, and
+deployed with [`moonproof`](https://moonproof.dev).
+
+## Quick Start
 
 ```bash
-bun install          # @moonproof/node, the addon tests and scripts run on
-moonproof build      # compile contracts/, generate src/contracts/ and types
-moonproof test       # run tests/ on the in-process chain
+bun install                         # install @moonproof/node
+moonproof build                     # compile contracts/, emit src/contracts/ and .moonproof/types
+moonproof test                      # run tests/ on the in-process simulator (bun test or vitest)
+moonproof check                     # validate config, contract graph, and static privacy rules
+moonproof run scripts/simulate.ts   # deploy and increment in the simulator
 ```
 
-## Tests
+## Coverage, Traces, Privacy Auditing & Profiling
 
-Tests run on `bun test` (`moonproof test --runtime node` runs them on
-vitest under Node), against an in-process chain: no node, no proofs,
-milliseconds per test.
+```bash
+# Deep IR coverage (circuits, branches, assert pass/revert, ledger ops, emits)
+moonproof test --coverage
+moonproof test --coverage --coverage-format lcov --coverage-min 80
+
+# Runtime witness-leak auditing during simulator tests
+moonproof test --privacy-audit
+
+# Structured IR execution traces (-vv = calls, -vvv / --trace = witnesses + ledger ops)
+moonproof test -vvv
+
+# Static IR taint & privacy audit (human, JSON, or SARIF 2.1.0 for CI)
+moonproof audit
+moonproof audit --format sarif --out audit.sarif
+
+# Circuit ZK constraint (k/rows), 5D block-budget, and DUST fee profiling
+moonproof profile
+moonproof profile --check           # CI regression gate against .moonproof-profile
+```
+
+### TypeScript test ergonomics
 
 ```ts
 import { test, expect } from "moonproof/test";
@@ -24,34 +47,39 @@ test("increment advances the round", async ({ deploy, bob }) => {
 });
 ```
 
-- `deploy(name, { as, args, witnesses, privateState })` deploys a project
-  contract; circuits are methods, ledger fields are `counter.ledger.<field>()`.
-- `alice` to `eve` are accounts; `[dev.accounts]` in `moonproof.toml`
-  gives a name its keys. `counter.as(bob)` calls as someone else.
-- `chain.advance(seconds)` moves the clock; every test starts from a clean
-  chain.
-- `await expect(call).toRevert("reason")` checks a failed assertion.
-- A witness is `(privateState, ...args) => ({ observed, next })`.
+- `deploy(name, { as, args, witnesses, privateState })` deploys a project contract; circuits are typed methods, ledger fields live under `counter.ledger.<field>()`.
+- `alice`..`eve` are deterministic simulator accounts; `counter.as(bob)` switches caller; `chain.advance(seconds)` advances block time.
+- `await expect(call).toRevert("reason")` asserts reverts; `bun run typecheck` checks contract types against `.moonproof/types`.
 
-`moonproof build` writes declarations to `.moonproof/types`, so a wrong
-contract, circuit or argument is a type error (`bun run typecheck`).
-`moonproof test -- tests/counter.test.ts` runs one file;
-`moonproof test --help` lists the rest (`--workers`, `--reporter`,
-`--shard`, `--retries`, `--chain`).
-
-## Scripts
-
-`moonproof run scripts/simulate.ts` runs a file once with the `moonproof`
-module: `simulator()` gives the same contracts and accounts tests use,
-outside a test.
-
-## Against a local network
+## Local Network & Deployment
 
 ```bash
-moonproof dev start              # node, indexer and proof server
-moonproof wallet new dev
-moonproof faucet --wallet dev
-moonproof deploy
+moonproof dev start                 # local node + indexer + proof server
+moonproof wallet new dev            # create encrypted wallet
+moonproof faucet --wallet dev       # fund on localdev (or public faucet on preview/preprod)
+moonproof deploy                    # deploy contracts in topological dependency order
+moonproof run --network localdev --wallet dev scripts/simulate.ts
 moonproof contract call counter increment
 moonproof contract read counter round
+moonproof inspect contract counter  # inspect schema, circuits, and deployed address
+moonproof status                    # unified project, deployment, and network dashboard
 ```
+
+## Project Layout
+
+```text
+contracts/counter.compact           # Compact contract source
+managed/counter/                    # compiled IR, ZKIR, keys (gitignored)
+src/contracts/                      # generated TypeScript contract bindings
+tests/counter.test.ts               # simulator/network test suite (`moonproof test`)
+scripts/simulate.ts                 # runnable via `moonproof run`
+moonproof.toml                      # project, contract, test, and audit config
+AGENTS.md                           # instructions for AI coding agents
+package.json                        # JS/TS dependencies
+```
+
+## Configuration
+
+All project settings live declaratively in [`moonproof.toml`](moonproof.toml).
+Run `moonproof config list` to inspect the merged config across project, user,
+and built-in defaults, or `moonproof check` to validate it.

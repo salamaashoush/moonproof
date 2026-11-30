@@ -150,7 +150,7 @@ pub fn mainnet() -> NetworkConfig {
 /// `faucet.<NETWORK>.midnight.network/api/drips` pattern. The endpoint
 /// requires an `X-Captcha-Token` header (Cloudflare Turnstile) which
 /// the moonproof CLI cannot solve programmatically — the
-/// `moonproof network faucet --request <ADDRESS>` flow prints the
+/// `moonproof faucet <ADDRESS>` flow prints the
 /// human-solve URL and accepts a `--captcha <TOKEN>` argument once the
 /// operator has the token. `mainnet` carries real funds and has no
 /// faucet. `localdev` runs against the local-dev harness genesis
@@ -166,7 +166,7 @@ pub fn faucet_url(name: &str) -> Option<String> {
 }
 
 /// Browser URL of the captcha-protected faucet UI for `name`, when one
-/// is published. CLI `network faucet --request` prints this so the
+/// is published. CLI `moonproof faucet` prints this so the
 /// operator can copy the Turnstile token out of the page.
 #[must_use]
 pub fn faucet_browser_url(name: &str) -> Option<String> {

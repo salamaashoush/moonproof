@@ -33,20 +33,17 @@ pub fn run(args: FaucetArgs, no_keychain: bool) -> Result<()> {
 }
 
 async fn run_async(args: FaucetArgs, no_keychain: bool) -> Result<()> {
-    let network = chain::resolve_network(None)?;
-    // `moonproof faucet` is local-dev only — it funds recipients by
-    // transferring from the genesis-seeded mint wallet (`GENESIS_MINT_WALLET_SEED_HEX`),
-    // which exists in the local-dev chain spec but not on any public
-    // network. For preview / preprod use the public HTTP faucet via
-    // `moonproof network faucet --request <ADDRESS>`.
+    let network = chain::resolve_network(args.network.as_deref())?;
     if network.network_id != moonproof_wallet::abstractions::NetworkId::Undeployed {
-        let hint = moonproof_wallet::session::faucet_url(&network.name)
-            .map_or_default(|url| format!(" Use the public HTTP faucet: {url}"));
-        anyhow::bail!(
-            "`moonproof faucet` is local-dev only — the genesis mint wallet \
-             is not available on `{}`.{hint}",
-            network.name
-        );
+        return super::network::request_public_faucet(
+            &network,
+            args.address,
+            args.keystore,
+            args.no_wait,
+            args.timeout,
+            no_keychain,
+        )
+        .await;
     }
 
     let amount = args.amount.unwrap_or(NIGHT_AMOUNT_DEFAULT);
@@ -146,13 +143,8 @@ fn recipient_from_account(
     network: &chain::NetworkConfig,
 ) -> Result<Recipient> {
     let resolved = resolver::resolve()?;
-    let dev = resolved
-        .merged
-        .dev
-        .as_ref()
-        .ok_or_else(|| anyhow::anyhow!("no [dev] section in any config layer"))?;
-    let acct = dev.accounts.get(name).ok_or_else(|| {
-        anyhow::anyhow!("no account named `{name}` in [dev.accounts] across project/user/defaults")
+    let acct = resolved.merged.account(name).ok_or_else(|| {
+        anyhow::anyhow!("no account named `{name}` in [accounts] across project/user/defaults")
     })?;
 
     if let Some(mnemonic) = &acct.mnemonic {
@@ -185,7 +177,7 @@ fn recipient_from_account(
         r.label = format!("account '{name}' (wallet '{ks_name}')");
         return Ok(r);
     }
-    anyhow::bail!("account `{name}` has no mnemonic / mnemonic-env / wallet source")
+    anyhow::bail!("account `{name}` has no mnemonic / mnemonic_env / wallet source")
 }
 
 fn recipient_from_address(bech32_address: &str) -> Result<Recipient> {
@@ -205,19 +197,15 @@ fn resolve_batch_recipients(
     network: &chain::NetworkConfig,
 ) -> Result<Vec<Recipient>> {
     let resolved = resolver::resolve()?;
-    let dev = resolved
-        .merged
-        .dev
-        .as_ref()
-        .ok_or_else(|| anyhow::anyhow!("no [dev] section in any config layer"))?;
-    if dev.accounts.is_empty() {
-        anyhow::bail!("[dev.accounts] is empty in every config layer");
+    let accounts = resolved.merged.all_accounts();
+    if accounts.is_empty() {
+        anyhow::bail!("[accounts] is empty in every config layer");
     }
-    let names: Vec<String> = dev.accounts.keys().cloned().collect();
+    let names: Vec<String> = accounts.keys().map(|k| (*k).to_owned()).collect();
     let want = count as usize;
     if names.len() < want {
         anyhow::bail!(
-            "only {} accounts declared in [dev.accounts]; either reduce --count or add more accounts",
+            "only {} accounts declared in [accounts]; either reduce --count or add more accounts",
             names.len()
         );
     }

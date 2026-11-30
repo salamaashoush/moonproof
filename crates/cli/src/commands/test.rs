@@ -72,9 +72,24 @@ fn effective_trace_env(args: &TestArgs, verbose: u8) -> Option<&'static str> {
     }
 }
 
-/// Resolve the `MOONPROOF_PRIVACY_AUDIT` env value from `--privacy-audit`.
-fn effective_privacy_audit_env(args: &TestArgs) -> Option<&'static str> {
-    args.privacy_audit.map(PrivacyAuditArg::as_env_str)
+/// Resolve the active privacy-audit mode from CLI `--privacy-audit` or
+/// `[test] privacy_audit` in `moonproof.toml`.
+fn resolved_privacy_audit(args: &TestArgs, cfg: &ResolvedConfig) -> Option<PrivacyAuditArg> {
+    if let Some(flag) = args.privacy_audit {
+        return Some(flag);
+    }
+    match cfg
+        .merged
+        .test
+        .privacy_audit
+        .as_deref()
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("fail") => Some(PrivacyAuditArg::Fail),
+        Some("report") => Some(PrivacyAuditArg::Report),
+        _ => None,
+    }
 }
 
 /// Comma-separated `[audit] allow` patterns forwarded as `MOONPROOF_AUDIT_ALLOW`.
@@ -168,14 +183,7 @@ fn pick_runner(cfg: &ResolvedConfig) -> Result<Runner> {
 fn resolved_chain(args: &TestArgs, cfg: &ResolvedConfig) -> String {
     args.chain
         .clone()
-        .or_else(|| {
-            cfg.merged
-                .test
-                .get("use")
-                .and_then(|u| u.get("chainKind"))
-                .and_then(toml::Value::as_str)
-                .map(str::to_owned)
-        })
+        .or_else(|| cfg.merged.test.effective_chain().map(str::to_owned))
         .unwrap_or_else(|| "simulator".to_owned())
 }
 
@@ -183,8 +191,8 @@ fn output_dir(cfg: &ResolvedConfig, project_root: &Path) -> PathBuf {
     project_root.join(
         cfg.merged
             .test
-            .get("outputDir")
-            .and_then(toml::Value::as_str)
+            .output_dir
+            .as_deref()
             .unwrap_or("test-results"),
     )
 }
@@ -212,7 +220,8 @@ fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbose:
     };
 
     let out_dir = output_dir(cfg, project_root);
-    let audit_dir = if args.privacy_audit.is_some() {
+    let privacy_mode = resolved_privacy_audit(args, cfg);
+    let audit_dir = if privacy_mode.is_some() {
         Some(prepare_audit_dir(&out_dir)?)
     } else {
         None
@@ -241,7 +250,7 @@ fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbose:
     };
 
     let audit_res = if let Some(dir) = &audit_dir {
-        report_privacy_audit(dir, &out_dir, args.privacy_audit)
+        report_privacy_audit(dir, &out_dir, privacy_mode)
     } else {
         Ok(())
     };
@@ -321,8 +330,9 @@ fn run_coverage(
         }
     };
 
+    let min_pct = args.coverage_min.or(cfg.merged.test.coverage_min);
     let cov_res = if cov_dir.is_dir() {
-        report_coverage(&cov_dir, out_dir, args.coverage_format, args.coverage_min)
+        report_coverage(&cov_dir, out_dir, args.coverage_format, min_pct)
     } else {
         Ok(())
     };
@@ -858,7 +868,7 @@ fn apply_common_env(
     if let Some(trace) = effective_trace_env(args, verbose) {
         cmd.env("MOONPROOF_TRACE", trace);
     }
-    if let Some(audit) = effective_privacy_audit_env(args) {
+    if let Some(audit) = resolved_privacy_audit(args, cfg).map(PrivacyAuditArg::as_env_str) {
         cmd.env("MOONPROOF_PRIVACY_AUDIT", audit);
     }
     if let Some(dir) = audit_dir {
@@ -982,16 +992,10 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbo
     if args.integration {
         bail!(
             "`--integration` drives an external test command; \
-             TypeScript tests choose their chain with `--chain` or `[test] use.chainKind`"
+             TypeScript tests choose their chain with `--chain` or `[test] chain`"
         );
     }
     let section = &cfg.merged.test;
-    let number = |key: &str| {
-        section
-            .get(key)
-            .and_then(toml::Value::as_integer)
-            .and_then(|n| u64::try_from(n).ok())
-    };
     let chain = resolved_chain(args, cfg);
     let out_dir = output_dir(cfg, project_root);
     let coverage_dir = if args.coverage {
@@ -999,7 +1003,8 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbo
     } else {
         None
     };
-    let audit_dir = if args.privacy_audit.is_some() {
+    let privacy_mode = resolved_privacy_audit(args, cfg);
+    let audit_dir = if privacy_mode.is_some() {
         Some(prepare_audit_dir(&out_dir)?)
     } else {
         None
@@ -1010,25 +1015,21 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbo
             Vec::new()
         } else {
             section
-                .get("testDir")
-                .and_then(toml::Value::as_str)
+                .dir
+                .as_deref()
                 .map_or_else(Vec::new, |dir| vec![project_root.join(dir)])
         },
         name_pattern: args.filter.clone(),
-        workers: args
-            .workers
-            .or_else(|| number("workers").and_then(|n| u32::try_from(n).ok())),
-        retries: args
-            .retries
-            .or_else(|| number("retries").and_then(|n| u32::try_from(n).ok())),
-        timeout_ms: number("timeout"),
+        workers: args.workers.or(section.workers),
+        retries: args.retries.or(section.retries),
+        timeout_ms: section.timeout,
         shard: args.shard.clone(),
         update_snapshots: args.update_snapshots,
         chain,
         wallet: args.wallet.clone(),
         coverage_dir: coverage_dir.clone(),
         trace: effective_trace_env(args, verbose).map(str::to_owned),
-        privacy_audit: effective_privacy_audit_env(args).map(str::to_owned),
+        privacy_audit: privacy_mode.map(|m| m.as_env_str().to_owned()),
         audit_dir: audit_dir.clone(),
         audit_allow: effective_audit_allow_env(cfg),
         passthrough: args
@@ -1044,13 +1045,14 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbo
         .current_dir(project_root)
         .status()
         .context("starting the test runner")?;
+    let min_pct = args.coverage_min.or(section.coverage_min);
     let cov_res = if let Some(dir) = &coverage_dir {
-        report_coverage(dir, &out_dir, args.coverage_format, args.coverage_min)
+        report_coverage(dir, &out_dir, args.coverage_format, min_pct)
     } else {
         Ok(())
     };
     let audit_res = if let Some(dir) = &audit_dir {
-        report_privacy_audit(dir, &out_dir, args.privacy_audit)
+        report_privacy_audit(dir, &out_dir, privacy_mode)
     } else {
         Ok(())
     };
@@ -1269,18 +1271,31 @@ mod tests {
             coverage_min: None,
             privacy_audit: None,
         };
+        let mut cfg = config_for("rust");
         assert_eq!(effective_trace_env(&args, 0), None);
         assert_eq!(effective_trace_env(&args, 1), None);
         assert_eq!(effective_trace_env(&args, 2), Some("calls"));
         assert_eq!(effective_trace_env(&args, 3), Some("full"));
-        assert_eq!(effective_privacy_audit_env(&args), None);
+        assert_eq!(resolved_privacy_audit(&args, &cfg), None);
+
+        cfg.merged.test.privacy_audit = Some("report".into());
+        assert_eq!(
+            resolved_privacy_audit(&args, &cfg).map(PrivacyAuditArg::as_env_str),
+            Some("report")
+        );
 
         args.trace = true;
         args.privacy_audit = Some(PrivacyAuditArg::Fail);
         assert_eq!(effective_trace_env(&args, 0), Some("full"));
-        assert_eq!(effective_privacy_audit_env(&args), Some("fail"));
+        assert_eq!(
+            resolved_privacy_audit(&args, &cfg).map(PrivacyAuditArg::as_env_str),
+            Some("fail")
+        );
 
         args.privacy_audit = Some(PrivacyAuditArg::Report);
-        assert_eq!(effective_privacy_audit_env(&args), Some("report"));
+        assert_eq!(
+            resolved_privacy_audit(&args, &cfg).map(PrivacyAuditArg::as_env_str),
+            Some("report")
+        );
     }
 }

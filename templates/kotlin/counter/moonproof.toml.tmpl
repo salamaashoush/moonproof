@@ -1,23 +1,64 @@
+# Moonproof project manifest — declarative source of truth for contracts,
+# testing, privacy auditing, codegen, and deployments.
+# Inspect the merged config at any time with `moonproof config list` or
+# validate it with `moonproof check`.
+
+default_network = "localdev"
+
 [project]
 name = "{{name}}"
 language = "{{language}}"
 
-[networks.localdev]
-node_ws = "ws://127.0.0.1:9944"
-indexer_http = "http://127.0.0.1:8088/api/v4/graphql"
-chain_kind = "localdev"
-
 [wallet]
 default_wallet = "dev"
 
-[dev]
-default_network = "localdev"
-
-[dev.accounts.alice]
-mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art"
-
-[dev.accounts.bob]
-mnemonic = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo vote"
-
+# Declare each Compact contract in this project. Artifacts compile into
+# `managed/<name>/` (gitignored) unless `output_dir` is overridden.
 [contracts.counter]
 source = "contracts/counter.compact"
+# depends_on = []
+# incremental = false
+# [contracts.counter.constructor_args]
+
+# Test runner defaults shared across `moonproof test`.
+[test]
+# dir = "tests"
+output_dir = "test-results"
+chain = "simulator"
+# coverage_min = 80.0
+# privacy_audit = "fail" # "off" | "report" | "fail"
+
+# Static (`moonproof audit`) and dynamic (`moonproof test --privacy-audit`)
+# ZK privacy auditing rules.
+[audit]
+fail_on = "high" # "high" | "medium" | "low" | "none"
+# taint_args = false
+# allow = ["counter.some_circuit::witness:intentional_public_value"]
+
+# Optional: pin compiler version or select IR mode (`auto` | `fork` | `lift`).
+# [toolchain]
+# compactc = "0.28.0"
+# ir_source = "auto"
+
+# Optional: Compact library dependencies (installed via `moonproof pkg install`).
+# [dependencies]
+# openzeppelin = { git = "https://github.com/OpenZeppelin/compact-contracts", tag = "v0.0.1-alpha.1", subdir = "contracts/src" }
+
+# Optional: named accounts for scripts, tests, and localdev faucet.
+# Simulator accounts (`alice`..`eve`) derive deterministically by default;
+# declare overrides here using env vars or encrypted wallets — never commit secrets.
+# [accounts.deployer]
+# mnemonic_env = "DEPLOYER_MNEMONIC"
+# [accounts.ops]
+# wallet = "dev"
+
+# Optional: emit bindings for additional host languages on `moonproof build`.
+# [[codegen.targets]]
+# lang = "ts"
+# out = "web/src/contracts"
+
+# Optional: override built-in network presets (`localdev`, `preview`, `preprod`, `mainnet`).
+# [networks.localdev]
+# node_ws = "ws://127.0.0.1:9944"
+# indexer_http = "http://127.0.0.1:8088/api/v4/graphql"
+# chain_kind = "localdev"

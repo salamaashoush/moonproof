@@ -3,3 +3,4 @@ managed/
 *.test
 *.out
 .moonproof/
+test-results/

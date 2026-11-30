@@ -3,3 +3,4 @@ managed/
 vendor/bundle/
 *.gem
 .moonproof/
+test-results/

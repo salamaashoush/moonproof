@@ -13,16 +13,16 @@ use serde::{Deserialize, Serialize};
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub project: Option<ProjectSection>,
-    /// Compat spelling of `[dev] default_network`. Earlier `config set`
-    /// builds wrote the key at the top level, so both layers keep
-    /// accepting it; [`Config::normalize`] folds it into the canonical
-    /// home and the canonical spelling wins when a file carries both.
+    /// Active default network preset (e.g. `"localdev"`, `"preview"`, `"preprod"`, `"mainnet"`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_network: Option<String>,
     #[serde(default)]
     pub networks: BTreeMap<String, NetworkSection>,
     pub wallet: Option<WalletSection>,
     pub dev: Option<DevSection>,
+    /// Named accounts used by the simulator, tests, scripts, and faucet.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub accounts: BTreeMap<String, AccountSection>,
     #[serde(default)]
     pub contracts: BTreeMap<String, ContractSection>,
     /// Compact contract library dependencies (`[dependencies]`), materialized
@@ -42,24 +42,113 @@ pub struct Config {
     /// `[project] language`.
     #[serde(default)]
     pub scripts: BTreeMap<String, String>,
-    /// The built-in test runner's configuration (Playwright's: `testMatch`,
-    /// `timeout`, `workers`, `retries`, `reporter`, `use`, `projects`, ...),
-    /// read by `moonproof test` for TypeScript and JavaScript projects.
-    #[serde(default, skip_serializing_if = "toml::Table::is_empty")]
-    pub test: toml::Table,
+    /// Declarative test runner configuration (`[test]`), read by
+    /// `moonproof test` across all languages (with pass-through keys
+    /// preserved in `extra` for JS/TS runners).
+    #[serde(default, skip_serializing_if = "TestSection::is_empty")]
+    pub test: TestSection,
 }
 
 impl Config {
-    /// Fold the top-level `default_network` compat spelling into
-    /// `[dev] default_network`. The dev-section spelling wins when a
-    /// file carries both. Layers are normalized at load so the rest of
-    /// the resolver only ever sees the canonical location.
-    pub fn normalize(&mut self) {
-        if let Some(net) = self.default_network.take() {
-            let dev = self.dev.get_or_insert_with(DevSection::default);
-            if dev.default_network.is_none() {
-                dev.default_network = Some(net);
+    /// Resolve a declared account from `[accounts.<name>]`.
+    #[must_use]
+    pub fn account(&self, name: &str) -> Option<&AccountSection> {
+        self.accounts.get(name)
+    }
+
+    /// All declared accounts from `[accounts.*]`.
+    #[must_use]
+    pub fn all_accounts(&self) -> BTreeMap<&str, &AccountSection> {
+        self.accounts
+            .iter()
+            .map(|(k, v)| (k.as_str(), v))
+            .collect()
+    }
+
+    /// Effective default network.
+    #[must_use]
+    pub fn effective_default_network(&self) -> Option<&str> {
+        self.default_network.as_deref()
+    }
+
+    /// Semantic validation of typed config fields beyond TOML syntax.
+    ///
+    /// Returns `Ok(())` when every configured value is valid, or a list of
+    /// human-readable diagnostic messages describing every violation.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Err(Vec<String>)` containing one entry per validation error.
+    pub fn validate(&self) -> Result<(), Vec<String>> {
+        let mut errs = Vec::new();
+        if let Some(tc) = &self.toolchain {
+            if let Some(src) = &tc.ir_source {
+                if !matches!(src.as_str(), "auto" | "fork" | "lift") {
+                    errs.push(format!(
+                        "[toolchain] ir_source = {src:?} is invalid (expected `auto`, `fork`, or `lift`)"
+                    ));
+                }
             }
+        }
+        if let Some(audit) = &self.audit {
+            if let Some(fail_on) = &audit.fail_on {
+                if !matches!(
+                    fail_on.trim().to_ascii_lowercase().as_str(),
+                    "high" | "medium" | "med" | "low" | "none" | "off"
+                ) {
+                    errs.push(format!(
+                        "[audit] fail_on = {fail_on:?} is invalid (expected `high`, `medium`, `low`, or `none`)"
+                    ));
+                }
+            }
+        }
+        if let Some(mode) = &self.test.privacy_audit {
+            if !matches!(
+                mode.trim().to_ascii_lowercase().as_str(),
+                "off" | "report" | "fail"
+            ) {
+                errs.push(format!(
+                    "[test] privacy_audit = {mode:?} is invalid (expected `off`, `report`, or `fail`)"
+                ));
+            }
+        }
+        if let Some(min) = self.test.coverage_min {
+            if !(0.0..=100.0).contains(&min) {
+                errs.push(format!(
+                    "[test] coverage_min = {min} must be between 0 and 100"
+                ));
+            }
+        }
+        if let Some(dev) = &self.dev {
+            if let Some(fmt) = &dev.log_format {
+                if !matches!(fmt.as_str(), "human" | "json") {
+                    errs.push(format!(
+                        "[dev] log_format = {fmt:?} is invalid (expected `human` or `json`)"
+                    ));
+                }
+            }
+            if let Some(lvl) = &dev.log_level {
+                if !matches!(lvl.as_str(), "error" | "warn" | "info" | "debug" | "trace") {
+                    errs.push(format!(
+                        "[dev] log_level = {lvl:?} is invalid (expected `error`, `warn`, `info`, `debug`, or `trace`)"
+                    ));
+                }
+            }
+        }
+        for (name, acct) in self.all_accounts() {
+            let sources = usize::from(acct.mnemonic.is_some())
+                + usize::from(acct.mnemonic_env.is_some())
+                + usize::from(acct.wallet.is_some());
+            if sources > 1 {
+                errs.push(format!(
+                    "[accounts.{name}] must set at most one of `mnemonic`, `mnemonic_env`, or `wallet`"
+                ));
+            }
+        }
+        if errs.is_empty() {
+            Ok(())
+        } else {
+            Err(errs)
         }
     }
 }
@@ -106,17 +195,15 @@ pub struct WalletSection {
     pub default_unlock_ttl: Option<String>,
 }
 
+/// Local devnet container harness and logging settings (`[dev]`).
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DevSection {
     pub docker_socket: Option<String>,
     pub log_level: Option<String>,
     pub log_format: Option<String>,
-    pub default_network: Option<String>,
     #[serde(default)]
     pub harness: BTreeMap<String, HarnessOverrideSection>,
-    #[serde(default)]
-    pub accounts: BTreeMap<String, AccountSection>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,16 +215,16 @@ pub struct HarnessOverrideSection {
     pub digest: Option<String>,
 }
 
-/// One entry in `[dev.accounts]`. Mutually-exclusive sources: inline
+/// One entry in `[accounts.<name>]`. Mutually-exclusive sources: inline
 /// mnemonic, env-sourced mnemonic, or moonproof wallet reference.
-/// Validated at use-site, not at parse-site, so the file can carry a
-/// mistaken combination as long as no command actually consumes it.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AccountSection {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mnemonic: Option<String>,
-    #[serde(rename = "mnemonic-env")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mnemonic_env: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wallet: Option<String>,
 }
 
@@ -147,11 +234,9 @@ pub struct ContractSection {
     /// Path to the `.compact` source.  Used by `moonproof build` to
     /// drive `compactc`.
     pub source: Option<String>,
-    /// Directory holding compactc output for this contract.  Defaults
-    /// to `zk/<name>/` when absent (the layout `compactc <src>
-    /// --output zk/<name>` produces).  Codegen reads
-    /// `runtime-ir.cbor` + `manifest.toml` + the keys/zkir
-    /// subdirectories from here.
+    /// Directory holding compactc output for this contract. Defaults
+    /// to `managed/<name>/` when absent.
+    #[serde(alias = "out_dir", default, skip_serializing_if = "Option::is_none")]
     pub output_dir: Option<String>,
     /// Optional inline TOML map of constructor argument values.  Read
     /// at deploy time and decoded against the IR's
@@ -220,14 +305,18 @@ pub struct DependencySpec {
     pub subdir: Option<String>,
 }
 
-/// `[toolchain]` — how the compact dev loop produces `runtime-ir.cbor`.
+/// `[toolchain]` — Compact compiler version pin and IR acquisition mode.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ToolchainSection {
+    /// Optional declarative `compactc` compiler version pin (e.g. `"0.28.0"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compactc: Option<String>,
     /// `auto` (default) | `fork` | `lift`. Selects whether `build` /
     /// `deploy` fork-compile the `.compact` source with the patched
     /// compactc, lift the stock compactc output, or pick automatically.
     /// Parsed into `moonproof_compactc_runner::IrSource` at the use site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ir_source: Option<String>,
 }
 
@@ -240,7 +329,7 @@ pub struct CodegenTargetSection {
     /// Target language (`rust`, `ts`, `swift`, `kotlin`, `python`, `go`, `csharp`, `ruby`, `dart`).
     pub lang: String,
     /// Output directory relative to project root (defaults to `managed/<contract>/contract/`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(alias = "out_dir", default, skip_serializing_if = "Option::is_none")]
     pub out: Option<String>,
 }
 
@@ -286,7 +375,7 @@ pub fn defaults() -> Config {
     }
     Config {
         project: None,
-        default_network: None,
+        default_network: Some("localdev".to_owned()),
         networks,
         wallet: Some(WalletSection {
             default_wallet: None,
@@ -297,10 +386,9 @@ pub fn defaults() -> Config {
             docker_socket: Some("auto".to_owned()),
             log_level: Some("info".to_owned()),
             log_format: Some("human".to_owned()),
-            default_network: Some("localdev".to_owned()),
             harness: BTreeMap::new(),
-            accounts: BTreeMap::new(),
         }),
+        accounts: BTreeMap::new(),
         contracts: BTreeMap::new(),
         dependencies: BTreeMap::new(),
         codegen: None,
@@ -308,7 +396,64 @@ pub fn defaults() -> Config {
         toolchain: None,
         audit: None,
         scripts: BTreeMap::new(),
-        test: toml::Table::new(),
+        test: TestSection::default(),
+    }
+}
+
+/// Declarative test runner configuration (`[test]` in `moonproof.toml`).
+///
+/// Shared across every supported host language (`moonproof test`).
+/// Runner-specific keys pass through in [`Self::extra`].
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TestSection {
+    /// Directory containing test files (e.g. `"tests"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+    /// Output directory for coverage, privacy audit, and runner reports (default `"test-results"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_dir: Option<String>,
+    /// Default chain for tests (`"simulator"` or a configured network preset).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain: Option<String>,
+    /// Parallel worker count (TypeScript / JS runner).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workers: Option<u32>,
+    /// Retries for failing tests (TypeScript / JS runner).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retries: Option<u32>,
+    /// Per-test timeout in milliseconds (TypeScript / JS runner).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<u64>,
+    /// Minimum exported-circuit coverage percentage (`0..=100`) enforced under `--coverage`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage_min: Option<f64>,
+    /// Default runtime privacy audit mode (`"off"`, `"report"`, `"fail"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub privacy_audit: Option<String>,
+    /// Runner-specific pass-through options (`reporter`, `projects`, ...).
+    #[serde(flatten)]
+    pub extra: toml::Table,
+}
+
+impl TestSection {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.dir.is_none()
+            && self.output_dir.is_none()
+            && self.chain.is_none()
+            && self.workers.is_none()
+            && self.retries.is_none()
+            && self.timeout.is_none()
+            && self.coverage_min.is_none()
+            && self.privacy_audit.is_none()
+            && self.extra.is_empty()
+    }
+
+    /// Resolve the configured chain.
+    #[must_use]
+    pub fn effective_chain(&self) -> Option<&str> {
+        self.chain.as_deref()
     }
 }
 
@@ -386,11 +531,11 @@ log_format = "json"
 tag = "4.3.0-pre.1"
 digest = "sha256:cafebabe"
 
-[dev.accounts.alice]
+[accounts.alice]
 mnemonic = "abandon abandon ... art"
 
-[dev.accounts.charlie]
-mnemonic-env = "MOONPROOF_CHARLIE_MNEMONIC"
+[accounts.charlie]
+mnemonic_env = "MOONPROOF_CHARLIE_MNEMONIC"
 
 [contracts.counter]
 source = "contracts/counter.compact"
@@ -414,11 +559,7 @@ source = "contracts/counter.compact"
         );
         assert_eq!(
             parsed
-                .dev
-                .as_ref()
-                .unwrap()
-                .accounts
-                .get("charlie")
+                .account("charlie")
                 .unwrap()
                 .mnemonic_env
                 .as_deref(),
@@ -432,25 +573,10 @@ source = "contracts/counter.compact"
     }
 
     #[test]
-    fn top_level_default_network_parses_and_normalizes_into_dev() {
-        let mut c: Config = toml::from_str("default_network = \"preview\"\n").unwrap();
-        assert_eq!(c.default_network.as_deref(), Some("preview"));
-        c.normalize();
-        assert!(c.default_network.is_none());
-        assert_eq!(c.dev.unwrap().default_network.as_deref(), Some("preview"));
-    }
-
-    #[test]
-    fn dev_section_spelling_wins_over_top_level_compat() {
-        let raw = r#"
-default_network = "preview"
-
-[dev]
-default_network = "localdev"
-"#;
-        let mut c: Config = toml::from_str(raw).unwrap();
-        c.normalize();
-        assert_eq!(c.dev.unwrap().default_network.as_deref(), Some("localdev"));
+    fn default_network_is_top_level() {
+        let c: Config = toml::from_str("default_network = \"preview\"\n").unwrap();
+        assert_eq!(c.effective_default_network(), Some("preview"));
+        assert_eq!(defaults().effective_default_network(), Some("localdev"));
     }
 
     #[test]
@@ -469,16 +595,15 @@ default_network = "localdev"
                 .replace("{{language}}", "rust");
             let c: Config = toml::from_str(&raw)
                 .unwrap_or_else(|e| panic!("{} does not parse: {e}", manifest.display()));
-            assert_eq!(
-                c.wallet.as_ref().and_then(|w| w.default_wallet.as_deref()),
-                Some("dev"),
-                "{} must set [wallet] default_wallet",
-                manifest.display()
+            assert!(
+                c.validate().is_ok(),
+                "{} failed validation: {:?}",
+                manifest.display(),
+                c.validate()
             );
-            assert_eq!(
-                c.dev.as_ref().and_then(|d| d.default_network.as_deref()),
-                Some("localdev"),
-                "{} must set [dev] default_network",
+            assert!(
+                c.contracts.contains_key("counter"),
+                "{} must declare [contracts.counter]",
                 manifest.display()
             );
             checked += 1;
@@ -515,6 +640,54 @@ taint_args = true
         let written = toml::to_string(&c).unwrap();
         let reparsed: Config = toml::from_str(&written).unwrap();
         assert_eq!(c, reparsed);
+    }
+
+    #[test]
+    fn typed_test_section_accounts_and_validation() {
+        let raw = r#"
+default_network = "localdev"
+
+[project]
+name = "demo"
+language = "rust"
+
+[toolchain]
+compactc = "0.28.0"
+ir_source = "lift"
+
+[accounts.alice]
+mnemonic_env = "ALICE_MNEMONIC"
+
+[accounts.bob]
+wallet = "dev"
+
+[test]
+dir = "tests"
+output_dir = "out"
+chain = "simulator"
+coverage_min = 80.0
+privacy_audit = "fail"
+"#;
+        let cfg: Config = toml::from_str(raw).unwrap();
+        assert!(cfg.validate().is_ok());
+        assert_eq!(cfg.effective_default_network(), Some("localdev"));
+        assert_eq!(cfg.toolchain.as_ref().unwrap().compactc.as_deref(), Some("0.28.0"));
+        assert_eq!(cfg.account("alice").unwrap().mnemonic_env.as_deref(), Some("ALICE_MNEMONIC"));
+        assert_eq!(cfg.account("bob").unwrap().wallet.as_deref(), Some("dev"));
+        assert_eq!(cfg.all_accounts().len(), 2);
+        assert_eq!(cfg.test.dir.as_deref(), Some("tests"));
+        assert_eq!(cfg.test.output_dir.as_deref(), Some("out"));
+        assert_eq!(cfg.test.effective_chain(), Some("simulator"));
+        assert_eq!(cfg.test.coverage_min, Some(80.0));
+        assert_eq!(cfg.test.privacy_audit.as_deref(), Some("fail"));
+
+        // Validation catches bad enum values and out-of-range coverage_min.
+        let bad: Config = toml::from_str(
+            "[toolchain]\nir_source = \"bogus\"\n[audit]\nfail_on = \"critical\"\n[test]\ncoverage_min = 120.0\nprivacy_audit = \"loud\"\n",
+        )
+        .unwrap();
+        let errs = bad.validate().unwrap_err();
+        assert_eq!(errs.len(), 4);
     }
 
     #[test]

@@ -110,7 +110,7 @@ async fn run_async(args: ProfileArgs) -> Result<()> {
             .with_context(|| format!("writing profile to {}", args.file.display()))?;
     }
 
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         crate::output::print_json(&snapshot)?;
     } else {
         print_snapshot_human(&snapshot, args.opcodes);
@@ -140,7 +140,7 @@ fn handle_diff_or_check(args: &ProfileArgs, current: &SnapshotFile) -> Result<()
     };
     let diff = diff_snapshots(&baseline, current, &policy);
 
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         crate::output::print_json(&serde_json::json!({
             "baseline": args.file.display().to_string(),
             "passed": diff.passed(),

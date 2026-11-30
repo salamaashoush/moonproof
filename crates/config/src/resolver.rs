@@ -112,10 +112,7 @@ pub fn resolve_from(start: &std::path::Path) -> Result<ResolvedConfig> {
 fn load_layer(path: &std::path::Path) -> Result<Config> {
     let raw = std::fs::read_to_string(path)
         .with_context(|| format!("reading config layer {}", path.display()))?;
-    let mut cfg: Config =
-        toml::from_str(&raw).with_context(|| format!("parsing config layer {}", path.display()))?;
-    cfg.normalize();
-    Ok(cfg)
+    toml::from_str(&raw).with_context(|| format!("parsing config layer {}", path.display()))
 }
 
 /// Merge `incoming` over `base` in place. Higher-priority layers
@@ -126,6 +123,9 @@ fn merge_into(base: &mut Config, incoming: &Config) {
     if let Some(p) = &incoming.project {
         let dst = base.project.get_or_insert_with(ProjectSection::default);
         merge_project(dst, p);
+    }
+    if incoming.default_network.is_some() {
+        base.default_network.clone_from(&incoming.default_network);
     }
     for (key, val) in &incoming.networks {
         let dst = base.networks.entry(key.clone()).or_default();
@@ -138,6 +138,10 @@ fn merge_into(base: &mut Config, incoming: &Config) {
     if let Some(d) = &incoming.dev {
         let dst = base.dev.get_or_insert_with(DevSection::default);
         merge_dev(dst, d);
+    }
+    for (key, val) in &incoming.accounts {
+        let dst = base.accounts.entry(key.clone()).or_default();
+        merge_account(dst, val);
     }
     for (key, val) in &incoming.contracts {
         let dst = base.contracts.entry(key.clone()).or_default();
@@ -158,6 +162,9 @@ fn merge_into(base: &mut Config, incoming: &Config) {
     }
     if let Some(t) = &incoming.toolchain {
         let dst = base.toolchain.get_or_insert_with(ToolchainSection::default);
+        if t.compactc.is_some() {
+            dst.compactc.clone_from(&t.compactc);
+        }
         if t.ir_source.is_some() {
             dst.ir_source.clone_from(&t.ir_source);
         }
@@ -181,8 +188,36 @@ fn merge_into(base: &mut Config, incoming: &Config) {
     for (key, val) in &incoming.scripts {
         base.scripts.insert(key.clone(), val.clone());
     }
-    for (key, val) in &incoming.test {
-        base.test.insert(key.clone(), val.clone());
+    merge_test(&mut base.test, &incoming.test);
+}
+
+fn merge_test(dst: &mut crate::schema::TestSection, src: &crate::schema::TestSection) {
+    if src.dir.is_some() {
+        dst.dir.clone_from(&src.dir);
+    }
+    if src.output_dir.is_some() {
+        dst.output_dir.clone_from(&src.output_dir);
+    }
+    if src.chain.is_some() {
+        dst.chain.clone_from(&src.chain);
+    }
+    if src.workers.is_some() {
+        dst.workers = src.workers;
+    }
+    if src.retries.is_some() {
+        dst.retries = src.retries;
+    }
+    if src.timeout.is_some() {
+        dst.timeout = src.timeout;
+    }
+    if src.coverage_min.is_some() {
+        dst.coverage_min = src.coverage_min;
+    }
+    if src.privacy_audit.is_some() {
+        dst.privacy_audit.clone_from(&src.privacy_audit);
+    }
+    for (key, val) in &src.extra {
+        dst.extra.insert(key.clone(), val.clone());
     }
 }
 
@@ -233,16 +268,9 @@ fn merge_dev(dst: &mut DevSection, src: &DevSection) {
     if src.log_format.is_some() {
         dst.log_format.clone_from(&src.log_format);
     }
-    if src.default_network.is_some() {
-        dst.default_network.clone_from(&src.default_network);
-    }
     for (k, v) in &src.harness {
         let entry = dst.harness.entry(k.clone()).or_default();
         merge_harness(entry, v);
-    }
-    for (k, v) in &src.accounts {
-        let entry = dst.accounts.entry(k.clone()).or_default();
-        merge_account(entry, v);
     }
 }
 
@@ -352,14 +380,10 @@ fn read_dotted(cfg: &Config, key: &str) -> Option<String> {
             .as_ref()
             .and_then(|w| w.default_unlock_ttl.clone()),
 
+        ["default_network"] => cfg.default_network.clone(),
         ["dev", "docker_socket"] => cfg.dev.as_ref().and_then(|d| d.docker_socket.clone()),
         ["dev", "log_level"] => cfg.dev.as_ref().and_then(|d| d.log_level.clone()),
         ["dev", "log_format"] => cfg.dev.as_ref().and_then(|d| d.log_format.clone()),
-        ["dev", "default_network"] | ["default_network"] => cfg
-            .dev
-            .as_ref()
-            .and_then(|d| d.default_network.clone())
-            .or_else(|| cfg.default_network.clone()),
 
         ["dev", "harness", svc, "image"] => cfg
             .dev
@@ -378,18 +402,11 @@ fn read_dotted(cfg: &Config, key: &str) -> Option<String> {
             .as_ref()
             .and_then(|d| d.harness.get(*svc).and_then(|h| h.container_name.clone())),
 
-        ["dev", "accounts", acct, "mnemonic"] => cfg
-            .dev
-            .as_ref()
-            .and_then(|d| d.accounts.get(*acct).and_then(|a| a.mnemonic.clone())),
-        ["dev", "accounts", acct, "mnemonic-env"] => cfg
-            .dev
-            .as_ref()
-            .and_then(|d| d.accounts.get(*acct).and_then(|a| a.mnemonic_env.clone())),
-        ["dev", "accounts", acct, "wallet"] => cfg
-            .dev
-            .as_ref()
-            .and_then(|d| d.accounts.get(*acct).and_then(|a| a.wallet.clone())),
+        ["accounts", acct, "mnemonic"] => cfg.account(acct).and_then(|a| a.mnemonic.clone()),
+        ["accounts", acct, "mnemonic_env"] => {
+            cfg.account(acct).and_then(|a| a.mnemonic_env.clone())
+        }
+        ["accounts", acct, "wallet"] => cfg.account(acct).and_then(|a| a.wallet.clone()),
 
         ["contracts", name, "source"] => cfg.contracts.get(*name).and_then(|c| c.source.clone()),
         ["contracts", name, "output_dir"] => {
@@ -412,7 +429,20 @@ fn read_dotted(cfg: &Config, key: &str) -> Option<String> {
             .as_ref()
             .and_then(|p| p.account_id.clone()),
 
+        ["toolchain", "compactc"] => cfg.toolchain.as_ref().and_then(|t| t.compactc.clone()),
         ["toolchain", "ir_source"] => cfg.toolchain.as_ref().and_then(|t| t.ir_source.clone()),
+
+        ["audit", "fail_on"] => cfg.audit.as_ref().and_then(|a| a.fail_on.clone()),
+        ["audit", "taint_args"] => cfg
+            .audit
+            .as_ref()
+            .and_then(|a| a.taint_args.map(|b| b.to_string())),
+
+        ["test", "dir"] => cfg.test.dir.clone(),
+        ["test", "output_dir"] => cfg.test.output_dir.clone(),
+        ["test", "chain"] => cfg.test.effective_chain().map(str::to_owned),
+        ["test", "coverage_min"] => cfg.test.coverage_min.map(|v| v.to_string()),
+        ["test", "privacy_audit"] => cfg.test.privacy_audit.clone(),
 
         _ => None,
     }
@@ -434,6 +464,7 @@ mod tests {
                 default_unlock_ttl: None,
             }),
             dev: None,
+            accounts: BTreeMap::new(),
             contracts: BTreeMap::new(),
             dependencies: BTreeMap::new(),
             codegen: None,
@@ -441,7 +472,7 @@ mod tests {
             toolchain: None,
             audit: None,
             scripts: BTreeMap::new(),
-            test: toml::Table::new(),
+            test: crate::schema::TestSection::default(),
         }
     }
 
@@ -470,36 +501,29 @@ mod tests {
     #[test]
     fn merge_unions_account_maps() {
         let base = Config {
-            dev: Some(DevSection {
-                accounts: BTreeMap::from([(
-                    "alice".to_owned(),
-                    AccountSection {
-                        mnemonic: Some("a".to_owned()),
-                        ..Default::default()
-                    },
-                )]),
-                ..Default::default()
-            }),
+            accounts: BTreeMap::from([(
+                "alice".to_owned(),
+                AccountSection {
+                    mnemonic: Some("a".to_owned()),
+                    ..Default::default()
+                },
+            )]),
             ..Config::default()
         };
         let incoming = Config {
-            dev: Some(DevSection {
-                accounts: BTreeMap::from([(
-                    "bob".to_owned(),
-                    AccountSection {
-                        mnemonic: Some("b".to_owned()),
-                        ..Default::default()
-                    },
-                )]),
-                ..Default::default()
-            }),
+            accounts: BTreeMap::from([(
+                "bob".to_owned(),
+                AccountSection {
+                    mnemonic: Some("b".to_owned()),
+                    ..Default::default()
+                },
+            )]),
             ..Config::default()
         };
         let mut merged = base;
         merge_into(&mut merged, &incoming);
-        let dev = merged.dev.unwrap();
-        assert!(dev.accounts.contains_key("alice"));
-        assert!(dev.accounts.contains_key("bob"));
+        assert!(merged.accounts.contains_key("alice"));
+        assert!(merged.accounts.contains_key("bob"));
     }
 
     #[test]
@@ -514,30 +538,13 @@ mod tests {
     }
 
     #[test]
-    fn load_layer_folds_top_level_default_network_into_dev() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.toml");
-        std::fs::write(&path, "default_network = \"preview\"\n").unwrap();
-        let cfg = load_layer(&path).unwrap();
-        assert!(cfg.default_network.is_none());
-        assert_eq!(cfg.dev.unwrap().default_network.as_deref(), Some("preview"));
-    }
-
-    #[test]
-    fn read_dotted_accepts_bare_default_network_spelling() {
+    fn read_dotted_reads_top_level_default_network() {
         let cfg = Config {
-            dev: Some(DevSection {
-                default_network: Some("localdev".to_owned()),
-                ..Default::default()
-            }),
+            default_network: Some("localdev".to_owned()),
             ..Config::default()
         };
         assert_eq!(
             read_dotted(&cfg, "default_network"),
-            Some("localdev".to_owned())
-        );
-        assert_eq!(
-            read_dotted(&cfg, "dev.default_network"),
             Some("localdev".to_owned())
         );
     }

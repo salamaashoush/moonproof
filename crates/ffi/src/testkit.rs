@@ -1399,7 +1399,7 @@ pub fn simulator_at(
 }
 
 /// Connect asynchronously to a configured network (`MOONPROOF_NETWORK` /
-/// `[dev] default_network` when `None`), signing with `wallet`.
+/// `default_network` when `None`), signing with `wallet`.
 #[uniffi::export(async_runtime = "tokio")]
 pub async fn connect(
     network: Option<String>,

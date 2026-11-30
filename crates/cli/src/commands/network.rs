@@ -5,9 +5,7 @@ use std::io::{self, BufRead, IsTerminal, Write};
 
 use anyhow::{Context, Result};
 
-use crate::cli::{
-    NetworkArgs, NetworkCommand, NetworkFaucetArgs, NetworkListArgs, NetworkUseArgs, Scope,
-};
+use crate::cli::{NetworkArgs, NetworkCommand, NetworkListArgs, NetworkUseArgs, Scope};
 use crate::config::{edit as config_edit, paths as config_paths, resolver};
 use crate::output;
 
@@ -15,43 +13,40 @@ pub fn run(args: NetworkArgs) -> Result<()> {
     match args.command {
         NetworkCommand::List(a) => list(&a),
         NetworkCommand::Use(a) => use_network(&a),
-        NetworkCommand::Faucet(a) => faucet_request(a),
     }
 }
 
-fn faucet_request(args: NetworkFaucetArgs) -> Result<()> {
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .context("building tokio runtime")?;
-    rt.block_on(faucet_request_async(args))
-}
-
-async fn faucet_request_async(args: NetworkFaucetArgs) -> Result<()> {
+pub(crate) async fn request_public_faucet(
+    network: &crate::wallet::chain::NetworkConfig,
+    address: Option<String>,
+    keystore: Option<String>,
+    no_wait: bool,
+    timeout: u64,
+    no_keychain: bool,
+) -> Result<()> {
     use crate::wallet::{chain, unlock as ks_unlock};
 
-    let network = chain::resolve_network(args.network.as_deref())?;
     let Some(browser_url) = moonproof_wallet::session::faucet_browser_url(&network.name) else {
         anyhow::bail!(
             "network `{}` has no published public faucet — only preview and preprod \
-             are wired in. Use `moonproof faucet` on local-dev, or transfer from a \
+             are wired in. Use `moonproof faucet` on localdev, or transfer from a \
              funded wallet on mainnet.",
             network.name
         );
     };
 
-    let address = if let Some(addr) = args.address {
+    let address = if let Some(addr) = address {
         addr
     } else {
-        let name = args.keystore.ok_or_else(|| {
+        let name = keystore.ok_or_else(|| {
             anyhow::anyhow!(
-                "pass `--address <BECH32>` or `--wallet <KEYSTORE>` to resolve the \
+                "pass `--address <BECH32>` or `--wallet <NAME>` to resolve the \
                  recipient address."
             )
         })?;
-        let unlocked = ks_unlock::unlock_keystore(&name, false)?;
+        let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
         let wallet =
-            ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, &network))?;
+            ks_unlock::with_seed_bytes(&unlocked, |seed| chain::derive_wallet(seed, network))?;
         wallet.bech32_address
     };
 
@@ -67,9 +62,9 @@ async fn faucet_request_async(args: NetworkFaucetArgs) -> Result<()> {
     println!("  3. Solve the Cloudflare challenge and submit the drip.");
     println!();
 
-    if args.no_wait {
+    if no_wait {
         println!(
-            "Skipping the wait (--no-wait). Run `moonproof network faucet` again or \
+            "Skipping the wait (--no-wait). Run `moonproof faucet` again or \
              `moonproof wallet balance` to confirm arrival."
         );
         return Ok(());
@@ -84,12 +79,12 @@ async fn faucet_request_async(args: NetworkFaucetArgs) -> Result<()> {
 
     println!(
         "polling {} for the drip (timeout {}s)...",
-        network.indexer_http, args.timeout
+        network.indexer_http, timeout
     );
     let balances = poll_unshielded_arrival(
         &network.indexer_http,
         &address,
-        std::time::Duration::from_secs(args.timeout),
+        std::time::Duration::from_secs(timeout),
     )
     .await?;
     report_arrival(&balances);
@@ -117,7 +112,7 @@ async fn poll_unshielded_arrival(
         if std::time::Instant::now() >= deadline {
             anyhow::bail!(
                 "no funds detected at {address} within {}s — the drip may still be \
-                 pending. Re-run `moonproof network faucet` or check \
+                 pending. Re-run `moonproof faucet` or check \
                  `moonproof wallet balance`.",
                 timeout.as_secs()
             );
@@ -205,15 +200,11 @@ fn report_arrival(balances: &BTreeMap<String, i128>) {
     }
 }
 
-fn list(args: &NetworkListArgs) -> Result<()> {
+fn list(_args: &NetworkListArgs) -> Result<()> {
     let cfg = resolver::resolve()?;
-    let active = cfg
-        .merged
-        .dev
-        .as_ref()
-        .and_then(|d| d.default_network.clone());
+    let active = cfg.merged.default_network.clone();
 
-    if output::is_json(args.json) {
+    if output::is_json(false) {
         let entries: Vec<_> = cfg
             .merged
             .networks
@@ -287,8 +278,8 @@ fn use_network(args: &NetworkUseArgs) -> Result<()> {
             )
         })?,
     };
-    config_edit::set(&target, "dev.default_network", &args.name)
-        .with_context(|| format!("writing dev.default_network in {}", target.display()))?;
+    config_edit::set(&target, "default_network", &args.name)
+        .with_context(|| format!("writing default_network in {}", target.display()))?;
     if output::is_json(false) {
         output::print_json(&serde_json::json!({
             "network": args.name,

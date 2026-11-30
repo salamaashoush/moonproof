@@ -43,17 +43,17 @@ pub struct Project {
 impl Project {
     /// Open the moonproof project rooted at the current working
     /// directory (walks up looking for `moonproof.toml`). Resolves the
-    /// network preset from `[dev] default_network` (or the passed
+    /// network preset from `default_network` (or the passed
     /// override).
     ///
     /// Errors if the project doesn't have a `moonproof.toml`, or the
-    /// `[dev] default_network` preset is missing required fields.
+    /// `default_network` preset is missing required fields.
     pub fn open() -> Result<Self> {
         Self::open_with_network(None)
     }
 
     /// Same as [`Self::open`] but with an explicit network preset
-    /// name (overrides `[dev] default_network` from the merged
+    /// name (overrides `default_network` from the merged
     /// config).
     pub fn open_with_network(network_name: Option<&str>) -> Result<Self> {
         let cfg = moonproof_config::resolver::resolve()

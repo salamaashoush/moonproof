@@ -53,7 +53,7 @@ pub fn run(args: &DoctorArgs) -> Result<()> {
         results.extend(check_languages());
     }
 
-    if output::is_json(args.json) {
+    if output::is_json(false) {
         print_json(&results)?;
     } else {
         print_human(&results);

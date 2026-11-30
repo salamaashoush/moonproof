@@ -1,40 +1,77 @@
 # {{name}}
 
-Rust project scaffolded by `moonproof init`.
+Midnight Compact contract project (Rust), built, tested, audited, and
+deployed with [`moonproof`](https://moonproof.dev).
 
-## Quickstart
-
-```bash
-moonproof dev start
-moonproof wallet new dev
-moonproof faucet --wallet dev
-```
-
-## Testing
-
-Two test paths ship out of the box:
-
-### Fast: in-process circuit simulation
-
-`tests/circuit_simulation.rs` runs the contract's circuits via
-`moonproof_simulator::CircuitSimulator` — no docker, no proving,
-no network. Drives the IR interpreter directly against the
-contract's in-memory state.
+## Quick Start
 
 ```bash
-cargo test
+moonproof build                     # compile contracts/ and emit typed Rust bindings
+moonproof test                      # fast in-process simulator tests (no Docker)
+moonproof check                     # validate config, contract graph, and static privacy rules
+cargo run                           # run src/main.rs
 ```
 
-### Full: live-harness integration
-
-`tests/sandbox_integration.rs` spins up an isolated node +
-indexer + proof-server stack via `moonproof_harness::Sandbox`,
-deploys the contract, and exercises calls end-to-end. Marked
-`#[ignore]` so the default `cargo test` skips it; opt in with:
+## Coverage, Traces, Privacy Auditing & Profiling
 
 ```bash
-cargo test -- --ignored
+# Deep IR coverage (circuits, branches, assert pass/revert, ledger ops, emits)
+moonproof test --coverage
+moonproof test --coverage --coverage-format lcov --coverage-min 80
+
+# Runtime witness-leak auditing during simulator tests
+moonproof test --privacy-audit
+
+# Structured IR execution traces (-vv = calls, -vvv / --trace = witnesses + ledger ops)
+moonproof test -vvv
+
+# Static IR taint & privacy audit (human, JSON, or SARIF 2.1.0 for CI)
+moonproof audit
+moonproof audit --format sarif --out audit.sarif
+
+# Circuit ZK constraint (k/rows), 5D block-budget, and DUST fee profiling
+moonproof profile
+moonproof profile --check           # CI regression gate against .moonproof-profile
 ```
 
-The sandbox uses UUID-suffixed container names + ephemeral host
-ports so parallel runs don't collide.
+### Live localdev sandbox integration
+
+`tests/sandbox_integration.rs` spins up an isolated node + indexer + proof-server
+stack via `moonproof_harness::Sandbox` (marked `#[ignore]` by default):
+
+```bash
+moonproof test --integration
+```
+
+## Local Network & Deployment
+
+```bash
+moonproof dev start                 # local node + indexer + proof server
+moonproof wallet new dev            # create encrypted wallet
+moonproof faucet --wallet dev       # fund on localdev (or public faucet on preview/preprod)
+moonproof deploy                    # deploy contracts in topological dependency order
+moonproof contract call counter increment
+moonproof contract read counter round
+moonproof inspect contract counter  # inspect schema, circuits, and deployed address
+moonproof status                    # unified project, deployment, and network dashboard
+```
+
+## Project Layout
+
+```text
+contracts/counter.compact           # Compact contract source
+managed/counter/                    # compiled IR, ZKIR, keys (gitignored)
+src/main.rs                         # application entry point
+src/contracts/mod.rs                # generated Rust contract bindings
+tests/circuit_simulation.rs         # fast in-process simulator tests
+tests/sandbox_integration.rs        # full Docker sandbox integration test
+moonproof.toml                      # project, contract, test, and audit config
+AGENTS.md                           # instructions for AI coding agents
+Cargo.toml                          # Rust dependencies
+```
+
+## Configuration
+
+All project settings live declaratively in [`moonproof.toml`](moonproof.toml).
+Run `moonproof config list` to inspect the merged config across project, user,
+and built-in defaults, or `moonproof check` to validate it.

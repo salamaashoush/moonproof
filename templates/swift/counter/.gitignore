@@ -3,3 +3,4 @@ managed/
 .swiftpm/
 *.xcodeproj/
 .moonproof/
+test-results/

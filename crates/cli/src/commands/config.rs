@@ -238,13 +238,13 @@ fn enumerate_keys(cfg: &schema::Config) -> Vec<String> {
         out.push(format!("networks.{net}.proof_server_url"));
         out.push(format!("networks.{net}.chain_kind"));
     }
+    out.push("default_network".to_owned());
     out.push("wallet.default_wallet".to_owned());
     out.push("wallet.cache_unlock_in_keychain".to_owned());
     out.push("wallet.default_unlock_ttl".to_owned());
     out.push("dev.docker_socket".to_owned());
     out.push("dev.log_level".to_owned());
     out.push("dev.log_format".to_owned());
-    out.push("dev.default_network".to_owned());
     if let Some(dev) = &cfg.dev {
         for svc in dev.harness.keys() {
             out.push(format!("dev.harness.{svc}.image"));
@@ -252,14 +252,29 @@ fn enumerate_keys(cfg: &schema::Config) -> Vec<String> {
             out.push(format!("dev.harness.{svc}.digest"));
             out.push(format!("dev.harness.{svc}.container_name"));
         }
-        for acct in dev.accounts.keys() {
-            out.push(format!("dev.accounts.{acct}.mnemonic"));
-            out.push(format!("dev.accounts.{acct}.mnemonic-env"));
-            out.push(format!("dev.accounts.{acct}.wallet"));
-        }
+    }
+    for acct in cfg.accounts.keys() {
+        out.push(format!("accounts.{acct}.mnemonic"));
+        out.push(format!("accounts.{acct}.mnemonic_env"));
+        out.push(format!("accounts.{acct}.wallet"));
     }
     for name in cfg.contracts.keys() {
         out.push(format!("contracts.{name}.source"));
+    }
+    if cfg.toolchain.is_some() {
+        out.push("toolchain.compactc".to_owned());
+        out.push("toolchain.ir_source".to_owned());
+    }
+    if cfg.audit.is_some() {
+        out.push("audit.fail_on".to_owned());
+        out.push("audit.taint_args".to_owned());
+    }
+    if !cfg.test.is_empty() {
+        out.push("test.dir".to_owned());
+        out.push("test.output_dir".to_owned());
+        out.push("test.chain".to_owned());
+        out.push("test.coverage_min".to_owned());
+        out.push("test.privacy_audit".to_owned());
     }
     out
 }

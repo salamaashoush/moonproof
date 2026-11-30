@@ -25,7 +25,7 @@ use moonproof_node_client::{SubmissionEvent, SubmissionStage};
 use moonproof_wallet::FinalizedTxHandles;
 
 use crate::cli::{
-    TxArgs, TxBalanceArgs, TxCommand, TxInspectArgs, TxProveArgs, TxSendArgs, TxSignArgs,
+    SubmitStage, TxArgs, TxBalanceArgs, TxCommand, TxInspectArgs, TxProveArgs, TxSendArgs,
     TxStatusArgs, TxSubmitArgs, WaitMode,
 };
 use crate::config::resolver::resolve;
@@ -47,10 +47,8 @@ pub fn run(args: TxArgs, no_keychain: bool) -> Result<()> {
             TxCommand::Status(a) => status(a).await,
             TxCommand::Balance(a) => Box::pin(balance(a, no_keychain)).await,
             TxCommand::Prove(a) => prove(a).await,
-            TxCommand::Submit(a) => submit(a).await,
-            TxCommand::Sign(a) => sign(&a, no_keychain),
+            TxCommand::Submit(a) => Box::pin(submit(a, no_keychain)).await,
             TxCommand::Send(a) => Box::pin(send(a, no_keychain)).await,
-            TxCommand::Inspect(a) => inspect_proven_tx_cmd(&a),
         }
     })
 }
@@ -64,7 +62,7 @@ pub fn inspect_proven_tx_cmd(args: &TxInspectArgs) -> Result<()> {
     let tx = moonproof_dapp::tx::decode_proven_tx_bytes(&raw_bytes)
         .map_err(|e| anyhow!("decode ProvenTx: {e}"))?;
     let inspection = moonproof_dapp::tx::inspect_proven_tx(&tx);
-    let json = crate::output::is_json(args.json);
+    let json = crate::output::is_json(false);
 
     if json {
         let intents_json: Vec<serde_json::Value> = inspection
@@ -216,7 +214,7 @@ async fn status(args: TxStatusArgs) -> Result<()> {
         lookup_transaction(&client, &needle, &network.name).await?
     };
 
-    render_tx(&tx, crate::output::is_json(args.json))
+    render_tx(&tx, crate::output::is_json(false))
 }
 
 // ---------------------------------------------------------------- balance
@@ -241,7 +239,7 @@ async fn balance(args: TxBalanceArgs, no_keychain: bool) -> Result<()> {
         return emit_tx_artifact(
             &hex::encode(&bytes),
             args.out.as_deref(),
-            crate::output::is_json(args.json),
+            crate::output::is_json(false),
         );
     }
 
@@ -282,7 +280,7 @@ async fn balance(args: TxBalanceArgs, no_keychain: bool) -> Result<()> {
     emit_tx_artifact(
         &hex::encode(out),
         args.out.as_deref(),
-        crate::output::is_json(args.json),
+        crate::output::is_json(false),
     )
 }
 
@@ -308,16 +306,25 @@ async fn prove(args: TxProveArgs) -> Result<()> {
     emit_tx_artifact(
         &hex::encode(out),
         args.out.as_deref(),
-        crate::output::is_json(args.json),
+        crate::output::is_json(false),
     )
 }
 
 // ---------------------------------------------------------------- submit
 
-async fn submit(args: TxSubmitArgs) -> Result<()> {
+async fn submit(args: TxSubmitArgs, no_keychain: bool) -> Result<()> {
     use moonproof_wallet::{submit_finalized, SubmissionOptions};
 
     let bytes = read_tx_bytes(args.tx.as_deref(), args.file.as_deref())?;
+    if args.stage == SubmitStage::Proven {
+        return super::contract::submit::submit_proven_bytes(
+            bytes,
+            args.network.as_deref(),
+            args.keystore.as_deref(),
+            no_keychain,
+        )
+        .await;
+    }
     let network = chain::resolve_network(args.network.as_deref())?;
     moonproof_session::wallet::confirm::confirm_irreversible_op(
         &network,
@@ -330,59 +337,7 @@ async fn submit(args: TxSubmitArgs) -> Result<()> {
         .map_err(|e| anyhow!("submit_finalized: {e}"))?;
     moonproof_wallet::session::wait_until_indexed(&network.indexer_http, &event).await?;
 
-    report_submission(
-        &event,
-        &network,
-        args.watch,
-        crate::output::is_json(args.json),
-    )
-    .await
-}
-
-// ---------------------------------------------------------------- sign
-
-fn sign(args: &TxSignArgs, no_keychain: bool) -> Result<()> {
-    use moonproof_wallet::signing::signing_key_from_seed;
-    use moonproof_wallet::{sign_data, DataEncoding};
-
-    if args.key_type != "unshielded" {
-        bail!(
-            "unsupported --key-type `{}` (only `unshielded` is supported)",
-            args.key_type
-        );
-    }
-    let payload = read_source(args.payload.as_deref(), args.file.as_deref())?;
-    let decoded = DataEncoding::from_label(&args.encoding)
-        .decode(&payload)
-        .map_err(|e| anyhow!("decode payload ({}): {e}", args.encoding))?;
-
-    let cfg = resolve()?;
-    let name = super::deploy::resolve_keystore_name(&cfg, args.keystore.as_deref())?;
-    let unlocked = ks_unlock::unlock_keystore(&name, no_keychain)?;
-    let output = ks_unlock::with_seed_bytes(&unlocked, |seed| {
-        let sk =
-            signing_key_from_seed(seed, 0, 0).map_err(|e| anyhow!("derive signing key: {e}"))?;
-        sign_data(&sk, &decoded).map_err(|e| anyhow!("sign_data: {e}"))
-    })?;
-
-    // Output is identical to `wallet sign` — same operation, same keys.
-    if crate::output::is_json(args.json) {
-        println!(
-            "{}",
-            serde_json::json!({
-                "data_hex": output.data_hex,
-                "signature_hex": output.signature_hex,
-                "verifying_key_hex": output.verifying_key_hex,
-                "scheme": output.scheme,
-            })
-        );
-    } else {
-        println!("data_hex          {}", output.data_hex);
-        println!("signature_hex     {}", output.signature_hex);
-        println!("verifying_key_hex {}", output.verifying_key_hex);
-        println!("scheme            {}", output.scheme);
-    }
-    Ok(())
+    report_submission(&event, &network, args.watch, crate::output::is_json(false)).await
 }
 
 // ---------------------------------------------------------------- send
@@ -443,7 +398,7 @@ async fn send(args: TxSendArgs, no_keychain: bool) -> Result<()> {
         &event,
         &session.network,
         args.watch,
-        crate::output::is_json(args.json),
+        crate::output::is_json(false),
     )
     .await
 }
@@ -690,26 +645,6 @@ fn read_needle(hash: &str) -> Result<String> {
         return Ok(buf.trim().to_owned());
     }
     Ok(hash.to_owned())
-}
-
-/// Resolve a text payload from the positional argument, `--file`
-/// (`-` = stdin), or — when neither is given — stdin. Pipe-friendly:
-/// the default source is stdin so transactions can be streamed between
-/// `tx` verbs.
-fn read_source(arg: Option<&str>, file: Option<&str>) -> Result<String> {
-    if let Some(a) = arg {
-        return Ok(a.to_owned());
-    }
-    match file {
-        Some(f) if f != "-" => std::fs::read_to_string(f).with_context(|| format!("read {f}")),
-        _ => {
-            let mut buf = String::new();
-            std::io::stdin()
-                .read_to_string(&mut buf)
-                .context("read stdin")?;
-            Ok(buf)
-        }
-    }
 }
 
 /// Read a transaction from arg / `--file` / stdin and return its raw

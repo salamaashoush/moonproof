@@ -19,7 +19,7 @@ pub fn run(args: &ContractEnvArgs) -> Result<()> {
     let network = chain::resolve_network(args.network.as_deref())?;
     let cache_path = deploy::deployment_cache_path(&project_root, &network.name);
     let cache = deploy::read_cache(&cache_path)?;
-    let json = crate::output::is_json(args.json);
+    let json = crate::output::is_json(false);
 
     let mut entries: BTreeMap<String, String> = BTreeMap::new();
     for (name, deployed) in &cache.contracts {

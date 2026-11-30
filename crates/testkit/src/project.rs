@@ -207,7 +207,7 @@ impl Project {
 
     /// The account `name` on `chain`: where one wallet signs, that wallet,
     /// under its own name or one the project maps to it with
-    /// `[dev.accounts.<name>] wallet = "<wallet>"`; elsewhere, the
+    /// `[accounts.<name>] wallet = "<wallet>"`; elsewhere, the
     /// project's account.
     ///
     /// # Errors
@@ -219,9 +219,7 @@ impl Project {
         };
         let mapped = self
             .config
-            .dev
-            .as_ref()
-            .and_then(|dev| dev.accounts.get(name))
+            .account(name)
             .and_then(|section| section.wallet.as_deref());
         if name == signer.name() || mapped == Some(signer.name()) {
             return Ok(signer.clone());
@@ -230,7 +228,7 @@ impl Project {
             name: name.to_owned(),
             message: format!(
                 "on {}, calls are signed by wallet \"{}\", and this account is not mapped to it \
-                 (set [dev.accounts.{name}] wallet = \"{}\" in moonproof.toml)",
+                 (set [accounts.{name}] wallet = \"{}\" in moonproof.toml)",
                 chain.kind(),
                 signer.name(),
                 signer.name()
@@ -254,7 +252,7 @@ impl Project {
     /// The chain on network `network` signing with wallet `wallet`, each
     /// resolved in order from the argument, the `MOONPROOF_NETWORK` /
     /// `MOONPROOF_WALLET` variables a test run sets, and the
-    /// configuration (`[dev] default_network`, `[wallet] default_wallet`).
+    /// configuration (`default_network`, `[wallet] default_wallet`).
     ///
     /// # Errors
     ///

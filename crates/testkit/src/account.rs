@@ -8,7 +8,7 @@ use crate::error::{Error, Result};
 
 /// A named party: the public identity a call is made as.
 ///
-/// A name the project declares under `[dev.accounts.<name>]` uses that
+/// A name the project declares under `[accounts.<name>]` uses that
 /// account's mnemonic, so `alice` in a test is the same `alice` the CLI
 /// funds and deploys with. Any other name derives its keys from the name
 /// itself, so it is stable across runs and distinct from every other.
@@ -45,9 +45,7 @@ impl Account {
     /// When the project's mnemonic for `name` is invalid or its
     /// environment variable is unset.
     pub fn named(config: Option<&moonproof_config::Config>, name: &str) -> Result<Self> {
-        let declared = config
-            .and_then(|c| c.dev.as_ref())
-            .and_then(|dev| dev.accounts.get(name));
+        let declared = config.and_then(|c| c.account(name));
         let phrase = match declared {
             Some(section) => match (&section.mnemonic, &section.mnemonic_env) {
                 (Some(phrase), _) => Some(phrase.clone()),
@@ -152,17 +150,13 @@ mod tests {
     fn a_declared_account_uses_the_projects_mnemonic() {
         let mut config = moonproof_config::Config::default();
         let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-        config
-            .dev
-            .get_or_insert_with(Default::default)
-            .accounts
-            .insert(
-                "alice".into(),
-                moonproof_config::AccountSection {
-                    mnemonic: Some(phrase.into()),
-                    ..Default::default()
-                },
-            );
+        config.accounts.insert(
+            "alice".into(),
+            moonproof_config::AccountSection {
+                mnemonic: Some(phrase.into()),
+                ..Default::default()
+            },
+        );
         let declared = Account::named(Some(&config), "alice").unwrap();
         let seed = moonproof_keystore::seed::seed_from_mnemonic(phrase).unwrap();
         let wallet = seed

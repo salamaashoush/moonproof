@@ -52,7 +52,7 @@ async fn cmd_install(args: &PkgInstallArgs) -> Result<()> {
     let (project_root, _, cfg) = require_project()?;
     let report = install_dependencies(&project_root, &cfg.merged.dependencies, args.locked).await?;
 
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         crate::output::print_json(&report)?;
         return Ok(());
     }
@@ -106,7 +106,7 @@ async fn cmd_add(args: &PkgAddArgs) -> Result<()> {
     let updated = crate::config::resolver::resolve_from(&project_root)?;
     let report = install_dependencies(&project_root, &updated.merged.dependencies, false).await?;
 
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         crate::output::print_json(&serde_json::json!({
             "added": args.name,
             "package": report.lockfile.packages.get(&args.name),
@@ -147,7 +147,7 @@ async fn cmd_remove(args: &PkgRemoveArgs) -> Result<()> {
     let updated = crate::config::resolver::resolve_from(&project_root)?;
     let report = install_dependencies(&project_root, &updated.merged.dependencies, false).await?;
 
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         crate::output::print_json(&serde_json::json!({
             "removed": args.name,
             "remaining": report.lockfile.packages.len(),
@@ -158,11 +158,11 @@ async fn cmd_remove(args: &PkgRemoveArgs) -> Result<()> {
     Ok(())
 }
 
-fn cmd_list(args: &PkgListArgs) -> Result<()> {
+fn cmd_list(_args: &PkgListArgs) -> Result<()> {
     let (project_root, _, cfg) = require_project()?;
     let lock = Lockfile::load(&lockfile_path(&project_root))?;
 
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         crate::output::print_json(&serde_json::json!({
             "depsDir": deps_dir(&project_root),
             "declared": cfg.merged.dependencies,
@@ -203,11 +203,11 @@ fn cmd_list(args: &PkgListArgs) -> Result<()> {
     Ok(())
 }
 
-fn cmd_verify(args: &PkgVerifyArgs) -> Result<()> {
+fn cmd_verify(_args: &PkgVerifyArgs) -> Result<()> {
     let (project_root, _, cfg) = require_project()?;
     let report = verify_installed(&project_root, &cfg.merged.dependencies)?;
 
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         crate::output::print_json(&report)?;
     } else if report.passed() {
         println!("OK: verified {} Compact package(s) against moonproof.lock", report.verified);
@@ -226,12 +226,12 @@ fn cmd_verify(args: &PkgVerifyArgs) -> Result<()> {
     Ok(())
 }
 
-fn cmd_path(args: &PkgPathArgs) -> Result<()> {
+fn cmd_path(_args: &PkgPathArgs) -> Result<()> {
     let (project_root, _, _) = require_project()?;
     let d = deps_dir(&project_root);
     let compact_path = moonproof_compactc_runner::build_compact_path(&[d])?
         .map_or_default(|s| s.to_string_lossy().into_owned());
-    if crate::output::is_json(args.json) {
+    if crate::output::is_json(false) {
         crate::output::print_json(&serde_json::json!({ "compactPath": compact_path }))?;
     } else {
         println!("{compact_path}");

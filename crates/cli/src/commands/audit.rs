@@ -83,7 +83,7 @@ pub fn run(args: &AuditArgs) -> Result<()> {
     emit_and_gate(args, config_fail_on, &reports)
 }
 
-fn load_ir_for_audit(path: &Path, ir_source: Option<IrSource>) -> Result<RuntimeIr> {
+pub(crate) fn load_ir_for_audit(path: &Path, ir_source: Option<IrSource>) -> Result<RuntimeIr> {
     if path.is_file() {
         return moonproof_runtime_ir::from_path(path)
             .with_context(|| format!("reading {}", path.display()));
@@ -172,7 +172,7 @@ fn emit_and_gate(
     config_fail_on: Option<&str>,
     reports: &[ContractAuditReport],
 ) -> Result<()> {
-    let format = if crate::output::is_json(args.json) {
+    let format = if crate::output::is_json(false) {
         AuditFormat::Json
     } else {
         args.format

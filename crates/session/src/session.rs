@@ -55,7 +55,7 @@ impl std::fmt::Debug for Session {
 impl Session {
     /// A session on `network` signing with `wallet`, each resolved when
     /// first needed: the argument, then `MOONPROOF_NETWORK` /
-    /// `MOONPROOF_WALLET`, then `[dev] default_network` /
+    /// `MOONPROOF_WALLET`, then `default_network` /
     /// `[wallet] default_wallet`.
     #[must_use]
     pub fn new(network: Option<String>, wallet: Option<String>) -> Self {
