@@ -13,10 +13,15 @@ use moonproof_contracts::audit::{audit_ir, Severity as AuditSeverity, StaticAudi
 use moonproof_runtime_ir::RuntimeIr;
 use serde::Deserialize;
 use tower_lsp_server::ls_types::{
-    Diagnostic, DiagnosticSeverity, NumberOrString, Position, Range,
+    Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, Location, NumberOrString, Uri,
 };
+use tree_sitter::Tree;
 
-use crate::syntax::{CompactSymbol, CompactSymbolKind};
+use crate::line_index::LineIndex;
+use crate::syntax::{
+    find_privacy_sink_range, flatten_symbols, snap_compiler_range, CompactSymbol,
+    CompactSymbolKind,
+};
 
 /// Discovered Moonproof project context for a `.compact` document.
 #[derive(Debug, Clone, Default)]
@@ -72,8 +77,11 @@ pub fn discover_project(source_path: &Path) -> ProjectContext {
 /// auditing (`MP001`–`MP005`) if compilation succeeds.
 #[must_use]
 pub fn analyze_document(
+    uri: &Uri,
     source_path: &Path,
     text: &str,
+    index: &LineIndex,
+    tree: Option<&Tree>,
     symbols: &[CompactSymbol],
 ) -> Vec<Diagnostic> {
     let project = discover_project(source_path);
@@ -81,8 +89,6 @@ pub fn analyze_document(
         return Vec::new();
     };
 
-    // Determine whether we can compile directly from disk (buffer matches file)
-    // or materialize a scratch copy with sibling `.compact` files for relative imports.
     let disk_matches = std::fs::read_to_string(source_path).is_ok_and(|disk| disk == text);
 
     let compile_target = if disk_matches && source_path.is_file() {
@@ -112,17 +118,14 @@ pub fn analyze_document(
     };
 
     let Ok(check) = check_source_with_options(&compile_target, &out_dir, &options) else {
-        // `compactc` is not installed — degrade gracefully to CST-only mode.
         return Vec::new();
     };
 
     let mut diagnostics = Vec::new();
     for diag in &check.diagnostics {
-        let line = diag.line.saturating_sub(1);
-        let col = diag.column.saturating_sub(1);
-        let end_col = line_end_col(text, line).max(col + 1);
+        let range = snap_compiler_range(text, index, tree, diag.line, diag.column);
         diagnostics.push(Diagnostic {
-            range: Range::new(Position::new(line, col), Position::new(line, end_col)),
+            range,
             severity: Some(match diag.severity {
                 CompilerSeverity::Error => DiagnosticSeverity::ERROR,
                 CompilerSeverity::Warning => DiagnosticSeverity::WARNING,
@@ -137,47 +140,99 @@ pub fn analyze_document(
         });
     }
 
-    // When compilation succeeds, run static IR privacy auditing (`MP001`–`MP005`)
-    // inline and map every finding onto its circuit/witness declaration line.
     if check.success {
-        if let Some(ir) = load_runtime_ir(&out_dir) {
-            let contract_name = source_path
-                .file_stem()
-                .map_or_else(|| "contract".to_owned(), |s| s.to_string_lossy().into_owned());
-            let audit_opts = StaticAuditOptions {
-                allow: project.audit_allow,
-                taint_args: false,
-            };
-            let report = audit_ir(&contract_name, &ir, &audit_opts);
-            for finding in &report.findings {
-                let range = find_symbol_range(symbols, &finding.circuit, Some(&finding.source));
-                let message = format!(
-                    "{} ({}) — {}\nFix: {}",
-                    finding.rule_id,
-                    finding.rule.slug(),
-                    finding.message,
-                    finding.remediation
-                );
-                diagnostics.push(Diagnostic {
-                    range,
-                    severity: Some(match finding.severity {
-                        AuditSeverity::High => DiagnosticSeverity::ERROR,
-                        AuditSeverity::Medium => DiagnosticSeverity::WARNING,
-                        AuditSeverity::Low => DiagnosticSeverity::INFORMATION,
-                    }),
-                    code: Some(NumberOrString::String(finding.rule_id.clone())),
-                    code_description: None,
-                    source: Some("moonproof-audit".to_owned()),
-                    message,
-                    related_information: None,
-                    tags: None,
-                    data: None,
-                });
-            }
-        }
+        append_privacy_diagnostics(
+            uri,
+            source_path,
+            text,
+            index,
+            tree,
+            symbols,
+            &out_dir,
+            project.audit_allow,
+            &mut diagnostics,
+        );
     }
 
     diagnostics
+}
+
+#[allow(clippy::too_many_arguments)]
+fn append_privacy_diagnostics(
+    uri: &Uri,
+    source_path: &Path,
+    text: &str,
+    index: &LineIndex,
+    tree: Option<&Tree>,
+    symbols: &[CompactSymbol],
+    out_dir: &Path,
+    allow: Vec<String>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let Some(ir) = load_runtime_ir(out_dir) else {
+        return;
+    };
+    let contract_name = source_path
+        .file_stem()
+        .map_or_else(|| "contract".to_owned(), |s| s.to_string_lossy().into_owned());
+    let audit_opts = StaticAuditOptions {
+        allow,
+        taint_args: false,
+    };
+    let report = audit_ir(&contract_name, &ir, &audit_opts);
+    let flat = flatten_symbols(symbols);
+
+    for finding in &report.findings {
+        let witness_name = finding
+            .source
+            .strip_prefix("witness:")
+            .or_else(|| finding.source.strip_prefix("arg:"))
+            .unwrap_or(&finding.source);
+        let range = find_privacy_sink_range(
+            text,
+            index,
+            tree,
+            symbols,
+            &finding.circuit,
+            &finding.rule_id,
+            witness_name,
+        );
+        let related = flat
+            .iter()
+            .find(|s| s.kind == CompactSymbolKind::Witness && s.name == witness_name)
+            .map(|w| {
+                vec![DiagnosticRelatedInformation {
+                    location: Location::new(uri.clone(), w.selection_range),
+                    message: format!("private witness `{}` declared here", w.name),
+                }]
+            });
+        let allow_key = format!(
+            "{}:{}.{}:{witness_name}",
+            finding.rule_id, finding.contract, finding.circuit
+        );
+        let message = format!(
+            "{} ({}) — {}\nFix: {}",
+            finding.rule_id,
+            finding.rule.slug(),
+            finding.message,
+            finding.remediation
+        );
+        diagnostics.push(Diagnostic {
+            range,
+            severity: Some(match finding.severity {
+                AuditSeverity::High => DiagnosticSeverity::ERROR,
+                AuditSeverity::Medium => DiagnosticSeverity::WARNING,
+                AuditSeverity::Low => DiagnosticSeverity::INFORMATION,
+            }),
+            code: Some(NumberOrString::String(finding.rule_id.clone())),
+            code_description: None,
+            source: Some("moonproof-audit".to_owned()),
+            message,
+            related_information: related,
+            tags: None,
+            data: Some(serde_json::json!({ "allow_key": allow_key })),
+        });
+    }
 }
 
 fn load_runtime_ir(out_dir: &Path) -> Option<RuntimeIr> {
@@ -195,34 +250,6 @@ fn load_runtime_ir(out_dir: &Path) -> Option<RuntimeIr> {
         return moonproof_compact_lift::lift_index_js(out_dir).ok();
     }
     None
-}
-
-fn find_symbol_range(
-    symbols: &[CompactSymbol],
-    circuit_name: &str,
-    witness_name: Option<&str>,
-) -> Range {
-    if let Some(sym) = symbols
-        .iter()
-        .find(|s| s.kind == CompactSymbolKind::Circuit && s.name == circuit_name)
-    {
-        return sym.selection_range;
-    }
-    if let Some(w) = witness_name {
-        if let Some(sym) = symbols
-            .iter()
-            .find(|s| s.kind == CompactSymbolKind::Witness && s.name == w)
-        {
-            return sym.selection_range;
-        }
-    }
-    Range::new(Position::new(0, 0), Position::new(0, 1))
-}
-
-fn line_end_col(text: &str, line_zero_based: u32) -> u32 {
-    text.lines()
-        .nth(line_zero_based as usize)
-        .map_or(1, |l| u32::try_from(l.len()).unwrap_or(u32::MAX))
 }
 
 fn copy_compact_siblings(src_dir: &Path, dst_dir: &Path) -> std::io::Result<()> {
@@ -376,6 +403,7 @@ pub fn load_circuit_profile_hints(source_path: &Path) -> BTreeMap<String, Circui
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::syntax::{extract_symbols, parse_compact};
 
     #[test]
     fn resolves_package_imports_and_lists_completions() {
@@ -429,7 +457,7 @@ mod tests {
     }
 
     #[test]
-    fn live_analysis_detects_static_privacy_leak_when_compactc_installed() {
+    fn live_analysis_pins_mp001_to_exact_disclose_span_with_related_witness() {
         if moonproof_compactc_runner::resolve_compactc().is_none() {
             return;
         }
@@ -444,14 +472,32 @@ export circuit leakDirect(): Uint<32> {
 }
 ";
         std::fs::write(&src, text).unwrap();
-        let tree = crate::syntax::parse_compact(text).unwrap();
-        let symbols = crate::syntax::extract_symbols(text, &tree);
+        let uri = Uri::from_file_path(&src).unwrap();
+        let idx = LineIndex::new(text);
+        let tree = parse_compact(text).unwrap();
+        let symbols = extract_symbols(text, &idx, &tree);
 
-        let diags = analyze_document(&src, text, &symbols);
-        assert!(
-            diags.iter().any(|d| d.source.as_deref() == Some("moonproof-audit")
-                && matches!(&d.code, Some(NumberOrString::String(c)) if c == "MP001")),
-            "expected MP001 diagnostic from live LSP analysis, got: {diags:?}"
+        let diags = analyze_document(&uri, &src, text, &idx, Some(&tree), &symbols);
+        let mp001 = diags
+            .iter()
+            .find(|d| {
+                d.source.as_deref() == Some("moonproof-audit")
+                    && matches!(&d.code, Some(NumberOrString::String(c)) if c == "MP001")
+            })
+            .expect("MP001 diagnostic emitted");
+        // Pinned directly to `disclose(secret())` on line 4 (0-based), not line 0!
+        assert_eq!(mp001.range.start.line, 4);
+        // Related information points back to `witness secret()` on line 2!
+        let related = mp001.related_information.as_ref().expect("related info");
+        assert_eq!(related[0].location.range.start.line, 2);
+        // Carries allow_key for quick-fix code action!
+        assert_eq!(
+            mp001
+                .data
+                .as_ref()
+                .and_then(|d| d.get("allow_key"))
+                .and_then(|v| v.as_str()),
+            Some("MP001:leaky.leakDirect:secret")
         );
     }
 }

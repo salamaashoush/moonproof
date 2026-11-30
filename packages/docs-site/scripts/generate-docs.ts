@@ -218,6 +218,7 @@ const ORDERED_SECTIONS: Array<{ section: string; pages: Array<{ title: string; r
       { title: 'Privacy Auditing', route: '/guides/privacy-auditing' },
       { title: 'Circuit & DUST Profiling', route: '/guides/profiling' },
       { title: 'Compact Package Manager', route: '/guides/package-manager' },
+      { title: 'Editor Setup, Formatting & LSP', route: '/guides/editor-and-lsp' },
       { title: 'Deployment & Contracts', route: '/guides/deployment-and-contracts' },
       { title: 'Wallets, Faucet & Networks', route: '/guides/wallets-and-networks' },
     ],

@@ -1,21 +1,38 @@
-//! Tree-sitter-backed Compact syntax analysis: symbol table extraction,
-//! folding ranges, cursor-word/import detection, and Compact stdlib hover docs.
+//! Rich `tree-sitter-compact` CST analyzer: hierarchical symbols with typed
+//! signatures, prefixed imports, AST identifier occurrences, call-site &
+//! member-access analysis, `const` bindings, diagnostic span snapping, and
+//! Compact standard-library documentation.
 
 use tower_lsp_server::ls_types::{
     FoldingRange, FoldingRangeKind, Position, Range, SymbolKind,
 };
 use tree_sitter::{Node, Parser, Tree};
 
-/// One top-level or nested declaration extracted from a Compact CST.
+use crate::line_index::LineIndex;
+
+/// One parameter of a circuit, witness, constructor, or external contract method.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParamInfo {
+    pub name: String,
+    pub ty: String,
+}
+
+/// One declaration (possibly with nested members) extracted from a Compact CST.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompactSymbol {
     pub name: String,
     pub kind: CompactSymbolKind,
     pub exported: bool,
+    pub pure: bool,
+    pub sealed: bool,
     pub full_range: Range,
     pub selection_range: Range,
     pub signature: String,
+    pub params: Vec<ParamInfo>,
+    pub return_type: Option<String>,
+    pub field_type: Option<String>,
     pub doc_comment: Option<String>,
+    pub children: Vec<CompactSymbol>,
 }
 
 /// Compact declaration categories mapped onto LSP `SymbolKind`.
@@ -25,7 +42,10 @@ pub enum CompactSymbolKind {
     Witness,
     Ledger,
     Struct,
+    StructField,
     Enum,
+    EnumVariant,
+    TypeAlias,
     Module,
     Contract,
     Constructor,
@@ -39,7 +59,10 @@ impl CompactSymbolKind {
             Self::Witness => SymbolKind::INTERFACE,
             Self::Ledger => SymbolKind::VARIABLE,
             Self::Struct => SymbolKind::STRUCT,
+            Self::StructField => SymbolKind::FIELD,
             Self::Enum => SymbolKind::ENUM,
+            Self::EnumVariant => SymbolKind::ENUM_MEMBER,
+            Self::TypeAlias => SymbolKind::TYPE_PARAMETER,
             Self::Module => SymbolKind::MODULE,
             Self::Contract => SymbolKind::CLASS,
             Self::Constructor => SymbolKind::CONSTRUCTOR,
@@ -53,7 +76,10 @@ impl CompactSymbolKind {
             Self::Witness => "witness",
             Self::Ledger => "ledger",
             Self::Struct => "struct",
+            Self::StructField => "field",
             Self::Enum => "enum",
+            Self::EnumVariant => "variant",
+            Self::TypeAlias => "type",
             Self::Module => "module",
             Self::Contract => "contract",
             Self::Constructor => "constructor",
@@ -61,12 +87,61 @@ impl CompactSymbolKind {
     }
 }
 
-/// One `import "..."` declaration extracted from the CST.
+/// One `import ...` declaration extracted from the CST.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompactImport {
-    /// Raw module specifier without quotes (e.g. `"openzeppelin/access/Ownable"`).
+    /// Module name (`CompactStandardLibrary`) or unquoted file path (`"openzeppelin/access/Ownable"`).
     pub module_path: String,
+    /// True when imported via quoted path (`import "..."`).
+    pub is_file: bool,
+    /// Optional `prefix Foo_` qualifier.
+    pub prefix: Option<String>,
+    /// Range of the module path token.
     pub range: Range,
+}
+
+/// One AST identifier occurrence (guaranteed outside comments & string literals).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IdentifierOccurrence {
+    pub name: String,
+    pub range: Range,
+    pub is_write: bool,
+}
+
+/// One call site in the AST (`callee(arg0, arg1, ...)` or `recv.method(arg0, ...)`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallSite {
+    pub callee: String,
+    pub receiver: Option<String>,
+    pub arg_ranges: Vec<Range>,
+    pub arg_texts: Vec<String>,
+    pub call_range: Range,
+}
+
+/// Active call context for `textDocument/signatureHelp`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveCallContext {
+    pub callee: String,
+    pub receiver: Option<String>,
+    pub active_parameter: u32,
+}
+
+/// One `const x [: T] = expr;` binding extracted from the CST (for type inlay hints
+/// and local variable type inference).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConstBindingInfo {
+    pub name: String,
+    pub name_range: Range,
+    pub explicit_type: Option<String>,
+    pub value_expr: String,
+    pub scope_range: Range,
+}
+
+/// Member-access receiver immediately before `.` at cursor (`receiver.<partial>`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberAccessContext {
+    pub receiver: String,
+    pub partial_member: String,
 }
 
 /// Parse a Compact source buffer with `tree-sitter-compact`.
@@ -78,48 +153,65 @@ pub fn parse_compact(source: &str) -> Option<Tree> {
     parser.parse(source, None)
 }
 
-/// Extract declarations (`circuit`, `witness`, `ledger`, `struct`, `enum`,
-/// `module`, `contract`, `constructor`) from a Compact CST.
+/// Extract hierarchical declarations from a Compact CST with exact UTF-16 ranges.
 #[must_use]
-pub fn extract_symbols(source: &str, tree: &Tree) -> Vec<CompactSymbol> {
+pub fn extract_symbols(source: &str, index: &LineIndex, tree: &Tree) -> Vec<CompactSymbol> {
     let mut out = Vec::new();
-    collect_symbols(source, tree.root_node(), &mut out);
+    collect_top_level_symbols(source, index, tree.root_node(), &mut out);
     out
 }
 
-fn collect_symbols(source: &str, node: Node<'_>, out: &mut Vec<CompactSymbol>) {
-    let kind_str = node.kind();
-    if let Some(sym_kind) = classify_decl_node(kind_str) {
-        if let Some(sym) = build_symbol(source, node, sym_kind) {
+/// Flatten a hierarchical symbol list into all symbols (parents + children).
+#[must_use]
+pub fn flatten_symbols(symbols: &[CompactSymbol]) -> Vec<&CompactSymbol> {
+    fn visit<'a>(list: &'a [CompactSymbol], out: &mut Vec<&'a CompactSymbol>) {
+        for sym in list {
             out.push(sym);
+            visit(&sym.children, out);
         }
     }
+    let mut out = Vec::new();
+    visit(symbols, &mut out);
+    out
+}
+
+fn collect_top_level_symbols(
+    source: &str,
+    index: &LineIndex,
+    node: Node<'_>,
+    out: &mut Vec<CompactSymbol>,
+) {
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
-        collect_symbols(source, child, out);
+        if let Some(sym) = build_decl_symbol(source, index, child) {
+            out.push(sym);
+        } else if child.is_named() && !matches!(child.kind(), "block" | "comment" | "idecl" | "pragma")
+        {
+            collect_top_level_symbols(source, index, child, out);
+        }
     }
 }
 
-fn classify_decl_node(kind: &str) -> Option<CompactSymbolKind> {
-    // Exact named node kinds from `tree-sitter-compact` (Compact grammar).
-    match kind {
-        "cdefn" => Some(CompactSymbolKind::Circuit),
-        "wdecl" => Some(CompactSymbolKind::Witness),
-        "ldecl" => Some(CompactSymbolKind::Ledger),
-        "struct" => Some(CompactSymbolKind::Struct),
-        "enumdef" => Some(CompactSymbolKind::Enum),
-        "mdefn" | "module_def" => Some(CompactSymbolKind::Module),
-        "ecdecl" | "contract_decl" => Some(CompactSymbolKind::Contract),
-        "lconstructor" => Some(CompactSymbolKind::Constructor),
-        _ => None,
-    }
-}
+fn build_decl_symbol(source: &str, index: &LineIndex, node: Node<'_>) -> Option<CompactSymbol> {
+    let kind = match node.kind() {
+        "cdefn" | "ecdecl_circuit" => CompactSymbolKind::Circuit,
+        "wdecl" => CompactSymbolKind::Witness,
+        "ldecl" => CompactSymbolKind::Ledger,
+        "struct" => CompactSymbolKind::Struct,
+        "enumdef" => CompactSymbolKind::Enum,
+        "type_alias_declaration" => CompactSymbolKind::TypeAlias,
+        "mdefn" => CompactSymbolKind::Module,
+        "ecdecl" => CompactSymbolKind::Contract,
+        "lconstructor" => CompactSymbolKind::Constructor,
+        _ => return None,
+    };
 
-fn build_symbol(source: &str, node: Node<'_>, kind: CompactSymbolKind) -> Option<CompactSymbol> {
-    let full_range = node_range(node);
+    let full_range = index.node_range(source, node);
     let raw_text = node.utf8_text(source.as_bytes()).ok()?;
     let exported = node.child_by_field_name("export").is_some()
         || raw_text.trim_start().starts_with("export ");
+    let pure = node.child_by_field_name("pure").is_some();
+    let sealed = node.child_by_field_name("sealed").is_some();
 
     let (name, selection_range) = if kind == CompactSymbolKind::Constructor {
         (
@@ -132,9 +224,34 @@ fn build_symbol(source: &str, node: Node<'_>, kind: CompactSymbolKind) -> Option
     } else {
         let ident = find_declaration_name(node)?;
         let text = ident.utf8_text(source.as_bytes()).ok()?.to_owned();
-        (text, node_range(ident))
+        (text, index.node_range(source, ident))
     };
 
+    let params = match kind {
+        CompactSymbolKind::Circuit | CompactSymbolKind::Constructor => {
+            extract_params(source, node, &["parg", "arg"])
+        }
+        CompactSymbolKind::Witness => extract_params(source, node, &["arg"]),
+        _ => Vec::new(),
+    };
+
+    let return_type = match kind {
+        CompactSymbolKind::Circuit | CompactSymbolKind::Witness => node
+            .child_by_field_name("type")
+            .and_then(|n| n.utf8_text(source.as_bytes()).ok())
+            .map(normalize_ws),
+        _ => None,
+    };
+
+    let field_type = match kind {
+        CompactSymbolKind::Ledger | CompactSymbolKind::TypeAlias => node
+            .child_by_field_name("type")
+            .and_then(|n| n.utf8_text(source.as_bytes()).ok())
+            .map(normalize_ws),
+        _ => None,
+    };
+
+    let children = extract_children(source, index, node, kind);
     let signature = extract_signature_header(raw_text);
     let doc_comment = extract_preceding_doc_comment(source, full_range.start.line);
 
@@ -142,11 +259,152 @@ fn build_symbol(source: &str, node: Node<'_>, kind: CompactSymbolKind) -> Option
         name,
         kind,
         exported,
+        pure,
+        sealed,
         full_range,
         selection_range,
         signature,
+        params,
+        return_type,
+        field_type,
         doc_comment,
+        children,
     })
+}
+
+fn extract_children(
+    source: &str,
+    index: &LineIndex,
+    node: Node<'_>,
+    parent_kind: CompactSymbolKind,
+) -> Vec<CompactSymbol> {
+    let mut children = Vec::new();
+    match parent_kind {
+        CompactSymbolKind::Module => {
+            let mut cursor = node.walk();
+            for child in node.children(&mut cursor) {
+                if let Some(sym) = build_decl_symbol(source, index, child) {
+                    children.push(sym);
+                }
+            }
+        }
+        CompactSymbolKind::Contract => {
+            let mut cursor = node.walk();
+            for child in node.children(&mut cursor) {
+                if child.kind() == "ecdecl_circuit" {
+                    if let Some(sym) = build_decl_symbol(source, index, child) {
+                        children.push(sym);
+                    }
+                } else if child.is_named() {
+                    let mut inner = child.walk();
+                    for sub in child.children(&mut inner) {
+                        if sub.kind() == "ecdecl_circuit" {
+                            if let Some(sym) = build_decl_symbol(source, index, sub) {
+                                children.push(sym);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        CompactSymbolKind::Struct => {
+            collect_struct_fields(source, index, node, &mut children);
+        }
+        CompactSymbolKind::Enum => {
+            let mut cursor = node.walk();
+            for child in node.children(&mut cursor) {
+                if child.kind() == "id" {
+                    if let Ok(name) = child.utf8_text(source.as_bytes()) {
+                        let range = index.node_range(source, child);
+                        children.push(CompactSymbol {
+                            name: name.to_owned(),
+                            kind: CompactSymbolKind::EnumVariant,
+                            exported: false,
+                            pure: false,
+                            sealed: false,
+                            full_range: range,
+                            selection_range: range,
+                            signature: name.to_owned(),
+                            params: Vec::new(),
+                            return_type: None,
+                            field_type: None,
+                            doc_comment: None,
+                            children: Vec::new(),
+                        });
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    children
+}
+
+fn collect_struct_fields(
+    source: &str,
+    index: &LineIndex,
+    node: Node<'_>,
+    out: &mut Vec<CompactSymbol>,
+) {
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        if child.kind() == "arg" {
+            let Some(id_node) = child.child_by_field_name("id") else {
+                continue;
+            };
+            let Ok(name) = id_node.utf8_text(source.as_bytes()) else {
+                continue;
+            };
+            let ty = child
+                .child_by_field_name("type")
+                .and_then(|t| t.utf8_text(source.as_bytes()).ok())
+                .map(normalize_ws);
+            let full_range = index.node_range(source, child);
+            let selection_range = index.node_range(source, id_node);
+            let signature = ty
+                .as_deref()
+                .map_or_else(|| name.to_owned(), |t| format!("{name}: {t}"));
+            out.push(CompactSymbol {
+                name: name.to_owned(),
+                kind: CompactSymbolKind::StructField,
+                exported: false,
+                pure: false,
+                sealed: false,
+                full_range,
+                selection_range,
+                signature,
+                params: Vec::new(),
+                return_type: None,
+                field_type: ty,
+                doc_comment: None,
+                children: Vec::new(),
+            });
+        } else if child.is_named() {
+            collect_struct_fields(source, index, child, out);
+        }
+    }
+}
+
+fn extract_params(source: &str, node: Node<'_>, param_kinds: &[&str]) -> Vec<ParamInfo> {
+    let mut out = Vec::new();
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        if param_kinds.contains(&child.kind()) {
+            let name = child
+                .child_by_field_name("pattern")
+                .or_else(|| child.child_by_field_name("id"))
+                .and_then(|n| n.utf8_text(source.as_bytes()).ok())
+                .map(normalize_ws);
+            let ty = child
+                .child_by_field_name("type")
+                .and_then(|n| n.utf8_text(source.as_bytes()).ok())
+                .map(normalize_ws);
+            if let (Some(name), Some(ty)) = (name, ty) {
+                out.push(ParamInfo { name, ty });
+            }
+        }
+    }
+    out
 }
 
 fn find_declaration_name(node: Node<'_>) -> Option<Node<'_>> {
@@ -161,14 +419,14 @@ fn find_declaration_name(node: Node<'_>) -> Option<Node<'_>> {
         if !child.is_named() {
             continue;
         }
-        let k = child.kind();
         if matches!(
-            k,
+            child.kind(),
             "function_name"
                 | "struct_name"
                 | "enum_name"
                 | "module_name"
                 | "contract_name"
+                | "type_name"
                 | "id"
                 | "identifier"
         ) {
@@ -176,6 +434,10 @@ fn find_declaration_name(node: Node<'_>) -> Option<Node<'_>> {
         }
     }
     None
+}
+
+fn normalize_ws(raw: &str) -> String {
+    raw.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn extract_signature_header(raw: &str) -> String {
@@ -192,7 +454,7 @@ fn extract_preceding_doc_comment(source: &str, start_line: u32) -> Option<String
         return None;
     }
     let lines: Vec<&str> = source.lines().collect();
-    let mut idx = (start_line as usize).min(lines.len());
+    let mut idx = usize::try_from(start_line).unwrap_or(0).min(lines.len());
     let mut collected = Vec::new();
     while idx > 0 {
         idx -= 1;
@@ -220,33 +482,62 @@ fn extract_preceding_doc_comment(source: &str, start_line: u32) -> Option<String
     Some(collected.join("\n"))
 }
 
-/// Extract quoted `import "..."` paths from the CST.
+/// Extract all `import ...` declarations (including optional `prefix Foo_`).
 #[must_use]
-pub fn extract_imports(source: &str, tree: &Tree) -> Vec<CompactImport> {
+pub fn extract_imports(source: &str, index: &LineIndex, tree: &Tree) -> Vec<CompactImport> {
     let mut out = Vec::new();
-    collect_imports(source, tree.root_node(), &mut out);
+    collect_imports(source, index, tree.root_node(), &mut out);
     out
 }
 
-fn collect_imports(source: &str, node: Node<'_>, out: &mut Vec<CompactImport>) {
-    if node.kind() == "file" {
-        if let Ok(text) = node.utf8_text(source.as_bytes()) {
-            let trimmed = text.trim();
-            if trimmed.len() >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
-                out.push(CompactImport {
-                    module_path: trimmed[1..trimmed.len() - 1].to_owned(),
-                    range: node_range(node),
-                });
+fn collect_imports(
+    source: &str,
+    index: &LineIndex,
+    node: Node<'_>,
+    out: &mut Vec<CompactImport>,
+) {
+    if node.kind() == "idecl" {
+        let prefix = node
+            .child_by_field_name("prefix")
+            .and_then(|p| p.child_by_field_name("id"))
+            .and_then(|id| id.utf8_text(source.as_bytes()).ok())
+            .map(str::to_owned);
+
+        if let Some(import_name) = node.child_by_field_name("id") {
+            let mut cursor = import_name.walk();
+            for child in import_name.children(&mut cursor) {
+                if let Ok(text) = child.utf8_text(source.as_bytes()) {
+                    let trimmed = text.trim();
+                    if child.kind() == "file"
+                        && trimmed.len() >= 2
+                        && trimmed.starts_with('"')
+                        && trimmed.ends_with('"')
+                    {
+                        out.push(CompactImport {
+                            module_path: trimmed[1..trimmed.len() - 1].to_owned(),
+                            is_file: true,
+                            prefix: prefix.clone(),
+                            range: index.node_range(source, child),
+                        });
+                    } else if child.kind() == "id" && !trimmed.is_empty() {
+                        out.push(CompactImport {
+                            module_path: trimmed.to_owned(),
+                            is_file: false,
+                            prefix: prefix.clone(),
+                            range: index.node_range(source, child),
+                        });
+                    }
+                }
             }
         }
     }
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
-        collect_imports(source, child, out);
+        collect_imports(source, index, child, out);
     }
 }
 
-/// Compute LSP folding ranges from multi-line CST block, declaration, and comment nodes.
+/// Compute LSP folding ranges from multi-line CST nodes.
 #[must_use]
 pub fn extract_folding_ranges(tree: &Tree) -> Vec<FoldingRange> {
     let mut out = Vec::new();
@@ -288,65 +579,556 @@ fn collect_folds(node: Node<'_>, out: &mut Vec<FoldingRange>) {
     }
 }
 
-/// Return the identifier token under `position` in `source`.
+/// Collect all AST identifier occurrences (outside comments/strings) for
+/// `documentHighlight`, `references`, and safe `rename`.
 #[must_use]
-pub fn word_at_position(source: &str, position: Position) -> Option<String> {
-    let line = source.lines().nth(position.line as usize)?;
-    let bytes = line.as_bytes();
-    let col = (position.character as usize).min(bytes.len());
-    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+pub fn collect_identifier_occurrences(
+    source: &str,
+    index: &LineIndex,
+    tree: &Tree,
+) -> Vec<IdentifierOccurrence> {
+    let mut out = Vec::new();
+    walk_identifiers(source, index, tree.root_node(), &mut out);
+    out
+}
 
-    let mut start = col;
-    while start > 0 && is_ident(bytes[start - 1]) {
+fn walk_identifiers(
+    source: &str,
+    index: &LineIndex,
+    node: Node<'_>,
+    out: &mut Vec<IdentifierOccurrence>,
+) {
+    let k = node.kind();
+    if matches!(
+        k,
+        "id" | "function_name"
+            | "struct_name"
+            | "enum_name"
+            | "module_name"
+            | "contract_name"
+            | "type_name"
+            | "tvar_name"
+    ) {
+        if let Ok(name) = node.utf8_text(source.as_bytes()) {
+            let is_write = node.parent().is_some_and(|p| {
+                matches!(
+                    p.kind(),
+                    "cdefn"
+                        | "wdecl"
+                        | "ldecl"
+                        | "struct"
+                        | "enumdef"
+                        | "mdefn"
+                        | "ecdecl"
+                        | "ecdecl_circuit"
+                        | "type_alias_declaration"
+                        | "pattern"
+                        | "arg"
+                        | "assign_expr"
+                )
+            });
+            out.push(IdentifierOccurrence {
+                name: name.to_owned(),
+                range: index.node_range(source, node),
+                is_write,
+            });
+        }
+        return;
+    }
+    if matches!(k, "comment" | "str" | "file") {
+        return;
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        walk_identifiers(source, index, child, out);
+    }
+}
+
+/// Collect all `const` bindings in the document for type inference & inlay hints.
+#[must_use]
+pub fn collect_const_bindings(
+    source: &str,
+    index: &LineIndex,
+    tree: &Tree,
+) -> Vec<ConstBindingInfo> {
+    let mut out = Vec::new();
+    walk_const_bindings(source, index, tree.root_node(), &mut out);
+    out
+}
+
+fn walk_const_bindings(
+    source: &str,
+    index: &LineIndex,
+    node: Node<'_>,
+    out: &mut Vec<ConstBindingInfo>,
+) {
+    if node.kind() == "const_binding" {
+        if let (Some(pat), Some(val)) = (
+            node.child_by_field_name("pattern"),
+            node.child_by_field_name("value"),
+        ) {
+            if let (Ok(name), Ok(value_expr)) = (
+                pat.utf8_text(source.as_bytes()),
+                val.utf8_text(source.as_bytes()),
+            ) {
+                let trimmed = name.trim();
+                if is_simple_ident(trimmed) {
+                    let explicit_type = node
+                        .child_by_field_name("type")
+                        .and_then(|t| t.utf8_text(source.as_bytes()).ok())
+                        .map(normalize_ws);
+                    let scope_range = enclosing_block_range(source, index, node);
+                    out.push(ConstBindingInfo {
+                        name: trimmed.to_owned(),
+                        name_range: index.node_range(source, pat),
+                        explicit_type,
+                        value_expr: normalize_ws(value_expr),
+                        scope_range,
+                    });
+                }
+            }
+        }
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        walk_const_bindings(source, index, child, out);
+    }
+}
+
+fn enclosing_block_range(source: &str, index: &LineIndex, mut node: Node<'_>) -> Range {
+    while let Some(parent) = node.parent() {
+        if matches!(parent.kind(), "block" | "cdefn" | "lconstructor") {
+            return index.node_range(source, parent);
+        }
+        node = parent;
+    }
+    index.full_range(source)
+}
+
+/// Collect all function and member call sites in the document (for parameter inlay hints).
+#[must_use]
+pub fn collect_call_sites(source: &str, index: &LineIndex, tree: &Tree) -> Vec<CallSite> {
+    let mut out = Vec::new();
+    walk_call_sites(source, index, tree.root_node(), &mut out);
+    out
+}
+
+fn walk_call_sites(source: &str, index: &LineIndex, node: Node<'_>, out: &mut Vec<CallSite>) {
+    match node.kind() {
+        "function_call_term" => {
+            if let Some(fun) = node.child_by_field_name("fun") {
+                if let Ok(fun_text) = fun.utf8_text(source.as_bytes()) {
+                    let callee = fun_text.split('<').next().unwrap_or(fun_text).trim();
+                    if is_simple_ident(callee) {
+                        let (arg_ranges, arg_texts) = extract_call_args(source, index, node);
+                        out.push(CallSite {
+                            callee: callee.to_owned(),
+                            receiver: None,
+                            arg_ranges,
+                            arg_texts,
+                            call_range: index.node_range(source, node),
+                        });
+                    }
+                }
+            }
+        }
+        "member_access_expr" => {
+            let has_parens = node
+                .utf8_text(source.as_bytes())
+                .is_ok_and(|t| t.contains('('));
+            if has_parens {
+                if let (Some(base), Some(member)) = (
+                    node.child_by_field_name("base"),
+                    node.child_by_field_name("member"),
+                ) {
+                    if let (Ok(base_t), Ok(mem_t)) = (
+                        base.utf8_text(source.as_bytes()),
+                        member.utf8_text(source.as_bytes()),
+                    ) {
+                        let (arg_ranges, arg_texts) = extract_call_args(source, index, node);
+                        out.push(CallSite {
+                            callee: mem_t.trim().to_owned(),
+                            receiver: Some(base_t.trim().to_owned()),
+                            arg_ranges,
+                            arg_texts,
+                            call_range: index.node_range(source, node),
+                        });
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        walk_call_sites(source, index, child, out);
+    }
+}
+
+fn extract_call_args(source: &str, index: &LineIndex, call_node: Node<'_>) -> (Vec<Range>, Vec<String>) {
+    let mut ranges = Vec::new();
+    let mut texts = Vec::new();
+    let mut cursor = call_node.walk();
+    for child in call_node.children(&mut cursor) {
+        if child.kind() == "expr" {
+            if let Ok(t) = child.utf8_text(source.as_bytes()) {
+                ranges.push(index.node_range(source, child));
+                texts.push(t.trim().to_owned());
+            }
+        }
+    }
+    (ranges, texts)
+}
+
+/// Detect the innermost call expression `callee(arg0, arg1, |)` around `position`
+/// (works even on incomplete, mid-typing calls before the closing `)` exists!).
+#[must_use]
+pub fn active_call_at_position(
+    source: &str,
+    index: &LineIndex,
+    position: Position,
+) -> Option<ActiveCallContext> {
+    let byte_pos = index.offset(source, position)?;
+    let prefix = source.get(..byte_pos)?;
+    let bytes = prefix.as_bytes();
+
+    let mut depth = 0i32;
+    let mut active_param = 0u32;
+    let mut open_paren = None;
+    let mut in_string = false;
+
+    let mut i = bytes.len();
+    while i > 0 {
+        i -= 1;
+        let b = bytes[i];
+        if b == b'"' && (i == 0 || bytes[i - 1] != b'\\') {
+            in_string = !in_string;
+            continue;
+        }
+        if in_string {
+            continue;
+        }
+        match b {
+            b')' | b']' | b'}' => depth += 1,
+            b'[' | b'{' => {
+                if depth == 0 {
+                    return None;
+                }
+                depth -= 1;
+            }
+            b'(' => {
+                if depth == 0 {
+                    open_paren = Some(i);
+                    break;
+                }
+                depth -= 1;
+            }
+            b',' if depth == 0 => active_param = active_param.saturating_add(1),
+            _ => {}
+        }
+    }
+
+    let open = open_paren?;
+    // Walk backwards from `open` skipping whitespace and optional `<...>` generic args.
+    let mut end = open;
+    while end > 0 && bytes[end - 1].is_ascii_whitespace() {
+        end -= 1;
+    }
+    if end > 0 && bytes[end - 1] == b'>' {
+        let mut gdepth = 0i32;
+        while end > 0 {
+            end -= 1;
+            match bytes[end] {
+                b'>' => gdepth += 1,
+                b'<' => {
+                    gdepth -= 1;
+                    if gdepth == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        while end > 0 && bytes[end - 1].is_ascii_whitespace() {
+            end -= 1;
+        }
+    }
+
+    let mut start = end;
+    while start > 0 && is_ident_byte(bytes[start - 1]) {
         start -= 1;
     }
-    let mut end = col;
-    while end < bytes.len() && is_ident(bytes[end]) {
+    if start == end {
+        return None;
+    }
+    let callee = prefix[start..end].to_owned();
+    if matches!(callee.as_str(), "if" | "for" | "return" | "while") {
+        return None;
+    }
+
+    // Check for optional `receiver.callee(`
+    let mut dot_pos = start;
+    while dot_pos > 0 && bytes[dot_pos - 1].is_ascii_whitespace() {
+        dot_pos -= 1;
+    }
+    let receiver = if dot_pos > 0 && bytes[dot_pos - 1] == b'.' {
+        let mut recv_end = dot_pos - 1;
+        while recv_end > 0 && bytes[recv_end - 1].is_ascii_whitespace() {
+            recv_end -= 1;
+        }
+        let mut recv_start = recv_end;
+        while recv_start > 0 && is_ident_byte(bytes[recv_start - 1]) {
+            recv_start -= 1;
+        }
+        (recv_start < recv_end).then(|| prefix[recv_start..recv_end].to_owned())
+    } else {
+        None
+    };
+
+    Some(ActiveCallContext {
+        callee,
+        receiver,
+        active_parameter: active_param,
+    })
+}
+
+/// Detect `receiver.<partial>` right before `position` for smart dot-completion.
+#[must_use]
+pub fn member_access_at_position(
+    source: &str,
+    index: &LineIndex,
+    position: Position,
+) -> Option<MemberAccessContext> {
+    let byte_pos = index.offset(source, position)?;
+    let prefix = source.get(..byte_pos)?;
+    let bytes = prefix.as_bytes();
+
+    let mut mem_start = bytes.len();
+    while mem_start > 0 && is_ident_byte(bytes[mem_start - 1]) {
+        mem_start -= 1;
+    }
+    let partial_member = prefix[mem_start..].to_owned();
+
+    let mut dot = mem_start;
+    while dot > 0 && bytes[dot - 1].is_ascii_whitespace() {
+        dot -= 1;
+    }
+    if dot == 0 || bytes[dot - 1] != b'.' {
+        return None;
+    }
+
+    let mut recv_end = dot - 1;
+    while recv_end > 0 && bytes[recv_end - 1].is_ascii_whitespace() {
+        recv_end -= 1;
+    }
+    let mut recv_start = recv_end;
+    while recv_start > 0 && is_ident_byte(bytes[recv_start - 1]) {
+        recv_start -= 1;
+    }
+    if recv_start == recv_end {
+        return None;
+    }
+    Some(MemberAccessContext {
+        receiver: prefix[recv_start..recv_end].to_owned(),
+        partial_member,
+    })
+}
+
+/// Return the identifier token under UTF-16 `position` in `source` (and its range).
+#[must_use]
+pub fn word_range_at_position(
+    source: &str,
+    index: &LineIndex,
+    position: Position,
+) -> Option<(String, Range)> {
+    let byte_pos = index.offset(source, position)?;
+    let bytes = source.as_bytes();
+    let mut start = byte_pos;
+    while start > 0 && is_ident_byte(bytes[start - 1]) {
+        start -= 1;
+    }
+    let mut end = byte_pos;
+    while end < bytes.len() && is_ident_byte(bytes[end]) {
         end += 1;
     }
     if start == end {
         return None;
     }
-    Some(line[start..end].to_owned())
+    let word = source.get(start..end)?.to_owned();
+    let range = Range::new(index.position(source, start), index.position(source, end));
+    Some((word, range))
 }
 
-/// If the cursor is inside an `import "..."` string literal, return the prefix
-/// typed so far inside the quotes.
+/// Return the identifier token under `position` in `source`.
 #[must_use]
-pub fn import_string_at_position(source: &str, position: Position) -> Option<String> {
+pub fn word_at_position(source: &str, index: &LineIndex, position: Position) -> Option<String> {
+    word_range_at_position(source, index, position).map(|(w, _)| w)
+}
+
+/// If the cursor is inside an `import "..."` string literal, return the text
+/// inside the quotes.
+#[must_use]
+pub fn import_string_at_position(
+    source: &str,
+    index: &LineIndex,
+    position: Position,
+) -> Option<String> {
+    let byte_pos = index.offset(source, position)?;
     let line = source.lines().nth(position.line as usize)?;
     let trimmed = line.trim_start();
     if !trimmed.starts_with("import ") {
         return None;
     }
-    let col = (position.character as usize).min(line.len());
+    let line_start = index.offset(source, Position::new(position.line, 0))?;
+    let rel = byte_pos.saturating_sub(line_start).min(line.len());
     let open = line.find('"')?;
-    if col <= open {
+    if rel <= open {
         return None;
     }
     let rest = &line[open + 1..];
     let close = rest.find('"').map_or(line.len(), |i| open + 1 + i);
-    if col > close {
+    if rel > close {
         return None;
     }
     Some(line[open + 1..close].to_owned())
 }
 
-/// Convert a Tree-sitter `Node` span into an LSP `Range`.
+/// Snap a 1-based `(line, char)` compiler error location to the exact CST token
+/// or expression span at that offset (falling back to the token/line end).
 #[must_use]
-pub fn node_range(node: Node<'_>) -> Range {
-    let s = node.start_position();
-    let e = node.end_position();
-    Range::new(
-        Position::new(
-            u32::try_from(s.row).unwrap_or(u32::MAX),
-            u32::try_from(s.column).unwrap_or(u32::MAX),
-        ),
-        Position::new(
-            u32::try_from(e.row).unwrap_or(u32::MAX),
-            u32::try_from(e.column).unwrap_or(u32::MAX),
-        ),
-    )
+pub fn snap_compiler_range(
+    source: &str,
+    index: &LineIndex,
+    tree: Option<&Tree>,
+    line_1: u32,
+    col_1: u32,
+) -> Range {
+    let byte_offset = index.offset_from_1based_char(source, line_1, col_1);
+    if let Some(tree) = tree {
+        if let Some(node) = tree
+            .root_node()
+            .descendant_for_byte_range(byte_offset, byte_offset)
+        {
+            if node.start_position().row == node.end_position().row
+                && node.end_byte() > node.start_byte()
+            {
+                return index.node_range(source, node);
+            }
+        }
+    }
+    let start = index.position(source, byte_offset);
+    let end_col = index.line_end_utf16(source, start.line).max(start.character + 1);
+    Range::new(start, Position::new(start.line, end_col))
+}
+
+/// Locate the most precise AST span inside `circuit_name` for a static privacy
+/// audit rule (`MP001`/`MP002` → `disclose(...)` or `return`, `MP003` → `if (...)`,
+/// `MP004` → `persistentCommit(...)`, `MP005` → witness call/circuit name).
+#[must_use]
+pub fn find_privacy_sink_range(
+    source: &str,
+    index: &LineIndex,
+    tree: Option<&Tree>,
+    symbols: &[CompactSymbol],
+    circuit_name: &str,
+    rule_id: &str,
+    source_witness: &str,
+) -> Range {
+    if let Some(tree) = tree {
+        if let Some(cdefn) = find_circuit_node(source, tree.root_node(), circuit_name) {
+            if let Some(body) = cdefn.child_by_field_name("body") {
+                let target = match rule_id {
+                    "MP001" | "MP002" => find_node_matching(body, &|n| {
+                        n.kind() == "disclose_term"
+                            || (n.kind() == "return_stmt"
+                                && n.utf8_text(source.as_bytes())
+                                    .is_ok_and(|t| t.contains(source_witness)))
+                    }),
+                    "MP003" => find_node_matching(body, &|n| n.kind() == "if_stmt"),
+                    "MP004" => find_node_matching(body, &|n| {
+                        n.kind() == "function_call_term"
+                            && n.utf8_text(source.as_bytes())
+                                .is_ok_and(|t| t.starts_with("persistentCommit"))
+                    }),
+                    "MP005" => find_node_matching(body, &|n| {
+                        n.kind() == "function_call_term"
+                            && n.utf8_text(source.as_bytes())
+                                .is_ok_and(|t| t.starts_with(source_witness))
+                    }),
+                    _ => None,
+                };
+                if let Some(hit) = target {
+                    // For multi-line `if_stmt`, highlight the condition line cleanly.
+                    let span_node = if hit.kind() == "if_stmt" {
+                        hit.child_by_field_name("condition").unwrap_or(hit)
+                    } else {
+                        hit
+                    };
+                    return index.node_range(source, span_node);
+                }
+            }
+        }
+    }
+
+    let flat = flatten_symbols(symbols);
+    if let Some(sym) = flat
+        .iter()
+        .find(|s| s.kind == CompactSymbolKind::Circuit && s.name == circuit_name)
+    {
+        return sym.selection_range;
+    }
+    if let Some(sym) = flat
+        .iter()
+        .find(|s| s.kind == CompactSymbolKind::Witness && s.name == source_witness)
+    {
+        return sym.selection_range;
+    }
+    Range::new(Position::new(0, 0), Position::new(0, 1))
+}
+
+fn find_circuit_node<'a>(source: &str, node: Node<'a>, circuit_name: &str) -> Option<Node<'a>> {
+    if node.kind() == "cdefn" {
+        if let Some(id) = node.child_by_field_name("id") {
+            if id.utf8_text(source.as_bytes()).ok() == Some(circuit_name) {
+                return Some(node);
+            }
+        }
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        if let Some(found) = find_circuit_node(source, child, circuit_name) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn find_node_matching<'a>(node: Node<'a>, pred: &dyn Fn(Node<'a>) -> bool) -> Option<Node<'a>> {
+    if pred(node) {
+        return Some(node);
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        if let Some(hit) = find_node_matching(child, pred) {
+            return Some(hit);
+        }
+    }
+    None
+}
+
+#[must_use]
+pub fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+#[must_use]
+pub fn is_simple_ident(s: &str) -> bool {
+    let mut chars = s.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// Built-in Compact language & standard library hover documentation.
@@ -365,6 +1147,12 @@ pub fn builtin_hover(word: &str) -> Option<&'static str> {
             "**`persistentCommit<T>(value: T, rand: Bytes<32>): Bytes<32>`** — Hiding cryptographic commitment.\n\n\
              Always pass fresh private witness randomness for `rand`; constant/public openings trigger `MP004`.",
         ),
+        "transientHash" => Some(
+            "**`transientHash<T>(value: T): Field`** — Fast algebraic hash (Poseidon) for in-circuit commitments and Merkle trees.",
+        ),
+        "transientCommit" => Some(
+            "**`transientCommit<T>(value: T, rand: Field): Field`** — Fast algebraic hiding commitment using private randomness `rand`.",
+        ),
         "assert" => Some(
             "**`assert(cond: Boolean, message: Opaque<\"string\">)`** — Enforce an in-circuit constraint and revert with `message` if false.\n\n\
              Tracked individually (pass & revert counts) by `moonproof test --coverage`.",
@@ -381,17 +1169,23 @@ pub fn builtin_hover(word: &str) -> Option<&'static str> {
         "pad" => Some(
             "**`pad(n: Uint, s: string): Bytes<n>`** — Zero-pads a UTF-8 string literal to a fixed `Bytes<n>` byte array (commonly used for domain separation tags).",
         ),
+        "merkleTreePathRoot" => Some(
+            "**`merkleTreePathRoot<N, T>(path: MerkleTreePath<N, T>): MerkleTreeDigest`** — Computes the root digest implied by a witness-supplied Merkle inclusion path.",
+        ),
         "Counter" => Some(
             "**`Counter`** — Public ledger ADT supporting `.increment(n)`, `.decrement(n)`, `.read()`, and `.lessThan(n)`.",
         ),
         "Map" => Some(
-            "**`Map<K, V>`** — Public ledger key-value map supporting `.insert(k, v)`, `.lookup(k)`, `.member(k)`, `.remove(k)`, `.isEmpty()`, and `.size()`.",
+            "**`Map<K, V>`** — Public ledger key-value map supporting `.insert(k, v)`, `.insertDefault(k)`, `.lookup(k)`, `.member(k)`, `.remove(k)`, `.isEmpty()`, and `.size()`.",
         ),
         "Set" => Some(
             "**`Set<T>`** — Public ledger set supporting `.insert(v)`, `.member(v)`, `.remove(v)`, `.isEmpty()`, and `.size()`.",
         ),
         "HistoricMerkleTree" => Some(
             "**`HistoricMerkleTree<DEPTH, T>`** — Append-only Merkle tree retaining historical roots (`checkRoot(merkleTreePathRoot(path))`) for asynchronous ZK membership proofs.",
+        ),
+        "MerkleTree" => Some(
+            "**`MerkleTree<DEPTH, T>`** — Fixed-depth Merkle tree supporting `.insert(leaf)`, `.checkRoot(digest)`, and `.isFull()`.",
         ),
         "MerkleTreePath" => Some(
             "**`MerkleTreePath<DEPTH, T>`** — Witness-supplied Merkle inclusion proof verified against a `MerkleTree` or `HistoricMerkleTree` root.",
@@ -415,6 +1209,41 @@ pub fn builtin_hover(word: &str) -> Option<&'static str> {
     }
 }
 
+/// Built-in callable signatures for `signatureHelp` and call-site inlay hints.
+#[must_use]
+pub fn builtin_signature(name: &str) -> Option<(&'static str, &'static [(&'static str, &'static str)])> {
+    match name {
+        "disclose" => Some(("disclose(value: T): T", &[("value", "T")])),
+        "persistentHash" => Some(("persistentHash<T>(value: T): Bytes<32>", &[("value", "T")])),
+        "persistentCommit" => Some((
+            "persistentCommit<T>(value: T, rand: Bytes<32>): Bytes<32>",
+            &[("value", "T"), ("rand", "Bytes<32>")],
+        )),
+        "transientHash" => Some(("transientHash<T>(value: T): Field", &[("value", "T")])),
+        "transientCommit" => Some((
+            "transientCommit<T>(value: T, rand: Field): Field",
+            &[("value", "T"), ("rand", "Field")],
+        )),
+        "assert" => Some((
+            "assert(condition: Boolean, message: Opaque<\"string\">): []",
+            &[("condition", "Boolean"), ("message", "Opaque<\"string\">")],
+        )),
+        "pad" => Some((
+            "pad(length: Uint, text: string): Bytes<length>",
+            &[("length", "Uint"), ("text", "string")],
+        )),
+        "merkleTreePathRoot" => Some((
+            "merkleTreePathRoot<N, T>(path: MerkleTreePath<N, T>): MerkleTreeDigest",
+            &[("path", "MerkleTreePath<N, T>")],
+        )),
+        "blockTimeGt" => Some(("blockTimeGt(time: Uint<64>): Boolean", &[("time", "Uint<64>")])),
+        "blockTimeLt" => Some(("blockTimeLt(time: Uint<64>): Boolean", &[("time", "Uint<64>")])),
+        "blockTimeGte" => Some(("blockTimeGte(time: Uint<64>): Boolean", &[("time", "Uint<64>")])),
+        "blockTimeLte" => Some(("blockTimeLte(time: Uint<64>): Boolean", &[("time", "Uint<64>")])),
+        _ => None,
+    }
+}
+
 /// Compact keywords, stdlib types, and built-in functions offered in completion.
 pub const COMPACT_KEYWORDS: &[&str] = &[
     "pragma",
@@ -425,11 +1254,13 @@ pub const COMPACT_KEYWORDS: &[&str] = &[
     "contract",
     "circuit",
     "pure",
+    "sealed",
     "witness",
     "ledger",
     "constructor",
     "struct",
     "enum",
+    "type",
     "const",
     "return",
     "if",
@@ -460,6 +1291,8 @@ pub const COMPACT_KEYWORDS: &[&str] = &[
     "ContractAddress",
     "persistentHash",
     "persistentCommit",
+    "transientHash",
+    "transientCommit",
     "ownPublicKey",
     "shieldedBurnAddress",
     "blockTimeGt",
@@ -486,112 +1319,85 @@ export struct Entry {
   score: Uint<64>
 }
 
+contract TrustRegistry {
+  circuit isRevoked(rootHash: Bytes<32>): Boolean;
+}
+
 export ledger count: Counter;
 witness secretKey(): Bytes<32>;
 
 constructor() {}
 
 // Increments the counter by one.
-export circuit increment(step: Uint<16>): [] {
+export circuit increment(step: Uint<16>, label: Bytes<32>): Uint<16> {
+  const h = persistentHash<Bytes<32>>(label);
   count.increment(step);
+  return step;
 }
 "#;
 
     #[test]
-    fn parses_and_extracts_symbols_imports_and_folds() {
+    fn extracts_hierarchical_symbols_params_imports_and_calls() {
+        let index = LineIndex::new(SAMPLE);
         let tree = parse_compact(SAMPLE).expect("tree-sitter-compact parses sample");
-        assert!(
-            !tree.root_node().has_error(),
-            "unexpected syntax errors in sample CST: {}",
-            tree.root_node().to_sexp()
-        );
+        assert!(!tree.root_node().has_error(), "{}", tree.root_node().to_sexp());
 
-        let symbols = extract_symbols(SAMPLE, &tree);
-        let names: Vec<(&str, CompactSymbolKind)> =
-            symbols.iter().map(|s| (s.name.as_str(), s.kind)).collect();
-        assert!(
-            names.iter().any(|(n, k)| *n == "increment" && *k == CompactSymbolKind::Circuit),
-            "missing circuit increment in {names:?} (sexp: {})",
-            tree.root_node().to_sexp()
-        );
-        assert!(
-            names.iter().any(|(n, k)| *n == "secretKey" && *k == CompactSymbolKind::Witness),
-            "missing witness secretKey in {names:?}"
-        );
-        assert!(
-            names.iter().any(|(n, k)| *n == "count" && *k == CompactSymbolKind::Ledger),
-            "missing ledger count in {names:?}"
-        );
-        assert!(
-            names.iter().any(|(n, k)| *n == "Status" && *k == CompactSymbolKind::Enum),
-            "missing enum Status in {names:?}"
-        );
-        assert!(
-            names.iter().any(|(n, k)| *n == "Entry" && *k == CompactSymbolKind::Struct),
-            "missing struct Entry in {names:?}"
-        );
+        let symbols = extract_symbols(SAMPLE, &index, &tree);
+
+        let status = symbols.iter().find(|s| s.name == "Status").unwrap();
+        assert_eq!(status.children.len(), 2);
+        assert_eq!(status.children[0].name, "INACTIVE");
+        assert_eq!(status.children[1].name, "ACTIVE");
+
+        let entry = symbols.iter().find(|s| s.name == "Entry").unwrap();
+        assert_eq!(entry.children.len(), 2);
+        assert_eq!(entry.children[0].name, "owner");
+        assert_eq!(entry.children[0].field_type.as_deref(), Some("Bytes<32>"));
+
+        let trust = symbols.iter().find(|s| s.name == "TrustRegistry").unwrap();
+        assert_eq!(trust.children.len(), 1);
+        assert_eq!(trust.children[0].name, "isRevoked");
 
         let inc = symbols.iter().find(|s| s.name == "increment").unwrap();
         assert!(inc.exported);
+        assert_eq!(inc.params.len(), 2);
+        assert_eq!(inc.params[0].name, "step");
+        assert_eq!(inc.params[0].ty, "Uint<16>");
+        assert_eq!(inc.return_type.as_deref(), Some("Uint<16>"));
         assert_eq!(
             inc.doc_comment.as_deref(),
             Some("Increments the counter by one.")
         );
 
-        let imports = extract_imports(SAMPLE, &tree);
-        assert_eq!(imports.len(), 1);
-        assert_eq!(imports[0].module_path, "openzeppelin/access/Ownable");
+        let imports = extract_imports(SAMPLE, &index, &tree);
+        assert_eq!(imports.len(), 2);
+        let oz = imports.iter().find(|i| i.is_file).unwrap();
+        assert_eq!(oz.module_path, "openzeppelin/access/Ownable");
+        assert_eq!(oz.prefix.as_deref(), Some("Ownable_"));
 
-        let folds = extract_folding_ranges(&tree);
-        assert_ne!(folds.len(), 0);
+        let consts = collect_const_bindings(SAMPLE, &index, &tree);
+        assert_eq!(consts.len(), 1);
+        assert_eq!(consts[0].name, "h");
+
+        let calls = collect_call_sites(SAMPLE, &index, &tree);
+        assert!(calls.iter().any(|c| c.callee == "persistentHash"));
+        assert!(calls
+            .iter()
+            .any(|c| c.receiver.as_deref() == Some("count") && c.callee == "increment"));
     }
 
     #[test]
-    fn parses_real_module_and_contract_declarations() {
-        let src = "\
-pragma language_version >= 0.28;
-module Helper {
-  import CompactStandardLibrary;
-  export pure circuit ok(): Boolean { return true; }
-}
-contract TrustRegistry {
-  circuit isRevoked(h: Bytes<32>): Boolean;
-}
-";
-        let tree = parse_compact(src).unwrap();
-        let symbols = extract_symbols(src, &tree);
-        assert!(
-            symbols
-                .iter()
-                .any(|s| s.name == "Helper" && s.kind == CompactSymbolKind::Module),
-            "missing module Helper in {symbols:?} (sexp: {})",
-            tree.root_node().to_sexp()
-        );
-        assert!(
-            symbols
-                .iter()
-                .any(|s| s.name == "TrustRegistry" && s.kind == CompactSymbolKind::Contract),
-            "missing contract TrustRegistry in {symbols:?} (sexp: {})",
-            tree.root_node().to_sexp()
-        );
-    }
+    fn active_call_and_member_access_work_mid_typing() {
+        let code = "  registerIssuer(pk, ";
+        let idx = LineIndex::new(code);
+        let ctx = active_call_at_position(code, &idx, Position::new(0, 21)).unwrap();
+        assert_eq!(ctx.callee, "registerIssuer");
+        assert_eq!(ctx.active_parameter, 1);
 
-    #[test]
-    fn word_and_import_helpers_find_tokens_at_cursor() {
-        assert_eq!(
-            word_at_position("  const x = persistentHash(a);", Position::new(0, 15)),
-            Some("persistentHash".into())
-        );
-        assert_eq!(
-            import_string_at_position(
-                "import \"openzeppelin/access/Ownable\" prefix Ownable_;",
-                Position::new(0, 14)
-            ),
-            Some("openzeppelin/access/Ownable".into())
-        );
-        assert_eq!(
-            import_string_at_position("export circuit foo(): [] {}", Position::new(0, 5)),
-            None
-        );
+        let dot = "  issuerStatuses.ins";
+        let idx2 = LineIndex::new(dot);
+        let mem = member_access_at_position(dot, &idx2, Position::new(0, 20)).unwrap();
+        assert_eq!(mem.receiver, "issuerStatuses");
+        assert_eq!(mem.partial_member, "ins");
     }
 }

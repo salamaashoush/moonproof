@@ -16,6 +16,7 @@ Full concatenated documentation for LLMs: /llms-full.txt
 - [Privacy Auditing](/guides/privacy-auditing): Midnight contracts mix **private off-chain witnesses** with **public on-chain ledger state**. A single accidental `disclose(...)`, arithmetic transform, secret-dependent branch, or
 - [Circuit & DUST Profiling](/guides/profiling): On Midnight, ZK circuits scale in discrete power-of-two Halo2 domains (`2^k`), and deployment transactions must fit inside **five independent per-transaction block budget dimension
 - [Compact Package Manager](/guides/package-manager): Moonproof includes a built-in, **Node-free Compact package manager** that replaces manual `contracts/lib/` copy-pasting and heavy `node_modules/` trees with deterministic, SHA-256-
+- [Editor Setup, Formatting & LSP](/guides/editor-and-lsp): Moonproof ships first-class IDE intelligence (`moonproof lsp`), canonical formatting (`moonproof fmt`), and language migration (`moonproof fixup`) in the same single binary — zero 
 - [Deployment & Contracts](/guides/deployment-and-contracts): Moonproof's deployment engine is built around a **pure sans-I/O `DeployMachine`** with dependency ordering, constructor argument sentinels, automatic incremental multi-transaction 
 - [Wallets, Faucet & Networks](/guides/wallets-and-networks): Moonproof includes a native Rust Midnight wallet (`moonproof-wallet`) with encrypted keystores (`moonproof-keystore`), OS keychain caching, unshielded + shielded + DUST sub-wallets
 ## SDKs & Languages

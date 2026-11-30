@@ -50,6 +50,7 @@ export default defineConfig({
             { text: 'Privacy Auditing', link: '/guides/privacy-auditing' },
             { text: 'Circuit & DUST Profiling', link: '/guides/profiling' },
             { text: 'Compact Package Manager', link: '/guides/package-manager' },
+            { text: 'Editor Setup, Formatting & LSP', link: '/guides/editor-and-lsp' },
             { text: 'Deployment & Contracts', link: '/guides/deployment-and-contracts' },
             { text: 'Wallets, Faucet & Networks', link: '/guides/wallets-and-networks' },
           ],
