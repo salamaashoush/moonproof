@@ -307,3 +307,103 @@ async fn cross_contract_trace_indents_callee_frames() {
     assert!(rendered.contains("caller_proxy.forward()"));
     assert!(rendered.contains(".capture()"));
 }
+
+#[tokio::test]
+async fn deep_ir_coverage_tracks_assert_pass_and_revert_and_exports_lcov() {
+    let cov = Arc::new(moonproof_testkit::Coverage::default());
+    let chain = Chain::simulator().with_coverage(Arc::clone(&cov));
+    let timelock = fixture("timelock");
+    let now = chain.now().await;
+    let unlock_time = now + 100;
+    let id = chain
+        .deploy(
+            &timelock,
+            RuntimeValue::Int(i128::from(unlock_time)),
+            Arc::new(NextNonce),
+            RuntimeValue::Int(0),
+            &alice(),
+        )
+        .await
+        .unwrap();
+
+    // First call reverts because block time < unlock_time.
+    let err = chain
+        .call(id, "open", RuntimeValue::Null, &alice())
+        .await
+        .unwrap_err();
+    assert!(matches!(err, moonproof_testkit::Error::Reverted { .. }));
+
+    // Advance clock past unlock_time so `open` succeeds.
+    chain.advance(200).await;
+    chain
+        .call(id, "open", RuntimeValue::Null, &alice())
+        .await
+        .unwrap();
+
+    let totals = cov.totals();
+    assert_eq!(totals.exported_circuits_hit, 1);
+    assert!(totals.asserts_total >= 1);
+    assert!(totals.asserts_passed >= 1);
+    assert!(totals.asserts_reverted >= 1);
+    assert!(totals.ledger_ops_hit >= 1);
+
+    let summary = cov.summary();
+    assert!(summary.contains("IR coverage"));
+    assert!(summary.contains("timelock"));
+
+    let lcov = cov.to_lcov();
+    assert!(lcov.contains("TN:timelock"));
+    assert!(lcov.contains("SF:timelock.compact"));
+    assert!(lcov.contains("FNDA:2,open"));
+    assert!(lcov.contains("end_of_record"));
+
+    // Multi-process write_to -> read_from round-trip preserves deep IR counts.
+    let dir = std::env::temp_dir().join(format!("moonproof-cov-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    cov.write_to(&dir).unwrap();
+    let merged = moonproof_testkit::Coverage::read_from(&dir).unwrap();
+    assert_eq!(merged.totals(), totals);
+
+    // Backward-compatible read of a legacy plain circuit-report JSON file.
+    let legacy_path = dir.join("legacy.json");
+    std::fs::write(
+        &legacy_path,
+        r#"{"counter":{"increment":{"succeeded":3,"reverted":0,"failed":0}}}"#,
+    )
+    .unwrap();
+    let with_legacy = moonproof_testkit::Coverage::read_from(&dir).unwrap();
+    assert_eq!(with_legacy.report()["counter"]["increment"].succeeded, 3);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn privacy_audit_write_read_merge_and_static_prefix_allowlist() {
+    let dir = std::env::temp_dir().join(format!("moonproof-audit-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let a = PrivacyAudit::new();
+    let mut trace = moonproof_runtime::ExecutionTrace::new();
+    trace.push(TraceEvent::WitnessCall {
+        contract: "vault".into(),
+        circuit: "withdraw".into(),
+        witness: "secret_key".into(),
+        args: RuntimeValue::Null,
+        observed: RuntimeValue::Bytes(vec![0x11, 0x22, 0x33, 0x44, 0x55]),
+        depth: 0,
+    });
+    let pub_bytes = vec![0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0xff];
+
+    assert_eq!(a.record_trace(&trace, &pub_bytes).len(), 1);
+    a.write_to(&dir).unwrap();
+
+    let merged = PrivacyAudit::read_from(&dir).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(merged.report().calls_audited, 1);
+    assert_eq!(merged.report().findings.len(), 1);
+    assert!(merged.summary().contains("vault.withdraw"));
+
+    // Static-style allowlist pattern (`MP001::vault.withdraw::witness:secret_key`)
+    // suppresses dynamic findings too.
+    let b = PrivacyAudit::new();
+    b.allow("MP001::vault.withdraw::witness:secret_key");
+    assert_eq!(b.record_trace(&trace, &pub_bytes), Vec::new());
+}

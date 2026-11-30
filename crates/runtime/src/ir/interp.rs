@@ -99,6 +99,8 @@ pub struct InterpState<'a> {
     pub trace_level: crate::trace::TraceLevel,
     /// Call nesting depth (`0` for root, `+1` per cross-contract hop).
     pub trace_depth: usize,
+    /// Optional IR execution coverage collector (`None` when disabled).
+    pub coverage: Option<&'a mut crate::coverage::IrCoverageCollector>,
 }
 
 /// The query context VM ops run in, filled the way compact-runtime's
@@ -173,6 +175,9 @@ pub fn run_statement(state: &mut InterpState<'_>, stmt: &Statement) -> Result<Va
             let cond_b = cond_v.as_bool().ok_or_else(|| {
                 IrDriverError::TypeMismatch(format!("if cond not bool: {cond_v}"))
             })?;
+            if let Some(cov) = state.coverage.as_deref_mut() {
+                cov.record_stmt_if(stmt, cond_b);
+            }
             if cond_b {
                 run_statement(state, then)
             } else if let Some(else_b) = r#else {
@@ -203,7 +208,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             function_uniq,
             arguments,
         } => eval_call(state, function, *function_uniq, arguments),
-        Expression::AdtOp(invocation) => execute_adt_op(state, invocation),
+        Expression::AdtOp(invocation) => eval_adt_op_tracked(state, expr, invocation),
         Expression::Tuple { items } | Expression::Vector { items } => eval_items(state, items),
         Expression::EltRef { .. }
         | Expression::TupleSlice { .. }
@@ -224,7 +229,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             arguments,
         } => eval_map(state, length, function, arguments),
         Expression::Seq { items } => eval_seq(state, items),
-        Expression::If { cond, then, r#else } => eval_if(state, cond, then, r#else),
+        Expression::If { cond, then, r#else } => eval_if(state, expr, cond, then, r#else),
         Expression::Not { value } => eval_not(state, value),
         Expression::And { left, right } => eval_and(state, left, right),
         Expression::Or { left, right } => eval_or(state, left, right),
@@ -238,7 +243,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             right,
             of_type,
         } => eval_equality(state, of_type.as_ref(), left, right).map(|eq| Value::Bool(!eq)),
-        Expression::Assert { cond, message } => eval_assert(state, cond, message),
+        Expression::Assert { cond, message } => eval_assert(state, expr, cond, message),
         Expression::New { of_type, arguments } => eval_new(state, of_type, arguments),
         Expression::SafeCast { .. }
         | Expression::Cast { .. }
@@ -263,6 +268,7 @@ pub fn eval_expression(state: &mut InterpState<'_>, expr: &Expression) -> Result
             event_tag,
         } => eval_emit(
             state,
+            expr,
             payload,
             *payload_length,
             vm_ops,
@@ -591,6 +597,7 @@ fn eval_vector_ref(
 
 fn eval_if(
     state: &mut InterpState<'_>,
+    expr: &Expression,
     cond: &Expression,
     then: &Expression,
     r#else: &Expression,
@@ -599,6 +606,9 @@ fn eval_if(
     let cb = c
         .as_bool()
         .ok_or_else(|| IrDriverError::TypeMismatch(format!("if cond not bool: {c}")))?;
+    if let Some(cov) = state.coverage.as_deref_mut() {
+        cov.record_expr_if(expr, cb);
+    }
     if cb {
         eval_expression(state, then)
     } else {
@@ -632,11 +642,19 @@ fn eval_or(state: &mut InterpState<'_>, left: &Expression, right: &Expression) -
     Ok(Value::Bool(r))
 }
 
-fn eval_assert(state: &mut InterpState<'_>, cond: &Expression, message: &str) -> Result<Value> {
+fn eval_assert(
+    state: &mut InterpState<'_>,
+    expr: &Expression,
+    cond: &Expression,
+    message: &str,
+) -> Result<Value> {
     let c = eval_expression(state, cond)?;
     let cb = c
         .as_bool()
         .ok_or_else(|| IrDriverError::TypeMismatch(format!("assert cond not bool: {c}")))?;
+    if let Some(cov) = state.coverage.as_deref_mut() {
+        cov.record_assert(expr, cb);
+    }
     if !cb {
         if let Some(trace) = state.trace.as_deref_mut() {
             trace.push(crate::trace::TraceEvent::AssertFailed {
@@ -733,8 +751,21 @@ fn eval_cast_from_field(
     Ok(uint_value(small))
 }
 
+fn eval_adt_op_tracked(
+    state: &mut InterpState<'_>,
+    expr: &Expression,
+    invocation: &AdtOpInvocation,
+) -> Result<Value> {
+    let val = execute_adt_op(state, invocation)?;
+    if let Some(cov) = state.coverage.as_deref_mut() {
+        cov.record_adt_op(expr);
+    }
+    Ok(val)
+}
+
 fn eval_emit(
     state: &mut InterpState<'_>,
+    expr: &Expression,
     payload: &Expression,
     payload_length: u32,
     vm_ops: &[VmInstr],
@@ -783,6 +814,9 @@ fn eval_emit(
                 });
             }
         }
+    }
+    if let Some(cov) = state.coverage.as_deref_mut() {
+        cov.record_emit(expr);
     }
     // `emit` is a statement in Compact — its value is unit.
     Ok(Value::Array(Vec::new()))
@@ -1995,6 +2029,9 @@ fn eval_circuit_call(
     // (`contract_state`, `private_state`, transcripts, `effects`,
     // `witnesses`, `coin_commitments`, `call_tree`) is shared
     // mutably with the helper call and needs zero cloning.
+    if let Some(cov) = caller.coverage.as_deref_mut() {
+        cov.record_circuit(circuit);
+    }
     let saved_args = std::mem::replace(&mut caller.args, callee_args);
     let saved_locals = std::mem::take(&mut caller.locals);
     let result = run_statement(caller, &circuit.body);
@@ -2159,6 +2196,7 @@ fn execute_callee_frame(
         trace,
         trace_level,
         trace_depth: callee_depth,
+        coverage: None,
     };
     let result = run_statement(&mut callee_state, &body.body)?;
     if let Some(t) = callee_state.trace.as_deref_mut() {

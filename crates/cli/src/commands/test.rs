@@ -31,7 +31,7 @@ use anyhow::{bail, Context, Result};
 use moonproof_harness::SandboxBuilder;
 use notify::{EventKind, RecursiveMode, Watcher};
 
-use crate::cli::{BuildArgs, TestArgs};
+use crate::cli::{BuildArgs, CoverageFormat, PrivacyAuditArg, TestArgs};
 use crate::commands::build;
 use crate::config::resolver::{resolve, ResolvedConfig};
 use crate::output;
@@ -74,7 +74,17 @@ fn effective_trace_env(args: &TestArgs, verbose: u8) -> Option<&'static str> {
 
 /// Resolve the `MOONPROOF_PRIVACY_AUDIT` env value from `--privacy-audit`.
 fn effective_privacy_audit_env(args: &TestArgs) -> Option<&'static str> {
-    args.privacy_audit.then_some("fail")
+    args.privacy_audit.map(PrivacyAuditArg::as_env_str)
+}
+
+/// Comma-separated `[audit] allow` patterns forwarded as `MOONPROOF_AUDIT_ALLOW`.
+fn effective_audit_allow_env(cfg: &ResolvedConfig) -> Option<String> {
+    let allow = &cfg.merged.audit.as_ref()?.allow;
+    if allow.is_empty() {
+        None
+    } else {
+        Some(allow.join(","))
+    }
 }
 
 /// Per-language test runner. Order: `[scripts.test]` override → language
@@ -179,12 +189,20 @@ fn output_dir(cfg: &ResolvedConfig, project_root: &Path) -> PathBuf {
     )
 }
 
-fn prepare_coverage_dir(output_dir: &Path) -> Result<PathBuf> {
-    let dir = output_dir.join("coverage-parts");
+fn prepare_parts_dir(output_dir: &Path, name: &str) -> Result<PathBuf> {
+    let dir = output_dir.join(name);
     if dir.exists() {
         std::fs::remove_dir_all(&dir).with_context(|| format!("clearing {}", dir.display()))?;
     }
     Ok(dir)
+}
+
+fn prepare_coverage_dir(output_dir: &Path) -> Result<PathBuf> {
+    prepare_parts_dir(output_dir, "coverage-parts")
+}
+
+fn prepare_audit_dir(output_dir: &Path) -> Result<PathBuf> {
+    prepare_parts_dir(output_dir, "audit-parts")
 }
 
 fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbose: u8) -> Result<()> {
@@ -193,28 +211,42 @@ fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbose:
         Runner::External(external) => external,
     };
 
-    if args.coverage {
-        return run_coverage(args, &runner, cfg, project_root, verbose);
-    }
+    let out_dir = output_dir(cfg, project_root);
+    let audit_dir = if args.privacy_audit.is_some() {
+        Some(prepare_audit_dir(&out_dir)?)
+    } else {
+        None
+    };
 
-    if args.integration {
-        return run_integration(args, &runner, cfg, project_root, verbose);
-    }
+    let status_res = if args.coverage {
+        run_coverage(args, &runner, cfg, project_root, &out_dir, audit_dir.as_deref(), verbose)
+    } else if args.integration {
+        run_integration(args, &runner, cfg, project_root, audit_dir.as_deref(), verbose)
+    } else {
+        let cmd = build_runner_cmd(
+            &runner,
+            args,
+            cfg,
+            project_root,
+            /*integration=*/ false,
+            None,
+            audit_dir.as_deref(),
+            verbose,
+        );
+        eprintln!(
+            "{}",
+            output::style::dim(&format!("moonproof test: invoking {}", runner.label()))
+        );
+        run_status(cmd, runner.label())
+    };
 
-    let cmd = build_runner_cmd(
-        &runner,
-        args,
-        cfg,
-        project_root,
-        /*integration=*/ false,
-        None,
-        verbose,
-    );
-    eprintln!(
-        "{}",
-        output::style::dim(&format!("moonproof test: invoking {}", runner.label()))
-    );
-    run_status(cmd, runner.label())
+    let audit_res = if let Some(dir) = &audit_dir {
+        report_privacy_audit(dir, &out_dir, args.privacy_audit)
+    } else {
+        Ok(())
+    };
+    status_res?;
+    audit_res
 }
 
 fn run_coverage(
@@ -222,14 +254,19 @@ fn run_coverage(
     runner: &External,
     cfg: &ResolvedConfig,
     project_root: &Path,
+    out_dir: &Path,
+    audit_dir: Option<&Path>,
     verbose: u8,
 ) -> Result<()> {
-    let out_dir = output_dir(cfg, project_root);
-    let cov_dir = prepare_coverage_dir(&out_dir)?;
+    let cov_dir = prepare_coverage_dir(out_dir)?;
 
     let status_res = match runner {
-        External::Cargo => run_coverage_cargo(args, cfg, project_root, &cov_dir, verbose),
-        External::Pytest => run_coverage_pytest(args, cfg, project_root, &cov_dir, verbose),
+        External::Cargo => {
+            run_coverage_cargo(args, cfg, project_root, &cov_dir, audit_dir, verbose)
+        }
+        External::Pytest => {
+            run_coverage_pytest(args, cfg, project_root, &cov_dir, audit_dir, verbose)
+        }
         External::Go => {
             let mut cmd = Command::new("go");
             cmd.current_dir(project_root)
@@ -237,7 +274,15 @@ fn run_coverage(
             if let Some(filter) = &args.filter {
                 cmd.arg("-run").arg(filter);
             }
-            apply_common_env(&mut cmd, args, cfg, project_root, Some(&cov_dir), verbose);
+            apply_common_env(
+                &mut cmd,
+                args,
+                cfg,
+                project_root,
+                Some(&cov_dir),
+                audit_dir,
+                verbose,
+            );
             cmd.args(&args.passthrough);
             let res = run_status(cmd, "go test -coverprofile");
             if res.is_ok() {
@@ -255,8 +300,16 @@ fn run_coverage(
         | External::Ruby
         | External::Dart
         | External::Shell(_) => {
-            let cmd =
-                build_runner_cmd(runner, args, cfg, project_root, false, Some(&cov_dir), verbose);
+            let cmd = build_runner_cmd(
+                runner,
+                args,
+                cfg,
+                project_root,
+                false,
+                Some(&cov_dir),
+                audit_dir,
+                verbose,
+            );
             eprintln!(
                 "{}",
                 output::style::dim(&format!(
@@ -268,10 +321,13 @@ fn run_coverage(
         }
     };
 
-    if cov_dir.is_dir() {
-        report_coverage(&cov_dir, &out_dir)?;
-    }
-    status_res
+    let cov_res = if cov_dir.is_dir() {
+        report_coverage(&cov_dir, out_dir, args.coverage_format, args.coverage_min)
+    } else {
+        Ok(())
+    };
+    status_res?;
+    cov_res
 }
 
 fn run_coverage_cargo(
@@ -279,6 +335,7 @@ fn run_coverage_cargo(
     cfg: &ResolvedConfig,
     project_root: &Path,
     cov_dir: &Path,
+    audit_dir: Option<&Path>,
     verbose: u8,
 ) -> Result<()> {
     let has_llvm_cov = Command::new("cargo")
@@ -299,6 +356,7 @@ fn run_coverage_cargo(
             project_root,
             false,
             Some(cov_dir),
+            audit_dir,
             verbose,
         );
         return run_status(cmd, External::Cargo.label());
@@ -313,7 +371,15 @@ fn run_coverage_cargo(
     if let Some(filter) = &args.filter {
         cmd.arg(filter);
     }
-    apply_common_env(&mut cmd, args, cfg, project_root, Some(cov_dir), verbose);
+    apply_common_env(
+        &mut cmd,
+        args,
+        cfg,
+        project_root,
+        Some(cov_dir),
+        audit_dir,
+        verbose,
+    );
     if !args.passthrough.is_empty() {
         cmd.arg("--").args(&args.passthrough);
     }
@@ -329,6 +395,7 @@ fn run_coverage_pytest(
     cfg: &ResolvedConfig,
     project_root: &Path,
     cov_dir: &Path,
+    audit_dir: Option<&Path>,
     verbose: u8,
 ) -> Result<()> {
     let has_pytest_cov = Command::new(python_binary())
@@ -349,6 +416,7 @@ fn run_coverage_pytest(
             project_root,
             false,
             Some(cov_dir),
+            audit_dir,
             verbose,
         );
         return run_status(cmd, External::Pytest.label());
@@ -358,7 +426,15 @@ fn run_coverage_pytest(
     if let Some(filter) = &args.filter {
         cmd.arg("-k").arg(filter);
     }
-    apply_common_env(&mut cmd, args, cfg, project_root, Some(cov_dir), verbose);
+    apply_common_env(
+        &mut cmd,
+        args,
+        cfg,
+        project_root,
+        Some(cov_dir),
+        audit_dir,
+        verbose,
+    );
     cmd.args(&args.passthrough);
     let res = run_status(cmd, "pytest --cov");
     if res.is_ok() {
@@ -372,6 +448,7 @@ fn run_integration(
     runner: &External,
     cfg: &ResolvedConfig,
     project_root: &Path,
+    audit_dir: Option<&Path>,
     verbose: u8,
 ) -> Result<()> {
     eprintln!(
@@ -412,6 +489,7 @@ fn run_integration(
         project_root,
         /*integration=*/ true,
         None,
+        audit_dir,
         verbose,
     );
     cmd.env("MOONPROOF_NODE_URL", node_url)
@@ -652,6 +730,7 @@ fn build_runner_cmd(
     project_root: &Path,
     integration: bool,
     coverage_dir: Option<&Path>,
+    audit_dir: Option<&Path>,
     verbose: u8,
 ) -> Command {
     let mut cmd = match runner {
@@ -729,7 +808,15 @@ fn build_runner_cmd(
         External::Ruby => build_ruby_cmd(args, project_root),
         External::Dart => build_dart_cmd(args, project_root),
     };
-    apply_common_env(&mut cmd, args, cfg, project_root, coverage_dir, verbose);
+    apply_common_env(
+        &mut cmd,
+        args,
+        cfg,
+        project_root,
+        coverage_dir,
+        audit_dir,
+        verbose,
+    );
     cmd
 }
 
@@ -743,12 +830,14 @@ fn expand_script(script: &str, args: &TestArgs, integration: bool) -> String {
         .replace("$INTEGRATION", integration)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_common_env(
     cmd: &mut Command,
     args: &TestArgs,
     cfg: &ResolvedConfig,
     project_root: &Path,
     coverage_dir: Option<&Path>,
+    audit_dir: Option<&Path>,
     verbose: u8,
 ) {
     cmd.env("MOONPROOF_PROJECT_ROOT", project_root);
@@ -771,6 +860,12 @@ fn apply_common_env(
     }
     if let Some(audit) = effective_privacy_audit_env(args) {
         cmd.env("MOONPROOF_PRIVACY_AUDIT", audit);
+    }
+    if let Some(dir) = audit_dir {
+        cmd.env("MOONPROOF_AUDIT_OUT", dir);
+    }
+    if let Some(allow) = effective_audit_allow_env(cfg) {
+        cmd.env("MOONPROOF_AUDIT_ALLOW", allow);
     }
 }
 
@@ -904,6 +999,11 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbo
     } else {
         None
     };
+    let audit_dir = if args.privacy_audit.is_some() {
+        Some(prepare_audit_dir(&out_dir)?)
+    } else {
+        None
+    };
     let run = crate::js::TestRun {
         // Files named after `--` replace the configured directory.
         paths: if args.passthrough.iter().any(|a| !a.starts_with('-')) {
@@ -929,6 +1029,8 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbo
         coverage_dir: coverage_dir.clone(),
         trace: effective_trace_env(args, verbose).map(str::to_owned),
         privacy_audit: effective_privacy_audit_env(args).map(str::to_owned),
+        audit_dir: audit_dir.clone(),
+        audit_allow: effective_audit_allow_env(cfg),
         passthrough: args
             .reporter
             .iter()
@@ -942,32 +1044,114 @@ fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbo
         .current_dir(project_root)
         .status()
         .context("starting the test runner")?;
-    if let Some(dir) = &coverage_dir {
-        report_coverage(dir, &out_dir)?;
-    }
+    let cov_res = if let Some(dir) = &coverage_dir {
+        report_coverage(dir, &out_dir, args.coverage_format, args.coverage_min)
+    } else {
+        Ok(())
+    };
+    let audit_res = if let Some(dir) = &audit_dir {
+        report_privacy_audit(dir, &out_dir, args.privacy_audit)
+    } else {
+        Ok(())
+    };
     match status.code() {
-        Some(0) => Ok(()),
+        Some(0) => {
+            cov_res?;
+            audit_res
+        }
         Some(code) => bail!("tests failed (exit {code})"),
         None => bail!("the test runner was ended by a signal"),
     }
 }
 
-/// Print the run's circuit coverage, summed over its workers' files in
-/// `parts`, and write it to `coverage.json` in `output_dir` for CI.
-fn report_coverage(parts: &Path, output_dir: &Path) -> Result<()> {
+/// Print the run's circuit / deep IR coverage, summed over its workers' files
+/// in `parts`, write `coverage.json` (and `lcov.info` when requested) into
+/// `output_dir`, and enforce `--coverage-min` when set.
+fn report_coverage(
+    parts: &Path,
+    output_dir: &Path,
+    format: CoverageFormat,
+    min_pct: Option<f64>,
+) -> Result<()> {
     if !parts.is_dir() {
         println!("\nCircuit coverage: no contract was called");
+        if let Some(min) = min_pct {
+            if min > 0.0 {
+                bail!("coverage gate failed: 0.0% < required minimum {min:.1}%");
+            }
+        }
         return Ok(());
     }
     let coverage =
         moonproof_testkit::Coverage::read_from(parts).context("reading the workers' coverage")?;
-    print!("\n{}", coverage.summary());
     std::fs::create_dir_all(output_dir)
         .with_context(|| format!("creating {}", output_dir.display()))?;
-    let path = output_dir.join("coverage.json");
-    std::fs::write(&path, serde_json::to_vec_pretty(&coverage.report())?)
+
+    let json_path = output_dir.join("coverage.json");
+    let json_payload = serde_json::to_vec_pretty(&coverage.to_json())?;
+    std::fs::write(&json_path, &json_payload)
+        .with_context(|| format!("writing {}", json_path.display()))?;
+
+    match format {
+        CoverageFormat::Table => {
+            print!("\n{}", coverage.summary());
+            println!("  written to {}", json_path.display());
+        }
+        CoverageFormat::Json => {
+            println!("{}", String::from_utf8_lossy(&json_payload));
+        }
+        CoverageFormat::Lcov => {
+            let lcov = coverage.to_lcov();
+            let lcov_path = output_dir.join("lcov.info");
+            std::fs::write(&lcov_path, &lcov)
+                .with_context(|| format!("writing {}", lcov_path.display()))?;
+            print!("\n{}", coverage.summary());
+            println!(
+                "  written to {} and {}",
+                json_path.display(),
+                lcov_path.display()
+            );
+        }
+    }
+
+    if let Some(min) = min_pct {
+        let actual = coverage.circuit_pct();
+        if actual + f64::EPSILON < min {
+            bail!(
+                "coverage gate failed: exported circuit coverage {actual:.1}% is below `--coverage-min {min:.1}%`"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Aggregate dynamic privacy audit reports written by worker processes into
+/// `parts`, write `privacy-audit.json` in `output_dir`, and fail if mode is
+/// `Fail` with non-zero findings.
+fn report_privacy_audit(
+    parts: &Path,
+    output_dir: &Path,
+    mode: Option<PrivacyAuditArg>,
+) -> Result<()> {
+    if !parts.is_dir() {
+        return Ok(());
+    }
+    let audit = moonproof_testkit::PrivacyAudit::read_from(parts)
+        .context("reading the workers' privacy audit reports")?;
+    let report = audit.report();
+    std::fs::create_dir_all(output_dir)
+        .with_context(|| format!("creating {}", output_dir.display()))?;
+    let path = output_dir.join("privacy-audit.json");
+    std::fs::write(&path, serde_json::to_vec_pretty(&report)?)
         .with_context(|| format!("writing {}", path.display()))?;
+    print!("\n{}", audit.summary());
     println!("  written to {}", path.display());
+    if mode == Some(PrivacyAuditArg::Fail) && !report.findings.is_empty() {
+        bail!(
+            "privacy audit failed: {} witness exposure(s) detected in public transcripts",
+            report.findings.len()
+        );
+    }
     Ok(())
 }
 
@@ -1081,7 +1265,9 @@ mod tests {
             wallet: None,
             runtime: None,
             trace: false,
-            privacy_audit: false,
+            coverage_format: CoverageFormat::Table,
+            coverage_min: None,
+            privacy_audit: None,
         };
         assert_eq!(effective_trace_env(&args, 0), None);
         assert_eq!(effective_trace_env(&args, 1), None);
@@ -1090,8 +1276,11 @@ mod tests {
         assert_eq!(effective_privacy_audit_env(&args), None);
 
         args.trace = true;
-        args.privacy_audit = true;
+        args.privacy_audit = Some(PrivacyAuditArg::Fail);
         assert_eq!(effective_trace_env(&args, 0), Some("full"));
         assert_eq!(effective_privacy_audit_env(&args), Some("fail"));
+
+        args.privacy_audit = Some(PrivacyAuditArg::Report);
+        assert_eq!(effective_privacy_audit_env(&args), Some("report"));
     }
 }

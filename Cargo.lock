@@ -6097,6 +6097,7 @@ dependencies = [
  "insta",
  "moonproof-codegen",
  "moonproof-codegen-core",
+ "moonproof-compact-lift",
  "moonproof-compactc-runner",
  "moonproof-config",
  "moonproof-contracts",

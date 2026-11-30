@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::account::Account;
 use crate::artifact::Artifact;
+use crate::audit::PrivacyAudit;
 use crate::chain::Chain;
 use crate::contract_chain::ContractChain;
 use crate::coverage::Coverage;
@@ -21,6 +22,7 @@ pub struct Project {
     root: Option<PathBuf>,
     config: moonproof_config::Config,
     coverage: Option<Arc<Coverage>>,
+    audit: Option<Arc<PrivacyAudit>>,
     records_deployments: bool,
     artifacts: Mutex<HashMap<String, Artifact>>,
     #[cfg(feature = "network")]
@@ -102,6 +104,7 @@ impl Project {
             root,
             config,
             coverage: None,
+            audit: None,
             records_deployments: false,
             artifacts: Mutex::new(HashMap::new()),
             #[cfg(feature = "network")]
@@ -113,6 +116,16 @@ impl Project {
     #[must_use]
     pub fn with_coverage(mut self, coverage: Arc<Coverage>) -> Self {
         self.coverage = Some(coverage);
+        self
+    }
+
+    /// The project, recording every simulator privacy audit into `audit`.
+    #[must_use]
+    pub fn with_audit(mut self, audit: Arc<PrivacyAudit>) -> Self {
+        if let Some(cfg) = &self.config.audit {
+            audit.allow_all(cfg.allow.iter().cloned());
+        }
+        self.audit = Some(audit);
         self
     }
 
@@ -140,14 +153,24 @@ impl Project {
         self.coverage.as_ref()
     }
 
-    /// A new simulator, counting into the project's coverage.
+    #[must_use]
+    pub fn audit(&self) -> Option<&Arc<PrivacyAudit>> {
+        self.audit.as_ref()
+    }
+
+    /// A new simulator, counting into the project's coverage and privacy audit.
     #[must_use]
     pub fn simulator(&self) -> Chain {
-        let chain = Chain::simulator();
-        match &self.coverage {
-            Some(coverage) => chain.with_coverage(Arc::clone(coverage)),
-            None => chain,
+        let mut chain = Chain::simulator();
+        if let Some(coverage) = &self.coverage {
+            chain = chain.with_coverage(Arc::clone(coverage));
         }
+        if let Some(audit) = &self.audit {
+            chain = chain.with_audit(Arc::clone(audit));
+        } else if let (Some(audit), Some(cfg)) = (chain.audit(), &self.config.audit) {
+            audit.allow_all(cfg.allow.iter().cloned());
+        }
+        chain
     }
 
     /// Project contract `name`, as built; loaded once.

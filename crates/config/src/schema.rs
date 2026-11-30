@@ -32,6 +32,9 @@ pub struct Config {
     pub codegen: Option<CodegenSection>,
     pub private_state: Option<PrivateStateSection>,
     pub toolchain: Option<ToolchainSection>,
+    /// Static and dynamic privacy auditing configuration (`[audit]`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audit: Option<AuditSection>,
     /// Anchor-style script table. `moonproof test` /
     /// `moonproof build` / etc. consult `[scripts.<verb>]` first; if
     /// present, the value runs as a shell command. When absent, the
@@ -303,9 +306,28 @@ pub fn defaults() -> Config {
         codegen: None,
         private_state: None,
         toolchain: None,
+        audit: None,
         scripts: BTreeMap::new(),
         test: toml::Table::new(),
     }
+}
+
+/// Privacy auditing configuration (`[audit]` in `moonproof.toml`).
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AuditSection {
+    /// Allowlist patterns suppressing intentional disclosures in static
+    /// (`moonproof audit`) and dynamic (`moonproof test --privacy-audit`)
+    /// audits.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow: Vec<String>,
+    /// Default failure severity threshold for `moonproof audit`
+    /// (`high`, `medium`, `low`, or `none`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fail_on: Option<String>,
+    /// When `true`, also treat exported circuit arguments as taint sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taint_args: Option<bool>,
 }
 
 #[cfg(test)]
@@ -472,6 +494,24 @@ default_network = "localdev"
             Some("lift")
         );
         // Round-trips through toml.
+        let written = toml::to_string(&c).unwrap();
+        let reparsed: Config = toml::from_str(&written).unwrap();
+        assert_eq!(c, reparsed);
+    }
+
+    #[test]
+    fn audit_section_parses_and_round_trips() {
+        let raw = r#"
+[audit]
+allow = ["vault.withdraw::witness:secret", "MP005::registry.inc::localCount"]
+fail_on = "medium"
+taint_args = true
+"#;
+        let c: Config = toml::from_str(raw).unwrap();
+        let audit = c.audit.as_ref().unwrap();
+        assert_eq!(audit.allow.len(), 2);
+        assert_eq!(audit.fail_on.as_deref(), Some("medium"));
+        assert_eq!(audit.taint_args, Some(true));
         let written = toml::to_string(&c).unwrap();
         let reparsed: Config = toml::from_str(&written).unwrap();
         assert_eq!(c, reparsed);

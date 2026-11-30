@@ -77,6 +77,9 @@ pub struct IrExecutable<W: Witnesses + 'static> {
     /// Default execution trace verbosity for [`Self::execute_circuit`] and
     /// [`Self::execute_call_tree`].
     trace_level: crate::trace::TraceLevel,
+    /// Lazily-built IR coverage site index. Never populated unless coverage
+    /// instrumentation is requested.
+    coverage_map: Arc<std::sync::OnceLock<Arc<crate::coverage::IrCoverageMap>>>,
 }
 
 impl<W: Witnesses + 'static> std::fmt::Debug for IrExecutable<W> {
@@ -101,6 +104,7 @@ impl<W: Witnesses + 'static> Clone for IrExecutable<W> {
             coin_commitments: self.coin_commitments.clone(),
             contract_name: self.contract_name.clone(),
             trace_level: self.trace_level,
+            coverage_map: self.coverage_map.clone(),
         }
     }
 }
@@ -121,7 +125,16 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             coin_commitments: Vec::new(),
             contract_name: None,
             trace_level: crate::trace::TraceLevel::Off,
+            coverage_map: Arc::new(std::sync::OnceLock::new()),
         }
+    }
+
+    /// Lazily build and return the IR coverage site map for this executable.
+    #[must_use]
+    pub fn coverage_map(&self) -> Arc<crate::coverage::IrCoverageMap> {
+        self.coverage_map
+            .get_or_init(|| Arc::new(crate::coverage::IrCoverageMap::build(&self.ir)))
+            .clone()
     }
 
     /// Read-only access to the eagerly-parsed ledger schemas. Indexed
@@ -359,6 +372,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                 trace: None,
                 trace_level: crate::trace::TraceLevel::Off,
                 trace_depth: 0,
+                coverage: None,
             };
             crate::ir::interp::run_statement(&mut state, body).map_err(driver_to_runtime_err)?;
             contract_state = state.contract_state;
@@ -488,6 +502,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                 None,
                 self.trace_level,
                 local_trace.as_mut(),
+                None,
             )
             .map_err(driver_to_runtime_err)?;
         res.trace = local_trace;
@@ -518,6 +533,38 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             None,
             trace_level,
             trace,
+            None,
+        )
+        .map_err(driver_to_runtime_err)
+    }
+
+    /// Like [`Self::execute_circuit_traced`], also recording into an optional
+    /// [`crate::coverage::IrCoverageCollector`]. Both `trace` and `coverage`
+    /// capture partial execution up to and including an assertion revert.
+    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "public async API matching execute_circuit"
+    )]
+    pub async fn execute_circuit_instrumented(
+        &self,
+        circuit_name: &str,
+        ctx: CircuitCallContext,
+        args: Value,
+        trace_level: crate::trace::TraceLevel,
+        trace: Option<&mut crate::trace::ExecutionTrace>,
+        coverage: Option<&mut crate::coverage::IrCoverageCollector>,
+    ) -> RuntimeResult<ExecuteCircuitResult> {
+        self.run_circuit(
+            circuit_name,
+            ctx,
+            &args,
+            self.witnesses.clone() as Arc<dyn Witnesses>,
+            None,
+            trace_level,
+            trace,
+            coverage,
         )
         .map_err(driver_to_runtime_err)
     }
@@ -567,11 +614,6 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     /// [`crate::trace::ExecutionTrace`] so partial call trees remain
     /// available even when a root or callee circuit reverts.
     #[allow(clippy::too_many_arguments)]
-    #[expect(
-        clippy::unused_async,
-        clippy::unused_async_trait_impl,
-        reason = "public async API matching execute_call_tree"
-    )]
     pub async fn execute_call_tree_traced<R: Rng + CryptoRng>(
         &self,
         rng: &mut R,
@@ -580,7 +622,39 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         args: Value,
         session: &mut CrossContractSession,
         trace_level: crate::trace::TraceLevel,
+        trace: Option<&mut crate::trace::ExecutionTrace>,
+    ) -> RuntimeResult<CallTreeOutcome> {
+        self.execute_call_tree_instrumented(
+            rng,
+            circuit_name,
+            ctx,
+            args,
+            session,
+            trace_level,
+            trace,
+            None,
+        )
+        .await
+    }
+
+    /// Like [`Self::execute_call_tree_traced`], also recording into an
+    /// optional [`crate::coverage::IrCoverageCollector`].
+    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "public async API matching execute_call_tree"
+    )]
+    pub async fn execute_call_tree_instrumented<R: Rng + CryptoRng>(
+        &self,
+        rng: &mut R,
+        circuit_name: &str,
+        ctx: CircuitCallContext,
+        args: Value,
+        session: &mut CrossContractSession,
+        trace_level: crate::trace::TraceLevel,
         mut trace: Option<&mut crate::trace::ExecutionTrace>,
+        mut coverage: Option<&mut crate::coverage::IrCoverageCollector>,
     ) -> RuntimeResult<CallTreeOutcome> {
         let seed = StdRng::from_rng(rng).map_err(|e| {
             driver_to_runtime_err(IrDriverError::CrossContract(format!(
@@ -593,6 +667,9 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         if let Some(t) = trace.as_deref_mut() {
             t.clear();
         }
+        if let Some(c) = coverage.as_deref_mut() {
+            c.clear();
+        }
         let outcome = self.run_circuit(
             circuit_name,
             ctx,
@@ -601,6 +678,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             Some(&mut run),
             trace_level,
             trace,
+            coverage,
         );
         session
             .finish_run(&witnesses)
@@ -625,6 +703,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         call_tree: Option<&mut CallTreeRun>,
         trace_level: crate::trace::TraceLevel,
         mut trace: Option<&mut crate::trace::ExecutionTrace>,
+        coverage: Option<&mut crate::coverage::IrCoverageCollector>,
     ) -> Result<ExecuteCircuitResult> {
         let circuit = self
             .index
@@ -676,8 +755,12 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             trace: active_trace,
             trace_level,
             trace_depth: 0,
+            coverage,
         };
 
+        if let Some(cov) = state.coverage.as_deref_mut() {
+            cov.record_circuit(circuit);
+        }
         let result_value = run_statement(&mut state, &circuit.body)?;
 
         if let Some(t) = state.trace.as_deref_mut() {

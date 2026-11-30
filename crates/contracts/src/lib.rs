@@ -7,6 +7,7 @@
 //! to drive an end-to-end contract deploy or call from a Node-side
 //! environment.
 
+pub mod audit;
 pub mod call;
 pub mod chain_state;
 pub mod contract;
@@ -43,6 +44,11 @@ pub mod utils;
 // Crate-root re-exports — the public surface for downstream callers.
 // =====================================================================
 
+pub use audit::{
+    audit_ir, audit_ir_path, format_human as format_audit_human, format_json as format_audit_json,
+    format_sarif as format_audit_sarif, AuditRule, ContractAuditReport, Severity, SinkKind,
+    StaticAuditOptions, StaticFinding,
+};
 pub use error::{ContractRuntimeError, ContractsError, Result, ScopedTxIdentity};
 
 pub use types::{

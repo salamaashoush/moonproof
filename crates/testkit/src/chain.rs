@@ -1,7 +1,8 @@
 //! The in-process chain: deployed contracts, one clock, and snapshots.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
 
 use moonproof_contracts::types::ContractAddress;
 use moonproof_ledger::base_crypto::hash::HashOutput;
@@ -12,7 +13,9 @@ use moonproof_ledger::onchain_runtime::state::{
 use moonproof_ledger::signatures::{self, SigningKey};
 use moonproof_ledger::Db;
 use moonproof_runtime::witnesses::WitnessResult;
-use moonproof_runtime::{CalleeContract, ExecutionTrace, IrExecutable, TraceLevel};
+use moonproof_runtime::{
+    CalleeContract, ExecutionTrace, IrCoverageSnapshot, IrExecutable, TraceLevel,
+};
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_simulator::CircuitSimulator;
 use sha2::{Digest, Sha256};
@@ -216,9 +219,43 @@ struct State {
 pub struct Chain {
     state: Mutex<State>,
     coverage: Option<Arc<Coverage>>,
+    flush_coverage_on_drop: bool,
     trace_level: TraceLevel,
     privacy_audit: PrivacyAuditMode,
     audit: Option<Arc<PrivacyAudit>>,
+    flush_audit_on_drop: bool,
+}
+
+impl Drop for Chain {
+    fn drop(&mut self) {
+        if self.flush_coverage_on_drop {
+            if let (Some(cov), Some(dir)) = (&self.coverage, env_dir("MOONPROOF_COVERAGE_OUT")) {
+                let _ = cov.write_to(&dir);
+            }
+        }
+        if self.flush_audit_on_drop {
+            if let (Some(audit), Some(dir)) = (&self.audit, env_dir("MOONPROOF_AUDIT_OUT")) {
+                let _ = audit.write_to(&dir);
+            }
+        }
+    }
+}
+
+fn env_dir(var: &str) -> Option<PathBuf> {
+    std::env::var(var)
+        .ok()
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
+fn process_coverage() -> Arc<Coverage> {
+    static COV: OnceLock<Arc<Coverage>> = OnceLock::new();
+    Arc::clone(COV.get_or_init(|| Arc::new(Coverage::default())))
+}
+
+fn process_audit() -> Arc<PrivacyAudit> {
+    static AUDIT: OnceLock<Arc<PrivacyAudit>> = OnceLock::new();
+    Arc::clone(AUDIT.get_or_init(|| Arc::new(PrivacyAudit::from_env_allowlist())))
 }
 
 impl Default for Chain {
@@ -236,11 +273,21 @@ impl std::fmt::Debug for Chain {
 impl Chain {
     #[must_use]
     pub fn simulator() -> Self {
+        let privacy_audit = PrivacyAuditMode::from_env();
+        let cov_from_env = env_dir("MOONPROOF_COVERAGE_OUT").is_some();
+        let audit_dir_set = env_dir("MOONPROOF_AUDIT_OUT").is_some();
+        let audit_from_env = privacy_audit.is_enabled() || audit_dir_set;
         Self {
-            coverage: None,
+            coverage: cov_from_env.then(process_coverage),
+            flush_coverage_on_drop: cov_from_env,
             trace_level: TraceLevel::from_env(),
-            privacy_audit: PrivacyAuditMode::from_env(),
-            audit: None,
+            privacy_audit: if audit_dir_set && !privacy_audit.is_enabled() {
+                PrivacyAuditMode::Report
+            } else {
+                privacy_audit
+            },
+            audit: audit_from_env.then(process_audit),
+            flush_audit_on_drop: audit_dir_set,
             state: Mutex::new(State {
                 now: Timestamp::from_secs(GENESIS_TIME_SECS),
                 contracts: Vec::new(),
@@ -257,6 +304,7 @@ impl Chain {
     #[must_use]
     pub fn with_coverage(mut self, coverage: Arc<Coverage>) -> Self {
         self.coverage = Some(coverage);
+        self.flush_coverage_on_drop = false;
         self
     }
 
@@ -306,7 +354,14 @@ impl Chain {
             self.privacy_audit = PrivacyAuditMode::Report;
         }
         self.audit = Some(audit);
+        self.flush_audit_on_drop = false;
         self
+    }
+
+    /// Borrow the attached [`PrivacyAudit`] accumulator, if any.
+    #[must_use]
+    pub fn audit(&self) -> Option<&Arc<PrivacyAudit>> {
+        self.audit.as_ref()
     }
 
     fn effective_trace_level(&self) -> TraceLevel {
@@ -451,8 +506,10 @@ impl Chain {
     ) -> Result<CallOutcome> {
         let mut state = self.state.lock().await;
         let trace_level = self.effective_trace_level();
-        let (ran, err_trace) = call_tree(&mut state, id, circuit, args, caller, trace_level).await;
-        self.record(circuit, ran, err_trace.as_ref())
+        let collect_cov = self.coverage.is_some();
+        let (ran, diag) =
+            call_tree(&mut state, id, circuit, args, caller, trace_level, collect_cov).await;
+        self.record(circuit, ran, &diag)
     }
 
     /// Start a batch: calls made in it with [`Self::call_in`] see each
@@ -502,7 +559,9 @@ impl Chain {
             deployed.sim.revert_to(snapshot.clone());
         }
         let trace_level = self.effective_trace_level();
-        let (ran, err_trace) = call_tree(&mut state, id, circuit, args, caller, trace_level).await;
+        let collect_cov = self.coverage.is_some();
+        let (ran, diag) =
+            call_tree(&mut state, id, circuit, args, caller, trace_level, collect_cov).await;
         if let Ok((outcome, _)) = &ran {
             working.touched.insert(id.0);
             working.touched.insert(state.contracts[id.0].on);
@@ -540,7 +599,7 @@ impl Chain {
         state.accounts = live_accounts;
         state.batches.insert(batch.0, working);
         drop(state);
-        self.record(circuit, ran, err_trace.as_ref())
+        self.record(circuit, ran, &diag)
     }
 
     /// Land `batch`'s calls in the chain: every contract and balance they
@@ -589,7 +648,7 @@ impl Chain {
         &self,
         circuit: &str,
         ran: Result<(CallOutcome, CallNames)>,
-        err_trace: Option<&ExecutionTrace>,
+        diag: &CallDiagnostics,
     ) -> Result<CallOutcome> {
         if let Some(coverage) = &self.coverage {
             match &ran {
@@ -607,6 +666,9 @@ impl Chain {
                 }
                 Err(_) => {}
             }
+            if let Some((contract, snap)) = &diag.ir_coverage {
+                coverage.record_ir(contract, snap);
+            }
         }
 
         if self.trace_level.is_enabled() {
@@ -617,7 +679,7 @@ impl Chain {
                     }
                 }
                 Err(err) => {
-                    if let Some(trace) = err_trace {
+                    if let Some(trace) = diag.err_trace.as_ref() {
                         eprint!("{}", trace.render());
                     } else {
                         eprintln!("[trace] {circuit} -> err: {err}");
@@ -660,6 +722,13 @@ impl Chain {
     }
 }
 
+#[derive(Default)]
+struct CallDiagnostics {
+    err_trace: Option<ExecutionTrace>,
+    ir_coverage: Option<(String, IrCoverageSnapshot)>,
+}
+
+#[allow(clippy::too_many_lines)]
 async fn call_tree(
     state: &mut State,
     id: ContractId,
@@ -667,7 +736,8 @@ async fn call_tree(
     args: RuntimeValue,
     caller: &Account,
     trace_level: TraceLevel,
-) -> (Result<(CallOutcome, CallNames)>, Option<ExecutionTrace>) {
+    collect_ir_coverage: bool,
+) -> (Result<(CallOutcome, CallNames)>, CallDiagnostics) {
     let State {
         now,
         contracts,
@@ -676,11 +746,16 @@ async fn call_tree(
     } = state;
     let on = match contracts.get(id.0) {
         Some(deployed) => deployed.on,
-        None => return (Err(Error::UnknownContractId(id.to_string())), None),
+        None => {
+            return (
+                Err(Error::UnknownContractId(id.to_string())),
+                CallDiagnostics::default(),
+            )
+        }
     };
     let name = contracts[id.0].artifact.name().to_owned();
     if let Err(err) = contracts[id.0].artifact.circuit(circuit) {
-        return (Err(err), None);
+        return (Err(err), CallDiagnostics::default());
     }
     let fail = |message: String| Error::Call {
         contract: name.clone(),
@@ -692,7 +767,7 @@ async fn call_tree(
             Err(fail(format!(
                 "operation `{circuit}` has no verifier key on chain, so the ledger rejects the call"
             ))),
-            None,
+            CallDiagnostics::default(),
         );
     }
     let callees = callees_of(contracts, on);
@@ -709,6 +784,7 @@ async fn call_tree(
     deployed.sim.prank(caller.coin_public_key());
     deployed.sim.warp(*now);
     deployed.sim.set_trace_level(trace_level);
+    deployed.sim.set_ir_coverage(collect_ir_coverage);
     let tree = match deployed
         .sim
         .call_tree(circuit, args, &|address| {
@@ -719,6 +795,10 @@ async fn call_tree(
         Ok(tree) => tree,
         Err(e) => {
             let err_trace = deployed.sim.last_trace().cloned();
+            let ir_coverage = deployed
+                .sim
+                .take_last_ir_coverage()
+                .map(|snap| (name.clone(), snap));
             let mapped = match e {
                 moonproof_simulator::SimulatorError::Reverted { reason, .. } => Error::Reverted {
                     contract: name.clone(),
@@ -727,9 +807,19 @@ async fn call_tree(
                 },
                 other => fail(other.to_string()),
             };
-            return (Err(mapped), err_trace);
+            return (
+                Err(mapped),
+                CallDiagnostics {
+                    err_trace,
+                    ir_coverage,
+                },
+            );
         }
     };
+    let ir_coverage = deployed
+        .sim
+        .take_last_ir_coverage()
+        .map(|snap| (name.clone(), snap));
     let root_address = *deployed.sim.contract_address();
     sync_handle(contracts, on, id.0);
     for call in &tree.callees {
@@ -742,7 +832,15 @@ async fn call_tree(
 
     let public_data = match public_data(&tree) {
         Ok(bytes) => bytes,
-        Err(e) => return (Err(fail(format!("serializing the transcript: {e}"))), None),
+        Err(e) => {
+            return (
+                Err(fail(format!("serializing the transcript: {e}"))),
+                CallDiagnostics {
+                    err_trace: None,
+                    ir_coverage,
+                },
+            )
+        }
     };
     let effects = CallEffects::from_ledger(&tree.root.effects);
     let callee_effects: Vec<([u8; 32], CallEffects)> = tree
@@ -761,12 +859,24 @@ async fn call_tree(
         Ok(changes) => changes,
         Err(message) => {
             restore(contracts);
-            return (Err(fail(message)), tree.root.trace);
+            return (
+                Err(fail(message)),
+                CallDiagnostics {
+                    err_trace: tree.root.trace,
+                    ir_coverage,
+                },
+            );
         }
     };
     let names = build_call_names(name, &tree.callees, &callees, contracts);
     let outcome = outcome_of(tree, effects, callee_effects, balance_changes, public_data);
-    (Ok((outcome, names)), None)
+    (
+        Ok((outcome, names)),
+        CallDiagnostics {
+            err_trace: None,
+            ir_coverage,
+        },
+    )
 }
 
 fn build_call_names(

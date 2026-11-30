@@ -125,6 +125,8 @@ pub enum Command {
     Verify(VerifyArgs),
     /// Profile circuit ZK constraints (k/rows), 5D block-budget usage, and DUST deploy fees.
     Profile(ProfileArgs),
+    /// Run static IR taint and privacy auditing on compiled Compact contracts.
+    Audit(AuditArgs),
     /// Manage Compact contract library dependencies via `COMPACT_PATH` and `moonproof.lock`.
     Pkg(PkgArgs),
     /// Balance, prove, submit, sign, inspect, and look up transactions.
@@ -1054,10 +1056,52 @@ pub struct TestArgs {
     /// Print per-circuit simulator execution traces (`MOONPROOF_TRACE=1`).
     #[arg(long)]
     pub trace: bool,
-    /// Fail any simulator call whose witness output appears in the resulting
-    /// public transcript (`MOONPROOF_PRIVACY_AUDIT=1`).
-    #[arg(long = "privacy-audit")]
-    pub privacy_audit: bool,
+    /// Output format for `--coverage` (`table`, `json`, or `lcov`).
+    #[arg(long = "coverage-format", value_enum, default_value_t = CoverageFormat::Table)]
+    pub coverage_format: CoverageFormat,
+    /// Minimum exported-circuit coverage percentage (`0..=100`) required when
+    /// `--coverage` is set; exits non-zero if below threshold.
+    #[arg(long = "coverage-min")]
+    pub coverage_min: Option<f64>,
+    /// Audit simulator runs for witness values appearing in on-chain public
+    /// transcripts (`--privacy-audit` / `--privacy-audit=fail` fails on leaks;
+    /// `--privacy-audit=report` aggregates findings without failing).
+    #[arg(
+        long = "privacy-audit",
+        value_enum,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "fail"
+    )]
+    pub privacy_audit: Option<PrivacyAuditArg>,
+}
+
+/// Output format for `moonproof test --coverage`.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum CoverageFormat {
+    #[default]
+    Table,
+    Json,
+    Lcov,
+}
+
+/// Mode for `moonproof test --privacy-audit[=fail|report]`.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum PrivacyAuditArg {
+    Fail,
+    Report,
+}
+
+impl PrivacyAuditArg {
+    #[must_use]
+    pub const fn as_env_str(self) -> &'static str {
+        match self {
+            Self::Fail => "fail",
+            Self::Report => "report",
+        }
+    }
 }
 
 // ---------- codegen ----------
@@ -2258,6 +2302,60 @@ pub struct ProfileArgs {
     pub json: bool,
 }
 
+/// Output format for `moonproof audit`.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum AuditFormat {
+    #[default]
+    Human,
+    Json,
+    Sarif,
+}
+
+/// Minimum severity threshold causing `moonproof audit` to exit non-zero.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "lowercase")]
+pub enum AuditFailOn {
+    High,
+    Medium,
+    Low,
+    None,
+}
+
+#[derive(Debug, Args)]
+pub struct AuditArgs {
+    /// Contract name(s) from `[contracts.*]` to audit (defaults to all).
+    #[arg(long = "contract", short = 'c')]
+    pub contracts: Vec<String>,
+    /// Audit a standalone compiled contract directory (supports both
+    /// `runtime-ir.cbor` and stock `contract/index.js` via the lifter).
+    #[arg(long, conflicts_with = "contracts")]
+    pub dir: Option<PathBuf>,
+    /// Output format (`human`, `json`, or `sarif`).
+    #[arg(long, value_enum, default_value_t = AuditFormat::Human)]
+    pub format: AuditFormat,
+    /// Write the rendered report to a file in addition to stdout.
+    #[arg(long, short = 'o')]
+    pub out: Option<PathBuf>,
+    /// Fail with non-zero exit code on findings at or above this severity
+    /// (`high`, `medium`, `low`, `none`). Defaults to `[audit] fail_on` or `high`.
+    #[arg(long = "fail-on", value_enum)]
+    pub fail_on: Option<AuditFailOn>,
+    /// Also treat exported circuit arguments as private taint sources (`arg:<name>`).
+    #[arg(long = "taint-args")]
+    pub taint_args: bool,
+    /// Allowlist pattern suppressing an expected disclosure (repeatable;
+    /// merged with `[audit] allow` in `moonproof.toml`).
+    #[arg(long = "allow")]
+    pub allow: Vec<String>,
+    /// Force lifting from stock `contract/index.js` even if `runtime-ir.cbor` exists.
+    #[arg(long = "ir-source", value_enum)]
+    pub ir_source: Option<IrSource>,
+    /// Emit machine-readable JSON output (shorthand for `--format json`).
+    #[arg(long)]
+    pub json: bool,
+}
+
 #[derive(Debug, Args)]
 pub struct PkgArgs {
     #[command(subcommand)]
@@ -3223,6 +3321,72 @@ mod tests {
             "https://example.com/foo.git",
         ])
         .is_err());
+    }
+
+    #[test]
+    fn audit_and_test_coverage_privacy_flags_parse() {
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "audit",
+            "--dir",
+            "managed/vault",
+            "--format",
+            "sarif",
+            "--fail-on",
+            "medium",
+            "--taint-args",
+            "--allow",
+            "vault.withdraw::witness:secret",
+        ])
+        .unwrap();
+        let Command::Audit(a) = cli.command else {
+            panic!()
+        };
+        assert_eq!(a.dir.as_deref(), Some(std::path::Path::new("managed/vault")));
+        assert_eq!(a.format, AuditFormat::Sarif);
+        assert_eq!(a.fail_on, Some(AuditFailOn::Medium));
+        assert!(a.taint_args);
+        assert_eq!(a.allow, vec!["vault.withdraw::witness:secret".to_owned()]);
+
+        // --dir and --contract conflict.
+        assert!(Cli::try_parse_from([
+            "moonproof",
+            "audit",
+            "--dir",
+            "managed/vault",
+            "--contract",
+            "vault",
+        ])
+        .is_err());
+
+        // `moonproof test --privacy-audit` defaults to `fail` and does not eat filter.
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "test",
+            "--coverage",
+            "--coverage-format",
+            "lcov",
+            "--coverage-min",
+            "85",
+            "--privacy-audit",
+            "my_filter",
+        ])
+        .unwrap();
+        let Command::Test(t) = cli.command else {
+            panic!()
+        };
+        assert!(t.coverage);
+        assert_eq!(t.coverage_format, CoverageFormat::Lcov);
+        assert_eq!(t.coverage_min, Some(85.0));
+        assert_eq!(t.privacy_audit, Some(PrivacyAuditArg::Fail));
+        assert_eq!(t.filter.as_deref(), Some("my_filter"));
+
+        // Explicit `--privacy-audit=report` also works cleanly.
+        let cli = Cli::try_parse_from(["moonproof", "test", "--privacy-audit=report"]).unwrap();
+        let Command::Test(t) = cli.command else {
+            panic!()
+        };
+        assert_eq!(t.privacy_audit, Some(PrivacyAuditArg::Report));
     }
 
     #[test]

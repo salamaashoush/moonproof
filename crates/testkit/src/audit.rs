@@ -101,16 +101,45 @@ impl PrivacyAudit {
         Self::default()
     }
 
+    /// Create an auditor pre-seeded from `MOONPROOF_AUDIT_ALLOW`
+    /// (comma-separated allowlist patterns).
+    #[must_use]
+    pub fn from_env_allowlist() -> Self {
+        let audit = Self::new();
+        if let Ok(raw) = std::env::var("MOONPROOF_AUDIT_ALLOW") {
+            for item in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                audit.allow(item);
+            }
+        }
+        audit
+    }
+
     /// Allowlist an intentionally disclosed witness or field path.
     ///
     /// Patterns match against `witness`, `field_path`, or
-    /// `"{contract}.{circuit}::{field_path}"`.
+    /// `"{contract}.{circuit}::{field_path}"` (with optional `witness:` or
+    /// static rule prefixes like `MP001::`).
     pub fn allow(&self, pattern: impl Into<String>) {
         let mut guard = self
             .allowed
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         guard.insert(pattern.into());
+    }
+
+    /// Allowlist multiple patterns at once.
+    pub fn allow_all<I, S>(&self, patterns: I)
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let mut guard = self
+            .allowed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for p in patterns {
+            guard.insert(p.into());
+        }
     }
 
     /// Snapshot of currently allowlisted patterns.
@@ -228,11 +257,7 @@ pub fn audit_trace_against_public_data(
         secrets.clear();
         collect_witness_secrets(witness, observed, &mut secrets);
         for (field_path, secret, significant_bytes) in &secrets {
-            let scoped = format!("{contract}.{circuit}::{field_path}");
-            if allowed.contains(witness)
-                || allowed.contains(field_path)
-                || allowed.contains(&scoped)
-            {
+            if is_dynamically_allowed(allowed, contract, circuit, witness, field_path) {
                 continue;
             }
             if exposes(public_data, secret) == Ok(true) {
@@ -247,6 +272,43 @@ pub fn audit_trace_against_public_data(
         }
     }
     findings
+}
+
+fn is_dynamically_allowed(
+    allowed: &BTreeSet<String>,
+    contract: &str,
+    circuit: &str,
+    witness: &str,
+    field_path: &str,
+) -> bool {
+    if allowed.is_empty() {
+        return false;
+    }
+    let scoped = format!("{contract}.{circuit}::{field_path}");
+    let scoped_witness = format!("{contract}.{circuit}::{witness}");
+    let scoped_prefixed = format!("{contract}.{circuit}::witness:{field_path}");
+    let scoped_witness_prefixed = format!("{contract}.{circuit}::witness:{witness}");
+    let bare_prefixed = format!("witness:{witness}");
+    let path_prefixed = format!("witness:{field_path}");
+
+    allowed.iter().any(|raw| {
+        // Strip optional static rule prefix like `MP001::`.
+        let pat = raw
+            .split_once("::")
+            .and_then(|(head, rest)| {
+                head.starts_with("MP")
+                    .then_some(rest)
+            })
+            .unwrap_or(raw.as_str());
+        pat == witness
+            || pat == field_path
+            || pat == bare_prefixed
+            || pat == path_prefixed
+            || pat == scoped
+            || pat == scoped_witness
+            || pat == scoped_prefixed
+            || pat == scoped_witness_prefixed
+    })
 }
 
 fn collect_witness_secrets(

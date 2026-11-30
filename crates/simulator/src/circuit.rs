@@ -50,7 +50,9 @@ use moonproof_runtime_ir::RuntimeValue as Value;
 use moonproof_contracts::types::CoinPublicKey;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
-use moonproof_runtime::{ExecutionTrace, IrExecutable, TraceLevel, Witnesses};
+use moonproof_runtime::{
+    ExecutionTrace, IrCoverageCollector, IrCoverageSnapshot, IrExecutable, TraceLevel, Witnesses,
+};
 
 use crate::error::{Result, SimulatorError};
 
@@ -72,6 +74,8 @@ pub struct CircuitSimulator<W: Witnesses + 'static> {
     coverage: crate::cheats::Coverage,
     trace_level: TraceLevel,
     last_trace: Option<ExecutionTrace>,
+    ir_coverage_enabled: bool,
+    last_ir_coverage: Option<IrCoverageSnapshot>,
 }
 
 impl<W: Witnesses + 'static> std::fmt::Debug for CircuitSimulator<W> {
@@ -135,6 +139,8 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             coverage: crate::cheats::Coverage::default(),
             trace_level: TraceLevel::Off,
             last_trace: None,
+            ir_coverage_enabled: false,
+            last_ir_coverage: None,
         })
     }
 
@@ -159,7 +165,36 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             coverage: crate::cheats::Coverage::default(),
             trace_level: TraceLevel::Off,
             last_trace: None,
+            ir_coverage_enabled: false,
+            last_ir_coverage: None,
         }
+    }
+
+    /// Enable or disable deep IR execution coverage collection for subsequent
+    /// calls.
+    #[must_use]
+    pub fn with_ir_coverage(mut self, enabled: bool) -> Self {
+        self.ir_coverage_enabled = enabled;
+        self
+    }
+
+    /// Update whether deep IR execution coverage is collected on subsequent
+    /// calls.
+    pub fn set_ir_coverage(&mut self, enabled: bool) {
+        self.ir_coverage_enabled = enabled;
+    }
+
+    /// Borrow the IR coverage snapshot captured by the most recent
+    /// [`Self::call`] or [`Self::call_tree`] invocation, including partial
+    /// coverage captured up to an assertion revert.
+    #[must_use]
+    pub fn last_ir_coverage(&self) -> Option<&IrCoverageSnapshot> {
+        self.last_ir_coverage.as_ref()
+    }
+
+    /// Take and clear the IR coverage snapshot from the most recent call.
+    pub fn take_last_ir_coverage(&mut self) -> Option<IrCoverageSnapshot> {
+        self.last_ir_coverage.take()
     }
 
     /// Enable or disable execution tracing for subsequent calls.
@@ -269,11 +304,22 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             tblock: self.block_time,
         };
         let mut trace = self.trace_level.is_enabled().then(ExecutionTrace::new);
+        let mut ir_cov = self
+            .ir_coverage_enabled
+            .then(|| IrCoverageCollector::new(self.executable.coverage_map()));
         let outcome = self
             .executable
-            .execute_circuit_traced(circuit_name, ctx, args, self.trace_level, trace.as_mut())
+            .execute_circuit_instrumented(
+                circuit_name,
+                ctx,
+                args,
+                self.trace_level,
+                trace.as_mut(),
+                ir_cov.as_mut(),
+            )
             .await;
         self.last_trace.clone_from(&trace);
+        self.last_ir_coverage = ir_cov.map(|c| c.snapshot());
         self.coverage.record(circuit_name, outcome.is_ok());
         let mut result = outcome.map_err(|e| circuit_error(circuit_name, e))?;
         result.trace = trace;
@@ -308,10 +354,13 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         let mut rng = rand::rngs::StdRng::seed_from_u64(self.block_time.to_secs());
         let mut session = moonproof_runtime::CrossContractSession::new();
         let mut trace = self.trace_level.is_enabled().then(ExecutionTrace::new);
+        let mut ir_cov = self
+            .ir_coverage_enabled
+            .then(|| IrCoverageCollector::new(self.executable.coverage_map()));
         let outcome = loop {
             match self
                 .executable
-                .execute_call_tree_traced(
+                .execute_call_tree_instrumented(
                     &mut rng,
                     circuit_name,
                     ctx.clone(),
@@ -319,6 +368,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
                     &mut session,
                     self.trace_level,
                     trace.as_mut(),
+                    ir_cov.as_mut(),
                 )
                 .await
             {
@@ -346,6 +396,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             }
         };
         self.last_trace = trace;
+        self.last_ir_coverage = ir_cov.map(|c| c.snapshot());
         self.coverage.record(circuit_name, outcome.is_ok());
         let tree = outcome?;
         self.contract_state = tree.root.next_contract_state.clone();

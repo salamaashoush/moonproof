@@ -4,6 +4,7 @@ use anyhow::Result;
 
 use crate::cli::{Cli, Command};
 
+mod audit;
 mod build;
 mod codegen;
 mod compactc;
@@ -69,6 +70,7 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Watch(args) => watch::run(&args),
         Command::Verify(args) => verify::run(args),
         Command::Profile(args) => profile::run(args),
+        Command::Audit(args) => audit::run(&args),
         Command::Pkg(args) => pkg::run(args),
         Command::Tx(args) => tx::run(args, no_keychain),
         Command::Inspect(args) => match args.command {

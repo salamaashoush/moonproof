@@ -39,3 +39,4 @@ the numbers stay reserved so old references resolve unambiguously.
 | [0013](0013-compact-package-manager.md) | Non-Node Compact package manager (`moonproof pkg` via `COMPACT_PATH` + `moonproof.lock`) | Implemented |
 | [0014](0014-ir-execution-tracer-and-privacy-audit.md) | First-class IR execution tracer & runtime witness-exposure auditor | Implemented |
 | [0015](0015-sans-io-deploy-engine-and-cli-refactor.md) | Sans-I/O deploy engine, atomic journal & CLI structural cleanup | Implemented |
+| [0016](0016-deep-coverage-and-privacy-auditing.md) | Deep IR coverage reporting & static/dynamic privacy auditing (`moonproof audit`) | Implemented |

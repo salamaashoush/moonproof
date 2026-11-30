@@ -162,6 +162,22 @@ fn merge_into(base: &mut Config, incoming: &Config) {
             dst.ir_source.clone_from(&t.ir_source);
         }
     }
+    if let Some(a) = &incoming.audit {
+        let dst = base
+            .audit
+            .get_or_insert_with(crate::schema::AuditSection::default);
+        for pat in &a.allow {
+            if !dst.allow.contains(pat) {
+                dst.allow.push(pat.clone());
+            }
+        }
+        if a.fail_on.is_some() {
+            dst.fail_on.clone_from(&a.fail_on);
+        }
+        if a.taint_args.is_some() {
+            dst.taint_args = a.taint_args;
+        }
+    }
     for (key, val) in &incoming.scripts {
         base.scripts.insert(key.clone(), val.clone());
     }
@@ -423,6 +439,7 @@ mod tests {
             codegen: None,
             private_state: None,
             toolchain: None,
+            audit: None,
             scripts: BTreeMap::new(),
             test: toml::Table::new(),
         }

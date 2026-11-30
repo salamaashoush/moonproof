@@ -28,6 +28,7 @@
 //!   codegen-emitted contract bindings.
 
 pub mod compact_types;
+pub mod coverage;
 pub mod cross_contract;
 pub mod error;
 pub mod executable;
@@ -76,6 +77,10 @@ pub use cross_contract::{
     CallTreeOutcome, CallTreeResult, CalleeCall, CalleeContract, CrossContractSession,
 };
 
+pub use coverage::{
+    AssertCoverage, BranchCoverage, BranchKind, CircuitIrCoverage, EmitCoverage,
+    IrCoverageCollector, IrCoverageMap, IrCoverageSnapshot, IrCoverageTotals, LedgerOpCoverage,
+};
 pub use state::{contract_address_to_hex, ContractRuntimeState};
 pub use trace::{ExecutionTrace, TraceEvent, TraceLevel};
 

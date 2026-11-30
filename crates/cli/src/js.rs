@@ -160,6 +160,12 @@ impl Runtime {
         if let Some(audit) = &run.privacy_audit {
             command.env("MOONPROOF_PRIVACY_AUDIT", audit);
         }
+        if let Some(dir) = &run.audit_dir {
+            command.env("MOONPROOF_AUDIT_OUT", dir);
+        }
+        if let Some(allow) = &run.audit_allow {
+            command.env("MOONPROOF_AUDIT_ALLOW", allow);
+        }
         Ok(command)
     }
 
@@ -249,6 +255,10 @@ pub struct TestRun {
     pub trace: Option<String>,
     /// Privacy audit mode forwarded as `MOONPROOF_PRIVACY_AUDIT` (`report` or `fail`).
     pub privacy_audit: Option<String>,
+    /// Where each process writes its privacy audit report, when enabled.
+    pub audit_dir: Option<PathBuf>,
+    /// Comma-separated privacy audit allowlist patterns (`MOONPROOF_AUDIT_ALLOW`).
+    pub audit_allow: Option<String>,
     /// Extra arguments for the runner.
     pub passthrough: Vec<String>,
 }
