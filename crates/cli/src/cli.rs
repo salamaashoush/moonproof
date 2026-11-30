@@ -17,11 +17,11 @@ const LONG_ABOUT: &str = "\
 moonproof — single-binary toolchain for the Compact contract dev workflow on Midnight.
 
 Command groups:
-  Contracts & Quality:  init, build, test, check, audit, profile, deploy, verify,
-                        contract, pkg, codegen, watch
+  Contracts & Quality:  init, build, test, check, fmt, fixup, audit, profile,
+                        deploy, verify, contract, pkg, codegen, watch
   Runtime & Network:    dev, console, run, status, faucet, network, tx, inspect
   Wallets & Keys:       wallet
-  Toolchain & Setup:    toolchain, doctor, config, prove, completions, version
+  Toolchain & Setup:    toolchain, lsp, doctor, config, prove, completions, version
 
 Run `moonproof <COMMAND> --help` for command-specific help.
 
@@ -121,6 +121,12 @@ pub enum Command {
     Build(BuildArgs),
     /// Validate moonproof.toml, contract dependency graph, and static privacy rules.
     Check(CheckArgs),
+    /// Format Compact (`.compact`) contracts using native `format-compact`.
+    Fmt(FmtArgs),
+    /// Migrate and format Compact contracts using native `fixup-compact` with `COMPACT_PATH`.
+    Fixup(FixupArgs),
+    /// Start the compiler-backed Compact Language Server (LSP) over stdio.
+    Lsp(LspArgs),
     /// Deploy contracts to the configured network.
     Deploy(DeployArgs),
     /// Run contract tests on the project's native test runner.
@@ -2175,6 +2181,45 @@ pub struct CheckArgs {
 }
 
 #[derive(Debug, Args)]
+pub struct FmtArgs {
+    /// Compact `.compact` files or directories to format (defaults to project contracts).
+    pub paths: Vec<PathBuf>,
+    /// Check formatting without modifying files (exits non-zero if any file would change).
+    #[arg(long)]
+    pub check: bool,
+    /// Print a line-level diff for any file that differs from canonical formatting.
+    #[arg(long)]
+    pub diff: bool,
+    /// Target line length forwarded to `format-compact --line-length` (default: 100).
+    #[arg(long = "line-length")]
+    pub line_length: Option<u32>,
+    /// Read Compact source from stdin and print formatted output to stdout.
+    #[arg(long, conflicts_with = "paths")]
+    pub stdin: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct FixupArgs {
+    /// Compact `.compact` files or directories to migrate (defaults to project contracts).
+    pub paths: Vec<PathBuf>,
+    /// Check whether migration changes are needed without modifying files.
+    #[arg(long)]
+    pub check: bool,
+    /// Print a line-level diff for any file that would be updated.
+    #[arg(long)]
+    pub diff: bool,
+    /// Forward `--update-Uint-ranges` to `fixup-compact`.
+    #[arg(long = "update-uint-ranges")]
+    pub update_uint_ranges: bool,
+    /// Target line length forwarded to `fixup-compact --line-length` (default: 100).
+    #[arg(long = "line-length")]
+    pub line_length: Option<u32>,
+}
+
+#[derive(Debug, Args)]
+pub struct LspArgs {}
+
+#[derive(Debug, Args)]
 pub struct AuditArgs {
     /// Contract name(s) from `[contracts.*]` to audit (defaults to all).
     #[arg(long = "contract", short = 'c')]
@@ -3257,5 +3302,42 @@ mod tests {
         assert!(parse_duration("").is_err());
         assert!(parse_duration("12y").is_err());
         assert!(parse_duration("nope").is_err());
+    }
+
+    #[test]
+    fn fmt_fixup_and_lsp_commands_parse() {
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "fmt",
+            "--check",
+            "--diff",
+            "--line-length",
+            "88",
+            "contracts/counter.compact",
+        ])
+        .unwrap();
+        let Command::Fmt(f) = cli.command else {
+            panic!()
+        };
+        assert!(f.check);
+        assert!(f.diff);
+        assert_eq!(f.line_length, Some(88));
+        assert_eq!(f.paths, vec![PathBuf::from("contracts/counter.compact")]);
+
+        let cli = Cli::try_parse_from([
+            "moonproof",
+            "fixup",
+            "--check",
+            "--update-uint-ranges",
+        ])
+        .unwrap();
+        let Command::Fixup(fx) = cli.command else {
+            panic!()
+        };
+        assert!(fx.check);
+        assert!(fx.update_uint_ranges);
+
+        let cli = Cli::try_parse_from(["moonproof", "lsp"]).unwrap();
+        assert!(matches!(cli.command, Command::Lsp(_)));
     }
 }

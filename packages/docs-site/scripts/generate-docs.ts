@@ -99,6 +99,8 @@ function generateCliReference(): void {
         'build',
         'test',
         'check',
+        'fmt',
+        'fixup',
         'audit',
         'profile',
         'deploy',
@@ -119,7 +121,7 @@ function generateCliReference(): void {
     },
     {
       title: 'Toolchain & Setup',
-      commands: ['toolchain', 'doctor', 'config', 'prove', 'completions', 'version'],
+      commands: ['toolchain', 'lsp', 'doctor', 'config', 'prove', 'completions', 'version'],
     },
   ];
 

@@ -34,12 +34,10 @@ Tracked, research-first backlog of high-value framework capabilities for Midnigh
 - **Verified against:** real `compactc 0.36.1` compilation of contracts importing `"openzeppelin/security/Gate"` with nested relative imports (`../utils/Helper`) — zero Node.js, zero `node_modules`.
 
 ### P3 — Canonical Compact Formatting, Migration & Real Compiler-Backed LSP (`moonproof fmt`, `moonproof fixup`, `moonproof lsp`)
-- **Status:** Planned (needs RFC 0014)
-- **Verified upstream facts:** Official Compact toolchains (`~/.compact/versions/<ver>/<triple>/`) ALREADY ship native `format-compact` (`--line-length <n>`, `--vscode`) and `fixup-compact` (`--update-Uint-ranges`, `--compact-path`), AND `compactc --skip-zk --vscode` emits single-line VS Code-formatted compiler diagnostics! Furthermore, upstream maintains `tree-sitter-compact` / `compact-tree-sitter`.
-- **Research prerequisites:**
-  - Never build a toy regex formatter or regex-only LSP.
-  - Design `moonproof fmt` / `moonproof fixup` as first-class wrappers around the active pinned `format-compact` / `fixup-compact` binaries in `moonproof-compactc-runner` (adding `--check` for CI and automatic `--compact-path` forwarding).
-  - Design `moonproof lsp` combining official `tree-sitter-compact` grammar (for accurate syntax trees, symbols, folding, semantic tokens, hover) + debounced `compactc --skip-zk --vscode` for real type/disclosure/constraint diagnostics + `format-compact` for formatting + CodeLens running `moonproof test` / `moonproof snapshot`.
+- **Status:** Implemented — [RFC 0017](rfcs/0017-compact-fmt-fixup-and-lsp.md) (`crates/compactc-runner/src/tools.rs`, `crates/lsp/src/{syntax,analysis,server}.rs`, `crates/cli/src/commands/{fmt,lsp}.rs`)
+- **Capabilities:**
+  - **Native Tool Wrappers:** `resolve_format_compact` / `resolve_fixup_compact` (with fork → base upstream version fallback), `moonproof fmt` (`--check`, `--diff`, `--line-length`, `--stdin`, `--json`, mtime-preserving writes), and `moonproof fixup` (`--check`, `--diff`, `--update-uint-ranges`, automatic `--compact-path <project>/.moonproof/deps`).
+  - **Compiler-Backed LSP (`moonproof lsp`):** `tower-lsp-server` stdio server combining `tree-sitter-compact` CST parsing (document symbols, folding, go-to-definition, hover, keywords/stdlib/`moonproof pkg` import completions), debounced `compactc --skip-zk --vscode` diagnostics, **live inline `MP001`–`MP005` static privacy diagnostics**, native `format-compact` formatting, and `.moonproof-profile` `k`/rows/cliff CodeLens & hover annotations.
 
 ### P4 — Real IR Execution Tracer (`-vv` / `-vvv` / `--trace`) & Runtime Witness-Exposure Auditor
 - **Status:** Implemented — [RFC 0014](rfcs/0014-ir-execution-tracer-and-privacy-audit.md) & [RFC 0016](rfcs/0016-deep-coverage-and-privacy-auditing.md) (`crates/runtime/src/{trace.rs,coverage.rs}`, `crates/runtime/src/ir/interp.rs`, `crates/simulator/src/circuit.rs`, `crates/contracts/src/audit.rs`, `crates/testkit/src/{audit.rs,coverage.rs,chain.rs,project.rs}`, `crates/config/src/{schema.rs,resolver.rs}`, `crates/cli/src/commands/{audit.rs,test.rs}`, `crates/cli/src/js.rs`)

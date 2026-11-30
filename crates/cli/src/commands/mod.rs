@@ -17,8 +17,10 @@ pub mod deploy;
 mod dev;
 mod doctor;
 mod faucet;
+mod fmt;
 pub mod init;
 mod inspect;
+mod lsp;
 mod network;
 mod pkg;
 mod profile;
@@ -67,6 +69,9 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Contract(args) => contract::run(args),
         Command::Build(args) => build::run(&args),
         Command::Check(args) => check::run(&args),
+        Command::Fmt(args) => fmt::run_fmt(&args),
+        Command::Fixup(args) => fmt::run_fixup(&args),
+        Command::Lsp(args) => lsp::run(&args),
         Command::Deploy(args) => deploy::run(args, no_keychain),
         Command::Test(args) => test::run(&args, verbose),
         Command::Watch(args) => watch::run(&args),

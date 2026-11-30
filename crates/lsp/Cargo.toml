@@ -1,0 +1,29 @@
+[package]
+name = "moonproof-lsp"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Compiler-backed Language Server Protocol (LSP) server for Midnight Compact contracts — Tree-sitter syntax analysis, debounced compactc --skip-zk diagnostics, live MP001-MP005 privacy auditing, format-compact formatting, and circuit cost CodeLens."
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+dashmap = "6"
+moonproof-compact-lift = { workspace = true }
+moonproof-compactc-runner = { workspace = true }
+moonproof-config = { workspace = true }
+moonproof-contracts = { workspace = true }
+moonproof-runtime-ir = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-std", "rt-multi-thread", "sync", "time", "macros"] }
+toml = { workspace = true }
+tower-lsp-server = "0.23"
+tracing = { workspace = true }
+tree-sitter = "0.25"
+tree-sitter-compact = "0.3"

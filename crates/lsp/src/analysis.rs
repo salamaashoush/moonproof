@@ -1,0 +1,457 @@
+//! Compiler + live static privacy audit + `.moonproof-profile` + package
+//! resolution engine backing `moonproof lsp`.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use moonproof_compactc_runner::{
+    check_source_with_options, CompileOptions, DiagnosticSeverity as CompilerSeverity,
+};
+use moonproof_config::paths::deps_dir;
+use moonproof_config::schema::Config;
+use moonproof_contracts::audit::{audit_ir, Severity as AuditSeverity, StaticAuditOptions};
+use moonproof_runtime_ir::RuntimeIr;
+use serde::Deserialize;
+use tower_lsp_server::ls_types::{
+    Diagnostic, DiagnosticSeverity, NumberOrString, Position, Range,
+};
+
+use crate::syntax::{CompactSymbol, CompactSymbolKind};
+
+/// Discovered Moonproof project context for a `.compact` document.
+#[derive(Debug, Clone, Default)]
+pub struct ProjectContext {
+    pub root: Option<PathBuf>,
+    pub compact_paths: Vec<PathBuf>,
+    pub audit_allow: Vec<String>,
+}
+
+/// Cached circuit cost summary loaded from `<project>/.moonproof-profile`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CircuitProfileHint {
+    pub k: u8,
+    pub rows: u64,
+    pub domain_size: u64,
+    pub utilization_pct: f64,
+    pub cliff_warning: bool,
+}
+
+/// Locate the nearest `moonproof.toml` ancestor for `source_path` and collect
+/// `COMPACT_PATH` search dirs + `[audit] allow` entries.
+#[must_use]
+pub fn discover_project(source_path: &Path) -> ProjectContext {
+    let mut dir = source_path.parent();
+    while let Some(cur) = dir {
+        let manifest = cur.join("moonproof.toml");
+        if manifest.is_file() {
+            let mut ctx = ProjectContext {
+                root: Some(cur.to_path_buf()),
+                compact_paths: Vec::new(),
+                audit_allow: Vec::new(),
+            };
+            let deps = deps_dir(cur);
+            if deps.is_dir() {
+                ctx.compact_paths.push(deps);
+            }
+            if let Ok(raw) = std::fs::read_to_string(&manifest) {
+                if let Ok(cfg) = toml::from_str::<Config>(&raw) {
+                    if let Some(audit) = cfg.audit {
+                        ctx.audit_allow = audit.allow;
+                    }
+                }
+            }
+            return ctx;
+        }
+        dir = cur.parent();
+    }
+    ProjectContext::default()
+}
+
+/// Run `compactc --skip-zk --vscode` on `text` (preserving sibling relative
+/// `.compact` files in a scratch dir when unsaved), then run static IR privacy
+/// auditing (`MP001`–`MP005`) if compilation succeeds.
+#[must_use]
+pub fn analyze_document(
+    source_path: &Path,
+    text: &str,
+    symbols: &[CompactSymbol],
+) -> Vec<Diagnostic> {
+    let project = discover_project(source_path);
+    let Ok(scratch) = tempfile::tempdir() else {
+        return Vec::new();
+    };
+
+    // Determine whether we can compile directly from disk (buffer matches file)
+    // or materialize a scratch copy with sibling `.compact` files for relative imports.
+    let disk_matches = std::fs::read_to_string(source_path).is_ok_and(|disk| disk == text);
+
+    let compile_target = if disk_matches && source_path.is_file() {
+        source_path.to_path_buf()
+    } else {
+        let src_dir = scratch.path().join("src");
+        if std::fs::create_dir_all(&src_dir).is_err() {
+            return Vec::new();
+        }
+        if let Some(parent) = source_path.parent() {
+            let _ = copy_compact_siblings(parent, &src_dir);
+        }
+        let file_name = source_path
+            .file_name()
+            .unwrap_or_else(|| std::ffi::OsStr::new("contract.compact"));
+        let target = src_dir.join(file_name);
+        if std::fs::write(&target, text).is_err() {
+            return Vec::new();
+        }
+        target
+    };
+
+    let out_dir = scratch.path().join("out");
+    let options = CompileOptions {
+        compact_paths: project.compact_paths.clone(),
+        skip_zk: true,
+    };
+
+    let Ok(check) = check_source_with_options(&compile_target, &out_dir, &options) else {
+        // `compactc` is not installed — degrade gracefully to CST-only mode.
+        return Vec::new();
+    };
+
+    let mut diagnostics = Vec::new();
+    for diag in &check.diagnostics {
+        let line = diag.line.saturating_sub(1);
+        let col = diag.column.saturating_sub(1);
+        let end_col = line_end_col(text, line).max(col + 1);
+        diagnostics.push(Diagnostic {
+            range: Range::new(Position::new(line, col), Position::new(line, end_col)),
+            severity: Some(match diag.severity {
+                CompilerSeverity::Error => DiagnosticSeverity::ERROR,
+                CompilerSeverity::Warning => DiagnosticSeverity::WARNING,
+            }),
+            code: None,
+            code_description: None,
+            source: Some("compactc".to_owned()),
+            message: diag.message.clone(),
+            related_information: None,
+            tags: None,
+            data: None,
+        });
+    }
+
+    // When compilation succeeds, run static IR privacy auditing (`MP001`–`MP005`)
+    // inline and map every finding onto its circuit/witness declaration line.
+    if check.success {
+        if let Some(ir) = load_runtime_ir(&out_dir) {
+            let contract_name = source_path
+                .file_stem()
+                .map_or_else(|| "contract".to_owned(), |s| s.to_string_lossy().into_owned());
+            let audit_opts = StaticAuditOptions {
+                allow: project.audit_allow,
+                taint_args: false,
+            };
+            let report = audit_ir(&contract_name, &ir, &audit_opts);
+            for finding in &report.findings {
+                let range = find_symbol_range(symbols, &finding.circuit, Some(&finding.source));
+                let message = format!(
+                    "{} ({}) — {}\nFix: {}",
+                    finding.rule_id,
+                    finding.rule.slug(),
+                    finding.message,
+                    finding.remediation
+                );
+                diagnostics.push(Diagnostic {
+                    range,
+                    severity: Some(match finding.severity {
+                        AuditSeverity::High => DiagnosticSeverity::ERROR,
+                        AuditSeverity::Medium => DiagnosticSeverity::WARNING,
+                        AuditSeverity::Low => DiagnosticSeverity::INFORMATION,
+                    }),
+                    code: Some(NumberOrString::String(finding.rule_id.clone())),
+                    code_description: None,
+                    source: Some("moonproof-audit".to_owned()),
+                    message,
+                    related_information: None,
+                    tags: None,
+                    data: None,
+                });
+            }
+        }
+    }
+
+    diagnostics
+}
+
+fn load_runtime_ir(out_dir: &Path) -> Option<RuntimeIr> {
+    let root_cbor = out_dir.join("runtime-ir.cbor");
+    if root_cbor.is_file() {
+        return moonproof_runtime_ir::from_path(&root_cbor).ok();
+    }
+    let compiler_cbor = out_dir.join("compiler").join("runtime-ir.cbor");
+    if compiler_cbor.is_file() {
+        return moonproof_runtime_ir::from_path(&compiler_cbor).ok();
+    }
+    if out_dir.join("contract").join("index.js").is_file()
+        || out_dir.join("contract").join("index.cjs").is_file()
+    {
+        return moonproof_compact_lift::lift_index_js(out_dir).ok();
+    }
+    None
+}
+
+fn find_symbol_range(
+    symbols: &[CompactSymbol],
+    circuit_name: &str,
+    witness_name: Option<&str>,
+) -> Range {
+    if let Some(sym) = symbols
+        .iter()
+        .find(|s| s.kind == CompactSymbolKind::Circuit && s.name == circuit_name)
+    {
+        return sym.selection_range;
+    }
+    if let Some(w) = witness_name {
+        if let Some(sym) = symbols
+            .iter()
+            .find(|s| s.kind == CompactSymbolKind::Witness && s.name == w)
+        {
+            return sym.selection_range;
+        }
+    }
+    Range::new(Position::new(0, 0), Position::new(0, 1))
+}
+
+fn line_end_col(text: &str, line_zero_based: u32) -> u32 {
+    text.lines()
+        .nth(line_zero_based as usize)
+        .map_or(1, |l| u32::try_from(l.len()).unwrap_or(u32::MAX))
+}
+
+fn copy_compact_siblings(src_dir: &Path, dst_dir: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(src_dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if matches!(
+            name_str.as_ref(),
+            ".git" | ".moonproof" | "managed" | "target" | "node_modules"
+        ) {
+            continue;
+        }
+        let src = entry.path();
+        let dst = dst_dir.join(&name);
+        if src.is_dir() {
+            std::fs::create_dir_all(&dst)?;
+            copy_compact_siblings(&src, &dst)?;
+        } else if src.extension().and_then(|e| e.to_str()) == Some("compact") {
+            let _ = std::fs::copy(&src, &dst);
+        }
+    }
+    Ok(())
+}
+
+/// Resolve an `import "..."` module specifier to an on-disk `.compact` file
+/// (trying relative to `source_path` first, then each `COMPACT_PATH` dir).
+#[must_use]
+pub fn resolve_import_path(source_path: &Path, module_spec: &str) -> Option<PathBuf> {
+    let rel = if module_spec.ends_with(".compact") {
+        module_spec.to_owned()
+    } else {
+        format!("{module_spec}.compact")
+    };
+
+    if let Some(parent) = source_path.parent() {
+        let cand = parent.join(&rel);
+        if cand.is_file() {
+            return Some(cand.canonicalize().unwrap_or(cand));
+        }
+    }
+
+    let project = discover_project(source_path);
+    for dir in &project.compact_paths {
+        let cand = dir.join(&rel);
+        if cand.is_file() {
+            return Some(cand.canonicalize().unwrap_or(cand));
+        }
+    }
+    None
+}
+
+/// Enumerate importable module paths (without `.compact` suffix) available
+/// under `.moonproof/deps/` for autocomplete inside `import "..."`.
+#[must_use]
+pub fn list_package_imports(source_path: &Path) -> Vec<String> {
+    let project = discover_project(source_path);
+    let mut out = Vec::new();
+    for dir in &project.compact_paths {
+        collect_rel_compact_modules(dir, dir, &mut out);
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn collect_rel_compact_modules(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_rel_compact_modules(root, &path, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("compact") {
+            if let Ok(rel) = path.strip_prefix(root) {
+                let s = rel.to_string_lossy().replace('\\', "/");
+                let without_ext = s.strip_suffix(".compact").unwrap_or(&s);
+                out.push(without_ext.to_owned());
+            }
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ProfileFile {
+    #[serde(default)]
+    contracts: BTreeMap<String, ProfileContract>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ProfileContract {
+    #[serde(default)]
+    circuits: BTreeMap<String, ProfileCircuit>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ProfileCircuit {
+    k: u8,
+    rows: u64,
+}
+
+/// Load cached circuit `k` and `rows` hints for `source_path` from
+/// `<project>/.moonproof-profile`, when present.
+#[must_use]
+pub fn load_circuit_profile_hints(source_path: &Path) -> BTreeMap<String, CircuitProfileHint> {
+    let project = discover_project(source_path);
+    let Some(root) = project.root else {
+        return BTreeMap::new();
+    };
+    let profile_path = root.join(".moonproof-profile");
+    let Ok(raw) = std::fs::read_to_string(&profile_path) else {
+        return BTreeMap::new();
+    };
+    let Ok(parsed) = serde_json::from_str::<ProfileFile>(&raw) else {
+        return BTreeMap::new();
+    };
+
+    let stem = source_path
+        .file_stem()
+        .map_or_default(|s| s.to_string_lossy().into_owned());
+    let Some(contract) = parsed.contracts.get(&stem) else {
+        return BTreeMap::new();
+    };
+
+    contract
+        .circuits
+        .iter()
+        .map(|(name, c)| {
+            let domain_size = 1u64.checked_shl(u32::from(c.k)).unwrap_or(u64::MAX);
+            #[allow(clippy::cast_precision_loss)]
+            let utilization_pct = if domain_size > 0 {
+                (c.rows as f64 / domain_size as f64) * 100.0
+            } else {
+                0.0
+            };
+            (
+                name.clone(),
+                CircuitProfileHint {
+                    k: c.k,
+                    rows: c.rows,
+                    domain_size,
+                    utilization_pct,
+                    cliff_warning: utilization_pct >= 85.0,
+                },
+            )
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_package_imports_and_lists_completions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path();
+        std::fs::write(project.join("moonproof.toml"), "[project]\nname = \"demo\"\n").unwrap();
+        let oz_access = project.join(".moonproof/deps/openzeppelin/access");
+        std::fs::create_dir_all(&oz_access).unwrap();
+        let ownable = oz_access.join("Ownable.compact");
+        std::fs::write(&ownable, "pragma language_version >= 0.28;\n").unwrap();
+
+        let contract = project.join("contracts/vault.compact");
+        std::fs::create_dir_all(contract.parent().unwrap()).unwrap();
+        std::fs::write(&contract, "").unwrap();
+
+        let resolved = resolve_import_path(&contract, "openzeppelin/access/Ownable").unwrap();
+        assert_eq!(resolved, ownable.canonicalize().unwrap());
+
+        let imports = list_package_imports(&contract);
+        assert_eq!(imports, vec!["openzeppelin/access/Ownable".to_owned()]);
+    }
+
+    #[test]
+    fn loads_profile_hints_from_dot_moonproof_profile() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path();
+        std::fs::write(project.join("moonproof.toml"), "[project]\nname = \"demo\"\n").unwrap();
+        std::fs::write(
+            project.join(".moonproof-profile"),
+            r#"{
+              "contracts": {
+                "predicate_registry": {
+                  "circuits": {
+                    "attestAgeGte": { "k": 14, "rows": 16356 }
+                  }
+                }
+              }
+            }"#,
+        )
+        .unwrap();
+        let contract = project.join("contracts/predicate_registry.compact");
+        std::fs::create_dir_all(contract.parent().unwrap()).unwrap();
+        std::fs::write(&contract, "").unwrap();
+
+        let hints = load_circuit_profile_hints(&contract);
+        let hint = hints.get("attestAgeGte").expect("hint loaded");
+        assert_eq!(hint.k, 14);
+        assert_eq!(hint.rows, 16_356);
+        assert_eq!(hint.domain_size, 16_384);
+        assert!(hint.cliff_warning);
+    }
+
+    #[test]
+    fn live_analysis_detects_static_privacy_leak_when_compactc_installed() {
+        if moonproof_compactc_runner::resolve_compactc().is_none() {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("leaky.compact");
+        let text = "\
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+witness secret(): Uint<32>;
+export circuit leakDirect(): Uint<32> {
+  return disclose(secret());
+}
+";
+        std::fs::write(&src, text).unwrap();
+        let tree = crate::syntax::parse_compact(text).unwrap();
+        let symbols = crate::syntax::extract_symbols(text, &tree);
+
+        let diags = analyze_document(&src, text, &symbols);
+        assert!(
+            diags.iter().any(|d| d.source.as_deref() == Some("moonproof-audit")
+                && matches!(&d.code, Some(NumberOrString::String(c)) if c == "MP001")),
+            "expected MP001 diagnostic from live LSP analysis, got: {diags:?}"
+        );
+    }
+}

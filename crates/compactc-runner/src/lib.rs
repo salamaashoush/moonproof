@@ -24,6 +24,13 @@ use std::time::SystemTime;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
+pub mod tools;
+pub use tools::{
+    base_upstream_version, check_source_with_options, fixup_source, format_source, format_text,
+    parse_vscode_diagnostics, resolve_fixup_compact, resolve_format_compact, resolve_tool_binary,
+    CheckOutput, CompilerDiagnostic, DiagnosticSeverity, FixupOptions, FormatOptions,
+};
+
 const COMPACT_DIR: &str = ".compact";
 
 /// Outcome of a compile attempt.
@@ -371,7 +378,7 @@ fn max_compact_mtime(dir: &Path) -> Option<SystemTime> {
     best
 }
 
-fn which(bin: &str) -> Option<PathBuf> {
+pub(crate) fn which(bin: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path) {
         let candidate = dir.join(bin);
@@ -382,7 +389,7 @@ fn which(bin: &str) -> Option<PathBuf> {
     None
 }
 
-fn compact_root() -> Option<PathBuf> {
+pub(crate) fn compact_root() -> Option<PathBuf> {
     Some(dirs::home_dir()?.join(COMPACT_DIR))
 }
 

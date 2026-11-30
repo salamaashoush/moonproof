@@ -20,7 +20,10 @@ fn main() -> ExitCode {
     // it: moonproof's progress logs start one level quieter there.
     let hosts_program = matches!(
         cli.command,
-        cli::Command::Run(_) | cli::Command::Console(_) | cli::Command::Test(_)
+        cli::Command::Run(_)
+            | cli::Command::Console(_)
+            | cli::Command::Test(_)
+            | cli::Command::Lsp(_)
     );
     let quiet = cli.quiet.saturating_add(u8::from(hosts_program));
     logging::init(cli.verbose, quiet, cli.log_format);

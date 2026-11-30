@@ -32,6 +32,9 @@ Every subcommand supports global `--json` (shorthand for `--output json`), `--co
 | [`moonproof contract`](#moonproof-contract) | Manage, call, and read Compact contracts |
 | [`moonproof build`](#moonproof-build) | Compile contracts, regenerate bindings, and build the project |
 | [`moonproof check`](#moonproof-check) | Validate moonproof.toml, contract dependency graph, and static privacy rules |
+| [`moonproof fmt`](#moonproof-fmt) | Format Compact (`.compact`) contracts using native `format-compact` |
+| [`moonproof fixup`](#moonproof-fixup) | Migrate and format Compact contracts using native `fixup-compact` with `COMPACT_PATH` |
+| [`moonproof lsp`](#moonproof-lsp) | Start the compiler-backed Compact Language Server (LSP) over stdio |
 | [`moonproof deploy`](#moonproof-deploy) | Deploy contracts to the configured network |
 | [`moonproof test`](#moonproof-test) | Run contract tests on the project's native test runner |
 | [`moonproof watch`](#moonproof-watch) | Re-run a command on file changes (defaults to `moonproof build && moonproof test`) |
@@ -371,6 +374,150 @@ Options:
 
       --json
           Shorthand for `--output json` (applies to every subcommand)
+
+      --color <COLOR>
+          When to use ANSI colors in human output (`auto`, `always`, `never`)
+
+          Possible values:
+          - auto:   Enable color when stdout/stderr is a TTY and `NO_COLOR` is unset
+          - always: Always emit ANSI color escapes
+          - never:  Never emit ANSI color escapes
+          
+          [default: auto]
+
+      --log-format <LOG_FORMAT>
+          Diagnostic log format on stderr
+          
+          [default: human]
+          [possible values: human, json]
+
+      --no-keychain
+          Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
+
+  -y, --yes
+          Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+```
+
+### `moonproof fmt`
+
+```text
+Format Compact (`.compact`) contracts using native `format-compact`
+
+Usage: moonproof fmt [OPTIONS] [PATHS]...
+
+Arguments:
+  [PATHS]...
+          Compact `.compact` files or directories to format (defaults to project contracts)
+
+Options:
+      --check
+          Check formatting without modifying files (exits non-zero if any file would change)
+
+  -v, --verbose...
+          Increase log verbosity (-v = debug, -vv = trace + circuit call traces in `moonproof test`, -vvv = full IR execution traces)
+
+      --diff
+          Print a line-level diff for any file that differs from canonical formatting
+
+  -q, --quiet...
+          Decrease log verbosity (-q = warn, -qq = error)
+
+      --line-length <LINE_LENGTH>
+          Target line length forwarded to `format-compact --line-length` (default: 100)
+
+      --output <output_mode>
+          Output format for command results (`human` or `json`)
+
+          Possible values:
+          - human: Styled human-readable output (tables, status badges, hints)
+          - json:  Machine-readable JSON on stdout; diagnostics strictly on stderr
+          
+          [env: MOONPROOF_OUTPUT=]
+          [default: human]
+
+      --json
+          Shorthand for `--output json` (applies to every subcommand)
+
+      --stdin
+          Read Compact source from stdin and print formatted output to stdout
+
+      --color <COLOR>
+          When to use ANSI colors in human output (`auto`, `always`, `never`)
+
+          Possible values:
+          - auto:   Enable color when stdout/stderr is a TTY and `NO_COLOR` is unset
+          - always: Always emit ANSI color escapes
+          - never:  Never emit ANSI color escapes
+          
+          [default: auto]
+
+      --log-format <LOG_FORMAT>
+          Diagnostic log format on stderr
+          
+          [default: human]
+          [possible values: human, json]
+
+      --no-keychain
+          Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
+
+  -y, --yes
+          Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+```
+
+### `moonproof fixup`
+
+```text
+Migrate and format Compact contracts using native `fixup-compact` with `COMPACT_PATH`
+
+Usage: moonproof fixup [OPTIONS] [PATHS]...
+
+Arguments:
+  [PATHS]...
+          Compact `.compact` files or directories to migrate (defaults to project contracts)
+
+Options:
+      --check
+          Check whether migration changes are needed without modifying files
+
+  -v, --verbose...
+          Increase log verbosity (-v = debug, -vv = trace + circuit call traces in `moonproof test`, -vvv = full IR execution traces)
+
+      --diff
+          Print a line-level diff for any file that would be updated
+
+  -q, --quiet...
+          Decrease log verbosity (-q = warn, -qq = error)
+
+      --output <output_mode>
+          Output format for command results (`human` or `json`)
+
+          Possible values:
+          - human: Styled human-readable output (tables, status badges, hints)
+          - json:  Machine-readable JSON on stdout; diagnostics strictly on stderr
+          
+          [env: MOONPROOF_OUTPUT=]
+          [default: human]
+
+      --update-uint-ranges
+          Forward `--update-Uint-ranges` to `fixup-compact`
+
+      --json
+          Shorthand for `--output json` (applies to every subcommand)
+
+      --line-length <LINE_LENGTH>
+          Target line length forwarded to `fixup-compact --line-length` (default: 100)
 
       --color <COLOR>
           When to use ANSI colors in human output (`auto`, `always`, `never`)
@@ -5517,6 +5664,62 @@ Options:
 Re-verify every installed compactc against its pin
 
 Usage: moonproof toolchain verify [OPTIONS]
+
+Options:
+  -v, --verbose...
+          Increase log verbosity (-v = debug, -vv = trace + circuit call traces in `moonproof test`, -vvv = full IR execution traces)
+
+  -q, --quiet...
+          Decrease log verbosity (-q = warn, -qq = error)
+
+      --output <output_mode>
+          Output format for command results (`human` or `json`)
+
+          Possible values:
+          - human: Styled human-readable output (tables, status badges, hints)
+          - json:  Machine-readable JSON on stdout; diagnostics strictly on stderr
+          
+          [env: MOONPROOF_OUTPUT=]
+          [default: human]
+
+      --json
+          Shorthand for `--output json` (applies to every subcommand)
+
+      --color <COLOR>
+          When to use ANSI colors in human output (`auto`, `always`, `never`)
+
+          Possible values:
+          - auto:   Enable color when stdout/stderr is a TTY and `NO_COLOR` is unset
+          - always: Always emit ANSI color escapes
+          - never:  Never emit ANSI color escapes
+          
+          [default: auto]
+
+      --log-format <LOG_FORMAT>
+          Diagnostic log format on stderr
+          
+          [default: human]
+          [possible values: human, json]
+
+      --no-keychain
+          Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
+
+  -y, --yes
+          Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+```
+
+### `moonproof lsp`
+
+```text
+Start the compiler-backed Compact Language Server (LSP) over stdio
+
+Usage: moonproof lsp [OPTIONS]
 
 Options:
   -v, --verbose...
