@@ -27,17 +27,18 @@
 
 use std::collections::BTreeMap;
 
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_runtime_ir::ir::{FieldType, TypeDescriptor};
 use moonproof_runtime_ir::{RuntimeValue, VmInstr};
 use oxc_ast::ast::{
-    Argument, ArrayExpression, ArrayExpressionElement, Expression, ObjectExpression,
-    ObjectPropertyKind,
+    Argument, ArrayExpression, ArrayExpressionElement, BinaryOperator, Expression,
+    ObjectExpression, ObjectPropertyKind,
 };
 
 use crate::ast_util as ast;
 use crate::descriptors::Descriptors;
 use crate::error::{LiftError, Result};
-use crate::value_encode::descriptor_to_value;
+use crate::lift_ctx::LiftCtx;
+use crate::value_encode::{descriptor_to_value, expr_to_value};
 
 /// Lift the op-array literal passed to `queryLedgerState`.
 pub fn lift_op_array(
@@ -45,16 +46,33 @@ pub fn lift_op_array(
     desc: &Descriptors,
     reset: bool,
 ) -> Result<Vec<VmInstr>> {
+    lift_op_array_with_ctx(arr, desc, None, reset)
+}
+
+/// Lift the op-array literal with an optional full [`LiftCtx`] so non-trivial
+/// expressions embedded inside `toValue(...)` (e.g. MIP-0002 event payloads)
+/// lift using the circuit expression lifter.
+pub fn lift_op_array_with_ctx(
+    arr: &ArrayExpression<'_>,
+    desc: &Descriptors,
+    ctx: Option<&LiftCtx<'_>>,
+    reset: bool,
+) -> Result<Vec<VmInstr>> {
     arr.elements
         .iter()
-        .map(|el| lift_op(el, desc, reset))
+        .map(|el| lift_op(el, desc, ctx, reset))
         .collect()
 }
 
-fn lift_op(el: &ArrayExpressionElement<'_>, desc: &Descriptors, reset: bool) -> Result<VmInstr> {
+fn lift_op(
+    el: &ArrayExpressionElement<'_>,
+    desc: &Descriptors,
+    ctx: Option<&LiftCtx<'_>>,
+    reset: bool,
+) -> Result<VmInstr> {
     match el {
-        ArrayExpressionElement::ObjectExpression(o) => lift_op_object(o, desc, reset),
-        // bare `'member'` / `'root'` / `'size'` / `'eq'` etc.
+        ArrayExpressionElement::ObjectExpression(o) => lift_op_object(o, desc, ctx, reset),
+        // bare `'member'` / `'root'` / `'size'` / `'eq'` / `'log'` etc.
         ArrayExpressionElement::StringLiteral(s) => {
             let name = s
                 .value
@@ -75,7 +93,12 @@ fn single_op(name: String) -> VmInstr {
     VmInstr(map)
 }
 
-fn lift_op_object(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) -> Result<VmInstr> {
+fn lift_op_object(
+    o: &ObjectExpression<'_>,
+    desc: &Descriptors,
+    ctx: Option<&LiftCtx<'_>>,
+    reset: bool,
+) -> Result<VmInstr> {
     let mut props = o.properties.iter().filter_map(|p| match p {
         ObjectPropertyKind::ObjectProperty(op) => Some(op),
         ObjectPropertyKind::SpreadProperty(_) => None,
@@ -105,7 +128,7 @@ fn lift_op_object(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) -> 
         };
         let key = ast::key_name(&arg.key)
             .ok_or_else(|| LiftError::shape(format!("vm-op `{op_name}`"), "computed arg key"))?;
-        map.insert(key.to_owned(), lift_value(&arg.value, desc, reset)?);
+        map.insert(key.to_owned(), lift_value(&arg.value, desc, ctx, reset)?);
     }
 
     Ok(VmInstr(map))
@@ -114,17 +137,29 @@ fn lift_op_object(o: &ObjectExpression<'_>, desc: &Descriptors, reset: bool) -> 
 /// Lift a value appearing inside a VM op (op args, path elements, align
 /// / ref units, state-values). Recognizes compactc's structural shapes
 /// before falling back to plain-literal recursion.
-fn lift_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Result<RuntimeValue> {
+fn lift_value(
+    e: &Expression<'_>,
+    desc: &Descriptors,
+    ctx: Option<&LiftCtx<'_>>,
+    reset: bool,
+) -> Result<RuntimeValue> {
     match ast::unparen(e) {
-        Expression::ObjectExpression(o) => lift_object_value(o, desc, reset),
+        Expression::ObjectExpression(o) => lift_object_value(o, desc, ctx, reset),
         Expression::ArrayExpression(a) => Ok(RuntimeValue::Array(
             a.elements
                 .iter()
-                .map(|el| lift_element_value(el, desc, reset))
+                .map(|el| lift_element_value(el, desc, ctx, reset))
                 .collect::<Result<_>>()?,
         )),
         Expression::CallExpression(_) | Expression::StaticMemberExpression(_) => {
-            lift_call_value(e, desc, reset)
+            lift_call_value(e, desc, ctx, reset)
+        }
+        Expression::BinaryExpression(b) if b.operator == BinaryOperator::Addition => {
+            let mut map = BTreeMap::new();
+            map.insert("vm".to_owned(), RuntimeValue::String("add".to_owned()));
+            map.insert("left".to_owned(), lift_value(&b.left, desc, ctx, reset)?);
+            map.insert("right".to_owned(), lift_value(&b.right, desc, ctx, reset)?);
+            Ok(RuntimeValue::Object(map))
         }
         Expression::NumericLiteral(n) => ast::number_as(n.value)
             .map(RuntimeValue::Int)
@@ -150,10 +185,11 @@ fn lift_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Result<Run
 fn lift_element_value(
     el: &ArrayExpressionElement<'_>,
     desc: &Descriptors,
+    ctx: Option<&LiftCtx<'_>>,
     reset: bool,
 ) -> Result<RuntimeValue> {
     match el {
-        ArrayExpressionElement::ObjectExpression(o) => lift_object_value(o, desc, reset),
+        ArrayExpressionElement::ObjectExpression(o) => lift_object_value(o, desc, ctx, reset),
         ArrayExpressionElement::NumericLiteral(n) => ast::number_as(n.value)
             .map(RuntimeValue::Int)
             .ok_or_else(|| LiftError::shape("vm-op", "number is not an integer")),
@@ -177,6 +213,7 @@ fn lift_element_value(
 fn lift_value_to_int(
     call: &oxc_ast::ast::CallExpression<'_>,
     desc: &Descriptors,
+    ctx: Option<&LiftCtx<'_>>,
     reset: bool,
 ) -> Result<RuntimeValue> {
     let vtb_call = ast::as_call(call_arg(call, 0)?)
@@ -192,18 +229,23 @@ fn lift_value_to_int(
         "vm".to_owned(),
         RuntimeValue::String("value->int".to_owned()),
     );
-    map.insert("value".to_owned(), lift_value(unit, desc, reset)?);
+    map.insert("value".to_owned(), lift_value(unit, desc, ctx, reset)?);
     Ok(RuntimeValue::Object(map))
 }
 
 /// Call / member shapes: `StateValue.newCell(...)`, `newNull()`,
-/// `leafHash(...)`, `parseInt(valueToBigInt(...))`, and the trailing
-/// `.encode()`.
-fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Result<RuntimeValue> {
+/// `leafHash(...)`, `runtimeCoinCommitment(...)`, `parseInt(valueToBigInt(...))`,
+/// and the trailing `.encode()`.
+fn lift_call_value(
+    e: &Expression<'_>,
+    desc: &Descriptors,
+    ctx: Option<&LiftCtx<'_>>,
+    reset: bool,
+) -> Result<RuntimeValue> {
     if let Some(call) = ast::as_call(e)
         && ast::as_ident(&call.callee) == Some("parseInt")
     {
-        return lift_value_to_int(call, desc, reset);
+        return lift_value_to_int(call, desc, ctx, reset);
     }
 
     // `Number(__compactRuntime.maxAlignedSize(_descriptor_N.alignment()))`
@@ -220,7 +262,7 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
         && member.property.name.as_str() == "encode"
     {
         // The encode target is `newCell(...)` / `newNull(...)`.
-        return lift_value(&member.object, desc, reset);
+        return lift_value(&member.object, desc, ctx, reset);
     }
     let call = ast::as_call(e)
         .ok_or_else(|| LiftError::shape("vm-op value", "unsupported member/call"))?;
@@ -229,9 +271,9 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
     // is itself a call (the StateValue ctor / array chain).
     if let Some(member) = ast::as_static_member(&call.callee) {
         match member.property.name.as_str() {
-            "encode" => return lift_value(&member.object, desc, reset),
+            "encode" => return lift_value(&member.object, desc, ctx, reset),
             // `newArray().arrayPush(a).arrayPush(b)…` → a state-value array.
-            "arrayPush" => return lift_state_array(call, desc, reset),
+            "arrayPush" => return lift_state_array(call, desc, ctx, reset),
             _ => {}
         }
     }
@@ -246,7 +288,7 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
         )),
         // `newMap(new StateMap().insert(k, v)…)` → a state-value map.
         ["__compactRuntime", "StateValue", "newMap"] => {
-            let entries = lift_map_entries(call_arg(call, 0)?, desc, reset)?;
+            let entries = lift_map_entries(call_arg(call, 0)?, desc, ctx, reset)?;
             Ok(state_value(
                 "map",
                 [("entries", RuntimeValue::Array(entries))],
@@ -254,7 +296,7 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
         }
         // `newBoundedMerkleTree(new StateBoundedMerkleTree(depth).update(k, v)…)`.
         ["__compactRuntime", "StateValue", "newBoundedMerkleTree"] => {
-            let (depth, entries) = lift_merkle_tree(call_arg(call, 0)?, desc, reset)?;
+            let (depth, entries) = lift_merkle_tree(call_arg(call, 0)?, desc, ctx, reset)?;
             Ok(state_value(
                 "merkle-tree",
                 [
@@ -265,7 +307,7 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
         }
         ["__compactRuntime", "StateValue", "newCell"] => Ok(state_value(
             "cell",
-            [("value", lift_value(call_arg(call, 0)?, desc, reset)?)],
+            [("value", lift_value(call_arg(call, 0)?, desc, ctx, reset)?)],
         )),
         ["__compactRuntime", "StateValue", "newNull"] => Ok(state_value("null", [])),
         // `alignedConcat(a, b, …)` → one aligned value of the parts in
@@ -273,7 +315,7 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
         // unshielded spend's (token type, recipient).
         ["__compactRuntime", "alignedConcat"] => {
             let values = (0..call.arguments.len())
-                .map(|i| lift_value(call_arg(call, i)?, desc, reset))
+                .map(|i| lift_value(call_arg(call, i)?, desc, ctx, reset))
                 .collect::<Result<Vec<_>>>()?;
             let mut map = BTreeMap::new();
             map.insert(
@@ -290,7 +332,19 @@ fn lift_call_value(e: &Expression<'_>, desc: &Descriptors, reset: bool) -> Resul
                 "vm".to_owned(),
                 RuntimeValue::String("leaf-hash".to_owned()),
             );
-            map.insert("value".to_owned(), lift_value(inner, desc, reset)?);
+            map.insert("value".to_owned(), lift_value(inner, desc, ctx, reset)?);
+            Ok(RuntimeValue::Object(map))
+        }
+        ["__compactRuntime", "runtimeCoinCommitment"] => {
+            let coin = lift_value(call_arg(call, 0)?, desc, ctx, reset)?;
+            let recipient = lift_value(call_arg(call, 1)?, desc, ctx, reset)?;
+            let mut map = BTreeMap::new();
+            map.insert(
+                "vm".to_owned(),
+                RuntimeValue::String("coin-commit".to_owned()),
+            );
+            map.insert("coin".to_owned(), coin);
+            map.insert("recipient".to_owned(), recipient);
             Ok(RuntimeValue::Object(map))
         }
         other => Err(LiftError::Unsupported {
@@ -320,6 +374,7 @@ fn state_value<const N: usize>(kind: &str, fields: [(&str, RuntimeValue); N]) ->
 fn lift_state_array(
     call: &oxc_ast::ast::CallExpression<'_>,
     desc: &Descriptors,
+    ctx: Option<&LiftCtx<'_>>,
     reset: bool,
 ) -> Result<RuntimeValue> {
     let mut values = Vec::new();
@@ -327,7 +382,7 @@ fn lift_state_array(
     loop {
         // `<obj>.arrayPush(v)`
         let v = call_arg(cur, 0)?;
-        values.push(lift_value(v, desc, reset)?);
+        values.push(lift_value(v, desc, ctx, reset)?);
         let member = ast::as_static_member(&cur.callee)
             .ok_or_else(|| LiftError::shape("state array", "arrayPush callee"))?;
         match ast::as_call(&member.object) {
@@ -352,6 +407,7 @@ fn lift_state_array(
 fn lift_map_entries(
     e: &Expression<'_>,
     desc: &Descriptors,
+    ctx: Option<&LiftCtx<'_>>,
     reset: bool,
 ) -> Result<Vec<RuntimeValue>> {
     match ast::unparen(e) {
@@ -363,9 +419,9 @@ fn lift_map_entries(
             if member.property.name.as_str() != "insert" {
                 return Err(LiftError::shape("state map", "expected `.insert`"));
             }
-            let mut entries = lift_map_entries(&member.object, desc, reset)?;
-            let key = lift_value(call_arg(call, 0)?, desc, reset)?;
-            let value = lift_value(call_arg(call, 1)?, desc, reset)?;
+            let mut entries = lift_map_entries(&member.object, desc, ctx, reset)?;
+            let key = lift_value(call_arg(call, 0)?, desc, ctx, reset)?;
+            let value = lift_value(call_arg(call, 1)?, desc, ctx, reset)?;
             entries.push(RuntimeValue::Object(
                 [("key".to_owned(), key), ("value".to_owned(), value)]
                     .into_iter()
@@ -384,6 +440,7 @@ fn lift_map_entries(
 fn lift_merkle_tree(
     e: &Expression<'_>,
     desc: &Descriptors,
+    ctx: Option<&LiftCtx<'_>>,
     reset: bool,
 ) -> Result<(u32, Vec<RuntimeValue>)> {
     match ast::unparen(e) {
@@ -402,9 +459,9 @@ fn lift_merkle_tree(
             if member.property.name.as_str() != "update" {
                 return Err(LiftError::shape("merkle tree", "expected `.update`"));
             }
-            let (depth, mut entries) = lift_merkle_tree(&member.object, desc, reset)?;
-            let key = lift_value(call_arg(call, 0)?, desc, reset)?;
-            let value = lift_value(call_arg(call, 1)?, desc, reset)?;
+            let (depth, mut entries) = lift_merkle_tree(&member.object, desc, ctx, reset)?;
+            let key = lift_value(call_arg(call, 0)?, desc, ctx, reset)?;
+            let value = lift_value(call_arg(call, 1)?, desc, ctx, reset)?;
             entries.push(RuntimeValue::Object(
                 [("key".to_owned(), key), ("value".to_owned(), value)]
                     .into_iter()
@@ -422,23 +479,22 @@ fn lift_merkle_tree(
 fn lift_object_value(
     o: &ObjectExpression<'_>,
     desc: &Descriptors,
+    ctx: Option<&LiftCtx<'_>>,
     reset: bool,
 ) -> Result<RuntimeValue> {
-    let keys = ast::key_set(o);
-
     // Path wrapper: `{ tag: 'value', value: <align/ref unit> }`.
-    if keys == ["tag", "value"]
+    if ast::has_exact_keys_2(o, "tag", "value")
         && let Some(Expression::StringLiteral(tag)) = ast::prop(o, "tag").map(ast::unparen)
         && tag.value.as_str() == Some("value")
     {
         let inner = ast::prop(o, "value")
             .ok_or_else(|| LiftError::shape("path element", "missing `value`"))?;
-        return lift_value(inner, desc, reset);
+        return lift_value(inner, desc, ctx, reset);
     }
 
     // Runtime-stack path element: `{ tag: 'stack' }` → the `"@stack"`
     // marker the fork emits for a path index taken from the VM stack.
-    if keys == ["tag"]
+    if ast::has_exact_keys_1(o, "tag")
         && let Some(Expression::StringLiteral(tag)) = ast::prop(o, "tag").map(ast::unparen)
         && tag.value.as_str() == Some("stack")
     {
@@ -446,8 +502,8 @@ fn lift_object_value(
     }
 
     // Align / ref unit: `{ value: D.toValue(X), alignment: D.alignment() }`.
-    if keys == ["alignment", "value"] {
-        return lift_align_or_ref(o, desc, reset);
+    if ast::has_exact_keys_2(o, "alignment", "value") {
+        return lift_align_or_ref(o, desc, ctx, reset);
     }
 
     // Plain object → recurse each property.
@@ -458,7 +514,7 @@ fn lift_object_value(
         };
         let key = ast::key_name(&op.key)
             .ok_or_else(|| LiftError::shape("vm-op object", "computed key"))?;
-        map.insert(key.to_owned(), lift_value(&op.value, desc, reset)?);
+        map.insert(key.to_owned(), lift_value(&op.value, desc, ctx, reset)?);
     }
     Ok(RuntimeValue::Object(map))
 }
@@ -469,6 +525,7 @@ fn lift_object_value(
 fn lift_align_or_ref(
     o: &ObjectExpression<'_>,
     desc: &Descriptors,
+    ctx: Option<&LiftCtx<'_>>,
     reset: bool,
 ) -> Result<RuntimeValue> {
     let value_call = ast::prop(o, "value")
@@ -495,14 +552,14 @@ fn lift_align_or_ref(
         .ok_or_else(|| LiftError::shape("align/ref", "toValue has no argument"))?;
 
     // bigint literal of an unsigned type → align (a navigation index or
-    // an ADT template's immediate, both spelled with a byte width). A
-    // `Field` literal is a value of the cell's type, so it takes the
-    // default / ref path below.
+    // an ADT template's immediate, both spelled with a byte width). Any
+    // field literal (native or foreign curve) is a value of the cell's
+    // type, so it takes the default / ref path below.
     if let Argument::BigIntLiteral(b) = arg
-        && !matches!(
-            desc.get(descriptor_id).map(crate::types::unwrap_alias),
-            Some(TypeDescriptor::Field)
-        )
+        && desc
+            .get(descriptor_id)
+            .and_then(|td| FieldType::of_descriptor(crate::types::unwrap_alias(td)))
+            .is_none()
     {
         let literal = ast::bigint_to_i128(b.value.as_str())
             .ok_or_else(|| LiftError::shape("align", "index bigint out of range"))?;
@@ -542,13 +599,20 @@ fn lift_align_or_ref(
     {
         let mut map = BTreeMap::new();
         map.insert("vm".to_owned(), RuntimeValue::String("null".to_owned()));
-        map.insert("type".to_owned(), descriptor_to_value(descriptor)?);
+        let type_val = desc
+            .value_of(descriptor_id)
+            .cloned()
+            .unwrap_or_else(|| descriptor_to_value(descriptor));
+        map.insert("type".to_owned(), type_val);
         return Ok(RuntimeValue::Object(map));
     }
 
     // otherwise → ref (descriptor type + the value as an IR expression)
-    let type_value = descriptor_to_value(descriptor)?;
-    let value_expr = lift_arg_expr_value(arg, descriptor)?;
+    let type_value = desc
+        .value_of(descriptor_id)
+        .cloned()
+        .unwrap_or_else(|| descriptor_to_value(descriptor));
+    let value_expr = lift_arg_expr_value(arg, descriptor, ctx)?;
     let mut map = BTreeMap::new();
     map.insert("vm".to_owned(), RuntimeValue::String("ref".to_owned()));
     map.insert("type".to_owned(), type_value);
@@ -557,9 +621,12 @@ fn lift_align_or_ref(
 }
 
 /// The `toValue` argument of a `ref` unit as an IR-expression value
-/// (`{expr:"var", name}` / `{expr:"literal", value}`). compactc only
-/// ever passes a circuit local/argument or a constant literal here.
-fn lift_arg_expr_value(arg: &Argument<'_>, descriptor: &TypeDescriptor) -> Result<RuntimeValue> {
+/// (`{expr:"var", name}` / `{expr:"literal", value}` / lifted expression).
+fn lift_arg_expr_value(
+    arg: &Argument<'_>,
+    descriptor: &TypeDescriptor,
+    ctx: Option<&LiftCtx<'_>>,
+) -> Result<RuntimeValue> {
     let expr_obj = |fields: [(&str, RuntimeValue); 2]| {
         let mut m = BTreeMap::new();
         for (k, v) in fields {
@@ -596,11 +663,17 @@ fn lift_arg_expr_value(arg: &Argument<'_>, descriptor: &TypeDescriptor) -> Resul
             .as_str()
             .map(|v| literal(RuntimeValue::String(v.to_owned())))
             .ok_or_else(|| LiftError::lone_surrogate("ref value")),
-        other => Err(LiftError::Unsupported {
-            kind: "ref value".into(),
-            name: format!("{other:?}"),
-            detail: "non-trivial expression in a ledger value (compactc usually binds it to a temp first)".into(),
-        }),
+        other => {
+            if let (Some(ctx), Some(expr)) = (ctx, other.as_expression()) {
+                let lifted = crate::expr::lift_expr(expr, ctx)?;
+                return Ok(expr_to_value(&lifted));
+            }
+            Err(LiftError::Unsupported {
+                kind: "ref value".into(),
+                name: format!("{other:?}"),
+                detail: "non-trivial expression in a ledger value (compactc usually binds it to a temp first)".into(),
+            })
+        }
     }
 }
 
@@ -635,7 +708,7 @@ fn lift_max_sizeof(
     );
     map.insert(
         "type".to_owned(),
-        crate::value_encode::descriptor_to_value(ty)?,
+        crate::value_encode::descriptor_to_value(ty),
     );
     Ok(RuntimeValue::Object(map))
 }
@@ -657,7 +730,17 @@ fn is_js_default(e: &Expression<'_>, td: &TypeDescriptor) -> bool {
     use moonproof_runtime_ir::ir::TypeDescriptor as T;
     match crate::types::unwrap_alias(td) {
         T::Boolean => matches!(e, Expression::BooleanLiteral(b) if !b.value),
-        T::Field | T::Uint { .. } | T::Counter | T::Enum { .. } => is_js_zero(e),
+        T::Field
+        | T::JubjubScalar
+        | T::Secp256k1Base
+        | T::Secp256k1Scalar
+        | T::Secp256r1Base
+        | T::Secp256r1Scalar
+        | T::Curve25519Base
+        | T::Curve25519Scalar
+        | T::Uint { .. }
+        | T::Counter
+        | T::Enum { .. } => is_js_zero(e),
         T::Bytes { length } => is_zero_bytes(e, *length),
         T::Opaque { ts_type } if ts_type == "string" => {
             matches!(e, Expression::StringLiteral(s) if s.value.is_empty())
@@ -673,28 +756,58 @@ fn is_js_default(e: &Expression<'_>, td: &TypeDescriptor) -> bool {
         // literal: `{x: 0n, y: 1n}` on the twisted-Edwards curves,
         // `{x: 0n, y: 0n, identity: true}` on the secp curves.
         T::JubjubPoint | T::Curve25519Point => ast::as_object(e).is_some_and(|obj| {
-            ast::key_set(obj) == ["x", "y"]
+            ast::has_exact_keys_2(obj, "x", "y")
                 && ast::prop(obj, "x").is_some_and(|v| is_js_zero(ast::unparen(v)))
                 && ast::prop(obj, "y").is_some_and(|v| is_js_one(ast::unparen(v)))
         }),
         T::Secp256k1Point | T::Secp256r1Point => ast::as_object(e).is_some_and(|obj| {
-            ast::key_set(obj) == ["identity", "x", "y"]
+            ast::has_exact_keys_3(obj, "identity", "x", "y")
                 && ast::prop(obj, "identity").is_some_and(
                     |v| matches!(ast::unparen(v), Expression::BooleanLiteral(b) if b.value),
                 )
                 && ast::prop(obj, "x").is_some_and(|v| is_js_zero(ast::unparen(v)))
                 && ast::prop(obj, "y").is_some_and(|v| is_js_zero(ast::unparen(v)))
         }),
-        T::Vector { length, elt_type } => ast::as_array(e).is_some_and(|arr| {
-            arr.elements.len() == *length as usize
-                && arr.elements.iter().all(|el| match el {
+        T::Tuple { types } => ast::as_array(e).is_some_and(|arr| {
+            arr.elements.len() == types.len()
+                && arr.elements.iter().zip(types).all(|(el, ty)| match el {
                     ArrayExpressionElement::SpreadElement(_)
                     | ArrayExpressionElement::Elision(_) => false,
                     other => other
                         .as_expression()
-                        .is_some_and(|x| is_js_default(ast::unparen(x), elt_type)),
+                        .is_some_and(|x| is_js_default(ast::unparen(x), ty)),
                 })
         }),
+        T::Vector { length, elt_type } => {
+            let is_array_lit = ast::as_array(e).is_some_and(|arr| {
+                arr.elements.len() == *length as usize
+                    && arr.elements.iter().all(|el| match el {
+                        ArrayExpressionElement::SpreadElement(_)
+                        | ArrayExpressionElement::Elision(_) => false,
+                        other => other
+                            .as_expression()
+                            .is_some_and(|x| is_js_default(ast::unparen(x), elt_type)),
+                    })
+            });
+            let is_array_fill = ast::as_call(e).is_some_and(|call| {
+                ast::as_static_member(&call.callee).is_some_and(|m| {
+                    m.property.name.as_str() == "fill"
+                        && ast::as_new(&m.object).is_some_and(|n| {
+                            ast::as_ident(&n.callee) == Some("Array")
+                                && n.arguments
+                                    .first()
+                                    .and_then(ast::arg_as_int)
+                                    .and_then(|v| u32::try_from(v).ok())
+                                    == Some(*length)
+                        })
+                }) && call
+                    .arguments
+                    .first()
+                    .and_then(Argument::as_expression)
+                    .is_some_and(|v| is_js_default(ast::unparen(v), elt_type))
+            });
+            is_array_lit || is_array_fill
+        }
         _ => false,
     }
 }

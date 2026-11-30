@@ -96,34 +96,69 @@ fn infer_access(vm_ops: &[VmInstr], storage: &Storage) -> Access {
     }
 }
 
-/// The leaf ledger index this recipe targets — the `value` of its first
-/// `align` step. Reads/inserts descend via an `idx` op whose `path`
-/// carries the align; a plain cell write pushes the index directly
-/// (`push storage:false` of a cell whose value is the align). Either
-/// way the first `align` in source order is the target field index.
-fn target_index(vm_ops: &[VmInstr]) -> Result<u32> {
-    fn first_align(v: &RuntimeValue) -> Option<i128> {
+/// Collect the `align` navigation indices in source order from `vm_ops`
+/// (up to 4, enough for any nested module path) so we can match the exact
+/// declared `LedgerField.index` prefix.
+fn collect_aligns(vm_ops: &[VmInstr]) -> Vec<u32> {
+    fn walk(v: &RuntimeValue, out: &mut Vec<u32>) {
+        if out.len() >= 4 {
+            return;
+        }
         match v {
             RuntimeValue::Object(map) => {
                 if map.get("vm").and_then(RuntimeValue::as_str) == Some("align") {
-                    return map.get("value").and_then(RuntimeValue::as_i128);
+                    if let Some(val) = map
+                        .get("value")
+                        .and_then(RuntimeValue::as_i128)
+                        .and_then(|n| u32::try_from(n).ok())
+                    {
+                        out.push(val);
+                    }
+                    return;
                 }
-                map.values().find_map(first_align)
+                for val in map.values() {
+                    walk(val, out);
+                }
             }
-            RuntimeValue::Array(items) => items.iter().find_map(first_align),
-            _ => None,
+            RuntimeValue::Array(items) => {
+                for item in items {
+                    walk(item, out);
+                }
+            }
+            _ => {}
         }
     }
+    let mut out = Vec::with_capacity(4);
     for instr in vm_ops {
-        if let Some(value) = instr.0.values().find_map(first_align) {
-            return u32::try_from(value)
-                .map_err(|_| LiftError::shape("adt-op", "ledger index out of range"));
+        for v in instr.0.values() {
+            walk(v, &mut out);
+        }
+        if out.len() >= 4 {
+            break;
         }
     }
-    Err(LiftError::shape(
-        "adt-op",
-        "recipe has no `align` navigation step",
-    ))
+    out
+}
+
+fn target_field<'a>(
+    vm_ops: &[VmInstr],
+    ctx: &LiftCtx<'a>,
+    what: &str,
+) -> Result<&'a moonproof_runtime_ir::ir::LedgerField> {
+    let aligns = collect_aligns(vm_ops);
+    if aligns.is_empty() {
+        return Err(LiftError::shape(what, "recipe has no `align` navigation step"));
+    }
+    ctx.field_by_align_prefix(&aligns).ok_or_else(|| {
+        LiftError::shape(what, format!("no ledger field at index path {aligns:?}"))
+    })
+}
+
+fn literal_field_path(indices: &[u32]) -> Vec<PathElement> {
+    indices
+        .iter()
+        .map(|&index| PathElement::Literal { index })
+        .collect()
 }
 
 /// Result type the operation produces.
@@ -142,7 +177,7 @@ fn result_type(access: Access, storage: &Storage) -> TypeDescriptor {
 /// descriptor it substitutes for the type (`subst-tcontract`), so the
 /// recipe's typed values name that struct where the IR names the
 /// contract type the field declares.
-fn retype_contract_values(vm_ops: Vec<VmInstr>, storage: &Storage) -> Result<Vec<VmInstr>> {
+fn retype_contract_values(vm_ops: Vec<VmInstr>, storage: &Storage) -> Vec<VmInstr> {
     fn walk(v: &mut RuntimeValue, from: &RuntimeValue, to: &RuntimeValue) {
         match v {
             RuntimeValue::Object(map) => {
@@ -166,17 +201,17 @@ fn retype_contract_values(vm_ops: Vec<VmInstr>, storage: &Storage) -> Result<Vec
         }
     }
     let Storage::Cell { of } = storage else {
-        return Ok(vm_ops);
+        return vm_ops;
     };
     if !matches!(
         crate::types::unwrap_alias(of),
         TypeDescriptor::Contract { .. }
     ) {
-        return Ok(vm_ops);
+        return vm_ops;
     }
-    let address_type = descriptor_to_value(&TypeDescriptor::contract_address())?;
-    let contract_type = descriptor_to_value(of)?;
-    Ok(vm_ops
+    let address_type = descriptor_to_value(&TypeDescriptor::contract_address());
+    let contract_type = descriptor_to_value(of);
+    vm_ops
         .into_iter()
         .map(|VmInstr(mut map)| {
             for v in map.values_mut() {
@@ -184,18 +219,15 @@ fn retype_contract_values(vm_ops: Vec<VmInstr>, storage: &Storage) -> Result<Vec
             }
             VmInstr(map)
         })
-        .collect())
+        .collect()
 }
 
 /// Build the `resetToDefault` ADT-Op for a constructor field-reset
 /// recipe. The operation + `remove` op-class are fixed; the field is
 /// recovered from the recipe's navigation index.
 pub fn reconstruct_reset(vm_ops: Vec<VmInstr>, ctx: &LiftCtx<'_>) -> Result<AdtOpInvocation> {
-    let index = target_index(&vm_ops)?;
-    let field = ctx
-        .field_at(index)
-        .ok_or_else(|| LiftError::shape("reset", format!("no ledger field at index {index}")))?;
-    let vm_ops = retype_contract_values(vm_ops, &field.storage)?;
+    let field = target_field(&vm_ops, ctx, "reset")?;
+    let vm_ops = retype_contract_values(vm_ops, &field.storage);
     Ok(AdtOpInvocation {
         adt: LiftCtx::adt_of(&field.storage).to_owned(),
         operation: "resetToDefault".to_owned(),
@@ -203,9 +235,105 @@ pub fn reconstruct_reset(vm_ops: Vec<VmInstr>, ctx: &LiftCtx<'_>) -> Result<AdtO
         op_class_coin_index: None,
         op_class_recipient_index: None,
         field: Some(field.name.clone()),
-        field_path: vec![PathElement::Literal { index }],
+        field_path: literal_field_path(&field.index),
         arguments: Vec::new(),
         result_type: TypeDescriptor::Tuple { types: Vec::new() },
+        vm_ops,
+    })
+}
+
+/// Build an `AdtOpInvocation` guarded by `__compactRuntime.hasCoinCommitment(context, coin, recipient)`
+/// (e.g. `Cell.writeCoin`, `Map.insertCoin`, `Set.insertCoin`, `List.pushFrontCoin`).
+pub fn reconstruct_with_coin_check(
+    vm_ops: Vec<VmInstr>,
+    coin: Expression,
+    recipient: Expression,
+    ctx: &LiftCtx<'_>,
+) -> Result<AdtOpInvocation> {
+    let field = target_field(&vm_ops, ctx, "coin-check adt-op")?;
+    let adt = LiftCtx::adt_of(&field.storage).to_owned();
+    let operation = match &field.storage {
+        Storage::Cell { .. } => "writeCoin",
+        Storage::List { .. } => "pushFrontCoin",
+        _ => "insertCoin",
+    };
+    let vm_ops = retype_contract_values(vm_ops, &field.storage);
+
+    Ok(AdtOpInvocation {
+        adt,
+        operation: operation.to_owned(),
+        op_class: "update-with-coin-check".to_owned(),
+        op_class_coin_index: Some(0),
+        op_class_recipient_index: Some(1),
+        field: Some(field.name.clone()),
+        field_path: literal_field_path(&field.index),
+        arguments: vec![coin, recipient],
+        result_type: TypeDescriptor::Tuple { types: Vec::new() },
+        vm_ops,
+    })
+}
+
+/// Reconstruct a MIP-0002 `Expression::Emit` from a ledger op-array ending
+/// in `{ op: "log" }`.
+///
+/// The preceding `push` carries a 3-element `StateValue::Array`:
+/// `[cell(align event-version), cell(align event-tag), cell(ref|null payload)]`.
+pub fn reconstruct_emit(vm_ops: Vec<VmInstr>) -> Result<Expression> {
+    let push = vm_ops
+        .first()
+        .ok_or_else(|| LiftError::shape("emit", "empty log op-array"))?;
+    let values = push
+        .0
+        .get("value")
+        .and_then(|v| v.get("values"))
+        .and_then(RuntimeValue::as_array)
+        .ok_or_else(|| LiftError::shape("emit", "log push is not a state-value array"))?;
+    if values.len() < 3 {
+        return Err(LiftError::shape(
+            "emit",
+            format!("expected 3 cells in event array, got {}", values.len()),
+        ));
+    }
+    let align_u32 = |cell: &RuntimeValue, label: &str| -> Result<u32> {
+        cell.get("value")
+            .and_then(|v| v.get("value"))
+            .and_then(RuntimeValue::as_u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or_else(|| LiftError::shape("emit", format!("missing `{label}` align value")))
+    };
+    let event_version = align_u32(&values[0], "event-version")?;
+    let event_tag = align_u32(&values[1], "event-tag")?;
+    let payload_cell = values[2]
+        .get("value")
+        .ok_or_else(|| LiftError::shape("emit", "missing payload cell value"))?;
+    let payload_length = payload_cell
+        .get("type")
+        .and_then(|t| t.get("length"))
+        .and_then(RuntimeValue::as_u64)
+        .and_then(|n| u32::try_from(n).ok())
+        .ok_or_else(|| LiftError::shape("emit", "missing payload Bytes length"))?;
+    let payload = match payload_cell.get("vm").and_then(RuntimeValue::as_str) {
+        Some("ref") => payload_cell
+            .get("value")
+            .and_then(crate::value_encode::value_to_expr)
+            .ok_or_else(|| LiftError::shape("emit", "invalid payload ref expression"))?,
+        Some("null") => Expression::Default {
+            of_type: TypeDescriptor::Bytes {
+                length: payload_length,
+            },
+        },
+        other => {
+            return Err(LiftError::shape(
+                "emit",
+                format!("unexpected payload cell vm kind {other:?}"),
+            ));
+        }
+    };
+    Ok(Expression::Emit {
+        event_version,
+        event_tag,
+        payload_length,
+        payload: Box::new(payload),
         vm_ops,
     })
 }
@@ -245,14 +373,11 @@ pub fn reconstruct(
         });
     }
 
-    let index = target_index(&vm_ops)?;
-    let field = ctx
-        .field_at(index)
-        .ok_or_else(|| LiftError::shape("adt-op", format!("no ledger field at index {index}")))?;
+    let field = target_field(&vm_ops, ctx, "adt-op")?;
     let access = infer_access(&vm_ops, &field.storage);
     let adt = LiftCtx::adt_of(&field.storage).to_owned();
     let result_type = result_type(access, &field.storage);
-    let vm_ops = retype_contract_values(vm_ops, &field.storage)?;
+    let vm_ops = retype_contract_values(vm_ops, &field.storage);
 
     Ok(AdtOpInvocation {
         adt,
@@ -261,7 +386,7 @@ pub fn reconstruct(
         op_class_coin_index: None,
         op_class_recipient_index: None,
         field: Some(field.name.clone()),
-        field_path: vec![PathElement::Literal { index }],
+        field_path: literal_field_path(&field.index),
         arguments,
         result_type,
         vm_ops,
@@ -276,8 +401,7 @@ fn ref_operands(vm_ops: &[VmInstr]) -> Vec<Expression> {
                 if map.get("vm").and_then(RuntimeValue::as_str) == Some("ref")
                     && let Some(inner) = map.get("value")
                 {
-                    let json: serde_json::Value = inner.clone().into();
-                    if let Ok(expr) = serde_json::from_value(json) {
+                    if let Some(expr) = crate::value_encode::value_to_expr(inner) {
                         out.push(expr);
                     }
                     return;

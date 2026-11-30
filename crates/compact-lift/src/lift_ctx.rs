@@ -67,6 +67,18 @@ impl<'a> LiftCtx<'a> {
         self.ledger.iter().find(|f| f.leaf_index() == index)
     }
 
+    /// Resolve a ledger field by matching the longest prefix of `aligns`
+    /// against declared `LedgerField.index` paths (handles both flat `[i]`
+    /// and nested module `[m, i, …]` layouts).
+    #[must_use]
+    pub fn field_by_align_prefix(&self, aligns: &[u32]) -> Option<&'a LedgerField> {
+        self.ledger
+            .iter()
+            .filter(|f| !f.index.is_empty() && aligns.starts_with(&f.index))
+            .max_by_key(|f| f.index.len())
+            .or_else(|| aligns.first().and_then(|&i| self.field_at(i)))
+    }
+
     /// The `adt` tag (`Cell` / `Set` / `Counter` / …) for a ledger field.
     #[must_use]
     pub fn adt_of(storage: &Storage) -> &'static str {

@@ -6,7 +6,6 @@
 //! (contract-info.json), the reconstructed natives + circuits with
 //! type-inferred bodies, and the constructor.
 
-use std::collections::HashSet;
 use std::path::Path;
 
 use moonproof_runtime_ir::ir::{
@@ -16,10 +15,11 @@ use moonproof_runtime_ir::ir::{
 use moonproof_runtime_ir::RuntimeValue;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{Class, ClassElement, Function, Program, Statement as JsStmt};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::ast_util as ast;
 use crate::circuit;
-use crate::contract_info::ContractInfo;
+use crate::contract_info::{CiCircuitSig, ContractInfo};
 use crate::descriptors::Descriptors;
 use crate::error::{LiftError, Result};
 use crate::infer::{self, CircuitDefRef, Sig, Sigs};
@@ -30,8 +30,8 @@ use crate::{parse, stmt};
 /// Natives are classified structurally by [`native_host_fn`] before
 /// this set is consulted; the remainder are the witness wrappers and
 /// compactc's `==`/map/fold helpers.
-fn non_circuit_names(ci: &ContractInfo) -> HashSet<String> {
-    let mut s: HashSet<String> = ci.witnesses.iter().map(|w| w.name.clone()).collect();
+fn non_circuit_names(ci: &ContractInfo) -> FxHashSet<String> {
+    let mut s: FxHashSet<String> = ci.witnesses.iter().map(|w| w.name.clone()).collect();
     for n in ["equal", "mapper", "folder"] {
         s.insert(n.to_owned());
     }
@@ -61,13 +61,14 @@ pub fn lift_index_js(contract_dir: &Path) -> Result<RuntimeIr> {
     })?;
     let info = ContractInfo::load(&contract_dir.join("compiler/contract-info.json"))?;
 
-    let allocator = Allocator::default();
+    let allocator = Allocator::with_capacity(source.len().saturating_mul(2));
     let program = parse::parse_module(&allocator, &source, &js_path)?;
     let descriptors = Descriptors::extract(&program)?;
     assemble(&program, &descriptors, &info)
 }
 
 /// Assemble from already-parsed inputs (shared with tests).
+#[expect(clippy::too_many_lines, reason = "top-level contract assembly pipeline")]
 pub fn assemble(
     program: &Program<'_>,
     descriptors: &Descriptors,
@@ -77,21 +78,16 @@ pub fn assemble(
         .ok_or_else(|| LiftError::shape("contract", "no `class Contract`"))?;
     let folders = circuit::folder_lengths(class);
     let skip = non_circuit_names(info);
-    let native_uniqs = native_uniqs(class);
-    let circuit_uniqs = circuit_uniqs(class, &native_uniqs, &skip);
-    let ctx = LiftCtx::new(descriptors, &info.ledger)
-        .with_folders(folders)
-        .with_natives(native_uniqs)
-        .with_circuits(circuit_uniqs.clone())
-        .with_contract_types(info.contract_types());
 
-    let exported: HashSet<&str> = info.circuits.iter().map(|c| c.name.as_str()).collect();
-
-    // Lift natives from their wrapper methods.
+    // Single classification pass over `class.body.body`: assign uniqs to
+    // natives and circuits, lift natives immediately (avoiding re-scanning
+    // for `native_host_fn`), and record circuit methods for body lifting.
+    let mut native_uniqs = std::collections::HashMap::new();
+    let mut circuit_uniqs = std::collections::HashMap::new();
     let mut natives = Vec::new();
-    // Lift circuit bodies once; borrow them into the signature fixed-point
-    // without cloning any circuit AST.
-    let mut method_bodies: Vec<MethodBody> = Vec::new();
+    let mut circuit_methods: Vec<(&str, &str, u64, &Function<'_>)> = Vec::new();
+    let mut next_native_uniq: u64 = 0;
+    let mut next_circuit_uniq: u64 = 0;
 
     for el in &class.body.body {
         let ClassElement::MethodDefinition(m) = el else {
@@ -103,29 +99,51 @@ pub fn assemble(
         if method == "constructor" || method == "initialState" {
             continue;
         }
-        let src = source_name(method);
         let func = m.value.as_ref();
-
-        if let Some(&uniq) = ctx.natives.get(method) {
-            natives.push(lift_native(src, uniq, func, descriptors)?);
+        let src = source_name(method);
+        if let Some((host_call, host)) = native_host_fn(func) {
+            let uniq = next_native_uniq;
+            next_native_uniq += 1;
+            native_uniqs.insert(method.to_owned(), uniq);
+            natives.push(lift_native_from_call(src, uniq, host_call, host, descriptors)?);
             continue;
         }
-        if skip.contains(src) {
+        if skip.contains(src) || func.body.is_none() {
             continue;
         }
+        let uniq = next_circuit_uniq;
+        next_circuit_uniq += 1;
+        circuit_uniqs.insert(method.to_owned(), uniq);
+        circuit_methods.push((method, src, uniq, func));
+    }
 
-        let body = match func.body.as_ref() {
-            Some(b) => stmt::lift_body(b, &ctx)?,
-            None => continue,
+    let ctx = LiftCtx::new(descriptors, &info.ledger)
+        .with_folders(folders)
+        .with_natives(native_uniqs)
+        .with_circuits(circuit_uniqs)
+        .with_contract_types(info.contract_types());
+
+    let exported: FxHashMap<&str, &CiCircuitSig> = info
+        .circuits
+        .iter()
+        .map(|c| (c.name.as_str(), c))
+        .collect();
+
+    // Lift circuit bodies once; borrow them into the signature fixed-point
+    // without cloning any circuit AST.
+    let mut method_bodies: Vec<MethodBody> = Vec::with_capacity(circuit_methods.len());
+    for (method, src, uniq, func) in circuit_methods {
+        let Some(b) = func.body.as_ref() else {
+            continue;
         };
+        let body = stmt::lift_body(b, &ctx)?;
         let params = circuit::circuit_params(func);
         let pure = !threads_context(func);
-        let known = known_signature(info, &exported, src, params.len());
-        let uniq = circuit_uniqs.get(method).copied();
+        let known = known_signature(&exported, src, params.len());
         method_bodies.push(MethodBody {
             method: method.to_owned(),
             name: src.to_owned(),
-            uniq,
+            uniq: Some(uniq),
             body,
             params,
             pure,
@@ -137,8 +155,9 @@ pub fn assemble(
     // parameter types are only recoverable from their uses in it.
     let ctor = lift_constructor(class, &ctx, info)?;
 
-    // Recover every signature, then re-type each body with it.
-    let sigs = infer_all_signatures(
+    // Recover every signature (and per-body ref seeds), then re-type each
+    // body once using those pre-computed seeds.
+    let (sigs, ref_seeds) = infer_all_signatures(
         &method_bodies,
         &ctor.params,
         &ctor.body,
@@ -146,6 +165,7 @@ pub fn assemble(
         &natives,
         info,
     );
+    let ctor_seeds = ref_seeds.last().map_or(&[][..], Vec::as_slice);
 
     // The compiler emits a method per circuit — both the internal impl
     // (`_owner_0`, the read) and the exported wrapper (`_owner_1`,
@@ -155,10 +175,14 @@ pub fn assemble(
 
     let circuits = method_bodies
         .into_iter()
-        .map(|m| typed_circuit(m, &sigs, &exported_methods, info))
+        .enumerate()
+        .map(|(ci, m)| {
+            let seeds = ref_seeds.get(ci).map_or(&[][..], Vec::as_slice);
+            typed_circuit(m, &sigs, seeds, &exported_methods, &exported)
+        })
         .collect();
 
-    let constructor = type_constructor(ctor, info, &sigs);
+    let constructor = type_constructor(ctor, info, &sigs, ctor_seeds);
 
     Ok(RuntimeIr {
         contracts: info.contract_types(),
@@ -184,7 +208,7 @@ fn infer_all_signatures(
     descriptors: &Descriptors,
     natives: &[Native],
     info: &ContractInfo,
-) -> Sigs {
+) -> (Sigs, Vec<Vec<(String, TypeDescriptor)>>) {
     let mut seeded = Sigs::from_contract_info(info)
         .with_struct_natives(descriptors)
         .with_natives(natives);
@@ -211,23 +235,19 @@ fn infer_all_signatures(
         body: ctor_body,
         known: None,
     });
-    infer::infer_signatures_borrowed(&defs, seeded)
+    infer::infer_signatures_borrowed_with_seeds(&defs, seeded)
 }
 
 fn known_signature(
-    info: &ContractInfo,
-    exported: &HashSet<&str>,
+    exported: &FxHashMap<&str, &CiCircuitSig>,
     src: &str,
     arity: usize,
 ) -> Option<Sig> {
     exported
-        .contains(src)
-        .then(|| {
-            let c = info.circuits.iter().find(|c| c.name == src).unwrap();
-            Sig {
-                args: c.arguments.iter().map(|a| a.arg_type.clone()).collect(),
-                result: c.result_type.clone(),
-            }
+        .get(src)
+        .map(|c| Sig {
+            args: c.arguments.iter().map(|a| a.arg_type.clone()).collect(),
+            result: c.result_type.clone(),
         })
         .or_else(|| crate::stdlib::signature(src).filter(|sig| sig.args.len() == arity))
 }
@@ -247,8 +267,9 @@ struct MethodBody {
 fn typed_circuit(
     m: MethodBody,
     sigs: &Sigs,
-    exported_methods: &HashSet<String>,
-    info: &ContractInfo,
+    ref_seeds: &[(String, TypeDescriptor)],
+    exported_methods: &FxHashSet<String>,
+    exported: &FxHashMap<&str, &CiCircuitSig>,
 ) -> CircuitBody {
     let MethodBody {
         method,
@@ -277,14 +298,15 @@ fn typed_circuit(
         .cloned()
         .zip(arguments.iter().map(|a| a.arg_type.clone()))
         .collect();
-    let typed = infer::infer_body(body, &result_type, &arg_env, sigs);
+    let typed = infer::infer_body_with_seeds(body, &result_type, &arg_env, sigs, ref_seeds);
     // Body var-refs name parameters by their JS-gensym local (`X_0`);
     // the executor binds arguments by the canonical descriptor name
     // (`X`). Rename every parameter reference to its canonical name so
     // the lifted IR is bindable, not just structurally faithful.
-    let param_map: std::collections::HashMap<String, String> = params
+    let param_map: FxHashMap<String, String> = params
         .into_iter()
         .zip(&arguments)
+        .filter(|(p, a)| p != &a.name)
         .map(|(p, a)| (p, a.name.clone()))
         .collect();
     let typed = rename_param_refs(typed, &param_map);
@@ -294,10 +316,8 @@ fn typed_circuit(
     // pure ones it routes through `pureCircuits`.
     let is_exported = exported_methods.contains(&method) || exported_methods.contains(&name);
     let is_proof = is_exported
-        && info
-            .circuits
-            .iter()
-            .find(|c| c.name == name)
+        && exported
+            .get(name.as_str())
             .map_or(!pure, |c| c.proof);
     CircuitBody {
         internal_name: name.clone(),
@@ -322,17 +342,14 @@ fn typed_circuit(
 /// Walks the AST in place (instead of round-tripping through
 /// `serde_json::Value`) so `RuntimeValue::Bytes` literals stay raw bytes
 /// and are never degraded into hex strings.
-fn rename_param_refs(
-    mut body: Statement,
-    map: &std::collections::HashMap<String, String>,
-) -> Statement {
+fn rename_param_refs(mut body: Statement, map: &FxHashMap<String, String>) -> Statement {
     if !map.is_empty() {
         rename_stmt(&mut body, map);
     }
     body
 }
 
-fn rename_stmt(stmt: &mut Statement, map: &std::collections::HashMap<String, String>) {
+fn rename_stmt(stmt: &mut Statement, map: &FxHashMap<String, String>) {
     match stmt {
         Statement::Seq { items } => {
             for item in items {
@@ -351,25 +368,25 @@ fn rename_stmt(stmt: &mut Statement, map: &std::collections::HashMap<String, Str
     }
 }
 
-fn rename_tuple_items(items: &mut [TupleItem], map: &std::collections::HashMap<String, String>) {
+fn rename_tuple_items(items: &mut [TupleItem], map: &FxHashMap<String, String>) {
     for item in items {
         rename_expr(&mut item.value, map);
     }
 }
 
-fn rename_exprs(exprs: &mut [Expression], map: &std::collections::HashMap<String, String>) {
+fn rename_exprs(exprs: &mut [Expression], map: &FxHashMap<String, String>) {
     for expr in exprs {
         rename_expr(expr, map);
     }
 }
 
-fn rename_rvs(rvs: &mut [RuntimeValue], map: &std::collections::HashMap<String, String>) {
+fn rename_rvs(rvs: &mut [RuntimeValue], map: &FxHashMap<String, String>) {
     for rv in rvs {
         rename_rv(rv, map);
     }
 }
 
-fn rename_expr(expr: &mut Expression, map: &std::collections::HashMap<String, String>) {
+fn rename_expr(expr: &mut Expression, map: &FxHashMap<String, String>) {
     match expr {
         Expression::Var { name } => {
             if let Some(canon) = map.get(name.as_str()) {
@@ -448,7 +465,7 @@ fn rename_expr(expr: &mut Expression, map: &std::collections::HashMap<String, St
 
 fn rename_vm_ops(
     vm_ops: &mut [moonproof_runtime_ir::ir::VmInstr],
-    map: &std::collections::HashMap<String, String>,
+    map: &FxHashMap<String, String>,
 ) {
     for op in vm_ops {
         for val in op.0.values_mut() {
@@ -459,7 +476,7 @@ fn rename_vm_ops(
 
 fn rename_adt_op(
     inv: &mut moonproof_runtime_ir::ir::AdtOpInvocation,
-    map: &std::collections::HashMap<String, String>,
+    map: &FxHashMap<String, String>,
 ) {
     for elt in &mut inv.field_path {
         if let PathElement::Expr { value, .. } = elt {
@@ -472,7 +489,7 @@ fn rename_adt_op(
     rename_vm_ops(&mut inv.vm_ops, map);
 }
 
-fn rename_rv(v: &mut RuntimeValue, map: &std::collections::HashMap<String, String>) {
+fn rename_rv(v: &mut RuntimeValue, map: &FxHashMap<String, String>) {
     match v {
         RuntimeValue::Object(o) => {
             let is_ref = matches!(
@@ -516,53 +533,6 @@ fn threads_context(func: &Function<'_>) -> bool {
     }) == Some("context")
 }
 
-/// Number every native wrapper method (`_ecAdd_0`, `_neg_3`, …) with
-/// the `internal-uniq` its native and each of its call sites carry. The
-/// executor dispatches a native call by name and then by uniq, and one
-/// Compact name may cover a native per curve or field whose arguments
-/// share a layout, so the name alone does not pick the right one.
-/// Each circuit method's `internal-uniq`, numbered in class order: every
-/// method the circuit loop lifts (not a native wrapper, the constructor or
-/// a non-circuit), so a call site can name the one definition it means.
-fn circuit_uniqs(
-    class: &Class<'_>,
-    natives: &std::collections::HashMap<String, u64>,
-    skip: &HashSet<String>,
-) -> std::collections::HashMap<String, u64> {
-    class
-        .body
-        .body
-        .iter()
-        .filter_map(|el| match el {
-            ClassElement::MethodDefinition(m) => ast::key_name(&m.key).filter(|method| {
-                *method != "constructor"
-                    && *method != "initialState"
-                    && !natives.contains_key(*method)
-                    && !skip.contains(source_name(method))
-                    && m.value.body.is_some()
-            }),
-            _ => None,
-        })
-        .map(str::to_owned)
-        .zip(0..)
-        .collect()
-}
-
-fn native_uniqs(class: &Class<'_>) -> std::collections::HashMap<String, u64> {
-    class
-        .body
-        .body
-        .iter()
-        .filter_map(|el| match el {
-            ClassElement::MethodDefinition(m) if native_host_fn(m.value.as_ref()).is_some() => {
-                ast::key_name(&m.key).map(str::to_owned)
-            }
-            _ => None,
-        })
-        .zip(0..)
-        .collect()
-}
-
 /// The host call inside a native wrapper and the compact-runtime
 /// function it calls, if that is a known stdlib native:
 /// `const r = __compactRuntime.<native>(…)`.
@@ -585,20 +555,25 @@ fn native_host_fn<'a, 'b>(
     })
 }
 
-fn lift_native(
+fn lift_native_from_call(
     src: &str,
     uniq: u64,
-    func: &Function<'_>,
+    host_call: &oxc_ast::ast::CallExpression<'_>,
+    host: &str,
     descriptors: &Descriptors,
 ) -> Result<Native> {
-    let (_, host) = native_host_fn(func)
-        .ok_or_else(|| LiftError::shape("native", format!("`{src}` wraps no known native")))?;
     let spec = crate::natives::spec(host)
         .ok_or_else(|| LiftError::shape("native", format!("unknown native `{host}`")))?;
     // A polymorphic native passes its type-parameter descriptor as the
     // host call's first argument (`__compactRuntime.<fn>(_descriptor_N, …)`).
     let poly_type = if spec.poly {
-        native_poly_type(func, descriptors).unwrap_or(TypeDescriptor::Unknown)
+        host_call
+            .arguments
+            .first()
+            .and_then(ast::arg_as_ident)
+            .and_then(ast::descriptor_id)
+            .and_then(|id| descriptors.get(id).cloned())
+            .unwrap_or(TypeDescriptor::Unknown)
     } else {
         TypeDescriptor::Unknown
     };
@@ -612,25 +587,13 @@ fn lift_native(
     })
 }
 
-/// The polymorphic value type of a native: the descriptor in the host
-/// call's first argument (`__compactRuntime.<fn>(_descriptor_N, …)`).
-fn native_poly_type(func: &Function<'_>, descriptors: &Descriptors) -> Option<TypeDescriptor> {
-    let (call, _) = native_host_fn(func)?;
-    let id = call
-        .arguments
-        .first()
-        .and_then(ast::arg_as_ident)
-        .and_then(ast::descriptor_id)?;
-    descriptors.get(id).cloned()
-}
-
 /// The set of method names (`_X_N`) an exported circuit registry arrow
 /// dispatches to. The constructor builds `this.circuits = { name:
 /// (...args) => { … this._method_N(...) … } }`; the method each arrow
 /// calls is the exported circuit's implementation.
-fn exported_method_names(class: &Class<'_>) -> HashSet<String> {
+fn exported_method_names(class: &Class<'_>) -> FxHashSet<String> {
     use oxc_ast::ast::{Expression as JsExpr, ObjectPropertyKind, Statement as JsStmt};
-    let mut out = HashSet::new();
+    let mut out = FxHashSet::default();
 
     let ctor = class.body.body.iter().find_map(|el| match el {
         ClassElement::MethodDefinition(m) => {
@@ -685,9 +648,9 @@ fn exported_method_names(class: &Class<'_>) -> HashSet<String> {
 }
 
 /// Collect every `this._method_N(...)` call target inside an expression.
-fn collect_this_method_calls(e: &oxc_ast::ast::Expression<'_>, out: &mut HashSet<String>) {
+fn collect_this_method_calls(e: &oxc_ast::ast::Expression<'_>, out: &mut FxHashSet<String>) {
     use oxc_ast_visit::Visit;
-    struct V<'b>(&'b mut HashSet<String>);
+    struct V<'b>(&'b mut FxHashSet<String>);
     impl<'a> Visit<'a> for V<'_> {
         fn visit_call_expression(&mut self, it: &oxc_ast::ast::CallExpression<'a>) {
             if let Some(member) = ast::as_static_member(&it.callee)
@@ -805,7 +768,12 @@ fn lift_constructor(
 
 /// Type a lifted constructor against the recovered signatures, which
 /// carry its parameter types under [`CONSTRUCTOR_SIG`].
-fn type_constructor(parts: ConstructorParts, info: &ContractInfo, sigs: &Sigs) -> Constructor {
+fn type_constructor(
+    parts: ConstructorParts,
+    info: &ContractInfo,
+    sigs: &Sigs,
+    ref_seeds: &[(String, TypeDescriptor)],
+) -> Constructor {
     let unit = TypeDescriptor::Tuple { types: Vec::new() };
     let sig = sigs.0.get(CONSTRUCTOR_SIG);
     let arguments: Vec<Argument> = parts
@@ -826,25 +794,52 @@ fn type_constructor(parts: ConstructorParts, info: &ContractInfo, sigs: &Sigs) -
         .cloned()
         .zip(arguments.iter().map(|a| a.arg_type.clone()))
         .collect();
-    let body = infer::infer_body(parts.body, &unit, &arg_env, sigs);
-    let param_map: std::collections::HashMap<String, String> = parts
+    let body = infer::infer_body_with_seeds(parts.body, &unit, &arg_env, sigs, ref_seeds);
+    let param_map: FxHashMap<String, String> = parts
         .params
         .iter()
         .zip(&arguments)
+        .filter(|(p, a)| *p != &a.name)
         .map(|(p, a)| (p.clone(), a.name.clone()))
         .collect();
     let body = rename_param_refs(body, &param_map);
 
     Constructor {
         arguments,
-        // One Null leaf per ledger field, as an array.
-        initial_state: StateValue::Array {
-            items: info.ledger.iter().map(|_| StateValue::Null).collect(),
-        },
+        initial_state: build_initial_state(&info.ledger),
         init_ops: parts.init_ops,
         register_operations: parts.register_operations,
         body,
     }
+}
+
+/// Build the nested `StateValue::Array` skeleton of `Null` leaves matching
+/// every `LedgerField.index` path (handles both flat `[i]` and nested module
+/// `[m, i, …]` layouts).
+fn build_initial_state(ledger: &[moonproof_runtime_ir::ir::LedgerField]) -> StateValue {
+    fn insert_path(node: &mut StateValue, path: &[u32]) {
+        let Some((&head, rest)) = path.split_first() else {
+            return;
+        };
+        if !matches!(node, StateValue::Array { .. }) {
+            *node = StateValue::Array { items: Vec::new() };
+        }
+        let StateValue::Array { items } = node else {
+            unreachable!();
+        };
+        let idx = head as usize;
+        if items.len() <= idx {
+            items.resize_with(idx + 1, || StateValue::Null);
+        }
+        if !rest.is_empty() {
+            insert_path(&mut items[idx], rest);
+        }
+    }
+    let mut root = StateValue::Array { items: Vec::new() };
+    for field in ledger {
+        insert_path(&mut root, &field.index);
+    }
+    root
 }
 
 /// Reconstruct a `resetToDefault` ADT-Op from a constructor reset recipe.

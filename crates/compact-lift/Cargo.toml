@@ -21,6 +21,7 @@ oxc_span = { workspace = true }
 
 ethnum = { workspace = true }
 indexmap = { workspace = true }
+rustc-hash = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

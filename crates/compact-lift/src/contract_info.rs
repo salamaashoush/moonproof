@@ -7,6 +7,7 @@
 //! set (helpers included), and circuit/constructor bodies are not here —
 //! those are lifted from `index.js`.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use moonproof_runtime_ir::ir::{Argument, LedgerField, TypeDescriptor, Witness};
@@ -119,18 +120,19 @@ impl ContractInfo {
 }
 
 /// Wrap every bare JSON integer literal that overflows `u64` in quotes,
-/// leaving strings, floats, and in-range integers untouched. Operates on
-/// raw bytes so non-ASCII inside string values passes through verbatim;
-/// only ASCII `"` quotes are inserted, so the result is still valid UTF-8.
-fn quote_oversized_integers(bytes: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(bytes.len() + 16);
+/// leaving strings, floats, and in-range integers untouched. Returns
+/// `Cow::Borrowed` with zero allocation when no oversized integer is present.
+fn quote_oversized_integers(bytes: &[u8]) -> Cow<'_, [u8]> {
+    let mut out: Option<Vec<u8>> = None;
     let mut i = 0;
     let mut in_string = false;
     let mut escaped = false;
     while i < bytes.len() {
         let c = bytes[i];
         if in_string {
-            out.push(c);
+            if let Some(buf) = out.as_mut() {
+                buf.push(c);
+            }
             if escaped {
                 escaped = false;
             } else if c == b'\\' {
@@ -143,14 +145,18 @@ fn quote_oversized_integers(bytes: &[u8]) -> Vec<u8> {
         }
         if c == b'"' {
             in_string = true;
-            out.push(c);
+            if let Some(buf) = out.as_mut() {
+                buf.push(c);
+            }
             i += 1;
             continue;
         }
         let num_start =
             c.is_ascii_digit() || (c == b'-' && bytes.get(i + 1).is_some_and(u8::is_ascii_digit));
         if !num_start {
-            out.push(c);
+            if let Some(buf) = out.as_mut() {
+                buf.push(c);
+            }
             i += 1;
             continue;
         }
@@ -171,17 +177,26 @@ fn quote_oversized_integers(bytes: &[u8]) -> Vec<u8> {
             }
         }
         let token = &bytes[start..i];
-        // A pure integer that does not fit in `i64`/`u64` is quoted so
-        // `IntLit` parses it exactly from the decimal string.
-        let fits_native = std::str::from_utf8(token)
-            .is_ok_and(|t| t.parse::<i64>().is_ok() || t.parse::<u64>().is_ok());
-        if integer && !fits_native {
-            out.push(b'"');
-            out.extend_from_slice(token);
-            out.push(b'"');
-        } else {
-            out.extend_from_slice(token);
+        // Any integer with ≤18 digits fits in `i64`/`u64` without parsing.
+        let needs_quoting = integer
+            && token.len() >= 19
+            && !std::str::from_utf8(token)
+                .is_ok_and(|t| t.parse::<i64>().is_ok() || t.parse::<u64>().is_ok());
+        if needs_quoting {
+            let buf = out.get_or_insert_with(|| {
+                let mut v = Vec::with_capacity(bytes.len() + 16);
+                v.extend_from_slice(&bytes[..start]);
+                v
+            });
+            buf.push(b'"');
+            buf.extend_from_slice(token);
+            buf.push(b'"');
+        } else if let Some(buf) = out.as_mut() {
+            buf.extend_from_slice(token);
         }
     }
-    out
+    match out {
+        Some(buf) => Cow::Owned(buf),
+        None => Cow::Borrowed(bytes),
+    }
 }

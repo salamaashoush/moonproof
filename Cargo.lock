@@ -6202,16 +6202,22 @@ version = "0.1.0"
 dependencies = [
  "criterion",
  "ethnum",
+ "hex",
  "indexmap",
+ "moonproof-ledger",
+ "moonproof-runtime",
  "moonproof-runtime-ir",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
  "oxc_parser",
  "oxc_span",
+ "rand 0.8.8",
+ "rustc-hash 1.1.0",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

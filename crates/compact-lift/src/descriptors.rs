@@ -22,7 +22,7 @@
 //! them.
 
 use indexmap::IndexMap;
-use moonproof_runtime_ir::TypeDescriptor;
+use moonproof_runtime_ir::{RuntimeValue, TypeDescriptor};
 use moonproof_runtime_ir::ir::{IntLit, StructField};
 use oxc_ast::ast::{ClassElement, Expression, ObjectPropertyKind, Program, PropertyKey, Statement};
 
@@ -32,6 +32,13 @@ use crate::error::{LiftError, Result};
 pub struct Descriptors {
     /// Fully-resolved descriptor per dense id (`_descriptor_N` → index N).
     by_id: Vec<TypeDescriptor>,
+    /// Pre-encoded lean `RuntimeValue` per dense id (`vm:ref` / `vm:null` /
+    /// `vm:max-sizeof` type slot), built once so repeated refs avoid
+    /// re-walking the descriptor tree.
+    value_by_id: Vec<RuntimeValue>,
+    /// Indices into `by_id` whose entry is `TypeDescriptor::Struct` (speeds
+    /// up `find_struct` and `struct_by_field_names` without scanning scalars).
+    struct_ids: Vec<usize>,
     /// Scalar alignment byte-count per id, where defined. Drives the
     /// `idx`/`member` align-form `bytes` field in [`crate::vmops`].
     /// `None` for composite types (whose alignment is a multi-segment
@@ -46,6 +53,12 @@ impl Descriptors {
         self.by_id.get(id)
     }
 
+    /// Pre-encoded lean `RuntimeValue` of `_descriptor_<id>`.
+    #[must_use]
+    pub fn value_of(&self, id: usize) -> Option<&RuntimeValue> {
+        self.value_by_id.get(id)
+    }
+
     /// Scalar alignment (byte count) of a descriptor used as a ledger
     /// key — i.e. the value `_descriptor_N.alignment()` evaluates to in
     /// a single-segment context.
@@ -58,9 +71,10 @@ impl Descriptors {
     /// anchor native result types (e.g. `ownPublicKey → ZswapCoinPublicKey`).
     #[must_use]
     pub fn find_struct(&self, name: &str) -> Option<&TypeDescriptor> {
-        self.by_id
-            .iter()
-            .find(|d| matches!(d, TypeDescriptor::Struct { name: n, .. } if n == name))
+        self.struct_ids.iter().find_map(|&id| {
+            let d = &self.by_id[id];
+            matches!(d, TypeDescriptor::Struct { name: n, .. } if n == name).then_some(d)
+        })
     }
 
     /// The unique `Struct` descriptor whose field names match `fields`
@@ -72,7 +86,8 @@ impl Descriptors {
     #[must_use]
     pub fn struct_by_field_names(&self, fields: &[&str]) -> Option<&TypeDescriptor> {
         let mut found = None;
-        for d in &self.by_id {
+        for &id in &self.struct_ids {
+            let d = &self.by_id[id];
             if let TypeDescriptor::Struct { elements, .. } = d
                 && elements.len() == fields.len()
                 && elements.iter().zip(fields).all(|(e, f)| e.name == *f)
@@ -157,7 +172,21 @@ impl Descriptors {
                 "no `_descriptor_N` declarations found",
             ));
         }
-        Ok(Self { by_id, align_bytes })
+        let value_by_id = by_id
+            .iter()
+            .map(crate::value_encode::descriptor_to_value)
+            .collect();
+        let struct_ids = by_id
+            .iter()
+            .enumerate()
+            .filter_map(|(i, d)| matches!(d, TypeDescriptor::Struct { .. }).then_some(i))
+            .collect();
+        Ok(Self {
+            by_id,
+            value_by_id,
+            struct_ids,
+            align_bytes,
+        })
     }
 }
 

@@ -19,9 +19,11 @@ pub mod error;
 pub mod ir;
 pub mod loader;
 pub mod present;
+pub mod ser;
 pub mod value;
 
 pub use de::{FromValueError, from_runtime_value};
+pub use ser::{ToValueError, to_runtime_value};
 pub use error::{IrError, Result};
 pub use ir::{
     AdtOpInvocation, Argument, CircuitBody, Constructor, Expression, FieldType, LedgerField,

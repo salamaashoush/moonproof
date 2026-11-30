@@ -1604,9 +1604,15 @@ fn eval_map_arguments(state: &mut InterpState<'_>, arguments: &[Value]) -> Resul
         let value_expr: Expression = decode_value_as::<Expression>(value_v)
             .map_err(|e| IrDriverError::InvalidIr(format!("map/fold argument deserialize: {e}")))?;
         let v = eval_expression(state, &value_expr)?;
-        let arr = v.as_array().cloned().ok_or_else(|| {
-            IrDriverError::TypeMismatch(format!("map/fold argument value not array: {v}"))
-        })?;
+        let arr = match v {
+            Value::Array(a) => a,
+            Value::Bytes(b) => b.into_iter().map(|byte| Value::Int(i128::from(byte))).collect(),
+            other => {
+                return Err(IrDriverError::TypeMismatch(format!(
+                    "map/fold argument value not array: {other}"
+                )));
+            }
+        };
         arrs.push(arr);
     }
     Ok(arrs)

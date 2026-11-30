@@ -74,29 +74,145 @@ pub fn as_ident<'b>(e: &'b Expression<'_>) -> Option<&'b str> {
     }
 }
 
+/// Stack-allocated dotted identifier chain (up to 4 segments, covering every
+/// chain compactc emits: `__compactRuntime.StateValue.newCell`, `_descriptor_N.toValue`,
+/// etc.) — avoids a `Vec` heap allocation on every call/member expression.
+pub struct MemberChain<'a> {
+    parts: [&'a str; 4],
+    len: usize,
+}
+
+impl<'a> MemberChain<'a> {
+    #[inline]
+    pub fn as_slice(&self) -> &[&'a str] {
+        &self.parts[..self.len]
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    #[inline]
+    pub fn first(&self) -> Option<&&'a str> {
+        self.as_slice().first()
+    }
+
+    #[inline]
+    pub fn last(&self) -> Option<&&'a str> {
+        self.as_slice().last()
+    }
+
+    pub fn join(&self, sep: &str) -> String {
+        self.as_slice().join(sep)
+    }
+}
+
+impl<'a> std::ops::Deref for MemberChain<'a> {
+    type Target = [&'a str];
+    #[inline]
+    fn deref(&self) -> &[&'a str] {
+        self.as_slice()
+    }
+}
+
+impl<const N: usize> PartialEq<[&str; N]> for MemberChain<'_> {
+    #[inline]
+    fn eq(&self, other: &[&str; N]) -> bool {
+        self.as_slice() == other.as_slice()
+    }
+}
+
 /// The dotted identifier chain of a static-member / identifier
 /// expression, e.g. `__compactRuntime.StateValue.newCell` →
 /// `["__compactRuntime", "StateValue", "newCell"]`. `None` if any link
-/// is not a plain identifier / static-member.
-pub fn member_chain<'b>(e: &'b Expression<'_>) -> Option<Vec<&'b str>> {
-    fn walk<'b>(e: &'b Expression<'_>, out: &mut Vec<&'b str>) -> bool {
+/// is not a plain identifier / static-member (or exceeds 4 segments).
+pub fn member_chain<'b>(e: &'b Expression<'_>) -> Option<MemberChain<'b>> {
+    fn walk<'b>(e: &'b Expression<'_>, parts: &mut [&'b str; 4], len: &mut usize) -> bool {
         match unparen(e) {
             Expression::Identifier(i) => {
-                out.push(i.name.as_str());
+                if *len >= 4 {
+                    return false;
+                }
+                parts[*len] = i.name.as_str();
+                *len += 1;
                 true
             }
             Expression::StaticMemberExpression(m) => {
-                if !walk(&m.object, out) {
+                if !walk(&m.object, parts, len) || *len >= 4 {
                     return false;
                 }
-                out.push(m.property.name.as_str());
+                parts[*len] = m.property.name.as_str();
+                *len += 1;
                 true
             }
             _ => false,
         }
     }
-    let mut out = Vec::new();
-    if walk(e, &mut out) { Some(out) } else { None }
+    let mut parts = [""; 4];
+    let mut len = 0;
+    if walk(e, &mut parts, &mut len) {
+        Some(MemberChain { parts, len })
+    } else {
+        None
+    }
+}
+
+/// Zero-allocation check that `obj` has exactly the one own property `k1`.
+#[inline]
+pub fn has_exact_keys_1(obj: &ObjectExpression<'_>, k1: &str) -> bool {
+    if obj.properties.len() != 1 {
+        return false;
+    }
+    matches!(
+        &obj.properties[0],
+        oxc_ast::ast::ObjectPropertyKind::ObjectProperty(op) if key_name(&op.key) == Some(k1)
+    )
+}
+
+/// Zero-allocation check that `obj` has exactly the two own properties `k1`
+/// and `k2` (in either order).
+#[inline]
+pub fn has_exact_keys_2(obj: &ObjectExpression<'_>, k1: &str, k2: &str) -> bool {
+    if obj.properties.len() != 2 {
+        return false;
+    }
+    let (oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p0), oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p1)) =
+        (&obj.properties[0], &obj.properties[1])
+    else {
+        return false;
+    };
+    let (Some(a), Some(b)) = (key_name(&p0.key), key_name(&p1.key)) else {
+        return false;
+    };
+    (a == k1 && b == k2) || (a == k2 && b == k1)
+}
+
+/// Zero-allocation check that `obj` has exactly the three own properties
+/// `k1`, `k2`, `k3` (in any order).
+#[inline]
+pub fn has_exact_keys_3(obj: &ObjectExpression<'_>, k1: &str, k2: &str, k3: &str) -> bool {
+    if obj.properties.len() != 3 {
+        return false;
+    }
+    let mut seen = [false; 3];
+    for p in &obj.properties {
+        let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(op) = p else {
+            return false;
+        };
+        match key_name(&op.key) {
+            Some(k) if k == k1 => seen[0] = true,
+            Some(k) if k == k2 => seen[1] = true,
+            Some(k) if k == k3 => seen[2] = true,
+            _ => return false,
+        }
+    }
+    seen == [true, true, true]
 }
 
 /// Property-key name for both `{ foo: … }` (identifier) and
