@@ -1,10 +1,10 @@
-// Gradle build for the Kotlin moonproof-ffi binding, published to Maven
-// Central as io.moonproof:ffi.
+// Gradle build for the Kotlin/JVM Moonproof SDK, published to Maven
+// Central as io.moonproof:moonproof.
 //
-// The JAR bundles the UniFFI-generated module and one cdylib per
-// platform under src/main/resources/<os>-<arch>/, the directories
-// NativeLibraryLoader.currentPlatform() looks up. The loader extracts
-// the matching library at runtime and the patched findLibraryName in
+// The JAR bundles the idiomatic `io.moonproof` facade, the UniFFI-generated
+// module, and one cdylib per platform under src/main/resources/<os>-<arch>/,
+// the directories NativeLibraryLoader.currentPlatform() looks up. The loader
+// extracts the matching library at runtime and the patched findLibraryName in
 // the generated module hands its absolute path to JNA.
 //
 // Consumers depend on the published coordinate. To build against a
@@ -53,13 +53,17 @@ mavenPublishing {
     signAllPublications()
 
     pom {
-        name.set("moonproof-ffi")
-        description.set("UniFFI bindings for Moonproof: IR-driven contract executor, RuntimeValue marshaling, ledger readers, providers, wallet and contract lifecycle.")
+        name.set("Moonproof")
+        description.set("Native Rust Midnight SDK for Kotlin/JVM: in-process Compact simulator, chain/wallet/prover/indexer client, typed contract lifecycle, and off-chain cryptography.")
         url.set("https://github.com/salamaashoush/moonproof")
         licenses {
             license {
                 name.set("MIT")
                 url.set("https://opensource.org/license/mit")
+            }
+            license {
+                name.set("Apache-2.0")
+                url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
             }
         }
         developers {

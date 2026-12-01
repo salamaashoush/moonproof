@@ -14,9 +14,9 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(MOONPROOF_FFI_PACKAGES)' == ''">
-    <PackageReference Include="Moonproof.RuntimeFfi" Version="{{moonproof_version}}" />
+    <PackageReference Include="Moonproof" Version="{{moonproof_version}}" />
   </ItemGroup>
   <ItemGroup Condition="'$(MOONPROOF_FFI_PACKAGES)' != ''">
-    <ProjectReference Include="$(MOONPROOF_FFI_PACKAGES)/csharp/MoonproofFfi.csproj" />
+    <ProjectReference Include="$(MOONPROOF_FFI_PACKAGES)/csharp/Moonproof.csproj" />
   </ItemGroup>
 </Project>

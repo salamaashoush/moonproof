@@ -106,14 +106,28 @@ public sealed class WitnessMap : Witnesses {
         return this;
     }
 
+    public WitnessMap WithPrivateState(string name, Func<RuntimeValue, RuntimeValue, WitnessInvocation> handler) {
+        _handlers[name] = handler;
+        return this;
+    }
+
+    public WitnessMap Bool(string name, Func<bool> provider) =>
+        On(name, _ => RuntimeValues.Bool(provider()));
+
     public WitnessMap Bytes(string name, Func<byte[]> provider) =>
         On(name, _ => RuntimeValues.Bytes(provider()));
+
+    public WitnessMap Str(string name, Func<string> provider) =>
+        On(name, _ => RuntimeValues.Str(provider()));
 
     public WitnessMap Uint(string name, Func<ulong> provider) =>
         On(name, _ => RuntimeValues.Int(provider()));
 
+    public WitnessMap BigInt(string name, Func<BigInteger> provider) =>
+        On(name, _ => RuntimeValues.Int(provider()));
+
     public WitnessMap MerklePath(string name, Func<CompactMerklePathProof> provider) =>
-        On(name, _ => provider().runtimeValue);
+        On(name, _ => provider().RuntimeValue);
 
     public WitnessInvocation Invoke(string witnessName, RuntimeValue args, RuntimeValue privateState) {
         if (!_handlers.TryGetValue(witnessName, out var handler)) {
@@ -133,10 +147,59 @@ public static class RuntimeValues {
     public static RuntimeValue Str(string value) => new RuntimeValue.Str(value);
     public static RuntimeValue Bytes(byte[] value) => new RuntimeValue.Bytes(value);
     public static RuntimeValue Array(params RuntimeValue[] items) => new RuntimeValue.Array(items);
+    public static RuntimeValue Object(params (string Key, RuntimeValue Value)[] fields) {
+        var entries = new RuntimeValueEntry[fields.Length];
+        for (int i = 0; i < fields.Length; i++) {
+            entries[i] = new RuntimeValueEntry(fields[i].Key, fields[i].Value);
+        }
+        return new RuntimeValue.Object(entries);
+    }
+
+    /// <summary>Convert a native .NET value into a <see cref="RuntimeValue"/>.</summary>
+    public static RuntimeValue From(object? value) => value switch {
+        null => Null,
+        RuntimeValue rv => rv,
+        bool b => Bool(b),
+        byte n => Int((ulong)n),
+        sbyte n => Int((long)n),
+        short n => Int((long)n),
+        ushort n => Int((ulong)n),
+        int n => Int((long)n),
+        uint n => Int((ulong)n),
+        long n => Int(n),
+        ulong n => Int(n),
+        BigInteger n => Int(n),
+        byte[] bytes => Bytes(bytes),
+        string s => Str(s),
+        IDictionary<string, object?> dict => Object(BuildEntries(dict)),
+        IEnumerable<object?> seq => BuildArray(seq),
+        _ => throw new ArgumentException($"Cannot convert {value.GetType().FullName} to RuntimeValue", nameof(value)),
+    };
+
+    private static (string Key, RuntimeValue Value)[] BuildEntries(IDictionary<string, object?> dict) {
+        var list = new List<(string, RuntimeValue)>(dict.Count);
+        foreach (var kv in dict) {
+            list.Add((kv.Key, From(kv.Value)));
+        }
+        return list.ToArray();
+    }
+
+    private static RuntimeValue BuildArray(IEnumerable<object?> seq) {
+        var list = new List<RuntimeValue>();
+        foreach (var item in seq) {
+            list.Add(From(item));
+        }
+        return new RuntimeValue.Array(list.ToArray());
+    }
 
     public static long AsInt64(this RuntimeValue value) =>
         value is RuntimeValue.Int i
             ? long.Parse(i.Value)
+            : throw new InvalidOperationException($"Expected RuntimeValue.Int, got {value.GetType().Name}");
+
+    public static ulong AsUInt64(this RuntimeValue value) =>
+        value is RuntimeValue.Int i
+            ? ulong.Parse(i.Value)
             : throw new InvalidOperationException($"Expected RuntimeValue.Int, got {value.GetType().Name}");
 
     public static BigInteger AsBigInteger(this RuntimeValue value) =>
@@ -202,11 +265,30 @@ public static class MoonproofExtensions {
         params RuntimeValue[] args
     ) => contract.Prove(circuit, args);
 
+    public static Task<Receipt> CallInBatchAsync(
+        this Contract contract,
+        ulong batchId,
+        string circuit,
+        params RuntimeValue[] args
+    ) => contract.CallInBatch(batchId, circuit, args);
+
     public static async Task<long> ReadInt64Async(this Contract contract, string field) =>
         (await contract.Read(field)).AsInt64();
 
+    public static async Task<ulong> ReadUInt64Async(this Contract contract, string field) =>
+        (await contract.Read(field)).AsUInt64();
+
     public static async Task<BigInteger> ReadBigIntegerAsync(this Contract contract, string field) =>
         (await contract.Read(field)).AsBigInteger();
+
+    public static async Task<bool> ReadBoolAsync(this Contract contract, string field) =>
+        (await contract.Read(field)).AsBool();
+
+    public static async Task<string> ReadStringAsync(this Contract contract, string field) =>
+        (await contract.Read(field)).AsString();
+
+    public static async Task<byte[]> ReadBytesAsync(this Contract contract, string field) =>
+        (await contract.Read(field)).AsBytes();
 
     public static async IAsyncEnumerable<BlockTickRaw> AsAsyncEnumerable(
         this BlockStream stream,

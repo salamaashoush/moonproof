@@ -70,7 +70,7 @@ func TestCounter(t *testing.T) {
 
 ## Kotlin
 
-- **Artifact:** `io.moonproof:ffi` on Maven Central (single multi-platform JAR)
+- **Artifact:** `io.moonproof:moonproof` on Maven Central (single multi-platform JAR)
 - **Scaffold:** `moonproof init my-app --language kotlin`
 
 ```kotlin
@@ -119,7 +119,7 @@ final class CounterTests: XCTestCase {
 
 ## C#
 
-- **NuGet package:** `Moonproof.RuntimeFfi` (RID-packed native libraries)
+- **NuGet package:** `Moonproof` (RID-packed native libraries)
 - **Scaffold:** `moonproof init my-app --language csharp`
 
 ```csharp

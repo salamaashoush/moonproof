@@ -510,7 +510,7 @@ fn ffi_scaffolds_pin_the_published_binding() {
         (
             Language::Kotlin,
             "build.gradle.kts",
-            format!("implementation(\"io.moonproof:ffi:{version}\")"),
+            format!("implementation(\"io.moonproof:moonproof:{version}\")"),
             "settings.gradle.kts",
             "includeBuild(\"$packages/kotlin\")",
         ),
@@ -526,9 +526,9 @@ fn ffi_scaffolds_pin_the_published_binding() {
         (
             Language::Csharp,
             "Counter.csproj",
-            format!("<PackageReference Include=\"Moonproof.RuntimeFfi\" Version=\"{version}\" />"),
+            format!("<PackageReference Include=\"Moonproof\" Version=\"{version}\" />"),
             "Counter.csproj",
-            "$(MOONPROOF_FFI_PACKAGES)/csharp/MoonproofFfi.csproj",
+            "$(MOONPROOF_FFI_PACKAGES)/csharp/Moonproof.csproj",
         ),
         (
             Language::Ruby,

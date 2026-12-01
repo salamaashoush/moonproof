@@ -11,15 +11,15 @@
   </PropertyGroup>
 
   <!--
-    Moonproof.RuntimeFfi comes from nuget.org, pinned to the moonproof
+    Moonproof comes from nuget.org, pinned to the moonproof
     release this project was scaffolded with. To build against bindings
     generated from a moonproof checkout (scripts/generate-ffi-packages.sh),
     set MOONPROOF_FFI_PACKAGES to that checkout's bindings/ffi directory.
   -->
   <ItemGroup Condition="'$(MOONPROOF_FFI_PACKAGES)' == ''">
-    <PackageReference Include="Moonproof.RuntimeFfi" Version="{{moonproof_version}}" />
+    <PackageReference Include="Moonproof" Version="{{moonproof_version}}" />
   </ItemGroup>
   <ItemGroup Condition="'$(MOONPROOF_FFI_PACKAGES)' != ''">
-    <ProjectReference Include="$(MOONPROOF_FFI_PACKAGES)/csharp/MoonproofFfi.csproj" />
+    <ProjectReference Include="$(MOONPROOF_FFI_PACKAGES)/csharp/Moonproof.csproj" />
   </ItemGroup>
 </Project>

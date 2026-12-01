@@ -16,10 +16,10 @@ linux x86_64 and aarch64 (glibc 2.28 or newer), macOS x86_64 and arm64
 
 - Python: `moonproof` on PyPI, one `py3-none-<platform>` wheel per
   platform with its cdylib inside the package.
-- Kotlin/JVM: `io.moonproof:ffi` on Maven Central, one JAR carrying
+- Kotlin/JVM: `io.moonproof:moonproof` on Maven Central, one JAR carrying
   every platform's cdylib under `<os>-<arch>/`;
   `NativeLibraryLoader` extracts the matching one at load time.
-- C#: `Moonproof.RuntimeFfi` on nuget.org, with the cdylibs under
+- C#: `Moonproof` on nuget.org, with the cdylibs under
   `runtimes/<rid>/native/`, where .NET resolves them by RID.
 - Ruby: `moonproof` on RubyGems, one platform gem per platform
   (`x86_64-linux-gnu`, `aarch64-linux-gnu`, `x86_64-darwin`,
@@ -110,6 +110,6 @@ The environments can carry required reviewers; nothing else depends on
 them existing. The repository names are `GO_MODULE_REPO` and
 `SWIFT_PACKAGE_REPO` at the top of the workflow.
 
-Package names (`moonproof` on PyPI and RubyGems, `Moonproof.RuntimeFfi`
+Package names (`moonproof` on PyPI and RubyGems, `Moonproof`
 on nuget.org, `io.moonproof` on Maven Central) have to be free or
 owned before the first release.

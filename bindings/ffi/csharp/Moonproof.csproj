@@ -2,17 +2,21 @@
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
-    <PackageId>Moonproof.RuntimeFfi</PackageId>
+    <PackageId>Moonproof</PackageId>
+    <AssemblyName>Moonproof</AssemblyName>
+    <Title>Moonproof</Title>
     <Version>0.1.0</Version>
     <Authors>Salama Ashoush</Authors>
-    <Description>UniFFI bindings for moonproof-runtime — IR-driven contract executor, RuntimeValue marshaling, ContractStateHandle ledger readers.</Description>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Native Rust Midnight SDK for .NET — in-process Compact simulator, chain/wallet/prover/indexer client, typed contract lifecycle, and off-chain cryptography.</Description>
+    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/salamaashoush/moonproof</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/salamaashoush/moonproof</RepositoryUrl>
+    <RepositoryUrl>https://github.com/salamaashoush/moonproof.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>midnight;blockchain;zk;compact;moonproof;sdk</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
-    <RootNamespace>uniffi.moonproof</RootNamespace>
+    <RootNamespace>Moonproof</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS8981</NoWarn>

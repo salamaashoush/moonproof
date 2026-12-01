@@ -22,7 +22,7 @@ node = "26"             # current LTS since 2026-10
 go = "1.27"
 java = "temurin-27"
 kotlin = "2.4.21"
-gradle = "latest"       # composite-build consumer for io.moonproof:runtime-ffi
+gradle = "latest"       # composite-build consumer for io.moonproof:moonproof
 ruby = "4.0"
 # dotnet-install upgrades the shared `dotnet` launcher in place; macOS
 # then SIGKILLs it on launch (exit 137) because the rewritten file no

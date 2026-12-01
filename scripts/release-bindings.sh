@@ -213,7 +213,7 @@ PY
 bump_manifest bindings/ffi/python/pyproject.toml '^(version\s*=\s*")[^"]+(")'
 bump_manifest bindings/ffi/kotlin/build.gradle.kts '^(version\s*=\s*")[^"]+(")'
 bump_manifest bindings/ffi/ruby/moonproof.gemspec '^(\s*spec\.version\s*=\s*")[^"]+(")'
-bump_manifest bindings/ffi/csharp/MoonproofFfi.csproj '(<Version>)[^<]+(</Version>)'
+bump_manifest bindings/ffi/csharp/Moonproof.csproj '(<Version>)[^<]+(</Version>)'
 bump_manifest crates/flutter-sdk/pubspec.yaml '^(version:\s*)[^\s]+()'
 bump_manifest editors/zed/extension.toml '^(version\s*=\s*")[^"]+(")'
 

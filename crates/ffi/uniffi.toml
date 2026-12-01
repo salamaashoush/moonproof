@@ -1,5 +1,5 @@
 [bindings.csharp]
-# Emit public types so external .NET projects referencing Moonproof.RuntimeFfi
+# Emit public types so external .NET projects referencing the Moonproof NuGet package
 # (via NuGet PackageReference or local ProjectReference) can consume the SDK
 # and testkit APIs directly.
 access_modifier = "public"

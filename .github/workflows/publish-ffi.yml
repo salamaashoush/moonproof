@@ -68,8 +68,8 @@ jobs:
             "$(sed -n 's/^version *= *"\(.*\)"/\1/p' bindings/ffi/kotlin/build.gradle.kts)"
           check bindings/ffi/ruby/moonproof.gemspec \
             "$(sed -n 's/^ *spec.version *= *"\(.*\)"/\1/p' bindings/ffi/ruby/moonproof.gemspec)"
-          check bindings/ffi/csharp/MoonproofFfi.csproj \
-            "$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' bindings/ffi/csharp/MoonproofFfi.csproj)"
+          check bindings/ffi/csharp/Moonproof.csproj \
+            "$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' bindings/ffi/csharp/Moonproof.csproj)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           exit "$status"
 
@@ -309,7 +309,7 @@ jobs:
           path: bindings/ffi
 
       - name: Pack
-        run: dotnet pack bindings/ffi/csharp/MoonproofFfi.csproj --configuration Release --output dist
+        run: dotnet pack bindings/ffi/csharp/Moonproof.csproj --configuration Release --output dist
 
       - name: Check the package carries every runtime
         shell: bash
