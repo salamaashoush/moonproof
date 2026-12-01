@@ -9050,7 +9050,7 @@ moonproof agent init --claude --cursor
 `evals/` benchmarks AI coding agents across 4 controlled ablation arms (`baseline` vs `moonproof-cli` vs `moonproof-skills` vs `moonproof-full`) using 100% deterministic 4-gate grading (`compile_pass`, real `ContractChain` simulator `functional_pass`, `MP001`–`MP005` `privacy_pass`, and ZKIR `k`/rows `budget_pass` → **`secure_pass@1`**):
 
 ```bash
-# Offline grader self-check (zero API cost: 0/7 starter fail, 7/7 reference pass)
+# Offline grader self-check (zero API cost: 0/8 starter fail, 8/8 reference pass, including full-stack E2E dApp)
 python3 evals/harness.py --runner starter --arms baseline
 python3 evals/harness.py --runner reference --arms moonproof-full
 

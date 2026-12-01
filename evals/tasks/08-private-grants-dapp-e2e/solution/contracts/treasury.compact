@@ -1,0 +1,55 @@
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export ledger proposalBudgets: Map<Bytes<32>, Uint<32>>;
+export ledger proposalYesVotes: Map<Bytes<32>, Uint<32>>;
+export ledger proposalCommitments: Map<Bytes<32>, Bytes<32>>;
+export ledger voteNullifiers: Set<Bytes<32>>;
+export ledger claimedProposals: Set<Bytes<32>>;
+export ledger disbursedCount: Counter;
+
+witness voterSecret(): Bytes<32>;
+witness recipientSecret(): Bytes<32>;
+witness recipientSalt(): Bytes<32>;
+
+export circuit submitProposal(proposalId: Bytes<32>, budget: Uint<32>): [] {
+  const id = disclose(proposalId);
+  const b = disclose(budget);
+  assert(!proposalBudgets.member(id), "proposal exists");
+  assert(b > 0, "zero budget");
+  const commitment = persistentCommit<Bytes<32>>(recipientSecret(), recipientSalt());
+  proposalBudgets.insert(id, b);
+  proposalYesVotes.insert(id, 0);
+  proposalCommitments.insert(id, disclose(commitment));
+}
+
+export circuit castVote(proposalId: Bytes<32>, approve: Boolean): [] {
+  const id = disclose(proposalId);
+  assert(proposalBudgets.member(id), "unknown proposal");
+  const nullifier = persistentHash<Vector<3, Bytes<32>>>([
+    pad(32, "grant-vote"),
+    id,
+    voterSecret(),
+  ]);
+  const pubNullifier = disclose(nullifier);
+  assert(!voteNullifiers.member(pubNullifier), "already voted");
+  voteNullifiers.insert(pubNullifier);
+  if (disclose(approve)) {
+    const cur = proposalYesVotes.lookup(id);
+    proposalYesVotes.insert(id, (cur + 1) as Uint<32>);
+  }
+}
+
+export circuit claimGrant(proposalId: Bytes<32>, quorum: Uint<32>): Uint<32> {
+  const id = disclose(proposalId);
+  const q = disclose(quorum);
+  assert(proposalBudgets.member(id), "unknown proposal");
+  assert(!claimedProposals.member(id), "already claimed");
+  assert(proposalYesVotes.lookup(id) >= q, "quorum not met");
+  const expected = persistentCommit<Bytes<32>>(recipientSecret(), recipientSalt());
+  assert(expected == proposalCommitments.lookup(id), "invalid recipient");
+  claimedProposals.insert(id);
+  disbursedCount.increment(1);
+  return proposalBudgets.lookup(id);
+}

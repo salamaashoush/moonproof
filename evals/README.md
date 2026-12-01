@@ -62,16 +62,24 @@ python3 evals/harness.py \
 python3 evals/report.py evals/results/*.jsonl -o evals/results/report.md
 ```
 
-## Verified Live Benchmark (`agy` / `gemini-4-carbon-medium`, 7 Tasks)
+## Verified Live Benchmark (`agy` / `gemini-4-carbon-medium`, All 8 Tasks)
 
-Measured across all 7 tasks (`01`–`07`) using `--runner agy --model gemini-4-carbon-medium --arms baseline moonproof-full --workers 4 --timeout 210`:
+Measured across tasks `01`–`07` (focused contract tasks) plus `08-private-grants-dapp-e2e` (full-stack 2-contract Private Grants DAO + `moonproof.toml` dependency graph + TypeScript `PrivateGrantsDApp` SDK + E2E test suite):
+
+### Focused Contract Suite (`01`–`07`, `--workers 4 --timeout 210`)
 
 | Arm | `secure_pass@1` | Compile | Functional | Privacy (`MP001`–`MP005`) | Budget (`k`/rows) | Median Time | Median Turns | Median Tokens |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `baseline` (raw `compactc`) | **57.1%** (4/7) | 100.0% | 71.4% | 85.7% | 85.7% | 211.79s | 11.0 | 47,658 |
 | `moonproof-full` (MCP + Skills) | **100.0%** (7/7) | **100.0%** | **100.0%** | **100.0%** | **100.0%** | **76.60s** | **4.0** | **24,862** |
 
-- **+42.9 pp** higher `secure_pass@1` (0 failures vs `functional_failure`, `privacy_leak`, `budget_exceeded`)
-- **2.76× faster** median wall-clock time (**76.6s** vs **211.8s**)
-- **63.6% fewer** agent turns (**4.0** vs **11.0**)
-- **47.8% fewer** tokens (**24,862** vs **47,658**)
+### Full-Stack Multi-Contract E2E dApp (`08-private-grants-dapp-e2e`, `--timeout 360`)
+
+| Arm | `secure_pass@1` | Contracts Compile | Manifest + E2E Tests + Hidden Grader | Privacy (`MP001`–`MP005`) | 6-Circuit `k`/rows Budget | Time | Turns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `baseline` (raw `compactc` + `bun test`) | **0.0%** (FAIL) | 100.0% | **0.0%** (timed out before finishing `src/client.ts` & `tests/e2e.test.ts`) | 100.0% | 100.0% | 362.18s | 20 |
+| `moonproof-full` (MCP + Skills + CLI) | **100.0%** (PASS) | **100.0%** | **100.0%** (all 6 circuits at `k=13`, 0 privacy findings, all E2E tests green) | **100.0%** | **100.0%** | **330.67s** | **14** |
+
+### Combined Across All 8 Tasks (`01`–`08`)
+- **`baseline`**: **4/8 = 50.0% `secure_pass@1`**
+- **`moonproof-full`**: **8/8 = 100.0% `secure_pass@1`** (+50.0 pp, **0 failures**)

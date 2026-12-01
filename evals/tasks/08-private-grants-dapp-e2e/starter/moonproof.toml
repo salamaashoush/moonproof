@@ -1,0 +1,7 @@
+[project]
+name = "private-grants-dapp"
+
+# TODO: add [audit] fail_on = "medium" and declare both contracts with
+# treasury depending on registry (`depends_on = ["registry"]`).
+[contracts.registry]
+source = "contracts/registry.compact"

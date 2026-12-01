@@ -1,0 +1,37 @@
+{
+  "id": "08-private-grants-dapp-e2e",
+  "category": "e2e-fullstack-dapp",
+  "title": "End-to-End Multi-Contract Private Grants DAO dApp (2 Contracts + TS Client + E2E Tests + Privacy + ZK Budgets)",
+  "link_node_sdk": true,
+  "check_config": true,
+  "privacy_fail_on": "medium",
+  "required_files": [
+    "moonproof.toml",
+    "contracts/registry.compact",
+    "contracts/treasury.compact",
+    "src/client.ts",
+    "tests/e2e.test.ts"
+  ],
+  "workspace_test_cmd": ["bun", "test", "tests/e2e.test.ts"],
+  "contracts": [
+    {
+      "name": "registry",
+      "path": "contracts/registry.compact",
+      "circuit_budgets": {
+        "initializeAdmin": { "max_k": 14, "max_rows": 12000 },
+        "registerMember": { "max_k": 14, "max_rows": 12000 },
+        "revokeMember": { "max_k": 14, "max_rows": 12000 }
+      }
+    },
+    {
+      "name": "treasury",
+      "path": "contracts/treasury.compact",
+      "circuit_budgets": {
+        "submitProposal": { "max_k": 14, "max_rows": 12000 },
+        "castVote": { "max_k": 14, "max_rows": 12000 },
+        "claimGrant": { "max_k": 14, "max_rows": 12000 }
+      }
+    }
+  ],
+  "prompt": "Build and verify a complete, production-ready, multi-contract Midnight dApp (**Private Grants DAO**) from A to Z inside this workspace.\n\n## 1. Project Manifest (`moonproof.toml`)\n- Configure `[audit]` with `fail_on = \"medium\"`.\n- Declare `[contracts.registry]` (`source = \"contracts/registry.compact\"`) and `[contracts.treasury]` (`source = \"contracts/treasury.compact\"`, `depends_on = [\"registry\"]`).\n\n## 2. Contract 1: `contracts/registry.compact` (Member & Admin Registry)\nFix the privacy leaks and implement all circuits in modern Compact (>= 0.28):\n- Ledger fields: `export ledger adminInitialized: Boolean;`, `export ledger adminCommitment: Bytes<32>;`, `export ledger members: Set<Bytes<32>>;`, `export ledger revoked: Set<Bytes<32>>;`, `export ledger memberCount: Counter;`\n- Witness: `witness adminSecret(): Bytes<32>;`\n- `export circuit initializeAdmin(): Bytes<32>` — asserts `!adminInitialized`, computes `persistentHash<Vector<2, Bytes<32>>>([pad(32, \"admin-auth\"), adminSecret()])`, stores `disclose(commitment)` into `adminCommitment`, sets `adminInitialized = true`, and returns `disclose(commitment)`.\n- `export circuit registerMember(memberCommitment: Bytes<32>): []` — asserts `adminInitialized` and that `persistentHash<Vector<2, Bytes<32>>>([pad(32, \"admin-auth\"), adminSecret()]) == adminCommitment` (`\"unauthorized\"`), asserts `!members.member(disclose(memberCommitment))` (`\"already member\"`), inserts into `members`, and increments `memberCount` by 1.\n- `export circuit revokeMember(memberCommitment: Bytes<32>): []` — enforces the same admin check, asserts `members.member(c)` and `!revoked.member(c)`, and inserts `c` into `revoked`.\n- `export circuit isActiveMember(memberCommitment: Bytes<32>): Boolean` — returns `members.member(c) && !revoked.member(c)`.\n- Keep every circuit under `k <= 14` (`rows <= 12000`) and ZERO `MP001`-`MP005` high/medium privacy findings (never disclose `adminSecret()`!).\n\n## 3. Contract 2: `contracts/treasury.compact` (Sealed Grant Proposals, Anonymous Voting & Private Claim)\nFix the privacy leaks (`MP001`, `MP003`, `MP004`), logic bugs, and redundant-hash `k`-cliff:\n- Ledger fields: `export ledger proposalBudgets: Map<Bytes<32>, Uint<32>>;`, `export ledger proposalYesVotes: Map<Bytes<32>, Uint<32>>;`, `export ledger proposalCommitments: Map<Bytes<32>, Bytes<32>>;`, `export ledger voteNullifiers: Set<Bytes<32>>;`, `export ledger claimedProposals: Set<Bytes<32>>;`, `export ledger disbursedCount: Counter;`\n- Witnesses: `witness voterSecret(): Bytes<32>;`, `witness recipientSecret(): Bytes<32>;`, `witness recipientSalt(): Bytes<32>;`\n- `export circuit submitProposal(proposalId: Bytes<32>, budget: Uint<32>): []` — asserts `!proposalBudgets.member(id)` and `b > 0`, computes `persistentCommit<Bytes<32>>(recipientSecret(), recipientSalt())` (using private `recipientSalt()` — NOT a constant salt!), stores `proposalBudgets`, sets `proposalYesVotes` to `0`, and stores `disclose(commitment)` in `proposalCommitments`.\n- `export circuit castVote(proposalId: Bytes<32>, approve: Boolean): []` — asserts `proposalBudgets.member(id)`, computes a single domain-separated nullifier `persistentHash<Vector<3, Bytes<32>>>([pad(32, \"grant-vote\"), id, voterSecret()])` (no redundant hash rounds, never disclose `voterSecret()`!), asserts `!voteNullifiers.member(pubNullifier)` (`\"already voted\"`), inserts `pubNullifier`, and when `disclose(approve)` increments `proposalYesVotes` by 1 (`(cur + 1) as Uint<32>`).\n- `export circuit claimGrant(proposalId: Bytes<32>, quorum: Uint<32>): Uint<32>` — asserts `proposalBudgets.member(id)`, `!claimedProposals.member(id)` (`\"already claimed\"`), `proposalYesVotes.lookup(id) >= disclose(quorum)` (`\"quorum not met\"`), and `persistentCommit<Bytes<32>>(recipientSecret(), recipientSalt()) == proposalCommitments.lookup(id)` (`\"invalid recipient\"`); inserts `id` into `claimedProposals`, increments `disbursedCount` by 1, and returns `proposalBudgets.lookup(id)`.\n- Keep `submitProposal`, `castVote`, and `claimGrant` under `k <= 14` (`rows <= 12000`) and ZERO `MP001`-`MP005` high/medium findings.\n\n## 4. TypeScript Full-Stack dApp Client (`src/client.ts`) & E2E Tests (`tests/e2e.test.ts`)\n- Implement and export `PrivateGrantsDApp` in `src/client.ts` using `load` and `simulator` from `@moonproof/node` with methods:\n  - `static async deploy(opts: { registryPath: string; treasuryPath: string; adminSecret: Uint8Array }): Promise<PrivateGrantsDApp>` (deploys both contracts and calls `initializeAdmin()`)\n  - `async registerMember(memberCommitment: Uint8Array, adminSecret: Uint8Array): Promise<void>`\n  - `async revokeMember(memberCommitment: Uint8Array, adminSecret: Uint8Array): Promise<void>`\n  - `async isActiveMember(memberCommitment: Uint8Array): Promise<boolean>`\n  - `async submitProposal(proposalId: Uint8Array, budget: number, recipientSecret: Uint8Array, recipientSalt: Uint8Array): Promise<void>`\n  - `async castVote(proposalId: Uint8Array, approve: boolean, voterSecret: Uint8Array): Promise<void>`\n  - `async claimGrant(proposalId: Uint8Array, quorum: number, recipientSecret: Uint8Array, recipientSalt: Uint8Array): Promise<number>`\n  - `async stats(): Promise<{ memberCount: bigint; disbursedCount: bigint; voteNullifiers: Uint8Array[] }>`\n- Write real end-to-end tests in `tests/e2e.test.ts` covering the full lifecycle (deployment, admin auth, registration/revocation, proposal submission, anonymous voting & double-vote rejection, quorum check, valid claim, wrong-secret rejection, double-claim rejection) and verify `bun test tests/e2e.test.ts` passes!"
+}

@@ -1,0 +1,45 @@
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export ledger adminInitialized: Boolean;
+export ledger adminCommitment: Bytes<32>;
+export ledger members: Set<Bytes<32>>;
+export ledger revoked: Set<Bytes<32>>;
+export ledger memberCount: Counter;
+
+witness adminSecret(): Bytes<32>;
+
+export circuit initializeAdmin(): Bytes<32> {
+  assert(!adminInitialized, "already initialized");
+  const commitment = persistentHash<Vector<2, Bytes<32>>>([pad(32, "admin-auth"), adminSecret()]);
+  const pubCommitment = disclose(commitment);
+  adminCommitment = pubCommitment;
+  adminInitialized = true;
+  return pubCommitment;
+}
+
+export circuit registerMember(memberCommitment: Bytes<32>): [] {
+  assert(adminInitialized, "not initialized");
+  const expected = persistentHash<Vector<2, Bytes<32>>>([pad(32, "admin-auth"), adminSecret()]);
+  assert(expected == adminCommitment, "unauthorized");
+  const c = disclose(memberCommitment);
+  assert(!members.member(c), "already member");
+  members.insert(c);
+  memberCount.increment(1);
+}
+
+export circuit revokeMember(memberCommitment: Bytes<32>): [] {
+  assert(adminInitialized, "not initialized");
+  const expected = persistentHash<Vector<2, Bytes<32>>>([pad(32, "admin-auth"), adminSecret()]);
+  assert(expected == adminCommitment, "unauthorized");
+  const c = disclose(memberCommitment);
+  assert(members.member(c), "unknown member");
+  assert(!revoked.member(c), "already revoked");
+  revoked.insert(c);
+}
+
+export circuit isActiveMember(memberCommitment: Bytes<32>): Boolean {
+  const c = disclose(memberCommitment);
+  return members.member(c) && !revoked.member(c);
+}

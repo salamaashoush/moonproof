@@ -111,6 +111,15 @@ def prepare_workspace(task: dict[str, Any], arm: str, moonproof_bin: str) -> Pat
     ws = Path(tempfile.mkdtemp(prefix=f"mp-eval-{task['id']}-{arm}-"))
     starter = task["_dir"] / "starter"
     shutil.copytree(starter, ws, dirs_exist_ok=True)
+    # If the starter defines a TypeScript dApp workspace importing `@moonproof/node`,
+    # symlink the local workspace package so BOTH baseline and moonproof arms can
+    # import `@moonproof/node` and run `bun test` fairly without network installs.
+    if task.get("link_node_sdk"):
+        scope_dir = ws / "node_modules" / "@moonproof"
+        scope_dir.mkdir(parents=True, exist_ok=True)
+        link = scope_dir / "node"
+        if not link.exists():
+            os.symlink(REPO_ROOT / "packages" / "node", link)
     # Initialize an isolated git root so agent customization discovery (e.g. agy)
     # never walks above this temp workspace.
     subprocess.run(
@@ -209,52 +218,116 @@ def grade_workspace(
     moonproof_bin: str,
     compactc_bin: str,
 ) -> dict[str, Any]:
-    """Deterministic 4-gate grader: compile, functional, privacy, circuit budget."""
-    contract_rel = task["contract_path"]
-    contract_path = workspace / contract_rel
-    if not contract_path.is_file():
-        return {
-            "compile_pass": False,
-            "functional_pass": False,
-            "privacy_pass": False,
-            "budget_pass": False,
-            "secure_pass": False,
-            "failure_category": "missing_contract",
-            "details": {"error": f"missing {contract_rel}"},
+    """Deterministic multi-gate grader: compile, functional, privacy, circuit budget (+ optional config & dApp tests)."""
+    contract_specs: list[dict[str, Any]] = task.get("contracts") or [
+        {
+            "name": Path(task["contract_path"]).stem,
+            "path": task["contract_path"],
+            "circuit_budgets": task.get("circuit_budgets", {}),
         }
+    ]
 
-    out_dir = Path(tempfile.mkdtemp(prefix=f"mp-grade-{task['id']}-"))
-    try:
-        # Gate 1: Real compactc --skip-zk compilation
-        compile_cmd = [compactc_bin, "--skip-zk", "--vscode"]
-        deps_dir = workspace / ".moonproof" / "deps"
-        if deps_dir.is_dir():
-            compile_cmd.extend(["--compact-path", str(deps_dir)])
-        compile_cmd.extend([str(contract_path), str(out_dir)])
-        comp_env = os.environ.copy()
-        comp_env["PATH"] = f"{Path(compactc_bin).parent}{os.pathsep}{comp_env.get('PATH', '')}"
-        comp = subprocess.run(compile_cmd, env=comp_env, capture_output=True, text=True, timeout=60)
-        compile_pass = comp.returncode == 0
-        if not compile_pass:
+    for rel in task.get("required_files", []):
+        if not (workspace / rel).is_file():
             return {
                 "compile_pass": False,
                 "functional_pass": False,
                 "privacy_pass": False,
                 "budget_pass": False,
                 "secure_pass": False,
-                "failure_category": classify_compile_failure(comp.stderr + "\n" + comp.stdout),
-                "details": {"compile_stderr": (comp.stderr or comp.stdout)[:2000]},
+                "failure_category": "missing_file",
+                "details": {"error": f"missing required file {rel}"},
             }
 
-        # Gate 2: Real hidden functional tests against ContractChain simulator.
-        # Pass the `.compact` file directly to `@moonproof/node` `load(...)`,
-        # which compiles with real keys and caches by SHA-256 of source.
+    for spec in contract_specs:
+        if not (workspace / spec["path"]).is_file():
+            return {
+                "compile_pass": False,
+                "functional_pass": False,
+                "privacy_pass": False,
+                "budget_pass": False,
+                "secure_pass": False,
+                "failure_category": "missing_contract",
+                "details": {"error": f"missing {spec['path']}"},
+            }
+
+    grade_root = Path(tempfile.mkdtemp(prefix=f"mp-grade-{task['id']}-"))
+    try:
+        deps_dir = workspace / ".moonproof" / "deps"
+        comp_env = os.environ.copy()
+        comp_env["PATH"] = f"{Path(compactc_bin).parent}{os.pathsep}{comp_env.get('PATH', '')}"
+
+        out_dirs: dict[str, Path] = {}
+        contract_paths: dict[str, str] = {}
+
+        # Gate 1: Real compactc --skip-zk compilation for every contract
+        for spec in contract_specs:
+            cname = spec["name"]
+            cpath = workspace / spec["path"]
+            c_out = grade_root / cname
+            c_out.mkdir(parents=True, exist_ok=True)
+            compile_cmd = [compactc_bin, "--skip-zk", "--vscode"]
+            if deps_dir.is_dir():
+                compile_cmd.extend(["--compact-path", str(deps_dir)])
+            compile_cmd.extend([str(cpath), str(c_out)])
+            comp = subprocess.run(compile_cmd, env=comp_env, capture_output=True, text=True, timeout=60)
+            if comp.returncode != 0:
+                return {
+                    "compile_pass": False,
+                    "functional_pass": False,
+                    "privacy_pass": False,
+                    "budget_pass": False,
+                    "secure_pass": False,
+                    "failure_category": classify_compile_failure(comp.stderr + "\n" + comp.stdout),
+                    "details": {
+                        "contract": cname,
+                        "compile_stderr": (comp.stderr or comp.stdout)[:2000],
+                    },
+                }
+            out_dirs[cname] = c_out
+            contract_paths[cname] = str(cpath)
+
+        compile_pass = True
+
+        # Optional manifest + contract dependency graph check (for full-stack E2E tasks)
+        config_pass = True
+        config_error = ""
+        if task.get("check_config"):
+            cfg_res = subprocess.run(
+                [moonproof_bin, "--json", "--color", "never", "check", "--no-audit"],
+                cwd=str(workspace),
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            config_pass = cfg_res.returncode == 0
+            if not config_pass:
+                config_error = (cfg_res.stdout + "\n" + cfg_res.stderr)[:1500]
+
+        # Optional workspace dApp test suite check (verifies the agent's own E2E tests pass)
+        dapp_tests_pass = True
+        dapp_tests_output = ""
+        ws_test_cmd = task.get("workspace_test_cmd")
+        if ws_test_cmd:
+            ws_res = subprocess.run(
+                ws_test_cmd,
+                cwd=str(workspace),
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            dapp_tests_pass = ws_res.returncode == 0
+            dapp_tests_output = (ws_res.stdout + "\n" + ws_res.stderr)[-2000:]
+
+        # Gate 2: Real hidden functional tests against ContractChain simulator
         grader_test = task["_dir"] / "grader" / "grade.test.ts"
         functional_pass = True
         functional_output = ""
         if grader_test.is_file():
             env = os.environ.copy()
-            env["EVAL_CONTRACT_DIR"] = str(contract_path)
+            first_path = next(iter(contract_paths.values()))
+            env["EVAL_CONTRACT_DIR"] = first_path
+            env["EVAL_CONTRACT_DIRS"] = json.dumps(contract_paths)
             env["EVAL_WORKSPACE"] = str(workspace)
             env["EVAL_NODE_PKG"] = str(REPO_ROOT / "packages" / "node" / "index.js")
             if deps_dir.is_dir():
@@ -265,69 +338,89 @@ def grade_workspace(
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=180,
             )
             functional_pass = res.returncode == 0
             functional_output = (res.stdout + "\n" + res.stderr)[-2000:]
 
-        # Gate 3: Real static privacy audit (MP001-MP005)
-        fail_on = task.get("privacy_fail_on", "high")
-        audit_cmd = [
-            moonproof_bin,
-            "--json",
-            "--color",
-            "never",
-            "audit",
-            "--dir",
-            str(out_dir),
-            "--fail-on",
-            fail_on,
-        ]
-        for allow_rule in task.get("privacy_allow", []):
-            audit_cmd.extend(["--allow", allow_rule])
-        aud = subprocess.run(audit_cmd, capture_output=True, text=True, timeout=30)
-        privacy_pass = aud.returncode == 0
-        audit_findings: list[dict[str, Any]] = []
-        try:
-            audit_json = json.loads(aud.stdout)
-            for rep in audit_json.get("reports", []):
-                audit_findings.extend(rep.get("findings", []))
-        except Exception:
-            pass
+        functional_pass = functional_pass and config_pass and dapp_tests_pass
 
-        # Gate 4: Real ZK circuit k / row budget via `moonproof mcp` compact_check
-        # (reuses exact VersionedIr::k_and_rows profiler on out_dir)
+        # Gate 3: Real static privacy audit (MP001-MP005) across every contract
+        fail_on = task.get("privacy_fail_on", "high")
+        privacy_pass = True
+        audit_findings: list[dict[str, Any]] = []
+        for spec in contract_specs:
+            cname = spec["name"]
+            audit_cmd = [
+                moonproof_bin,
+                "--json",
+                "--color",
+                "never",
+                "audit",
+                "--dir",
+                str(out_dirs[cname]),
+                "--fail-on",
+                fail_on,
+            ]
+            for allow_rule in task.get("privacy_allow", []):
+                audit_cmd.extend(["--allow", allow_rule])
+            aud = subprocess.run(audit_cmd, capture_output=True, text=True, timeout=30)
+            if aud.returncode != 0:
+                privacy_pass = False
+            try:
+                audit_json = json.loads(aud.stdout)
+                for rep in audit_json.get("reports", []):
+                    for f in rep.get("findings", []):
+                        f["contract"] = cname
+                        audit_findings.append(f)
+            except Exception:
+                pass
+
+        # Gate 4: Real ZK circuit k / row budget across every budgeted contract
         budget_pass = True
         circuit_metrics: dict[str, dict[str, Any]] = {}
-        budgets = task.get("circuit_budgets", {})
-        if budgets:
+        any_budgets = any(bool(s.get("circuit_budgets")) for s in contract_specs)
+        if any_budgets:
             mcp = McpStdioClient(moonproof_bin, workspace)
             try:
-                raw = mcp.call_tool(
-                    "compact_check",
-                    {"path": str(contract_path), "include_audit": False, "include_profile": True},
-                )
-                parsed = json.loads(raw)
-                for c in parsed.get("circuits", []):
-                    circuit_metrics[c["name"]] = c
+                for spec in contract_specs:
+                    budgets = spec.get("circuit_budgets") or {}
+                    if not budgets:
+                        continue
+                    cname = spec["name"]
+                    raw = mcp.call_tool(
+                        "compact_check",
+                        {
+                            "path": str(workspace / spec["path"]),
+                            "include_audit": False,
+                            "include_profile": True,
+                        },
+                    )
+                    parsed = json.loads(raw)
+                    by_name = {c["name"]: c for c in parsed.get("circuits", [])}
+                    for circ_name, limits in budgets.items():
+                        metric = by_name.get(circ_name)
+                        key = f"{cname}.{circ_name}" if len(contract_specs) > 1 else circ_name
+                        if not metric:
+                            budget_pass = False
+                            continue
+                        circuit_metrics[key] = metric
+                        if "max_k" in limits and metric["k"] > limits["max_k"]:
+                            budget_pass = False
+                        if "max_rows" in limits and metric["rows"] > limits["max_rows"]:
+                            budget_pass = False
             finally:
                 mcp.close()
-
-            for cname, limits in budgets.items():
-                metric = circuit_metrics.get(cname)
-                if not metric:
-                    budget_pass = False
-                    continue
-                if "max_k" in limits and metric["k"] > limits["max_k"]:
-                    budget_pass = False
-                if "max_rows" in limits and metric["rows"] > limits["max_rows"]:
-                    budget_pass = False
 
         secure_pass = compile_pass and functional_pass and privacy_pass and budget_pass
         if secure_pass:
             failure_category = "none"
         elif not privacy_pass:
             failure_category = "privacy_leak"
+        elif not config_pass:
+            failure_category = "config_error"
+        elif not dapp_tests_pass:
+            failure_category = "dapp_test_failure"
         elif not functional_pass:
             failure_category = "functional_failure"
         elif not budget_pass:
@@ -343,8 +436,17 @@ def grade_workspace(
             "secure_pass": secure_pass,
             "failure_category": failure_category,
             "details": {
+                "config_pass": config_pass,
+                "config_error": config_error,
+                "dapp_tests_pass": dapp_tests_pass,
+                "dapp_tests_output": "" if dapp_tests_pass else dapp_tests_output,
                 "audit_findings": [
-                    {"rule_id": f.get("rule_id"), "severity": f.get("severity"), "circuit": f.get("circuit")}
+                    {
+                        "contract": f.get("contract"),
+                        "rule_id": f.get("rule_id"),
+                        "severity": f.get("severity"),
+                        "circuit": f.get("circuit"),
+                    }
                     for f in audit_findings
                 ],
                 "circuits": circuit_metrics,
@@ -352,7 +454,7 @@ def grade_workspace(
             },
         }
     finally:
-        shutil.rmtree(out_dir, ignore_errors=True)
+        shutil.rmtree(grade_root, ignore_errors=True)
 
 
 def classify_compile_failure(text: str) -> str:

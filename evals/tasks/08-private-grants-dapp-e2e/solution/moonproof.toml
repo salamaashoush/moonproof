@@ -1,0 +1,12 @@
+[project]
+name = "private-grants-dapp"
+
+[audit]
+fail_on = "medium"
+
+[contracts.registry]
+source = "contracts/registry.compact"
+
+[contracts.treasury]
+source = "contracts/treasury.compact"
+depends_on = ["registry"]
