@@ -21,6 +21,10 @@ fi
 export AR_wasm32_unknown_unknown
 export RUSTFLAGS="${RUSTFLAGS:-} --cfg getrandom_backend=\"wasm_js\""
 
-wasm-pack build --profile wasm "$@" . -- --no-default-features --features backend-wasm
+# Use `--release` (which inherits opt-level = "z" + fat LTO in Cargo.toml)
+# so wasm-pack reads `[package.metadata.wasm-pack.profile.release]` for
+# wasm-opt flags (`--enable-bulk-memory`, `--enable-bulk-memory-opt`, etc.).
+# Custom `--profile <name>` skips Cargo.toml wasm-opt metadata in wasm-pack.
+wasm-pack build --release "$@" . -- --no-default-features --features backend-wasm
 # wasm-pack ignores everything it writes; the package publishes it.
 rm -f wasm/.gitignore

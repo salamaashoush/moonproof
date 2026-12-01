@@ -19,7 +19,6 @@ chrono = { workspace = true }
 dirs = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
-moonproof-flutter-sdk = { workspace = true }
 moonproof-ledger = { workspace = true }
 moonproof-indexer-client = { workspace = true }
 moonproof-keystore = { workspace = true }

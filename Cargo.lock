@@ -6965,7 +6965,6 @@ dependencies = [
  "hex",
  "moonproof-contracts",
  "moonproof-dapp-bridge",
- "moonproof-flutter-sdk",
  "moonproof-indexer-client",
  "moonproof-keystore",
  "moonproof-ledger",

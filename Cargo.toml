@@ -96,7 +96,6 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 moonproof-keystore = { version = "0.1.0", path = "crates/keystore" }
 moonproof-test-fixtures = { path = "crates/test-fixtures" }
 moonproof-testkit = { version = "0.1.0", path = "crates/testkit" }
-moonproof-flutter-sdk = { path = "crates/flutter-sdk" }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }

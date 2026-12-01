@@ -68,7 +68,9 @@ impl ProverEngine {
 /// that wants to size SRS pre-fetch before the first prove call.
 #[frb(sync)]
 pub fn zkir_circuit_k(json: String) -> anyhow::Result<u8> {
-    moonproof_flutter_sdk::api::prover::zkir_circuit_k(json)
+    let (_, k) =
+        InnerEngine::parse_and_analyze(&json).map_err(|e| anyhow::anyhow!("parse zkir: {e}"))?;
+    Ok(k)
 }
 
 // ---------------------------------------------------------------------------
@@ -140,11 +142,18 @@ impl ProvingPrepEvent {
 #[frb(sync)]
 #[must_use]
 pub fn native_send_key_locations() -> Vec<String> {
-    moonproof_flutter_sdk::api::prover::native_send_key_locations()
+    NATIVE_SEND_KEY_LOCATIONS
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect()
 }
 
-const NATIVE_SEND_KEY_LOCATIONS: &[&str] =
-    moonproof_flutter_sdk::api::prover::NATIVE_SEND_KEY_LOCATIONS;
+const NATIVE_SEND_KEY_LOCATIONS: &[&str] = &[
+    "midnight/zswap/spend",
+    "midnight/zswap/output",
+    "midnight/zswap/sign",
+    "midnight/dust/spend",
+];
 
 /// Pre-warm the on-disk SRS / built-in proving-key cache for a
 /// native NIGHT send. Emits a `ProvingPrepEvent` per step so the UI
