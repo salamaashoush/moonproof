@@ -36,25 +36,22 @@ The indexer image tag, the schema sync ref, and the vendored
 `harness/standalone.yml` must move together: a schema newer than the
 running server makes every query referencing a new field fail.
 
-## midnight-ledger (Rust dependency)
+## midnight-ledger (Rust dependency — isolated behind `crates/ledger`)
 
-Pulled in directly via `Cargo.toml` `[dependencies]`. moonproof does
-not re-port these crates — uses them as-is.
+All `midnight-*` ledger crates are pinned in the root `Cargo.toml` and re-exported exclusively through **`crates/ledger`** (`moonproof-ledger`), enforced by `cargo xtask check-ledger-boundary`. No other workspace crate imports `midnight-*` directly.
 
-| Upstream crate | Used by |
+| Upstream crate | Re-exported via `crates/ledger` & consumed by |
 |---|---|
-| `midnight-base-crypto` | `crates/wallet`, `crates/runtime`, `crates/prover` |
-| `midnight-ledger` | `crates/wallet`, `crates/runtime`, `crates/simulator` |
-| `midnight-coin-structure` | `crates/wallet`, `crates/runtime` |
-| `midnight-storage` | `crates/wallet`, `crates/runtime`, `crates/simulator` |
-| `midnight-onchain-runtime` | `crates/runtime`, `crates/simulator` |
-| `midnight-onchain-state` | (transitively via onchain-runtime) |
-| `midnight-onchain-vm` | (transitively via onchain-runtime) |
-| `midnight-zkir` (v2) | `crates/prover` |
-| `midnight-zkir-v3` | `crates/prover` |
-| `midnight-zswap` | `crates/wallet`, `crates/runtime` |
-| `midnight-transient-crypto` | `crates/wallet`, `crates/runtime`, `crates/prover` |
-| `midnight-serialize` | `crates/runtime`, `crates/wallet` |
+| `midnight-base-crypto` | `crates/ledger` → `wallet`, `runtime`, `contracts`, `prover`, `simulator` |
+| `midnight-ledger` / `midnight-ledger-v9` | `crates/ledger` → `wallet`, `runtime`, `contracts`, `simulator` |
+| `midnight-coin-structure` | `crates/ledger` → `wallet`, `runtime`, `contracts` |
+| `midnight-storage` | `crates/ledger` → `wallet`, `runtime`, `contracts`, `simulator` |
+| `midnight-onchain-runtime` | `crates/ledger` → `runtime`, `contracts`, `simulator` |
+| `midnight-onchain-state`, `midnight-onchain-vm` | `crates/ledger` (transitively via `onchain-runtime`) |
+| `midnight-zkir` (v2) & `midnight-zkir-v3` | `crates/ledger` → `prover`, `contracts` |
+| `midnight-zswap` | `crates/ledger` → `wallet`, `runtime`, `contracts` |
+| `midnight-transient-crypto` | `crates/ledger` → `wallet`, `runtime`, `contracts`, `prover` |
+| `midnight-serialize` | `crates/ledger` → `wallet`, `runtime`, `contracts` |
 
 ## midnight-wallet (`@midnight-ntwrk/wallet-sdk-*`)
 
@@ -106,15 +103,22 @@ not re-port these crates — uses them as-is.
 | `crates/config` | Layered moonproof.toml schema + resolver + contracts dependency graph |
 | `crates/harness` | Programmatic node/indexer/proof-server orchestrator + `Sandbox` for tests |
 | `crates/simulator` | Pure-Rust offline ledger simulator |
-| `crates/codegen-core`, `codegen-rust`, `codegen-build` | Compact contract → typed Rust bindings |
-| `crates/runtime-ir` | runtime-ir.cbor parser + IR types |
+| `crates/codegen-core`, `codegen`, `codegen-build` | Compact contract → typed bindings across 9 languages |
+| `crates/compact-lift` | Stock `compactc` `contract/index.js` → `RuntimeIr` lifter + conformance harness |
+| `crates/compactc-runner` | `compactc`, `format-compact`, `fixup-compact` wrappers + deterministic error remediation |
+| `crates/runtime-ir` | `runtime-ir.cbor` parser + IR types |
+| `crates/contracts` | Contract deploy/call pipelines, static `MP001`–`MP005` privacy auditor, circuit/DUST profiler |
+| `crates/session` | Sans-I/O deploy engine (`DeployMachine`), atomic deployment journals, wallet session helpers |
+| `crates/testkit`, `crates/test`, `crates/test-macros` | Offline contract test harness, coverage/audit aggregation, Rust test proc-macros |
+| `crates/lsp` | Compiler-backed Compact Language Server (`tower-lsp-server` + `tree-sitter-compact`) |
+| `crates/mcp` | Native JSON-RPC 2.0 MCP server (`moonproof mcp`) + Compact skills & docs knowledge base |
 | `crates/keystore` | Argon2id + AES-256-GCM keystore + OS-keychain bridge |
-| `crates/witness-adapters` | constant-table + JSON-line subprocess witness adapters |
-| `crates/dapp-bridge` | JSON-RPC dApp ↔ wallet bridge with approval flow |
+| `crates/witness-adapters` | Constant-table + JSON-line subprocess witness adapters |
+| `crates/dapp-bridge`, `crates/dapp` | JSON-RPC dApp ↔ wallet bridge with approval flow & typed dApp client |
 | `crates/proof-backend` | `ProverBackend` trait + Local/Remote impls |
 | `crates/proof-server` | Axum HTTP proof server (Midnight wire-compatible) |
-| `crates/ffi` | UniFFI bindings for the Flutter SDK |
-| `packages/node`, `packages/runtime` | NAPI-RS bindings for Node.js and Bun |
+| `crates/ffi`, `crates/flutter-sdk` | UniFFI bindings (Python, Go, Kotlin, Swift, C#, Ruby) + Flutter/Dart wallet SDK |
+| `packages/node`, `packages/runtime`, `packages/sdk` | NAPI-RS + WASM bindings for Node, Bun, and browsers + `midnight-js` 5 proof provider |
 
 ## Streaming/broadcasting topology
 
@@ -124,12 +128,4 @@ All event/state plumbing routes through `crates/utils` primitives:
 - **`StateCell<T>`** (watch + apply): `wallet::WalletRuntime`, `runtime::sync::Watcher`.
 
 Zero direct `broadcast::channel` / `watch::channel` calls outside
-`crates/utils`. Verify with: `rg "broadcast::channel\|watch::channel" crates/ | rg -v utils/src`
-
-## Outstanding gaps
-
-Tracked as live tasks in the project's task list:
-
-- **#15** — simulator genesis mints + high-level `Simulator` driver
-- **#16** — runtime-side `FinalizedTxData` / `IndexerMerkleUpdate` `protocol_version` branding
-- **#17** — bridge `activity_notify` migration to `WatchedTransactionHistoryStorage::subscribe`
+`crates/utils`. Verify with: `rg "broadcast::channel|watch::channel" crates/ | rg -v utils/src`

@@ -4,18 +4,23 @@
 
 Rust workspace with multiple crates + npm packages:
 
-- `crates/cli` — `moonproof`: single-binary CLI for the Compact dev workflow (project scaffolding, harness lifecycle, keystore, wallet, faucet, toolchain pinning, layered XDG config, doctor diagnostics). Library + binary; benches and tests reuse internal modules via `moonproof_cli::`.
-- `crates/prover` — `moonproof-prover`: ProverEngine with built-in ZSwap/Dust key resolution, wraps Midnight ZKIR v2
+- `crates/cli` — `moonproof`: single-binary CLI (32 commands: project scaffolding, Compact package manager, build/codegen/test/check/audit/profile/fmt/fixup/lsp/mcp/agent, deploy/verify/contract, harness lifecycle, keystore, wallet, faucet, toolchain pinning, layered XDG config, doctor diagnostics). Library + binary; benches and tests reuse internal modules via `moonproof_cli::`.
+- `crates/ledger` — `moonproof-ledger`: sole workspace crate allowed to import `midnight-*` crates (Ledger 9 default, optional `ledger8` feature); enforced by `cargo xtask check-ledger-boundary`.
+- `crates/prover` — `moonproof-prover`: ProverEngine with built-in ZSwap/Dust key resolution, wraps Midnight ZKIR v2/v3
 - `crates/proof-backend` — `moonproof-backend`: ProverBackend trait, LocalBackend (feature-gated on `local`), RemoteBackend
 - `crates/proof-server` — `moonproof-server`: Axum HTTP server on port 6300, 100% Midnight proof-server compatible
 - `crates/wallet` — `moonproof-wallet`: HD derivation, BIP44 roles, balancer, addresses, unshielded/shielded/dust sub-wallets, facade orchestrator (transfer/register-dust/swap/sync/submission)
-- `crates/runtime` — `moonproof-runtime`: contract deploy/call/maintenance, sync driver, IR-driven executor, providers (indexer/node/proof/wallet)
+- `crates/runtime-ir`, `crates/runtime`, `crates/compact-lift`, `crates/compactc-runner` — Compact IR model, zero-cost-when-off tracer & coverage, WASM-safe interpreter, stock `contract/index.js` lifter, and pinned `compactc`/`format-compact`/`fixup-compact` runner + error remediation
+- `crates/contracts`, `crates/simulator`, `crates/session` — deploy/call pipelines, static `MP001`–`MP005` privacy auditor, 5D circuit/DUST profiler, offline simulator, atomic deployment journals, sans-I/O `DeployMachine`
+- `crates/lsp`, `crates/mcp` — compiler-backed Compact LSP (`tower-lsp-server` + `tree-sitter-compact`) and native JSON-RPC 2.0 MCP server (`moonproof mcp`) + Agent Skills (`moonproof agent init`)
 - `crates/keystore` — Argon2id + AES-256-GCM keystore format + OS-keychain bridges (macOS / Linux / Windows)
-- `crates/indexer-client`, `crates/node-client` — GraphQL/RPC clients to the Midnight indexer + node
-- `crates/app` — `moonproof-app`: Dioxus desktop/web GUI
+- `crates/indexer-client`, `crates/node-client` — GraphQL/WebSocket clients to the Midnight indexer + Substrate RPC node client
+- `crates/codegen-core`, `crates/codegen`, `crates/ffi`, `crates/flutter-sdk` — 9-language deduplicated codegen, UniFFI bindings (Python, Go, Kotlin, Swift, C#, Ruby), and Flutter/Dart SDK
 - `packages/node` — `@moonproof/node`: the one NAPI-RS v3 addon for Node and Bun (chains and contracts, session, wallet, prover, indexer, `moonproof/test` fixtures); native, and the chain API in browsers through its `backend-wasm` build (`bun run build:wasm`, wasm-bindgen)
 - `packages/runtime` — `@moonproof/runtime`: the contract runtime generated code imports, and nothing else; NAPI + wasm-bindgen
 - `packages/sdk` — `@moonproof/sdk`: TypeScript SDK, drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` (midnight-js 5)
+- `packages/docs-site` — Rspress v2 developer documentation site (`bun run docs:generate && bun run docs:check && bun run docs:build`)
+- `editors/vscode`, `editors/zed`, `evals/` — Native VS Code & Zed Compact extensions and deterministic 4-arm LLM evaluation suite
 
 ## CLI workflow
 
@@ -83,14 +88,16 @@ This is shared between the proof server and `@moonproof/node`; both use `ProverE
 
 All endpoints match the official Midnight proof-server binary protocol:
 
+- `GET /` — Root health probe (`200 OK`)
 - `POST /prove` — Generate proof (binary `ProofPreimageVersioned` + optional `ProvingKeyMaterial` + optional `Fr`)
+- `POST /prove-tx` — Prove an unproven Midnight transaction payload end-to-end
 - `POST /check` — Check proof preimage (binary `ProofPreimageVersioned` + optional IR; a built-in's IR is resolved when absent)
 - `POST /k` — Extract circuit k from ZKIR
 - `GET /health` — `{"status":"ok","timestamp":"..."}`
 - `GET /version` — Plain text version string
 - `GET /ready` — `{"status":"ok","jobsProcessing":0,"jobsPending":0,"jobCapacity":0,"timestamp":"..."}`
 - `GET /proof-versions` — `["V2"]`
-- `GET /fetch-params/:k` — Pre-fetch SRS for circuit size
+- `GET /fetch-params/{k}` — Pre-fetch SRS for circuit size
 - `POST /api/circuit-info` — JSON circuit analysis (extended, not in official)
 
 ## Binary Protocol

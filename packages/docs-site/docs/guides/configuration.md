@@ -85,7 +85,7 @@ output_dir = "test-results"
 chain = "simulator"        # simulator | sandbox | <network-name>
 workers = 4
 retries = 0
-timeout = "30s"
+timeout = 30000            # milliseconds
 coverage_min = 75.0        # 0..=100
 privacy_audit = "fail"     # off | report | fail
 
@@ -93,20 +93,21 @@ privacy_audit = "fail"     # off | report | fail
 [audit]
 fail_on = "high"           # high | medium | low | none
 allow = [
-  # "MP005:identity_registry.registerIdentity:ownerSecretKey",
+  # Format: "<RULE>::<contract>.<circuit>::<witness>" (or prefix)
+  # "MP005::identity_registry.registerIdentity::ownerSecretKey",
 ]
 
 # Private state storage configuration for contract witnesses.
 [private_state]
-backend = "file"           # file | memory
-dir = ".moonproof/private-state"
+path = ".moonproof/private-state.redb"
+disabled = false
 
 # Custom network overrides (only needed for private/custom endpoints).
 [networks.staging]
 node_ws = "wss://rpc.staging.example.com"
 indexer_http = "https://indexer.staging.example.com/api/v4/graphql"
 proof_server_url = "https://prover.staging.example.com"
-chain_kind = "preprod"     # undeployed | preview | preprod | mainnet
+chain_kind = "preprod"     # localdev | preview | preprod | mainnet
 
 # Local devnet harness & logging settings (`moonproof dev`).
 [dev]

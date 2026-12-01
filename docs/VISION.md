@@ -1,132 +1,11 @@
-# Moonproof — Vision and master tracker
+# Moonproof — Vision & Engineering Lessons Learned
 
-> **Read this first.** This document is the single source of truth for what moonproof is, why it exists, and what's been done. Update when scope shifts or load-bearing facts are learned.
+Moonproof is a **native Rust developer framework and polyglot SDK for the Midnight blockchain** — covering contract compilation, offline IR simulation, deep coverage & `MP001`–`MP005` static/dynamic privacy auditing, 5D circuit/DUST profiling, Compact package management, `fmt`/`fixup`/LSP (with VS Code & Zed extensions), native MCP + Agent Skills, local devnet orchestration, wallet/keystore management, incremental deployment, and typed bindings across 9 languages (Rust, TypeScript/JS, Python, Go, Kotlin, Swift, C#, Ruby, Dart/Flutter).
 
-## What moonproof is becoming
-
-A **fully native Rust SDK for the Midnight blockchain**, with a NAPI-RS bridge so JS consumers (Node, Bun) get the same surface at native speed.
-
-The endgame is a drop-in replacement for the entire `@midnight-ntwrk/*` JavaScript stack — proof generation, indexer queries, contract interactions, wallets, addresses, and transaction building — without the WASM boundary. JS apps that today depend on `midnight-js`, `wallet-sdk`, or `midnight-js-http-client-proof-provider` should be able to swap to `@moonproof/*` packages and get a measurable performance boost.
-
-### Why
-
-1. **Performance**. Native Rust beats wasm-bindgen significantly: no WASM VM startup, no JS↔WASM marshaling, native SIMD/threading, direct memory access.
-2. **No JS sidecar required**. Today, Rust services that touch Midnight have to spawn a Node sidecar to call the JS SDK. Moonproof eliminates that — Rust-native services use `moonproof-*` crates directly.
-3. **Single source of truth across runtimes**. The same Rust crates power native Rust apps, Node/Bun apps via NAPI, and (eventually) browser apps via WASM — but the algorithm only lives once.
-4. **Open ecosystem coverage**. midnight-js is the official SDK; moonproof is the alternative for projects that want native-first or polyglot-friendly tooling.
-
-### What "fully replace all JS runtime" means
-
-Concretely: every responsibility currently held by a `@midnight-ntwrk/*` JS package gets a moonproof equivalent.
-
-| JS package | Moonproof equivalent | Status |
-|---|---|---|
-| `@midnight-ntwrk/midnight-js-http-client-proof-provider` | `crates/proof-server` + `packages/sdk` (HTTP) | ✅ Shipped |
-| `@midnight-ntwrk/midnight-js-indexer-public-data-provider` | `crates/indexer-client` (28 queries + 2 mutations) | ✅ Shipped (dust + unshielded subscriptions landed; remaining subscriptions deferred) |
-| `@midnight-ntwrk/wallet-sdk-hd` | `crates/wallet::hd` | ✅ Shipped |
-| `@midnight-ntwrk/wallet-sdk-capabilities/balancer` | `crates/wallet::balancer` | ✅ Shipped |
-| `@midnight-ntwrk/wallet-sdk-address-format` | `crates/wallet::address` | ✅ Shipped |
-| `@midnight-ntwrk/wallet-sdk-abstractions` | `crates/wallet::abstractions` | ✅ Shipped (subset) |
-| `@midnight-ntwrk/wallet-sdk-unshielded-wallet` | `crates/wallet::unshielded` | ✅ State + recipe + ledger adapter + submission + chain-state sync (Sync slice) |
-| `@midnight-ntwrk/wallet-sdk-shielded-wallet` | `crates/wallet::shielded` | ✅ State + balances + transacting + ledger adapter + sync + integration tests (live-harness read side + offline full ZK pipeline). Live submission skips on empty-coin harness — see HANDOVER Open Questions §1 |
-| `@midnight-ntwrk/wallet-sdk-dust-wallet` | `crates/wallet::dust` | ✅ State + balances + transacting + ledger adapter + sync + live-harness integration (lands InBlock) |
-| `@midnight-ntwrk/wallet-sdk-node-client` | `crates/node-client` | ✅ Shipped |
-| `@midnight-ntwrk/wallet-sdk-facade` | `crates/wallet::facade` | ✅ State + transfer + swap-composer + registration + submission + sync drains |
-| `@midnight-ntwrk/midnight-js-contracts` | `crates/runtime` (Compact contract orchestration) | ✅ Shipped (port complete) — counter / mint / vault / registry executables; deploy + call + maintenance + sync driver + custom-token shielded transfer + AES-256-GCM private-state export/import |
-| Subscriptions across the above | WebSocket layer in `crates/indexer-client` | ✅ All 9 subscriptions: blocks, contractActions, dustGenerations, dustLedgerEvents, dustNullifierTransactions, shieldedNullifierTransactions, shieldedTransactions, unshieldedTransactions, zswapLedgerEvents |
-
-NAPI bindings (`packages/native-*`) and the consolidated TS SDK (`packages/sdk`) get extended in lockstep with each Rust crate that lands.
-
-## Repos in the picture
-
-All cloned siblings of `moonproof` under `/home/sashoush/Workspace/`.
-
-| Repo | Path | Role | Pinned to |
-|---|---|---|---|
-| **moonproof** | `Workspace/moonproof` | This project | `main` |
-| **midnight-ledger** | `Workspace/midnight-ledger` | Rust ledger crates we depend on | branch `ledger-8` (currently `v8.1.0-rc.1`) |
-| **midnight-indexer** | `Workspace/midnight-indexer` | GraphQL indexer; we vendor its v4 schema | `main` |
-| **midnight-node** | `Workspace/midnight-node` | Substrate node — pallet `midnight` error-code table (`ledger/src/versions/common/types.rs::impl From<LedgerApiError> for u8`), runtime API, and tx-pool validation logic | `main` |
-| **midnight-js** | `Workspace/midnight-js` | TS SDK reference for `indexer-client` and contract flow | `main` |
-| **midnight-wallet** | `Workspace/midnight-wallet` | TS wallet-sdk reference for the wallet port | `main` |
-| **midnight-local-dev** | `Workspace/midnight-local-dev` | docker-compose dev network; we vendor its `standalone.yml` | `main` |
-| **compact** | `Workspace/compact` | Compact language compiler (Scheme) — relevant when porting `midnight-js-contracts` | `main` |
-
-Refresh upstream caches with `git -C <repo> fetch --all && git -C <repo> pull --ff-only`.
-
-## Pinned versions
-
-Cargo workspace deps (in `Cargo.toml`):
-
-- All `midnight-ledger.git` deps: `branch = "ledger-8"`. **Don't switch this back to `main`** — moonproof tracks the ledger-8 line, which matches the harness images.
-- Published Midnight ZK crates: `midnight-zk-stdlib = "^1.0"`, `midnight-proofs = "^0.7"`, `midnight-curves = "^0.2"`, `midnight-circuits = "^6.0"`.
-
-Harness images (in `harness/standalone.yml`):
-
-- `midnightntwrk/proof-server:8.0.3`
-- `midnightntwrk/indexer-standalone:4.0.1` (GraphQL v4 schema)
-- `midnightntwrk/midnight-node:0.22.3`
-
-When upstream bumps these, refresh together: `scripts/sync-local-dev.sh && scripts/sync-indexer-schema.sh`, then `cargo update -p midnight-ledger` and `cargo test --workspace`.
-
-## Architecture at a glance
-
-```
-                  ┌────────────────────────────────────────────────┐
-                  │  JS apps (Node, Bun, Deno) — drop-in replacement│
-                  │  for @midnight-ntwrk/*                          │
-                  └────────────────────────┬────────────────────────┘
-                                           │ NAPI-RS (native) + WASM (browser fallback)
-                                           ▼
-   packages/sdk      ←── packages/node
-        │
-        │ Rust callers (anyone using moonproof in pure Rust) ──┐
-        ▼                                                       ▼
-   ┌────────────────────────────────────────────────────────────────────────┐
-   │                            crates/                                     │
-   │                                                                        │
-   │  prover ─┬─ proof-backend ── proof-server (Axum HTTP, port 6300)       │
-   │          │                                                             │
-   │          ├─ wallet  (HD, balancer, address, unshielded, shielded, dust,│
-   │          │           facade) ←── exposes the moonproof_wallet API      │
-   │          │                                                             │
-   │          ├─ indexer-client (GraphQL v4 over reqwest)                   │
-   │          │                                                             │
-   │          ├─ node-client (TBD — submission RPC to midnight-node)        │
-   │          │                                                             │
-   │          ├─ runtime (TBD — Compact contract orchestration)             │
-   │          │                                                             │
-   │          ├─ test-fixtures (shared integration-test harness)            │
-   │          │                                                             │
-   │          └─ app (Dioxus desktop GUI for the proof server)              │
-   └─────────────────────────────────────┬──────────────────────────────────┘
-                                         │
-                       midnight-ledger Rust crates (ledger-8 branch)
-              ledger ─ zswap ─ onchain-runtime ─ transient-crypto ─ base-crypto ─ …
-```
-
-The harness (`harness/standalone.yml`) brings up node + indexer + proof-server containers locally. Integration tests skip when it's down.
-
-## Phase plan
-
-| Phase | Scope | Status | Tests |
-|---|---|---|---|
-| **0 — Proof server** (pre-existing) | `prover`, `proof-backend`, `proof-server` | ✅ | (existing) |
-| **1 — Indexer client** | Full v4 GraphQL surface (28 queries + 2 mutations) | ✅ | indexer-client lib + 4 ignored integration |
-| **2.0 — Wallet foundations** | `hd`, `balancer`, `types`, `error`, `address`, `abstractions` | ✅ | 65 |
-| **2.1 — Unshielded state** | UTXO state machine (available/pending) | ✅ | 25 |
-| **2.2 — Unshielded transacting (recipe)** | Pure-logic transfer recipe builder | ✅ | 14 |
-| **2.3 — Unshielded ledger adapter** | TransferRecipe → midnight-ledger Intent + sign + serialize | ✅ | 6 unit + 3 pipeline + 1 ignored chain |
-| **2.4 — Funded-wallet submission** | Seed wallet from genesis, submit real tx, confirm via indexer | ✅ | 5 unit + 1 ignored regression-gate |
-| **3 — Shielded wallet** | Zswap local state + sync + transacting | ✅ | 50 unit + indexer parser + 2 integration tests (offline full-ZK-pipeline + live-harness read-side; live submission skips on empty-coin harness, see HANDOVER Open Questions §1) |
-| **4 — Dust wallet** | Fee accounting + DUST generation lifecycle | ✅ | 40 unit + 7 indexer ws + 1 live-harness integration test (`funded_transfer_with_dust_fee_reaches_in_block` — lands InBlock) |
-| **5 — WalletFacade** | Orchestrator: transfer/swap/finalize/submit/sign + cost-model fetch | ✅ | 35 unit + live-harness integration (genesis_submission drives the refactored facade path; shielded_submission exercises the shielded-leg facade path) |
-| **6 — Subscriptions** | WebSocket / graphql-ws on `crates/indexer-client` | ✅ Shipped (all 9 subscriptions landed) | Per-stream parser units + one handshake smoke per subscription against the live harness |
-| **7 — Contract runtime** | Compact contract deploy/call (port of `midnight-js-contracts`) | ✅ Shipped (port complete) | 224 unit (runtime crate) + 5 live-harness end-to-end tests: `contract_deploy_and_call_reaches_in_block`, `mint_then_genesis_wallet_observes_shielded_coin`, `sync_driver_observes_state_advance`, `maintenance_tx_reaches_in_block`, `registry_two_calls_round_trip_private_state`. Plus offline pipeline tests for vault deposit + withdraw covering the `ContractInputContext` wiring. Hand-written `ContractExecutable` impls for counter / mint / vault / registry covering all four classic contract shapes (stateless, output-emitting, input-spending, stateful-with-witness). Byte-compatible AES-256-GCM private-state export/import. `#[derive(MoonproofContract)]` macro is the one remaining breadth addition — tracked in HANDOVER. |
-| **7a — Providers ergonomics refactor** ([the providers-ergonomics refactor](rfcs/0005-providers-ergonomics-refactor.md)) | Typestate `bon::Builder`, capability traits + `Providers` super-trait, generic `ContractProviders<P, D, Z, F, W, M>` + concrete `ErasedProviders` for FFI, typed `UnprovenTx` / `ProvenTx` / `FinalizedTx` phases | ✅ Shipped (commits `0fc408e` ← `20720b2` ← `94c9b0b`) | 936 passing, 3 newly-ignored (circuit-bearing call-tx unit tests need real ZK prover; harness integration covers them) |
-| **8 — Node submission client** | RPC client to midnight-node for tx broadcast | ⏳ | — (overlaps with 2.4) |
-
-Test totals as of last update: see HANDOVER.md.
+- For user-facing guides, CLI reference, and architecture diagrams, see [`packages/docs-site/`](../packages/docs-site/docs/index.md).
+- For pinned upstream crates and Midnight crate ownership, see [`UPSTREAM_MAP.md`](UPSTREAM_MAP.md).
+- For non-negotiable engineering rules, see [`RULES.md`](RULES.md).
+- For active roadmap items, see [`ROADMAP.md`](ROADMAP.md).
 
 ## Lessons learned (append-only)
 
@@ -344,52 +223,19 @@ Surfaced while landing the mint contract fixture + live-harness mint integration
 
 ## Build, test, run
 
-### Cargo
-
 ```bash
-cargo test --workspace                    # all unit + offline integration tests, no network needed
+just ready                                # fmt, clippy (-D warnings), tests, boundary gates
+cargo test --workspace                    # all unit + offline integration tests
 cargo test --workspace -- --ignored       # network-required integration tests (gracefully skip if harness down)
 cargo clippy --workspace --all-targets    # workspace-wide clippy
-cargo check --workspace --exclude moonproof-app  # quick check (Dioxus app pulls in heavy deps)
+bun run docs:generate && bun run docs:check && bun run docs:build
 ```
-
-### Harness
-
-```bash
-moonproof dev start         # bring up node + indexer + proof-server (vendored compose)
-moonproof dev status        # quick reachability check
-moonproof dev stop          # tear down
-
-scripts/sync-local-dev.sh          # refresh harness/standalone.yml from upstream main
-scripts/sync-indexer-schema.sh     # refresh indexer-client/graphql/schema.graphql from upstream main
-```
-
-### Bun (for the JS packages)
-
-```bash
-bun run build:native               # NAPI native binary
-bun run build:wasm                 # WASM binary (wasm32-wasip1-threads)
-bun run build:sdk                  # TS SDK
-bun run test                       # NAPI + SDK tests
-```
-
-## Conventions and discipline
-
-- **Workspace lints**: `unsafe_code = forbid`, `clippy::all = deny`, `clippy::correctness = deny`, `clippy::pedantic = warn`. Don't introduce `unsafe`. Don't suppress pedantic warnings unless there's a clear reason — fix them.
-- **Tests for every shipped piece**. No untested code lands. Pure-logic modules get full unit coverage (port the TS test cases when porting a TS module). Integration-only paths get `#[ignore]`-gated tests with `require_local_dev` skip.
-- **Vendor, don't depend on sibling checkouts**. Schema (`crates/indexer-client/graphql/schema.graphql`) and harness (`harness/standalone.yml`) are vendored from their upstream repos with refresh scripts. Moonproof builds work with no other repos cloned.
-- **Never amend commits, never force-push**. Standard git hygiene.
-- **Document gotchas inline AND in this file**. Inline comments help the next reader of the code; the "Lessons learned" section here helps the next reader of the project.
-
-## What's intentionally out of scope (for now)
-
-- **Full browser support beyond proof generation**. The proof-server's WASM target works in browsers, but the wallet hasn't been built or tested for `wasm32-unknown-unknown`. Phase TBD if a use case appears.
-- **Mainnet** anything. All testing is against `undeployed` / dev networks. Mainnet would need a security audit pass we haven't scoped.
-- **Light-client mode**. Moonproof talks to a full indexer + node; we don't have a "trustless light client" story.
 
 ## Pointers to deeper docs
 
-- `crates/wallet/README.md` — wallet crate user-facing docs (HD, balancer, address, unshielded with state + balances + transacting)
-- `crates/indexer-client/README.md` — indexer client surface, all 30 operations listed, sync workflow
-- `harness/README.md` — vendored compose, refresh workflow
-- `README.md` (repo root) — public-facing build/run/test instructions
+- [`README.md`](../README.md) — repository overview, quickstart, and workspace map
+- [`packages/docs-site/`](../packages/docs-site/docs/index.md) — full developer documentation site
+- [`docs/RULES.md`](RULES.md) — non-negotiable engineering rules
+- [`docs/UPSTREAM_MAP.md`](UPSTREAM_MAP.md) — Ledger 9 / upstream crate pin map
+- [`docs/BINARY_SIZE.md`](BINARY_SIZE.md) — `@moonproof/runtime` NAPI & WASM size profiling
+- [`docs/dapp-integration.md`](dapp-integration.md) & [`docs/adrs/0002-dapp-connectivity.md`](adrs/0002-dapp-connectivity.md) — dApp ↔ wallet connectivity architecture

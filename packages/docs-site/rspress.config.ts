@@ -30,6 +30,7 @@ export default defineConfig({
       { text: 'Guides', link: '/guides/configuration' },
       { text: 'SDKs', link: '/sdks/overview' },
       { text: 'CLI Reference', link: '/reference/cli' },
+      { text: 'AI & MCP', link: '/reference/ai-agents' },
       { text: 'Architecture', link: '/reference/architecture' },
     ],
     sidebar: {
@@ -70,7 +71,7 @@ export default defineConfig({
             { text: 'CLI Reference', link: '/reference/cli' },
             { text: 'HTTP Proof Server API', link: '/reference/proof-server' },
             { text: 'Architecture & Conformance', link: '/reference/architecture' },
-            { text: 'AI Agents & llms.txt', link: '/reference/ai-agents' },
+            { text: 'AI Agents, MCP & Evals', link: '/reference/ai-agents' },
           ],
         },
       ],

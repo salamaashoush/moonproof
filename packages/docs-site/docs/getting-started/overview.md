@@ -18,7 +18,8 @@ Building production Compact contracts on Midnight typically means juggling Node.
 
 | Component | Description |
 | --- | --- |
-| **`moonproof` CLI** | Single-binary toolchain covering `init`, `pkg`, `build`, `test`, `check`, `audit`, `profile`, `deploy`, `verify`, `contract`, `wallet`, `faucet`, `dev`, `tx`, `inspect`, `prove`, `toolchain`, `doctor`, and `status`. |
+| **`moonproof` CLI** | Single-binary toolchain (32 commands) covering `init`, `pkg`, `build`, `codegen`, `watch`, `test`, `check`, `audit`, `profile`, `fmt`, `fixup`, `lsp`, `mcp`, `agent`, `deploy`, `verify`, `contract`, `wallet`, `faucet`, `network`, `dev`, `console`, `run`, `tx`, `inspect`, `prove`, `toolchain`, `config`, `doctor`, `status`, `completions`, and `version`. |
+| **Editor, LSP & Agentic Stack** | Compiler-backed `moonproof lsp` (plus VS Code & Zed extensions), native JSON-RPC 2.0 `moonproof mcp` server, `moonproof agent init` Compact skills, and deterministic error remediation. |
 | **In-Process Simulator** | Native Rust Compact IR interpreter supporting both fork `runtime-ir.cbor` and lifted stock `contract/index.js` artifacts with 3-way differential conformance against upstream `@midnight-ntwrk/compact-runtime`. |
 | **Privacy Auditor** | Inter-procedural static taint analyzer (`MP001`–`MP005`, human/JSON/SARIF 2.1.0) paired with dynamic runtime transcript inspection. |
 | **Circuit & DUST Profiler** | Real ZKIR `k`/row analysis, 85% `k`-cliff warnings, 5D block-budget accounting, DUST fee estimates, and `.moonproof-profile` regression diffing. |

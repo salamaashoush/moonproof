@@ -74,7 +74,7 @@ A change is not done until: `cargo test --workspace` is green AND `cargo test --
 
 ## 6. Rust is the core. NAPI and WASM are thin wrappers.
 
-The native Rust crate is where the algorithm lives, with full unit-test coverage. The NAPI binding (`packages/native-*`) and the WASM binding are **mechanical re-exports** — type conversions, async bridging, error mapping. Nothing else.
+The native Rust crate is where the algorithm lives, with full unit-test coverage. The NAPI bindings (`packages/node`, `packages/runtime`) and the WASM bindings are **mechanical re-exports** — type conversions, async bridging, error mapping. Nothing else.
 
 **Rules:**
 
@@ -97,7 +97,7 @@ When a compile error or test failure pushes back, the answer is **understand the
 - Replacing a complex computation with a constant because the computation is hard
 - Suppressing a clippy lint that's pointing at a real bug
 
-When stuck, **ask** (or pause and write a question into HANDOVER.md). Do not invent a simpler version that compiles but doesn't do the thing.
+When stuck, **ask**. Do not invent a simpler version that compiles but doesn't do the thing.
 
 ## 8. Vendor upstream artifacts; never depend on sibling checkouts
 
@@ -174,7 +174,7 @@ Do this even if "the change is small." Crypto regressions don't announce themsel
 
 ## 14. Never encode project-management tracking in code or code-adjacent names
 
-Project phases (`phase_2_4_*`, `Phase 3`, "ported in 2.1"), sprint numbers, ticket IDs, and session-tracking labels are **for docs only** — they live in `HANDOVER.md`, `VISION.md`, and commit messages. They **never** appear in:
+Project phases (`phase_2_4_*`, `Phase 3`, "ported in 2.1"), sprint numbers, ticket IDs, and session-tracking labels belong in commit messages and issue trackers — **never** in:
 
 - File or directory names (`phase_2_4_submission.rs` → `genesis_submission_integration.rs`)
 - Module, struct, function, const, or variable names
@@ -184,7 +184,7 @@ Project phases (`phase_2_4_*`, `Phase 3`, "ported in 2.1"), sprint numbers, tick
 
 **Why**: phase numbers are transient scheduling artifacts. They outlive the phase they reference and become confusing stale breadcrumbs — a reader six months later sees "Phase 2.4 integration test" and has no idea whether Phase 2.4 is current, done, or cancelled. Names in code must describe *what the code does*, not *where on the plan it sat when written*.
 
-**The rule**: name by behavior, not by plan coordinate. "Phase 2.4 funded-wallet submission test" → "genesis-wallet submission integration test". "Phase 3 shielded wallet" → "`crates/wallet/src/shielded/`". The doc trail for when and why it landed belongs in `git log` and `HANDOVER.md`, not in a filename.
+**The rule**: name by behavior, not by plan coordinate. "Phase 2.4 funded-wallet submission test" → "genesis-wallet submission integration test". "Phase 3 shielded wallet" → "`crates/wallet/src/shielded/`". The doc trail for when and why it landed belongs in `git log`, not in a filename.
 
 **When it's OK**: a comment quoting a RULES.md rule number is fine (rules are load-bearing, not schedule). An algorithm's internal step label is fine (`// Phase 2: fee token` in a balancer that literally runs two phases). What's not fine: using project phases as identifiers.
 
@@ -192,7 +192,7 @@ Project phases (`phase_2_4_*`, `Phase 3`, "ported in 2.1"), sprint numbers, tick
 
 The right move under uncertainty is **always**:
 
-1. Write down the question (in HANDOVER.md "Open questions" or as a code comment).
+1. Write down the question clearly (as a targeted code comment or design note).
 2. Read the source that would answer it.
 3. If the source doesn't answer it, ask the user.
 
@@ -202,7 +202,7 @@ Guessing is forbidden when the cost of being wrong is funds, secrets, or correct
 
 ## Cross-references
 
-- [CONTEXT.md](CONTEXT.md) — workflow conventions (read order, doc responsibilities, session checklists)
-- [VISION.md](VISION.md) — what's being built and what's been learned
-- [HANDOVER.md](HANDOVER.md) — current session state
+- [VISION.md](VISION.md) — engineering lessons learned and runtime/ledger gotchas
+- [UPSTREAM_MAP.md](UPSTREAM_MAP.md) — pinned Midnight crate versions and crate ownership
+- [ROADMAP.md](ROADMAP.md) — shipped milestones and remaining open items
 - Repo root [`Cargo.toml`](../Cargo.toml) — workspace lints (`unsafe_code = forbid`, `clippy::all = deny`, `clippy::correctness = deny`)

@@ -121,7 +121,7 @@ function generateCliReference(): void {
     },
     {
       title: 'Toolchain & Setup',
-      commands: ['toolchain', 'lsp', 'doctor', 'config', 'prove', 'completions', 'version'],
+      commands: ['toolchain', 'lsp', 'mcp', 'agent', 'doctor', 'config', 'prove', 'completions', 'version'],
     },
   ];
 
@@ -238,7 +238,7 @@ const ORDERED_SECTIONS: Array<{ section: string; pages: Array<{ title: string; r
       { title: 'CLI Reference', route: '/reference/cli' },
       { title: 'HTTP Proof Server API', route: '/reference/proof-server' },
       { title: 'Architecture & Conformance', route: '/reference/architecture' },
-      { title: 'AI Agents & llms.txt', route: '/reference/ai-agents' },
+      { title: 'AI Agents, MCP & Evals', route: '/reference/ai-agents' },
     ],
   },
 ];

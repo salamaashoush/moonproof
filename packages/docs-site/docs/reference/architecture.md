@@ -14,7 +14,8 @@ Moonproof is structured as a modular Rust workspace with strict dependency bound
 | **Contracts, Audit & Profile** | `crates/contracts`, `crates/simulator`, `crates/session` | Static IR taint analyzer (`MP001`–`MP005`), ZKIR 5D block-budget & DUST profiler, in-process simulator, atomic deployment journal, and sans-I/O `DeployMachine`. |
 | **Config & Testkit** | `crates/config`, `crates/testkit`, `crates/test`, `crates/dapp`, `crates/moonproof` | Layered `moonproof.toml` schema + `Config::validate()`, multi-process coverage & privacy audit aggregation, typed Rust test macros, and single-crate `moonproof` facade. |
 | **Codegen & Bindings** | `crates/codegen-core`, `crates/codegen`, `crates/ffi`, `packages/{runtime,node,sdk}` | 9-language deduplicated codegen with cross-language identifier clash detection, UniFFI bindings, NAPI addon, and browser WASM packages. |
-| **CLI & Desktop** | `crates/cli`, `crates/app` | Single-binary `moonproof` CLI and Dioxus desktop proof-server GUI. |
+| **Editor, LSP & Agentic Platform** | `crates/lsp`, `crates/mcp`, `editors/{vscode,zed}`, `evals/` | Compiler-backed Compact Language Server (`tower-lsp-server` + `tree-sitter-compact`), VS Code & Zed extensions, native JSON-RPC 2.0 MCP server (`moonproof mcp`), Agent Skills scaffolding (`moonproof agent init`), and deterministic 4-arm LLM eval suite. |
+| **CLI, Harness & Wallet App** | `crates/cli`, `crates/harness`, `crates/console`, `crates/wallet-server`, `crates/dapp-bridge`, `crates/flutter-sdk`, `apps/moonproof_wallet` | Single-binary `moonproof` CLI (32 commands), Bollard local devnet harness, interactive console, wallet RPC bridge, and Flutter/Dart wallet app. |
 
 ## Enforced CI invariants (`xtask`)
 

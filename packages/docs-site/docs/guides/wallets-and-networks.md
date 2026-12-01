@@ -16,9 +16,9 @@ moonproof wallet import deployer --from mnemonic
 # Set the active default wallet (user-scoped by default)
 moonproof wallet use dev
 
-# Show addresses (NIGHT unshielded, shielded, DUST)
+# Show addresses (NIGHT unshielded, shielded, DUST) and public keys
 moonproof wallet address --wallet dev
-moonproof wallet pubkey --wallet dev --format hex
+moonproof wallet export-pubkeys dev --format hex
 
 # Sync and inspect balances (NIGHT + DUST)
 moonproof wallet sync --wallet dev
@@ -77,7 +77,7 @@ moonproof network use localdev
 # Manage the local Docker Midnight devnet (node + indexer + proof-server)
 moonproof dev start
 moonproof dev status
-moonproof dev logs --service node
+moonproof dev logs node
 moonproof dev stop
 ```
 

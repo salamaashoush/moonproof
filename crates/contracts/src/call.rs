@@ -1,5 +1,5 @@
 //! `build_call_recipe` — port of `@midnight-ntwrk/midnight-js-contracts`'s
 //! `call` / `submit-call-tx`.
 //!
-//! Intentionally empty for now — implemented in the follow-up slice.
-//! See `docs/HANDOVER.md` for the current state.
+//! Intentionally empty placeholder; active contract call pipelines live in
+//! `crates/contracts/src/unproven_call_tx.rs` and `submit_call_tx.rs`.

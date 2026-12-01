@@ -15,11 +15,11 @@ version is pinned in lockstep with the crate's UniFFI version.
 ## Why UniFFI (and where Node.js sits)
 
 UniFFI gives us a single Rust source of truth driving Python, Kotlin,
-Swift, Go, and .NET bindings. Each binding sees the same surface, the
+Swift, Go, .NET, and Ruby bindings. Each binding sees the same surface, the
 same callback semantics (`Send + Sync` enforced), the same Tokio
 executor (selected per `#[uniffi::export(async_runtime = "tokio")]`),
-and the same error shape. Node.js intentionally stays on NAPI-RS (in
-`packages/native-*`) — UniFFI's Node bindgen is "early development"
+and the same error shape. Node.js and Bun intentionally stay on NAPI-RS (in
+`packages/node` and `packages/runtime`) — UniFFI's Node bindgen is "early development"
 upstream, and NAPI-RS is the proven path for that ecosystem.
 
 ## Module layout
@@ -112,15 +112,15 @@ Errors are typed enums with per-variant `details: String` fields. The
 
 - `SecretBytes` Object — `from_plaintext(bytes)`, `len()`,
   `is_empty()`, `expose()`.
-- `SigningProvider` callback interface (`Send + Sync` mandated by RFC
-  0001's Schnorr nonce-reuse defense). Method: `sign(payload)`.
+- `SigningProvider` callback interface (`Send + Sync` required for
+  Schnorr nonce-reuse defense). Method: `sign(payload)`.
 - `ParallelSigningProvider` callback interface — opt-in variant with
   the same `sign(payload)` shape. Hosts implement this *instead of*
   `SigningProvider` when their signer is provably thread-safe; the
   two traits are intentionally distinct so a host can't accidentally
   upgrade a serial implementation to parallel by flipping a flag.
-- `sign_payloads(provider, payloads) -> Vec<bytes>` — RFC-mandated
-  serial-by-default driver. Tested per-binding under
+- `sign_payloads(provider, payloads) -> Vec<bytes>` — serial-by-default
+  driver. Tested per-binding under
   `tests/bindings/<lang>/test_concurrent_signing.*`.
 - `sign_payloads_parallel(provider, payloads) -> Vec<bytes>` —
   parallel variant for hosts implementing `ParallelSigningProvider`.

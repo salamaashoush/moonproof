@@ -87,5 +87,5 @@ moonproof completions fish > ~/.config/fish/completions/moonproof.fish
 ## Optional prerequisites
 
 - **Docker** — Only required if you run the local devnet (`moonproof dev start`) or sandbox integration tests (`moonproof test --integration`). In-process simulator tests, coverage, static/dynamic privacy auditing, profiling, and package management require **no Docker**.
-- **SRS parameters** — Downloaded and cached automatically on demand when generating proofs (`moonproof prove fetch-params` can pre-warm them offline).
+- **SRS parameters** — Downloaded and cached automatically on demand when generating proofs (`moonproof prove fetch-params 14` can pre-warm a given `k` offline).
 - **`cargo-llvm-cov`** — Optional for Rust projects if you want Rust line coverage alongside Moonproof's built-in Compact IR coverage.

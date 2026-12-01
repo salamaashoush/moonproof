@@ -1,208 +1,147 @@
 # Moonproof
 
-Third-party ZK proof generation toolkit for the [Midnight](https://midnight.network) blockchain.
+High-performance native Rust developer framework, simulator, static & dynamic privacy auditor, 5D circuit/DUST profiler, Compact package manager, compiler-backed LSP, native MCP server, local/HTTP prover, and 9-language SDK for the [Midnight](https://midnight.network) blockchain.
 
-Drop-in replacement for the official Midnight proof server and `@midnightntwrk/midnight-js-http-client-proof-provider`. Supports both remote (HTTP) and local (native) proof generation.
+> **Note:** Moonproof is an independent, community-built project — not affiliated with or endorsed by Midnight Network.
 
-> **Note:** This is an independent, community project — not affiliated with or endorsed by Midnight Network.
+## Highlights
 
-## Components
+- **Single-binary CLI (`moonproof`, 32 commands):** Project scaffolding (`init`), Node-free Compact package manager (`pkg`), build & multi-target codegen (`build`, `codegen`, `watch`), millisecond in-process simulation (`test`, `console`, `run`), offline CI gate (`check`), static & dynamic privacy auditing (`audit`), 5D circuit/DUST profiling (`profile`), formatting & migration (`fmt`, `fixup`), compiler-backed LSP (`lsp`), native MCP server & agent skills (`mcp`, `agent`), sans-I/O DAG & incremental deployment (`deploy`, `verify`, `contract`), wallets & faucet (`wallet`, `faucet`, `network`), local devnet (`dev`), low-level tx pipeline (`tx`, `inspect`), and local/HTTP proving (`prove`).
+- **Zero-Docker In-Process Simulator & Deep IR Coverage:** Execute compiled Compact IR in milliseconds with `-vvv` execution traces, snapshots, per-branch/per-assert coverage (JSON + LCOV), and 3-way differential conformance against upstream `@midnight-ntwrk/compact-runtime`.
+- **Static & Dynamic Privacy Auditing (`MP001`–`MP005`):** Catch raw/derived witness leaks, implicit control-flow leaks, constant commitment salts, and unconstrained witnesses via inter-procedural static IR taint analysis (human / JSON / SARIF 2.1.0) and dynamic runtime transcript auditing.
+- **5D Circuit & Block-Budget Profiler:** Measure exact Halo2 `k`/rows, 85% `k`-cliff warnings, 5D block-budget bottlenecks, DUST deploy fees, and `.moonproof-profile` regression checks.
+- **IDE Extensions & Native AI Agent Stack:** Native [VS Code / Cursor](editors/vscode/README.md) and [Zed](editors/zed/README.md) Compact extensions powered by `moonproof lsp`, plus zero-Node `moonproof mcp` (6 atomic tools), `moonproof agent init` skills, and a deterministic 4-arm 9-task LLM eval suite ([`evals/`](evals/README.md) — **55.6% → 100.0% `secure_pass@1`**).
+- **9-Language Typed Bindings & Drop-In Prover:** Rust (`crates/moonproof`), TypeScript/Node/Bun/Browser WASM (`packages/{node,runtime,sdk}`), UniFFI packages for Python, Go, Kotlin, Swift, C#, and Ruby (`bindings/ffi/`), plus Dart/Flutter (`crates/flutter-sdk`, `apps/moonproof_wallet`).
 
-| Crate / Package | Description |
-|---|---|
-| `crates/cli` | `moonproof` — single-binary CLI: project scaffolding, harness lifecycle, encrypted keystore + OS keychain caching, wallet (balance/transfer/register-dust/account), faucet, toolchain pinning, layered XDG config, doctor diagnostics |
-| `crates/prover` | Core proof engine (`moonproof-prover`) — ZKIR v2 pipeline, built-in ZSwap/Dust key resolution, `EngineProvingProvider` adapter |
-| `crates/proof-backend` | `ProverBackend` trait with local and remote implementations |
-| `crates/proof-server` | HTTP proof server (port 6300), 100% compatible with the Midnight proof-server protocol |
-| `crates/indexer-client` | Rust port of `@midnightntwrk/midnight-js-indexer-public-data-provider` — GraphQL v4 (28 queries + 2 mutations) + 9 WebSocket subscriptions |
-| `crates/node-client` | Rust port of `@midnightntwrk/wallet-sdk-node-client` — Substrate RPC submission to midnight-node |
-| `crates/wallet` | Native Rust port of `@midnightntwrk/wallet-sdk-*` — HD derivation, balancer, Bech32m addresses, unshielded + shielded + dust sub-wallets, facade orchestrator |
-| `crates/runtime` | Rust port of `@midnightntwrk/midnight-js-contracts` — Compact contract deploy/call/maintenance + sync driver, ships hand-written executables for counter / mint / vault / registry contracts |
-| `crates/keystore` | Argon2id + AES-256-GCM keystore format with OS-keychain bridges (macOS Keychain Access / Linux Secret Service / Windows Credential Manager) |
-| `crates/test-fixtures` | Shared integration-test helpers (endpoint resolution + reachability gating) + vendored Compact contract fixtures (counter, mint, vault, registry) |
-| `crates/app` | Dioxus desktop GUI for the proof server (history, requests, settings) |
-| `packages/node` | `@moonproof/node` — the Node and Bun addon: chains and contracts, wallet, prover, indexer, test fixtures; native, and in browsers via wasm-bindgen |
-| `packages/runtime` | `@moonproof/runtime` — the contract runtime generated code imports; NAPI + wasm-bindgen |
-| `packages/sdk` | `@moonproof/sdk` — TypeScript SDK, drop-in for `@midnightntwrk/midnight-js-http-client-proof-provider` |
-
-## 60-second story
+## 60-Second Quickstart
 
 ```bash
-# 1. install (verifies the binary's minisign signature before extracting)
+# 1. Install the signed binary (verifies minisign signature before extracting)
 curl -sSfL https://github.com/salamaashoush/moonproof/releases/latest/download/install.sh | sh
 
-# 2. scaffold a project + bring up the harness
-moonproof init my-counter
+# 2. Scaffold a project (rust | typescript | python | go | kotlin | swift | csharp | ruby)
+moonproof init my-counter --language typescript
 cd my-counter
+
+# 3. Build, test with coverage & privacy auditing, and profile circuits (zero Docker)
+moonproof build
+moonproof test --coverage --privacy-audit=fail
+moonproof check --json
+moonproof profile
+
+# 4. Optional: bring up local Midnight devnet, fund a wallet, and deploy
 moonproof dev start
-
-# 3. encrypted keystore + funding
 moonproof wallet new dev
-moonproof faucet --wallet dev      # 50000 NIGHT + auto-DUST registration
-
-# 4. day-to-day operations
-moonproof wallet balance --wallet dev
-moonproof wallet transfer <addr> <amount> --wallet dev
-moonproof wallet register-dust --wallet dev   # for fresh NIGHT UTXOs
-
-# 5. diagnostics + teardown
+moonproof faucet --wallet dev
+moonproof deploy --network localdev
 moonproof doctor
 moonproof dev stop
 ```
 
-## SDK
+## Workspace Map
 
-The `@moonproof/sdk` exports drop-in factory functions matching the official Midnight API:
+| Layer | Crates / Directories | Role |
+|---|---|---|
+| **CLI & Orchestration** | `crates/cli`, `crates/config`, `crates/session`, `crates/harness`, `crates/console` | Single-binary `moonproof` CLI (32 commands), layered `moonproof.toml`, sans-I/O `DeployMachine` + atomic journals, Bollard devnet harness, interactive console |
+| **Ledger Isolation** | `crates/ledger` | **Sole crate** permitted to depend on `midnight-*` crates (Ledger 9 default, optional `ledger8` feature); enforced by `cargo xtask check-ledger-boundary` |
+| **Runtime, IR & Compiler** | `crates/runtime-ir`, `crates/runtime`, `crates/compact-lift`, `crates/compactc-runner` | WASM-safe IR executor, zero-cost-when-off tracer & coverage, OXC `contract/index.js` lifter, pinned `compactc`/`format-compact`/`fixup-compact` runner + error remediation |
+| **Audit, Profile & Sim** | `crates/contracts`, `crates/simulator`, `crates/testkit`, `crates/test`, `crates/test-macros` | `MP001`–`MP005` static privacy auditor, 5D ZKIR/DUST profiler, offline simulator, multi-process coverage & audit aggregation, Rust test macros |
+| **Prover & Proof Server** | `crates/prover`, `crates/proof-backend`, `crates/proof-server` | Native Halo2/ZKIR prover with automatic ZSwap/DUST key & SRS resolution, local/remote backend, Midnight-compatible Axum HTTP server (`:6300`) |
+| **Wallet & Clients** | `crates/keystore`, `crates/wallet`, `crates/indexer-client`, `crates/node-client`, `crates/wallet-server`, `crates/dapp-bridge`, `crates/dapp` | Argon2id + AES-256-GCM keystore + OS keychain, HD/balancer/unshielded/shielded/DUST wallet facade, GraphQL v4 + 9 WS subscriptions, Substrate RPC client, dApp bridge |
+| **LSP, Editors & MCP** | `crates/lsp`, `crates/mcp`, `editors/{vscode,zed}`, `evals/` | Compiler-backed Compact LSP, VS Code & Zed extensions, native MCP stdio server (`moonproof mcp`), `moonproof agent init`, 9-task LLM eval harness |
+| **Codegen & Polyglot SDKs** | `crates/codegen-core`, `crates/codegen`, `crates/codegen-build`, `crates/ffi`, `crates/flutter-sdk`, `crates/moonproof`, `packages/{node,runtime,sdk,midnight-js-provider}`, `bindings/ffi/*`, `apps/moonproof_wallet` | 9-language deduplicated codegen, NAPI-RS + browser WASM (<800 KB gzip), UniFFI host packages, `midnight-js` 5 drop-in proof provider, Flutter wallet app |
+| **Documentation** | `packages/docs-site`, `docs/` | Rspress v2 developer documentation site (`llms.txt` / `llms-full.txt`), engineering rules, upstream pin map, and ADRs |
 
-```typescript
-// Drop-in replacement — just change the import
-// Before: import { httpClientProofProvider } from "@midnightntwrk/midnight-js-http-client-proof-provider";
-import { httpClientProofProvider } from "@moonproof/sdk";
+## TypeScript SDK (`@moonproof/sdk`)
 
-// Transaction-level proving (used by deployContract / findDeployedContract)
-const proofProvider = httpClientProofProvider(url, zkConfigProvider);
-const provenTx = await proofProvider.proveTx(unprovenTx);
-
-// Circuit-level proving
-import { httpClientProvingProvider } from "@moonproof/sdk";
-const provingProvider = httpClientProvingProvider(url, zkConfigProvider);
-const proof = await provingProvider.prove(serializedPreimage, "circuit-id");
-```
-
-### Local native proving
-
-```typescript
-import { localProofProvider, localProvingProvider } from "@moonproof/sdk";
-
-// Transaction-level (same interface as httpClientProofProvider)
-const proofProvider = localProofProvider(zkConfigProvider);
-
-// Circuit-level (same interface as httpClientProvingProvider)
-const provingProvider = localProvingProvider(zkConfigProvider);
-```
-
-### Fallback mode
+Drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` supporting remote HTTP, local native proving, and automatic fallback:
 
 ```typescript
 import {
+  httpClientProofProvider,
+  localProofProvider,
   FallbackProofProvider,
   localProvingProvider,
   httpClientProvingProvider,
   createProofProvider,
 } from "@moonproof/sdk";
 
+// Remote HTTP proof provider
+const remote = httpClientProofProvider("http://localhost:6300", zkConfigProvider);
+
+// Local native Rust proving (no proof server process required)
+const local = localProofProvider(zkConfigProvider);
+
 // Try local first, fall back to remote on failure
-const provingProvider = new FallbackProofProvider(
-  localProvingProvider(zkConfigProvider),
-  httpClientProvingProvider(url, zkConfigProvider),
+const fallback = createProofProvider(
+  new FallbackProofProvider(
+    localProvingProvider(zkConfigProvider),
+    httpClientProvingProvider("http://localhost:6300", zkConfigProvider),
+  ),
 );
-const proofProvider = createProofProvider(provingProvider);
 ```
 
-### Built-in key resolution
+## Proof Server API
 
-Both the proof server and native prover automatically resolve ZSwap and Dust circuit keys (`midnight/zswap/spend`, `midnight/zswap/output`, `midnight/zswap/sign`, `midnight/dust/spend`) from the Midnight S3 bucket. No manual key management needed for wallet balance proofs.
+`moonproof prove serve --bind 0.0.0.0:6300` (or `cargo run --release -p moonproof-server`) matches the official Midnight proof-server wire protocol:
 
-## Prerequisites
-
-- Rust toolchain (edition 2021)
-- Node.js >= 18 (for the SDK)
-- Bun (for building/testing the SDK)
-
-SRS parameters are downloaded automatically on demand — no manual setup required.
-
-## Build
-
-```bash
-# Build all Rust crates
-cargo build --release
-
-# Build the Node addon (NAPI binary)
-cd packages/node && bun run build
-
-# Build TypeScript SDK
-cd packages/sdk && bun run build
-```
-
-## Run
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/` | Root health probe (`200 OK`) |
+| `GET` | `/health` | Health check |
+| `GET` | `/version` | Server version (plain text) |
+| `GET` | `/ready` | Readiness check with active job counts |
+| `GET` | `/proof-versions` | Supported proof versions (`["V2"]`) |
+| `POST` | `/k` | Extract circuit size `k` from ZKIR |
+| `POST` | `/check` | Check proof preimage constraints |
+| `POST` | `/prove` | Generate proof (binary `ProofPreimageVersioned` body) |
+| `POST` | `/prove-tx` | Prove an unproven Midnight transaction payload end-to-end |
+| `GET` | `/fetch-params/{k}` | Pre-fetch SRS parameters for circuit size `k` |
+| `POST` | `/api/circuit-info` | JSON circuit analysis (`k`, rows, public inputs) |
 
 ```bash
-# HTTP proof server (port 6300)
-cargo run --release -p moonproof-server
-
-# Desktop app
-cargo run --release -p moonproof-app
-
 # Docker
 docker build -f Dockerfile.proof-server -t moonproof-server .
 docker run -p 6300:6300 moonproof-server
 ```
 
-## Proof Server API
-
-All endpoints match the official Midnight proof-server protocol:
-
-| Endpoint | Method | Description |
-|---|---|---|
-| `/prove` | POST | Generate proof (binary `ProofPreimageVersioned` body) |
-| `/check` | POST | Check proof preimage constraints |
-| `/k` | POST | Extract circuit size from ZKIR |
-| `/health` | GET | Health check |
-| `/version` | GET | Server version (plain text) |
-| `/ready` | GET | Readiness check with job status |
-| `/proof-versions` | GET | Supported proof versions (`["V2"]`) |
-| `/fetch-params/:k` | GET | Pre-fetch SRS for circuit size |
-| `/api/circuit-info` | POST | JSON circuit analysis |
-
-## Test
-
-### Unit tests
+## Build, Test & Verification
 
 ```bash
-# All Rust crates — no network required, always green
+# Unified workspace gate (fmt, clippy -D warnings, tests, ledger/runtime/secret boundary checks)
+just ready
+
+# Rust workspace & 3-way differential conformance against upstream @midnight-ntwrk/compact-runtime
 cargo test --workspace
+just conformance
 
-# Node addon tests
-cd packages/node && bun test
+# JS/TS NAPI, WASM & SDK packages
+cd packages/node && bun run build && bun test
+cd packages/runtime && bun run build && bun test
+cd packages/sdk && bun run build && bun test
 
-# SDK tests
-cd packages/sdk && bun test
+# Developer documentation site (generates CLI docs + llms.txt, validates drift, builds Rspress)
+bun run docs:generate && bun run docs:check && bun run docs:build
+
+# Deterministic LLM eval grader self-check (0/9 starter fail, 9/9 reference pass)
+python3 evals/harness.py --runner starter --arms baseline
+python3 evals/harness.py --runner reference --arms moonproof-full
 ```
 
-### Integration tests
-
-Integration tests run against a real Midnight dev network. They're gated by `#[ignore]` so normal `cargo test` stays green without docker.
+Live-harness integration tests are `#[ignore]`-gated so normal `cargo test` runs offline without Docker:
 
 ```bash
-# Start a local Midnight network (midnight-node + indexer + proof-server).
-# Uses the vendored docker-compose definition in harness/.
 moonproof dev start
-
-# Run integration tests
 cargo test --workspace -- --ignored
-
-# Check reachability any time
-moonproof dev status
-
-# Tear down
 moonproof dev stop
 ```
 
-Integration tests skip gracefully (printing a message, returning `ok`) when services aren't reachable, so running `-- --ignored` on an un-provisioned machine is safe. See `crates/test-fixtures` for the harness helpers; tests opt in by starting with:
+## Documentation
 
-```rust
-let Some(endpoints) = moonproof_test_fixtures::require_local_dev().await else { return; };
-```
-
-The compose file and env vars live in [`harness/`](harness/) — vendored from [midnightntwrk/midnight-local-dev](https://github.com/midnightntwrk/midnight-local-dev) and self-contained, so no sibling-directory checkout is needed.
-
-#### Environment overrides
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `MOONPROOF_INDEXER_URL` | `http://127.0.0.1:8088` | Indexer host (GraphQL at `/api/v4/graphql`) |
-| `MOONPROOF_NODE_URL` | `http://127.0.0.1:9944` | Midnight node RPC |
-| `MOONPROOF_PROOF_SERVER_URL` | `http://127.0.0.1:6300` | Proof server |
+- **Developer Docs Site:** [`packages/docs-site/`](packages/docs-site/docs/index.md) (`bun run docs:dev`)
+- **AI Agents, MCP & Evals:** [`packages/docs-site/docs/reference/ai-agents.md`](packages/docs-site/docs/reference/ai-agents.md) · [`evals/README.md`](evals/README.md)
+- **Editor & LSP Setup:** [`editors/vscode/README.md`](editors/vscode/README.md) · [`editors/zed/README.md`](editors/zed/README.md)
+- **Engineering Reference:** [`docs/RULES.md`](docs/RULES.md) · [`docs/UPSTREAM_MAP.md`](docs/UPSTREAM_MAP.md) · [`docs/VISION.md`](docs/VISION.md) · [`docs/BINARY_SIZE.md`](docs/BINARY_SIZE.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md)
 
 ## License
 

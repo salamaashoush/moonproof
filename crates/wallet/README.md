@@ -11,7 +11,7 @@ This crate is the wallet for anything built on moonproof. The bar is high: every
 - **Address format** — round-trip tests exercise mainnet and non-mainnet networks, custom networks, each address type, and the SCALE compact encoding for dust across its four length modes (1, 2, 4, big-integer bytes).
 - **Segment validation** — rejects non-allowed characters per the TS reference's regex.
 
-50 unit tests cover these paths. `cargo test -p moonproof-wallet` must stay green on every change.
+An extensive unit test suite covers these paths. `cargo test -p moonproof-wallet` must stay green on every change.
 
 ## What it covers
 
@@ -131,7 +131,7 @@ DustAddresses use SCALE-compact big-integer encoding (4 length modes: 6-bit, 14-
 ### `types` — value types
 
 - `TokenType` — newtype over `String`, hash-keyable
-- `Amount` — `i128` alias; stack-allocated, range ±1.7·10³⁸
+- `Amount` — signed 256-bit newtype over `ethnum::I256` (stack-allocated, covers full `u128` UTXO totals without overflow)
 - `CoinRecipe` — trait the coin types of every sub-wallet implement
 - `TransactionCostModel { input_fee_overhead, output_fee_overhead }` with `::ZERO`
 
@@ -243,7 +243,7 @@ Key storage is the caller's concern (hardware wallet, KMS, encrypted local store
 ## Performance philosophy
 
 - **Native compile, no WASM.** Rust consumers use this directly; JS consumers get it through `@moonproof/node` (NAPI-RS).
-- **Stack over heap.** `i128` for value math, `Copy` where possible, no `Box` unless ownership requires it.
+- **Stack over heap.** Stack-allocated `ethnum::I256` (`Amount`) for value math, `Copy` where possible, no `Box` unless ownership requires it.
 - **Deterministic iteration.** `IndexMap` for the imbalance map — tx building is reproducible across runs.
 - **Zero-alloc hot paths.** `Iterator::min_by_key` in the selector; `Vec::swap_remove` for coin removal.
 - **Prefix re-use.** `CompositeRoleKey::derive` derives the `m/44'/2400'/account'` prefix once across all roles.
@@ -255,7 +255,7 @@ Key storage is the caller's concern (hardware wallet, KMS, encrypted local store
 cargo test -p moonproof-wallet
 ```
 
-95 unit tests:
+Unit test suite (`cargo test -p moonproof-wallet` covers 400+ tests across HD, balancer, abstractions, addresses, unshielded, shielded, dust, facade, sync, and signing):
 
 - HD (10): BIP32 test vector, Midnight path hardening, role child numbers, seed validation, determinism, index / role / account independence, composite vs single equivalence, mnemonic round-trip, debug redaction.
 - Balancer (19): nothing-to-balance, exact-match, insufficient-funds error shape, no-overspend, multi-token, selector correctness, fee-token output above/below overhead, all TS reference tests (balance custom token, balance multiple token types, fail on insufficient fees, fail on below-overhead change, provided selector, targets, no-target-tokens), plus invariants (inputs ⊆ candidate pool, non-fee targets met exactly).
@@ -275,7 +275,7 @@ The TypeScript reference also fuzzes with `fast-check`; this crate has no proper
 - [`num-bigint`], [`num-traits`] — big integers for DustAddress
 - [`zeroize`] — secret-memory hygiene
 - [`indexmap`] — deterministic hash map
-- [`midnight-ledger`], [`midnight-zswap`], [`midnight-base-crypto`], [`midnight-transient-crypto`] — used by the sub-wallets and the facade
+- [`moonproof-ledger`] — isolated ledger facade re-exporting Midnight ledger, zswap, base-crypto, and transient-crypto primitives (enforced by `cargo xtask check-ledger-boundary`)
 
 ## Cross-reference with the TypeScript SDK
 

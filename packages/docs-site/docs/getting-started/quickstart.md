@@ -27,7 +27,7 @@ moonproof build
 This runs three stages automatically:
 1. Compiles every contract in `[contracts.*]` with pinned `compactc` (injecting `COMPACT_PATH` for `[dependencies]`).
 2. Emits strongly typed bindings for every target in `[[codegen.targets]]`.
-3. Builds your native host project (pass `--no-cargo` / `--no-host` to skip stage 3 when iterating on contracts).
+3. Builds your native host project (pass `--no-cargo` to skip the trailing `cargo build` step when iterating on Rust contracts).
 
 ## 3. Run simulator tests with coverage & privacy auditing
 

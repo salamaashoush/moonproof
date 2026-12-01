@@ -2,7 +2,7 @@
 
 Rust client for the [Midnight indexer](https://github.com/midnightntwrk/midnight-indexer)'s GraphQL API. Drop-in equivalent of [`@midnight-ntwrk/midnight-js-indexer-public-data-provider`](https://github.com/midnightntwrk/midnight-js/tree/main/packages/midnight-js-indexer-public-data-provider).
 
-The indexer is read-only — transaction submission goes to the Midnight node directly and will live in a separate crate.
+The indexer is read-only — transaction submission goes to the Midnight node directly via `moonproof-node-client` (`crates/node-client`).
 
 ## Usage
 
@@ -156,11 +156,4 @@ Wallet session mutations:
 - `connect(viewingKey, options)` → session ID
 - `disconnect(sessionId)`
 
-Pending:
-
-- Subscriptions over WebSocket (`graphql-ws`): `blocks`, `contractActions`, `shieldedTransactions`, `unshieldedTransactions`, `shieldedNullifierTransactions`, `dustGenerations`
-- Integration test against a local indexer (`midnight-local-dev`)
-- Mock `PublicDataProvider` for unit-testing downstream crates
-
-Subscriptions run over `graphql-transport-ws` (with the `+deflate`
-variant when the indexer offers it) in `src/subscription.rs`.
+WebSocket subscriptions (`src/subscription.rs`) run over `graphql-transport-ws` (with the `+deflate` variant when offered) and cover all 9 streams: `blocks`, `contractActions`, `dustGenerations`, `dustLedgerEvents`, `dustNullifierTransactions`, `shieldedNullifierTransactions`, `shieldedTransactions`, `unshieldedTransactions`, and `zswapLedgerEvents`.

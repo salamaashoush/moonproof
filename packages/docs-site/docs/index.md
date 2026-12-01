@@ -53,6 +53,16 @@ sidebar: false
     <div class="mp-card__title">9-Language Bindings &amp; Local Prover</div>
     <div class="mp-card__desc">Generate strongly typed contract handles for Rust, TypeScript, Python, Go, Kotlin, Swift, C#, Ruby, and Dart — backed by native proving, browser WASM (&lt;800 KB gzip), and an HTTP proof server.</div>
   </a>
+  <a href="./guides/editor-and-lsp" class="mp-card">
+    <span class="mp-card__badge">LSP · VS CODE · ZED</span>
+    <div class="mp-card__title">Compiler-Backed LSP, Formatter &amp; Extensions</div>
+    <div class="mp-card__desc">Real-time <code>compactc</code> diagnostics, inline <code>MP001</code>–<code>MP005</code> privacy warnings, circuit <code>k</code>/rows CodeLens, cross-file go-to-definition, <code>moonproof fmt</code>/<code>fixup</code>, and native VS Code &amp; Zed extensions.</div>
+  </a>
+  <a href="./reference/ai-agents" class="mp-card">
+    <span class="mp-card__badge">MCP · SKILLS · EVALS</span>
+    <div class="mp-card__title">Native MCP Server &amp; Agentic Workflows</div>
+    <div class="mp-card__desc">Zero-Node <code>moonproof mcp</code> server (6 atomic tools), <code>moonproof agent init</code> progressive-disclosure Compact skills, deterministic error remediation, and verified 100% pass rates on 9-task LLM evals.</div>
+  </a>
 </div>
 
 ## One CLI across every language
@@ -82,4 +92,4 @@ sidebar: false
 | Profile | `moonproof profile --check` | Computes exact `k`/rows, 5D block budget, DUST fees, and guards against cost regressions. |
 | Deploy | `moonproof deploy --network preprod` | Executes the DAG plan with atomic resume journaling and incremental VK passes. |
 
-Next steps: [Overview](/getting-started/overview) · [Installation](/getting-started/installation) · [60-Second Quickstart](/getting-started/quickstart) · [AI Agents & `llms.txt`](/reference/ai-agents)
+Next steps: [Overview](/getting-started/overview) · [Installation](/getting-started/installation) · [60-Second Quickstart](/getting-started/quickstart) · [Editor & LSP](/guides/editor-and-lsp) · [AI Agents, MCP & Evals](/reference/ai-agents)

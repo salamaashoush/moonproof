@@ -11,7 +11,7 @@ On Midnight, ZK circuits scale in discrete power-of-two Halo2 domains (`2^k`), a
 moonproof profile
 
 # Profile specific contract(s)
-moonproof profile predicate_registry trust_registry
+moonproof profile -c predicate_registry -c trust_registry
 
 # Machine-readable JSON output
 moonproof profile --json
@@ -69,4 +69,4 @@ git add .moonproof-profile
 moonproof profile --check
 ```
 
-`--check` prints a per-circuit delta (`k`, rows, deploy tx count, bytes, `bytes_written`, and DUST Specks) and fails non-zero if any circuit crosses a `k` cliff or violates configured regression tolerances (`--max-k-increase`, `--max-row-delta-pct`).
+`--check` prints a per-circuit delta (`k`, rows, deploy tx count, bytes, `bytes_written`, and DUST Specks) and fails non-zero if any circuit crosses a `k` cliff or violates configured regression tolerances (`--max-row-growth-pct`, `--max-dust-growth-pct`, `--allow-k-increase`, `--allow-pass-increase`).

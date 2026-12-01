@@ -1,17 +1,19 @@
 # moonproof_wallet
 
-Moonproof reference wallet for Midnight — Flutter UI on the moonproof_sdk Rust core.
+Moonproof reference Midnight wallet — Flutter UI backed by the native Rust `moonproof-flutter-sdk` crate via `flutter_rust_bridge` and `bridge/`.
 
-## Getting Started
+## Running Locally
 
-This project is a starting point for a Flutter application.
+```bash
+# Launch with the workspace helper script (sets up bridge & local devnet env)
+./scripts/wallet-dev.sh
 
-A few resources to get you started if this is your first Flutter project:
+# Or run directly with Flutter
+cd apps/moonproof_wallet
+flutter pub get
+flutter run
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Regenerating Rust ↔ Dart Bindings
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+When modifying the Rust API in [`crates/flutter-sdk`](../../crates/flutter-sdk/README.md), regenerate the `flutter_rust_bridge` bindings inside `bridge/` using `flutter_rust_bridge_codegen`.

@@ -19,35 +19,26 @@ the wasm gzip-stream sent over the wire.
 
 ## Layered optimizations
 
-### 1. Workspace `[profile.release]`
+### 1. Workspace Cargo Profiles (`Cargo.toml`)
 
-Lives in `Cargo.toml` at the workspace root:
+Moonproof separates native release builds from size-critical WASM builds in the root `Cargo.toml`:
 
 ```toml
 [profile.release]
-lto = "fat"           # LTO across crates → cross-crate inlining + DCE
-codegen-units = 1     # single codegen unit → tighter DCE, no parallel
-opt-level = "z"       # size-optimized; "s" trades a bit for speed
-strip = "symbols"     # post-link strip (debug symbols + unwind info)
-panic = "abort"       # drop unwinding tables (verified safe — no
-                      # `catch_unwind` used as control flow in workspace)
-debug = false
-incremental = false
-```
+opt-level = 3
+lto = "thin"
+strip = "debuginfo"
 
-For latency-sensitive runs (proof generation benches, daemon hot loops)
-use the parallel `[profile.release-fast]`:
-
-```toml
-[profile.release-fast]
+[profile.wasm]
 inherits = "release"
-opt-level = 3         # speed-optimized
-lto = "thin"          # cheaper LTO; minor size regression
-codegen-units = 16    # parallel compile
-panic = "unwind"      # restore catch_unwind in case a future crate uses it
+opt-level = "z"       # size-optimized for browser download
+lto = "fat"           # cross-crate DCE
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
 ```
 
-Build with `cargo build --profile release-fast` when speed matters more.
+The gzipped WASM budget (800 KB) is enforced automatically by `cargo xtask check-runtime-boundary`.
 
 ### 2. `wasm-opt -Oz` (binaryen)
 

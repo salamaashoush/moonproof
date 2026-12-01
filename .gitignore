@@ -33,8 +33,10 @@ Thumbs.db
 # SRS files (large)
 srs/
 
-# Claude Code session artifacts
+# Claude Code & agentic tool session artifacts
 .claude/
+.midnight-expert/
+.ferridriver/
 
 # Python bytecode + virtualenvs
 **/__pycache__/

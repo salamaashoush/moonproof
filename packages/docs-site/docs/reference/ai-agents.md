@@ -25,7 +25,7 @@ Moonproof ships a native Model Context Protocol server (`moonproof mcp`), progre
 | `compact_inspect` | Tree-sitter CST + workspace inspection returning circuits, witnesses, ledger ADTs, structs, enums, external contracts, prefixed imports, and installed `moonproof pkg` modules. |
 | `compact_docs` | Offline version-matched lookup for Compact syntax, stdlib builtins, ledger ADTs, and `MP001`–`MP005` privacy fixes. |
 | `compact_fmt_fixup` | Deterministic formatting (`format-compact`) or syntax migration (`fixup-compact --update-Uint-ranges`). |
-| `compact_test` | Fast in-memory simulation via `moonproof test` with optional `--filter`, `--trace` (`-vv`), `--coverage`, and `--privacy-audit`. |
+| `compact_test` | Fast in-memory simulation via `moonproof test` with optional test `filter`, `--trace` (`-vv`), `--coverage`, `--no-build` (auto-enabled for zero-install TS projects), and `--privacy-audit`. |
 | `compact_profile` | Returns cached `.moonproof-profile` or fresh `moonproof profile --json` circuit constraint metrics. |
 
 ### MCP Resources

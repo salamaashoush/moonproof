@@ -6,7 +6,7 @@ First-class IDE support for Midnight `.compact` smart contracts powered by `moon
 
 - **Incremental Tree-sitter parsing & sub-millisecond cached queries** (`TextDocumentSyncKind::INCREMENTAL` + mtime-keyed `WorkspaceCache`)
 - **Live compiler diagnostics (`compactc --skip-zk`)** with instant OS process cancellation on rapid typing
-- **Static ZK privacy audit (`MP001` / `MP002`)** pinned to exact `disclose(...)` spans with witness back-links and one-click Quick Fixes (`Wrap in disclose(...)`, `Allow in moonproof.toml`)
+- **Static ZK privacy audit (`MP001`–`MP005`)** pinned to exact spans with witness back-links and one-click Quick Fixes (`Wrap in disclose(...)`, `Allow in moonproof.toml`)
 - **Semantic token highlighting** (both full-document and viewport range) + TextMate fallback grammar
 - **Cross-file intelligence**:
   - Go to Definition (`import "..."`, prefixed package calls like `Ownable_initialize`)

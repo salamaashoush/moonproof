@@ -26,7 +26,8 @@ Building production Compact contracts on Midnight typically means juggling Node.
 
 | Component | Description |
 | --- | --- |
-| **`moonproof` CLI** | Single-binary toolchain covering `init`, `pkg`, `build`, `test`, `check`, `audit`, `profile`, `deploy`, `verify`, `contract`, `wallet`, `faucet`, `dev`, `tx`, `inspect`, `prove`, `toolchain`, `doctor`, and `status`. |
+| **`moonproof` CLI** | Single-binary toolchain (32 commands) covering `init`, `pkg`, `build`, `codegen`, `watch`, `test`, `check`, `audit`, `profile`, `fmt`, `fixup`, `lsp`, `mcp`, `agent`, `deploy`, `verify`, `contract`, `wallet`, `faucet`, `network`, `dev`, `console`, `run`, `tx`, `inspect`, `prove`, `toolchain`, `config`, `doctor`, `status`, `completions`, and `version`. |
+| **Editor, LSP & Agentic Stack** | Compiler-backed `moonproof lsp` (plus VS Code & Zed extensions), native JSON-RPC 2.0 `moonproof mcp` server, `moonproof agent init` Compact skills, and deterministic error remediation. |
 | **In-Process Simulator** | Native Rust Compact IR interpreter supporting both fork `runtime-ir.cbor` and lifted stock `contract/index.js` artifacts with 3-way differential conformance against upstream `@midnight-ntwrk/compact-runtime`. |
 | **Privacy Auditor** | Inter-procedural static taint analyzer (`MP001`–`MP005`, human/JSON/SARIF 2.1.0) paired with dynamic runtime transcript inspection. |
 | **Circuit & DUST Profiler** | Real ZKIR `k`/row analysis, 85% `k`-cliff warnings, 5D block-budget accounting, DUST fee estimates, and `.moonproof-profile` regression diffing. |
@@ -134,7 +135,7 @@ moonproof completions fish > ~/.config/fish/completions/moonproof.fish
 ## Optional prerequisites
 
 - **Docker** — Only required if you run the local devnet (`moonproof dev start`) or sandbox integration tests (`moonproof test --integration`). In-process simulator tests, coverage, static/dynamic privacy auditing, profiling, and package management require **no Docker**.
-- **SRS parameters** — Downloaded and cached automatically on demand when generating proofs (`moonproof prove fetch-params` can pre-warm them offline).
+- **SRS parameters** — Downloaded and cached automatically on demand when generating proofs (`moonproof prove fetch-params 14` can pre-warm a given `k` offline).
 - **`cargo-llvm-cov`** — Optional for Rust projects if you want Rust line coverage alongside Moonproof's built-in Compact IR coverage.
 
 ---
@@ -170,7 +171,7 @@ moonproof build
 This runs three stages automatically:
 1. Compiles every contract in `[contracts.*]` with pinned `compactc` (injecting `COMPACT_PATH` for `[dependencies]`).
 2. Emits strongly typed bindings for every target in `[[codegen.targets]]`.
-3. Builds your native host project (pass `--no-cargo` / `--no-host` to skip stage 3 when iterating on contracts).
+3. Builds your native host project (pass `--no-cargo` to skip the trailing `cargo build` step when iterating on Rust contracts).
 
 ## 3. Run simulator tests with coverage & privacy auditing
 
@@ -327,7 +328,7 @@ output_dir = "test-results"
 chain = "simulator"        # simulator | sandbox | <network-name>
 workers = 4
 retries = 0
-timeout = "30s"
+timeout = 30000            # milliseconds
 coverage_min = 75.0        # 0..=100
 privacy_audit = "fail"     # off | report | fail
 
@@ -335,20 +336,21 @@ privacy_audit = "fail"     # off | report | fail
 [audit]
 fail_on = "high"           # high | medium | low | none
 allow = [
-  # "MP005:identity_registry.registerIdentity:ownerSecretKey",
+  # Format: "<RULE>::<contract>.<circuit>::<witness>" (or prefix)
+  # "MP005::identity_registry.registerIdentity::ownerSecretKey",
 ]
 
 # Private state storage configuration for contract witnesses.
 [private_state]
-backend = "file"           # file | memory
-dir = ".moonproof/private-state"
+path = ".moonproof/private-state.redb"
+disabled = false
 
 # Custom network overrides (only needed for private/custom endpoints).
 [networks.staging]
 node_ws = "wss://rpc.staging.example.com"
 indexer_http = "https://indexer.staging.example.com/api/v4/graphql"
 proof_server_url = "https://prover.staging.example.com"
-chain_kind = "preprod"     # undeployed | preview | preprod | mainnet
+chain_kind = "preprod"     # localdev | preview | preprod | mainnet
 
 # Local devnet harness & logging settings (`moonproof dev`).
 [dev]
@@ -527,13 +529,13 @@ moonproof audit
 moonproof audit --fail-on medium
 
 # Emit SARIF 2.1.0 for GitHub Code Scanning / IDE problem panels
-moonproof audit --format sarif --output audit.sarif
+moonproof audit --format sarif --out audit.sarif
 
 # Machine-readable JSON
 moonproof audit --json
 
 # Audit a single compiled contract directory or runtime-ir.cbor directly
-moonproof audit --path managed/vault
+moonproof audit --dir managed/vault
 ```
 
 ### Static audit rules (`MP001` – `MP005`)
@@ -580,8 +582,8 @@ When a finding is intentional and reviewed (for example, a witness intentionally
 [audit]
 fail_on = "high" # high | medium | low | none
 allow = [
-  # Format: "<RULE>:<contract>.<circuit>:<witness>" or prefix match
-  "MP005:identity_registry.registerIdentity:ownerSecretKey",
+  # Format: "<RULE>::<contract>.<circuit>::<witness>" or prefix match
+  "MP005::identity_registry.registerIdentity::ownerSecretKey",
 ]
 
 [test]
@@ -603,7 +605,7 @@ Upload static privacy findings directly to GitHub's Security tab:
 
 ```yaml
 - name: Run Moonproof privacy audit
-  run: moonproof audit --format sarif --output moonproof-audit.sarif --fail-on none
+  run: moonproof audit --format sarif --out moonproof-audit.sarif --fail-on none
 
 - name: Upload SARIF to GitHub Code Scanning
   uses: github/codeql-action/upload-sarif@v3
@@ -628,7 +630,7 @@ On Midnight, ZK circuits scale in discrete power-of-two Halo2 domains (`2^k`), a
 moonproof profile
 
 # Profile specific contract(s)
-moonproof profile predicate_registry trust_registry
+moonproof profile -c predicate_registry -c trust_registry
 
 # Machine-readable JSON output
 moonproof profile --json
@@ -686,7 +688,7 @@ git add .moonproof-profile
 moonproof profile --check
 ```
 
-`--check` prints a per-circuit delta (`k`, rows, deploy tx count, bytes, `bytes_written`, and DUST Specks) and fails non-zero if any circuit crosses a `k` cliff or violates configured regression tolerances (`--max-k-increase`, `--max-row-delta-pct`).
+`--check` prints a per-circuit delta (`k`, rows, deploy tx count, bytes, `bytes_written`, and DUST Specks) and fails non-zero if any circuit crosses a `k` cliff or violates configured regression tolerances (`--max-row-growth-pct`, `--max-dust-growth-pct`, `--allow-k-increase`, `--allow-pass-increase`).
 
 ---
 
@@ -996,9 +998,13 @@ moonproof verify identity_registry --network preprod --json
 For offline signing, air-gapped workflows, or custom relayers, compose transactions over pipes:
 
 ```bash
-# Build & prove without submitting, then submit proven or finalized bytes
-moonproof contract call counter increment --emit-tx - \
+# Build & prove without submitting, then submit the proven transaction bytes
+moonproof contract call counter increment --emit-proven-tx - \
   | moonproof tx submit --stage proven --wallet dev --network preprod
+
+# Or emit a fully finalized transaction directly
+moonproof contract call counter increment --emit-tx tx.bin \
+  && moonproof tx submit tx.bin --network preprod
 
 # Balance, prove, and submit step-by-step
 moonproof tx balance <unproven-hex> --wallet dev \
@@ -1032,9 +1038,9 @@ moonproof wallet import deployer --from mnemonic
 # Set the active default wallet (user-scoped by default)
 moonproof wallet use dev
 
-# Show addresses (NIGHT unshielded, shielded, DUST)
+# Show addresses (NIGHT unshielded, shielded, DUST) and public keys
 moonproof wallet address --wallet dev
-moonproof wallet pubkey --wallet dev --format hex
+moonproof wallet export-pubkeys dev --format hex
 
 # Sync and inspect balances (NIGHT + DUST)
 moonproof wallet sync --wallet dev
@@ -1093,7 +1099,7 @@ moonproof network use localdev
 # Manage the local Docker Midnight devnet (node + indexer + proof-server)
 moonproof dev start
 moonproof dev status
-moonproof dev logs --service node
+moonproof dev logs node
 moonproof dev stop
 ```
 
@@ -7306,6 +7312,200 @@ Options:
           Print version
 ```
 
+### `moonproof mcp`
+
+```text
+Start the native Compact Model Context Protocol (MCP) server over stdio
+
+Usage: moonproof mcp [OPTIONS]
+
+Options:
+  -v, --verbose...
+          Increase log verbosity (-v = debug, -vv = trace + circuit call traces in `moonproof test`, -vvv = full IR execution traces)
+
+      --workspace <WORKSPACE>
+          Workspace root directory (defaults to current working directory)
+
+  -q, --quiet...
+          Decrease log verbosity (-q = warn, -qq = error)
+
+      --output <output_mode>
+          Output format for command results (`human` or `json`)
+
+          Possible values:
+          - human: Styled human-readable output (tables, status badges, hints)
+          - json:  Machine-readable JSON on stdout; diagnostics strictly on stderr
+          
+          [env: MOONPROOF_OUTPUT=]
+          [default: human]
+
+      --json
+          Shorthand for `--output json` (applies to every subcommand)
+
+      --color <COLOR>
+          When to use ANSI colors in human output (`auto`, `always`, `never`)
+
+          Possible values:
+          - auto:   Enable color when stdout/stderr is a TTY and `NO_COLOR` is unset
+          - always: Always emit ANSI color escapes
+          - never:  Never emit ANSI color escapes
+          
+          [default: auto]
+
+      --log-format <LOG_FORMAT>
+          Diagnostic log format on stderr
+          
+          [default: human]
+          [possible values: human, json]
+
+      --no-keychain
+          Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
+
+  -y, --yes
+          Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+```
+
+### `moonproof agent`
+
+```text
+Scaffold AGENTS.md, .mcp.json, and Compact Agent Skills for AI coding agents
+
+Usage: moonproof agent [OPTIONS] <COMMAND>
+
+Commands:
+  init  Generate AGENTS.md, .mcp.json, and progressive-disclosure Compact Agent Skills
+
+Options:
+  -v, --verbose...
+          Increase log verbosity (-v = debug, -vv = trace + circuit call traces in `moonproof test`, -vvv = full IR execution traces)
+
+  -q, --quiet...
+          Decrease log verbosity (-q = warn, -qq = error)
+
+      --output <output_mode>
+          Output format for command results (`human` or `json`)
+
+          Possible values:
+          - human: Styled human-readable output (tables, status badges, hints)
+          - json:  Machine-readable JSON on stdout; diagnostics strictly on stderr
+          
+          [env: MOONPROOF_OUTPUT=]
+          [default: human]
+
+      --json
+          Shorthand for `--output json` (applies to every subcommand)
+
+      --color <COLOR>
+          When to use ANSI colors in human output (`auto`, `always`, `never`)
+
+          Possible values:
+          - auto:   Enable color when stdout/stderr is a TTY and `NO_COLOR` is unset
+          - always: Always emit ANSI color escapes
+          - never:  Never emit ANSI color escapes
+          
+          [default: auto]
+
+      --log-format <LOG_FORMAT>
+          Diagnostic log format on stderr
+          
+          [default: human]
+          [possible values: human, json]
+
+      --no-keychain
+          Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
+
+  -y, --yes
+          Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+```
+
+#### Subcommands
+
+##### `moonproof agent init`
+
+```text
+Generate AGENTS.md, .mcp.json, and progressive-disclosure Compact Agent Skills
+
+Usage: moonproof agent init [OPTIONS]
+
+Options:
+      --dir <DIR>
+          Target project directory (defaults to current working directory)
+
+  -v, --verbose...
+          Increase log verbosity (-v = debug, -vv = trace + circuit call traces in `moonproof test`, -vvv = full IR execution traces)
+
+      --force
+          Overwrite existing files (`AGENTS.md`, skills, rules) instead of skipping
+
+  -q, --quiet...
+          Decrease log verbosity (-q = warn, -qq = error)
+
+      --no-mcp
+          Skip creating/updating `.mcp.json`
+
+      --output <output_mode>
+          Output format for command results (`human` or `json`)
+
+          Possible values:
+          - human: Styled human-readable output (tables, status badges, hints)
+          - json:  Machine-readable JSON on stdout; diagnostics strictly on stderr
+          
+          [env: MOONPROOF_OUTPUT=]
+          [default: human]
+
+      --json
+          Shorthand for `--output json` (applies to every subcommand)
+
+      --no-skills
+          Skip generating `.agents/skills/*/SKILL.md`
+
+      --claude
+          Also generate `CLAUDE.md` alongside `AGENTS.md`
+
+      --color <COLOR>
+          When to use ANSI colors in human output (`auto`, `always`, `never`)
+
+          Possible values:
+          - auto:   Enable color when stdout/stderr is a TTY and `NO_COLOR` is unset
+          - always: Always emit ANSI color escapes
+          - never:  Never emit ANSI color escapes
+          
+          [default: auto]
+
+      --cursor
+          Also generate `.cursor/rules/compact.mdc` for Cursor
+
+      --log-format <LOG_FORMAT>
+          Diagnostic log format on stderr
+          
+          [default: human]
+          [possible values: human, json]
+
+      --no-keychain
+          Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
+
+  -y, --yes
+          Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+```
+
 ### `moonproof doctor`
 
 ```text
@@ -8688,202 +8888,6 @@ Options:
           Print version
 ```
 
-## Other Commands
-
-### `moonproof mcp`
-
-```text
-Start the native Compact Model Context Protocol (MCP) server over stdio
-
-Usage: moonproof mcp [OPTIONS]
-
-Options:
-  -v, --verbose...
-          Increase log verbosity (-v = debug, -vv = trace + circuit call traces in `moonproof test`, -vvv = full IR execution traces)
-
-      --workspace <WORKSPACE>
-          Workspace root directory (defaults to current working directory)
-
-  -q, --quiet...
-          Decrease log verbosity (-q = warn, -qq = error)
-
-      --output <output_mode>
-          Output format for command results (`human` or `json`)
-
-          Possible values:
-          - human: Styled human-readable output (tables, status badges, hints)
-          - json:  Machine-readable JSON on stdout; diagnostics strictly on stderr
-          
-          [env: MOONPROOF_OUTPUT=]
-          [default: human]
-
-      --json
-          Shorthand for `--output json` (applies to every subcommand)
-
-      --color <COLOR>
-          When to use ANSI colors in human output (`auto`, `always`, `never`)
-
-          Possible values:
-          - auto:   Enable color when stdout/stderr is a TTY and `NO_COLOR` is unset
-          - always: Always emit ANSI color escapes
-          - never:  Never emit ANSI color escapes
-          
-          [default: auto]
-
-      --log-format <LOG_FORMAT>
-          Diagnostic log format on stderr
-          
-          [default: human]
-          [possible values: human, json]
-
-      --no-keychain
-          Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
-
-  -y, --yes
-          Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
-
-  -h, --help
-          Print help (see a summary with '-h')
-
-  -V, --version
-          Print version
-```
-
-### `moonproof agent`
-
-```text
-Scaffold AGENTS.md, .mcp.json, and Compact Agent Skills for AI coding agents
-
-Usage: moonproof agent [OPTIONS] <COMMAND>
-
-Commands:
-  init  Generate AGENTS.md, .mcp.json, and progressive-disclosure Compact Agent Skills
-
-Options:
-  -v, --verbose...
-          Increase log verbosity (-v = debug, -vv = trace + circuit call traces in `moonproof test`, -vvv = full IR execution traces)
-
-  -q, --quiet...
-          Decrease log verbosity (-q = warn, -qq = error)
-
-      --output <output_mode>
-          Output format for command results (`human` or `json`)
-
-          Possible values:
-          - human: Styled human-readable output (tables, status badges, hints)
-          - json:  Machine-readable JSON on stdout; diagnostics strictly on stderr
-          
-          [env: MOONPROOF_OUTPUT=]
-          [default: human]
-
-      --json
-          Shorthand for `--output json` (applies to every subcommand)
-
-      --color <COLOR>
-          When to use ANSI colors in human output (`auto`, `always`, `never`)
-
-          Possible values:
-          - auto:   Enable color when stdout/stderr is a TTY and `NO_COLOR` is unset
-          - always: Always emit ANSI color escapes
-          - never:  Never emit ANSI color escapes
-          
-          [default: auto]
-
-      --log-format <LOG_FORMAT>
-          Diagnostic log format on stderr
-          
-          [default: human]
-          [possible values: human, json]
-
-      --no-keychain
-          Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
-
-  -y, --yes
-          Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
-
-  -h, --help
-          Print help (see a summary with '-h')
-
-  -V, --version
-          Print version
-```
-
-#### Subcommands
-
-##### `moonproof agent init`
-
-```text
-Generate AGENTS.md, .mcp.json, and progressive-disclosure Compact Agent Skills
-
-Usage: moonproof agent init [OPTIONS]
-
-Options:
-      --dir <DIR>
-          Target project directory (defaults to current working directory)
-
-  -v, --verbose...
-          Increase log verbosity (-v = debug, -vv = trace + circuit call traces in `moonproof test`, -vvv = full IR execution traces)
-
-      --force
-          Overwrite existing files (`AGENTS.md`, skills, rules) instead of skipping
-
-  -q, --quiet...
-          Decrease log verbosity (-q = warn, -qq = error)
-
-      --no-mcp
-          Skip creating/updating `.mcp.json`
-
-      --output <output_mode>
-          Output format for command results (`human` or `json`)
-
-          Possible values:
-          - human: Styled human-readable output (tables, status badges, hints)
-          - json:  Machine-readable JSON on stdout; diagnostics strictly on stderr
-          
-          [env: MOONPROOF_OUTPUT=]
-          [default: human]
-
-      --json
-          Shorthand for `--output json` (applies to every subcommand)
-
-      --no-skills
-          Skip generating `.agents/skills/*/SKILL.md`
-
-      --claude
-          Also generate `CLAUDE.md` alongside `AGENTS.md`
-
-      --color <COLOR>
-          When to use ANSI colors in human output (`auto`, `always`, `never`)
-
-          Possible values:
-          - auto:   Enable color when stdout/stderr is a TTY and `NO_COLOR` is unset
-          - always: Always emit ANSI color escapes
-          - never:  Never emit ANSI color escapes
-          
-          [default: auto]
-
-      --cursor
-          Also generate `.cursor/rules/compact.mdc` for Cursor
-
-      --log-format <LOG_FORMAT>
-          Diagnostic log format on stderr
-          
-          [default: human]
-          [possible values: human, json]
-
-      --no-keychain
-          Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
-
-  -y, --yes
-          Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
-
-  -h, --help
-          Print help (see a summary with '-h')
-
-  -V, --version
-          Print version
-```
-
 ---
 
 <!-- Source: /reference/proof-server -->
@@ -8896,10 +8900,10 @@ Moonproof ships a drop-in, protocol-compatible replacement for the official Midn
 
 ```bash
 # Via the moonproof CLI
-moonproof prove serve --port 6300
+moonproof prove serve --bind 0.0.0.0:6300
 
-# Pre-warm Halo2 SRS parameters or contract proving keys
-moonproof prove fetch-params
+# Pre-warm Halo2 SRS parameters (for circuit size k) or contract proving keys
+moonproof prove fetch-params 14
 moonproof prove warm
 
 # Or via Docker
@@ -8966,7 +8970,8 @@ Moonproof is structured as a modular Rust workspace with strict dependency bound
 | **Contracts, Audit & Profile** | `crates/contracts`, `crates/simulator`, `crates/session` | Static IR taint analyzer (`MP001`–`MP005`), ZKIR 5D block-budget & DUST profiler, in-process simulator, atomic deployment journal, and sans-I/O `DeployMachine`. |
 | **Config & Testkit** | `crates/config`, `crates/testkit`, `crates/test`, `crates/dapp`, `crates/moonproof` | Layered `moonproof.toml` schema + `Config::validate()`, multi-process coverage & privacy audit aggregation, typed Rust test macros, and single-crate `moonproof` facade. |
 | **Codegen & Bindings** | `crates/codegen-core`, `crates/codegen`, `crates/ffi`, `packages/{runtime,node,sdk}` | 9-language deduplicated codegen with cross-language identifier clash detection, UniFFI bindings, NAPI addon, and browser WASM packages. |
-| **CLI & Desktop** | `crates/cli`, `crates/app` | Single-binary `moonproof` CLI and Dioxus desktop proof-server GUI. |
+| **Editor, LSP & Agentic Platform** | `crates/lsp`, `crates/mcp`, `editors/{vscode,zed}`, `evals/` | Compiler-backed Compact Language Server (`tower-lsp-server` + `tree-sitter-compact`), VS Code & Zed extensions, native JSON-RPC 2.0 MCP server (`moonproof mcp`), Agent Skills scaffolding (`moonproof agent init`), and deterministic 4-arm LLM eval suite. |
+| **CLI, Harness & Wallet App** | `crates/cli`, `crates/harness`, `crates/console`, `crates/wallet-server`, `crates/dapp-bridge`, `crates/flutter-sdk`, `apps/moonproof_wallet` | Single-binary `moonproof` CLI (32 commands), Bollard local devnet harness, interactive console, wallet RPC bridge, and Flutter/Dart wallet app. |
 
 ## Enforced CI invariants (`xtask`)
 
@@ -9024,7 +9029,7 @@ Moonproof ships a native Model Context Protocol server (`moonproof mcp`), progre
 | `compact_inspect` | Tree-sitter CST + workspace inspection returning circuits, witnesses, ledger ADTs, structs, enums, external contracts, prefixed imports, and installed `moonproof pkg` modules. |
 | `compact_docs` | Offline version-matched lookup for Compact syntax, stdlib builtins, ledger ADTs, and `MP001`–`MP005` privacy fixes. |
 | `compact_fmt_fixup` | Deterministic formatting (`format-compact`) or syntax migration (`fixup-compact --update-Uint-ranges`). |
-| `compact_test` | Fast in-memory simulation via `moonproof test` with optional `--filter`, `--trace` (`-vv`), `--coverage`, and `--privacy-audit`. |
+| `compact_test` | Fast in-memory simulation via `moonproof test` with optional test `filter`, `--trace` (`-vv`), `--coverage`, `--no-build` (auto-enabled for zero-install TS projects), and `--privacy-audit`. |
 | `compact_profile` | Returns cached `.moonproof-profile` or fresh `moonproof profile --json` circuit constraint metrics. |
 
 ### MCP Resources

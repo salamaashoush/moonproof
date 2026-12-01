@@ -3,12 +3,12 @@
 //! verify the genesis wallet observes the freshly minted shielded
 //! coin via the indexer's `shieldedTransactions` subscription.
 //!
-//! # Status (post-Phase-4)
+//! # Status
 //!
 //! The IR-driven executor walks the kernel mint+claim ops correctly
 //! but does not (yet) bridge `createZswapOutput` witness invocations
-//! into `CompactZswapLocalState`. Until the host-language bindings
-//! gap (tracked in `docs/IR_COVERAGE.md`) is closed, the call-tx
+//! into `CompactZswapLocalState`. Until that host-language bindings
+//! gap is closed, the call-tx
 //! pipeline will not attach a `guaranteed_coins` offer to the mint
 //! tx — meaning no on-chain shielded coin commitment lands. The
 //! assertions below describe the desired post-gap-closure behavior;

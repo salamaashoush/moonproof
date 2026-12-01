@@ -93,9 +93,13 @@ moonproof verify identity_registry --network preprod --json
 For offline signing, air-gapped workflows, or custom relayers, compose transactions over pipes:
 
 ```bash
-# Build & prove without submitting, then submit proven or finalized bytes
-moonproof contract call counter increment --emit-tx - \
+# Build & prove without submitting, then submit the proven transaction bytes
+moonproof contract call counter increment --emit-proven-tx - \
   | moonproof tx submit --stage proven --wallet dev --network preprod
+
+# Or emit a fully finalized transaction directly
+moonproof contract call counter increment --emit-tx tx.bin \
+  && moonproof tx submit tx.bin --network preprod
 
 # Balance, prove, and submit step-by-step
 moonproof tx balance <unproven-hex> --wallet dev \

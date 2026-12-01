@@ -6,10 +6,10 @@ Moonproof ships a drop-in, protocol-compatible replacement for the official Midn
 
 ```bash
 # Via the moonproof CLI
-moonproof prove serve --port 6300
+moonproof prove serve --bind 0.0.0.0:6300
 
-# Pre-warm Halo2 SRS parameters or contract proving keys
-moonproof prove fetch-params
+# Pre-warm Halo2 SRS parameters (for circuit size k) or contract proving keys
+moonproof prove fetch-params 14
 moonproof prove warm
 
 # Or via Docker

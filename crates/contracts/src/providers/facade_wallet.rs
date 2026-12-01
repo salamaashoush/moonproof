@@ -12,8 +12,6 @@
 //! [`crate::unproven_deploy_tx`] / [`crate::unproven_call_tx`] (to
 //! include the balancing intent at the preimage stage) and this
 //! provider (to expose the caller's coin / encryption public keys).
-//! Tracked in `HANDOVER.md` under "Open questions / blockers" so the
-//! next session picks up the gap as the first item.
 //!
 //! # Transaction stages
 //!

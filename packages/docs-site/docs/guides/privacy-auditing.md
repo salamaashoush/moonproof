@@ -16,13 +16,13 @@ moonproof audit
 moonproof audit --fail-on medium
 
 # Emit SARIF 2.1.0 for GitHub Code Scanning / IDE problem panels
-moonproof audit --format sarif --output audit.sarif
+moonproof audit --format sarif --out audit.sarif
 
 # Machine-readable JSON
 moonproof audit --json
 
 # Audit a single compiled contract directory or runtime-ir.cbor directly
-moonproof audit --path managed/vault
+moonproof audit --dir managed/vault
 ```
 
 ### Static audit rules (`MP001` – `MP005`)
@@ -69,8 +69,8 @@ When a finding is intentional and reviewed (for example, a witness intentionally
 [audit]
 fail_on = "high" # high | medium | low | none
 allow = [
-  # Format: "<RULE>:<contract>.<circuit>:<witness>" or prefix match
-  "MP005:identity_registry.registerIdentity:ownerSecretKey",
+  # Format: "<RULE>::<contract>.<circuit>::<witness>" or prefix match
+  "MP005::identity_registry.registerIdentity::ownerSecretKey",
 ]
 
 [test]
@@ -92,7 +92,7 @@ Upload static privacy findings directly to GitHub's Security tab:
 
 ```yaml
 - name: Run Moonproof privacy audit
-  run: moonproof audit --format sarif --output moonproof-audit.sarif --fail-on none
+  run: moonproof audit --format sarif --out moonproof-audit.sarif --fail-on none
 
 - name: Upload SARIF to GitHub Code Scanning
   uses: github/codeql-action/upload-sarif@v3
