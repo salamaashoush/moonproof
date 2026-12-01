@@ -58,7 +58,7 @@ pub fn scope_path(scope: Scope) -> Result<Option<PathBuf>> {
 // Per-contract `managed/<name>/` artifact tree
 // =====================================================================
 //
-// Mirrors midnight's published convention (see `OwlID/.../managed/`,
+// Mirrors midnight's published convention (e.g.
 // `example-counter/.../managed/`): every artifact for one contract
 // lives under a single `managed/<name>/` umbrella with four canonical
 // subdirs:

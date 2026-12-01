@@ -145,6 +145,17 @@ moonproof dev stop
 - **Editor & LSP Setup:** [`editors/vscode/README.md`](editors/vscode/README.md) · [`editors/zed/README.md`](editors/zed/README.md)
 - **Engineering Reference:** [`docs/RULES.md`](docs/RULES.md) · [`docs/UPSTREAM_MAP.md`](docs/UPSTREAM_MAP.md) · [`docs/VISION.md`](docs/VISION.md) · [`docs/BINARY_SIZE.md`](docs/BINARY_SIZE.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md)
 
+## Contributing & Security
+
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- **Security Policy:** Report vulnerabilities privately via [SECURITY.md](SECURITY.md) (GitHub Security Advisories).
+- **Changelog:** See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
-MIT
+Licensed under either of:
+
+- [MIT License](LICENSE-MIT)
+- [Apache License, Version 2.0](LICENSE-APACHE)
+
+at your option.

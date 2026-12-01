@@ -172,24 +172,32 @@ async fn async_main() {
         fs_cold_us / fs_warm_us
     );
 
-    // 3. Optional large-key (22 MiB) FileSystemZkConfigProvider check if OwlID is present.
-    let owlid_pred = PathBuf::from("/Users/sashoush/Workspace/OwlID/managed/predicates");
-    if owlid_pred.join("keys/attestAgeGte.prover").exists() {
-        let owl_cached = FileSystemZkConfigProvider::new(&owlid_pred);
-        let age_id = CircuitId::new("attestAgeGte");
-        let t_cold = Instant::now();
-        let _ = owl_cached.get(&age_id).await.expect("owlid cold");
-        let cold_ms = t_cold.elapsed().as_secs_f64() * 1000.0;
-        let t_warm = Instant::now();
-        let n = 10u32;
-        for _ in 0..n {
-            let _ = owl_cached.get(&age_id).await.expect("owlid warm");
+    // 3. Optional large-key (~22 MiB) FileSystemZkConfigProvider check when
+    //    `MOONPROOF_BENCH_LARGE_CONTRACT_DIR` points to a compiled managed directory.
+    if let Ok(large_dir) = std::env::var("MOONPROOF_BENCH_LARGE_CONTRACT_DIR") {
+        let large_pred = PathBuf::from(large_dir);
+        let circuit_name = std::env::var("MOONPROOF_BENCH_LARGE_CIRCUIT")
+            .unwrap_or_else(|_| "attestAgeGte".to_string());
+        if large_pred
+            .join(format!("keys/{circuit_name}.prover"))
+            .exists()
+        {
+            let large_cached = FileSystemZkConfigProvider::new(&large_pred);
+            let age_id = CircuitId::new(circuit_name.as_str());
+            let t_cold = Instant::now();
+            let _ = large_cached.get(&age_id).await.expect("large key cold");
+            let cold_ms = t_cold.elapsed().as_secs_f64() * 1000.0;
+            let t_warm = Instant::now();
+            let n = 10u32;
+            for _ in 0..n {
+                let _ = large_cached.get(&age_id).await.expect("large key warm");
+            }
+            let warm_ms = t_warm.elapsed().as_secs_f64() * 1000.0 / f64::from(n);
+            println!(
+                "FileSystemZkConfigProvider::get({circuit_name}): uncached={cold_ms:.2} ms  cached={warm_ms:.2} ms  speedup={:.2}x",
+                cold_ms / warm_ms
+            );
         }
-        let warm_ms = t_warm.elapsed().as_secs_f64() * 1000.0 / f64::from(n);
-        println!(
-            "FileSystemZkConfigProvider::get(owlid/attestAgeGte ~22 MiB): uncached={cold_ms:.2} ms  cached={warm_ms:.2} ms  speedup={:.2}x",
-            cold_ms / warm_ms
-        );
     }
 
     // 4. Interleaved A/B v3 proving benchmark (counter/increment).

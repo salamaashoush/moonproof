@@ -1,10 +1,10 @@
-// OwlID Identity Registry - Compact Smart Contract for Midnight
+// Identity Registry - Compact Smart Contract for Midnight
 // Anchors DIDs and credential commitments on-chain.
 // Privacy-preserving: only cryptographic commitments stored, never raw PII.
 //
 // Membership of a commitment in the registry is tracked via a
 // `Set<Bytes<32>>` (`registeredCommitments`). On-chain Merkle proofs
-// were dropped — OwlID's Rust core (crates/crypto) maintains and
+// were dropped — the host application maintains and
 // proves Merkle inclusion off-chain when needed. Verifiers that just
 // need "has this commitment been registered?" call
 // `isCommitmentRegistered(commitment)`; verifiers that need
@@ -47,8 +47,8 @@ export ledger didOwners: Map<Bytes<32>, Bytes<32>>;
 // need "currently active" semantics combine this with
 // `commitmentStatuses.lookup(didHash) == ACTIVE`.
 //
-// Off-chain Merkle proofs are now produced by OwlID's Rust core
-// (`crates/crypto`) over the same set of commitments — the on-chain
+// Off-chain Merkle proofs are produced by the host application
+// over the same set of commitments — the on-chain
 // MerkleTree was dropped because the on-chain semantics were a
 // strict subset of what the host can provide.
 export ledger registeredCommitments: Set<Bytes<32>>;

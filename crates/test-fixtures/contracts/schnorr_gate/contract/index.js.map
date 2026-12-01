@@ -1,8 +1,11 @@
 {
   "version": 3,
   "file": "index.js",
-  "sourceRoot": "../../../../../../../Users/sashoush/Workspace/moonproof/crates/test-fixtures/contracts/schnorr_gate/",
-  "sources": ["schnorr_gate.compact", "compiler/zkir-v3-library.compact"],
+  "sourceRoot": "../",
+  "sources": [
+    "schnorr_gate.compact",
+    "compiler/zkir-v3-library.compact"
+  ],
   "names": [],
   "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAAA;;;;;;;;;;MAYA,AAAA,SAaC;;;;;cAbwB,GAAQ;;;;;;;;;;;;;;;;;;yCAAR,GAAQ;;;;;;;4EAAR,GAAQ;;;;OAahC;;;;GACA;EA1BD;;;;;;;;;;;;;;;;;;;;;;;;;;IAUA;;;;;;;;;yEAA6B;;;;;;;GAgB5B;EC1BD,AAAA,gBAAA;mDAAA;;;EAAA,AAAA,gBAAA;mDAAA;;;EAAA,AAAA,SAAA,KAAA;4CAAA,KAAA;;;EAAA,AAAA,kBAAA;qDAAA;;;EAAA,AAAA,wBAAA,KAAA;2DAAA,KAAA;;;EDYA,AAAA,kBAaC,4BAbwB,GAAQ;UAIzB,GAAkD,wEAAlB,GAAC;UACjC,GAA4B,iBAAL,GAAC,EAAE,GAAC;UAC3B,GAA0B,wBAAF,GAAC;UACzB,GAA0B,wBAAF,GAAC;UACzB,GAA2C,gCAAL,GAAC,EAAE,GAAC;UAC1C,IAAkC,wBAAP,GAAC,MAAK,GAAC;4BACjC,IAAE;;UACT,KAAK;IAAL;;;;;;;;;;6FAAA,KAAK;;;;wEAAA;WACE,IAAE;GACV;;;;;;;;;;;;;;;;IAfD;qCAAA;;;;;;;;;;;0GAA6B;KAAA;;;;;;;;;;;;;;;;;;"
 }

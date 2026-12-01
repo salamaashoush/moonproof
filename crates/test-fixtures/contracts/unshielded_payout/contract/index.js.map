@@ -1,8 +1,12 @@
 {
   "version": 3,
   "file": "index.js",
-  "sourceRoot": "../../../../../../../../Users/sashoush/Workspace/moonproof-wt/contracts2/crates/test-fixtures/contracts/unshielded_payout/",
-  "sources": ["unshielded_payout.compact", "compiler/standard-library.compact", "compiler/zkir-v3-library.compact"],
+  "sourceRoot": "../",
+  "sources": [
+    "unshielded_payout.compact",
+    "compiler/standard-library.compact",
+    "compiler/zkir-v3-library.compact"
+  ],
   "names": [],
   "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAYA;;;;;;;;;;MAEA,AAAA,MAMC;;;;;cANqB,WAAoB;cAAE,QAAgB;cAAE,WAAsB;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;yCAA9D,WAAoB,+BAAE,QAAgB,+BAAE,WAAsB;;;;;;;;;8CAA9D,WAAoB;8CAAE,QAAgB;8CAAE,WAAsB;;;;OAMnF;MAED,AAAA,OAMC;;;;;cANsB,WAAoB;cAAE,QAAgB;;;;;;;;;;;;;;;;;;;;;;;;;yCAAtC,WAAoB,+BAAE,QAAgB;;;;;;;;;+CAAtC,WAAoB;+CAAE,QAAgB;;;;OAM5D;MAED,AAAA,QAMC;;;;;cANuB,OAAgB;cAAE,QAAiB;cAAE,WAAsB;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;yCAA3D,OAAgB,+BAAE,QAAiB,+BAAE,WAAsB;;;;;;;;;gDAA3D,OAAgB;gDAAE,QAAiB;gDAAE,WAAsB;;;;OAMlF;;;;;;;;;;;;GACA;EAzBD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;GAyBC;ECAD,AAAA,QAA0B;kCACkB;;EAD5C,AAAA,QAA0B;kCACkB;;EAG5C,AAAA,SAA2B;yEACqC;;EA2EhE,AAAA,aAAyB,cAAuB;qCACC,cAAY;;;EAmL7D,AAAA;;+BACE;+BACA;+BACA;;IAEA;;;;;;;;;;;2HAAsB;;;;;;2HAAW;;;;;;;;;;;;;UAC3B,4BAAkB;8DAAW;;;;;;;;;;;;UACnC,qBAA2D;UAA3D,QAA8E;IAA9E;;;;;;;;;;;;6HAAA;;6HAAmE;;;;;;;2HAAnE;;;;;;;;;;;;;QAEI;;sBAAqB;8CAAwB;;;;;;;;;;;;;YAC/C,qBAAsD;YAAtD,QAA8D;MAA9D;;;;;;;;;;;6HAAA;;;;;;6HAAA;;;;;;;;;;;;;;WAEK;;EAGT,AAAA;;0BAA8B;0BAAkB;0BAAmB;;UACjE,qBAAuD;IAAvD;;;;;;;;;;;2HAAA;;;;;;2HAA+D;;;;;;;;;;;;;UAC/D,qBAA2D;IAA3D;;;;;;;;;;;;6HAAA;;6HAAmE;;;;;;;2HAAW;;;;;;;;;;;;;QAE1E;;sBAAqB;8CAAwB;;;;;;;;;;;;;YAC/C,qBAAsD;MAAtD;;;;;;;;;;;6HAAA;;;;;;6HAA8D;;;;;;;;;;;;;;;;EC7TlE,AAAA,oBAAA,SAAA;;uDAAA;uDAAA;;;EFcA,AAAA,eAMC,4BANqB,WAAoB,EAAE,QAAgB,EAAE,WAAsB;;;;6CAEvE,WAAS;6CACT,QAAM;2DAC8B,WAAS;GAEzD;EAED,AAAA,gBAMC,4BANsB,WAAoB,EAAE,QAAgB;;;6CAEhD,WAAS;6CACT,QAAM;kFACoB;;;;;;;;;;;uJAAM;GAE5C;EAED,AAAA,iBAMC,4BANuB,OAAgB,EAAE,QAAiB,EAAE,WAAsB;;;iCAEtE,OAAK;iCACL,QAAM;+CAC8B,WAAS;;GAEzD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;"
 }

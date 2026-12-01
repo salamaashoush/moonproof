@@ -1,4 +1,4 @@
-// OwlID Issuer Registry - Compact Smart Contract for Midnight
+// Issuer Registry - Compact Smart Contract for Midnight
 // Manages trusted credential issuers on-chain
 // Replaces contracts/src/IssuerRegistry.sol
 

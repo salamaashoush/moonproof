@@ -1,4 +1,4 @@
-// OwlID Revocation Registry - Compact Smart Contract for Midnight
+// Revocation Registry - Compact Smart Contract for Midnight
 // Tracks credential revocation status on-chain
 // Replaces contracts/src/RevocationRegistry.sol
 

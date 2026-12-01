@@ -29,10 +29,10 @@ void main() {
   });
 
   test('CompactCrypto primitives match Compact semantics', () {
-    final padded = CompactCrypto.pad32('owlid:issuer:key:');
+    final padded = CompactCrypto.pad32('demo:issuer:key:');
     expect(padded.length, 32);
-    expect(utf8.decode(padded.sublist(0, 17)), 'owlid:issuer:key:');
-    expect(padded.sublist(17).every((b) => b == 0), isTrue);
+    expect(utf8.decode(padded.sublist(0, 16)), 'demo:issuer:key:');
+    expect(padded.sublist(16).every((b) => b == 0), isTrue);
 
     final field = CompactCrypto.fieldBytes32(19950615);
     expect(field.length, 32);

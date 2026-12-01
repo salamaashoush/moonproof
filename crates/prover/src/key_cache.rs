@@ -2,7 +2,7 @@
 //!
 //! Why this exists alongside `midnight-transient-crypto`'s internal `PK_CACHE`:
 //! 1. Upstream's `PK_CACHE` holds only 5 entries, so multi-circuit contracts
-//!    (e.g., `OwlID`'s 14–49 circuits across 3 contracts) thrash continuously and
+//!    (e.g., 14–49 circuits across 3 contracts) thrash continuously and
 //!    re-decompress 22–43 MiB Halo2 proving keys on every 6th circuit.
 //! 2. Upstream's `ProofPreimage::prove` re-deserializes `IrSource`,
 //!    `VerifierKey` (calling `force_init()`), and `ProverKey` on every call.

@@ -1,10 +1,9 @@
-//! End-to-end test: drive the `OwlID` identity-registry contract
+//! End-to-end test: drive the `identity_registry` contract
 //! through the IR-driven `ContractExecutable`. Exercises a
 //! contract-defined witness (`ownerSecretKey`) — the contract's
-//! distinguishing feature among `OwlID`'s three. Membership of
-//! registered commitments lives in a `Set<Bytes<32>>`, not the
-//! original on-chain `MerkleTree` (off-chain Merkle proofs are
-//! produced by `OwlID`'s `crates/crypto`).
+//! distinguishing feature among the three registry fixtures. Membership of
+//! registered commitments lives in a `Set<Bytes<32>>`, not an
+//! on-chain `MerkleTree` (off-chain Merkle proofs are produced off-chain).
 
 use std::sync::Arc;
 

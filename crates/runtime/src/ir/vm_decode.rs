@@ -529,7 +529,7 @@ pub fn decode_state_value(value: &Value, scope: &EvalScope<'_>) -> Result<StateV
             // `MerkleTree.resetToDefault` emits a blank merkle tree
             // of declared depth. Non-empty entries would only show
             // up if a contract pre-populated the tree at construction
-            // time (no OwlID contract does this today).
+            // time (none of the committed test fixtures do this today).
             let depth_v = obj
                 .get("depth")
                 .ok_or_else(|| IrDriverError::InvalidIr("merkle-tree missing 'depth'".into()))?;

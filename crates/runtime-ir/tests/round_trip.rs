@@ -58,8 +58,8 @@ fn vault_loads() {
 }
 
 // ---------------------------------------------------------------------------
-// OwlID contracts — the load-bearing validation that the IR shape covers
-// the actual production contracts we want to migrate off the JS sidecar.
+// Registry contracts — load-bearing validation that the IR shape covers
+// multi-circuit production contracts with witnesses, maps, and sets.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -144,7 +144,7 @@ fn identity_registry_loads() {
     assert_eq!(ir.witnesses[0].name, "ownerSecretKey");
     // Membership of registered commitments is tracked via a Set,
     // not an on-chain MerkleTree (off-chain Merkle proofs are
-    // produced by OwlID's Rust core).
+    // produced by the host application).
     assert!(
         ir.ledger.iter().any(|f| f.name == "registeredCommitments"),
         "expected registeredCommitments Set field"

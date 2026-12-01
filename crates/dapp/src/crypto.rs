@@ -356,9 +356,9 @@ mod tests {
 
     #[test]
     fn pad32_field_bytes32_and_persistent_hash_match_compact_encoding() {
-        let tag = pad32("owlid");
-        assert_eq!(&tag[..5], b"owlid");
-        assert!(tag[5..].iter().all(|&b| b == 0));
+        let tag = pad32("demo");
+        assert_eq!(&tag[..4], b"demo");
+        assert!(tag[4..].iter().all(|&b| b == 0));
 
         let fld = field_bytes32(0x0102_0304_0506_0708);
         assert_eq!(&fld[..8], &[0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01]);

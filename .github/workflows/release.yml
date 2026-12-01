@@ -144,7 +144,7 @@ jobs:
             [ -f "packages/node/$f" ] && cp "packages/node/$f" "$STAGE/lib/moonproof/node/"
           done
           cp packages/node/*.node "$STAGE/lib/moonproof/node/"
-          cp README.md tools/moonproof-pubkey.pub "$STAGE/"
+          cp README.md LICENSE-MIT LICENSE-APACHE tools/moonproof-pubkey.pub "$STAGE/"
 
           tar -C dist -cJf "dist/moonproof-${{ matrix.target }}.tar.xz" "moonproof-${{ matrix.target }}"
 
@@ -160,7 +160,7 @@ jobs:
             if (Test-Path "packages\node\$f") { Copy-Item "packages\node\$f" "$stage\lib\moonproof\node\" }
           }
           Copy-Item "packages\node\*.node" "$stage\lib\moonproof\node\"
-          Copy-Item "README.md", "tools\moonproof-pubkey.pub" "$stage\"
+          Copy-Item "README.md", "LICENSE-MIT", "LICENSE-APACHE", "tools\moonproof-pubkey.pub" "$stage\"
           Compress-Archive -Path $stage -DestinationPath "dist\moonproof-${{ matrix.target }}.zip" -Force
 
       - name: Upload release archive

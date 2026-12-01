@@ -202,7 +202,7 @@ mod tests {
     #[test]
     fn handles_multibyte_utf8_comments_accurately() {
         // Box-drawing characters (`─` = 3 bytes UTF-8, 1 code unit UTF-16) and emoji (`🦉` = 4 bytes, 2 UTF-16).
-        let text = "// ── OwlID 🦉 ──\nexport ledger count: Counter;\n";
+        let text = "// ── Vault 🦉 ──\nexport ledger count: Counter;\n";
         let idx = LineIndex::new(text);
 
         let emoji_start = text.find('🦉').unwrap();

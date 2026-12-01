@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability (Private Disclosure)
+    url: https://github.com/salamaashoush/moonproof/security/advisories/new
+    about: Please report security issues privately via GitHub Security Advisories instead of opening a public issue.
+  - name: Documentation
+    url: https://salamaashoush.github.io/moonproof/
+    about: Read the Moonproof guides, CLI reference, and configuration docs.

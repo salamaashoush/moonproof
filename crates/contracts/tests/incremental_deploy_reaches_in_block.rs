@@ -1,11 +1,10 @@
 //! Live-harness integration test for [`deploy_contract_incremental`].
 //!
-//! Deploys the merged `OwlID` predicate registry — a 13-circuit contract
+//! Deploys the merged `predicate_registry` fixture — a 13-circuit contract
 //! whose full verifier-key set is split across a deploy + several
 //! maintenance transactions by a deliberately small `max_tx_bytes`. The
-//! contract is the counter-example to `OwlID`'s one-predicate-per-contract
-//! layout, which exists only to keep each deploy under the per-tx byte
-//! limit; the incremental deployer removes that constraint.
+//! contract exercises the multi-circuit deployment layout that otherwise
+//! exceeds Midnight's per-tx byte limit without incremental deployment.
 //!
 //! Asserts the deploy reaches `InBlock`, the plan actually splits (≥1
 //! maintenance pass), and every circuit is present on-chain afterwards.

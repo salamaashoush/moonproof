@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a bug in moonproof CLI, runtime, prover, LSP, MCP, or SDK bindings
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - CLI (`moonproof`)
+        - Compact Runtime / Simulator / Lifter
+        - Privacy Auditor (`MP001`-`MP005`) / Profiler
+        - Prover / Proof Server (`moonproof-server`)
+        - Wallet / Keystore / Deploy
+        - LSP / VS Code / Zed Extension
+        - MCP Server / Agent Skills
+        - TypeScript / Node / WASM Packages (`@moonproof/*`)
+        - FFI / Flutter Bindings (Python, Go, Kotlin, Swift, C#, Ruby, Dart)
+        - Documentation / Installers
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: Minimal Compact contract, command, or code snippet that reproduces the issue.
+      placeholder: |
+        1. Run `moonproof ...`
+        2. Observe error ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Output of `moonproof --version` and `moonproof doctor` (redact any private paths/URLs if needed).
+      placeholder: |
+        - OS & arch:
+        - moonproof version:
+        - compactc version:
+        - Rust / Bun / Node version:
+    validations:
+      required: false

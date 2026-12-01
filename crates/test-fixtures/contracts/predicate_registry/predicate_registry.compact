@@ -1,10 +1,9 @@
-// OwlID predicate registry — every predicate attestation circuit on one
+// Predicate registry — every predicate attestation circuit on one
 // contract, sharing one attestation ledger.
 //
-// OwlID ships one predicate per contract address specifically because a
-// single deploy must stay under Midnight's per-transaction byte limit
-// (see the header note on each `predicate_*.compact`). This merged
-// contract is the counter-example: it declares all attestation circuits
+// Large attestation suites often split one predicate per contract address
+// because a single deploy must stay under Midnight's per-transaction byte limit.
+// This merged contract is the counter-example: it declares all attestation circuits
 // at once, so its full verifier-key set overflows a one-shot deploy —
 // which is exactly the case `moonproof deploy --incremental` exists to
 // handle (deploy the ledger + a subset, then install the rest via

@@ -1,6 +1,6 @@
 //! Criterion benches for the IR-driven off-chain executor — the work
 //! that runs on EVERY contract deploy (`initialize`) and EVERY contract
-//! call (`execute_circuit`). Fixture: the `OwlID` `predicate_registry`
+//! call (`execute_circuit`). Fixture: the `predicate_registry`
 //! contract (13 exported circuits), off-chain only (excludes proving).
 //!
 //! `cargo bench -p moonproof-runtime --bench exec`

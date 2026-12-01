@@ -107,7 +107,7 @@ pub async fn version() -> &'static str {
 }
 
 /// Readiness = the sync loop is healthy. Returns 503 while degraded
-/// so load balancers and OwlId-style sidecars can hold traffic.
+/// so load balancers and sidecar deployments can hold traffic.
 pub async fn ready(State(state): State<AppState>) -> Response {
     let health = state.host.health().await;
     let status = if health.synced {

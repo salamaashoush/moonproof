@@ -10,7 +10,7 @@
 //!   assert `well_formed` returns `Ok(_)`.
 //!
 //! - **VK-less**: the fixture has no committed verifier keys (typical
-//!   for the `OwlID` admin registries, the composable suite, micro-dao,
+//!   for the identity/issuer/revocation registries, the composable suite, micro-dao,
 //!   simple-merkle-tree, and the synthetic test fixtures). We do NOT
 //!   attach any keys, build the deploy as usual, and assert the
 //!   `well_formed` error message contains "verifier".

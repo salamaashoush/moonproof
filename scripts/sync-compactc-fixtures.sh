@@ -12,7 +12,7 @@
 # Inputs
 # ------
 #   - The patched fork checkout at $COMPACTC_REPO (default
-#     /home/sashoush/Workspace/compact). Must contain
+#     $HOME/Workspace/compact). Must contain
 #     scripts/build-compactc.sh and the Scheme sources.
 #   - Upstream zkir-v3 from $HOME/.compact/versions/*/*/ (the official
 #     compactc installer drops it there). Required because the patched
@@ -47,7 +47,7 @@ WORK_DIR="${WORK_DIR:-/tmp/compactc-fixtures-out}"
 #     $FIXTURES_DIR/sources
 # Output is written as `extracted_<fixture-name>.{compact,cbor}` for
 # the corpus fixtures, and as `<fixture-name>.{compact,cbor}` for the
-# OwlID contracts (which have hand-written tests against those exact
+# registry contracts (which have hand-written tests against those exact
 # basenames).
 FIXTURES=(
   "examples/tiny.compact:tiny"
@@ -87,9 +87,9 @@ FIXTURES=(
   "local:foreign_curves.compact:foreign_curves"
 )
 
-# OwlID contracts. Sources live under `sources/` so the script is the
-# single regenerator for their CBORs.
-OWLID_FIXTURES=(
+# Multi-circuit registry contracts. Sources live under `sources/` so the script
+# is the single regenerator for their CBORs.
+REGISTRY_FIXTURES=(
   "local:identity_registry.compact:identity_registry"
   "local:issuer_registry.compact:issuer_registry"
   "local:revocation_registry.compact:revocation_registry"
@@ -217,7 +217,7 @@ for entry in "${FIXTURES[@]}"; do
   compile_one "$rel" "$name" "extracted_$name"
 done
 
-for entry in "${OWLID_FIXTURES[@]}"; do
+for entry in "${REGISTRY_FIXTURES[@]}"; do
   rel="${entry%:*}"
   name="${entry##*:}"
   compile_one "$rel" "$name" "$name"
@@ -230,5 +230,5 @@ for entry in "${PROVABLE_FIXTURES[@]}"; do
   copy_zk_artifacts "$name" "extracted_$name"
 done
 
-total=$((${#FIXTURES[@]} + ${#OWLID_FIXTURES[@]} + ${#PROVABLE_FIXTURES[@]}))
+total=$((${#FIXTURES[@]} + ${#REGISTRY_FIXTURES[@]} + ${#PROVABLE_FIXTURES[@]}))
 log "done. $total fixtures attempted; check $FIXTURES_DIR for results."
