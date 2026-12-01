@@ -24,6 +24,9 @@ env:
   RUSTUP_MAX_RETRIES: 10
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
+  # Windows runners do not export $HOME, which upstream MidnightDataProvider::new
+  # requires unless $XDG_CACHE_HOME or $MIDNIGHT_PP is set.
+  XDG_CACHE_HOME: ${{ runner.temp }}/cache
 
 # Platform matrix: linux/macos/windows × x64/arm64. Each runner builds,
 # tests, and clippies the workspace; Linux runners additionally

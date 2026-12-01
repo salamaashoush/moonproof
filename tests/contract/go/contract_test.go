@@ -38,7 +38,7 @@ func generatedCounterRound(t *testing.T, increment bool) uint64 {
 		t.Fatalf("NewCounter: %v", err)
 	}
 	pk := bytes.Repeat([]byte{1}, 32)
-	init, err := contract.InitialState(counter.ConstructorContext{
+	init, err := contract.InitialState(moonproof.ConstructorContext{
 		InitialPrivateState: moonproof.RuntimeValueNull{},
 		CoinPublicKeyBytes:  pk,
 	})
@@ -47,7 +47,7 @@ func generatedCounterRound(t *testing.T, increment bool) uint64 {
 	}
 	state := init.InitialContractStateBytes
 	if increment {
-		res, err := contract.Circuits.Increment(counter.CircuitContext{
+		res, err := contract.Circuits.Increment(moonproof.CircuitContext{
 			ContractAddressBytes: bytes.Repeat([]byte{7}, 32),
 			ContractStateBytes:   state,
 			PrivateState:         init.InitialPrivateState,

@@ -50,7 +50,7 @@ private class NoWitnesses : Witnesses {
 private fun generatedCounterRound(increment: Boolean): ULong = runBlocking {
     val contract = app.contracts.counter.Counter(NoWitnesses())
     val init = contract.initialState(
-        app.contracts.counter.ConstructorContext(
+        io.moonproof.ConstructorContext(
             initialPrivateState = RuntimeValue.Null,
             coinPublicKeyBytes = ByteArray(32) { 1 },
         )
@@ -58,7 +58,7 @@ private fun generatedCounterRound(increment: Boolean): ULong = runBlocking {
     var state = init.initialContractStateBytes
     if (increment) {
         val res = contract.circuits.increment(
-            app.contracts.counter.CircuitContext(
+            io.moonproof.CircuitContext(
                 contractAddressBytes = ByteArray(32) { 7 },
                 contractStateBytes = state,
                 privateState = init.initialPrivateState,

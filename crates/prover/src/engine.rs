@@ -96,7 +96,7 @@ impl std::fmt::Debug for ProverEngine {
 
 /// Where keys and SRS parameters are cached: `$MIDNIGHT_PP`, else
 /// `$XDG_CACHE_HOME/midnight/zk-params`, else
-/// `$HOME/.cache/midnight/zk-params`.
+/// `$HOME/.cache/midnight/zk-params` (or `$LOCALAPPDATA`/`$USERPROFILE` on Windows).
 #[must_use]
 pub fn params_dir() -> Option<std::path::PathBuf> {
     use std::path::PathBuf;
@@ -108,6 +108,18 @@ pub fn params_dir() -> Option<std::path::PathBuf> {
         })
         .or_else(|| {
             std::env::var_os("HOME").map(|p| {
+                PathBuf::from(p)
+                    .join(".cache")
+                    .join("midnight")
+                    .join("zk-params")
+            })
+        })
+        .or_else(|| {
+            std::env::var_os("LOCALAPPDATA")
+                .map(|p| PathBuf::from(p).join("midnight").join("zk-params"))
+        })
+        .or_else(|| {
+            std::env::var_os("USERPROFILE").map(|p| {
                 PathBuf::from(p)
                     .join(".cache")
                     .join("midnight")

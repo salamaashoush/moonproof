@@ -250,9 +250,7 @@ module Moonproof
   end
 
   # Declarative hash/block-backed Witnesses implementation with native Ruby coercion.
-  class WitnessMap
-    include Witnesses
-
+  class WitnessMap < Witnesses
     def initialize(handlers = {})
       @handlers = handlers.transform_keys(&:to_s)
     end
