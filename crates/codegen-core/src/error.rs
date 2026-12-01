@@ -15,6 +15,17 @@ pub struct IdentifierClashInfo {
     pub second: String,
 }
 
+/// Details of a manifest SHA-256 digest mismatch (boxed on [`CodegenError`] so
+/// the error enum stays compact on every target).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManifestDigestMismatchInfo {
+    pub circuit: String,
+    pub kind: &'static str,
+    pub declared: String,
+    pub computed: String,
+    pub path: PathBuf,
+}
+
 #[derive(Debug, Error)]
 pub enum CodegenError {
     #[error("io error reading {path}: {source}")]
@@ -38,16 +49,11 @@ pub enum CodegenError {
     },
 
     #[error(
-        "manifest digest mismatch for {circuit}.{kind}: \
-         declared {declared}, computed {computed} from {path}"
+        "manifest digest mismatch for {}.{}: \
+         declared {}, computed {} from {}",
+        .0.circuit, .0.kind, .0.declared, .0.computed, .0.path.display()
     )]
-    ManifestDigestMismatch {
-        circuit: String,
-        kind: &'static str,
-        declared: String,
-        computed: String,
-        path: PathBuf,
-    },
+    ManifestDigestMismatch(Box<ManifestDigestMismatchInfo>),
 
     #[error(
         "no Uint binding for maxval {maxval} — Compact's largest \

@@ -56,13 +56,15 @@ pub fn validate(cfg: &Config, project_root: &Path) -> Result<()> {
             };
             let computed = hash_file(&target)?;
             if !computed.eq_ignore_ascii_case(declared) {
-                return Err(CodegenError::ManifestDigestMismatch {
-                    circuit: format!("{name}/runtime-ir"),
-                    kind: "runtime-ir",
-                    declared: declared.clone(),
-                    computed,
-                    path: target,
-                });
+                return Err(CodegenError::ManifestDigestMismatch(Box::new(
+                    moonproof_codegen_core::error::ManifestDigestMismatchInfo {
+                        circuit: format!("{name}/runtime-ir"),
+                        kind: "runtime-ir",
+                        declared: declared.clone(),
+                        computed,
+                        path: target,
+                    },
+                )));
             }
         }
     }

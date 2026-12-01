@@ -238,13 +238,15 @@ fn verify_one(root: &Path, circuit: &str, kind: &'static str, e: &ManifestEntry)
     let abs = root.join(&e.path);
     let computed = hash_file(&abs)?;
     if !computed.eq_ignore_ascii_case(&e.sha256) {
-        return Err(CodegenError::ManifestDigestMismatch {
-            circuit: circuit.to_owned(),
-            kind,
-            declared: e.sha256.clone(),
-            computed,
-            path: abs,
-        });
+        return Err(CodegenError::ManifestDigestMismatch(Box::new(
+            crate::error::ManifestDigestMismatchInfo {
+                circuit: circuit.to_owned(),
+                kind,
+                declared: e.sha256.clone(),
+                computed,
+                path: abs,
+            },
+        )));
     }
     Ok(())
 }
