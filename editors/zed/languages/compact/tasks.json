@@ -1,0 +1,32 @@
+[
+  {
+    "label": "Moonproof: Profile Circuits (k & Row Utilization)",
+    "command": "moonproof",
+    "args": ["profile"],
+    "tags": ["compact-circuit", "compact-contract"]
+  },
+  {
+    "label": "Moonproof: Run Contract Tests",
+    "command": "moonproof",
+    "args": ["test"],
+    "tags": ["compact-circuit", "compact-contract"]
+  },
+  {
+    "label": "Moonproof: Run Privacy Audit",
+    "command": "moonproof",
+    "args": ["audit"],
+    "tags": ["compact-circuit", "compact-contract"]
+  },
+  {
+    "label": "Moonproof: Check Contracts",
+    "command": "moonproof",
+    "args": ["check"],
+    "tags": ["compact-contract"]
+  },
+  {
+    "label": "Moonproof: Format Compact File",
+    "command": "moonproof",
+    "args": ["fmt", "$ZED_FILE"],
+    "tags": ["compact-contract"]
+  }
+]

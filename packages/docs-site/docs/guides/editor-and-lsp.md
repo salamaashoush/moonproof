@@ -85,7 +85,7 @@ formatter = { command = "moonproof", args = ["fmt", "--stdin"] }
 
 ### Zed (First-Class Extension)
 
-Moonproof ships a native Zed extension in `editors/zed/` (`wasm32-wasip2` + pinned `tree-sitter-compact` grammar with `highlights.scm`, `brackets.scm`, `indents.scm`, and `outline.scm`).
+Moonproof ships a native Zed extension in `editors/zed/` (`wasm32-wasip2` + pinned `tree-sitter-compact` grammar with `highlights.scm`, `brackets.scm`, `indents.scm`, `outline.scm`, `textobjects.scm`, gutter ▶ `runnables.scm` + `tasks.json`, syntax-highlighted completion/symbol labels, and dynamic watched-file registration).
 
 Install it directly in Zed:
 

@@ -4,8 +4,10 @@ First-class Zed editor extension for Midnight `.compact` smart contracts powered
 
 ## Features
 
-- **Native Tree-sitter grammar & queries** (`highlights.scm`, `brackets.scm`, `indents.scm`, `outline.scm`) for Midnight Compact
-- **Compiler-backed `moonproof lsp`** over stdio:
+- **Native Tree-sitter grammar & queries** (`highlights.scm`, `brackets.scm`, `indents.scm`, `outline.scm`, `textobjects.scm`) for Midnight Compact
+- **Gutter ▶ Run buttons & Zed Tasks** (`runnables.scm` + `tasks.json`) on every `export circuit` and contract header to run `moonproof profile`, `moonproof test`, `moonproof audit`, `moonproof check`, and `moonproof fmt`
+- **Syntax-colored Completion & Symbol Picker labels** (`label_for_completion` / `label_for_symbol`)
+- **Compiler-backed `moonproof lsp`** over stdio (with automatic dynamic `workspace/didChangeWatchedFiles` registration for `moonproof.toml`, `moonproof.lock`, `.moonproof-profile`, and `**/*.compact`):
   - Incremental Tree-sitter sync & mtime-keyed `WorkspaceCache`
   - Live `compactc --skip-zk --vscode` diagnostics with immediate cancellation on rapid typing
   - Live `MP001`–`MP005` privacy audit diagnostics with Quick Fixes (`Wrap in disclose(...)`, `Allow in moonproof.toml`)

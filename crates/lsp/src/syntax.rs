@@ -1416,12 +1416,25 @@ export circuit increment(step: Uint<16>, label: Bytes<32>): Uint<16> {
             return;
         }
         let language: tree_sitter::Language = tree_sitter_compact::LANGUAGE.into();
-        for name in ["highlights.scm", "brackets.scm", "indents.scm", "outline.scm"] {
+        for name in [
+            "highlights.scm",
+            "brackets.scm",
+            "indents.scm",
+            "outline.scm",
+            "runnables.scm",
+            "textobjects.scm",
+        ] {
             let path = queries_dir.join(name);
             let src = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
             tree_sitter::Query::new(&language, &src)
                 .unwrap_or_else(|e| panic!("invalid tree-sitter query {}: {e}", path.display()));
         }
+        let tasks_path = queries_dir.join("tasks.json");
+        let tasks_src = std::fs::read_to_string(&tasks_path)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", tasks_path.display()));
+        let tasks: serde_json::Value = serde_json::from_str(&tasks_src)
+            .unwrap_or_else(|e| panic!("invalid JSON in {}: {e}", tasks_path.display()));
+        assert!(tasks.as_array().is_some_and(|arr| !arr.is_empty()));
     }
 }

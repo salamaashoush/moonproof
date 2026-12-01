@@ -1,6 +1,11 @@
 #![forbid(unsafe_code)]
 
-use zed_extension_api::{self as zed, settings::LspSettings, LanguageServerId, Result, Worktree};
+use zed_extension_api::{
+    self as zed,
+    lsp::{Completion, CompletionKind, Symbol, SymbolKind},
+    settings::LspSettings,
+    CodeLabel, CodeLabelSpan, LanguageServerId, Result, Worktree,
+};
 
 const SERVER_ID: &str = "moonproof-lsp";
 const BINARY_NAME: &str = "moonproof";
@@ -46,6 +51,99 @@ impl zed::Extension for MoonproofExtension {
         }
 
         Ok(zed::Command { command, args, env })
+    }
+
+    fn label_for_completion(
+        &self,
+        _language_server_id: &LanguageServerId,
+        completion: Completion,
+    ) -> Option<CodeLabel> {
+        let name = completion.label;
+        let highlight = match completion.kind? {
+            CompletionKind::Function | CompletionKind::Constructor => Some("function"),
+            CompletionKind::Method => Some("function.method"),
+            CompletionKind::Struct
+            | CompletionKind::Enum
+            | CompletionKind::Class
+            | CompletionKind::Module
+            | CompletionKind::TypeParameter
+            | CompletionKind::Interface => Some("type"),
+            CompletionKind::Field | CompletionKind::Property => Some("property"),
+            CompletionKind::EnumMember | CompletionKind::Constant => Some("constant"),
+            CompletionKind::Variable => Some("variable"),
+            CompletionKind::Keyword | CompletionKind::Snippet => Some("keyword"),
+            _ => None,
+        };
+
+        let mut spans = vec![CodeLabelSpan::literal(
+            name.clone(),
+            highlight.map(str::to_owned),
+        )];
+
+        if let Some(detail) = completion.detail.filter(|d| !d.trim().is_empty()) {
+            let trimmed = detail.trim();
+            if trimmed != name {
+                spans.push(CodeLabelSpan::literal("  ", None));
+                spans.push(CodeLabelSpan::literal(
+                    trimmed.to_owned(),
+                    Some("comment".to_owned()),
+                ));
+            }
+        }
+
+        Some(CodeLabel {
+            filter_range: (0..name.len()).into(),
+            code: name,
+            spans,
+        })
+    }
+
+    fn label_for_symbol(
+        &self,
+        _language_server_id: &LanguageServerId,
+        symbol: Symbol,
+    ) -> Option<CodeLabel> {
+        let name = symbol.name;
+        let (prefix, name_highlight): (Option<&str>, Option<&str>) = match symbol.kind {
+            SymbolKind::Function | SymbolKind::Method => (Some("circuit "), Some("function")),
+            SymbolKind::Variable => (Some("ledger "), Some("variable")),
+            SymbolKind::Struct => (Some("struct "), Some("type")),
+            SymbolKind::Enum => (Some("enum "), Some("type")),
+            SymbolKind::Class | SymbolKind::Interface => (Some("contract "), Some("type")),
+            SymbolKind::Module | SymbolKind::Namespace | SymbolKind::Package => {
+                (Some("module "), Some("type"))
+            }
+            SymbolKind::TypeParameter => (Some("type "), Some("type")),
+            SymbolKind::Constructor => (None, Some("keyword")),
+            SymbolKind::Field | SymbolKind::Property => (None, Some("property")),
+            SymbolKind::EnumMember | SymbolKind::Constant => (None, Some("constant")),
+            _ => (None, None),
+        };
+
+        let mut spans = Vec::with_capacity(2);
+        let mut filter_start = 0;
+        let mut code = String::new();
+
+        if let Some(kw) = prefix {
+            spans.push(CodeLabelSpan::literal(
+                kw.to_owned(),
+                Some("keyword".to_owned()),
+            ));
+            code.push_str(kw);
+            filter_start = kw.len();
+        }
+
+        code.push_str(&name);
+        spans.push(CodeLabelSpan::literal(
+            name.clone(),
+            name_highlight.map(str::to_owned),
+        ));
+
+        Some(CodeLabel {
+            code,
+            spans,
+            filter_range: (filter_start..filter_start + name.len()).into(),
+        })
     }
 }
 
