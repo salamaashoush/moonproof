@@ -173,7 +173,10 @@ async fn pull_one(docker: &Docker, image_ref: &str, expected_digest: Option<&str
     }
     if let Some(expected) = expected_digest {
         let inspected = docker
-            .inspect_image(image_ref)
+            .inspect_image(
+                image_ref,
+                None::<bollard::query_parameters::InspectImageOptions>,
+            )
             .await
             .with_context(|| format!("inspecting pulled image {image_ref}"))?;
         let matched = inspected

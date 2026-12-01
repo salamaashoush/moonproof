@@ -14,10 +14,12 @@ updates:
     schedule:
       interval: "weekly"
     # Keep Midnight ledger/ZK pins, rand 0.8 (required by upstream midnight-*
-    # crypto trait bounds), and exact flutter_rust_bridge codegen pins manual.
+    # crypto trait bounds), uniffi 0.32 (matched to Go/C# bindgens), and exact
+    # flutter_rust_bridge codegen pins manual.
     ignore:
       - dependency-name: "midnight-*"
       - dependency-name: "rand"
+      - dependency-name: "uniffi"
       - dependency-name: "flutter_rust_bridge"
     groups:
       rust-minor-and-patch:

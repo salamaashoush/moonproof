@@ -170,7 +170,7 @@ windows-native-keyring-store = "1"
 
 # Docker daemon API client. Pinned to an exact patch — bollard's
 # generated API shape has historically shifted between minor releases.
-bollard = { version = "=0.20.2", default-features = false, features = ["pipe", "http"] }
+bollard = { version = "=0.22.0", default-features = false, features = ["pipe", "http"] }
 
 # Regex for log-tail readiness pattern matching + indexer URL parsing.
 regex = "1"
@@ -239,7 +239,7 @@ clap_complete = "4"
 # Build-time stamping of binary identity (git sha, build timestamp,
 # rustc version, cargo profile). Exact patch pin — vergen's API has
 # changed shape between minor versions.
-vergen-gix = { version = "=9.1.0", features = ["build", "cargo", "rustc"] }
+vergen-gix = { version = "=10.1.0", features = ["build", "cargo", "rustc"] }
 
 # Benchmarking framework for the performance-budget benches.
 criterion = { version = "0.8", features = ["html_reports"] }

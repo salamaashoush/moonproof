@@ -68,8 +68,8 @@ fn contract_call_show_signature_works_against_fixture() {
 name = "e2e"
 
 [contracts.counter]
-source = "{src}"
-output_dir = "{out}"
+source = '{src}'
+output_dir = '{out}'
 "#,
         src = counter_dir.join("counter.compact").display(),
         out = counter_dir.display(),
@@ -104,8 +104,8 @@ fn contract_call_show_signature_json_emits_typed_arguments() {
 name = "e2e"
 
 [contracts.registry]
-source = "{src}"
-output_dir = "{out}"
+source = '{src}'
+output_dir = '{out}'
 "#,
         src = registry_dir.join("registry.compact").display(),
         out = registry_dir.display(),

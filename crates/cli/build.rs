@@ -1,5 +1,5 @@
 use anyhow::Result;
-use vergen_gix::{BuildBuilder, CargoBuilder, Emitter, GixBuilder, RustcBuilder};
+use vergen_gix::{Build, Cargo, Emitter, Gix, Rustc};
 
 // `fail_on_error` is intentionally NOT set: when the build runs
 // outside a git checkout (cargo install from a registry tarball) gix
@@ -10,10 +10,10 @@ use vergen_gix::{BuildBuilder, CargoBuilder, Emitter, GixBuilder, RustcBuilder};
 // without explicit configuration here.
 fn main() -> Result<()> {
     Emitter::default()
-        .add_instructions(&BuildBuilder::all_build()?)?
-        .add_instructions(&CargoBuilder::all_cargo()?)?
-        .add_instructions(&GixBuilder::all_git()?)?
-        .add_instructions(&RustcBuilder::all_rustc()?)?
+        .add_instructions(&Build::all_build())?
+        .add_instructions(&Cargo::all_cargo())?
+        .add_instructions(&Gix::all_git())?
+        .add_instructions(&Rustc::all_rustc())?
         .emit()?;
     Ok(())
 }
