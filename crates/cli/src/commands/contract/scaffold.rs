@@ -82,31 +82,31 @@ pub fn run(args: &ContractNewArgs) -> Result<()> {
     )
     .with_context(|| format!("registering [contracts.{}] in moonproof.toml", args.name))?;
 
-    println!(
-        "created {} ({} template)",
-        source_abs.display(),
-        args.template
-    );
-    println!(
-        "registered [contracts.{}] in {}",
-        args.name,
-        manifest.display()
-    );
+    crate::output::success(&format!(
+        "created {} {}",
+        crate::output::style::path(&source_abs.display().to_string()),
+        crate::output::style::dim(&format!("({} template)", args.template))
+    ));
+    crate::output::success(&format!(
+        "registered {} in {}",
+        crate::output::style::bold(&format!("[contracts.{}]", args.name)),
+        crate::output::style::path(&manifest.display().to_string())
+    ));
 
     if args.no_compile {
-        println!("skipping compactc + codegen + cargo check (--no-compile)");
+        crate::output::hint("skipping compactc + codegen + cargo check (--no-compile)");
         return Ok(());
     }
 
     match try_first_compile_pass(&project_root, &args.name, &source_rel) {
         Ok(report) => {
             for line in report {
-                println!("{line}");
+                crate::output::info(&line);
             }
         }
         Err(e) => {
-            eprintln!("first compile pass skipped: {e:#}");
-            eprintln!("re-run `moonproof build` once the toolchain is ready");
+            crate::output::warn(&format!("first compile pass skipped: {e:#}"));
+            crate::output::hint("re-run `moonproof build` once the toolchain is ready");
         }
     }
     Ok(())

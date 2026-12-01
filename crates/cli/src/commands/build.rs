@@ -52,7 +52,7 @@ pub fn run(args: &BuildArgs) -> Result<()> {
 
     let lang = project_lang(&cfg);
     let (generated, types_dir_written) = if args.no_codegen {
-        output::step(2, 3, "codegen (skipped, --no-codegen)");
+        output::step_skipped(2, 3, "codegen (skipped, --no-codegen)");
         (Vec::new(), None)
     } else {
         run_codegen_step(&cfg, &project_root, args.contract.as_deref(), lang, json)?
@@ -60,13 +60,13 @@ pub fn run(args: &BuildArgs) -> Result<()> {
 
     let mut native_built = false;
     if args.no_cargo {
-        output::step(3, 3, "native build (skipped, --no-cargo)");
+        output::step_skipped(3, 3, "native build (skipped, --no-cargo)");
     } else if matches!(lang, moonproof_codegen::Lang::Rust) {
         output::step(3, 3, "cargo build");
         run_cargo_build(&project_root)?;
         native_built = true;
     } else {
-        output::step(
+        output::step_skipped(
             3,
             3,
             &format!(

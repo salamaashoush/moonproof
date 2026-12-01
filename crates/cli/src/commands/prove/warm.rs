@@ -43,12 +43,12 @@ async fn run_async(args: WarmArgs) -> Result<()> {
     }
 
     if !json {
-        println!(
-            "{} warming SRS for {} distinct circuit size(s): {:?}",
-            crate::output::badge::info(),
-            ks.len(),
-            ks.iter().copied().collect::<Vec<_>>()
-        );
+        let k_list: Vec<String> = ks.iter().map(|k| format!("k={k}")).collect();
+        crate::output::info(&format!(
+            "warming SRS for {} distinct circuit size(s): {}",
+            crate::output::style::bold(&ks.len().to_string()),
+            crate::output::style::cyan(&k_list.join(", "))
+        ));
     }
 
     let engine = Arc::new(
@@ -82,7 +82,11 @@ async fn run_async(args: WarmArgs) -> Result<()> {
                         })
                     );
                 } else {
-                    println!("k={k}: ok ({elapsed_ms}ms)");
+                    crate::output::success(&format!(
+                        "{} {}",
+                        crate::output::style::bold_cyan(&format!("k={k}")),
+                        crate::output::style::dim(&format!("({elapsed_ms}ms)"))
+                    ));
                 }
             }
             Err(e) => {
@@ -98,7 +102,11 @@ async fn run_async(args: WarmArgs) -> Result<()> {
                         })
                     );
                 } else {
-                    eprintln!("k={k}: failed ({elapsed_ms}ms): {e}");
+                    crate::output::fail(&format!(
+                        "{}: {e} {}",
+                        crate::output::err_style::bold(&format!("k={k}")),
+                        crate::output::err_style::dim(&format!("({elapsed_ms}ms)"))
+                    ));
                 }
             }
         }
@@ -145,13 +153,15 @@ fn collect_circuit_sizes(
             let k = ProverEngine::circuit_k(&ir);
             if !json {
                 println!(
-                    "  {} / {}: k={k}",
-                    name,
+                    "  {} {} / {}  {}",
+                    crate::output::badge::info(),
+                    crate::output::style::bold(name),
                     entry
                         .path()
                         .file_stem()
                         .and_then(|s| s.to_str())
-                        .unwrap_or("<unknown>")
+                        .unwrap_or("<unknown>"),
+                    crate::output::style::cyan(&format!("k={k}"))
                 );
             }
             ks.insert(k);

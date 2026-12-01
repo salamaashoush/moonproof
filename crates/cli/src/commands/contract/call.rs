@@ -387,7 +387,11 @@ async fn run_staged(
     .with_context(|| format!("build unproven `{}.{}`", args.name, args.circuit))?;
     if let Some(path) = args.emit_unproven_tx.as_ref() {
         write_tagged(path, unproven.tx.unproven_tx.to_tagged_bytes()?)?;
-        eprintln!("emitted unproven tx -> {}", path.display());
+        crate::output::esuccess(&format!(
+            "emitted unproven tx {} {}",
+            crate::output::badge::err_arrow(),
+            crate::output::err_style::path(&path.display().to_string())
+        ));
     }
     if matches!(target_stage, Stage::Build) {
         return Ok(());
@@ -403,7 +407,11 @@ async fn run_staged(
         .with_context(|| format!("prove `{}.{}`", args.name, args.circuit))?;
     if let Some(path) = args.emit_proven_tx.as_ref() {
         write_tagged(path, proven.to_tagged_bytes()?)?;
-        eprintln!("emitted proven tx -> {}", path.display());
+        crate::output::esuccess(&format!(
+            "emitted proven tx {} {}",
+            crate::output::badge::err_arrow(),
+            crate::output::err_style::path(&path.display().to_string())
+        ));
     }
     if matches!(target_stage, Stage::Prove) {
         return Ok(());
@@ -416,7 +424,11 @@ async fn run_staged(
         .with_context(|| format!("balance `{}.{}`", args.name, args.circuit))?;
     if let Some(path) = args.emit_tx.as_ref() {
         write_tagged(path, balanced.to_tagged_bytes()?)?;
-        eprintln!("emitted balanced tx -> {}", path.display());
+        crate::output::esuccess(&format!(
+            "emitted balanced tx {} {}",
+            crate::output::badge::err_arrow(),
+            crate::output::err_style::path(&path.display().to_string())
+        ));
     }
     if matches!(target_stage, Stage::Balance) {
         return Ok(());
@@ -438,24 +450,22 @@ fn print_call_result(
     address: ContractAddress,
 ) {
     if crate::output::is_json(false) {
-        println!(
-            "{}",
-            serde_json::json!({
-                "name": args.name,
-                "circuit": args.circuit,
-                "tx_hash": tx_hash,
-                "block_height": block_height,
-                "address": hex::encode(address.0 .0),
-            })
-        );
+        let _ = crate::output::print_json(&serde_json::json!({
+            "name": args.name,
+            "circuit": args.circuit,
+            "tx_hash": tx_hash,
+            "block_height": block_height,
+            "address": hex::encode(address.0 .0),
+        }));
     } else {
-        println!(
-            "{}.{}: tx 0x{} (block {})",
-            args.name,
-            args.circuit,
-            tx_hash.trim_start_matches("0x"),
-            block_height
-        );
+        crate::output::success(&format!(
+            "{}.{} {} tx {} {}",
+            crate::output::style::bold(&args.name),
+            crate::output::style::cyan(&args.circuit),
+            crate::output::badge::arrow(),
+            crate::output::style::hash(&format!("0x{}", tx_hash.trim_start_matches("0x"))),
+            crate::output::style::dim(&format!("(block {block_height})"))
+        ));
     }
 }
 

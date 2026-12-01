@@ -86,24 +86,25 @@ pub fn run(args: &CheckArgs) -> Result<()> {
             output::success("config valid");
         } else {
             for err in &config_errors {
-                eprintln!("  [FAIL] config: {err}");
+                output::fail(&format!("{} {err}", output::err_style::bold("config:")));
             }
         }
         if graph_errors.is_empty() {
             output::success(&format!(
                 "contract graph valid ({} contract(s))",
-                ordered_contracts.len()
+                output::style::bold(&ordered_contracts.len().to_string())
             ));
         } else {
             for err in &graph_errors {
-                eprintln!("  [FAIL] graph: {err}");
+                output::fail(&format!("{} {err}", output::err_style::bold("graph:")));
             }
         }
         for missing in &missing_artifacts {
-            eprintln!("  [MISS] {missing}");
+            output::warn(&format!("{} {missing}", output::err_style::bold("missing:")));
         }
         if !audit_reports.is_empty() {
-            print!("{}", format_human(&audit_reports));
+            println!();
+            print!("{}", output::colorize_audit_human(&format_human(&audit_reports)));
         }
     }
 

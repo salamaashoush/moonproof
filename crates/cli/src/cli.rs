@@ -7,11 +7,23 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use clap::builder::styling::{AnsiColor, Effects, Styles};
 use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
 use moonproof_compactc_runner::IrSource;
 
 use crate::logging::LogFormat;
 use crate::output::{ColorChoice, OutputMode};
+
+const fn clap_styles() -> Styles {
+    Styles::styled()
+        .header(AnsiColor::BrightCyan.on_default().effects(Effects::BOLD))
+        .usage(AnsiColor::BrightCyan.on_default().effects(Effects::BOLD))
+        .literal(AnsiColor::Green.on_default().effects(Effects::BOLD))
+        .placeholder(AnsiColor::Cyan.on_default())
+        .valid(AnsiColor::Green.on_default().effects(Effects::BOLD))
+        .invalid(AnsiColor::Yellow.on_default().effects(Effects::BOLD))
+        .error(AnsiColor::Red.on_default().effects(Effects::BOLD))
+}
 
 const LONG_ABOUT: &str = "\
 moonproof — single-binary toolchain for the Compact contract dev workflow on Midnight.
@@ -39,6 +51,7 @@ Global output & automation:
     version,
     about = "Compact contract dev workflow CLI for Midnight",
     long_about = LONG_ABOUT,
+    styles = clap_styles(),
     propagate_version = true,
     disable_help_subcommand = true,
 )]

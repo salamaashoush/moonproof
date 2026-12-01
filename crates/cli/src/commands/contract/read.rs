@@ -82,23 +82,25 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
     let value = project_field(&storage, &cell)?;
 
     if crate::output::is_json(false) {
-        println!(
-            "{}",
-            serde_json::json!({
-                "name": args.name,
-                "field": args.field,
-                "storage": storage_kind,
-                "value": value,
-            })
-        );
+        crate::output::print_json(&serde_json::json!({
+            "name": args.name,
+            "field": args.field,
+            "storage": storage_kind,
+            "value": value,
+        }))?;
     } else if matches!(storage, Storage::Counter) {
-        println!("{}.{} = {}", args.name, args.field, value);
+        println!(
+            "{}.{} = {}",
+            crate::output::style::bold(&args.name),
+            crate::output::style::cyan(&args.field),
+            crate::output::style::bold_green(&value.to_string())
+        );
     } else {
         println!(
-            "{}.{} ({}) = {}",
-            args.name,
-            args.field,
-            storage_kind,
+            "{}.{} {} = {}",
+            crate::output::style::bold(&args.name),
+            crate::output::style::cyan(&args.field),
+            crate::output::style::dim(&format!("({storage_kind})")),
             serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
         );
     }

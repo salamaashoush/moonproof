@@ -425,12 +425,12 @@ async fn report_submission(
     }
 
     // Watching: the decoded, indexed transaction is the real payload.
-    eprintln!("{}", submission_summary(event, &handles));
-    eprintln!(
+    crate::output::einfo(&submission_summary(event, &handles));
+    crate::output::edim(&format!(
         "waiting for the indexer to index tx 0x{} (up to {}s)...",
         handles.tx_hash,
         WATCH_TIMEOUT.as_secs()
-    );
+    ));
     let client = HttpIndexerClient::new(&network.indexer_http)
         .map_err(|e| anyhow!("build indexer client: {e}"))?;
     let tx = wait_for_transaction(&client, &handles.tx_hash, WATCH_TIMEOUT, &network.name).await?;
@@ -464,6 +464,7 @@ fn render_submission(
     network_name: &str,
     json: bool,
 ) {
+    use crate::output::{self, style};
     let stage = event.stage().as_tag();
     let block = event.block();
     if json {
@@ -479,69 +480,106 @@ fn render_submission(
                 serde_json::Value::String(block_hash.trim_start_matches("0x").to_owned());
             obj["block_height"] = serde_json::Value::Number(height.into());
         }
-        println!("{}", serde_json::to_string_pretty(&obj).unwrap_or_default());
+        let _ = output::print_json(&obj);
         return;
     }
-    println!("submitted ({stage}):");
-    println!(
-        "  tx hash:    0x{}   (look up with `moonproof tx status`)",
-        handles.tx_hash.trim_start_matches("0x")
+    output::success(&format!(
+        "submitted {} {}",
+        style::bold_green(stage),
+        style::dim(&format!("on {network_name}"))
+    ));
+    let mut kv = output::Kv::new().indent(2);
+    kv.row(
+        "tx hash",
+        style::hash(&format!("0x{}", handles.tx_hash.trim_start_matches("0x"))),
     );
-    if !handles.identifiers.is_empty() {
-        println!("  identifiers:");
-        for id in &handles.identifiers {
-            println!("    - 0x{}", id.trim_start_matches("0x"));
-        }
-    }
-    println!(
-        "  extrinsic:  0x{}",
-        event.tx_hash().trim_start_matches("0x")
+    kv.row(
+        "extrinsic",
+        style::dim(&format!("0x{}", event.tx_hash().trim_start_matches("0x"))),
     );
     if let Some((block_hash, height)) = block {
-        println!(
-            "  block:      0x{} (height {height})",
-            block_hash.trim_start_matches("0x")
+        kv.row(
+            "block",
+            format!(
+                "{} {}",
+                style::bold(&height.to_string()),
+                style::dim(&format!("(0x{})", block_hash.trim_start_matches("0x")))
+            ),
         );
     }
+    kv.print();
+    if !handles.identifiers.is_empty() {
+        for id in &handles.identifiers {
+            println!(
+                "  {} {}",
+                style::dim("identifier"),
+                style::hash(&format!("0x{}", id.trim_start_matches("0x")))
+            );
+        }
+    }
+    output::hint("look up with `moonproof tx status <tx_hash>`");
 }
 
 /// Print a decoded indexer transaction (human or JSON). Shared by
 /// `tx status` and the `--watch` tail.
 fn render_tx(tx: &Transaction, json: bool) -> Result<()> {
+    use crate::output::{self, style};
     if json {
-        println!("{}", serde_json::to_string_pretty(tx)?);
-        return Ok(());
+        return output::print_json(tx);
     }
-    println!("tx 0x{}", tx.hash);
-    println!("  kind:             {:?}", tx.kind);
-    println!(
-        "  block:            {} (hash 0x{})",
-        tx.block.height, tx.block.hash
+    output::banner("Transaction", Some(&format!("0x{}", tx.hash)));
+    let mut kv = output::Kv::new().indent(2);
+    kv.row("kind", style::bold(&format!("{:?}", tx.kind)));
+    kv.row(
+        "block",
+        format!(
+            "{} {}",
+            style::bold(&tx.block.height.to_string()),
+            style::dim(&format!("(0x{})", tx.block.hash))
+        ),
     );
-    println!("  protocol_version: {}", tx.protocol_version);
+    kv.row("protocol", style::cyan(&tx.protocol_version.to_string()));
     if let Some(reg) = &tx.regular {
-        println!("  fee (dust):       {}", reg.fee);
-        println!(
-            "  zswap merkle:     root=0x{} indexes=[{}, {}]",
-            reg.zswap_merkle_tree_root, reg.zswap_start_index, reg.zswap_end_index
+        kv.row("fee (dust)", style::amount(&reg.fee));
+        kv.row(
+            "zswap merkle",
+            format!(
+                "{} {}",
+                style::hash(&format!("0x{}", reg.zswap_merkle_tree_root)),
+                style::dim(&format!(
+                    "indexes=[{}, {}]",
+                    reg.zswap_start_index, reg.zswap_end_index
+                ))
+            ),
         );
-        if !reg.identifiers.is_empty() {
-            println!("  identifiers:");
-            for id in &reg.identifiers {
-                println!("    - 0x{id}");
-            }
+        for id in &reg.identifiers {
+            kv.row("identifier", style::hash(&format!("0x{id}")));
         }
     }
-    if !tx.dust_ledger_events.is_empty() {
-        println!("  dust events ({}):", tx.dust_ledger_events.len());
-        for ev in &tx.dust_ledger_events {
-            println!("    {} id={} max_id={}", ev.kind, ev.id, ev.max_id);
-        }
-    }
-    println!(
-        "  raw bytes:        {} hex-char(s) (use --json to see full payload)",
-        tx.raw.len()
+    kv.row(
+        "raw bytes",
+        format!(
+            "{} hex-char(s) {}",
+            tx.raw.len(),
+            style::dim("(pass --json for full payload)")
+        ),
     );
+    kv.print();
+    if !tx.dust_ledger_events.is_empty() {
+        println!();
+        output::section(&format!("DUST Ledger Events ({})", tx.dust_ledger_events.len()));
+        let mut table = output::Table::new(&["kind", "id", "max_id"])
+            .indent(2)
+            .align_right(&[1, 2]);
+        for ev in &tx.dust_ledger_events {
+            table.row([
+                style::cyan(&ev.kind),
+                ev.id.to_string(),
+                style::dim(&ev.max_id.to_string()),
+            ]);
+        }
+        table.print();
+    }
     Ok(())
 }
 

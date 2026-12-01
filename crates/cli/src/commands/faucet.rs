@@ -75,10 +75,8 @@ async fn run_async(args: FaucetArgs, no_keychain: bool) -> Result<()> {
     }
 
     if recipients.iter().any(|r| !r.can_register_dust) {
-        println!(
-            "note: faucet sent NIGHT but did NOT register DUST for at least one recipient. \
-             Testnet has no faucet that registers DUST for you — run \
-             `moonproof wallet register-dust --wallet <name>` from the recipient's host."
+        crate::output::warn(
+            "faucet sent NIGHT but did NOT register DUST for at least one recipient — run `moonproof wallet register-dust --wallet <name>` from the recipient's host",
         );
     }
     Ok(())
@@ -224,11 +222,15 @@ async fn fund_recipient(
     amount: u128,
 ) -> Result<()> {
     let synced = chain::sync_wallet(sender).await?;
-    eprintln!(
-        "=> funding {label} ({addr}) with {amount} NIGHT",
-        label = recipient.label,
-        addr = recipient.bech32_address,
-    );
+    crate::output::einfo(&format!(
+        "funding {} ({}) with {}",
+        crate::output::err_style::bold(&recipient.label),
+        crate::output::err_style::hash(&recipient.bech32_address),
+        crate::output::err_style::bold_green(&format!(
+            "{} NIGHT",
+            moonproof_wallet::format_night(amount)
+        ))
+    ));
 
     let recipient_owner =
         moonproof_wallet::address::UnshieldedAddress::parse(&recipient.bech32_address)
@@ -263,11 +265,12 @@ async fn fund_recipient(
             .map_err(|e| anyhow::anyhow!("build_facade_transfer_recipe: {e}"))?;
 
     let event = chain::submit_signed_recipe(sender, recipe, SubmissionStage::InBlock).await?;
-    eprintln!(
-        "   NIGHT transfer landed: tx_hash={} stage={}",
-        event.tx_hash(),
-        event.stage().as_tag()
-    );
+    crate::output::esuccess(&format!(
+        "NIGHT transfer landed {} {} {}",
+        crate::output::badge::err_arrow(),
+        crate::output::err_style::hash(event.tx_hash()),
+        crate::output::err_style::dim(&format!("({})", event.stage().as_tag()))
+    ));
 
     if recipient.can_register_dust {
         let wallet = recipient
@@ -297,14 +300,16 @@ async fn register_dust_for_recipient(
     match chain::register_unregistered_night(&recipient_session, synced, SubmissionStage::InBlock)
         .await?
     {
-        chain::DustRegistration::Registered { event, utxos } => eprintln!(
-            "   register-dust landed: tx_hash={} ({utxos} UTXO(s))",
-            event.tx_hash()
-        ),
+        chain::DustRegistration::Registered { event, utxos } => crate::output::esuccess(&format!(
+            "register-dust landed {} {} {}",
+            crate::output::badge::err_arrow(),
+            crate::output::err_style::hash(event.tx_hash()),
+            crate::output::err_style::dim(&format!("({utxos} UTXO(s))"))
+        )),
         chain::DustRegistration::NothingToRegister => {
-            eprintln!(
-                "   register-dust skipped (no unregistered NIGHT UTXOs for {recipient_label})"
-            );
+            crate::output::edim(&format!(
+                "register-dust skipped (no unregistered NIGHT UTXOs for {recipient_label})"
+            ));
             return Ok(());
         }
     }
@@ -314,7 +319,11 @@ async fn register_dust_for_recipient(
     // depends on chain dust_per_block and registration recency.
     let synced = chain::wait_for_dust_balance(&recipient_session, 1).await?;
     let dust = moonproof_wallet::dust_wallet_balance(&synced.dust, synced.chain_tip_ts());
-    eprintln!("   DUST accruing: {dust} smallest units at {recipient_label}");
+    crate::output::esuccess(&format!(
+        "DUST accruing: {} {}",
+        crate::output::err_style::bold_green(&format!("{dust} Specks")),
+        crate::output::err_style::dim(&format!("at {recipient_label}"))
+    ));
     Ok(())
 }
 

@@ -57,9 +57,14 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
         "deploy contract(s) on mainnet",
     )?;
 
+    let json = crate::output::is_json(false);
     let target_sections = resolve_targets(&cfg.merged.contracts, &args.contracts)?;
     if target_sections.is_empty() {
-        println!("no contracts matched — nothing to deploy");
+        if json {
+            crate::output::print_json(&serde_json::json!({ "deployed": [], "message": "no contracts matched" }))?;
+        } else {
+            crate::output::hint("no contracts matched — nothing to deploy");
+        }
         return Ok(());
     }
 
@@ -71,24 +76,17 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     let cache = read_cache(&cache_path)?;
 
     if args.dry_run {
-        for (name, section) in &target_sections {
-            let contract_dir = contract_output_dir(&project_root, name, section);
-            println!(
-                "[dry-run] would deploy `{name}` from {} to network `{}`",
-                contract_dir.display(),
-                network.name
-            );
-        }
-        return Ok(());
+        return emit_dry_run(&project_root, &network.name, &target_sections, json);
     }
 
     let mut planned_targets = Vec::with_capacity(target_sections.len());
     let mut section_map: BTreeMap<String, ContractSection> = BTreeMap::new();
+    let mut plans_for_output = Vec::new();
     for (name, section) in &target_sections {
         let plan = build_deploy_plan(&project_root, &network.name, name, section, &cache)
             .with_context(|| format!("planning {name}"))?;
         if args.plan {
-            println!("{}", serde_json::to_string_pretty(&plan)?);
+            plans_for_output.push(plan);
         } else {
             planned_targets.push(DeployTargetPlan {
                 plan,
@@ -98,6 +96,11 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
         }
     }
     if args.plan {
+        if plans_for_output.len() == 1 {
+            crate::output::print_json(&plans_for_output[0])?;
+        } else {
+            crate::output::print_json(&plans_for_output)?;
+        }
         return Ok(());
     }
 
@@ -112,7 +115,11 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     );
 
     if machine.all_completed_for_resume() {
-        println!("nothing to resume — every requested contract is already `completed`");
+        if json {
+            crate::output::print_json(&serde_json::json!({ "resumed": 0, "message": "every requested contract is already completed" }))?;
+        } else {
+            crate::output::success("nothing to resume — every requested contract is already completed");
+        }
         return Ok(());
     }
 
@@ -460,10 +467,21 @@ fn compile_targets(
             ir_source,
         )
         .with_context(|| format!("compiling `{name}` before deploy (set `--ir-source fork|lift|auto` to choose how runtime-ir.cbor is produced)"))?;
-        if compiled > 0 {
-            println!("built `{name}` (compactc)");
-        } else if up_to_date > 0 {
-            println!("`{name}` already up-to-date");
+        if !crate::output::is_json(false) {
+            if compiled > 0 {
+                crate::output::success(&format!(
+                    "built {} {}",
+                    crate::output::style::bold(name),
+                    crate::output::style::dim("(compactc)")
+                ));
+            } else if up_to_date > 0 {
+                println!(
+                    "{} {} {}",
+                    crate::output::badge::skip(),
+                    crate::output::style::bold(name),
+                    crate::output::style::dim("already up-to-date")
+                );
+            }
         }
     }
     Ok(())
@@ -510,6 +528,43 @@ impl ContractOutcome {
             Self::DeployedIncremental { .. } => "incremental-deploy",
         }
     }
+}
+
+fn emit_dry_run(
+    project_root: &Path,
+    network_name: &str,
+    target_sections: &[(String, ContractSection)],
+    json: bool,
+) -> Result<()> {
+    if json {
+        let items: Vec<serde_json::Value> = target_sections
+            .iter()
+            .map(|(name, section)| {
+                serde_json::json!({
+                    "dry_run": true,
+                    "name": name,
+                    "contract_dir": contract_output_dir(project_root, name, section),
+                    "network": network_name,
+                })
+            })
+            .collect();
+        return crate::output::print_json(&items);
+    }
+    crate::output::banner("Deploy Dry Run", Some(network_name));
+    let mut table = crate::output::Table::new(&["contract", "mode", "source dir", "network"])
+        .indent(2)
+        .with_rule();
+    for (name, section) in target_sections {
+        let contract_dir = contract_output_dir(project_root, name, section);
+        table.row([
+            crate::output::style::bold(name),
+            crate::output::style::tag_info("DRY-RUN"),
+            crate::output::style::path(&contract_dir.display().to_string()),
+            crate::output::style::cyan(network_name),
+        ]);
+    }
+    table.print();
+    Ok(())
 }
 
 fn emit_line(name: &str, outcome: &ContractOutcome, json: bool) {
@@ -565,13 +620,23 @@ fn emit_line(name: &str, outcome: &ContractOutcome, json: bool) {
                 } else {
                     "found on-chain"
                 };
-                println!("{name}: already deployed at {address} ({src})");
+                crate::output::info(&format!(
+                    "{} already deployed at {} {}",
+                    crate::output::style::bold(name),
+                    crate::output::style::hash(address),
+                    crate::output::style::dim(&format!("({src})"))
+                ));
             }
             ContractOutcome::Deployed { address, tx_hash } => {
-                println!(
-                    "{name}: deployed at {address} (tx 0x{})",
-                    tx_hash.trim_start_matches("0x")
-                );
+                crate::output::success(&format!(
+                    "{} deployed at {} {}",
+                    crate::output::style::bold(name),
+                    crate::output::style::hash(address),
+                    crate::output::style::dim(&format!(
+                        "(tx 0x{})",
+                        tx_hash.trim_start_matches("0x")
+                    ))
+                ));
             }
             ContractOutcome::DeployedIncremental {
                 address,
@@ -579,13 +644,16 @@ fn emit_line(name: &str, outcome: &ContractOutcome, json: bool) {
                 maintenance_passes,
                 circuits,
             } => {
-                println!(
-                    "{name}: deployed at {address} across {} transaction(s) — \
-                     {circuits} circuit(s), 1 deploy (tx 0x{}) + {maintenance_passes} \
-                     maintenance pass(es)",
-                    maintenance_passes + 1,
-                    tx_hash.trim_start_matches("0x"),
-                );
+                crate::output::success(&format!(
+                    "{} deployed at {} {}",
+                    crate::output::style::bold(name),
+                    crate::output::style::hash(address),
+                    crate::output::style::dim(&format!(
+                        "({} tx(s): {circuits} circuit(s), tx 0x{} + {maintenance_passes} maintenance pass(es))",
+                        maintenance_passes + 1,
+                        tx_hash.trim_start_matches("0x"),
+                    ))
+                ));
             }
         }
     }
@@ -602,7 +670,11 @@ fn emit_blocked_line(name: &str, failed_dependency: &str, json: bool) {
             })
         );
     } else {
-        eprintln!("{name}: skipped (dependency `{failed_dependency}` failed)");
+        crate::output::warn(&format!(
+            "{} skipped {}",
+            crate::output::err_style::bold(name),
+            crate::output::err_style::dim(&format!("(dependency `{failed_dependency}` failed)"))
+        ));
     }
 }
 
@@ -617,7 +689,7 @@ fn emit_failure_line(name: &str, err: &anyhow::Error, json: bool) {
             })
         );
     } else {
-        eprintln!("{name}: {err:#}");
+        crate::output::fail(&format!("{}: {err:#}", crate::output::err_style::bold(name)));
     }
 }
 

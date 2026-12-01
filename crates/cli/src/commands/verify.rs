@@ -157,6 +157,6 @@ fn emit_error(name: &str, err: &anyhow::Error, json: bool) {
             })
         );
     } else {
-        eprintln!("{name}: {err:#}");
+        output::fail(&format!("{}: {err:#}", output::err_style::bold(name)));
     }
 }

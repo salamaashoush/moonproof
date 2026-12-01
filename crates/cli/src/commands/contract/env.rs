@@ -58,13 +58,12 @@ pub fn run(args: &ContractEnvArgs) -> Result<()> {
                 "entries": entries,
             }))?;
         } else {
-            println!(
-                "{} wrote {} address(es) for `{}` to {}",
-                crate::output::style::green("✓"),
-                entries.len(),
-                network.name,
-                out_path.display()
-            );
+            crate::output::success(&format!(
+                "wrote {} address(es) for {} to {}",
+                crate::output::style::bold(&entries.len().to_string()),
+                crate::output::style::cyan(&network.name),
+                crate::output::style::path(&out_path.display().to_string())
+            ));
         }
         return Ok(());
     }

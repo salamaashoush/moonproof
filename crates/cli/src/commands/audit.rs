@@ -194,9 +194,12 @@ fn emit_and_gate(
     }
 
     if format == AuditFormat::Human {
-        print!("{rendered}");
+        print!("{}", crate::output::colorize_audit_human(&rendered));
         if let Some(out_path) = &args.out {
-            println!("Wrote audit report to {}", out_path.display());
+            crate::output::success(&format!(
+                "wrote audit report to {}",
+                crate::output::style::path(&out_path.display().to_string())
+            ));
         }
     } else {
         println!("{rendered}");

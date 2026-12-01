@@ -127,12 +127,11 @@ async fn prove_preimage(args: ProvePreimageArgs) -> Result<()> {
     let mut buf = Vec::new();
     tagged_serialize(&proof_versioned, &mut buf)
         .map_err(|e| anyhow!("serialize ProofVersioned: {e}"))?;
-    eprintln!(
-        "ok: prove_preimage k={} duration_ms={} proof_size={}",
-        result.k,
-        result.duration_ms,
-        buf.len()
-    );
+    crate::output::esuccess(&format!(
+        "proved preimage {} {}",
+        crate::output::err_style::cyan(&format!("k={}", result.k)),
+        crate::output::err_style::dim(&format!("({}ms, {} bytes)", result.duration_ms, buf.len()))
+    ));
     write_binary_output(&args.output, &buf)?;
     Ok(())
 }
@@ -215,7 +214,14 @@ async fn fetch_params(args: ProveFetchParamsArgs) -> Result<()> {
         .fetch_srs(args.k)
         .await
         .map_err(|e| anyhow!("fetch_srs k={}: {e}", args.k))?;
-    println!("ok: SRS for k={} cached", args.k);
+    if crate::output::is_json(false) {
+        crate::output::print_json(&serde_json::json!({ "ok": true, "k": args.k, "cached": true }))?;
+    } else {
+        crate::output::success(&format!(
+            "SRS for {} cached",
+            crate::output::style::bold_cyan(&format!("k={}", args.k))
+        ));
+    }
     Ok(())
 }
 
@@ -227,8 +233,10 @@ fn circuit_info(args: &ProveCircuitInfoArgs) -> Result<()> {
     let ir = ProverEngine::parse_zkir(&json)
         .map_err(|e| anyhow!("parse ZKIR JSON from --ir {}: {e}", args.ir))?;
     let k = ProverEngine::circuit_k(&ir);
-        println!("{{\"k\":{k},\"version\":\"v{}\"}}", ir.major());
-    Ok(())
+    crate::output::print_json(&serde_json::json!({
+        "k": k,
+        "version": format!("v{}", ir.major()),
+    }))
 }
 
 // ---------------- serve ----------------------------------------------------
@@ -239,10 +247,14 @@ async fn serve(args: ProveServeArgs) -> Result<()> {
         max_concurrent: args.max_concurrent,
         body_limit_bytes: args.body_limit_bytes,
     };
-    eprintln!(
-        "moonproof proof-server listening on {} (max_concurrent={:?}, body_limit={} bytes)",
-        config.addr, config.max_concurrent, config.body_limit_bytes
-    );
+    crate::output::esuccess(&format!(
+        "moonproof proof-server listening on {} {}",
+        crate::output::err_style::bold_cyan(&config.addr.to_string()),
+        crate::output::err_style::dim(&format!(
+            "(max_concurrent={:?}, body_limit={} bytes)",
+            config.max_concurrent, config.body_limit_bytes
+        ))
+    ));
     run_server(config).await
 }
 

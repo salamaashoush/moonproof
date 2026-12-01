@@ -16,13 +16,14 @@ use notify::{EventKind, RecursiveMode, Watcher};
 
 use crate::cli::WatchArgs;
 use crate::config::resolver::resolve;
+use crate::output;
 
 pub fn run(args: &WatchArgs) -> Result<()> {
     let cfg = resolve()?;
     let project_root = cfg.project_root()?;
 
     let cmd_str = command_to_run(args);
-    println!("moonproof watch: command = `{cmd_str}`");
+    output::banner("moonproof watch", Some(&cmd_str));
     let _ = invoke(&cmd_str, &project_root);
 
     let (tx, rx) = channel();
@@ -31,7 +32,7 @@ pub fn run(args: &WatchArgs) -> Result<()> {
             Ok(ev) => {
                 let _ = tx.send(ev);
             }
-            Err(e) => eprintln!("watch error: {e}"),
+            Err(e) => output::fail(&format!("watch error: {e}")),
         })?;
 
     let watch_paths: Vec<PathBuf> = vec![
@@ -57,7 +58,10 @@ pub fn run(args: &WatchArgs) -> Result<()> {
             .watch(p, RecursiveMode::Recursive)
             .with_context(|| format!("watching {}", p.display()))?;
     }
-    println!("watching {} path(s); ctrl-c to exit", watch_paths.len());
+    output::hint(&format!(
+        "watching {} path(s) — press Ctrl-C to exit",
+        watch_paths.len()
+    ));
 
     let debounce = args.debounce;
     while let Ok(ev) = rx.recv() {
@@ -66,9 +70,15 @@ pub fn run(args: &WatchArgs) -> Result<()> {
         }
         let deadline = Instant::now() + debounce;
         while let Some(_extra) = wait_for_event(&rx, deadline) {}
-        println!("change detected; re-running: {cmd_str}");
+        println!();
+        output::rule();
+        output::info(&format!(
+            "change detected {} {}",
+            output::badge::arrow(),
+            output::style::cmd(&cmd_str)
+        ));
         if let Err(e) = invoke(&cmd_str, &project_root) {
-            eprintln!("watch error: {e:#}");
+            output::fail(&format!("watch command failed: {e:#}"));
         }
     }
     Ok(())

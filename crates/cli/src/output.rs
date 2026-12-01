@@ -3,8 +3,8 @@
 //!
 //! Every command shares one output contract:
 //! - Human mode (default) writes styled, aligned tables, key-value lists,
-//!   and semantic status badges to stdout while respecting `NO_COLOR`,
-//!   `CLICOLOR_FORCE`, `--color`, and terminal detection.
+//!   progress bars, and semantic status badges to stdout while respecting
+//!   `NO_COLOR`, `CLICOLOR_FORCE`, `--color`, and per-stream TTY detection.
 //! - Machine mode (`--output json`, `MOONPROOF_OUTPUT=json`, or a
 //!   subcommand's `--json` / `--format json`) writes valid JSON to stdout
 //!   and keeps diagnostics / progress strictly on stderr.
@@ -136,11 +136,29 @@ pub fn print_error(err: &anyhow::Error) {
     }
 
     let color = stderr_color();
+    let icon = paint("✗", "1;31", color);
     let label = paint("error:", "1;31", color);
-    eprintln!("{label} {err}");
+    let msg = err.to_string();
+    let mut lines = msg.lines();
+    if let Some(first) = lines.next() {
+        eprintln!("{icon} {label} {first}");
+        for cont in lines {
+            eprintln!("         {cont}");
+        }
+    } else {
+        eprintln!("{icon} {label}");
+    }
+    let branch = paint("╰─", "2;31", color);
     let caused = paint("caused by:", "2", color);
     for cause in err.chain().skip(1) {
-        eprintln!("       {caused} {cause}");
+        let cmsg = cause.to_string();
+        let mut clines = cmsg.lines();
+        if let Some(first) = clines.next() {
+            eprintln!("  {branch} {caused} {first}");
+            for cont in clines {
+                eprintln!("     {cont}");
+            }
+        }
     }
 }
 
@@ -152,7 +170,7 @@ fn paint(text: &str, code: &str, enabled: bool) -> String {
     }
 }
 
-/// Inline styling helpers (automatically no-op when stdout color is disabled).
+/// Inline styling helpers for stdout (automatically no-op when stdout color is disabled).
 pub mod style {
     use super::{paint, stdout_color};
 
@@ -167,8 +185,18 @@ pub mod style {
     }
 
     #[must_use]
+    pub fn underline(s: &str) -> String {
+        paint(s, "4", stdout_color())
+    }
+
+    #[must_use]
     pub fn green(s: &str) -> String {
         paint(s, "32", stdout_color())
+    }
+
+    #[must_use]
+    pub fn bold_green(s: &str) -> String {
+        paint(s, "1;32", stdout_color())
     }
 
     #[must_use]
@@ -177,71 +205,482 @@ pub mod style {
     }
 
     #[must_use]
+    pub fn bold_yellow(s: &str) -> String {
+        paint(s, "1;33", stdout_color())
+    }
+
+    #[must_use]
     pub fn red(s: &str) -> String {
         paint(s, "31", stdout_color())
+    }
+
+    #[must_use]
+    pub fn bold_red(s: &str) -> String {
+        paint(s, "1;31", stdout_color())
     }
 
     #[must_use]
     pub fn cyan(s: &str) -> String {
         paint(s, "36", stdout_color())
     }
+
+    #[must_use]
+    pub fn bold_cyan(s: &str) -> String {
+        paint(s, "1;36", stdout_color())
+    }
+
+    #[must_use]
+    pub fn blue(s: &str) -> String {
+        paint(s, "34", stdout_color())
+    }
+
+    #[must_use]
+    pub fn magenta(s: &str) -> String {
+        paint(s, "35", stdout_color())
+    }
+
+    #[must_use]
+    pub fn bold_magenta(s: &str) -> String {
+        paint(s, "1;35", stdout_color())
+    }
+
+    /// Moonproof signature Midnight accent (bold bright cyan).
+    #[must_use]
+    pub fn accent(s: &str) -> String {
+        paint(s, "1;96", stdout_color())
+    }
+
+    /// Moonproof brand mark highlight (bold bright magenta).
+    #[must_use]
+    pub fn brand(s: &str) -> String {
+        paint(s, "1;95", stdout_color())
+    }
+
+    /// CLI command snippet highlight.
+    #[must_use]
+    pub fn cmd(s: &str) -> String {
+        paint(s, "1;36", stdout_color())
+    }
+
+    /// File path highlight.
+    #[must_use]
+    pub fn path(s: &str) -> String {
+        paint(s, "36", stdout_color())
+    }
+
+    /// Hex hash / address highlight.
+    #[must_use]
+    pub fn hash(s: &str) -> String {
+        paint(s, "35", stdout_color())
+    }
+
+    /// Token / DUST / NIGHT amount highlight.
+    #[must_use]
+    pub fn amount(s: &str) -> String {
+        paint(s, "1;32", stdout_color())
+    }
+
+    /// Semantic uppercase tag (`PASS`, `OK`, `YES`).
+    #[must_use]
+    pub fn tag_ok(s: &str) -> String {
+        paint(s, "1;32", stdout_color())
+    }
+
+    /// Semantic warning tag (`WARN`, `PENDING`).
+    #[must_use]
+    pub fn tag_warn(s: &str) -> String {
+        paint(s, "1;33", stdout_color())
+    }
+
+    /// Semantic failure tag (`FAIL`, `EXCEEDED`).
+    #[must_use]
+    pub fn tag_fail(s: &str) -> String {
+        paint(s, "1;31", stdout_color())
+    }
+
+    /// Semantic dry-run / informational tag (`DRY-RUN`, `INFO`).
+    #[must_use]
+    pub fn tag_info(s: &str) -> String {
+        paint(s, "1;36", stdout_color())
+    }
+
+    /// Color a unified diff line (`+` green, `-` red, `@@` cyan, `---`/`+++` bold).
+    #[must_use]
+    pub fn diff_line(line: &str) -> String {
+        if line.starts_with("+++") || line.starts_with("---") {
+            bold(line)
+        } else if line.starts_with("@@") {
+            cyan(line)
+        } else if line.starts_with('+') {
+            green(line)
+        } else if line.starts_with('-') {
+            red(line)
+        } else {
+            line.to_owned()
+        }
+    }
+}
+
+/// Inline styling helpers for stderr (checks `stderr_color()` rather than stdout).
+pub mod err_style {
+    use super::{paint, stderr_color};
+
+    #[must_use]
+    pub fn bold(s: &str) -> String {
+        paint(s, "1", stderr_color())
+    }
+
+    #[must_use]
+    pub fn dim(s: &str) -> String {
+        paint(s, "2", stderr_color())
+    }
+
+    #[must_use]
+    pub fn green(s: &str) -> String {
+        paint(s, "32", stderr_color())
+    }
+
+    #[must_use]
+    pub fn bold_green(s: &str) -> String {
+        paint(s, "1;32", stderr_color())
+    }
+
+    #[must_use]
+    pub fn yellow(s: &str) -> String {
+        paint(s, "33", stderr_color())
+    }
+
+    #[must_use]
+    pub fn bold_yellow(s: &str) -> String {
+        paint(s, "1;33", stderr_color())
+    }
+
+    #[must_use]
+    pub fn red(s: &str) -> String {
+        paint(s, "31", stderr_color())
+    }
+
+    #[must_use]
+    pub fn bold_red(s: &str) -> String {
+        paint(s, "1;31", stderr_color())
+    }
+
+    #[must_use]
+    pub fn cyan(s: &str) -> String {
+        paint(s, "36", stderr_color())
+    }
+
+    #[must_use]
+    pub fn bold_cyan(s: &str) -> String {
+        paint(s, "1;36", stderr_color())
+    }
+
+    #[must_use]
+    pub fn magenta(s: &str) -> String {
+        paint(s, "35", stderr_color())
+    }
+
+    #[must_use]
+    pub fn blue(s: &str) -> String {
+        paint(s, "34", stderr_color())
+    }
+
+    #[must_use]
+    pub fn cmd(s: &str) -> String {
+        paint(s, "1;36", stderr_color())
+    }
+
+    #[must_use]
+    pub fn path(s: &str) -> String {
+        paint(s, "36", stderr_color())
+    }
+
+    #[must_use]
+    pub fn hash(s: &str) -> String {
+        paint(s, "35", stderr_color())
+    }
 }
 
 /// Consistent semantic status badges across all subcommands.
 pub mod badge {
-    use super::style;
+    use super::{err_style, style};
 
     #[must_use]
     pub fn ok() -> String {
-        style::green("✓")
+        style::bold_green("✓")
     }
 
     #[must_use]
     pub fn warn() -> String {
-        style::yellow("!")
+        style::bold_yellow("!")
     }
 
     #[must_use]
     pub fn fail() -> String {
-        style::red("✗")
+        style::bold_red("✗")
     }
 
     #[must_use]
     pub fn info() -> String {
-        style::cyan("•")
+        style::bold_cyan("•")
+    }
+
+    #[must_use]
+    pub fn arrow() -> String {
+        style::cyan("→")
+    }
+
+    #[must_use]
+    pub fn skip() -> String {
+        style::dim("○")
+    }
+
+    #[must_use]
+    pub fn err_ok() -> String {
+        err_style::bold_green("✓")
+    }
+
+    #[must_use]
+    pub fn err_warn() -> String {
+        err_style::bold_yellow("!")
+    }
+
+    #[must_use]
+    pub fn err_fail() -> String {
+        err_style::bold_red("✗")
+    }
+
+    #[must_use]
+    pub fn err_info() -> String {
+        err_style::bold_cyan("•")
+    }
+
+    #[must_use]
+    pub fn err_arrow() -> String {
+        err_style::cyan("→")
     }
 }
 
-/// Print a bold section heading in human mode.
-pub fn section(title: &str) {
-    println!("{}", style::bold(title));
+/// Print a Midnight-branded header banner (`◆ Title` + optional dim subtitle).
+pub fn banner(title: &str, subtitle: Option<&str>) {
+    let mark = style::brand("◆");
+    if let Some(sub) = subtitle {
+        println!("{mark} {}  {}", style::bold(title), style::dim(sub));
+    } else {
+        println!("{mark} {}", style::bold(title));
+    }
 }
 
-/// Print a numbered workflow step (`step 1/3: ...`). Writes to stderr when
+/// Print a bold accent section heading in human mode.
+pub fn section(title: &str) {
+    println!("{}", style::accent(title));
+}
+
+/// Print a subtle horizontal divider rule.
+pub fn rule() {
+    println!("{}", style::dim("────────────────────────────────────────"));
+}
+
+/// Print a numbered workflow step (`[1/3] ...`). Writes to stderr when
 /// JSON mode is active so stdout stays pure JSON.
 pub fn step(current: usize, total: usize, label: &str) {
     if is_json(false) {
-        eprintln!("step {current}/{total}: {label}");
+        eprintln!(
+            "{} {}",
+            err_style::cyan(&format!("[{current}/{total}]")),
+            err_style::dim(label)
+        );
     } else {
-        let prefix = style::cyan(&format!("[{current}/{total}]"));
+        let prefix = style::bold_cyan(&format!("[{current}/{total}]"));
         println!("{prefix} {}", style::bold(label));
     }
 }
 
-/// Print a green success line (`✓ ...`).
+/// Print a dimmed skipped workflow step (`[2/3] ... (skipped)`).
+pub fn step_skipped(current: usize, total: usize, label: &str) {
+    if is_json(false) {
+        eprintln!("{}", err_style::dim(&format!("[{current}/{total}] {label}")));
+    } else {
+        let prefix = style::dim(&format!("[{current}/{total}]"));
+        println!("{prefix} {}", style::dim(label));
+    }
+}
+
+/// Print a green success line (`✓ ...`) to stdout.
 pub fn success(msg: &str) {
     println!("{} {msg}", badge::ok());
 }
 
-/// Print a yellow warning line (`! ...`) to stderr.
-pub fn warn(msg: &str) {
-    let prefix = paint("!", "33", stderr_color());
-    eprintln!("{prefix} {msg}");
+/// Print a cyan informational line (`• ...`) to stdout.
+pub fn info(msg: &str) {
+    println!("{} {msg}", badge::info());
 }
 
-/// Print a dimmed hint line.
+/// Print a dimmed note line (`• note: ...`) to stdout.
+pub fn note(msg: &str) {
+    println!("{} {} {msg}", badge::info(), style::dim("note:"));
+}
+
+/// Print a bold-red failure line (`✗ ...`) to stderr.
+pub fn fail(msg: &str) {
+    eprintln!("{} {msg}", badge::err_fail());
+}
+
+/// Print a yellow warning line (`! ...`) to stderr.
+pub fn warn(msg: &str) {
+    eprintln!("{} {msg}", badge::err_warn());
+}
+
+/// Print a cyan informational status line (`• ...`) to stderr.
+pub fn einfo(msg: &str) {
+    eprintln!("{} {msg}", badge::err_info());
+}
+
+/// Print a green success status line (`✓ ...`) to stderr.
+pub fn esuccess(msg: &str) {
+    eprintln!("{} {msg}", badge::err_ok());
+}
+
+/// Print a dimmed progress/diagnostic line to stderr (respects `stderr_color()`).
+pub fn edim(msg: &str) {
+    eprintln!("{}", err_style::dim(msg));
+}
+
+/// Print a dimmed hint line (`  ↳ ...`) to stdout.
 pub fn hint(msg: &str) {
-    println!("  {}", style::dim(msg));
+    println!("  {} {}", style::dim("↳"), style::dim(msg));
+}
+
+/// Print a clean "Next steps" command checklist.
+pub fn next_steps(items: &[(&str, &str)]) {
+    if items.is_empty() {
+        return;
+    }
+    println!();
+    section("Next steps");
+    let cmd_w = items.iter().map(|(c, _)| visible_len(c)).max().unwrap_or(0);
+    for (cmd, desc) in items {
+        let styled_cmd = style::cmd(&pad_right(cmd, cmd_w));
+        if desc.is_empty() {
+            println!("  {} {styled_cmd}", badge::arrow());
+        } else {
+            println!("  {} {styled_cmd}  {}", badge::arrow(), style::dim(desc));
+        }
+    }
+}
+
+/// Render a color-coded Unicode utilization/progress bar (`███████░░░`).
+///
+/// Colors: green `< 75%`, yellow `75%..90%`, red `>= 90%`.
+#[must_use]
+pub fn progress_bar(pct: f64, width: usize) -> String {
+    let clamped = pct.clamp(0.0, 100.0);
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    let filled = ((clamped / 100.0) * width as f64).round() as usize;
+    let filled = filled.min(width);
+    let empty = width.saturating_sub(filled);
+    let bar_filled = "█".repeat(filled);
+    let bar_empty = "░".repeat(empty);
+    let colored_filled = if pct >= 90.0 {
+        style::red(&bar_filled)
+    } else if pct >= 75.0 {
+        style::yellow(&bar_filled)
+    } else {
+        style::green(&bar_filled)
+    };
+    format!("{colored_filled}{}", style::dim(&bar_empty))
+}
+
+/// Render a color-coded coverage bar (high = green >=80%, medium = yellow >=50%, low = red <50%).
+#[must_use]
+pub fn coverage_bar(pct: f64, width: usize) -> String {
+    let clamped = pct.clamp(0.0, 100.0);
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    let filled = ((clamped / 100.0) * width as f64).round() as usize;
+    let filled = filled.min(width);
+    let empty = width.saturating_sub(filled);
+    let bar_filled = "█".repeat(filled);
+    let bar_empty = "░".repeat(empty);
+    let colored_filled = if pct >= 80.0 {
+        style::green(&bar_filled)
+    } else if pct >= 50.0 {
+        style::yellow(&bar_filled)
+    } else {
+        style::red(&bar_filled)
+    };
+    format!("{colored_filled}{}", style::dim(&bar_empty))
+}
+
+/// Colorize a human audit report produced by `moonproof_contracts::audit::format_human`
+/// so severity tags (`[HIGH]`, `[MEDIUM]`, `[LOW]`, `[PASS]`), contract headers,
+/// and `fix:` hints render cleanly in color without altering plain-text output when
+/// `--color never` or `NO_COLOR` is active.
+#[must_use]
+pub fn colorize_audit_human(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 256);
+    for line in raw.lines() {
+        let styled = if let Some(rest) = line.strip_prefix("Audit: ") {
+            format!("{} {}", style::accent("Audit:"), style::bold(rest))
+        } else if line.contains("[PASS]") {
+            line.replace("[PASS]", &style::bold_green("✓ PASS"))
+        } else if line.contains("[HIGH  ]") {
+            line.replace("[HIGH  ]", &style::bold_red("✗ HIGH  "))
+        } else if line.contains("[HIGH]") {
+            line.replace("[HIGH]", &style::bold_red("✗ HIGH"))
+        } else if line.contains("[MEDIUM]") {
+            line.replace("[MEDIUM]", &style::bold_yellow("! MEDIUM"))
+        } else if line.contains("[LOW   ]") {
+            line.replace("[LOW   ]", &style::bold_cyan("• LOW   "))
+        } else if line.contains("[LOW]") {
+            line.replace("[LOW]", &style::bold_cyan("• LOW"))
+        } else if let Some(rest) = line.trim_start().strip_prefix("fix:") {
+            let lead = &line[..line.len() - line.trim_start().len()];
+            format!("{lead}{} {}", style::cyan("↳ fix:"), style::dim(rest.trim()))
+        } else if line.starts_with("Summary:") {
+            if line.contains("0 finding") || line.contains("0 high") && line.contains("0 medium") {
+                style::bold_green(line)
+            } else {
+                style::bold_yellow(line)
+            }
+        } else {
+            line.to_owned()
+        };
+        out.push_str(&styled);
+        out.push('\n');
+    }
+    out
+}
+
+/// Colorize a human coverage report produced by `moonproof_testkit::coverage`.
+#[must_use]
+pub fn colorize_coverage_summary(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 256);
+    for line in raw.lines() {
+        let trimmed = line.trim_start();
+        let lead = &line[..line.len() - trimmed.len()];
+        let styled = if trimmed.starts_with("Circuit coverage") || trimmed.starts_with("Contract:") {
+            format!("{lead}{}", style::accent(trimmed))
+        } else if let Some(rest) = trimmed.strip_prefix("+ ") {
+            format!("{lead}{} {rest}", badge::ok())
+        } else if let Some(rest) = trimmed.strip_prefix("- ") {
+            format!("{lead}{} {}", badge::fail(), style::red(rest))
+        } else if trimmed.starts_with("Total:") || trimmed.starts_with("Overall:") {
+            format!("{lead}{}", style::bold(trimmed))
+        } else {
+            line.to_owned()
+        };
+        out.push_str(&styled);
+        out.push('\n');
+    }
+    out
 }
 
 /// Measure visible display width, ignoring ANSI SGR escape sequences.
@@ -273,13 +712,24 @@ fn pad_right(s: &str, width: usize) -> String {
     }
 }
 
+fn pad_left(s: &str, width: usize) -> String {
+    let vis = visible_len(s);
+    if vis >= width {
+        s.to_owned()
+    } else {
+        format!("{}{s}", " ".repeat(width - vis))
+    }
+}
+
 /// Clean borderless column-aligned table (modern CLI style: uppercase dim
-/// headers, 2-space column gutters, no heavy box-drawing noise).
+/// headers, optional right-aligned numeric columns, 2-space column gutters).
 #[derive(Debug, Default)]
 pub struct Table {
     headers: Vec<String>,
     rows: Vec<Vec<String>>,
+    right_aligned: Vec<usize>,
     indent: usize,
+    rule: bool,
 }
 
 impl Table {
@@ -288,7 +738,9 @@ impl Table {
         Self {
             headers: headers.iter().map(|h| h.to_ascii_uppercase()).collect(),
             rows: Vec::new(),
+            right_aligned: Vec::new(),
             indent: 0,
+            rule: false,
         }
     }
 
@@ -298,8 +750,32 @@ impl Table {
         self
     }
 
+    /// Right-align the given zero-based column indices (ideal for numeric / byte / percentage columns).
+    #[must_use]
+    pub fn align_right(mut self, cols: &[usize]) -> Self {
+        self.right_aligned = cols.to_vec();
+        self
+    }
+
+    /// Draw a subtle dimmed underline rule under the header row.
+    #[must_use]
+    pub fn with_rule(mut self) -> Self {
+        self.rule = true;
+        self
+    }
+
     pub fn row(&mut self, cells: impl IntoIterator<Item = impl Into<String>>) {
         self.rows.push(cells.into_iter().map(Into::into).collect());
+    }
+
+    fn format_cell(&self, col: usize, text: &str, width: usize, is_last: bool) -> String {
+        if self.right_aligned.contains(&col) {
+            pad_left(text, width)
+        } else if is_last {
+            text.to_owned()
+        } else {
+            pad_right(text, width)
+        }
     }
 
     #[must_use]
@@ -327,21 +803,37 @@ impl Table {
             out.push_str(&pad);
             for (i, h) in self.headers.iter().enumerate() {
                 let styled = style::dim(h);
-                if i + 1 < cols {
-                    let _ = write!(out, "{}  ", pad_right(&styled, widths[i]));
+                let is_last = i + 1 >= cols;
+                let cell = self.format_cell(i, &styled, widths[i], is_last);
+                if is_last {
+                    out.push_str(&cell);
                 } else {
-                    out.push_str(&styled);
+                    let _ = write!(out, "{cell}  ");
                 }
             }
             out.push('\n');
+            if self.rule {
+                out.push_str(&pad);
+                for (i, &w) in widths.iter().enumerate() {
+                    let seg = style::dim(&"─".repeat(w.max(1)));
+                    if i + 1 < cols {
+                        let _ = write!(out, "{seg}  ");
+                    } else {
+                        out.push_str(&seg);
+                    }
+                }
+                out.push('\n');
+            }
         }
         for row in &self.rows {
             out.push_str(&pad);
             for (i, cell) in row.iter().enumerate() {
-                if i + 1 < row.len() {
-                    let _ = write!(out, "{}  ", pad_right(cell, widths[i]));
+                let is_last = i + 1 >= row.len();
+                let formatted = self.format_cell(i, cell, widths[i], is_last);
+                if is_last {
+                    out.push_str(&formatted);
                 } else {
-                    out.push_str(cell);
+                    let _ = write!(out, "{formatted}  ");
                 }
             }
             out.push('\n');
@@ -420,6 +912,28 @@ mod tests {
         assert!(lines[0].contains("NAME") && lines[0].contains("STATUS"));
         assert!(lines[1].starts_with("node          "));
         assert!(lines[2].starts_with("proof-server  absent"));
+    }
+
+    #[test]
+    fn table_right_aligns_numeric_columns_and_renders_rule() {
+        let mut t = Table::new(&["circuit", "k", "rows"])
+            .align_right(&[1, 2])
+            .with_rule();
+        t.row(["inc", "8", "120"]);
+        t.row(["attestAgeGte", "14", "16,356"]);
+        let rendered = t.render();
+        let lines: Vec<&str> = rendered.lines().collect();
+        assert_eq!(lines.len(), 4);
+        assert!(lines[1].contains("────"));
+        assert!(lines[2].ends_with(" 8     120"));
+        assert!(lines[3].ends_with("14  16,356"));
+    }
+
+    #[test]
+    fn progress_bar_clamps_and_matches_width() {
+        assert_eq!(visible_len(&progress_bar(0.0, 10)), 10);
+        assert_eq!(visible_len(&progress_bar(50.0, 10)), 10);
+        assert_eq!(visible_len(&progress_bar(150.0, 10)), 10);
     }
 
     #[test]

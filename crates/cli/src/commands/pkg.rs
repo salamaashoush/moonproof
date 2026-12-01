@@ -58,31 +58,36 @@ async fn cmd_install(args: &PkgInstallArgs) -> Result<()> {
     }
 
     if report.lockfile.packages.is_empty() {
-        println!("No Compact dependencies declared in [dependencies] of moonproof.toml.");
+        crate::output::hint("no Compact dependencies declared in [dependencies] of moonproof.toml");
         return Ok(());
     }
 
+    let mut table = crate::output::Table::new(&["package", "source", "rev", "files", "sha256"])
+        .indent(2)
+        .align_right(&[3])
+        .with_rule();
     for (name, pkg) in &report.lockfile.packages {
         let rev = pkg.resolved_rev.as_deref().unwrap_or("-");
-        println!(
-            "  installed {name} ({}, rev {}, {} .compact file(s), sha256 {}..)",
-            pkg.source,
-            &rev[..rev.len().min(12)],
-            pkg.compact_files,
-            &pkg.sha256[..12.min(pkg.sha256.len())]
-        );
+        table.row([
+            crate::output::style::bold(name),
+            crate::output::style::cyan(&pkg.source),
+            crate::output::style::dim(&rev[..rev.len().min(12)]),
+            pkg.compact_files.to_string(),
+            crate::output::style::hash(&format!("{}…", &pkg.sha256[..12.min(pkg.sha256.len())])),
+        ]);
     }
+    table.print();
     for warn in &report.pragma_warnings {
-        eprintln!(
-            "warning: `{}` ({}) declares `pragma language_version {}`, incompatible with active compactc {}",
+        crate::output::warn(&format!(
+            "`{}` ({}) declares `pragma language_version {}`, incompatible with active compactc {}",
             warn.package, warn.file, warn.constraint, warn.compiler_version
-        );
+        ));
     }
-    println!(
-        "Materialized {} package(s) into {}",
-        report.lockfile.packages.len(),
-        deps_dir(&project_root).display()
-    );
+    crate::output::success(&format!(
+        "materialized {} package(s) into {}",
+        crate::output::style::bold(&report.lockfile.packages.len().to_string()),
+        crate::output::style::path(&deps_dir(&project_root).display().to_string())
+    ));
     Ok(())
 }
 
@@ -116,19 +121,19 @@ async fn cmd_add(args: &PkgAddArgs) -> Result<()> {
     }
 
     if let Some(pkg) = report.lockfile.packages.get(&args.name) {
-        println!(
-            "Added `{}` ({}, {} .compact file(s), sha256 {}..)",
-            args.name,
-            pkg.source,
+        crate::output::success(&format!(
+            "added {} {} ({} .compact file(s), sha256 {})",
+            crate::output::style::bold(&args.name),
+            crate::output::style::dim(&pkg.source),
             pkg.compact_files,
-            &pkg.sha256[..12.min(pkg.sha256.len())]
-        );
+            crate::output::style::hash(&format!("{}…", &pkg.sha256[..12.min(pkg.sha256.len())]))
+        ));
     }
     for warn in &report.pragma_warnings {
-        eprintln!(
-            "warning: `{}` ({}) declares `pragma language_version {}`, incompatible with active compactc {}",
+        crate::output::warn(&format!(
+            "`{}` ({}) declares `pragma language_version {}`, incompatible with active compactc {}",
             warn.package, warn.file, warn.constraint, warn.compiler_version
-        );
+        ));
     }
     Ok(())
 }
@@ -153,7 +158,12 @@ async fn cmd_remove(args: &PkgRemoveArgs) -> Result<()> {
             "remaining": report.lockfile.packages.len(),
         }))?;
     } else {
-        println!("Removed `{}` from moonproof.toml and .moonproof/deps/", args.name);
+        crate::output::success(&format!(
+            "removed {} from {} and {}",
+            crate::output::style::bold(&args.name),
+            crate::output::style::path("moonproof.toml"),
+            crate::output::style::path(".moonproof/deps/")
+        ));
     }
     Ok(())
 }
@@ -172,23 +182,25 @@ fn cmd_list(_args: &PkgListArgs) -> Result<()> {
     }
 
     if cfg.merged.dependencies.is_empty() {
-        println!("No Compact dependencies declared in moonproof.toml.");
+        crate::output::hint("no Compact dependencies declared in moonproof.toml");
         return Ok(());
     }
 
+    let mut table = crate::output::Table::new(&["package", "status", "source", "rev", "pragma", "sha256"])
+        .with_rule();
     for (name, spec) in &cfg.merged.dependencies {
         let locked = lock.as_ref().and_then(|l| l.packages.get(name));
-        let status = if let Some(entry) = locked {
+        if let Some(entry) = locked {
             let rev = entry.resolved_rev.as_deref().unwrap_or("-");
-            let pragma = entry.pragma_version.as_deref().unwrap_or("unspecified");
-            format!(
-                "{} (rev {}, {} .compact, pragma {}, sha256 {}..)",
-                entry.source,
-                &rev[..rev.len().min(12)],
-                entry.compact_files,
-                pragma,
-                &entry.sha256[..12.min(entry.sha256.len())]
-            )
+            let pragma = entry.pragma_version.as_deref().unwrap_or("-");
+            table.row([
+                crate::output::style::bold(name),
+                crate::output::style::green("installed"),
+                crate::output::style::cyan(&entry.source),
+                crate::output::style::dim(&rev[..rev.len().min(12)]),
+                crate::output::style::dim(pragma),
+                crate::output::style::hash(&format!("{}…", &entry.sha256[..12.min(entry.sha256.len())])),
+            ]);
         } else {
             let src = spec
                 .path
@@ -196,10 +208,17 @@ fn cmd_list(_args: &PkgListArgs) -> Result<()> {
                 .or(spec.git.as_deref())
                 .or(spec.npm.as_deref())
                 .unwrap_or("?");
-            format!("{src} (not installed — run `moonproof pkg install`)")
-        };
-        println!("  {name}: {status}");
+            table.row([
+                crate::output::style::bold(name),
+                crate::output::style::yellow("not installed"),
+                crate::output::style::dim(src),
+                crate::output::style::dim("-"),
+                crate::output::style::dim("-"),
+                crate::output::style::dim("run `moonproof pkg install`"),
+            ]);
+        }
     }
+    table.print();
     Ok(())
 }
 
@@ -210,10 +229,14 @@ fn cmd_verify(_args: &PkgVerifyArgs) -> Result<()> {
     if crate::output::is_json(false) {
         crate::output::print_json(&report)?;
     } else if report.passed() {
-        println!("OK: verified {} Compact package(s) against moonproof.lock", report.verified);
+        crate::output::success(&format!(
+            "verified {} Compact package(s) against {}",
+            crate::output::style::bold(&report.verified.to_string()),
+            crate::output::style::path("moonproof.lock")
+        ));
     } else {
         for f in &report.failures {
-            eprintln!("FAIL: {f}");
+            crate::output::fail(f);
         }
     }
 

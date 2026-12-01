@@ -62,20 +62,21 @@ pub(crate) async fn submit_proven_bytes(
         .context("wait for transaction finalization")?;
 
     if crate::output::is_json(false) {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&serde_json::json!({
-                "tx_hash": tx_data.tx_hash.0,
-                "block_height": tx_data.block_height,
-                "status": format!("{:?}", tx_data.status),
-                "network": network.name,
-            }))?
-        );
+        crate::output::print_json(&serde_json::json!({
+            "tx_hash": tx_data.tx_hash.0,
+            "block_height": tx_data.block_height,
+            "status": format!("{:?}", tx_data.status),
+            "network": network.name,
+        }))?;
     } else {
-        println!(
-            "submitted tx {} (block {}, status {:?})",
-            tx_data.tx_hash.0, tx_data.block_height, tx_data.status
-        );
+        crate::output::success(&format!(
+            "submitted tx {} {}",
+            crate::output::style::hash(&tx_data.tx_hash.0),
+            crate::output::style::dim(&format!(
+                "(block {}, status {:?}, network {})",
+                tx_data.block_height, tx_data.status, network.name
+            ))
+        ));
     }
     Ok(())
 }

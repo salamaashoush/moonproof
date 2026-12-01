@@ -9,8 +9,8 @@ use std::path::Path;
 use anyhow::{anyhow, bail, Context, Result};
 use moonproof_codegen_core::load_typed_contract_ir;
 use moonproof_contracts::profile::{
-    diff_snapshots, profile_contract_dir, CircuitDiff, CircuitProfile, ContractProfile,
-    CostDimension, DeployProfile, ProfileOptions, SnapshotDiff, SnapshotFile, SnapshotPolicy,
+    diff_snapshots, profile_contract_dir, CircuitDiff, ContractProfile, CostDimension,
+    DeployProfile, ProfileOptions, SnapshotDiff, SnapshotFile, SnapshotPolicy,
 };
 use moonproof_contracts::DEFAULT_MAX_TX_BYTES;
 use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider as _};
@@ -115,7 +115,11 @@ async fn run_async(args: ProfileArgs) -> Result<()> {
     } else {
         print_snapshot_human(&snapshot, args.opcodes);
         if write_file {
-            println!("Wrote profile to {}", args.file.display());
+            println!();
+            crate::output::success(&format!(
+                "wrote profile snapshot to {}",
+                crate::output::style::path(&args.file.display().to_string())
+            ));
         }
     }
 
@@ -304,8 +308,15 @@ fn print_snapshot_human(snapshot: &SnapshotFile, show_opcodes: bool) {
     for (idx, contract) in snapshot.contracts.values().enumerate() {
         if idx > 0 {
             println!();
+            crate::output::rule();
+            println!();
         }
-        print_contract_human(contract, &snapshot.ledger_era, &snapshot.params_source, show_opcodes);
+        print_contract_human(
+            contract,
+            &snapshot.ledger_era,
+            &snapshot.params_source,
+            show_opcodes,
+        );
     }
 }
 
@@ -315,110 +326,178 @@ fn print_contract_human(
     params_source: &str,
     show_opcodes: bool,
 ) {
-    println!(
-        "Contract: {} ({ledger_era}, params: {params_source})",
-        contract.name
+    use crate::output::{self, style};
+
+    output::banner(
+        &format!("Contract: {}", contract.name),
+        Some(&format!("{ledger_era} · params: {params_source}")),
     );
     println!();
 
-    let name_width = contract
-        .circuits
-        .keys()
-        .map(String::len)
-        .max()
-        .unwrap_or(7)
-        .max(7);
+    output::section(&format!("Circuits ({})", contract.circuits.len()));
+    let mut table = output::Table::new(&[
+        "circuit",
+        "zkir",
+        "k",
+        "rows / 2^k",
+        "util",
+        "headroom",
+        "pk",
+        "vk",
+    ])
+    .indent(2)
+    .align_right(&[2, 3, 5, 6, 7])
+    .with_rule();
 
-    println!("Circuits ({}):", contract.circuits.len());
-    println!(
-        "  {:<name_width$}  {:>4}  {:>2}  {:>19}  {:>7}  {:>9}  {:>9}  {:>9}",
-        "circuit", "zkir", "k", "rows / 2^k", "util", "headroom", "pk", "vk"
-    );
     let mut any_near_cliff = false;
     for c in contract.circuits.values() {
         if c.near_cliff {
             any_near_cliff = true;
         }
-        print_circuit_row(c, name_width, show_opcodes);
+        let pct = f64::from(c.utilization_bps) / 100.0;
+        let bar = output::progress_bar(pct, 8);
+        let pct_str = format!("{pct:>5.1}%");
+        let styled_pct = if c.near_cliff {
+            style::bold_yellow(&format!("{pct_str}!"))
+        } else if pct >= 75.0 {
+            style::yellow(&pct_str)
+        } else {
+            style::green(&pct_str)
+        };
+        let rows_domain = format!("{} / {}", format_int(c.rows as u64), format_int(c.domain_size));
+        table.row([
+            style::bold(&c.name),
+            style::dim(&format!("v{}", c.zkir_version)),
+            style::bold_cyan(&c.k.to_string()),
+            rows_domain,
+            format!("{bar} {styled_pct}"),
+            if c.near_cliff {
+                style::bold_yellow(&format_int(c.headroom_rows))
+            } else {
+                style::dim(&format_int(c.headroom_rows))
+            },
+            format_bytes(c.prover_key_bytes),
+            style::dim(&format_bytes(c.verifier_key_bytes)),
+        ]);
     }
+    table.print();
+
+    if show_opcodes {
+        for c in contract.circuits.values() {
+            if !c.opcode_histogram.is_empty() {
+                let mut ops: Vec<(&String, &usize)> = c.opcode_histogram.iter().collect();
+                ops.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+                let summary: Vec<String> = ops
+                    .into_iter()
+                    .take(8)
+                    .map(|(op, count)| format!("{}={}", style::cyan(op), count))
+                    .collect();
+                let total = c.instruction_count.unwrap_or(0);
+                println!(
+                    "  {} {} {}",
+                    style::bold(&c.name),
+                    style::dim(&format!("({total} ops):")),
+                    summary.join(", ")
+                );
+            }
+        }
+    }
+
     if any_near_cliff {
-        println!("  (! = >=85% of 2^k domain; close to next k cliff)");
+        output::hint("! = >=85% of 2^k domain; close to next Halo2 k cliff");
     }
 
     println!();
     match (&contract.deploy, &contract.deploy_note) {
         (Some(deploy), _) => print_deploy_human(deploy),
-        (None, Some(note)) => println!("Deploy Budget: skipped ({note})"),
-        (None, None) => println!("Deploy Budget: unavailable"),
-    }
-}
-
-fn print_circuit_row(c: &CircuitProfile, name_width: usize, show_opcodes: bool) {
-    let cliff = if c.near_cliff { "!" } else { " " };
-    let util_pct = format!("{:.1}%{cliff}", f64::from(c.utilization_bps) / 100.0);
-    let rows_domain = format!("{} / {}", format_int(c.rows as u64), format_int(c.domain_size));
-    println!(
-        "  {:<name_width$}  v{:<3}  {:>2}  {:>19}  {:>7}  {:>9}  {:>9}  {:>9}",
-        c.name,
-        c.zkir_version,
-        c.k,
-        rows_domain,
-        util_pct,
-        format_int(c.headroom_rows),
-        format_bytes(c.prover_key_bytes),
-        format_bytes(c.verifier_key_bytes),
-    );
-    if show_opcodes && !c.opcode_histogram.is_empty() {
-        let mut ops: Vec<(&String, &usize)> = c.opcode_histogram.iter().collect();
-        ops.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
-        let summary: Vec<String> = ops
-            .into_iter()
-            .take(8)
-            .map(|(op, count)| format!("{op}={count}"))
-            .collect();
-        let total = c.instruction_count.unwrap_or(0);
-        println!("    opcodes ({total} total): {}", summary.join(", "));
+        (None, Some(note)) => {
+            output::section("Deploy Budget");
+            output::hint(&format!("skipped ({note})"));
+        }
+        (None, None) => {
+            output::section("Deploy Budget");
+            output::hint("unavailable");
+        }
     }
 }
 
 fn print_deploy_human(d: &DeployProfile) {
-    println!("Deploy Budget (single-shot vs incremental):");
+    use crate::output::{self, style};
+
+    output::section("Deploy Budget (single-shot vs incremental)");
+    let mut kv = output::Kv::new().indent(2);
     if d.single_shot_fits {
-        println!("  Fits single tx : YES (1 transaction)");
+        kv.row(
+            "Fits single tx",
+            format!("{} {}", style::tag_ok("YES"), style::dim("(1 transaction)")),
+        );
     } else {
-        println!(
-            "  Fits single tx : NO -> requires {} transactions (1 deploy + {} maintenance pass(es))",
-            d.total_transactions, d.maintenance_passes
+        kv.row(
+            "Fits single tx",
+            format!(
+                "{} {} {} transactions {}",
+                style::tag_warn("NO"),
+                output::badge::arrow(),
+                style::bold(&d.total_transactions.to_string()),
+                style::dim(&format!("(1 deploy + {} maintenance pass(es))", d.maintenance_passes))
+            ),
         );
     }
-    println!(
-        "  Bottleneck     : {} ({:.1}% of per-tx node cap)",
-        d.bottleneck_dimension,
-        bottleneck_pct(d)
+    let b_pct = bottleneck_pct(d);
+    let b_str = format!("{b_pct:.1}% of per-tx node cap");
+    kv.row(
+        "Bottleneck",
+        format!(
+            "{} ({})",
+            style::bold(&d.bottleneck_dimension),
+            if b_pct > 100.0 {
+                style::bold_red(&b_str)
+            } else if b_pct >= 80.0 {
+                style::yellow(&b_str)
+            } else {
+                style::dim(&b_str)
+            }
+        ),
     );
-    print_dim_bytes("tx_bytes", &d.tx_bytes);
-    print_dim_time("compute_time", &d.compute_time_ps);
-    print_dim_time("read_time", &d.read_time_ps);
-    print_dim_bytes("block_usage", &d.block_usage);
-    print_dim_bytes("bytes_written", &d.bytes_written);
+    kv.row("tx_bytes", format_dim_bytes(&d.tx_bytes));
+    kv.row("compute_time", format_dim_time(&d.compute_time_ps));
+    kv.row("read_time", format_dim_time(&d.read_time_ps));
+    kv.row("block_usage", format_dim_bytes(&d.block_usage));
+    kv.row("bytes_written", format_dim_bytes(&d.bytes_written));
     if d.bytes_churned.used > 0 {
-        print_dim_bytes("bytes_churned", &d.bytes_churned);
+        kv.row("bytes_churned", format_dim_bytes(&d.bytes_churned));
     }
     let scope = if d.single_shot_fits {
         "single-shot"
     } else {
         "total across planned passes"
     };
-    println!(
-        "  Deploy DUST    : {} DUST ({} Specks, 0-block margin, {scope})",
-        format_dust(d.estimated_dust_specks),
-        format_u128(d.estimated_dust_specks)
+    kv.row(
+        "Deploy DUST",
+        format!(
+            "{} {}",
+            style::amount(&format!("{} DUST", format_dust(d.estimated_dust_specks))),
+            style::dim(&format!(
+                "({} Specks, 0-block margin, {scope})",
+                format_u128(d.estimated_dust_specks)
+            ))
+        ),
     );
-    println!(
-        "  With 5-blk mgn : {} DUST ({} Specks)",
-        format_dust(d.estimated_dust_with_margin_specks),
-        format_u128(d.estimated_dust_with_margin_specks)
+    kv.row(
+        "With 5-blk mgn",
+        format!(
+            "{} {}",
+            style::amount(&format!(
+                "{} DUST",
+                format_dust(d.estimated_dust_with_margin_specks)
+            )),
+            style::dim(&format!(
+                "({} Specks)",
+                format_u128(d.estimated_dust_with_margin_specks)
+            ))
+        ),
     );
+    kv.print();
 }
 
 fn bottleneck_pct(d: &DeployProfile) -> f64 {
@@ -436,33 +515,55 @@ fn bottleneck_pct(d: &DeployProfile) -> f64 {
     f64::from(max_bps) / 100.0
 }
 
-fn print_dim_bytes(label: &str, dim: &CostDimension) {
-    let flag = if dim.exceeded() { " EXCEEDED" } else { "" };
-    println!(
-        "  {label:<14} : {:>10} / {:>10} B  ({:>5.1}%{flag})",
+fn format_dim_bytes(dim: &CostDimension) -> String {
+    use crate::output::{self, style};
+
+    let pct = f64::from(dim.pct_bps) / 100.0;
+    let bar = output::progress_bar(pct, 10);
+    let pct_s = format!("{pct:>5.1}%");
+    let styled_pct = if dim.exceeded() {
+        format!("{} {}", style::bold_red(&pct_s), style::tag_fail("EXCEEDED"))
+    } else if pct >= 75.0 {
+        style::yellow(&pct_s)
+    } else {
+        style::green(&pct_s)
+    };
+    format!(
+        "{:>10} / {:>10} B  {bar} {styled_pct}",
         format_int(dim.used),
         format_int(dim.limit),
-        f64::from(dim.pct_bps) / 100.0,
-    );
+    )
 }
 
 #[allow(clippy::cast_precision_loss)]
-fn print_dim_time(label: &str, dim: &CostDimension) {
-    let flag = if dim.exceeded() { " EXCEEDED" } else { "" };
+fn format_dim_time(dim: &CostDimension) -> String {
+    use crate::output::{self, style};
+
+    let pct = f64::from(dim.pct_bps) / 100.0;
+    let bar = output::progress_bar(pct, 10);
     let used_ms = (dim.used as f64) / 1_000_000_000.0;
     let limit_ms = (dim.limit as f64) / 1_000_000_000.0;
-    println!(
-        "  {label:<14} : {:>8.2} ms / {:>7.1} ms ({:>5.1}%{flag})",
-        used_ms,
-        limit_ms,
-        f64::from(dim.pct_bps) / 100.0,
-    );
+    let pct_s = format!("{pct:>5.1}%");
+    let styled_pct = if dim.exceeded() {
+        format!("{} {}", style::bold_red(&pct_s), style::tag_fail("EXCEEDED"))
+    } else if pct >= 75.0 {
+        style::yellow(&pct_s)
+    } else {
+        style::green(&pct_s)
+    };
+    format!("{used_ms:>8.2} ms / {limit_ms:>7.1} ms  {bar} {styled_pct}")
 }
 
 fn print_diff_human(diff: &SnapshotDiff, baseline_path: &Path) {
-    println!("Snapshot diff vs {}:", baseline_path.display());
+    use crate::output::{self, style};
+
+    output::banner(
+        "Profile Snapshot Diff",
+        Some(&baseline_path.display().to_string()),
+    );
     for contract in &diff.contracts {
-        println!("\nContract: {}", contract.contract);
+        println!();
+        output::section(&format!("Contract: {}", contract.contract));
         for c in &contract.circuits {
             print_circuit_diff_line(c);
         }
@@ -470,8 +571,8 @@ fn print_diff_human(diff: &SnapshotDiff, baseline_path: &Path) {
             let dust_pct = d
                 .dust_pct_change
                 .map_or_else(String::new, |p| format!(" ({p:+.2}%)"));
-            println!(
-                "  deploy: txs {} -> {} ({:+}), bytes {:+}, bytes_written {:+}, dust {:+} Specks{dust_pct}",
+            let line = format!(
+                "deploy: txs {} -> {} ({:+}), bytes {:+}, bytes_written {:+}, dust {:+} Specks{dust_pct}",
                 d.baseline_transactions,
                 d.current_transactions,
                 d.transactions_delta,
@@ -479,55 +580,102 @@ fn print_diff_human(diff: &SnapshotDiff, baseline_path: &Path) {
                 d.bytes_written_delta,
                 d.dust_delta_specks,
             );
+            let styled = if d.transactions_delta > 0 || d.bytes_written_delta > 0 {
+                style::yellow(&line)
+            } else if d.transactions_delta < 0 || d.bytes_written_delta < 0 {
+                style::green(&line)
+            } else {
+                style::dim(&line)
+            };
+            println!("  {} {styled}", output::badge::info());
         }
     }
     println!();
     if diff.regressions.is_empty() {
-        println!("Result: OK (0 regressions)");
+        output::success(&format!(
+            "{} {}",
+            style::tag_ok("OK"),
+            style::dim("(0 regressions)")
+        ));
     } else {
-        println!("Regressions ({}):", diff.regressions.len());
+        output::fail(&format!(
+            "{} regression(s) detected:",
+            diff.regressions.len()
+        ));
         for r in &diff.regressions {
             match &r.circuit {
-                Some(circ) => println!("  FAIL {}:{} — {}", r.contract, circ, r.message),
-                None => println!("  FAIL {} — {}", r.contract, r.message),
+                Some(circ) => output::fail(&format!(
+                    "{}:{} — {}",
+                    output::err_style::bold(&r.contract),
+                    output::err_style::cyan(circ),
+                    r.message
+                )),
+                None => output::fail(&format!(
+                    "{} — {}",
+                    output::err_style::bold(&r.contract),
+                    r.message
+                )),
             }
         }
     }
 }
 
 fn print_circuit_diff_line(c: &CircuitDiff) {
+    use crate::output::style;
+
     match c.status.as_str() {
         "added" => println!(
-            "  + {} (k={}, rows={})",
-            c.circuit,
-            c.current_k.unwrap_or(0),
-            c.current_rows.unwrap_or(0)
+            "  {} {} {}",
+            style::bold_green("+"),
+            style::bold(&c.circuit),
+            style::green(&format!(
+                "(k={}, rows={})",
+                c.current_k.unwrap_or(0),
+                c.current_rows.unwrap_or(0)
+            ))
         ),
         "removed" => println!(
-            "  - {} (was k={}, rows={})",
-            c.circuit,
-            c.baseline_k.unwrap_or(0),
-            c.baseline_rows.unwrap_or(0)
+            "  {} {} {}",
+            style::bold_red("-"),
+            style::bold(&c.circuit),
+            style::red(&format!(
+                "(was k={}, rows={})",
+                c.baseline_k.unwrap_or(0),
+                c.baseline_rows.unwrap_or(0)
+            ))
         ),
         "unchanged" => println!(
-            "  = {} (k={}, rows={})",
-            c.circuit,
-            c.current_k.unwrap_or(0),
-            c.current_rows.unwrap_or(0)
+            "  {} {}",
+            style::dim("="),
+            style::dim(&format!(
+                "{} (k={}, rows={})",
+                c.circuit,
+                c.current_k.unwrap_or(0),
+                c.current_rows.unwrap_or(0)
+            ))
         ),
         _ => {
             let pct = c
                 .rows_pct_change
                 .map_or_else(String::new, |p| format!(" ({p:+.2}%)"));
-            println!(
-                "  ~ {} (k {}->{}, rows {}->{} ({:+}){pct}, vk {:+} B)",
-                c.circuit,
+            let detail = format!(
+                "(k {}->{}, rows {}->{} ({:+}){pct}, vk {:+} B)",
                 c.baseline_k.unwrap_or(0),
                 c.current_k.unwrap_or(0),
                 c.baseline_rows.unwrap_or(0),
                 c.current_rows.unwrap_or(0),
                 c.rows_delta,
                 c.vk_bytes_delta,
+            );
+            let styled_detail = if c.current_k > c.baseline_k || c.rows_delta > 0 {
+                style::yellow(&detail)
+            } else {
+                style::green(&detail)
+            };
+            println!(
+                "  {} {} {styled_detail}",
+                style::bold_yellow("~"),
+                style::bold(&c.circuit),
             );
         }
     }

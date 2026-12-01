@@ -33,7 +33,10 @@ pub fn run(args: &ConsoleArgs) -> Result<()> {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("creating {}", parent.display()))?;
     }
-    println!("moonproof console v{}", env!("CARGO_PKG_VERSION"));
+    crate::output::banner(
+        "moonproof console",
+        Some(&format!("v{}", env!("CARGO_PKG_VERSION"))),
+    );
     let mut command = runtime.console(&history)?;
     let project_root = resolve_project_root();
     pass_session(

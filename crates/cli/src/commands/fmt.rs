@@ -67,7 +67,7 @@ pub fn run_fmt(args: &FmtArgs) -> Result<()> {
                 files: Vec::new(),
             })?;
         } else {
-            println!("No .compact files found.");
+            output::hint("no .compact files found");
         }
         return Ok(());
     }
@@ -111,7 +111,7 @@ pub fn run_fixup(args: &FixupArgs) -> Result<()> {
                 files: Vec::new(),
             })?;
         } else {
-            println!("No .compact files found.");
+            output::hint("no .compact files found");
         }
         return Ok(());
     }
@@ -184,25 +184,33 @@ fn emit_report(
         if changed_count == 0 {
             output::success(&format!(
                 "{verb}: {} file(s) already up to date",
-                statuses.len()
+                output::style::bold(&statuses.len().to_string())
             ));
         } else {
             for s in statuses.iter().filter(|s| s.changed) {
-                eprintln!("  needs {verb}: {}", s.path);
+                output::warn(&format!(
+                    "needs {verb}: {}",
+                    output::err_style::path(&s.path)
+                ));
             }
-            eprintln!(
-                "{changed_count} of {} file(s) need `moonproof {verb}`",
-                statuses.len()
-            );
+            output::fail(&format!(
+                "{changed_count} of {} file(s) need {}",
+                statuses.len(),
+                output::err_style::cmd(&format!("moonproof {verb}"))
+            ));
         }
     } else if changed_count == 0 {
         output::success(&format!(
             "{verb}: {} file(s) unchanged",
-            statuses.len()
+            output::style::bold(&statuses.len().to_string())
         ));
     } else {
         for s in statuses.iter().filter(|s| s.changed) {
-            println!("  updated {}", s.path);
+            println!(
+                "  {} updated {}",
+                output::badge::ok(),
+                output::style::path(&s.path)
+            );
         }
         output::success(&format!(
             "{verb}: updated {changed_count} of {} file(s)",
@@ -277,10 +285,13 @@ fn walk_compact_dir(dir: &Path, out: &mut BTreeSet<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-/// Emit a concise line-level diff without requiring an external `diff` binary.
+/// Emit a concise colored line-level diff without requiring an external `diff` binary.
 fn print_simple_diff(label: &str, before: &str, after: &str) {
-    println!("--- {label}");
-    println!("+++ {label} (formatted)");
+    println!("{}", output::style::diff_line(&format!("--- {label}")));
+    println!(
+        "{}",
+        output::style::diff_line(&format!("+++ {label} (formatted)"))
+    );
     let old_lines: Vec<&str> = before.lines().collect();
     let new_lines: Vec<&str> = after.lines().collect();
     let max_len = old_lines.len().max(new_lines.len());
@@ -289,10 +300,10 @@ fn print_simple_diff(label: &str, before: &str, after: &str) {
         let new = new_lines.get(idx).copied();
         if old != new {
             if let Some(o) = old {
-                println!("-{:>4} | {o}", idx + 1);
+                println!("{}", output::style::diff_line(&format!("-{:>4} | {o}", idx + 1)));
             }
             if let Some(n) = new {
-                println!("+{:>4} | {n}", idx + 1);
+                println!("{}", output::style::diff_line(&format!("+{:>4} | {n}", idx + 1)));
             }
         }
     }

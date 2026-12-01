@@ -54,19 +54,18 @@ async fn start(args: DevStartArgs) -> Result<()> {
     });
     tracing::info!(ledger = ledger.as_str(), "harness ledger generation");
     if ledger.as_str() != moonproof_ledger::ERA.as_str() {
-        eprintln!(
-            "note: starting a {} stack, but this binary was built against {}.",
+        output::warn(&format!(
+            "starting a {} stack, but this binary was built against {} — `moonproof wallet` / `contract` commands will not talk to it",
             ledger.as_str(),
             moonproof_ledger::ERA,
-        );
-        eprintln!("      `moonproof wallet` / `contract` commands will not be able to talk to it.");
+        ));
     }
 
     if args.no_proof_server {
         spec.services.retain(|s| s.key != "proof-server");
-        eprintln!("note: --no-proof-server set; skipping the proof-server docker container.");
-        eprintln!("      run `moonproof prove serve` in another shell, or wire your dApp to");
-        eprintln!("      `cliProvingProvider` / `localProvingProvider` from @moonproof/sdk.");
+        output::einfo(
+            "--no-proof-server set; skipping Docker proof-server container (run `moonproof prove serve` or use `localProvingProvider`)",
+        );
     }
 
     tracing::info!(network = %spec.docker_network, "ensuring docker network");
@@ -225,14 +224,19 @@ async fn stream_one(
 
 async fn stream_aggregated_logs(docker: &Docker, spec: &spec::HarnessSpec) -> Result<()> {
     let mut joinset = tokio::task::JoinSet::new();
-    for svc in &spec.services {
+    for (idx, svc) in spec.services.iter().enumerate() {
         let docker = docker.clone();
         let name = svc.container_name.clone();
+        let tag = match idx % 3 {
+            0 => output::style::cyan(&format!("[{name}]")),
+            1 => output::style::magenta(&format!("[{name}]")),
+            _ => output::style::green(&format!("[{name}]")),
+        };
         joinset.spawn(async move {
             let mut s = orchestrator::tail_logs(&docker, &name, true, 50, None);
             while let Some(item) = s.next().await {
                 match item {
-                    Ok(chunk) => print!("[{name}] {}", chunk_to_string(&chunk)),
+                    Ok(chunk) => print!("{tag} {}", chunk_to_string(&chunk)),
                     Err(_) => break,
                 }
             }

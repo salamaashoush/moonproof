@@ -135,23 +135,18 @@ pub fn run_at(parent: &Path, args: &InitArgs) -> Result<()> {
     output::success(&format!(
         "scaffolded {} at {} {}",
         output::style::bold(&vars.name),
-        dir.display(),
+        output::style::path(&dir.display().to_string()),
         output::style::dim(&format!(
             "(language: {lang_slug}, templates: {}, deps: {dep_mode:?})",
             source.describe()
         )),
     ));
-    println!();
-    output::section("Next steps");
-    println!("  cd {}", dir.display());
-    println!(
-        "  moonproof test        {}",
-        output::style::dim("# build the contracts and run the tests")
-    );
-    println!(
-        "  moonproof dev start   {}",
-        output::style::dim("# start a local network to deploy to")
-    );
+    let cd_cmd = format!("cd {}", dir.display());
+    output::next_steps(&[
+        (&cd_cmd, "enter the project directory"),
+        ("moonproof test", "build contracts and run simulator tests"),
+        ("moonproof dev start", "start a local network to deploy to"),
+    ]);
     Ok(())
 }
 

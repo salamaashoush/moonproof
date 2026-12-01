@@ -76,7 +76,9 @@ impl TemplateSource {
         match fetch::clone(&url, &git_ref) {
             Ok(root) => Ok(Self::Github { url, git_ref, root }),
             Err(e) => {
-                eprintln!("warn: github fetch failed ({e:#}); falling back to bundled templates");
+                crate::output::warn(&format!(
+                    "github fetch failed ({e:#}); falling back to bundled templates"
+                ));
                 Ok(Self::Bundled {
                     root: materialize_bundled()?,
                 })

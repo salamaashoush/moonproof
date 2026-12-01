@@ -54,33 +54,46 @@ pub(crate) async fn request_public_faucet(
     // drip can't be requested headless — the operator solves the
     // challenge in the browser. We hand them the address + URL, then poll
     // the indexer (address-only, no keystore) until the funds land.
-    println!("Request NIGHT from the {} faucet:", network.name);
+    output::banner("Public Faucet", Some(&network.name));
     println!();
-    println!("  1. Open:  {browser_url}");
-    println!("  2. Paste this address as the recipient:");
-    println!("       {address}");
-    println!("  3. Solve the Cloudflare challenge and submit the drip.");
+    println!(
+        "  {} Open:  {}",
+        output::style::bold_cyan("1."),
+        output::style::underline(&browser_url)
+    );
+    println!(
+        "  {} Paste this recipient address:",
+        output::style::bold_cyan("2.")
+    );
+    println!("     {}", output::style::hash(&address));
+    println!(
+        "  {} Solve the Cloudflare challenge and submit the drip.",
+        output::style::bold_cyan("3.")
+    );
     println!();
 
     if no_wait {
-        println!(
-            "Skipping the wait (--no-wait). Run `moonproof faucet` again or \
-             `moonproof wallet balance` to confirm arrival."
+        output::hint(
+            "skipping the wait (--no-wait). Run `moonproof faucet` or `moonproof wallet balance` to confirm arrival.",
         );
         return Ok(());
     }
 
     if !moonproof_session::wallet::confirm::assume_yes() && io::stdin().is_terminal() {
-        print!("Press Enter once the drip is submitted (Ctrl+C to abort)... ");
+        print!(
+            "{} ",
+            output::style::dim("Press Enter once the drip is submitted (Ctrl+C to abort)...")
+        );
         io::stdout().flush().ok();
         let mut line = String::new();
         io::stdin().lock().read_line(&mut line)?;
     }
 
-    println!(
-        "polling {} for the drip (timeout {}s)...",
-        network.indexer_http, timeout
-    );
+    output::einfo(&format!(
+        "polling {} for drip {}",
+        output::err_style::cyan(&network.indexer_http),
+        output::err_style::dim(&format!("(timeout {timeout}s)..."))
+    ));
     let balances = poll_unshielded_arrival(
         &network.indexer_http,
         &address,
@@ -185,7 +198,8 @@ async fn drain_unshielded_once(
 }
 
 fn report_arrival(balances: &BTreeMap<String, i128>) {
-    println!("funds confirmed:");
+    output::success("funds confirmed");
+    let mut kv = output::Kv::new().indent(2);
     for (token, amount) in balances {
         if *amount <= 0 {
             continue;
@@ -193,11 +207,15 @@ fn report_arrival(balances: &BTreeMap<String, i128>) {
         if token == NIGHT_TOKEN_HEX {
             // Indexer reports raw Stars (1 NIGHT = 1e6); show the NIGHT value.
             let stars = u128::try_from(*amount).unwrap_or(0);
-            println!("  {} NIGHT", moonproof_wallet::format_night(stars));
+            kv.row(
+                "NIGHT",
+                output::style::amount(&format!("{} NIGHT", moonproof_wallet::format_night(stars))),
+            );
         } else {
-            println!("  {amount} (token {token})");
+            kv.row(token, output::style::amount(&amount.to_string()));
         }
     }
+    kv.print();
 }
 
 fn list(_args: &NetworkListArgs) -> Result<()> {

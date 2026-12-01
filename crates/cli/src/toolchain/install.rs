@@ -400,7 +400,14 @@ pub fn use_version(version: &str) -> Result<()> {
     let active = paths::active_version_file()?;
     fs::create_dir_all(active.parent().unwrap())?;
     fs::write(&active, version).with_context(|| format!("writing {}", active.display()))?;
-    println!("active compactc version: {version}");
+    if crate::output::is_json(false) {
+        crate::output::print_json(&serde_json::json!({ "active_version": version }))?;
+    } else {
+        crate::output::success(&format!(
+            "active compactc version set to {}",
+            crate::output::style::bold_cyan(version)
+        ));
+    }
     Ok(())
 }
 
@@ -408,17 +415,28 @@ pub fn use_version(version: &str) -> Result<()> {
 pub fn verify_all() -> Result<()> {
     let dir = paths::versions_dir()?;
     if !dir.is_dir() {
-        println!("(no compactc versions installed)");
+        if crate::output::is_json(false) {
+            crate::output::print_json(&serde_json::json!({ "versions": [], "ok": true }))?;
+        } else {
+            crate::output::hint("no compactc versions installed");
+        }
         return Ok(());
     }
     let mut all_ok = true;
+    let mut table = crate::output::Table::new(&["version", "status", "details"]).with_rule();
+    let mut json_rows = Vec::new();
     for entry in fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
         let entry = entry?;
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
         let Some(bin) = find_compactc(&entry.path()) else {
-            println!("{name} compactc missing under {}", entry.path().display());
+            table.row([
+                crate::output::style::bold(&name),
+                crate::output::style::tag_fail("MISSING"),
+                crate::output::style::dim(&format!("under {}", entry.path().display())),
+            ]);
+            json_rows.push(serde_json::json!({ "name": name, "ok": false, "error": "compactc binary missing" }));
             all_ok = false;
             continue;
         };
@@ -426,17 +444,39 @@ pub fn verify_all() -> Result<()> {
         match out {
             Ok(o) if o.status.success() => {
                 let v = String::from_utf8_lossy(&o.stdout).trim().to_owned();
-                println!("{name} ok ({v})");
+                table.row([
+                    crate::output::style::bold(&name),
+                    crate::output::style::tag_ok("OK"),
+                    crate::output::style::dim(&v),
+                ]);
+                json_rows.push(serde_json::json!({ "name": name, "ok": true, "version": v }));
             }
             Ok(o) => {
-                println!("{name} run failed: status {}", o.status);
+                let msg = format!("exit status {}", o.status);
+                table.row([
+                    crate::output::style::bold(&name),
+                    crate::output::style::tag_fail("FAIL"),
+                    crate::output::style::red(&msg),
+                ]);
+                json_rows.push(serde_json::json!({ "name": name, "ok": false, "error": msg }));
                 all_ok = false;
             }
             Err(e) => {
-                println!("{name} run failed: {e}");
+                let msg = e.to_string();
+                table.row([
+                    crate::output::style::bold(&name),
+                    crate::output::style::tag_fail("FAIL"),
+                    crate::output::style::red(&msg),
+                ]);
+                json_rows.push(serde_json::json!({ "name": name, "ok": false, "error": msg }));
                 all_ok = false;
             }
         }
+    }
+    if crate::output::is_json(false) {
+        crate::output::print_json(&serde_json::json!({ "ok": all_ok, "versions": json_rows }))?;
+    } else {
+        table.print();
     }
     if !all_ok {
         bail!("one or more installed compactc versions failed verification");

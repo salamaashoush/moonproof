@@ -334,27 +334,31 @@ fn render_human(report: &StatusReport) {
         output::hint("no [contracts.*] entries declared in moonproof.toml");
         return;
     }
-    let mut table = output::Table::new(&["CONTRACT", "BUILD", "DEPLOYED", "ENV VAR"]);
+    let mut table = output::Table::new(&["contract", "build", "deployed", "env var"]).with_rule();
     for c in &report.contracts {
         let build_cell = match c.ir_bytes {
-            Some(bytes) => format!("built ({} KB)", bytes / 1024),
-            None => "missing".to_owned(),
+            Some(bytes) => output::style::green(&format!("built ({} KB)", bytes / 1024)),
+            None => output::style::yellow("missing"),
         };
         let deployed_cell = c.deployed_address.as_deref().map_or_else(
-            || "-".to_owned(),
+            || output::style::dim("-"),
             |addr| {
                 if addr.len() > 16 {
-                    format!("{}...{}", &addr[..10], &addr[addr.len() - 6..])
+                    output::style::hash(&format!("{}…{}", &addr[..10], &addr[addr.len() - 6..]))
                 } else {
-                    addr.to_owned()
+                    output::style::hash(addr)
                 }
             },
         );
+        let env_cell = c
+            .env_var
+            .as_deref()
+            .map_or_else(|| output::style::dim("-"), output::style::cyan);
         table.row([
-            c.name.as_str(),
-            build_cell.as_str(),
-            deployed_cell.as_str(),
-            c.env_var.as_deref().unwrap_or("-"),
+            output::style::bold(&c.name),
+            build_cell,
+            deployed_cell,
+            env_cell,
         ]);
     }
     table.print();

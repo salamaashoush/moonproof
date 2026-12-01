@@ -39,41 +39,87 @@ pub fn run(args: &ContractInspectArgs) -> Result<()> {
         return Ok(());
     }
 
-    println!("{}", summary.name);
-    println!(
-        "  compactc {} (lang {}, runtime {}, schema v{})",
-        summary.compactc_version,
-        summary.language_version,
-        summary.runtime_version,
-        summary.schema_version
+    print_inspect_human(&summary, cached, &network.name);
+    Ok(())
+}
+
+fn print_inspect_human(
+    summary: &moonproof_testkit::ArtifactSummary,
+    cached: Option<&moonproof_session::deployments::DeploymentEntry>,
+    network_name: &str,
+) {
+    use crate::output::{self, style};
+
+    output::banner(
+        &summary.name,
+        Some(&format!(
+            "compactc {} · lang {} · runtime {} · schema v{}",
+            summary.compactc_version,
+            summary.language_version,
+            summary.runtime_version,
+            summary.schema_version
+        )),
     );
-    println!("  output: {}", summary.contract_dir);
-    println!(
-        "  manifest: {} verifier key(s), {} prover key(s), {} zkir(s)",
-        summary.manifest.verifier_keys, summary.manifest.prover_keys, summary.manifest.zkir
+    let mut meta = output::Kv::new().indent(2);
+    meta.row("output", style::path(&summary.contract_dir));
+    meta.row(
+        "manifest",
+        format!(
+            "{} verifier key(s), {} prover key(s), {} zkir(s)",
+            style::bold(&summary.manifest.verifier_keys.to_string()),
+            style::bold(&summary.manifest.prover_keys.to_string()),
+            style::bold(&summary.manifest.zkir.to_string()),
+        ),
     );
-    println!("  circuits ({}):", summary.circuits.len());
-    for c in &summary.circuits {
-        println!("    {}({}) -> {}", c.name, c.arguments.join(", "), c.result);
+    match cached {
+        Some(e) => meta.row(
+            "deployed",
+            format!(
+                "{} on {} {}",
+                style::hash(&e.address),
+                style::cyan(network_name),
+                style::dim(&format!("(tx {})", e.tx_hash))
+            ),
+        ),
+        None => meta.row(
+            "deployed",
+            style::dim(&format!("<not on `{network_name}`>")),
+        ),
     }
-    println!("  ledger fields ({}):", summary.ledger.len());
-    for f in &summary.ledger {
+    meta.print();
+
+    println!();
+    output::section(&format!("Circuits ({})", summary.circuits.len()));
+    for c in &summary.circuits {
         println!(
-            "    {} ({})",
-            f.name,
-            if f.exported { "exported" } else { "private" }
+            "  {} {}({}) {} {}",
+            output::badge::info(),
+            style::bold(&c.name),
+            style::dim(&c.arguments.join(", ")),
+            output::badge::arrow(),
+            style::cyan(&c.result)
         );
     }
-    println!("  witnesses ({}):", summary.witnesses.len());
+    println!();
+    output::section(&format!("Ledger fields ({})", summary.ledger.len()));
+    for f in &summary.ledger {
+        let vis = if f.exported {
+            style::green("exported")
+        } else {
+            style::dim("private")
+        };
+        println!("  {} {} {}", output::badge::info(), style::bold(&f.name), vis);
+    }
+    println!();
+    output::section(&format!("Witnesses ({})", summary.witnesses.len()));
     for w in &summary.witnesses {
-        println!("    {}({}) -> {}", w.name, w.arguments.join(", "), w.result);
+        println!(
+            "  {} {}({}) {} {}",
+            output::badge::info(),
+            style::bold(&w.name),
+            style::dim(&w.arguments.join(", ")),
+            output::badge::arrow(),
+            style::magenta(&w.result)
+        );
     }
-    match cached {
-        Some(e) => println!(
-            "  deployed at {} on `{}` (tx {})",
-            e.address, network.name, e.tx_hash
-        ),
-        None => println!("  deployed: <not on `{}`>", network.name),
-    }
-    Ok(())
 }

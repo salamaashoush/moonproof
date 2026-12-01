@@ -106,7 +106,11 @@ fn run_once(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Re
                             "summary": report,
                         }));
                     } else {
-                        println!("{} [{}] {report}", output::badge::ok(), target.lang.as_id());
+                        println!(
+                            "  {} {} {report}",
+                            output::badge::ok(),
+                            output::style::cyan(&format!("[{}]", target.lang.as_id()))
+                        );
                     }
                 }
                 Err(e) => errors.push(format!("{name} ({}): {e:#}", target.lang.as_id())),
@@ -215,7 +219,9 @@ fn default_project_codegen_lang(cfg: &ResolvedConfig) -> CodegenLang {
 }
 
 fn run_watch(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> Result<()> {
-    println!("moonproof codegen --watch: initial pass");
+    if !output::is_json(false) {
+        output::banner("moonproof codegen --watch", Some("initial pass"));
+    }
     let _ = run_once(args, cfg, project_root);
 
     let (tx, rx) = channel();
@@ -224,7 +230,7 @@ fn run_watch(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> R
             Ok(ev) => {
                 let _ = tx.send(ev);
             }
-            Err(e) => eprintln!("watch error: {e}"),
+            Err(e) => output::fail(&format!("watch error: {e}")),
         })?;
 
     let mut watched_paths: Vec<PathBuf> = Vec::new();
@@ -248,7 +254,12 @@ fn run_watch(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> R
     if watched_paths.is_empty() {
         bail!("nothing to watch — no contract output dirs or .compact sources exist on disk");
     }
-    println!("watching {} path(s); ctrl-c to exit", watched_paths.len());
+    if !output::is_json(false) {
+        output::hint(&format!(
+            "watching {} path(s) — press Ctrl-C to exit",
+            watched_paths.len()
+        ));
+    }
 
     // Coalesce events with a short debounce window so a single
     // compactc run that touches a dozen files only triggers one
@@ -262,9 +273,12 @@ fn run_watch(args: &CodegenArgs, cfg: &ResolvedConfig, project_root: &Path) -> R
         while let Some(extra) = wait_for_event(&rx, deadline) {
             let _ = extra; // drain
         }
-        println!("change detected; re-running");
+        if !output::is_json(false) {
+            println!();
+            output::info("change detected — regenerating bindings");
+        }
         if let Err(e) = run_once(args, cfg, project_root) {
-            eprintln!("codegen error: {e:#}");
+            output::fail(&format!("codegen error: {e:#}"));
         }
     }
     Ok(())

@@ -33,7 +33,10 @@ pub fn init(verbose: u8, quiet: u8, format: LogFormat) {
     let registry = tracing_subscriber::registry().with(filter);
     match format {
         LogFormat::Human => {
-            let layer = fmt::layer().with_target(false).with_writer(std::io::stderr);
+            let layer = fmt::layer()
+                .with_target(false)
+                .with_ansi(crate::output::stderr_color())
+                .with_writer(std::io::stderr);
             registry.with(layer).init();
         }
         LogFormat::Json => {

@@ -44,7 +44,7 @@ pub fn run(args: &TestArgs, verbose: u8) -> Result<()> {
         // Preflight: ensure compactc has run + codegen output is
         // current. `cargo test` triggers its own `cargo build` step
         // anyway, so skip the trailing cargo build here.
-        eprintln!("{}", output::style::dim("moonproof test: preflight build"));
+        output::edim("moonproof test: preflight build");
         build::run(&BuildArgs {
             contract: None,
             no_codegen: false,
@@ -1076,7 +1076,8 @@ fn report_coverage(
     min_pct: Option<f64>,
 ) -> Result<()> {
     if !parts.is_dir() {
-        println!("\nCircuit coverage: no contract was called");
+        println!();
+        output::hint("Circuit coverage: no contract was called");
         if let Some(min) = min_pct {
             if min > 0.0 {
                 bail!("coverage gate failed: 0.0% < required minimum {min:.1}%");
@@ -1096,8 +1097,9 @@ fn report_coverage(
 
     match format {
         CoverageFormat::Table => {
-            print!("\n{}", coverage.summary());
-            println!("  written to {}", json_path.display());
+            println!();
+            print!("{}", output::colorize_coverage_summary(&coverage.summary()));
+            output::hint(&format!("written to {}", json_path.display()));
         }
         CoverageFormat::Json => {
             println!("{}", String::from_utf8_lossy(&json_payload));
@@ -1107,12 +1109,13 @@ fn report_coverage(
             let lcov_path = output_dir.join("lcov.info");
             std::fs::write(&lcov_path, &lcov)
                 .with_context(|| format!("writing {}", lcov_path.display()))?;
-            print!("\n{}", coverage.summary());
-            println!(
-                "  written to {} and {}",
+            println!();
+            print!("{}", output::colorize_coverage_summary(&coverage.summary()));
+            output::hint(&format!(
+                "written to {} and {}",
                 json_path.display(),
                 lcov_path.display()
-            );
+            ));
         }
     }
 
@@ -1146,8 +1149,9 @@ fn report_privacy_audit(
     let path = output_dir.join("privacy-audit.json");
     std::fs::write(&path, serde_json::to_vec_pretty(&report)?)
         .with_context(|| format!("writing {}", path.display()))?;
-    print!("\n{}", audit.summary());
-    println!("  written to {}", path.display());
+    println!();
+    print!("{}", output::colorize_audit_human(&audit.summary()));
+    output::hint(&format!("written to {}", path.display()));
     if mode == Some(PrivacyAuditArg::Fail) && !report.findings.is_empty() {
         bail!(
             "privacy audit failed: {} witness exposure(s) detected in public transcripts",

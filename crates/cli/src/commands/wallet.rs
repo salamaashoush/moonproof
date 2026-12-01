@@ -211,11 +211,18 @@ fn use_wallet(args: &WalletUseArgs) -> Result<()> {
     };
     config_edit::set(&target, "wallet.default_wallet", &args.name)
         .with_context(|| format!("writing wallet.default_wallet in {}", target.display()))?;
-    println!(
-        "set [wallet] default_wallet = {} in {}",
-        args.name,
-        target.display()
-    );
+    if crate::output::is_json(false) {
+        crate::output::print_json(&serde_json::json!({
+            "default_wallet": args.name,
+            "path": target.display().to_string(),
+        }))?;
+    } else {
+        crate::output::success(&format!(
+            "default wallet set to {} {}",
+            crate::output::style::bold(&args.name),
+            crate::output::style::dim(&format!("({})", target.display()))
+        ));
+    }
     Ok(())
 }
 
@@ -263,32 +270,36 @@ fn new(args: &WalletNewArgs) -> Result<()> {
 
     ks_format::write_atomic(&path, &file).map_err(|e| anyhow::anyhow!("writing wallet: {e}"))?;
 
-    println!("created wallet {} at {}", args.name, path.display());
+    crate::output::success(&format!(
+        "created wallet {} {}",
+        crate::output::style::bold(&args.name),
+        crate::output::style::dim(&format!("({})", path.display()))
+    ));
+    let mut kv = crate::output::Kv::new().indent(2);
     if let Some(addr) = &addresses.night_bech32 {
-        println!("  night address:    {addr}");
+        kv.row("night address", crate::output::style::hash(addr));
     }
     if let Some(addr) = &addresses.shielded_bech32 {
-        println!("  shielded address: {addr}");
+        kv.row("shielded address", crate::output::style::hash(addr));
     }
-    println!("  coin pk (hex):    {}", addresses.coin_pk_hex);
-    println!("  enc pk  (hex):    {}", addresses.enc_pk_hex);
+    kv.row("coin pk (hex)", crate::output::style::dim(&addresses.coin_pk_hex));
+    kv.row("enc pk (hex)", crate::output::style::dim(&addresses.enc_pk_hex));
+    kv.print();
     if args.show_mnemonic {
         println!();
-        println!("BIP39 mnemonic — write this down; not shown again:");
-        println!("{mnemonic}");
+        crate::output::section("BIP39 Mnemonic — write this down; not shown again");
+        println!("  {}", crate::output::style::bold_yellow(&mnemonic));
     } else {
         println!();
-        println!(
-            "Mnemonic was not displayed; pass --show-mnemonic at create time to see it once. \
-             It cannot be recovered after the fact (PBKDF2 is one-way); the keystore stores \
-             only the derived 64-byte seed."
+        crate::output::hint(
+            "mnemonic was not displayed; pass --show-mnemonic at create time to view it once (the keystore stores only the derived 64-byte seed)",
         );
     }
     if args.cache_in_keychain {
         let bridge = open_bridge();
         let dyn_ref = bridge.as_deref();
         cache_unlock_to_bridge(&args.name, &path, &file, &password, None, dyn_ref)?;
-        println!("unlock cached in OS keychain");
+        crate::output::success("unlock cached in OS keychain");
     }
     Ok(())
 }
@@ -785,7 +796,7 @@ fn print_balance_json(
     if let Some(url) = &session.network.proof_server_url {
         obj["proof_server_url"] = serde_json::Value::String(url.clone());
     }
-    println!("{}", serde_json::to_string_pretty(&obj).unwrap_or_default());
+    let _ = crate::output::print_json(&obj);
 }
 
 fn print_balance_text(
@@ -793,6 +804,8 @@ fn print_balance_text(
     session: &crate::wallet::chain::WalletSession,
     synced: &crate::wallet::chain::FacadeState,
 ) {
+    use crate::output::{self, style};
+
     let native = moonproof_wallet::TokenType::new("native");
     let unshielded_summary = synced.unshielded.balance_for(&native);
     let dust_balance = moonproof_wallet::dust_wallet_balance(&synced.dust, synced.chain_tip_ts());
@@ -802,66 +815,85 @@ fn print_balance_text(
     );
     let progress = synced.progress();
 
-    println!(
-        "wallet:     {} ({:?}, {})",
-        unlocked.file.name,
-        unlocked.scope,
-        unlocked.path.display()
+    output::banner(
+        &format!("Wallet: {}", unlocked.file.name),
+        Some(&format!("{} ({})", session.network.name, session.network.chain_kind)),
     );
-    println!(
-        "unlock:     {}",
+    let mut meta = output::Kv::new().indent(2);
+    meta.row("keystore", style::path(&unlocked.path.display().to_string()));
+    meta.row(
+        "unlock",
         if unlocked.from_keychain {
-            "OS keychain"
+            style::green("OS keychain")
         } else {
-            "password prompt"
-        }
+            style::dim("password prompt")
+        },
     );
-    println!(
-        "network:    {} ({})",
-        session.network.name, session.network.chain_kind
+    meta.row(
+        "prover",
+        match &session.network.proof_server_url {
+            Some(prover) => format!("local {}", style::dim(&format!("(remote: {prover})"))),
+            None => "local".to_owned(),
+        },
     );
-    if let Some(prover) = &session.network.proof_server_url {
-        println!("prover:     local (configured remote: {prover})");
+    meta.row("address", style::hash(&session.wallet.bech32_address));
+    let sync_state = if progress.is_connected() {
+        style::green("connected")
     } else {
-        println!("prover:     local");
-    }
-    println!("address:    {}", session.wallet.bech32_address);
-    println!(
-        "synced:     applied={} highest={} connected={}",
-        progress.min_applied_index(),
-        progress.max_highest_index(),
-        progress.is_connected()
+        style::yellow("disconnected")
+    };
+    meta.row(
+        "synced",
+        format!(
+            "applied={} highest={} ({sync_state})",
+            progress.min_applied_index(),
+            progress.max_highest_index()
+        ),
     );
+    meta.print();
+
     println!();
-    println!(
-        "NIGHT:      available={} pending={}",
-        format_night(unshielded_summary.available),
-        format_night(unshielded_summary.pending)
+    output::section("Balances");
+    let mut bal = output::Kv::new().indent(2);
+    bal.row(
+        "NIGHT",
+        format!(
+            "{}  {}",
+            style::amount(&format!("{} available", format_night(unshielded_summary.available))),
+            style::dim(&format!("({} pending)", format_night(unshielded_summary.pending)))
+        ),
     );
-    println!("DUST:       available={}", format_dust(dust_balance));
+    bal.row(
+        "DUST",
+        style::bold_cyan(&format!("{} available", format_dust(dust_balance))),
+    );
     if shielded_balance.is_empty() {
-        println!("shielded:   (no coins)");
+        bal.row("Shielded", style::dim("(no coins)"));
     } else {
-        println!("shielded:");
         for (token, summary) in &shielded_balance {
-            // The native shielded token (all-zero type) is NIGHT in Stars;
-            // any other shielded token has unknown decimals, so show raw.
             if token.0 .0 == [0u8; 32] {
-                println!(
-                    "  NIGHT available={} pending={}",
-                    format_night(summary.available),
-                    format_night(summary.pending)
+                bal.row(
+                    "Shielded NIGHT",
+                    format!(
+                        "{}  {}",
+                        style::amount(&format!("{} available", format_night(summary.available))),
+                        style::dim(&format!("({} pending)", format_night(summary.pending)))
+                    ),
                 );
             } else {
-                println!(
-                    "  {} available={} pending={}",
-                    hex::encode(token.0 .0),
-                    summary.available,
-                    summary.pending
+                let hex_tok = hex::encode(token.0 .0);
+                bal.row(
+                    format!("Shielded {}…", &hex_tok[..12]),
+                    format!(
+                        "{}  {}",
+                        style::amount(&format!("{} available", summary.available)),
+                        style::dim(&format!("({} pending)", summary.pending))
+                    ),
                 );
             }
         }
     }
+    bal.print();
 }
 
 async fn transfer(args: WalletTransferArgs, no_keychain: bool) -> Result<()> {
@@ -964,10 +996,15 @@ async fn transfer(args: WalletTransferArgs, no_keychain: bool) -> Result<()> {
 }
 
 fn print_submission_event(event: &moonproof_node_client::SubmissionEvent) {
+    use crate::output::{self, style};
     use moonproof_node_client::SubmissionEvent;
     match event {
         SubmissionEvent::Submitted { tx_hash, .. } => {
-            println!("submitted: tx_hash={tx_hash}");
+            output::success(&format!(
+                "submitted {} tx {}",
+                output::badge::arrow(),
+                style::hash(tx_hash)
+            ));
         }
         SubmissionEvent::InBlock {
             tx_hash,
@@ -975,7 +1012,12 @@ fn print_submission_event(event: &moonproof_node_client::SubmissionEvent) {
             block_height,
             ..
         } => {
-            println!("in-block:  tx_hash={tx_hash} block={block_hash} height={block_height}");
+            output::success(&format!(
+                "in-block {} tx {} {}",
+                output::badge::arrow(),
+                style::hash(tx_hash),
+                style::dim(&format!("(height {block_height}, block {block_hash})"))
+            ));
         }
         SubmissionEvent::Finalized {
             tx_hash,
@@ -983,7 +1025,12 @@ fn print_submission_event(event: &moonproof_node_client::SubmissionEvent) {
             block_height,
             ..
         } => {
-            println!("finalized: tx_hash={tx_hash} block={block_hash} height={block_height}");
+            output::success(&format!(
+                "finalized {} tx {} {}",
+                output::badge::arrow(),
+                style::hash(tx_hash),
+                style::dim(&format!("(height {block_height}, block {block_hash})"))
+            ));
         }
     }
 }
@@ -1013,11 +1060,16 @@ async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Resul
     let stage = moonproof_wallet::session::default_submission_stage(&session.network);
     let event = match chain::register_unregistered_night(&session, synced, stage).await? {
         chain::DustRegistration::Registered { event, utxos } => {
-            println!("registered {utxos} UTXO(s)");
+            crate::output::success(&format!(
+                "registered {} UTXO(s) for DUST generation",
+                crate::output::style::bold(&utxos.to_string())
+            ));
             event
         }
         chain::DustRegistration::NothingToRegister => {
-            println!("nothing to register: every available NIGHT UTXO is already generating DUST");
+            crate::output::hint(
+                "nothing to register: every available NIGHT UTXO is already generating DUST",
+            );
             return Ok(());
         }
     };
@@ -1029,10 +1081,10 @@ async fn register_dust(args: WalletRegisterDustArgs, no_keychain: bool) -> Resul
     // when the registration tx was already in-block. Skipped when the
     // user passed `--no-wait` (`args.no_wait` mirrors faucet/transfer).
     if !args.no_wait {
-        eprintln!("waiting for DUST to begin accruing (indexer-lag)...");
+        crate::output::edim("waiting for DUST to begin accruing (indexer-lag)...");
         match moonproof_wallet::session::wait_for_dust_balance(&session, 1).await {
-            Ok(_) => eprintln!("DUST accrual confirmed."),
-            Err(e) => eprintln!("note: DUST accrual not yet observed: {e}"),
+            Ok(_) => crate::output::esuccess("DUST accrual confirmed"),
+            Err(e) => crate::output::warn(&format!("DUST accrual not yet observed: {e}")),
         }
     }
     Ok(())
@@ -1307,25 +1359,39 @@ async fn coins(args: WalletCoinsArgs, no_keychain: bool) -> Result<()> {
     let _ = secret_keys; // reserved for future spent-via-nullifier check
 
     if crate::output::is_json(false) {
-        println!("{}", serde_json::to_string_pretty(&rows)?);
+        crate::output::print_json(&rows)?;
     } else if rows.is_empty() {
-        println!("no shielded coins (network: {})", session.network.name);
+        crate::output::hint(&format!("no shielded coins (network: {})", session.network.name));
     } else {
-        println!(
-            "{:>3}  {:<12}  {:<64}  {:>20}  {:>10}  status",
-            "idx", "color", "nonce", "value", "mt_index"
-        );
+        let mut table = crate::output::Table::new(&["idx", "color", "nonce", "value", "mt_index", "status"])
+            .align_right(&[0, 3, 4])
+            .with_rule();
         for r in &rows {
             let color_short = if r.color.len() > 12 {
                 format!("{}…", &r.color[..11])
             } else {
                 r.color.clone()
             };
-            println!(
-                "{:>3}  {:<12}  {:<64}  {:>20}  {:>10}  {}",
-                r.index, color_short, r.nonce, r.value, r.mt_index, r.status
-            );
+            let nonce_short = if r.nonce.len() > 20 {
+                format!("{}…{}", &r.nonce[..10], &r.nonce[r.nonce.len() - 6..])
+            } else {
+                r.nonce.clone()
+            };
+            let styled_status = if r.status == "live" {
+                crate::output::style::green(r.status)
+            } else {
+                crate::output::style::yellow(r.status)
+            };
+            table.row([
+                crate::output::style::dim(&r.index.to_string()),
+                crate::output::style::cyan(&color_short),
+                crate::output::style::hash(&nonce_short),
+                crate::output::style::amount(&r.value.to_string()),
+                r.mt_index.to_string(),
+                styled_status,
+            ]);
         }
+        table.print();
     }
     Ok(())
 }
@@ -1395,13 +1461,22 @@ fn account_add(args: &WalletAccountAddArgs) -> Result<()> {
             "clap should have enforced exactly one of --mnemonic / --mnemonic-env / --wallet"
         );
     }
-    eprintln!("added account {} to {}", args.name, path.display());
+    crate::output::esuccess(&format!(
+        "added account {} to {}",
+        crate::output::err_style::bold(&args.name),
+        crate::output::err_style::path(&path.display().to_string())
+    ));
     Ok(())
 }
 
 fn account_list(args: &WalletAccountListArgs) -> Result<()> {
     let resolved = resolver::resolve()?;
-    let mut printed = false;
+    let mut table = if args.show_resolution {
+        crate::output::Table::new(&["account", "source", "scope"]).with_rule()
+    } else {
+        crate::output::Table::new(&["account", "source"]).with_rule()
+    };
+    let mut count = 0usize;
     for (scope, layer) in scopes_for_listing(args.scope, &resolved) {
         for (name, acct) in &layer.accounts {
             let kind = if acct.mnemonic.is_some() {
@@ -1414,15 +1489,24 @@ fn account_list(args: &WalletAccountListArgs) -> Result<()> {
                 "(empty)"
             };
             if args.show_resolution {
-                println!("{name:<16} {kind:<14} {scope}");
+                table.row([
+                    crate::output::style::bold(name),
+                    crate::output::style::cyan(kind),
+                    crate::output::style::dim(scope),
+                ]);
             } else {
-                println!("{name:<16} {kind}");
+                table.row([
+                    crate::output::style::bold(name),
+                    crate::output::style::cyan(kind),
+                ]);
             }
-            printed = true;
+            count += 1;
         }
     }
-    if !printed {
-        println!("(no accounts configured)");
+    if count == 0 {
+        crate::output::hint("no accounts configured");
+    } else {
+        table.print();
     }
     Ok(())
 }
@@ -1435,18 +1519,20 @@ fn account_show(args: &WalletAccountShowArgs) -> Result<()> {
     ] {
         if let Some(layer) = layer {
             if let Some(acct) = layer.accounts.get(&args.name) {
-                println!("name:    {}", args.name);
-                println!("scope:   {scope}");
+                let mut kv = crate::output::Kv::new().indent(2);
+                kv.row("name", crate::output::style::bold(&args.name));
+                kv.row("scope", crate::output::style::cyan(scope));
                 if let Some(m) = &acct.mnemonic {
-                    println!("source:  inline mnemonic");
-                    println!("words:   {} word(s)", m.split_whitespace().count());
+                    kv.row("source", "inline mnemonic");
+                    kv.row("words", format!("{} word(s)", m.split_whitespace().count()));
                 } else if let Some(env) = &acct.mnemonic_env {
-                    println!("source:  env var {env}");
+                    kv.row("source", format!("env var {}", crate::output::style::cyan(env)));
                 } else if let Some(ks) = &acct.wallet {
-                    println!("source:  wallet reference {ks}");
+                    kv.row("source", format!("wallet reference {}", crate::output::style::bold(ks)));
                 } else {
-                    println!("source:  (empty record)");
+                    kv.row("source", crate::output::style::dim("(empty record)"));
                 }
+                kv.print();
                 return Ok(());
             }
         }
@@ -1464,7 +1550,11 @@ fn account_remove(args: &WalletAccountRemoveArgs) -> Result<()> {
     // Removing the table itself zaps every source style for the
     // account; toml_edit handles missing keys idempotently.
     config_edit::unset(&path, &format!("accounts.{}", args.name))?;
-    eprintln!("removed account {} from {}", args.name, path.display());
+    crate::output::esuccess(&format!(
+        "removed account {} from {}",
+        crate::output::err_style::bold(&args.name),
+        crate::output::err_style::path(&path.display().to_string())
+    ));
     Ok(())
 }
 
@@ -1791,41 +1881,64 @@ fn print_sync_report(
             })
         );
     } else {
-        println!("wallet:        {wallet_name}");
-        println!("network:       {}", session.network.name);
-        println!(
-            "snapshot:      {} ({} bytes, prior={})",
-            db_path.display(),
-            written,
-            if report_prior { "yes" } else { "no" }
+        use crate::output::{self, style};
+        output::banner(&format!("Wallet Sync: {wallet_name}"), Some(&session.network.name));
+        let mut kv = output::Kv::new().indent(2);
+        kv.row(
+            "snapshot",
+            format!(
+                "{} {}",
+                style::path(&db_path.display().to_string()),
+                style::dim(&format!(
+                    "({written} bytes, prior={})",
+                    if report_prior { "yes" } else { "no" }
+                ))
+            ),
         );
-        println!(
-            "shielded:      applied={} highest={} connected={}",
-            progress.shielded.applied_index,
-            progress.shielded.highest_index,
-            progress.shielded.is_connected
+        kv.row(
+            "shielded",
+            format!(
+                "applied={} highest={} ({})",
+                progress.shielded.applied_index,
+                progress.shielded.highest_index,
+                if progress.shielded.is_connected {
+                    style::green("connected")
+                } else {
+                    style::yellow("disconnected")
+                }
+            ),
         );
-        println!(
-            "unshielded:    applied={} highest={} available={} pending={}",
-            progress.unshielded.applied_index,
-            progress.unshielded.highest_index,
-            synced.unshielded.available_len(),
-            synced.unshielded.pending_len()
+        kv.row(
+            "unshielded",
+            format!(
+                "applied={} highest={} {}",
+                progress.unshielded.applied_index,
+                progress.unshielded.highest_index,
+                style::dim(&format!(
+                    "(available={} pending={})",
+                    synced.unshielded.available_len(),
+                    synced.unshielded.pending_len()
+                ))
+            ),
         );
-        println!(
-            "dust:          applied={} highest={} pending={}",
-            progress.dust.applied_index,
-            progress.dust.highest_index,
-            synced.dust.pending_len()
+        kv.row(
+            "dust",
+            format!(
+                "applied={} highest={} {}",
+                progress.dust.applied_index,
+                progress.dust.highest_index,
+                style::dim(&format!("(pending={})", synced.dust.pending_len()))
+            ),
         );
-        println!(
-            "synced:        {}",
+        kv.row(
+            "synced",
             if progress.is_strictly_complete() {
-                "yes"
+                style::tag_ok("YES")
             } else {
-                "no (gaps)"
-            }
+                style::tag_warn("GAPS")
+            },
         );
+        kv.print();
     }
 }
 
@@ -1888,28 +2001,30 @@ async fn pending_cmd(args: WalletPendingArgs, no_keychain: bool) -> Result<()> {
     };
 
     if crate::output::is_json(false) {
-        println!("{}", serde_json::to_string(&entries)?);
+        crate::output::print_json(&entries)?;
         return Ok(());
     }
     if entries.is_empty() {
-        println!("(no pending-tx entries at {})", db_path.display());
+        crate::output::hint(&format!("no pending-tx entries at {}", db_path.display()));
         return Ok(());
     }
-    println!(
-        "{:<66} {:<16} {:<22} ttl",
-        "tx_hash", "status", "submitted_at_ms"
-    );
+    let mut table = crate::output::Table::new(&["tx_hash", "status", "submitted_at_ms", "ttl"])
+        .align_right(&[2, 3])
+        .with_rule();
     for e in entries {
         let status = match e.result.as_ref().map(|r| r.status) {
-            None => "PENDING".to_owned(),
-            Some(s) => format!("{s:?}"),
+            None => crate::output::style::tag_warn("PENDING"),
+            Some(s) => crate::output::style::cyan(&format!("{s:?}")),
         };
         let ttl = e.ttl_secs.map_or_else(|| "-".to_owned(), |t| t.to_string());
-        println!(
-            "{:<66} {:<16} {:<22} {}",
-            e.hash, status, e.creation_time_ms, ttl
-        );
+        table.row([
+            crate::output::style::hash(&e.hash),
+            status,
+            crate::output::style::dim(&e.creation_time_ms.to_string()),
+            crate::output::style::dim(&ttl),
+        ]);
     }
+    table.print();
     Ok(())
 }
 
@@ -1959,24 +2074,35 @@ async fn history_cmd(args: WalletHistoryArgs, no_keychain: bool) -> Result<()> {
         .await
         .map_err(|e| anyhow::anyhow!("get_all: {e}"))?;
     if crate::output::is_json(false) {
-        println!("{}", serde_json::to_string(&entries)?);
+        crate::output::print_json(&entries)?;
         return Ok(());
     }
     if entries.is_empty() {
-        println!("(no tx-history entries at {})", db_path.display());
+        crate::output::hint(&format!("no tx-history entries at {}", db_path.display()));
         return Ok(());
     }
-    println!(
-        "{:<66} {:<8} {:<22} fees",
-        "tx_hash", "status", "timestamp_ms"
-    );
+    let mut table = crate::output::Table::new(&["tx_hash", "status", "timestamp_ms", "fees"])
+        .align_right(&[2, 3])
+        .with_rule();
     for e in entries {
         let ts = e
             .timestamp_ms
             .map_or_else(|| "-".to_owned(), |t| t.to_string());
         let fees = e.fees.map_or_else(|| "-".to_owned(), |f| f.to_string());
-        println!("{:<66} {:?} {:<22} {}", e.hash, e.status, ts, fees);
+        let status_s = format!("{:?}", e.status);
+        let styled_status = if status_s.to_ascii_lowercase().contains("fail") {
+            crate::output::style::red(&status_s)
+        } else {
+            crate::output::style::green(&status_s)
+        };
+        table.row([
+            crate::output::style::hash(&e.hash),
+            styled_status,
+            crate::output::style::dim(&ts),
+            crate::output::style::amount(&fees),
+        ]);
     }
+    table.print();
     Ok(())
 }
 
