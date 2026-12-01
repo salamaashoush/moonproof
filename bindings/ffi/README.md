@@ -16,7 +16,7 @@ linux x86_64 and aarch64 (glibc 2.28 or newer), macOS x86_64 and arm64
 
 - Python: `moonproof` on PyPI, one `py3-none-<platform>` wheel per
   platform with its cdylib inside the package.
-- Kotlin/JVM: `io.moonproof:moonproof` on Maven Central, one JAR carrying
+- Kotlin/JVM: `io.github.salamaashoush:moonproof` on Maven Central, one JAR carrying
   every platform's cdylib under `<os>-<arch>/`;
   `NativeLibraryLoader` extracts the matching one at load time.
 - C#: `Moonproof` on nuget.org, with the cdylibs under
@@ -93,7 +93,7 @@ publishes nothing until every package has built. One-time setup:
 - nuget.org: a trusted publishing policy for this repository and
   workflow, and the nuget.org account name in the repository variable
   `NUGET_USER`. Environment `nuget`.
-- Maven Central: a Central Portal account with the `io.moonproof`
+- Maven Central: a Central Portal account with the `io.github.salamaashoush`
   namespace verified, a user token in the secrets
   `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`, and an
   ASCII-armored GPG private key (public half on a keyserver) in
@@ -111,5 +111,5 @@ them existing. The repository names are `GO_MODULE_REPO` and
 `SWIFT_PACKAGE_REPO` at the top of the workflow.
 
 Package names (`moonproof` on PyPI and RubyGems, `Moonproof`
-on nuget.org, `io.moonproof` on Maven Central) have to be free or
+on nuget.org, `io.github.salamaashoush` on Maven Central) have to be free or
 owned before the first release.

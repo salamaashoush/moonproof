@@ -1,5 +1,5 @@
 // Gradle build for the Kotlin/JVM Moonproof SDK, published to Maven
-// Central as io.moonproof:moonproof.
+// Central as io.github.salamaashoush:moonproof.
 //
 // The JAR bundles the idiomatic `io.moonproof` facade, the UniFFI-generated
 // module, and one cdylib per platform under src/main/resources/<os>-<arch>/,
@@ -23,7 +23,7 @@ plugins {
     id("com.vanniktech.maven.publish") version "0.35.0"
 }
 
-group = "io.moonproof"
+group = "io.github.salamaashoush"
 version = "0.1.0"
 
 repositories {

@@ -70,7 +70,7 @@ func TestCounter(t *testing.T) {
 
 ## Kotlin
 
-- **Artifact:** `io.moonproof:moonproof` on Maven Central (single multi-platform JAR)
+- **Artifact:** `io.github.salamaashoush:moonproof` on Maven Central (single multi-platform JAR)
 - **Scaffold:** `moonproof init my-app --language kotlin`
 
 ```kotlin

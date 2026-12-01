@@ -1,4 +1,4 @@
-# `io.moonproof:moonproof` (Kotlin / JVM)
+# `io.github.salamaashoush:moonproof` (Kotlin / JVM)
 
 Native Rust Midnight SDK for Kotlin and JVM languages, bundling the idiomatic `io.moonproof` suspend/Flow facade alongside the UniFFI native library for every supported platform.
 
@@ -6,7 +6,7 @@ Native Rust Midnight SDK for Kotlin and JVM languages, bundling the idiomatic `i
 
 ```kotlin
 dependencies {
-    implementation("io.moonproof:moonproof:X.Y.Z")
+    implementation("io.github.salamaashoush:moonproof:X.Y.Z")
 }
 ```
 

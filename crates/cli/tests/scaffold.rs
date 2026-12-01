@@ -510,7 +510,7 @@ fn ffi_scaffolds_pin_the_published_binding() {
         (
             Language::Kotlin,
             "build.gradle.kts",
-            format!("implementation(\"io.moonproof:moonproof:{version}\")"),
+            format!("implementation(\"io.github.salamaashoush:moonproof:{version}\")"),
             "settings.gradle.kts",
             "includeBuild(\"$packages/kotlin\")",
         ),

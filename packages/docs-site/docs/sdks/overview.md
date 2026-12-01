@@ -10,7 +10,7 @@ Moonproof generates strongly typed contract bindings for **9 target languages** 
 | **TypeScript / JS** | `lang = "typescript"` | `@moonproof/sdk`, `@moonproof/node`, `@moonproof/runtime` | NAPI native addon (Bun/Node) + Browser WASM (<800 KB gzip) |
 | **Python** | `lang = "python"` | `moonproof` (PyPI platform wheels) | UniFFI native cdylib |
 | **Go** | `lang = "go"` | `github.com/salamaashoush/moonproof-go` | UniFFI + cgo |
-| **Kotlin / JVM** | `lang = "kotlin"` | `io.moonproof:moonproof` (Maven Central multi-platform JAR) | UniFFI + JNA |
+| **Kotlin / JVM** | `lang = "kotlin"` | `io.github.salamaashoush:moonproof` (Maven Central multi-platform JAR) | UniFFI + JNA |
 | **Swift** | `lang = "swift"` | `github.com/salamaashoush/moonproof-swift` (SwiftPM + XCFramework) | UniFFI native framework |
 | **C# / .NET** | `lang = "csharp"` | `Moonproof` (NuGet RID-packed) | UniFFI P/Invoke |
 | **Ruby** | `lang = "ruby"` | `moonproof` (RubyGems platform gems) | UniFFI FFI |
