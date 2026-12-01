@@ -22,6 +22,14 @@
     "./package.json": "./package.json"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/salamaashoush/moonproof.git",
+    "directory": "packages/runtime"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "napi-rs",
     "wasm-bindgen",
@@ -46,6 +54,7 @@
       "x86_64-unknown-linux-gnu",
       "aarch64-unknown-linux-gnu",
       "aarch64-apple-darwin",
+      "x86_64-apple-darwin",
       "x86_64-pc-windows-msvc",
       "aarch64-pc-windows-msvc"
     ]
@@ -54,7 +63,7 @@
     "node": ">= 18"
   },
   "scripts": {
-    "build": "napi build --platform --release",
+    "build": "napi build --platform --profile release-napi",
     "build:debug": "napi build --platform && napi artifacts -o . --npm-dir npm",
     "build:wasm": "../../scripts/wasm-build.sh . --target bundler --out-dir wasm",
     "artifacts": "napi artifacts -d ../../artifacts",
@@ -67,5 +76,13 @@
     "@napi-rs/cli": "^3.11.1",
     "@types/node": "^26.6.7",
     "typescript": "^7.0.2"
+  },
+  "optionalDependencies": {
+    "@moonproof/runtime-linux-x64-gnu": "0.1.0",
+    "@moonproof/runtime-linux-arm64-gnu": "0.1.0",
+    "@moonproof/runtime-darwin-arm64": "0.1.0",
+    "@moonproof/runtime-darwin-x64": "0.1.0",
+    "@moonproof/runtime-win32-x64-msvc": "0.1.0",
+    "@moonproof/runtime-win32-arm64-msvc": "0.1.0"
   }
 }

@@ -1,0 +1,22 @@
+{
+  "name": "@moonproof/node-darwin-x64",
+  "version": "0.1.0",
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "main": "moonproof-node.darwin-x64.node",
+  "files": [
+    "moonproof-node.darwin-x64.node"
+  ],
+  "description": "Node and Bun bindings for moonproof: contracts and chains, wallet, prover and indexer.",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">= 18"
+  }
+}

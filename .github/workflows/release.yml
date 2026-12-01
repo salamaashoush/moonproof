@@ -1,0 +1,305 @@
+name: Release Moonproof CLI, Server & VS Code Extension
+
+# Builds and publishes official Moonproof release archives on a `v*` tag:
+#   - `moonproof` CLI + `moonproof-server` + bundled `lib/moonproof/node/`
+#     for 6 platforms (Linux/macOS/Windows × x64/arm64)
+#   - `install.sh` (macOS/Linux) and `install.ps1` (Windows)
+#   - `moonproof-compact-v<ver>.vsix` (VS Code / Cursor extension)
+#   - `moonproof.rb` (Homebrew formula, auto-pushed if HOMEBREW_TAP_TOKEN is set)
+#   - `SHA256SUMS.txt` + GitHub Artifact Build Provenance Attestations
+#
+# Manual `workflow_dispatch` builds all targets and verifies packaging without
+# publishing a GitHub Release.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: release-cli-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+
+jobs:
+  verify-version:
+    name: Verify tag & workspace version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Cargo workspace version matches tag
+        id: ver
+        run: |
+          WS_VER=$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p;}' Cargo.toml | head -n1)
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            TAG_VER="${TAG#v}"
+            if [ "$TAG_VER" != "$WS_VER" ]; then
+              echo "::error::git tag $TAG does not match Cargo.toml workspace version $WS_VER"
+              exit 1
+            fi
+          else
+            TAG="v${WS_VER}"
+          fi
+          echo "version=$WS_VER" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  build-cli:
+    name: Build CLI (${{ matrix.target }})
+    needs: verify-version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-24.04
+            archive: tar.xz
+            ext: ""
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04
+            archive: tar.xz
+            ext: ""
+            use-cross: true
+          - target: aarch64-apple-darwin
+            os: macos-14
+            archive: tar.xz
+            ext: ""
+          - target: x86_64-apple-darwin
+            os: macos-14
+            archive: tar.xz
+            ext: ""
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            archive: zip
+            ext: ".exe"
+          - target: aarch64-pc-windows-msvc
+            os: windows-latest
+            archive: zip
+            ext: ".exe"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo registry + target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux cross-compilation tools
+        if: matrix.use-cross
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+
+      - name: Install napi-rs CLI
+        run: bun install -g @napi-rs/cli@3
+
+      - name: Build moonproof CLI & proof-server (production profile)
+        run: cargo build --profile production --locked --target ${{ matrix.target }} -p moonproof-cli -p moonproof-server
+        env:
+          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+          CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+
+      - name: Build companion @moonproof/node NAPI addon
+        working-directory: packages/node
+        run: napi build --platform --profile release-napi --target ${{ matrix.target }}
+        env:
+          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+          CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+
+      - name: Package release archive (Unix)
+        if: matrix.archive == 'tar.xz'
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE="dist/moonproof-${{ matrix.target }}"
+          mkdir -p "$STAGE/bin" "$STAGE/lib/moonproof/node"
+          cp "target/${{ matrix.target }}/production/moonproof" "$STAGE/bin/moonproof"
+          cp "target/${{ matrix.target }}/production/moonproof-server" "$STAGE/bin/moonproof-server"
+          chmod +x "$STAGE/bin/moonproof" "$STAGE/bin/moonproof-server"
+
+          # Bundle companion @moonproof/node runtime so `moonproof test`/`console`/`run`
+          # work zero-install from `<prefix>/lib/moonproof/node`.
+          for f in index.js index.d.ts indexer.d.ts moonproof.d.ts test.d.ts test-core.mjs test-bun.mjs test-node.mjs package.json; do
+            [ -f "packages/node/$f" ] && cp "packages/node/$f" "$STAGE/lib/moonproof/node/"
+          done
+          cp packages/node/*.node "$STAGE/lib/moonproof/node/"
+          cp README.md tools/moonproof-pubkey.pub "$STAGE/"
+
+          tar -C dist -cJf "dist/moonproof-${{ matrix.target }}.tar.xz" "moonproof-${{ matrix.target }}"
+
+      - name: Package release archive (Windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          $stage = "dist\moonproof-${{ matrix.target }}"
+          New-Item -ItemType Directory -Force -Path "$stage\bin", "$stage\lib\moonproof\node" | Out-Null
+          Copy-Item "target\${{ matrix.target }}\production\moonproof.exe" "$stage\bin\moonproof.exe"
+          Copy-Item "target\${{ matrix.target }}\production\moonproof-server.exe" "$stage\bin\moonproof-server.exe"
+          foreach ($f in @("index.js","index.d.ts","indexer.d.ts","moonproof.d.ts","test.d.ts","test-core.mjs","test-bun.mjs","test-node.mjs","package.json")) {
+            if (Test-Path "packages\node\$f") { Copy-Item "packages\node\$f" "$stage\lib\moonproof\node\" }
+          }
+          Copy-Item "packages\node\*.node" "$stage\lib\moonproof\node\"
+          Copy-Item "README.md", "tools\moonproof-pubkey.pub" "$stage\"
+          Compress-Archive -Path $stage -DestinationPath "dist\moonproof-${{ matrix.target }}.zip" -Force
+
+      - name: Upload release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.target }}
+          path: dist/moonproof-${{ matrix.target }}.${{ matrix.archive }}
+          if-no-files-found: error
+
+  build-vscode:
+    name: Package VS Code extension (.vsix)
+    needs: verify-version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Build & package .vsix
+        working-directory: editors/vscode
+        run: |
+          bun install --frozen-lockfile
+          bun run check
+          bun run build
+          bunx @vscode/vsce package --no-dependencies -o "../../dist/moonproof-compact-${{ needs.verify-version.outputs.tag }}.vsix"
+
+      - name: Upload .vsix artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vscode-vsix
+          path: dist/moonproof-compact-${{ needs.verify-version.outputs.tag }}.vsix
+          if-no-files-found: error
+
+  publish-release:
+    name: Checksums, Homebrew formula & GitHub Release
+    needs: [verify-version, build-cli, build-vscode]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Add installers & generate SHA256SUMS.txt
+        run: |
+          cp tools/install.sh release-assets/install.sh
+          cp tools/install.ps1 release-assets/install.ps1
+          cp tools/moonproof-pubkey.pub release-assets/moonproof-pubkey.pub
+          (cd release-assets && sha256sum moonproof-*.* install.sh install.ps1 > SHA256SUMS.txt)
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Generate Homebrew formula (moonproof.rb)
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+          TAG: ${{ needs.verify-version.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          sha_of() { grep "  $1\$" release-assets/SHA256SUMS.txt | awk '{print $1}'; }
+          SHA_MAC_ARM=$(sha_of "moonproof-aarch64-apple-darwin.tar.xz")
+          SHA_MAC_X64=$(sha_of "moonproof-x86_64-apple-darwin.tar.xz")
+          SHA_LIN_ARM=$(sha_of "moonproof-aarch64-unknown-linux-gnu.tar.xz")
+          SHA_LIN_X64=$(sha_of "moonproof-x86_64-unknown-linux-gnu.tar.xz")
+
+          cat > release-assets/moonproof.rb <<EOF
+          class Moonproof < Formula
+            desc "Native Rust developer framework, simulator, privacy auditor, profiler, LSP, and MCP server for Midnight"
+            homepage "https://github.com/${REPO}"
+            version "${VERSION}"
+            license any_of: ["MIT", "Apache-2.0"]
+
+            on_macos do
+              if Hardware::CPU.arm?
+                url "https://github.com/${REPO}/releases/download/${TAG}/moonproof-aarch64-apple-darwin.tar.xz"
+                sha256 "${SHA_MAC_ARM}"
+              else
+                url "https://github.com/${REPO}/releases/download/${TAG}/moonproof-x86_64-apple-darwin.tar.xz"
+                sha256 "${SHA_MAC_X64}"
+              end
+            end
+
+            on_linux do
+              if Hardware::CPU.arm?
+                url "https://github.com/${REPO}/releases/download/${TAG}/moonproof-aarch64-unknown-linux-gnu.tar.xz"
+                sha256 "${SHA_LIN_ARM}"
+              else
+                url "https://github.com/${REPO}/releases/download/${TAG}/moonproof-x86_64-unknown-linux-gnu.tar.xz"
+                sha256 "${SHA_LIN_X64}"
+              end
+            end
+
+            def install
+              bin.install "bin/moonproof"
+              bin.install "bin/moonproof-server"
+              (lib/"moonproof/node").install Dir["lib/moonproof/node/*"]
+            end
+
+            test do
+              assert_match "moonproof", shell_output("#{bin}/moonproof version")
+            end
+          end
+          EOF
+
+      - name: Generate GitHub Build Provenance Attestation
+        if: github.event_name == 'push'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release-assets/moonproof-*.tar.xz
+            release-assets/moonproof-*.zip
+            release-assets/moonproof-compact-*.vsix
+
+      - name: Upload assets to GitHub Release (tag push only)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.verify-version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "Moonproof ${TAG}" \
+              --generate-notes
+          fi
+
+      - name: Update Homebrew tap (optional, when HOMEBREW_TAP_TOKEN is configured)
+        if: github.event_name == 'push' && env.HOMEBREW_TAP_TOKEN != ''
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          HOMEBREW_TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || format('{0}/homebrew-tap', github.repository_owner) }}
+          TAG: ${{ needs.verify-version.outputs.tag }}
+        run: |
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${HOMEBREW_TAP_REPO}.git" tap
+          mkdir -p tap/Formula
+          cp release-assets/moonproof.rb tap/Formula/moonproof.rb
+          cd tap
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Formula/moonproof.rb
+          git diff --cached --quiet || (git commit -m "moonproof ${TAG}" && git push origin HEAD)

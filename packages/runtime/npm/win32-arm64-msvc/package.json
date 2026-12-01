@@ -8,7 +8,7 @@
   "files": [
     "moonproof-runtime.win32-arm64-msvc.node"
   ],
-  "description": "Wasm + NAPI bindings for moonproof-runtime — IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state. Browser via wasm-bindgen, Node via NAPI.",
+  "description": "Wasm + NAPI bindings for moonproof-runtime \u2014 IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state. Browser via wasm-bindgen, Node via NAPI.",
   "keywords": [
     "napi-rs",
     "wasm-bindgen",
@@ -25,5 +25,8 @@
   },
   "os": [
     "win32"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

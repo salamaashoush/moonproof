@@ -44,6 +44,9 @@ jobs:
       - name: cargo xtask check-ledger-boundary
         run: cargo xtask check-ledger-boundary
 
+      - name: cargo xtask check-runtime-boundary
+        run: cargo xtask check-runtime-boundary
+
       - name: cargo build --workspace --lib
         run: cargo build --workspace --lib
 
@@ -126,3 +129,34 @@ jobs:
         run: |
           bun run test:browser
           bun run check
+
+  editors-and-js:
+    name: TypeScript packages & editor extensions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install Rust toolchain (wasm32-wasip2 for Zed extension)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build and check @moonproof/sdk and @moonproof/midnight-js-provider
+        run: |
+          (cd packages/sdk && bun run build && bun test)
+          (cd packages/midnight-js-provider && bun run build)
+
+      - name: Check VS Code extension
+        working-directory: editors/vscode
+        run: |
+          bun install --frozen-lockfile
+          bun run check
+
+      - name: Check Zed Compact extension (wasm32-wasip2)
+        working-directory: editors/zed
+        run: cargo check --target wasm32-wasip2

@@ -1,0 +1,22 @@
+{
+  "name": "@moonproof/runtime-darwin-x64",
+  "version": "0.1.0",
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "main": "moonproof-runtime.darwin-x64.node",
+  "files": [
+    "moonproof-runtime.darwin-x64.node"
+  ],
+  "description": "Wasm + NAPI bindings for moonproof-runtime — IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state.",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">= 18"
+  }
+}

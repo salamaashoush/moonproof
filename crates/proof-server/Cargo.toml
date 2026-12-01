@@ -4,6 +4,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 description = "HTTP proof server for Moonproof, compatible with the Midnight proof-server protocol"
+license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "moonproof-server"

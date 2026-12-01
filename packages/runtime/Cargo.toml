@@ -5,6 +5,7 @@ authors = ["sashoush"]
 edition = "2024"
 description = "Wasm + NAPI bindings for moonproof-runtime — IR introspection, IR-driven circuit executor, RuntimeValue marshaling, contract state"
 license = "MIT"
+publish = false
 
 [lib]
 crate-type = ["cdylib"]

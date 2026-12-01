@@ -23,7 +23,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-const CRATES_TO_CHECK: &[&str] = &["crates/sdk-ffi/src", "crates/keystore/src"];
+const CRATES_TO_CHECK: &[&str] = &["crates/ffi/src", "crates/keystore/src"];
 
 const ALLOW_MARKER: &str = "xtask:check-debug-secrets-allow";
 

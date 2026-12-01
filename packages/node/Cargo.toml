@@ -5,6 +5,7 @@ authors = ["sashoush"]
 edition = "2024"
 description = "Node and Bun bindings for moonproof: contracts and chains, wallet, prover and indexer."
 license = "MIT"
+publish = false
 
 [lib]
 crate-type = ["cdylib"]

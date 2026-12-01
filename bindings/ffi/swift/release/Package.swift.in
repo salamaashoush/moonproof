@@ -8,7 +8,7 @@ import PackageDescription
 
 let package = Package(
     name: "Moonproof",
-    platforms: [.macOS(.v11)],
+    platforms: [.macOS(.v13)],
     products: [
         .library(name: "Moonproof", targets: ["Moonproof"]),
     ],

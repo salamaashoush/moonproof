@@ -1,26 +1,33 @@
 #!/usr/bin/env bash
-# Synchronized version bump + tag across every Moonproof binding.
+# Synchronized version bump + tag across every Moonproof crate, package,
+# FFI binding, and editor extension.
 #
-# Three-axis versioning lives in this script:
-#   1. Workspace Cargo.toml `[workspace.package].version` — source of
-#      truth for every Rust crate.
-#   2. Per-binding pyproject.toml / package.json / Gradle / gemspec /
-#      csproj manifests — pinned to the same value the workspace declares.
-#   3. Per-host NAPI-RS sub-package version pins inside each
-#      `optionalDependencies` map.
+# Versioning lives in this script:
+#   1. Workspace Cargo.toml `[workspace.package].version` and internal
+#      `moonproof-*` dependency version pins in `[workspace.dependencies]`.
+#   2. Standalone Cargo.toml manifests (`packages/node`, `packages/runtime`,
+#      `editors/zed`).
+#   3. npm package.json manifests (`packages/{node,runtime,sdk,midnight-js-provider}`,
+#      all 12 per-platform NAPI-RS sub-packages under `packages/{node,runtime}/npm/*`,
+#      and `editors/vscode/package.json`) plus `optionalDependencies` pins.
+#   4. FFI & Flutter manifests (`bindings/ffi/{python,kotlin,ruby,csharp}`,
+#      `crates/flutter-sdk/pubspec.yaml`, `editors/zed/extension.toml`).
 #
 # Usage:
 #   ./scripts/release-bindings.sh <version>
 #   ./scripts/release-bindings.sh 0.2.0
 #   ./scripts/release-bindings.sh --dry-run 0.2.0
 #
-# Pushing the resulting tag triggers every publish workflow that keys
-# off `tags: ['v*']`:
-#   - publish-native.yml      → npm @moonproof/node, @moonproof/runtime,
-#                               @moonproof/sdk
-#   - publish-ffi.yml         → PyPI moonproof, Maven Central io.moonproof:ffi,
-#                               NuGet Moonproof.RuntimeFfi, RubyGems moonproof,
-#                               the moonproof-go module and moonproof-swift package
+# Pushing the resulting tag triggers every release workflow keyed off `v*`:
+#   - release.yml          → GitHub Release (moonproof + moonproof-server +
+#                            bundled @moonproof/node, install.sh, install.ps1,
+#                            SHA256SUMS.txt, Homebrew moonproof.rb, VS Code .vsix)
+#   - publish-native.yml   → npm (@moonproof/node, @moonproof/runtime,
+#                            @moonproof/sdk, @moonproof/midnight-js-provider)
+#   - publish-crates.yml   → crates.io workspace crates
+#   - publish-ffi.yml      → PyPI, Maven Central, NuGet, RubyGems,
+#                            moonproof-go, moonproof-swift
+#   - release-docker.yml   → GHCR multi-arch moonproof-server image
 
 set -euo pipefail
 
@@ -48,7 +55,7 @@ cd "$REPO_ROOT"
 
 # Refuse to run with uncommitted changes — a release tag should be a
 # clean snapshot.
-if [[ -n "$(git status --porcelain)" ]]; then
+if [[ "$DRY_RUN" -eq 0 && -n "$(git status --porcelain)" ]]; then
   echo "release-bindings: working tree not clean — commit or stash first" >&2
   exit 1
 fi
@@ -70,20 +77,19 @@ run() {
 }
 
 # ---------------------------------------------------------------------------
-# 1. Workspace Cargo.toml [workspace.package].version
+# 1. Workspace Cargo.toml `[workspace.package].version` + internal crate pins
 # ---------------------------------------------------------------------------
 echo "==> workspace Cargo.toml"
 if [[ "$DRY_RUN" -eq 1 ]]; then
-  echo "  [dry-run] sed -i Cargo.toml [workspace.package].version"
+  echo "  [dry-run] rewrite [workspace.package].version and internal moonproof-* workspace deps in Cargo.toml"
 else
-  # Match the line under `[workspace.package]` only — there are
-  # several `version = "..."` lines elsewhere in workspace.dependencies.
   python3 - "$VERSION" <<'PY'
 import re, sys
 version = sys.argv[1]
 path = 'Cargo.toml'
 with open(path) as f:
     text = f.read()
+
 out = re.sub(
     r'(\[workspace\.package\][^\[]*?version\s*=\s*")[^"]+(")',
     r'\g<1>' + version + r'\g<2>',
@@ -94,33 +100,46 @@ out = re.sub(
 if out == text:
     print(f'release-bindings: failed to rewrite [workspace.package].version in {path}', file=sys.stderr)
     sys.exit(1)
+
+out, dep_count = re.subn(
+    r'^(moonproof-[a-z0-9-]+\s*=\s*\{\s*version\s*=\s*")[^"]+("\s*,\s*path\s*=\s*"crates/)',
+    r'\g<1>' + version + r'\g<2>',
+    out,
+    flags=re.MULTILINE,
+)
+if dep_count == 0:
+    print(f'release-bindings: found 0 internal moonproof-* workspace deps in {path}', file=sys.stderr)
+    sys.exit(1)
+
 with open(path, 'w') as f:
     f.write(out)
+print(f'    updated [workspace.package] + {dep_count} internal workspace dependencies')
 PY
 fi
 
 # ---------------------------------------------------------------------------
-# 2. Per-package Cargo.toml versions (NAPI-RS packages — they each
-#    declare their own version since they're separate crates).
+# 2. Standalone Cargo.toml manifests (NAPI-RS crates + Zed extension)
 # ---------------------------------------------------------------------------
-for pkg in node runtime; do
-  echo "==> packages/$pkg/Cargo.toml"
+for cargo_toml in packages/node/Cargo.toml packages/runtime/Cargo.toml editors/zed/Cargo.toml; do
+  echo "==> $cargo_toml"
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "  [dry-run] sed -i packages/$pkg/Cargo.toml version"
+    echo "  [dry-run] rewrite [package].version in $cargo_toml"
   else
-    python3 - "packages/$pkg/Cargo.toml" "$VERSION" <<'PY'
+    python3 - "$cargo_toml" "$VERSION" <<'PY'
 import re, sys
 path, version = sys.argv[1], sys.argv[2]
 with open(path) as f:
     text = f.read()
-# First `version = "..."` line in [package] section.
-out = re.sub(
+out, n = re.subn(
     r'(\[package\][^\[]*?version\s*=\s*")[^"]+(")',
     r'\g<1>' + version + r'\g<2>',
     text,
     flags=re.DOTALL,
     count=1,
 )
+if n != 1:
+    print(f'release-bindings: failed to rewrite [package].version in {path}', file=sys.stderr)
+    sys.exit(1)
 with open(path, 'w') as f:
     f.write(out)
 PY
@@ -128,12 +147,12 @@ PY
 done
 
 # ---------------------------------------------------------------------------
-# 3. Per-package package.json versions (NAPI-RS + SDK).
+# 3. package.json manifests (NAPI-RS, platform sub-packages, TS SDKs, VS Code)
 # ---------------------------------------------------------------------------
 update_package_json() {
   local file="$1"
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "  [dry-run] update version + optionalDependencies in $file"
+    echo "  [dry-run] update version (+ optionalDependencies) in $file"
     return
   fi
   python3 - "$file" "$VERSION" <<'PY'
@@ -144,28 +163,31 @@ with open(path) as f:
 pkg['version'] = version
 opt = pkg.get('optionalDependencies', {})
 for k in list(opt.keys()):
-    # Pin every per-platform sub-package to the same version.
-    opt[k] = version
+    if k.startswith('@moonproof/'):
+        opt[k] = version
 with open(path, 'w') as f:
     json.dump(pkg, f, indent=2)
     f.write('\n')
 PY
 }
 
-for pkg in node runtime; do
-  echo "==> packages/$pkg/package.json"
-  update_package_json "packages/$pkg/package.json"
+for pkg_json in \
+  packages/node/package.json \
+  packages/node/npm/*/package.json \
+  packages/runtime/package.json \
+  packages/runtime/npm/*/package.json \
+  packages/sdk/package.json \
+  packages/midnight-js-provider/package.json \
+  editors/vscode/package.json
+do
+  if [[ -f "$pkg_json" ]]; then
+    echo "==> $pkg_json"
+    update_package_json "$pkg_json"
+  fi
 done
 
-if [[ -f packages/sdk/package.json ]]; then
-  echo "==> packages/sdk/package.json"
-  update_package_json "packages/sdk/package.json"
-fi
-
 # ---------------------------------------------------------------------------
-# 4. moonproof-ffi package manifests under bindings/ffi. publish-ffi.yml
-#    refuses a tag any of them disagrees with. Go and Swift take their
-#    version from the tag the workflow pushes to their repositories.
+# 4. FFI, Flutter, and Zed extension manifests
 # ---------------------------------------------------------------------------
 bump_manifest() {
   local path="$1" pattern="$2"
@@ -192,23 +214,25 @@ bump_manifest bindings/ffi/python/pyproject.toml '^(version\s*=\s*")[^"]+(")'
 bump_manifest bindings/ffi/kotlin/build.gradle.kts '^(version\s*=\s*")[^"]+(")'
 bump_manifest bindings/ffi/ruby/moonproof.gemspec '^(\s*spec\.version\s*=\s*")[^"]+(")'
 bump_manifest bindings/ffi/csharp/MoonproofFfi.csproj '(<Version>)[^<]+(</Version>)'
+bump_manifest crates/flutter-sdk/pubspec.yaml '^(version:\s*)[^\s]+()'
+bump_manifest editors/zed/extension.toml '^(version\s*=\s*")[^"]+(")'
 
 # ---------------------------------------------------------------------------
-# 8. Cargo.lock — regenerate so the bumped versions are reflected.
+# 5. Cargo.lock — regenerate so bumped workspace crate versions are reflected.
 #    `cargo update --workspace` pulls only workspace members forward;
-#    third-party deps stay where they were.
+#    third-party deps stay pinned.
 # ---------------------------------------------------------------------------
 echo "==> regenerate Cargo.lock"
 run cargo update --workspace --offline 2>/dev/null || run cargo update --workspace
 
 # ---------------------------------------------------------------------------
-# 9. Sanity: workspace builds with the new version.
+# 6. Sanity: workspace compiles cleanly at the new version.
 # ---------------------------------------------------------------------------
 echo "==> sanity: cargo check --workspace"
 run cargo check --workspace --quiet
 
 # ---------------------------------------------------------------------------
-# 10. Commit + tag.
+# 7. Commit + tag.
 # ---------------------------------------------------------------------------
 TAG="v$VERSION"
 echo "==> git commit + tag $TAG"
@@ -223,11 +247,18 @@ Release $TAG staged locally. To publish:
   git push origin main
   git push origin $TAG
 
-That single tag push fans out to every binding's publish workflow:
+That single tag push fans out to every release workflow:
 
-  npm:           publish-native.yml      (node, runtime, sdk)
-  FFI packages:  publish-ffi.yml         (PyPI, Maven Central, NuGet,
-                                          RubyGems, moonproof-go,
-                                          moonproof-swift)
+  CLI & VS Code: release.yml            (moonproof, moonproof-server,
+                                         bundled @moonproof/node, installers,
+                                         Homebrew formula, VS Code .vsix)
+  npm packages:  publish-native.yml     (@moonproof/node, @moonproof/runtime,
+                                         @moonproof/sdk,
+                                         @moonproof/midnight-js-provider)
+  crates.io:     publish-crates.yml     (workspace Rust crates)
+  FFI packages:  publish-ffi.yml        (PyPI, Maven Central, NuGet,
+                                         RubyGems, moonproof-go,
+                                         moonproof-swift)
+  Docker GHCR:   release-docker.yml     (ghcr.io/.../moonproof-server)
 
 EOF

@@ -5,6 +5,8 @@ authors.workspace = true
 edition.workspace = true
 description = "Shared integration-test fixtures for moonproof — endpoints, reachability checks, funded test accounts"
 publish = false
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 reqwest = { workspace = true, features = ["json"] }

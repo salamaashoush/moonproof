@@ -6,6 +6,7 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "flutter_rust_bridge surface used by the Moonproof reference wallet (apps/moonproof_wallet), layered on top of moonproof-flutter-sdk."
+publish = false
 
 [lib]
 crate-type = ["cdylib", "staticlib"]

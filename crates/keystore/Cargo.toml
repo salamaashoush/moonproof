@@ -4,6 +4,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 description = "Keystore for moonproof — Secret<T>, Argon2id-derived AES-256-GCM envelopes with AAD binding, BIP39 seed handling, atomic on-disk format, and the SigningProvider trait the FFI bridges depend on."
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 zeroize.workspace = true

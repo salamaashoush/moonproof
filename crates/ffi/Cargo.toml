@@ -4,6 +4,7 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 description = "UniFFI bindings for non-JS hosts (Python, Kotlin, Swift, Ruby, Go, C#) — the full Moonproof surface in one `moonproof` module per language: runtime primitives (IrExecutable, RuntimeValue, ContractStateHandle, walker / ledger / compact_types) plus the lifecycle SDK (providers, wallet, prover, keystore, node + indexer clients, contract compile / deploy / find / call)."
+publish = false
 
 [lib]
 # `cdylib` for the runtime-loaded shared library that host languages dlopen.

@@ -5,6 +5,10 @@ authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+# Distributed as prebuilt binaries + bundled @moonproof/node via GitHub Releases,
+# Homebrew, install.sh / install.ps1, and `cargo install --git`. Uses
+# `include_dir!("$CARGO_MANIFEST_DIR/../../templates")` which lives at repo root.
+publish = false
 description = "moonproof — single-binary CLI for the Compact contract dev workflow on Midnight (project scaffolding, harness lifecycle, wallet, faucet, toolchain, diagnostics)."
 build = "build.rs"
 

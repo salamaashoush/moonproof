@@ -26,6 +26,14 @@
     }
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/salamaashoush/moonproof.git",
+    "directory": "packages/node"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "napi-rs",
     "midnight",
@@ -59,6 +67,7 @@
       "x86_64-unknown-linux-gnu",
       "aarch64-unknown-linux-gnu",
       "aarch64-apple-darwin",
+      "x86_64-apple-darwin",
       "x86_64-pc-windows-msvc",
       "aarch64-pc-windows-msvc"
     ]
@@ -87,6 +96,7 @@
     "@moonproof/node-linux-x64-gnu": "0.1.0",
     "@moonproof/node-linux-arm64-gnu": "0.1.0",
     "@moonproof/node-darwin-arm64": "0.1.0",
+    "@moonproof/node-darwin-x64": "0.1.0",
     "@moonproof/node-win32-x64-msvc": "0.1.0",
     "@moonproof/node-win32-arm64-msvc": "0.1.0"
   }

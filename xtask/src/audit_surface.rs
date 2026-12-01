@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-const SCAN_ROOT: &str = "crates/sdk-ffi/src";
+const SCAN_ROOT: &str = "crates/ffi/src";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {

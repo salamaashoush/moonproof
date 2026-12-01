@@ -4,6 +4,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 description = "Rust client for the Midnight node's Substrate submission RPC"
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 moonproof-macros.workspace = true

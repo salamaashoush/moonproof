@@ -52,37 +52,37 @@ repository = "https://github.com/salamaashoush/moonproof"
 
 [workspace.dependencies]
 # Internal crates
-moonproof-prover = { path = "crates/prover" }
-moonproof-wallet-server = { path = "crates/wallet-server" }
-moonproof-server = { path = "crates/proof-server" }
-moonproof-indexer-client = { path = "crates/indexer-client" }
-moonproof-node-client = { path = "crates/node-client" }
-moonproof-wallet = { path = "crates/wallet" }
+moonproof-prover = { version = "0.1.0", path = "crates/prover" }
+moonproof-wallet-server = { version = "0.1.0", path = "crates/wallet-server" }
+moonproof-server = { version = "0.1.0", path = "crates/proof-server" }
+moonproof-indexer-client = { version = "0.1.0", path = "crates/indexer-client" }
+moonproof-node-client = { version = "0.1.0", path = "crates/node-client" }
+moonproof-wallet = { version = "0.1.0", path = "crates/wallet" }
 # Defaults to `ledger9`. Cargo unifies features and the facade lets
 # ledger 8 win when both are on, so a top-level `--features ledger8`
 # retargets the whole graph without every intermediate crate having
 # to forward the flag.
-moonproof-ledger = { path = "crates/ledger" }
-moonproof-runtime = { path = "crates/runtime" }
-moonproof-runtime-ir = { path = "crates/runtime-ir" }
-moonproof-contracts = { path = "crates/contracts" }
-moonproof-dapp = { path = "crates/dapp" }
-moonproof-codegen-core = { path = "crates/codegen-core" }
-moonproof-codegen = { path = "crates/codegen" }
-moonproof-compactc-runner = { path = "crates/compactc-runner" }
-moonproof-compact-lift = { path = "crates/compact-lift" }
-moonproof-lsp = { path = "crates/lsp" }
-moonproof-mcp = { path = "crates/mcp" }
-moonproof-session = { path = "crates/session" }
-moonproof-witness-adapters = { path = "crates/witness-adapters" }
-moonproof-dapp-bridge = { path = "crates/dapp-bridge" }
-moonproof-simulator = { path = "crates/simulator" }
-moonproof-harness = { path = "crates/harness" }
-moonproof-test = { path = "crates/test", default-features = false }
-moonproof-test-macros = { path = "crates/test-macros" }
-moonproof-config = { path = "crates/config" }
-moonproof-utils = { path = "crates/utils" }
-moonproof-macros = { path = "crates/macros" }
+moonproof-ledger = { version = "0.1.0", path = "crates/ledger" }
+moonproof-runtime = { version = "0.1.0", path = "crates/runtime" }
+moonproof-runtime-ir = { version = "0.1.0", path = "crates/runtime-ir" }
+moonproof-contracts = { version = "0.1.0", path = "crates/contracts" }
+moonproof-dapp = { version = "0.1.0", path = "crates/dapp" }
+moonproof-codegen-core = { version = "0.1.0", path = "crates/codegen-core" }
+moonproof-codegen = { version = "0.1.0", path = "crates/codegen" }
+moonproof-compactc-runner = { version = "0.1.0", path = "crates/compactc-runner" }
+moonproof-compact-lift = { version = "0.1.0", path = "crates/compact-lift" }
+moonproof-lsp = { version = "0.1.0", path = "crates/lsp" }
+moonproof-mcp = { version = "0.1.0", path = "crates/mcp" }
+moonproof-session = { version = "0.1.0", path = "crates/session" }
+moonproof-witness-adapters = { version = "0.1.0", path = "crates/witness-adapters" }
+moonproof-dapp-bridge = { version = "0.1.0", path = "crates/dapp-bridge" }
+moonproof-simulator = { version = "0.1.0", path = "crates/simulator" }
+moonproof-harness = { version = "0.1.0", path = "crates/harness" }
+moonproof-test = { version = "0.1.0", path = "crates/test", default-features = false }
+moonproof-test-macros = { version = "0.1.0", path = "crates/test-macros" }
+moonproof-config = { version = "0.1.0", path = "crates/config" }
+moonproof-utils = { version = "0.1.0", path = "crates/utils" }
+moonproof-macros = { version = "0.1.0", path = "crates/macros" }
 
 # Filesystem watcher used by `moonproof codegen --watch` to re-run
 # emission on .compact / runtime-ir.cbor edits.
@@ -93,9 +93,9 @@ notify = "9"
 tar    = "0.4"
 flate2 = "1"
 zip = { version = "9", default-features = false, features = ["deflate"] }
-moonproof-keystore = { path = "crates/keystore" }
+moonproof-keystore = { version = "0.1.0", path = "crates/keystore" }
 moonproof-test-fixtures = { path = "crates/test-fixtures" }
-moonproof-testkit = { path = "crates/testkit" }
+moonproof-testkit = { version = "0.1.0", path = "crates/testkit" }
 moonproof-flutter-sdk = { path = "crates/flutter-sdk" }
 
 # Serialization

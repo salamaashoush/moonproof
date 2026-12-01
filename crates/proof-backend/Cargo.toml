@@ -5,6 +5,7 @@ edition.workspace = true
 authors.workspace = true
 license = "MIT"
 description = "ProverBackend trait with local and remote implementations for Moonproof"
+repository.workspace = true
 
 [lints]
 workspace = true

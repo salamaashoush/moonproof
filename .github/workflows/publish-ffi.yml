@@ -397,7 +397,7 @@ jobs:
       - name: Build a consumer against the xcframework
         run: |
           mkdir -p check/Sources/Moonproof check/Sources/check
-          cp bindings/ffi/swift/Sources/Moonproof/Moonproof.swift check/Sources/Moonproof/
+          cp bindings/ffi/swift/Sources/Moonproof/*.swift check/Sources/Moonproof/
           cp -R dist/moonproofFFI.xcframework check/
           sed -e 's|url: "@XCFRAMEWORK_URL@",|path: "moonproofFFI.xcframework"|' \
               -e '/@XCFRAMEWORK_CHECKSUM@/d' \
@@ -633,7 +633,7 @@ jobs:
         run: |
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           mkdir -p Sources/Moonproof
-          cp ../bindings/ffi/swift/Sources/Moonproof/Moonproof.swift Sources/Moonproof/
+          cp ../bindings/ffi/swift/Sources/Moonproof/*.swift Sources/Moonproof/
           cp ../bindings/ffi/swift/README.md README.md
           sed -e "s|@XCFRAMEWORK_URL@|$XCFRAMEWORK_URL|" \
               -e "s|@XCFRAMEWORK_CHECKSUM@|$XCFRAMEWORK_CHECKSUM|" \

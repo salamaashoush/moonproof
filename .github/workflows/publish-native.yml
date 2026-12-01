@@ -1,14 +1,12 @@
 name: Publish npm packages
 
-# Builds and publishes the two addons and the SDK on a version tag:
-#   - @moonproof/node, the Node and Bun addon (contracts and chains,
-#     wallet, prover, indexer);
+# Builds and publishes the four @moonproof/* npm packages on a version tag:
+#   - @moonproof/node, the Node and Bun addon (contracts, chains, wallet, prover, indexer);
 #   - @moonproof/runtime, the contract runtime generated code imports;
-#   - @moonproof/sdk, over @moonproof/node.
+#   - @moonproof/sdk, midnight-js 5 proof provider over @moonproof/node;
+#   - @moonproof/midnight-js-provider, WalletConnectedAPI bridge over @moonproof/sdk.
 #
-# Each addon ships one `.node` per platform under `npm/<platform>/`,
-# pinned by the parent package's optionalDependencies, and its
-# wasm-bindgen build for browsers under `wasm/`.
+# Manual `workflow_dispatch` runs the full build + dry-run pack without publishing.
 
 on:
   push:
@@ -16,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: "Restrict to one package (omit for all)"
+        description: "Restrict addon matrix to one package (all | node | runtime)"
         type: choice
         required: false
         default: 'all'
@@ -27,6 +25,11 @@ on:
 
 permissions:
   contents: read
+  id-token: write
+
+concurrency:
+  group: publish-native-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   CARGO_INCREMENTAL: 0
@@ -35,13 +38,56 @@ env:
   ACTIONS_RUNNER_FORCED_INTERNAL_NODE_VERSION: node24
 
 jobs:
+  verify-version:
+    name: Verify tag matches package versions
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      packages: ${{ steps.pkgs.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Determine version & verify manifests
+        id: ver
+        run: |
+          NODE_VER=$(bun -e "console.log(require('./packages/node/package.json').version)")
+          RUNTIME_VER=$(bun -e "console.log(require('./packages/runtime/package.json').version)")
+          SDK_VER=$(bun -e "console.log(require('./packages/sdk/package.json').version)")
+          PROV_VER=$(bun -e "console.log(require('./packages/midnight-js-provider/package.json').version)")
+
+          if [ "$NODE_VER" != "$RUNTIME_VER" ] || [ "$NODE_VER" != "$SDK_VER" ] || [ "$NODE_VER" != "$PROV_VER" ]; then
+            echo "::error::npm package versions are out of sync: node=$NODE_VER runtime=$RUNTIME_VER sdk=$SDK_VER provider=$PROV_VER"
+            exit 1
+          fi
+
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG_VER="${GITHUB_REF_NAME#v}"
+            if [ "$TAG_VER" != "$NODE_VER" ]; then
+              echo "::error::git tag v$TAG_VER does not match npm package version $NODE_VER (run scripts/release-bindings.sh $TAG_VER)"
+              exit 1
+            fi
+          fi
+          echo "version=$NODE_VER" >> "$GITHUB_OUTPUT"
+
+      - name: Compute addon package matrix
+        id: pkgs
+        run: |
+          SEL="${{ inputs.package || 'all' }}"
+          if [ "$SEL" = "all" ]; then
+            echo 'matrix=["node","runtime"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix=[\"$SEL\"]" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build ${{ matrix.package }} - ${{ matrix.target }}
+    needs: verify-version
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        package: [node, runtime]
+        package: ${{ fromJson(needs.verify-version.outputs.packages) }}
         include:
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
@@ -49,6 +95,8 @@ jobs:
             os: ubuntu-latest
             use-cross: true
           - target: aarch64-apple-darwin
+            os: macos-14
+          - target: x86_64-apple-darwin
             os: macos-14
           - target: x86_64-pc-windows-msvc
             os: windows-latest
@@ -64,6 +112,9 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+
+      - name: Cache cargo registry + target
+        uses: Swatinem/rust-cache@v2
 
       - name: Install cross-compilation tools
         if: matrix.use-cross
@@ -91,13 +142,12 @@ jobs:
 
   build-wasm:
     name: Build ${{ matrix.package }} - wasm32
+    needs: verify-version
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # Both browser builds use wasm-bindgen; napi-rs's own wasm32-wasip1
-        # target cannot carry the ledger's HTTP client.
-        package: [node, runtime]
+        package: ${{ fromJson(needs.verify-version.outputs.packages) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -108,6 +158,9 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
           components: llvm-tools
+
+      - name: Cache cargo registry + target
+        uses: Swatinem/rust-cache@v2
 
       - name: Install wasm-pack
         run: bun install -g wasm-pack
@@ -126,14 +179,14 @@ jobs:
           path: packages/${{ matrix.package }}/wasm/
           if-no-files-found: error
 
-  publish:
-    name: Publish ${{ matrix.package }} to npm
+  publish-addons:
+    name: Publish @moonproof/${{ matrix.package }}
     runs-on: ubuntu-latest
-    needs: [build, build-wasm]
+    needs: [verify-version, build, build-wasm]
     strategy:
       fail-fast: false
       matrix:
-        package: [node, runtime]
+        package: ${{ fromJson(needs.verify-version.outputs.packages) }}
 
     steps:
       - uses: actions/checkout@v4
@@ -143,67 +196,84 @@ jobs:
       - name: Install napi-rs CLI
         run: bun install -g @napi-rs/cli@3
 
-      - name: Configure npm auth
-        run: echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > ~/.npmrc
-
       - name: Download package artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
           pattern: '${{ matrix.package }}-bindings-*'
 
-      - name: Create npm dirs
-        working-directory: packages/${{ matrix.package }}
-        run: napi create-npm-dirs
-
-      - name: Move artifacts
+      - name: Assemble npm platform binaries & WASM
         working-directory: packages/${{ matrix.package }}
         run: |
           PKG=${{ matrix.package }}
           cp ../../artifacts/$PKG-bindings-x86_64-unknown-linux-gnu/*.node npm/linux-x64-gnu/
           cp ../../artifacts/$PKG-bindings-aarch64-unknown-linux-gnu/*.node npm/linux-arm64-gnu/
           cp ../../artifacts/$PKG-bindings-aarch64-apple-darwin/*.node npm/darwin-arm64/
+          cp ../../artifacts/$PKG-bindings-x86_64-apple-darwin/*.node npm/darwin-x64/
           cp ../../artifacts/$PKG-bindings-x86_64-pc-windows-msvc/*.node npm/win32-x64-msvc/
           cp ../../artifacts/$PKG-bindings-aarch64-pc-windows-msvc/*.node npm/win32-arm64-msvc/
           if [ -d ../../artifacts/$PKG-bindings-wasm ]; then
             mkdir -p wasm && cp -R ../../artifacts/$PKG-bindings-wasm/. wasm/
           fi
 
-      - name: Publish ${{ matrix.package }}
+      - name: Dry-run pack check
         working-directory: packages/${{ matrix.package }}
-        run: npm publish --access public
+        run: npm pack --dry-run
+
+      - name: Configure npm auth
+        if: github.event_name == 'push'
+        run: echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > ~/.npmrc
+
+      - name: Publish @moonproof/${{ matrix.package }} (tag push only)
+        if: github.event_name == 'push'
+        working-directory: packages/${{ matrix.package }}
+        run: npm publish --access public --provenance
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  publish-sdk:
-    name: Publish @moonproof/sdk to npm
+  publish-ts-packages:
+    name: Publish @moonproof/sdk & @moonproof/midnight-js-provider
     runs-on: ubuntu-latest
-    needs: [publish]
+    needs: [verify-version, publish-addons]
 
     steps:
       - uses: actions/checkout@v4
 
       - uses: oven-sh/setup-bun@v2
 
+      - name: Install workspace dependencies & build both TS packages locally
+        run: |
+          bun install --frozen-lockfile
+          (cd packages/sdk && bun run build)
+          (cd packages/midnight-js-provider && bun run build)
+
+      - name: Rewrite workspace:* specifiers to ^${{ needs.verify-version.outputs.version }}
+        env:
+          VERSION: ${{ needs.verify-version.outputs.version }}
+        run: |
+          bun -e '
+            const fs = require("fs");
+            const ver = "^" + process.env.VERSION;
+            for (const p of ["packages/sdk/package.json", "packages/midnight-js-provider/package.json"]) {
+              const pkg = JSON.parse(fs.readFileSync(p, "utf8"));
+              for (const [k, v] of Object.entries(pkg.dependencies || {})) {
+                if (v === "workspace:*") pkg.dependencies[k] = ver;
+              }
+              fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n");
+            }
+          '
+
+      - name: Dry-run pack check
+        run: |
+          (cd packages/sdk && npm pack --dry-run)
+          (cd packages/midnight-js-provider && npm pack --dry-run)
+
       - name: Configure npm auth
+        if: github.event_name == 'push'
         run: echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > ~/.npmrc
 
-      - name: Pin @moonproof/node
-        working-directory: packages/sdk
+      - name: Publish @moonproof/sdk & @moonproof/midnight-js-provider (tag push only)
+        if: github.event_name == 'push'
         run: |
-          VERSION=$(bun -e "console.log(require('../node/package.json').version)")
-          bun -e "
-            const pkg = require('./package.json');
-            pkg.dependencies['@moonproof/node'] = '^${VERSION}';
-            require('fs').writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
-          "
-
-      - name: Build SDK
-        working-directory: packages/sdk
-        run: |
-          bun install --ignore-scripts
-          bunx tsc
-
-      - name: Publish @moonproof/sdk
-        working-directory: packages/sdk
-        run: npm publish --access public
+          (cd packages/sdk && npm publish --access public --provenance --ignore-scripts)
+          (cd packages/midnight-js-provider && npm publish --access public --provenance --ignore-scripts)

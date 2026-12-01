@@ -4,20 +4,46 @@ Moonproof ships as a single self-contained native binary with zero Node.js runti
 
 ## Install the `moonproof` CLI
 
-### Option 1: Prebuilt release binary (macOS & Linux)
+Each release archive bundles `moonproof`, `moonproof-server`, and the companion `@moonproof/node` native addon under `<prefix>/lib/moonproof/node/` so TypeScript/JavaScript tests, scripts, and the interactive console work out of the box without any extra npm setup.
 
-The official installer verifies the release binary's `minisign` signature before extracting:
+### Option 1: macOS & Linux installer
+
+Verifies the archive against `SHA256SUMS.txt` (and `minisign` when available or `--require-signature` is passed) before extracting:
 
 ```bash
 curl -sSfL https://github.com/salamaashoush/moonproof/releases/latest/download/install.sh | sh
 ```
 
-### Option 2: Build from source (Rust)
+### Option 2: Windows (PowerShell)
+
+Downloads the `x86_64` or `arm64` Windows zip, verifies its SHA-256 checksum, extracts `moonproof.exe`, `moonproof-server.exe`, and the bundled Node addon, and updates your user `PATH`:
+
+```powershell
+irm https://github.com/salamaashoush/moonproof/releases/latest/download/install.ps1 | iex
+```
+
+### Option 3: Homebrew (macOS & Linux)
+
+Each GitHub Release attaches a ready-to-install `moonproof.rb` formula:
+
+```bash
+brew install https://github.com/salamaashoush/moonproof/releases/latest/download/moonproof.rb
+```
+
+### Option 4: Build from source (Rust)
 
 ```bash
 git clone https://github.com/salamaashoush/moonproof.git
 cd moonproof
 cargo install --path crates/cli --locked
+```
+
+### Standalone proof server (Docker / GHCR)
+
+Multi-arch (`linux/amd64`, `linux/arm64`) images for the HTTP proof server are published on every release:
+
+```bash
+docker run -p 6300:6300 ghcr.io/salamaashoush/moonproof-server:latest
 ```
 
 Verify the installation:

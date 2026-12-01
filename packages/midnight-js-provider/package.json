@@ -12,7 +12,19 @@
       "types": "./dist/index.d.ts"
     }
   },
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/salamaashoush/moonproof.git",
+    "directory": "packages/midnight-js-provider"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "midnight",
     "moonproof",
@@ -24,6 +36,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "prepublishOnly": "tsc",
     "clean": "rm -rf dist",
     "test": "bun test"
   },

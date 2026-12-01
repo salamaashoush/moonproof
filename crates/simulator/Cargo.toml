@@ -4,6 +4,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 description = "Pure-Rust offline ledger simulator for Compact dApp testing — applies transactions against an in-memory LedgerState without a running node, indexer, or proof server"
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 thiserror.workspace = true

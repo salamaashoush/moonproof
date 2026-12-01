@@ -247,7 +247,7 @@ fn require_success(status: ExitStatus, what: &str) -> Result<()> {
 
 fn print_audit_surface() -> Result<()> {
     let root = workspace_root()?;
-    let readme = root.join("crates/sdk-ffi/README.md");
+    let readme = root.join("crates/ffi/README.md");
     let contents =
         std::fs::read_to_string(&readme).with_context(|| format!("read {}", readme.display()))?;
     print!("{contents}");

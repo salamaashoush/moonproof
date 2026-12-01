@@ -16,8 +16,10 @@ High-performance native Rust developer framework, simulator, static & dynamic pr
 ## 60-Second Quickstart
 
 ```bash
-# 1. Install the signed binary (verifies minisign signature before extracting)
+# 1. Install the release binary (macOS & Linux — verifies SHA-256 checksums)
 curl -sSfL https://github.com/salamaashoush/moonproof/releases/latest/download/install.sh | sh
+# Windows (PowerShell):
+# irm https://github.com/salamaashoush/moonproof/releases/latest/download/install.ps1 | iex
 
 # 2. Scaffold a project (rust | typescript | python | go | kotlin | swift | csharp | ruby)
 moonproof init my-counter --language typescript

@@ -4,6 +4,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 description = "The contract environment tests and scripts drive in any language: contract artifacts, accounts, deploy, call, typed ledger reads and cheatcodes on an in-process chain"
+license.workspace = true
+repository.workspace = true
 
 [lints]
 workspace = true

@@ -1,6 +1,6 @@
 {
   "name": "@moonproof/sdk",
-  "version": "0.1.1",
+  "version": "0.1.0",
   "description": "ZK proof generation SDK for the Midnight blockchain — local and remote proving providers",
   "type": "module",
   "main": "dist/index.js",
@@ -12,7 +12,19 @@
       "types": "./dist/index.d.ts"
     }
   },
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/salamaashoush/moonproof.git",
+    "directory": "packages/sdk"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "midnight",
     "moonproof",
@@ -25,6 +37,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "prepublishOnly": "tsc",
     "test": "bun test",
     "check": "tsc --noEmit"
   },

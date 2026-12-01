@@ -4,6 +4,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 description = "HTTP wallet host for Moonproof — exposes a continuously-synced Midnight wallet to web services"
+license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "moonproof-wallet-server"

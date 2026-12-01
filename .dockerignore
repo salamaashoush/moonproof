@@ -4,3 +4,15 @@ target/
 **/test-results/
 .git/
 .env*
+.moonproof/
+.claude/
+.midnight-expert/
+.ferridriver/
+apps/
+bindings/
+docs/
+editors/
+evals/
+packages/docs-site/
+presentation/
+tests/

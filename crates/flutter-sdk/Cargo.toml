@@ -6,6 +6,7 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Reusable Flutter / Dart SDK for Moonproof (Chain, Contract, Artifact, Prover, IndexerClient, Keystore, Wallet)"
+publish = false
 
 [lib]
 crate-type = ["cdylib", "staticlib", "rlib"]

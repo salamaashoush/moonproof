@@ -24,17 +24,26 @@ COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/build/target \
-    cargo build --release --locked -p moonproof-server \
-    && cp target/release/moonproof-server /usr/local/bin/moonproof-server
+    cargo build --profile production --locked -p moonproof-server \
+    && cp target/production/moonproof-server /usr/local/bin/moonproof-server
 
 FROM debian:bookworm-slim
+
+LABEL org.opencontainers.image.title="moonproof-server" \
+      org.opencontainers.image.description="Native Rust Midnight HTTP proof server" \
+      org.opencontainers.image.source="https://github.com/salamaashoush/moonproof" \
+      org.opencontainers.image.licenses="MIT OR Apache-2.0"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates libssl3 curl \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /data/moonproof
+    && useradd --system --uid 10001 --create-home --home-dir /data/moonproof moonproof \
+    && mkdir -p /data/moonproof \
+    && chown -R moonproof:moonproof /data/moonproof
 
-COPY --from=builder /usr/local/bin/moonproof-server /usr/local/bin/
+COPY --from=builder /usr/local/bin/moonproof-server /usr/local/bin/moonproof-server
+
+USER moonproof
 
 ENV PORT=6300 \
     RUST_LOG=info \

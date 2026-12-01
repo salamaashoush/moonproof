@@ -4,6 +4,8 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 description = "Wasm-friendly Compact contract runtime core — IR walker, IR-driven circuit executor, contract state, runtime values"
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 web-time.workspace = true
