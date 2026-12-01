@@ -238,7 +238,7 @@ const ORDERED_SECTIONS: Array<{ section: string; pages: Array<{ title: string; r
       { title: 'CLI Reference', route: '/reference/cli' },
       { title: 'HTTP Proof Server API', route: '/reference/proof-server' },
       { title: 'Architecture & Conformance', route: '/reference/architecture' },
-      { title: 'AI Agents, MCP & Evals', route: '/reference/ai-agents' },
+      { title: 'AI Agents & MCP', route: '/reference/ai-agents' },
     ],
   },
 ];

@@ -3,8 +3,12 @@ name: CLI cross-platform matrix
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'packages/docs-site/**'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - 'packages/docs-site/**'
   workflow_dispatch:
 
 permissions:

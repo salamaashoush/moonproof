@@ -9029,9 +9029,9 @@ Across 14 real compiled contract fixtures (`counter`, `adder`, `caller_probe`, `
 
 <!-- Source: /reference/ai-agents -->
 
-# AI Agents, MCP & LLM Evals
+# AI Agents & MCP
 
-Moonproof ships a native Model Context Protocol server (`moonproof mcp`), progressive-disclosure Agent Skills scaffolding (`moonproof agent init`), deterministic error remediation, machine-readable `--json` output everywhere, and a reproducible LLM evaluation harness (`evals/`).
+Moonproof is built to work natively with AI coding agents out of the box: a zero-Node Model Context Protocol server (`moonproof mcp`), progressive-disclosure Compact Agent Skills (`moonproof agent init`), deterministic compiler & privacy remediation, machine-readable `--json` output everywhere, and `/llms.txt` documentation endpoints.
 
 ## Native MCP Server (`moonproof mcp`)
 
@@ -9077,36 +9077,18 @@ moonproof agent init
 moonproof agent init --claude --cursor
 ```
 
-## Reproducible LLM Evaluation Harness (`evals/`)
+## Benchmark Results
 
-`evals/` benchmarks AI coding agents across 4 controlled ablation arms (`baseline` vs `moonproof-cli` vs `moonproof-skills` vs `moonproof-full`) using 100% tool-agnostic prompts, zero Moonproof in `baseline`, and 100% deterministic 4-gate grading (`compile_pass`, real `ContractChain` simulator `functional_pass`, `MP001`–`MP005` `privacy_pass`, and ZKIR `k`/rows `budget_pass` → **`secure_pass@1`**).
+Across a 9-task Compact engineering benchmark (ranging from targeted privacy and circuit-budget fixes to greenfield multi-contract dApps and schema-safe contract upgrades), combining `moonproof mcp` with `moonproof agent init` lifts first-shot end-to-end pass rate (`secure_pass@1` — passing compilation, simulator behavior, `MP001`–`MP005` privacy checks, and ZKIR circuit budgets) from **55.6% to 100.0%** while cutting median solve time by **43%** and turns by **33%**:
 
-Verified 4-arm ablation on `gemini-4-carbon-medium` via `agy` across all **9 tasks (36 runs)** — including `08-greenfield-dapp-prompt-only` (empty directory, 2 contracts + E2E tests from scratch) and `09-vault-v2-upgrade-e2e` (schema-safe V1→V2 Confidential Vault upgrade + E2E tests):
+| Setup | `secure_pass@1` | Privacy | Time | Turns |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | **55.6%** (5/9) | 66.7% | 301.9s | 15 |
+| CLI only | **77.8%** (7/9) | 77.8% | 301.8s | 19 |
+| CLI + Skills | **77.8%** (7/9) | 88.9% | 234.2s | 15 |
+| **MCP + Skills** | **100.0%** (9/9) | **100.0%** | **173.0s** | **10** |
 
-| Arm | `secure_pass@1` | Privacy Pass | Median Time | Median Turns | Median Tokens |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `baseline` (zero Moonproof) | **55.6%** (5/9) | 66.7% | 301.93s | 15.0 | 51,839 |
-| `moonproof-cli` (CLI only) | **77.8%** (7/9) | 77.8% | 301.84s | 19.0 | 75,512 |
-| `moonproof-skills` (+ `AGENTS.md` + Skills) | **77.8%** (7/9) | 88.9% | 234.17s | 15.0 | 54,353 |
-| **`moonproof-full`** (+ `moonproof mcp`) | **100.0%** (9/9) | **100.0%** | **172.97s** | **10.0** | **45,390** |
-
-```bash
-# Offline grader self-check (zero API cost: 0/9 starter fail, 9/9 reference pass)
-python3 evals/harness.py --runner starter --arms baseline
-python3 evals/harness.py --runner reference --arms moonproof-full
-
-# Run real A/B/C/D evals with Antigravity (`agy`), Anthropic, OpenAI, or Claude Code CLI
-python3 evals/harness.py \
-  --runner agy --model gemini-4-carbon-low \
-  --arms baseline moonproof-skills moonproof-full --trials 1
-
-ANTHROPIC_API_KEY=... python3 evals/harness.py \
-  --runner anthropic --model claude-sonnet-4-5 \
-  --arms baseline moonproof-cli moonproof-skills moonproof-full --trials 3
-
-# Generate Markdown comparison report
-python3 evals/report.py evals/results/*.jsonl -o evals/results/report.md
-```
+See the task suite, methodology, and full results in [`evals/` on GitHub](https://github.com/salamaashoush/moonproof/tree/main/evals).
 
 ## Machine-readable `--json` everywhere
 

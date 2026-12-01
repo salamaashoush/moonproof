@@ -11,7 +11,7 @@ description: Single-binary Rust developer framework, simulator, privacy auditor,
 <div class="mp-hero-left">
 <div class="mp-eyebrow"><span class="mp-eyebrow-dot"></span>MIDNIGHT DEVELOPER FRAMEWORK · SINGLE BINARY</div>
 <h1 class="mp-hero-title">Build, audit &amp; deploy Midnight contracts at <span class="mp-gradient">native speed</span></h1>
-<p class="mp-hero-lead">One Rust toolchain for the entire Compact lifecycle: millisecond in-process simulation, deep IR coverage, static &amp; dynamic privacy auditing, 5D circuit/DUST profiling, Node-free packages, and typed SDKs for 9 languages.</p>
+<p class="mp-hero-lead">One Rust toolchain for the entire Compact lifecycle: millisecond in-process simulation, deep IR coverage, static &amp; dynamic privacy auditing, 5D circuit/DUST profiling, Node-free packages, native MCP for AI coding agents, and typed SDKs for 9 languages.</p>
 <div class="mp-cta-row">
 <a href="./getting-started/quickstart" class="mp-btn mp-btn--primary">60-Second Quickstart →</a>
 <a href="./getting-started/installation" class="mp-btn mp-btn--outline">Install Guide</a>
@@ -75,7 +75,7 @@ description: Single-binary Rust developer framework, simulator, privacy auditor,
 </div>
 <div class="mp-stat-item">
 <div class="mp-stat-num">100%</div>
-<div class="mp-stat-label">9-task agentic eval pass</div>
+<div class="mp-stat-label">Agentic benchmark pass</div>
 </div>
 </div>
 </div>
@@ -128,10 +128,78 @@ description: Single-binary Rust developer framework, simulator, privacy auditor,
 <div class="mp-card__desc">Live <code>compactc</code> diagnostics, inline <code>MP001</code>–<code>MP005</code> warnings, circuit <code>k</code>/rows CodeLens, go-to-definition, <code>moonproof fmt</code>, and VS Code &amp; Zed extensions.</div>
 </a>
 <a href="./reference/ai-agents" class="mp-card">
-<span class="mp-card__badge">MCP · SKILLS · EVALS</span>
+<span class="mp-card__badge">MCP · SKILLS · JSON</span>
 <div class="mp-card__title">Native MCP Server &amp; Agent Skills</div>
-<div class="mp-card__desc">Zero-Node <code>moonproof mcp</code> server (6 atomic tools), <code>moonproof agent init</code> Compact skills, deterministic remediation, and 100% pass rates on 9-task LLM evals.</div>
+<div class="mp-card__desc">Zero-Node <code>moonproof mcp</code> server (6 atomic tools), <code>moonproof agent init</code> Compact skills, strict <code>--json</code> stdout everywhere, and <code>/llms.txt</code> docs.</div>
 </a>
+</div>
+</div>
+</section>
+<section class="mp-section">
+<div class="mp-container">
+<div class="mp-agent-panel">
+<div class="mp-agent-left">
+<span class="mp-section-kicker">AGENT-NATIVE TOOLING</span>
+<h2 class="mp-section-title">Built from day one for AI coding agents</h2>
+<p class="mp-section-sub">Give Claude Code, Cursor, Codex, Zed, and Antigravity deterministic compiler, simulator, privacy, and circuit-budget feedback — without fragile shell wrappers.</p>
+<div class="mp-agent-list">
+<div class="mp-agent-item">
+<span class="mp-agent-tag">MCP</span>
+<div><strong><code>moonproof mcp</code></strong> — Native stdio JSON-RPC server with 6 atomic tools (<code>compact_check</code>, <code>compact_test</code>, <code>compact_inspect</code>, <code>compact_profile</code>, <code>compact_docs</code>, <code>compact_fmt_fixup</code>).</div>
+</div>
+<div class="mp-agent-item">
+<span class="mp-agent-tag">SKILLS</span>
+<div><strong><code>moonproof agent init</code></strong> — Scaffolds <code>AGENTS.md</code>, <code>.mcp.json</code>, and Compact Agent Skills (plus optional <code>CLAUDE.md</code> and Cursor rules).</div>
+</div>
+<div class="mp-agent-item">
+<span class="mp-agent-tag">JSON</span>
+<div><strong>Strict <code>--json</code> &amp; <code>/llms.txt</code></strong> — Every command emits clean structured JSON on stdout (logs on stderr), paired with machine-readable <code>llms-full.txt</code> docs.</div>
+</div>
+</div>
+<div class="mp-cta-row mp-cta-row--tight mp-agent-actions">
+<a href="./reference/ai-agents" class="mp-btn mp-btn--outline">AI Agents &amp; MCP Guide →</a>
+<a href="https://github.com/salamaashoush/moonproof/tree/main/evals" target="_blank" rel="noopener noreferrer" class="mp-btn mp-btn--ghost">Benchmark Suite on GitHub ↗</a>
+</div>
+</div>
+<div class="mp-agent-right">
+<div class="mp-bench-card">
+<div class="mp-bench-head">
+<span class="mp-bench-kicker">9-TASK COMPACT BENCHMARK</span>
+<span class="mp-bench-pill">Baseline vs MCP + Skills</span>
+</div>
+<div class="mp-bench-metric">
+<div class="mp-bench-row">
+<span class="mp-bench-label">First-shot pass (<code>secure_pass@1</code>)</span>
+<span class="mp-bench-delta"><span class="mp-bench-old">55.6%</span> → <span class="mp-bench-new">100.0%</span></span>
+</div>
+<div class="mp-bench-bars">
+<div class="mp-bar-track"><div class="mp-bar-fill mp-bar-fill--base" style="width: 55.6%"></div></div>
+<div class="mp-bar-track"><div class="mp-bar-fill mp-bar-fill--full" style="width: 100%"></div></div>
+</div>
+</div>
+<div class="mp-bench-metric">
+<div class="mp-bench-row">
+<span class="mp-bench-label">Privacy pass (<code>MP001</code>–<code>MP005</code>)</span>
+<span class="mp-bench-delta"><span class="mp-bench-old">66.7%</span> → <span class="mp-bench-new">100.0%</span></span>
+</div>
+<div class="mp-bench-bars">
+<div class="mp-bar-track"><div class="mp-bar-fill mp-bar-fill--base" style="width: 66.7%"></div></div>
+<div class="mp-bar-track"><div class="mp-bar-fill mp-bar-fill--full" style="width: 100%"></div></div>
+</div>
+</div>
+<div class="mp-bench-stats">
+<div class="mp-bench-mini">
+<div class="mp-bench-mini-val">-43%</div>
+<div class="mp-bench-mini-label">Median time (301.9s → 173.0s)</div>
+</div>
+<div class="mp-bench-mini">
+<div class="mp-bench-mini-val">-33%</div>
+<div class="mp-bench-mini-label">Median turns (15 → 10)</div>
+</div>
+</div>
+<div class="mp-bench-foot">Graded on compilation, simulator behavior, privacy rules, and circuit budgets. <a href="https://github.com/salamaashoush/moonproof/tree/main/evals" target="_blank" rel="noopener noreferrer">View <code>evals/</code> on GitHub →</a></div>
+</div>
+</div>
 </div>
 </div>
 </section>

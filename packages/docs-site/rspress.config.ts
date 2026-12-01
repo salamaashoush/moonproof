@@ -92,14 +92,14 @@ export default defineConfig({
             { text: 'CLI Reference', link: '/reference/cli' },
             { text: 'HTTP Proof Server API', link: '/reference/proof-server' },
             { text: 'Architecture & Conformance', link: '/reference/architecture' },
-            { text: 'AI Agents, MCP & Evals', link: '/reference/ai-agents' },
+            { text: 'AI Agents & MCP', link: '/reference/ai-agents' },
           ],
         },
       ],
     },
     footer: {
       message:
-        'Independent community toolkit for the Midnight blockchain · Dual-licensed MIT OR Apache-2.0.',
+        'Independent community toolkit for the Midnight blockchain · MIT / Apache-2.0',
     },
     enableContentAnimation: true,
   },

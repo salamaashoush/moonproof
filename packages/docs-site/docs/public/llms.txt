@@ -30,4 +30,4 @@ Full concatenated documentation for LLMs: /llms-full.txt
 - [CLI Reference](/reference/cli): Every subcommand supports global `--json` (shorthand for `--output json`), `--color`, `-v`/`-q` verbosity levels, `--yes`, and `--no-keychain`.
 - [HTTP Proof Server API](/reference/proof-server): Moonproof ships a drop-in, protocol-compatible replacement for the official Midnight proof server (default port `6300`), powered directly by the native Rust `moonproof-prover` engi
 - [Architecture & Conformance](/reference/architecture): Moonproof is structured as a modular Rust workspace with strict dependency boundaries enforced automatically in CI via `cargo xtask`.
-- [AI Agents, MCP & Evals](/reference/ai-agents): Moonproof ships a native Model Context Protocol server (`moonproof mcp`), progressive-disclosure Agent Skills scaffolding (`moonproof agent init`), deterministic error remediation,
+- [AI Agents & MCP](/reference/ai-agents): Moonproof is built to work natively with AI coding agents out of the box: a zero-Node Model Context Protocol server (`moonproof mcp`), progressive-disclosure Compact Agent Skills (
