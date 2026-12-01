@@ -392,7 +392,7 @@ mod tests {
                     .unwrap()
                     .to_str()
                     .unwrap()
-                    .to_owned()
+                    .replace('\\', "/")
             })
             .collect();
         assert_eq!(

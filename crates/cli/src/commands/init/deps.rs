@@ -446,8 +446,10 @@ mod tests {
             .unwrap();
         let deps = compute(DepMode::LocalPaths, "x", "main", Some(&workspace), None).unwrap();
         assert!(deps.runtime.starts_with("{ path = \""));
-        assert!(deps.runtime.contains("crates/runtime"), "{}", deps.runtime);
-        assert!(deps.harness.contains("crates/harness"));
+        let runtime_norm = deps.runtime.replace("\\\\", "/");
+        let harness_norm = deps.harness.replace("\\\\", "/");
+        assert!(runtime_norm.contains("crates/runtime"), "{}", deps.runtime);
+        assert!(harness_norm.contains("crates/harness"), "{}", deps.harness);
     }
 
     #[test]

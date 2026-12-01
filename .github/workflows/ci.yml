@@ -87,13 +87,10 @@ jobs:
       - name: Install mise
         uses: jdx/mise-action@v2
         with:
-          version: latest
           cache: true
 
-      - name: mise install + setup-bindgens
-        run: |
-          mise install
-          mise run setup-bindgens
+      - name: setup-bindgens
+        run: mise run setup-bindgens
 
       - name: Generate bindings
         run: cargo xtask gen-bindings --strict
