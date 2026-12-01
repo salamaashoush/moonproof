@@ -300,16 +300,12 @@ fn verify_workspace_layout(root: &Path) -> Result<()> {
 }
 
 fn path_str(p: &Path) -> String {
-    // TOML strings need backslashes escaped on Windows. The display
-    // form is fine for POSIX; on Windows `\` becomes `\\` so the
-    // emitted toml round-trips. Use forward slashes when we can to
-    // avoid the escape entirely.
-    let s = p.to_string_lossy().into_owned();
-    if cfg!(windows) {
-        s.replace('\\', "\\\\")
-    } else {
-        s
-    }
+    // Emit forward slashes in TOML `path = "..."` entries so Windows paths
+    // never require backslash escapes (and strip the `\\?\` verbatim prefix
+    // that `Path::canonicalize` adds on Windows).
+    let s = p.to_string_lossy();
+    let trimmed = s.strip_prefix(r"\\?\").unwrap_or(&s);
+    trimmed.replace('\\', "/")
 }
 
 #[cfg(test)]

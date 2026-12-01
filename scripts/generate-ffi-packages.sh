@@ -51,7 +51,7 @@ die() { echo "generate-ffi-packages: $*" >&2; exit 1; }
 
 TARGET=""
 GLIBC=""
-PROFILE="release"
+PROFILE="${MOONPROOF_FFI_PROFILE:-release}"
 BUILD_ONLY=0
 STRICT=0
 LIB_TARGETS=()

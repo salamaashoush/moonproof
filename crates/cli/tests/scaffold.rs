@@ -595,8 +595,13 @@ fn a_plain_init_scaffolds_what_the_binary_was_built_from() {
         .join("../..")
         .canonicalize()
         .unwrap();
+    let checkout_raw = checkout.to_string_lossy();
+    let checkout_norm = checkout_raw
+        .strip_prefix(r"\\?\")
+        .unwrap_or(&checkout_raw)
+        .replace('\\', "/");
     assert!(
-        cargo.contains(&format!("path = \"{}/crates/runtime\"", checkout.display())),
+        cargo.contains(&format!("path = \"{checkout_norm}/crates/runtime\"")),
         "{cargo}"
     );
     assert!(tmp.path().join("plain/contracts/counter.compact").is_file());

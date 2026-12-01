@@ -25,6 +25,7 @@ cat > "$WORK_DIR/smoke.csproj" <<EOF
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
     <Nullable>enable</Nullable>
     <RootNamespace>moonproof.tests</RootNamespace>
     <!-- Generated bindings use unsafe pointers via DllImport — required

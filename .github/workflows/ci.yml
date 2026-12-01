@@ -76,6 +76,10 @@ jobs:
     name: per-binding smoke + cross-binding contract
     runs-on: ubuntu-latest
     needs: rust
+    env:
+      # Use dev profile in CI smoke tests so bindgen reuses the warm dev
+      # cargo cache instead of spending 25+ min in single-CGU fat LTO.
+      MOONPROOF_FFI_PROFILE: dev
     steps:
       - uses: actions/checkout@v7
 
