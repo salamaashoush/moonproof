@@ -18,6 +18,10 @@ env:
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
   RUSTUP_MAX_RETRIES: 10
+  # Disable DWARF debuginfo on CI runners: saves ~75% target/ disk and linker
+  # RAM across 40 crates while keeping full panic messages and symbol names.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
   rust:

@@ -23,6 +23,7 @@ env:
   CARGO_PROFILE_BENCH_LTO: "false"
   CARGO_PROFILE_BENCH_CODEGEN_UNITS: "16"
   CARGO_PROFILE_BENCH_OPT_LEVEL: "2"
+  CARGO_PROFILE_BENCH_DEBUG: "0"
 
 # Builds and runs the criterion bench suite under crates/cli/benches/
 # in `--quick` mode so a regression in the bench surface itself

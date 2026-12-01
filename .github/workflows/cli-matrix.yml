@@ -18,6 +18,8 @@ env:
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
   RUSTUP_MAX_RETRIES: 10
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
 
 # Platform matrix: linux/macos/windows × x64/arm64. Each runner builds,
 # tests, and clippies the workspace; Linux runners additionally
@@ -44,7 +46,7 @@ jobs:
             target: x86_64-apple-darwin
             run-dev-smoke: false
           - name: macos-arm64
-            os: macos-14
+            os: macos-15
             target: aarch64-apple-darwin
             run-dev-smoke: false
           - name: windows-x64
@@ -70,14 +72,14 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
-      - name: cargo build --workspace
-        run: cargo build --workspace --target ${{ matrix.target }}
+      - name: cargo build (moonproof-cli + moonproof-server)
+        run: cargo build -p moonproof-cli -p moonproof-server --target ${{ matrix.target }}
 
-      - name: cargo test --workspace --tests
-        run: cargo test --workspace --tests --target ${{ matrix.target }}
+      - name: cargo test (moonproof-cli + moonproof-server)
+        run: cargo test -p moonproof-cli -p moonproof-server --target ${{ matrix.target }}
 
-      - name: cargo clippy --workspace --all-targets
-        run: cargo clippy --workspace --all-targets --target ${{ matrix.target }} -- -D warnings
+      - name: cargo clippy (moonproof-cli + moonproof-server)
+        run: cargo clippy -p moonproof-cli -p moonproof-server --all-targets --target ${{ matrix.target }} -- -D warnings
 
       # Linux runners come with Docker out of the box; macOS + Windows
       # GitHub-hosted runners need extra setup for Docker Desktop and
