@@ -29,7 +29,7 @@
     { "op": "cond_select", "output": "%t.11", "bit": "%t.10", "a": "0x00", "b": "0x01" },
     { "op": "assert", "cond": "%t.11" },
     { "op": "div_mod_power_of_two", "outputs": ["%dParam.12", "%dParam.13"], "val": "%threshold.2", "bits": 248 },
-    { "op": "persistent_hash", "output": "%bytes.14", "alignment": [{ "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }], "inputs": ["0x00", "0x6f776c69643a6174746573743a6b79633a", "%rootHash.0", "%rootHash.1", "%dParam.12", "%dParam.13"] },
+    { "op": "persistent_hash", "output": "%bytes.14", "alignment": [{ "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }], "inputs": ["0x00", "0x70726564723a6174746573743a6b79633a", "%rootHash.0", "%rootHash.1", "%dParam.12", "%dParam.13"] },
     { "op": "bytes_into_natives", "outputs": ["%key.15", "%key.16"], "bytes": "%bytes.14" },
     { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.17", "guard": null },
     { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },

@@ -40,7 +40,7 @@
     { "op": "div_mod_power_of_two", "outputs": ["%maxBytes.19", "%maxBytes.20"], "val": "%maxAge.3", "bits": 248 },
     { "op": "persistent_hash", "output": "%bytes.21", "alignment": [{ "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }], "inputs": ["%minBytes.17", "%minBytes.18", "%maxBytes.19", "%maxBytes.20"] },
     { "op": "bytes_into_natives", "outputs": ["%param.22", "%param.23"], "bytes": "%bytes.21" },
-    { "op": "persistent_hash", "output": "%bytes.24", "alignment": [{ "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }], "inputs": ["0x00", "0x6f776c69643a6174746573743a616765726e673a", "%rootHash.0", "%rootHash.1", "%param.23", "%param.22"] },
+    { "op": "persistent_hash", "output": "%bytes.24", "alignment": [{ "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }], "inputs": ["0x00", "0x70726564723a6174746573743a616765726e673a", "%rootHash.0", "%rootHash.1", "%param.23", "%param.22"] },
     { "op": "bytes_into_natives", "outputs": ["%key.25", "%key.26"], "bytes": "%bytes.24" },
     { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.27", "guard": null },
     { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },

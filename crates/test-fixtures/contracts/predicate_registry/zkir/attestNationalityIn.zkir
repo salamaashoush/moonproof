@@ -114,7 +114,7 @@
     { "op": "test_eq", "output": "%t.81", "a": "%setHash.3", "b": "%computed.78" },
     { "op": "cond_select", "output": "%t.82", "bit": "%t.80", "a": "%t.81", "b": "0x00" },
     { "op": "assert", "cond": "%t.82" },
-    { "op": "persistent_hash", "output": "%bytes.83", "alignment": [{ "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }], "inputs": ["0x00", "0x6f776c69643a6174746573743a6e61743a", "%rootHash.0", "%rootHash.1", "%setHash.2", "%setHash.3"] },
+    { "op": "persistent_hash", "output": "%bytes.83", "alignment": [{ "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }], "inputs": ["0x00", "0x70726564723a6174746573743a6e61743a", "%rootHash.0", "%rootHash.1", "%setHash.2", "%setHash.3"] },
     { "op": "bytes_into_natives", "outputs": ["%key.84", "%key.85"], "bytes": "%bytes.83" },
     { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.86", "guard": null },
     { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },

@@ -50,7 +50,7 @@
     { "op": "impact", "guard": "0x01", "inputs": ["0xa1"] },
     { "op": "persistent_hash", "output": "%bytes.19", "alignment": [{ "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }], "inputs": ["%epoch.2", "%epoch.3", "%appId.4", "%appId.5"] },
     { "op": "bytes_into_natives", "outputs": ["%param.20", "%param.21"], "bytes": "%bytes.19" },
-    { "op": "persistent_hash", "output": "%bytes.22", "alignment": [{ "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }], "inputs": ["0x00", "0x6f776c69643a6174746573743a756e69713a", "%rootHash.0", "%rootHash.1", "%param.21", "%param.20"] },
+    { "op": "persistent_hash", "output": "%bytes.22", "alignment": [{ "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }, { "tag": "atom", "value": { "length": 32, "tag": "bytes" } }], "inputs": ["0x00", "0x70726564723a6174746573743a756e69713a", "%rootHash.0", "%rootHash.1", "%param.21", "%param.20"] },
     { "op": "bytes_into_natives", "outputs": ["%key.23", "%key.24"], "bytes": "%bytes.22" },
     { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.25", "guard": null },
     { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },

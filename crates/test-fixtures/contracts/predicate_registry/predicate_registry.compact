@@ -67,7 +67,7 @@ export circuit attestAgeGte(rootHash: Bytes<32>, threshold: Uint<16>): [] {
   const age = ageValue();
   assert(age >= threshold, "age below threshold");
   record(keyOf(
-    pad(32, "owlid:attest:age:"),
+    pad(32, "predr:attest:age:"),
     disclose(rootHash),
     disclose(threshold) as Field as Bytes<32>
   ));
@@ -84,7 +84,7 @@ export circuit attestAgeRange(rootHash: Bytes<32>, minAge: Uint<16>, maxAge: Uin
   const maxBytes = disclose(maxAge) as Field as Bytes<32>;
   const param = persistentHash<Vector<2, Bytes<32>>>([minBytes, maxBytes]);
   record(keyOf(
-    pad(32, "owlid:attest:agerng:"),
+    pad(32, "predr:attest:agerng:"),
     disclose(rootHash),
     param
   ));
@@ -96,7 +96,7 @@ export circuit attestEmailVerified(rootHash: Bytes<32>): [] {
   const flag = emailVerifiedFlag();
   assert(flag >= 1, "email not verified by provider");
   record(keyOf(
-    pad(32, "owlid:attest:email:"),
+    pad(32, "predr:attest:email:"),
     disclose(rootHash),
     pad(32, "")
   ));
@@ -108,7 +108,7 @@ export circuit attestKycGte(rootHash: Bytes<32>, threshold: Uint<8>): [] {
   const lvl = kycLevel();
   assert(lvl >= threshold, "kyc below threshold");
   record(keyOf(
-    pad(32, "owlid:attest:kyc:"),
+    pad(32, "predr:attest:kyc:"),
     disclose(rootHash),
     disclose(threshold) as Field as Bytes<32>
   ));
@@ -123,7 +123,7 @@ export circuit attestUniquePersonhood(rootHash: Bytes<32>, epoch: Bytes<32>, app
   nullifiers.insert(disclose(nullifier));
   const param = persistentHash<Vector<2, Bytes<32>>>([disclose(epoch), disclose(appId)]);
   record(keyOf(
-    pad(32, "owlid:attest:uniq:"),
+    pad(32, "predr:attest:uniq:"),
     disclose(rootHash),
     param
   ));
@@ -145,7 +145,7 @@ export circuit attestResidencyIn(rootHash: Bytes<32>, setHash: Bytes<32>): [] {
   );
   assert(setHash == computed, "setHash mismatch");
   record(keyOf(
-    pad(32, "owlid:attest:resin:"),
+    pad(32, "predr:attest:resin:"),
     disclose(rootHash),
     disclose(setHash)
   ));
@@ -167,7 +167,7 @@ export circuit attestNationalityIn(rootHash: Bytes<32>, setHash: Bytes<32>): [] 
   );
   assert(setHash == computed, "setHash mismatch");
   record(keyOf(
-    pad(32, "owlid:attest:nat:"),
+    pad(32, "predr:attest:nat:"),
     disclose(rootHash),
     disclose(setHash)
   ));

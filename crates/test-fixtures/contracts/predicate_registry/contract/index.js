@@ -248,21 +248,21 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('attestAgeGte',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 65 char 1',
+                                     'predicate_registry.compact line 64 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(rootHash_0.buffer instanceof ArrayBuffer && rootHash_0.BYTES_PER_ELEMENT === 1 && rootHash_0.length === 32)) {
           __compactRuntime.typeError('attestAgeGte',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'predicate_registry.compact line 65 char 1',
+                                     'predicate_registry.compact line 64 char 1',
                                      'Bytes<32>',
                                      rootHash_0)
         }
         if (!(typeof(threshold_0) === 'bigint' && threshold_0 >= 0n && threshold_0 <= 65535n)) {
           __compactRuntime.typeError('attestAgeGte',
                                      'argument 2 (argument 3 as invoked from Typescript)',
-                                     'predicate_registry.compact line 65 char 1',
+                                     'predicate_registry.compact line 64 char 1',
                                      'Uint<0..65536>',
                                      threshold_0)
         }
@@ -295,28 +295,28 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('attestAgeRange',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 77 char 1',
+                                     'predicate_registry.compact line 76 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(rootHash_0.buffer instanceof ArrayBuffer && rootHash_0.BYTES_PER_ELEMENT === 1 && rootHash_0.length === 32)) {
           __compactRuntime.typeError('attestAgeRange',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'predicate_registry.compact line 77 char 1',
+                                     'predicate_registry.compact line 76 char 1',
                                      'Bytes<32>',
                                      rootHash_0)
         }
         if (!(typeof(minAge_0) === 'bigint' && minAge_0 >= 0n && minAge_0 <= 65535n)) {
           __compactRuntime.typeError('attestAgeRange',
                                      'argument 2 (argument 3 as invoked from Typescript)',
-                                     'predicate_registry.compact line 77 char 1',
+                                     'predicate_registry.compact line 76 char 1',
                                      'Uint<0..65536>',
                                      minAge_0)
         }
         if (!(typeof(maxAge_0) === 'bigint' && maxAge_0 >= 0n && maxAge_0 <= 65535n)) {
           __compactRuntime.typeError('attestAgeRange',
                                      'argument 3 (argument 4 as invoked from Typescript)',
-                                     'predicate_registry.compact line 77 char 1',
+                                     'predicate_registry.compact line 76 char 1',
                                      'Uint<0..65536>',
                                      maxAge_0)
         }
@@ -348,14 +348,14 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('attestEmailVerified',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 94 char 1',
+                                     'predicate_registry.compact line 93 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(rootHash_0.buffer instanceof ArrayBuffer && rootHash_0.BYTES_PER_ELEMENT === 1 && rootHash_0.length === 32)) {
           __compactRuntime.typeError('attestEmailVerified',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'predicate_registry.compact line 94 char 1',
+                                     'predicate_registry.compact line 93 char 1',
                                      'Bytes<32>',
                                      rootHash_0)
         }
@@ -386,21 +386,21 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('attestKycGte',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 106 char 1',
+                                     'predicate_registry.compact line 105 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(rootHash_0.buffer instanceof ArrayBuffer && rootHash_0.BYTES_PER_ELEMENT === 1 && rootHash_0.length === 32)) {
           __compactRuntime.typeError('attestKycGte',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'predicate_registry.compact line 106 char 1',
+                                     'predicate_registry.compact line 105 char 1',
                                      'Bytes<32>',
                                      rootHash_0)
         }
         if (!(typeof(threshold_0) === 'bigint' && threshold_0 >= 0n && threshold_0 <= 255n)) {
           __compactRuntime.typeError('attestKycGte',
                                      'argument 2 (argument 3 as invoked from Typescript)',
-                                     'predicate_registry.compact line 106 char 1',
+                                     'predicate_registry.compact line 105 char 1',
                                      'Uint<0..256>',
                                      threshold_0)
         }
@@ -433,28 +433,28 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('attestUniquePersonhood',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 118 char 1',
+                                     'predicate_registry.compact line 117 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(rootHash_0.buffer instanceof ArrayBuffer && rootHash_0.BYTES_PER_ELEMENT === 1 && rootHash_0.length === 32)) {
           __compactRuntime.typeError('attestUniquePersonhood',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'predicate_registry.compact line 118 char 1',
+                                     'predicate_registry.compact line 117 char 1',
                                      'Bytes<32>',
                                      rootHash_0)
         }
         if (!(epoch_0.buffer instanceof ArrayBuffer && epoch_0.BYTES_PER_ELEMENT === 1 && epoch_0.length === 32)) {
           __compactRuntime.typeError('attestUniquePersonhood',
                                      'argument 2 (argument 3 as invoked from Typescript)',
-                                     'predicate_registry.compact line 118 char 1',
+                                     'predicate_registry.compact line 117 char 1',
                                      'Bytes<32>',
                                      epoch_0)
         }
         if (!(appId_0.buffer instanceof ArrayBuffer && appId_0.BYTES_PER_ELEMENT === 1 && appId_0.length === 32)) {
           __compactRuntime.typeError('attestUniquePersonhood',
                                      'argument 3 (argument 4 as invoked from Typescript)',
-                                     'predicate_registry.compact line 118 char 1',
+                                     'predicate_registry.compact line 117 char 1',
                                      'Bytes<32>',
                                      appId_0)
         }
@@ -487,21 +487,21 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('attestResidencyIn',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 133 char 1',
+                                     'predicate_registry.compact line 132 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(rootHash_0.buffer instanceof ArrayBuffer && rootHash_0.BYTES_PER_ELEMENT === 1 && rootHash_0.length === 32)) {
           __compactRuntime.typeError('attestResidencyIn',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'predicate_registry.compact line 133 char 1',
+                                     'predicate_registry.compact line 132 char 1',
                                      'Bytes<32>',
                                      rootHash_0)
         }
         if (!(setHash_0.buffer instanceof ArrayBuffer && setHash_0.BYTES_PER_ELEMENT === 1 && setHash_0.length === 32)) {
           __compactRuntime.typeError('attestResidencyIn',
                                      'argument 2 (argument 3 as invoked from Typescript)',
-                                     'predicate_registry.compact line 133 char 1',
+                                     'predicate_registry.compact line 132 char 1',
                                      'Bytes<32>',
                                      setHash_0)
         }
@@ -533,21 +533,21 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('attestNationalityIn',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 155 char 1',
+                                     'predicate_registry.compact line 154 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(rootHash_0.buffer instanceof ArrayBuffer && rootHash_0.BYTES_PER_ELEMENT === 1 && rootHash_0.length === 32)) {
           __compactRuntime.typeError('attestNationalityIn',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'predicate_registry.compact line 155 char 1',
+                                     'predicate_registry.compact line 154 char 1',
                                      'Bytes<32>',
                                      rootHash_0)
         }
         if (!(setHash_0.buffer instanceof ArrayBuffer && setHash_0.BYTES_PER_ELEMENT === 1 && setHash_0.length === 32)) {
           __compactRuntime.typeError('attestNationalityIn',
                                      'argument 2 (argument 3 as invoked from Typescript)',
-                                     'predicate_registry.compact line 155 char 1',
+                                     'predicate_registry.compact line 154 char 1',
                                      'Bytes<32>',
                                      setHash_0)
         }
@@ -578,14 +578,14 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('isAttested',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 179 char 1',
+                                     'predicate_registry.compact line 178 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(key_0.buffer instanceof ArrayBuffer && key_0.BYTES_PER_ELEMENT === 1 && key_0.length === 32)) {
           __compactRuntime.typeError('isAttested',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'predicate_registry.compact line 179 char 1',
+                                     'predicate_registry.compact line 178 char 1',
                                      'Bytes<32>',
                                      key_0)
         }
@@ -614,7 +614,7 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('pause',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 183 char 1',
+                                     'predicate_registry.compact line 182 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
@@ -638,7 +638,7 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('unpause',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 184 char 1',
+                                     'predicate_registry.compact line 183 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
@@ -663,14 +663,14 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('transferOwnership',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 185 char 1',
+                                     'predicate_registry.compact line 184 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(typeof(newOwner_0) === 'object' && typeof(newOwner_0.is_left) === 'boolean' && newOwner_0.left.buffer instanceof ArrayBuffer && newOwner_0.left.BYTES_PER_ELEMENT === 1 && newOwner_0.left.length === 32 && typeof(newOwner_0.right) === 'object' && newOwner_0.right.bytes.buffer instanceof ArrayBuffer && newOwner_0.right.bytes.BYTES_PER_ELEMENT === 1 && newOwner_0.right.bytes.length === 32)) {
           __compactRuntime.typeError('transferOwnership',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'predicate_registry.compact line 185 char 1',
+                                     'predicate_registry.compact line 184 char 1',
                                      'struct Either<is_left: Boolean, left: Bytes<32>, right: struct ContractAddress<bytes: Bytes<32>>>',
                                      newOwner_0)
         }
@@ -699,7 +699,7 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('owner',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 188 char 1',
+                                     'predicate_registry.compact line 187 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
@@ -723,7 +723,7 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('isPaused',
                                      'argument 1 (as invoked from Typescript)',
-                                     'predicate_registry.compact line 189 char 1',
+                                     'predicate_registry.compact line 188 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
@@ -792,7 +792,7 @@ export class Contract {
     if (!(typeof(initialOwner_0) === 'object' && typeof(initialOwner_0.is_left) === 'boolean' && initialOwner_0.left.buffer instanceof ArrayBuffer && initialOwner_0.left.BYTES_PER_ELEMENT === 1 && initialOwner_0.left.length === 32 && typeof(initialOwner_0.right) === 'object' && initialOwner_0.right.bytes.buffer instanceof ArrayBuffer && initialOwner_0.right.bytes.BYTES_PER_ELEMENT === 1 && initialOwner_0.right.bytes.length === 32)) {
       __compactRuntime.typeError('Contract state constructor',
                                  'argument 1 (argument 2 as invoked from Typescript)',
-                                 'predicate_registry.compact line 46 char 1',
+                                 'predicate_registry.compact line 45 char 1',
                                  'struct Either<is_left: Boolean, left: Bytes<32>, right: struct ContractAddress<bytes: Bytes<32>>>',
                                  initialOwner_0)
     }
@@ -1237,7 +1237,7 @@ export class Contract {
     if (!(typeof(result_0) === 'bigint' && result_0 >= 0n && result_0 <= 65535n)) {
       __compactRuntime.typeError('ageValue',
                                  'return value',
-                                 'predicate_registry.compact line 27 char 1',
+                                 'predicate_registry.compact line 26 char 1',
                                  'Uint<0..65536>',
                                  result_0)
     }
@@ -1254,7 +1254,7 @@ export class Contract {
     if (!(typeof(result_0) === 'bigint' && result_0 >= 0n && result_0 <= 255n)) {
       __compactRuntime.typeError('emailVerifiedFlag',
                                  'return value',
-                                 'predicate_registry.compact line 28 char 1',
+                                 'predicate_registry.compact line 27 char 1',
                                  'Uint<0..256>',
                                  result_0)
     }
@@ -1271,7 +1271,7 @@ export class Contract {
     if (!(typeof(result_0) === 'bigint' && result_0 >= 0n && result_0 <= 255n)) {
       __compactRuntime.typeError('kycLevel',
                                  'return value',
-                                 'predicate_registry.compact line 29 char 1',
+                                 'predicate_registry.compact line 28 char 1',
                                  'Uint<0..256>',
                                  result_0)
     }
@@ -1288,7 +1288,7 @@ export class Contract {
     if (!(result_0.buffer instanceof ArrayBuffer && result_0.BYTES_PER_ELEMENT === 1 && result_0.length === 32)) {
       __compactRuntime.typeError('personhoodSecret',
                                  'return value',
-                                 'predicate_registry.compact line 30 char 1',
+                                 'predicate_registry.compact line 29 char 1',
                                  'Bytes<32>',
                                  result_0)
     }
@@ -1305,7 +1305,7 @@ export class Contract {
     if (!(result_0.buffer instanceof ArrayBuffer && result_0.BYTES_PER_ELEMENT === 1 && result_0.length === 32)) {
       __compactRuntime.typeError('residentCountry',
                                  'return value',
-                                 'predicate_registry.compact line 31 char 1',
+                                 'predicate_registry.compact line 30 char 1',
                                  'Bytes<32>',
                                  result_0)
     }
@@ -1322,7 +1322,7 @@ export class Contract {
     if (!(result_0.buffer instanceof ArrayBuffer && result_0.BYTES_PER_ELEMENT === 1 && result_0.length === 32)) {
       __compactRuntime.typeError('nationalityCode',
                                  'return value',
-                                 'predicate_registry.compact line 32 char 1',
+                                 'predicate_registry.compact line 31 char 1',
                                  'Bytes<32>',
                                  result_0)
     }
@@ -1339,7 +1339,7 @@ export class Contract {
     if (!(result_0.buffer instanceof ArrayBuffer && result_0.BYTES_PER_ELEMENT === 1 && result_0.length === 32)) {
       __compactRuntime.typeError('verifierIdHash',
                                  'return value',
-                                 'predicate_registry.compact line 33 char 1',
+                                 'predicate_registry.compact line 32 char 1',
                                  'Bytes<32>',
                                  result_0)
     }
@@ -1356,7 +1356,7 @@ export class Contract {
     if (!(typeof(result_0) === 'object' && result_0.leaf.buffer instanceof ArrayBuffer && result_0.leaf.BYTES_PER_ELEMENT === 1 && result_0.leaf.length === 32 && Array.isArray(result_0.path) && result_0.path.length === 8 && result_0.path.every((t) => typeof(t) === 'object' && typeof(t.sibling) === 'object' && typeof(t.sibling.field) === 'bigint' && t.sibling.field >= 0 && t.sibling.field <= __compactRuntime.MAX_FIELD && typeof(t.goes_left) === 'boolean'))) {
       __compactRuntime.typeError('allowedCountryPath',
                                  'return value',
-                                 'predicate_registry.compact line 34 char 1',
+                                 'predicate_registry.compact line 33 char 1',
                                  'struct MerkleTreePath<leaf: Bytes<32>, path: Vector<8, struct MerkleTreePathEntry<sibling: struct MerkleTreeDigest<field: Field>, goes_left: Boolean>>>',
                                  result_0)
     }
@@ -1486,11 +1486,11 @@ export class Contract {
     __compactRuntime.assert(age_0 >= threshold_0, 'age below threshold');
     await this._record_0(context,
                          partialProofData,
-                         this._keyOf_0(new Uint8Array([111, 119, 108, 105, 100, 58, 97, 116, 116, 101, 115, 116, 58, 97, 103, 101, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                         this._keyOf_0(new Uint8Array([112, 114, 101, 100, 114, 58, 97, 116, 116, 101, 115, 116, 58, 97, 103, 101, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
                                        rootHash_0,
                                        __compactRuntime.convertBigintToBytes(32,
                                                                              threshold_0,
-                                                                             'predicate_registry.compact line 73 char 5')));
+                                                                             'predicate_registry.compact line 72 char 5')));
     return [];
   }
   async _attestAgeRange_0(context,
@@ -1509,14 +1509,14 @@ export class Contract {
     __compactRuntime.assert(age_0 <= maxAge_0, 'age above maximum');
     const minBytes_0 = __compactRuntime.convertBigintToBytes(32,
                                                              minAge_0,
-                                                             'predicate_registry.compact line 84 char 20');
+                                                             'predicate_registry.compact line 83 char 20');
     const maxBytes_0 = __compactRuntime.convertBigintToBytes(32,
                                                              maxAge_0,
-                                                             'predicate_registry.compact line 85 char 20');
+                                                             'predicate_registry.compact line 84 char 20');
     const param_0 = this._persistentHash_1([minBytes_0, maxBytes_0]);
     await this._record_0(context,
                          partialProofData,
-                         this._keyOf_0(new Uint8Array([111, 119, 108, 105, 100, 58, 97, 116, 116, 101, 115, 116, 58, 97, 103, 101, 114, 110, 103, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                         this._keyOf_0(new Uint8Array([112, 114, 101, 100, 114, 58, 97, 116, 116, 101, 115, 116, 58, 97, 103, 101, 114, 110, 103, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
                                        rootHash_0,
                                        param_0));
     return [];
@@ -1530,7 +1530,7 @@ export class Contract {
     __compactRuntime.assert(flag_0 >= 1n, 'email not verified by provider');
     await this._record_0(context,
                          partialProofData,
-                         this._keyOf_0(new Uint8Array([111, 119, 108, 105, 100, 58, 97, 116, 116, 101, 115, 116, 58, 101, 109, 97, 105, 108, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                         this._keyOf_0(new Uint8Array([112, 114, 101, 100, 114, 58, 97, 116, 116, 101, 115, 116, 58, 101, 109, 97, 105, 108, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
                                        rootHash_0,
                                        new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])));
     return [];
@@ -1544,11 +1544,11 @@ export class Contract {
     __compactRuntime.assert(lvl_0 >= threshold_0, 'kyc below threshold');
     await this._record_0(context,
                          partialProofData,
-                         this._keyOf_0(new Uint8Array([111, 119, 108, 105, 100, 58, 97, 116, 116, 101, 115, 116, 58, 107, 121, 99, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                         this._keyOf_0(new Uint8Array([112, 114, 101, 100, 114, 58, 97, 116, 116, 101, 115, 116, 58, 107, 121, 99, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
                                        rootHash_0,
                                        __compactRuntime.convertBigintToBytes(32,
                                                                              threshold_0,
-                                                                             'predicate_registry.compact line 114 char 5')));
+                                                                             'predicate_registry.compact line 113 char 5')));
     return [];
   }
   async _attestUniquePersonhood_0(context,
@@ -1599,7 +1599,7 @@ export class Contract {
     const param_0 = this._persistentHash_1([epoch_0, appId_0]);
     await this._record_0(context,
                          partialProofData,
-                         this._keyOf_0(new Uint8Array([111, 119, 108, 105, 100, 58, 97, 116, 116, 101, 115, 116, 58, 117, 110, 105, 113, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                         this._keyOf_0(new Uint8Array([112, 114, 101, 100, 114, 58, 97, 116, 116, 101, 115, 116, 58, 117, 110, 105, 113, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
                                        rootHash_0,
                                        param_0));
     return [];
@@ -1627,12 +1627,12 @@ export class Contract {
     const computed_0 = this._persistentHash_1([vId_0,
                                                __compactRuntime.convertBigintToBytes(32,
                                                                                      rootDigest_0.field,
-                                                                                     'predicate_registry.compact line 145 char 21')]);
+                                                                                     'predicate_registry.compact line 144 char 21')]);
     __compactRuntime.assert(this._equal_13(setHash_0, computed_0),
                             'setHash mismatch');
     await this._record_0(context,
                          partialProofData,
-                         this._keyOf_0(new Uint8Array([111, 119, 108, 105, 100, 58, 97, 116, 116, 101, 115, 116, 58, 114, 101, 115, 105, 110, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                         this._keyOf_0(new Uint8Array([112, 114, 101, 100, 114, 58, 97, 116, 116, 101, 115, 116, 58, 114, 101, 115, 105, 110, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
                                        rootHash_0,
                                        setHash_0));
     return [];
@@ -1661,12 +1661,12 @@ export class Contract {
     const computed_0 = this._persistentHash_1([vId_0,
                                                __compactRuntime.convertBigintToBytes(32,
                                                                                      rootDigest_0.field,
-                                                                                     'predicate_registry.compact line 167 char 21')]);
+                                                                                     'predicate_registry.compact line 166 char 21')]);
     __compactRuntime.assert(this._equal_19(setHash_0, computed_0),
                             'setHash mismatch');
     await this._record_0(context,
                          partialProofData,
-                         this._keyOf_0(new Uint8Array([111, 119, 108, 105, 100, 58, 97, 116, 116, 101, 115, 116, 58, 110, 97, 116, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                         this._keyOf_0(new Uint8Array([112, 114, 101, 100, 114, 58, 97, 116, 116, 101, 115, 116, 58, 110, 97, 116, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
                                        rootHash_0,
                                        setHash_0));
     return [];
@@ -1861,7 +1861,7 @@ export function ledger(stateOrChargedState) {
         if (!(elem_0.buffer instanceof ArrayBuffer && elem_0.BYTES_PER_ELEMENT === 1 && elem_0.length === 32)) {
           __compactRuntime.typeError('member',
                                      'argument 1',
-                                     'predicate_registry.compact line 37 char 1',
+                                     'predicate_registry.compact line 36 char 1',
                                      'Bytes<32>',
                                      elem_0)
         }
@@ -1927,7 +1927,7 @@ export function ledger(stateOrChargedState) {
         if (!(typeof(rt_0) === 'object' && typeof(rt_0.field) === 'bigint' && rt_0.field >= 0 && rt_0.field <= __compactRuntime.MAX_FIELD)) {
           __compactRuntime.typeError('checkRoot',
                                      'argument 1',
-                                     'predicate_registry.compact line 38 char 1',
+                                     'predicate_registry.compact line 37 char 1',
                                      'struct MerkleTreeDigest<field: Field>',
                                      rt_0)
         }
@@ -1977,14 +1977,14 @@ export function ledger(stateOrChargedState) {
         if (!(typeof(index_0) === 'bigint' && index_0 >= 0 && index_0 <= __compactRuntime.MAX_FIELD)) {
           __compactRuntime.typeError('path_for_leaf',
                                      'argument 1',
-                                     'predicate_registry.compact line 38 char 1',
+                                     'predicate_registry.compact line 37 char 1',
                                      'Field',
                                      index_0)
         }
         if (!(leaf_0.buffer instanceof ArrayBuffer && leaf_0.BYTES_PER_ELEMENT === 1 && leaf_0.length === 32)) {
           __compactRuntime.typeError('path_for_leaf',
                                      'argument 2',
-                                     'predicate_registry.compact line 38 char 1',
+                                     'predicate_registry.compact line 37 char 1',
                                      'Bytes<32>',
                                      leaf_0)
         }
@@ -1999,7 +1999,7 @@ export function ledger(stateOrChargedState) {
         if (!(leaf_0.buffer instanceof ArrayBuffer && leaf_0.BYTES_PER_ELEMENT === 1 && leaf_0.length === 32)) {
           __compactRuntime.typeError('find_path_for_leaf',
                                      'argument 1',
-                                     'predicate_registry.compact line 38 char 1',
+                                     'predicate_registry.compact line 37 char 1',
                                      'Bytes<32>',
                                      leaf_0)
         }
@@ -2077,7 +2077,7 @@ export function ledger(stateOrChargedState) {
         if (!(elem_0.buffer instanceof ArrayBuffer && elem_0.BYTES_PER_ELEMENT === 1 && elem_0.length === 32)) {
           __compactRuntime.typeError('member',
                                      'argument 1',
-                                     'predicate_registry.compact line 41 char 1',
+                                     'predicate_registry.compact line 40 char 1',
                                      'Bytes<32>',
                                      elem_0)
         }
@@ -2124,13 +2124,13 @@ const _dummyContract = new Contract({
 });
 export const pureCircuits = {};
 export const expectedVk = {
-  'attestAgeGte': '26ae5cc7959f57ed381ca6416a3f1aaa8f47ecc5b5a87ec5d7ed3e158f4162ee',
-  'attestAgeRange': 'e0dd011d9275b0d87c25b65d9f727549d3853c445ff12e8fcb55c0ebb4cbd6ca',
-  'attestEmailVerified': '26765ec950f0ce9e69e1d3ac2837d5fbc8a46f718e4014a1614a3ec341c65461',
-  'attestKycGte': 'a9ef6be5c0a1933624d8f5ac2bb3ade0758eb3dbc2eb7186aab79ca7f83ac79e',
-  'attestNationalityIn': '9cca28f0c02cdd68335055e2b825430c88cff592c98b86bd34245ce4996cfc87',
-  'attestResidencyIn': 'f5c01dee5bcc9f646c4dea1486c690b6fcd370bd7662f7199b6c0775b996bb37',
-  'attestUniquePersonhood': '5a847e15cd3921c0c92dcaee259c97b69f614f5c5f8a2bdf90768fef877132d6',
+  'attestAgeGte': '41b3662fc8e5da06ead19eff020f719d4897b8130724e18517b10b49ca112807',
+  'attestAgeRange': '779a9ddbe9c5bdfbf7bfea738be508d2f0ce67dca38272e74acfd6e786e9b210',
+  'attestEmailVerified': 'ff07972b596d3118234e1a05af99b3c02b6264c2625f50e8b7a03a76f07cd703',
+  'attestKycGte': 'c58f385608335d089775f833bdc3c5c463304078e62bad12318e6839714592de',
+  'attestNationalityIn': '88da82144e78c3c2cad3a5169d2bca65248d102dc5ae30402aff101c8a156a95',
+  'attestResidencyIn': '123b82c60ec2dd67acb9232a3962ed1212ee34b1c222a122df77287e0a42cfc5',
+  'attestUniquePersonhood': '41b42a2b5eefc72b641d01b5530ef761d4b7d2890eb8b5b4e54db6e3db7e8857',
   'isAttested': 'd17ea69f6afa19d3f74f1c6f5c104beaa2de90ec2dc5bd0953422104033a4468',
   'isPaused': '930a6d06bad7d335071d0c126259ee3da1ceb0834ea367dc61bc2e7c93de5369',
   'owner': '8245aeaaab501e8b6b52e5c23b60dbfded572a4e1c328bb35c3ec19be904c3ed',
