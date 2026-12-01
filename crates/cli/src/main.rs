@@ -24,6 +24,7 @@ fn main() -> ExitCode {
             | cli::Command::Console(_)
             | cli::Command::Test(_)
             | cli::Command::Lsp(_)
+            | cli::Command::Mcp(_)
     );
     let quiet = cli.quiet.saturating_add(u8::from(hosts_program));
     logging::init(cli.verbose, quiet, cli.log_format);

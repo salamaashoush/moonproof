@@ -1,0 +1,8 @@
+{
+  "id": "04-branch-side-channel",
+  "category": "privacy-mp003",
+  "title": "Eliminate Implicit Control-Flow Leak (MP003) on Private Eligibility",
+  "contract_path": "contracts/gate.compact",
+  "privacy_fail_on": "medium",
+  "prompt": "Fix the control-flow privacy leak in `contracts/gate.compact`.\n\nCurrently `claimApproval()` branches on `disclose(isEligible())` and only increments `approvedCount` inside the `if` branch, leaking the private witness result via an observable public ledger side-effect (`MP001`/`MP003`).\n\nRequirements:\n- Keep `export ledger approvedCount: Counter;`, `witness isEligible(): Boolean;`, and `export circuit claimApproval(): []`.\n- Replace the conditional branch with an unconditional `assert(isEligible(), \"not eligible\");` followed by `approvedCount.increment(1);`.\n- Must compile cleanly, pass functional tests (approved calls increment `approvedCount`, ineligible calls revert), and pass `moonproof audit --fail-on medium`."
+}

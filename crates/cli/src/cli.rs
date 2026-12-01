@@ -21,7 +21,7 @@ Command groups:
                         deploy, verify, contract, pkg, codegen, watch
   Runtime & Network:    dev, console, run, status, faucet, network, tx, inspect
   Wallets & Keys:       wallet
-  Toolchain & Setup:    toolchain, lsp, doctor, config, prove, completions, version
+  Toolchain & Setup:    toolchain, lsp, mcp, agent, doctor, config, prove, completions, version
 
 Run `moonproof <COMMAND> --help` for command-specific help.
 
@@ -127,6 +127,10 @@ pub enum Command {
     Fixup(FixupArgs),
     /// Start the compiler-backed Compact Language Server (LSP) over stdio.
     Lsp(LspArgs),
+    /// Start the native Compact Model Context Protocol (MCP) server over stdio.
+    Mcp(McpArgs),
+    /// Scaffold AGENTS.md, .mcp.json, and Compact Agent Skills for AI coding agents.
+    Agent(AgentArgs),
     /// Deploy contracts to the configured network.
     Deploy(DeployArgs),
     /// Run contract tests on the project's native test runner.
@@ -2220,6 +2224,48 @@ pub struct FixupArgs {
 pub struct LspArgs {}
 
 #[derive(Debug, Args)]
+pub struct McpArgs {
+    /// Workspace root directory (defaults to current working directory).
+    #[arg(long)]
+    pub workspace: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct AgentArgs {
+    #[command(subcommand)]
+    pub command: AgentCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AgentCommand {
+    /// Generate AGENTS.md, .mcp.json, and progressive-disclosure Compact Agent Skills.
+    Init(AgentInitArgs),
+}
+
+#[derive(Debug, Args)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct AgentInitArgs {
+    /// Target project directory (defaults to current working directory).
+    #[arg(long)]
+    pub dir: Option<PathBuf>,
+    /// Overwrite existing files (`AGENTS.md`, skills, rules) instead of skipping.
+    #[arg(long)]
+    pub force: bool,
+    /// Skip creating/updating `.mcp.json`.
+    #[arg(long)]
+    pub no_mcp: bool,
+    /// Skip generating `.agents/skills/*/SKILL.md`.
+    #[arg(long)]
+    pub no_skills: bool,
+    /// Also generate `CLAUDE.md` alongside `AGENTS.md`.
+    #[arg(long)]
+    pub claude: bool,
+    /// Also generate `.cursor/rules/compact.mdc` for Cursor.
+    #[arg(long)]
+    pub cursor: bool,
+}
+
+#[derive(Debug, Args)]
 pub struct AuditArgs {
     /// Contract name(s) from `[contracts.*]` to audit (defaults to all).
     #[arg(long = "contract", short = 'c')]
@@ -3339,5 +3385,16 @@ mod tests {
 
         let cli = Cli::try_parse_from(["moonproof", "lsp"]).unwrap();
         assert!(matches!(cli.command, Command::Lsp(_)));
+
+        let cli = Cli::try_parse_from(["moonproof", "mcp"]).unwrap();
+        assert!(matches!(cli.command, Command::Mcp(_)));
+
+        let cli = Cli::try_parse_from(["moonproof", "agent", "init", "--claude", "--cursor"]).unwrap();
+        let Command::Agent(a) = cli.command else {
+            panic!()
+        };
+        let AgentCommand::Init(init) = a.command;
+        assert!(init.claude);
+        assert!(init.cursor);
     }
 }

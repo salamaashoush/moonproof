@@ -42,6 +42,7 @@ moonproof-codegen = { workspace = true }
 moonproof-compact-lift = { workspace = true }
 moonproof-compactc-runner = { workspace = true }
 moonproof-lsp = { workspace = true }
+moonproof-mcp = { workspace = true }
 moonproof-witness-adapters = { workspace = true }
 moonproof-harness = { workspace = true }
 moonproof-config = { workspace = true }

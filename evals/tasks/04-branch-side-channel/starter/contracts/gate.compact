@@ -1,0 +1,14 @@
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export ledger approvedCount: Counter;
+
+witness isEligible(): Boolean;
+
+export circuit claimApproval(): [] {
+  // BUG: leaks witness boolean via branch on public ledger write!
+  if (disclose(isEligible())) {
+    approvedCount.increment(1);
+  }
+}

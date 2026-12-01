@@ -6137,6 +6137,7 @@ dependencies = [
  "moonproof-keystore",
  "moonproof-ledger",
  "moonproof-lsp",
+ "moonproof-mcp",
  "moonproof-node-client",
  "moonproof-prover",
  "moonproof-runtime",
@@ -6556,6 +6557,24 @@ dependencies = [
  "proc-macro2",
  "quote 1.0.47",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "moonproof-mcp"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "moonproof-compact-lift",
+ "moonproof-compactc-runner",
+ "moonproof-config",
+ "moonproof-contracts",
+ "moonproof-lsp",
+ "moonproof-runtime-ir",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

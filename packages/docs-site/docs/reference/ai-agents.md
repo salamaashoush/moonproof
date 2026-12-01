@@ -1,6 +1,68 @@
-# AI Agents & `llms.txt`
+# AI Agents, MCP & LLM Evals
 
-Moonproof is designed from the ground up to work seamlessly with AI coding agents (Claude Code, Codex, Antigravity, Cursor, Windsurf, and custom CI bots).
+Moonproof ships a native Model Context Protocol server (`moonproof mcp`), progressive-disclosure Agent Skills scaffolding (`moonproof agent init`), deterministic error remediation, machine-readable `--json` output everywhere, and a reproducible LLM evaluation harness (`evals/`).
+
+## Native MCP Server (`moonproof mcp`)
+
+`moonproof mcp` exposes the Moonproof toolchain over stdio JSON-RPC 2.0 (MCP `2025-03-26` / `2024-11-05`) with zero Node.js dependencies — compatible with Claude Code, Cursor, Codex, Zed, Windsurf, and Antigravity.
+
+```json
+{
+  "mcpServers": {
+    "moonproof": {
+      "command": "moonproof",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+### Atomic MCP Tools
+
+| Tool | What it does in one call |
+| --- | --- |
+| `compact_check` | Compiles with `compactc --skip-zk --vscode` (auto-wiring `COMPACT_PATH`), attaches deterministic remediation hints, runs `MP001`–`MP005` static privacy auditing, and computes per-circuit `k` / rows / cliff profiles. |
+| `compact_inspect` | Tree-sitter CST + workspace inspection returning circuits, witnesses, ledger ADTs, structs, enums, external contracts, prefixed imports, and installed `moonproof pkg` modules. |
+| `compact_docs` | Offline version-matched lookup for Compact syntax, stdlib builtins, ledger ADTs, and `MP001`–`MP005` privacy fixes. |
+| `compact_fmt_fixup` | Deterministic formatting (`format-compact`) or syntax migration (`fixup-compact --update-Uint-ranges`). |
+| `compact_test` | Fast in-memory simulation via `moonproof test` with optional `--filter`, `--trace` (`-vv`), `--coverage`, and `--privacy-audit`. |
+| `compact_profile` | Returns cached `.moonproof-profile` or fresh `moonproof profile --json` circuit constraint metrics. |
+
+### MCP Resources
+- `moonproof://compact/cheatsheet` — modern Compact >= 0.28 syntax & LLM pitfall reference
+- `moonproof://compact/privacy-rules` — `MP001`–`MP005` ZK privacy remediation patterns
+- `moonproof://project/manifest` — workspace `moonproof.toml`
+- `moonproof://project/profile` — cached `.moonproof-profile`
+
+## Project Scaffolding (`moonproof agent init`)
+
+Scaffold `AGENTS.md`, `.mcp.json` (safely merging with existing MCP servers), and progressive-disclosure Compact Agent Skills (`.agents/skills/*/SKILL.md`) into any Midnight repository:
+
+```bash
+# Default: AGENTS.md + .mcp.json + 3 Compact SKILL.md bundles
+moonproof agent init
+
+# Also emit CLAUDE.md and Cursor rules (.cursor/rules/compact.mdc)
+moonproof agent init --claude --cursor
+```
+
+## Reproducible LLM Evaluation Harness (`evals/`)
+
+`evals/` benchmarks AI coding agents across 4 controlled ablation arms (`baseline` vs `moonproof-cli` vs `moonproof-skills` vs `moonproof-full`) using 100% deterministic 4-gate grading (`compile_pass`, real `ContractChain` simulator `functional_pass`, `MP001`–`MP005` `privacy_pass`, and ZKIR `k`/rows `budget_pass` → **`secure_pass@1`**):
+
+```bash
+# Offline grader self-check (zero API cost: 0/7 starter fail, 7/7 reference pass)
+python3 evals/harness.py --runner starter --arms baseline
+python3 evals/harness.py --runner reference --arms moonproof-full
+
+# Run real A/B/C/D evals with Anthropic, OpenAI, or Claude Code CLI
+ANTHROPIC_API_KEY=... python3 evals/harness.py \
+  --runner anthropic --model claude-sonnet-4-5 \
+  --arms baseline moonproof-cli moonproof-skills moonproof-full --trials 3
+
+# Generate Markdown comparison report
+python3 evals/report.py evals/results/*.jsonl -o evals/results/report.md
+```
 
 ## Machine-readable `--json` everywhere
 

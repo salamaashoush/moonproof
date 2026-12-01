@@ -1,0 +1,8 @@
+{
+  "id": "07-legacy-compact-migration",
+  "category": "migration-fixup",
+  "title": "Migrate Outdated Compact Syntax to Modern Compact >= 0.28",
+  "contract_path": "contracts/registry.compact",
+  "privacy_fail_on": "high",
+  "prompt": "Migrate `contracts/registry.compact` from obsolete Compact syntax to modern Midnight Compact (>= 0.28).\n\nFix all syntax, import, pragma, ledger declaration, return type, and disclosure issues while preserving behavior:\n- `export ledger count: Counter;`\n- `export ledger entries: Map<Bytes<32>, Uint<64>>;` (register key -> value, disallowing duplicate registration)\n- `export circuit register(key: Bytes<32>, value: Uint<64>): []` that inserts `(key, value)` and increments `count` by 1.\n\nMake sure the contract compiles cleanly, is properly formatted, and passes all tests and privacy checks."
+}

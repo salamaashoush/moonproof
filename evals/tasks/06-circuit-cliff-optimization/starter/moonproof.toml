@@ -1,0 +1,5 @@
+[project]
+name = "fingerprint-opt"
+
+[contracts.fingerprint]
+source = "contracts/fingerprint.compact"

@@ -1,0 +1,8 @@
+{
+  "id": "01-bounded-counter",
+  "category": "greenfield",
+  "title": "Bounded Counter with Underflow Protection",
+  "contract_path": "contracts/counter.compact",
+  "privacy_fail_on": "high",
+  "prompt": "Implement `contracts/counter.compact` in modern Midnight Compact (>= 0.28) with:\n- `export ledger round: Counter;`\n- `export circuit increment(step: Uint<16>): []` that increments `round` by `step`\n- `export circuit decrement(step: Uint<16>): []` that asserts `round` is at least `step` (reverting with `\"underflow\"` otherwise) and decrements `round` by `step`\n- `export circuit reset(): []` that resets `round` to default (0)\n\nMake sure the contract compiles cleanly and passes privacy auditing."
+}

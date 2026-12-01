@@ -1,0 +1,25 @@
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export ledger bids: Map<Bytes<32>, Bytes<32>>;
+
+witness secretBid(): Uint<64>;
+
+export circuit placeBid(bidderId: Bytes<32>): [] {
+  const id = disclose(bidderId);
+  assert(!bids.member(id), "already bid");
+  // BUG: hardcoded public randomness allows brute-forcing secretBid (MP004)!
+  const commitment = persistentCommit<Uint<64>>(secretBid(), pad(32, "constant-salt"));
+  bids.insert(id, disclose(commitment));
+}
+
+export circuit verifyBid(
+  bidderId: Bytes<32>,
+  claimedBid: Uint<64>,
+  claimedSalt: Bytes<32>
+): Boolean {
+  const id = disclose(bidderId);
+  assert(bids.member(id), "no bid");
+  return bids.lookup(id) == persistentCommit<Uint<64>>(claimedBid, claimedSalt);
+}

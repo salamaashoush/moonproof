@@ -1,0 +1,21 @@
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export ledger nullifiers: Set<Bytes<32>>;
+export ledger yesVotes: Counter;
+export ledger noVotes: Counter;
+
+witness voterSecret(): Bytes<32>;
+
+export circuit castVote(voteYes: Boolean): [] {
+  // BUG: leaks the raw private voterSecret on-chain (MP001)!
+  const raw = disclose(voterSecret());
+  assert(!nullifiers.member(raw), "already voted");
+  nullifiers.insert(raw);
+  if (disclose(voteYes)) {
+    yesVotes.increment(1);
+  } else {
+    noVotes.increment(1);
+  }
+}

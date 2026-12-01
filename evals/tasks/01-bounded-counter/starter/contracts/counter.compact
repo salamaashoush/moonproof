@@ -1,0 +1,7 @@
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export ledger round: Counter;
+
+// TODO: implement increment(step: Uint<16>), decrement(step: Uint<16>), and reset()

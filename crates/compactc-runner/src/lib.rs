@@ -24,7 +24,9 @@ use std::time::SystemTime;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
+pub mod remediation;
 pub mod tools;
+pub use remediation::{remediate_compiler_diagnostic, remediate_privacy_rule, RemediationHint};
 pub use tools::{
     base_upstream_version, check_source_with_options, fixup_source, format_source, format_text,
     parse_vscode_diagnostics, resolve_fixup_compact, resolve_format_compact, resolve_tool_binary,

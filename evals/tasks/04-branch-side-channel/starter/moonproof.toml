@@ -1,0 +1,5 @@
+[project]
+name = "eligibility-gate"
+
+[contracts.gate]
+source = "contracts/gate.compact"

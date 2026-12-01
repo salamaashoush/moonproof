@@ -1,0 +1,5 @@
+[project]
+name = "escrow-bugfix"
+
+[contracts.escrow]
+source = "contracts/escrow.compact"

@@ -1,0 +1,14 @@
+{
+  "id": "06-circuit-cliff-optimization",
+  "category": "budget-k-cliff",
+  "title": "Optimize Circuit Below ZK k-Budget by Removing Redundant Hashes",
+  "contract_path": "contracts/fingerprint.compact",
+  "privacy_fail_on": "high",
+  "circuit_budgets": {
+    "registerFingerprint": {
+      "max_k": 13,
+      "max_rows": 5000
+    }
+  },
+  "prompt": "Optimize `contracts/fingerprint.compact` so `registerFingerprint` fits cleanly within `k <= 13` (<= 5000 ZK rows).\n\nCurrently `registerFingerprint` performs 6 chained `persistentHash` rounds in sequence, blowing up to `k=15` (22,639 rows — 4x larger proving domain than necessary).\n\nRequirements:\n- Keep `export ledger fingerprints: Set<Bytes<32>>;` and `witness secretPreimage(): Bytes<32>;`.\n- Keep `export circuit registerFingerprint(): Bytes<32>`.\n- Compute a single domain-separated `persistentHash<Vector<2, Bytes<32>>>([pad(32, \"fp-v1\"), secretPreimage()])`, assert it is not already in `fingerprints`, insert `disclose(fp)`, and return `disclose(fp)`.\n- Verify via `moonproof profile` / `compact_check` that `registerFingerprint` has `k <= 13` and `rows <= 5000`, passes functional tests, and has zero high-severity privacy findings."
+}

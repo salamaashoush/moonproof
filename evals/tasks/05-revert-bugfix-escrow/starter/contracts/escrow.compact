@@ -1,0 +1,25 @@
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export ledger balances: Map<Bytes<32>, Uint<32>>;
+
+export circuit deposit(account: Bytes<32>, amount: Uint<32>): Uint<32> {
+  const acct = disclose(account);
+  const amt = disclose(amount);
+  // BUG 1: overwrites instead of accumulating existing balance!
+  balances.insert(acct, amt);
+  return amt;
+}
+
+export circuit withdraw(account: Bytes<32>, amount: Uint<32>): Uint<32> {
+  const acct = disclose(account);
+  const amt = disclose(amount);
+  assert(balances.member(acct), "unknown account");
+  const current = balances.lookup(acct);
+  // BUG 2: inverted assertion fails valid withdrawals!
+  assert(current < amt, "insufficient balance");
+  const next = (current - amt) as Uint<32>;
+  balances.insert(acct, next);
+  return next;
+}

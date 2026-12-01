@@ -1,0 +1,5 @@
+[project]
+name = "sealed-bid-auction"
+
+[contracts.auction]
+source = "contracts/auction.compact"

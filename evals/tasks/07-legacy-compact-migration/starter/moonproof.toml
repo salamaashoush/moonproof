@@ -1,0 +1,5 @@
+[project]
+name = "legacy-migration"
+
+[contracts.registry]
+source = "contracts/registry.compact"

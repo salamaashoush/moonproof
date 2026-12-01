@@ -1,0 +1,14 @@
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export ledger count: Counter;
+export ledger entries: Map<Bytes<32>, Uint<64>>;
+
+export circuit register(key: Bytes<32>, value: Uint<64>): [] {
+  const k = disclose(key);
+  const v = disclose(value);
+  assert(!entries.member(k), "duplicate");
+  entries.insert(k, v);
+  count.increment(1);
+}

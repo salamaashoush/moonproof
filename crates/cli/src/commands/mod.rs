@@ -4,6 +4,7 @@ use anyhow::Result;
 
 use crate::cli::{Cli, Command};
 
+mod agent;
 mod audit;
 mod build;
 mod check;
@@ -21,6 +22,7 @@ mod fmt;
 pub mod init;
 mod inspect;
 mod lsp;
+mod mcp;
 mod network;
 mod pkg;
 mod profile;
@@ -72,6 +74,8 @@ pub fn dispatch(cli: Cli) -> Result<()> {
         Command::Fmt(args) => fmt::run_fmt(&args),
         Command::Fixup(args) => fmt::run_fixup(&args),
         Command::Lsp(args) => lsp::run(&args),
+        Command::Mcp(args) => mcp::run(&args),
+        Command::Agent(args) => agent::run(&args),
         Command::Deploy(args) => deploy::run(args, no_keychain),
         Command::Test(args) => test::run(&args, verbose),
         Command::Watch(args) => watch::run(&args),

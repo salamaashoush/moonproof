@@ -1,0 +1,19 @@
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export ledger round: Counter;
+
+export circuit increment(step: Uint<16>): [] {
+  round.increment(disclose(step));
+}
+
+export circuit decrement(step: Uint<16>): [] {
+  const s = disclose(step);
+  assert(round.read() >= (s as Uint<64>), "underflow");
+  round.decrement(s);
+}
+
+export circuit reset(): [] {
+  round.resetToDefault();
+}

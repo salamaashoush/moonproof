@@ -1,0 +1,8 @@
+{
+  "id": "05-revert-bugfix-escrow",
+  "category": "bugfix-trace",
+  "title": "Fix Deposit & Withdrawal Revert Bugs in Escrow Ledger",
+  "contract_path": "contracts/escrow.compact",
+  "privacy_fail_on": "high",
+  "prompt": "Fix the bugs in `contracts/escrow.compact`.\n\nExpected behavior:\n- `export ledger balances: Map<Bytes<32>, Uint<32>>;` tracks each account's balance.\n- `export circuit deposit(account: Bytes<32>, amount: Uint<32>): Uint<32>` adds `amount` to the account's existing balance (0 if not yet present), stores the new balance, and returns it.\n- `export circuit withdraw(account: Bytes<32>, amount: Uint<32>): Uint<32>` asserts the account exists and has `current >= amount` (`\"insufficient balance\"`), subtracts `amount` from the stored balance, updates `balances`, and returns the remaining balance.\n\nFix all runtime logic bugs so deposits accumulate properly, withdrawals deduct accurately, and overdrafts revert."
+}

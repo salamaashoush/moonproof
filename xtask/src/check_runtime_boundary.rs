@@ -30,13 +30,15 @@ const RUNTIME_CRATES: [&str; 3] = [
 
 /// Toolchain-only crates that must never appear in a runtime crate's normal
 /// dependency tree.
-const FORBIDDEN_TOOLCHAIN_CRATES: [&str; 17] = [
+const FORBIDDEN_TOOLCHAIN_CRATES: [&str; 19] = [
     "moonproof-cli",
     "moonproof-codegen",
     "moonproof-codegen-core",
     "moonproof-codegen-build",
     "moonproof-compactc-runner",
     "moonproof-compact-lift",
+    "moonproof-lsp",
+    "moonproof-mcp",
     "moonproof-prover",
     "moonproof-server",
     "moonproof-wallet-server",

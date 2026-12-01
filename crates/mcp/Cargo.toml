@@ -1,0 +1,25 @@
+[package]
+name = "moonproof-mcp"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Native Model Context Protocol (MCP) stdio server and Compact agent knowledge/skills for AI-assisted Midnight smart contract development."
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+moonproof-compact-lift = { workspace = true }
+moonproof-compactc-runner = { workspace = true }
+moonproof-config = { workspace = true }
+moonproof-contracts = { workspace = true }
+moonproof-lsp = { workspace = true }
+moonproof-runtime-ir = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-std", "io-util", "process", "rt-multi-thread", "macros"] }
+tracing = { workspace = true }

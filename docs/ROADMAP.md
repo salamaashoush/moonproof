@@ -62,9 +62,17 @@ Tracked, research-first backlog of high-value framework capabilities for Midnigh
 - **Capabilities:** Pure sans-I/O `DeployMachine` in `moonproof-session` over the single canonical `.moonproof/deployments/<network>.toml` with crash-safe atomic temp-file + `sync_all` + `rename` writes, transitive dependency-failure gating (failed `A` cleanly blocks dependents `B` → `C`), dust-retry budgeting, wallet resync scheduling, and `--resume` / `--force` reconciliation; `crates/cli/src/commands/deploy.rs` reduced from 1,702 lines to ~600-line I/O shell; `--wait` wired through `NodeClientMidnightProvider::with_wait_stage` in both `deploy` and `contract call`; canonical `ResolvedConfig::project_root()` and `moonproof_config::paths::{contract_output_dir, locate_runtime_ir}` deduplicating 15+ CLI copy-pastes.
 
 ### P7 — Real Browser Playground (Zero Mocks)
-- **Status:** Planned (depends on P3 + WASM compilation story; needs RFC 0018)
+- **Status:** Planned (depends on P3 + WASM compilation story; needs RFC 0019)
 - **Real architectural constraints:** `compactc` is a native Chez Scheme binary (not WASM). A real Midnight browser playground must:
   1. Execute **real** compiled `runtime-ir.cbor` via `@moonproof/node` browser WASM (`ContractChain` simulator) + `@moonproof/runtime` WASM — zero hardcoded JS contract switches.
   2. Use real `moonproof-keystore` + `moonproof-wallet` WASM inside an isolated Wallet Web Worker with Rust-enforced network guardrails (mainnet permanently refused, testnet opt-in).
   3. Solve `.compact` compilation honestly (either a lightweight remote/local `moonproof compile-server` endpoint running pinned `compactc --skip-zk` + `format-compact`, or precompiled IR bundles with live TypeScript witness/test editing).
   4. Use a real code editor (CodeMirror 6 + `tree-sitter-compact` or `@barqjs/arc`) with real schema-driven `CallForm` generated directly from `RuntimeIrHandle` descriptors.
+
+### P8 — Agentic Midnight Platform (`moonproof mcp`, `moonproof agent init`) & Deterministic LLM Eval Suite (`evals/`)
+- **Status:** Implemented — [RFC 0018](rfcs/0018-agentic-mcp-skills-and-llm-evals.md) (`crates/compactc-runner/src/remediation.rs`, `crates/mcp/`, `crates/cli/src/commands/{mcp,agent}.rs`, `evals/`)
+- **Capabilities:**
+  - **Deterministic Error Enrichment:** Structured `RemediationHint`s for common `compactc` errors and all `MP001`–`MP005` privacy rules.
+  - **Native Rust MCP Server (`moonproof mcp`):** Zero-Node JSON-RPC 2.0 stdio server (`2025-03-26` / `2024-11-05`) exposing 6 atomic tools (`compact_check`, `compact_inspect`, `compact_docs`, `compact_fmt_fixup`, `compact_test`, `compact_profile`) and 4 resources.
+  - **Portable Agent Scaffolding (`moonproof agent init`):** Emits concise `AGENTS.md`, merges `.mcp.json`, writes 3 progressive-disclosure `.agents/skills/*/SKILL.md` bundles, plus optional `--claude` (`CLAUDE.md`) and `--cursor` (`.cursor/rules/compact.mdc`).
+  - **Deterministic 4-Arm LLM Eval Harness (`evals/`):** Zero-LLM-as-a-judge benchmark across `baseline`, `moonproof-cli`, `moonproof-skills`, and `moonproof-full` grading `compile_pass`, real `ContractChain` `functional_pass`, `MP001`–`MP005` `privacy_pass`, and ZKIR `k`/rows `budget_pass` (`secure_pass@1`) with pluggable `anthropic`, `openai`, `claude-cli`, `reference`, and `starter` runners + `evals/report.py` Markdown aggregator. Verified 0/7 starter pass and 7/7 reference `secure_pass`.

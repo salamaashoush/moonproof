@@ -1,0 +1,12 @@
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export ledger approvedCount: Counter;
+
+witness isEligible(): Boolean;
+
+export circuit claimApproval(): [] {
+  assert(isEligible(), "not eligible");
+  approvedCount.increment(1);
+}

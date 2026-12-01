@@ -1,0 +1,5 @@
+[project]
+name = "bounded-counter"
+
+[contracts.counter]
+source = "contracts/counter.compact"

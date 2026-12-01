@@ -87,3 +87,6 @@ packages/docs-site/doc_build/
 
 # Packaged VS Code extensions
 *.vsix
+
+# Ephemeral LLM eval run outputs
+evals/results/

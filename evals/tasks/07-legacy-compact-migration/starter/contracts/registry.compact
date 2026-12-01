@@ -1,0 +1,12 @@
+// Legacy/hallucinated Compact syntax: missing pragma, missing stdlib import,
+// obsolete `ledger { ... }` block, missing `[]` return type, missing disclose.
+ledger {
+  count: Counter;
+  entries: Map<Bytes<32>, Uint<64>>;
+}
+
+export circuit register(key: Bytes<32>, value: Uint<64>) {
+  assert !entries.member(key) "duplicate";
+  entries.insert(key, value);
+  count.increment(1);
+}

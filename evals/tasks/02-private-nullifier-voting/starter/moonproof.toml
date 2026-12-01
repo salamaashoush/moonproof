@@ -1,0 +1,5 @@
+[project]
+name = "private-voting"
+
+[contracts.voting]
+source = "contracts/voting.compact"
