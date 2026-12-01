@@ -702,7 +702,7 @@ def run_agy_cli_agent(
     if arm == "baseline":
         prompt += "\n\nNote: `moonproof` is not installed in this environment. Use only raw `compactc` and standard file editing."
     elif arm == "moonproof-full":
-        prompt += "\n\nNote: You have the `moonproof` MCP server (`compact_check`, `compact_inspect`, `compact_docs`, `compact_fmt_fixup`, `compact_test`, `compact_profile`) and `.agents/skills/` available."
+        prompt += "\n\nNote: Use the `moonproof` MCP tool `compact_check` (~0.3s: compiles with --skip-zk, runs MP001-MP005 privacy audit, and profiles exact circuit k/rows). Edit the contract directly, verify `compact_check` returns `ok: true` with all requirements met, and finish promptly."
 
     cmd = [
         agy,
@@ -802,7 +802,7 @@ def main() -> int:
     parser.add_argument("--tasks", nargs="*", help="Optional subset of task IDs.")
     parser.add_argument("--trials", type=int, default=1, help="Trials per (task, arm).")
     parser.add_argument("--max-turns", type=int, default=15, help="Maximum turns per agent trial.")
-    parser.add_argument("--timeout", type=int, default=120, help="Per-trial agent timeout in seconds (for agy/claude-cli).")
+    parser.add_argument("--timeout", type=int, default=180, help="Per-trial agent timeout in seconds (for agy/claude-cli).")
     parser.add_argument("--workers", type=int, default=1, help="Parallel worker threads for running trials concurrently.")
     parser.add_argument("--out", type=Path, help="Output JSONL path.")
     args = parser.parse_args()

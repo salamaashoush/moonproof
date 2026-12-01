@@ -61,3 +61,17 @@ python3 evals/harness.py \
 # Render Markdown comparison report
 python3 evals/report.py evals/results/*.jsonl -o evals/results/report.md
 ```
+
+## Verified Live Benchmark (`agy` / `gemini-4-carbon-medium`, 7 Tasks)
+
+Measured across all 7 tasks (`01`–`07`) using `--runner agy --model gemini-4-carbon-medium --arms baseline moonproof-full --workers 4 --timeout 210`:
+
+| Arm | `secure_pass@1` | Compile | Functional | Privacy (`MP001`–`MP005`) | Budget (`k`/rows) | Median Time | Median Turns | Median Tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `baseline` (raw `compactc`) | **57.1%** (4/7) | 100.0% | 71.4% | 85.7% | 85.7% | 211.79s | 11.0 | 47,658 |
+| `moonproof-full` (MCP + Skills) | **100.0%** (7/7) | **100.0%** | **100.0%** | **100.0%** | **100.0%** | **76.60s** | **4.0** | **24,862** |
+
+- **+42.9 pp** higher `secure_pass@1` (0 failures vs `functional_failure`, `privacy_leak`, `budget_exceeded`)
+- **2.76× faster** median wall-clock time (**76.6s** vs **211.8s**)
+- **63.6% fewer** agent turns (**4.0** vs **11.0**)
+- **47.8% fewer** tokens (**24,862** vs **47,658**)

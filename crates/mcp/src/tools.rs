@@ -45,6 +45,11 @@ pub fn tool_definitions() -> Vec<Value> {
                         "type": "boolean",
                         "description": "Run static MP001-MP005 privacy audit when compilation succeeds (default: true)."
                     },
+                    "fail_on": {
+                        "type": "string",
+                        "enum": ["high", "medium", "low", "none"],
+                        "description": "Minimum privacy finding severity that marks `ok: false` (default: `medium`, catching MP001-MP005 high & medium leaks)."
+                    },
                     "include_profile": {
                         "type": "boolean",
                         "description": "Compute exact circuit k/rows/headroom profile from ZKIR when compilation succeeds (default: true)."
@@ -208,6 +213,11 @@ async fn tool_compact_check(args: &Value, workspace_root: &Path) -> Result<Value
         .get("include_audit")
         .and_then(Value::as_bool)
         .unwrap_or(true);
+    let fail_on = args
+        .get("fail_on")
+        .and_then(Value::as_str)
+        .unwrap_or("medium")
+        .to_owned();
     let include_profile = args
         .get("include_profile")
         .and_then(Value::as_bool)
@@ -223,6 +233,7 @@ async fn tool_compact_check(args: &Value, workspace_root: &Path) -> Result<Value
             inline_source.as_deref(),
             &workspace,
             include_audit,
+            &fail_on,
             include_profile,
         )
     })
@@ -235,6 +246,7 @@ fn run_compact_check_blocking(
     inline_source: Option<&str>,
     workspace_root: &Path,
     include_audit: bool,
+    fail_on: &str,
     include_profile: bool,
 ) -> Result<Value> {
     let scratch = tempfile::tempdir().context("creating temporary check directory")?;
@@ -272,26 +284,86 @@ fn run_compact_check_blocking(
         })
         .collect();
 
-    let (privacy_findings, circuits, has_high_privacy_issue) = if check_out.success {
+    let (privacy_findings, circuits, has_failing_privacy_issue) = if check_out.success {
         collect_post_compile_reports(
             &out_dir,
             &contract_name,
             project.audit_allow,
             include_audit,
+            fail_on,
             include_profile,
         )
     } else {
         (Vec::new(), Vec::new(), false)
     };
 
+    let ok = check_out.success && !has_failing_privacy_issue;
+    let summary = build_check_summary(
+        ok,
+        check_out.success,
+        &diagnostics,
+        &privacy_findings,
+        &circuits,
+    );
+
     Ok(json!({
-        "ok": check_out.success && !has_high_privacy_issue,
+        "ok": ok,
+        "summary": summary,
         "compiled": check_out.success,
         "contract": contract_name,
         "diagnostics": diagnostics,
         "privacy_findings": privacy_findings,
         "circuits": circuits,
     }))
+}
+
+fn build_check_summary(
+    ok: bool,
+    compiled: bool,
+    diagnostics: &[Value],
+    privacy_findings: &[Value],
+    circuits: &[Value],
+) -> String {
+    if !compiled {
+        return format!(
+            "COMPILE FAILED: {} diagnostic(s) — apply remediation hints and re-run compact_check.",
+            diagnostics.len()
+        );
+    }
+    let circuit_str = circuits
+        .iter()
+        .filter_map(|c| {
+            let name = c.get("name")?.as_str()?;
+            let k = c.get("k")?.as_u64()?;
+            let rows = c.get("rows")?.as_u64()?;
+            let dom = c.get("domain_size")?.as_u64()?;
+            Some(format!("{name}: k={k} ({rows}/{dom} rows)"))
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    if !ok {
+        let rules = privacy_findings
+            .iter()
+            .filter_map(|f| {
+                Some(format!(
+                    "{} ({}) in {}",
+                    f.get("rule_id")?.as_str()?,
+                    f.get("severity")?.as_str()?,
+                    f.get("circuit")?.as_str()?
+                ))
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        return format!(
+            "PRIVACY AUDIT FAILED: {} finding(s) [{rules}] — fix using privacy_findings[].hint and re-run compact_check. Circuits: [{circuit_str}]",
+            privacy_findings.len()
+        );
+    }
+    format!(
+        "OK: compiled cleanly, {} privacy finding(s), {} circuit(s) [{circuit_str}]",
+        privacy_findings.len(),
+        circuits.len()
+    )
 }
 
 fn materialize_check_target(
@@ -335,14 +407,15 @@ fn collect_post_compile_reports(
     contract_name: &str,
     audit_allow: Vec<String>,
     include_audit: bool,
+    fail_on: &str,
     include_profile: bool,
 ) -> (Vec<Value>, Vec<Value>, bool) {
     let mut privacy_findings = Vec::new();
     let mut circuits = Vec::new();
-    let mut has_high_privacy_issue = false;
+    let mut has_failing_privacy_issue = false;
 
     let Some(ir) = load_runtime_ir(out_dir) else {
-        return (privacy_findings, circuits, has_high_privacy_issue);
+        return (privacy_findings, circuits, has_failing_privacy_issue);
     };
 
     if include_audit {
@@ -353,8 +426,8 @@ fn collect_post_compile_reports(
         let report = audit_ir(contract_name, &ir, &audit_opts);
         for finding in &report.findings {
             let severity = finding.severity.as_str();
-            if severity == "high" {
-                has_high_privacy_issue = true;
+            if severity_meets_threshold(severity, fail_on) {
+                has_failing_privacy_issue = true;
             }
             privacy_findings.push(json!({
                 "rule_id": finding.rule_id,
@@ -387,7 +460,20 @@ fn collect_post_compile_reports(
         }
     }
 
-    (privacy_findings, circuits, has_high_privacy_issue)
+    (privacy_findings, circuits, has_failing_privacy_issue)
+}
+
+fn severity_meets_threshold(severity: &str, fail_on: &str) -> bool {
+    let rank = |s: &str| -> u8 {
+        match s {
+            "high" => 3,
+            "medium" => 2,
+            "low" => 1,
+            _ => 0,
+        }
+    };
+    let threshold = rank(fail_on);
+    threshold > 0 && rank(severity) >= threshold
 }
 
 fn tool_compact_inspect(

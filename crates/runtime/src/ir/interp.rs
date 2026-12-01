@@ -389,10 +389,18 @@ fn eval_seq(state: &mut InterpState<'_>, items: &[Expression]) -> Result<Value> 
     Ok(last)
 }
 
+fn value_as_bool(v: &Value) -> Option<bool> {
+    match v {
+        Value::Bool(b) => Some(*b),
+        Value::Int(0) => Some(false),
+        Value::Int(1) => Some(true),
+        _ => None,
+    }
+}
+
 fn eval_not(state: &mut InterpState<'_>, value: &Expression) -> Result<Value> {
     let v = eval_expression(state, value)?;
-    let b = v
-        .as_bool()
+    let b = value_as_bool(&v)
         .ok_or_else(|| IrDriverError::TypeMismatch(format!("not on non-bool: {v}")))?;
     Ok(Value::Bool(!b))
 }
@@ -603,8 +611,7 @@ fn eval_if(
     r#else: &Expression,
 ) -> Result<Value> {
     let c = eval_expression(state, cond)?;
-    let cb = c
-        .as_bool()
+    let cb = value_as_bool(&c)
         .ok_or_else(|| IrDriverError::TypeMismatch(format!("if cond not bool: {c}")))?;
     if let Some(cov) = state.coverage.as_deref_mut() {
         cov.record_expr_if(expr, cb);
@@ -649,8 +656,7 @@ fn eval_assert(
     message: &str,
 ) -> Result<Value> {
     let c = eval_expression(state, cond)?;
-    let cb = c
-        .as_bool()
+    let cb = value_as_bool(&c)
         .ok_or_else(|| IrDriverError::TypeMismatch(format!("assert cond not bool: {c}")))?;
     if let Some(cov) = state.coverage.as_deref_mut() {
         cov.record_assert(expr, cb);
