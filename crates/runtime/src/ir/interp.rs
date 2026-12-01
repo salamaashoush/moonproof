@@ -1646,7 +1646,10 @@ fn eval_map_arguments(state: &mut InterpState<'_>, arguments: &[Value]) -> Resul
         let v = eval_expression(state, &value_expr)?;
         let arr = match v {
             Value::Array(a) => a,
-            Value::Bytes(b) => b.into_iter().map(|byte| Value::Int(i128::from(byte))).collect(),
+            Value::Bytes(b) => b
+                .into_iter()
+                .map(|byte| Value::Int(i128::from(byte)))
+                .collect(),
             other => {
                 return Err(IrDriverError::TypeMismatch(format!(
                     "map/fold argument value not array: {other}"
@@ -2103,10 +2106,16 @@ fn eval_contract_call(
         .iter()
         .find(|c| c.exported && c.name == circuit)
         .ok_or_else(|| IrDriverError::UnknownCircuit(circuit.to_owned()))?;
-    let trace_args = state.trace.as_ref().map(|_| Value::Array(arg_values.clone()));
+    let trace_args = state
+        .trace
+        .as_ref()
+        .map(|_| Value::Array(arg_values.clone()));
     let args = bind_callee_args(body, arg_values, &describe)?;
 
-    let callee_label = format!("{interface}@{}", crate::trace::short_address(&callee_address));
+    let callee_label = format!(
+        "{interface}@{}",
+        crate::trace::short_address(&callee_address)
+    );
     let callee_depth = state.trace_depth + 1;
     let trace_level = state.trace_level;
     record_cross_contract_enter(

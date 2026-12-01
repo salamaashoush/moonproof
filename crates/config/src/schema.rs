@@ -59,10 +59,7 @@ impl Config {
     /// All declared accounts from `[accounts.*]`.
     #[must_use]
     pub fn all_accounts(&self) -> BTreeMap<&str, &AccountSection> {
-        self.accounts
-            .iter()
-            .map(|(k, v)| (k.as_str(), v))
-            .collect()
+        self.accounts.iter().map(|(k, v)| (k.as_str(), v)).collect()
     }
 
     /// Effective default network.
@@ -558,11 +555,7 @@ source = "contracts/counter.compact"
             Some("4.3.0-pre.1")
         );
         assert_eq!(
-            parsed
-                .account("charlie")
-                .unwrap()
-                .mnemonic_env
-                .as_deref(),
+            parsed.account("charlie").unwrap().mnemonic_env.as_deref(),
             Some("MOONPROOF_CHARLIE_MNEMONIC")
         );
 
@@ -671,8 +664,14 @@ privacy_audit = "fail"
         let cfg: Config = toml::from_str(raw).unwrap();
         assert!(cfg.validate().is_ok());
         assert_eq!(cfg.effective_default_network(), Some("localdev"));
-        assert_eq!(cfg.toolchain.as_ref().unwrap().compactc.as_deref(), Some("0.28.0"));
-        assert_eq!(cfg.account("alice").unwrap().mnemonic_env.as_deref(), Some("ALICE_MNEMONIC"));
+        assert_eq!(
+            cfg.toolchain.as_ref().unwrap().compactc.as_deref(),
+            Some("0.28.0")
+        );
+        assert_eq!(
+            cfg.account("alice").unwrap().mnemonic_env.as_deref(),
+            Some("ALICE_MNEMONIC")
+        );
         assert_eq!(cfg.account("bob").unwrap().wallet.as_deref(), Some("dev"));
         assert_eq!(cfg.all_accounts().len(), 2);
         assert_eq!(cfg.test.dir.as_deref(), Some("tests"));

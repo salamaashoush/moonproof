@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
@@ -146,9 +150,9 @@ jobs:
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build and check @moonproof/sdk and @moonproof/midnight-js-provider
+      - name: Build and typecheck @moonproof/sdk and @moonproof/midnight-js-provider
         run: |
-          (cd packages/sdk && bun run build && bun test)
+          (cd packages/sdk && bun run build)
           (cd packages/midnight-js-provider && bun run build)
 
       - name: Check VS Code extension

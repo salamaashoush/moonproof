@@ -154,11 +154,7 @@ impl PrivacyAudit {
     /// Audit a completed execution trace against `public_data`, record the
     /// findings, and return the findings for this call.
     #[must_use]
-    pub fn record_trace(
-        &self,
-        trace: &ExecutionTrace,
-        public_data: &[u8],
-    ) -> Vec<ExposureFinding> {
+    pub fn record_trace(&self, trace: &ExecutionTrace, public_data: &[u8]) -> Vec<ExposureFinding> {
         let allowed = self.allowed_patterns();
         let findings = audit_trace_against_public_data(trace, public_data, &allowed);
         let mut guard = self
@@ -295,10 +291,7 @@ fn is_dynamically_allowed(
         // Strip optional static rule prefix like `MP001::`.
         let pat = raw
             .split_once("::")
-            .and_then(|(head, rest)| {
-                head.starts_with("MP")
-                    .then_some(rest)
-            })
+            .and_then(|(head, rest)| head.starts_with("MP").then_some(rest))
             .unwrap_or(raw.as_str());
         pat == witness
             || pat == field_path
@@ -311,11 +304,7 @@ fn is_dynamically_allowed(
     })
 }
 
-fn collect_witness_secrets(
-    path: &str,
-    val: &RuntimeValue,
-    out: &mut Vec<(String, Secret, usize)>,
-) {
+fn collect_witness_secrets(path: &str, val: &RuntimeValue, out: &mut Vec<(String, Secret, usize)>) {
     match val {
         RuntimeValue::Bytes(bytes) => {
             let mut trimmed = bytes.clone();
@@ -327,11 +316,7 @@ fn collect_witness_secrets(
             }
         }
         RuntimeValue::String(text) if text.len() >= 4 => {
-            out.push((
-                path.to_owned(),
-                Secret::Text(text.clone()),
-                text.len(),
-            ));
+            out.push((path.to_owned(), Secret::Text(text.clone()), text.len()));
         }
         RuntimeValue::Int(n) if *n >= 0 => {
             let u = u128::try_from(*n).unwrap_or(0);

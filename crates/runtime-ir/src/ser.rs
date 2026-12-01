@@ -125,7 +125,10 @@ impl Serializer for RuntimeValueSerializer {
         Ok(RuntimeValue::Null)
     }
 
-    fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<RuntimeValue, ToValueError> {
+    fn serialize_some<T: Serialize + ?Sized>(
+        self,
+        value: &T,
+    ) -> Result<RuntimeValue, ToValueError> {
         value.serialize(self)
     }
 
@@ -202,11 +205,7 @@ impl Serializer for RuntimeValueSerializer {
         })
     }
 
-    fn serialize_struct(
-        self,
-        _name: &'static str,
-        _len: usize,
-    ) -> Result<StructSer, ToValueError> {
+    fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<StructSer, ToValueError> {
         Ok(StructSer(BTreeMap::new()))
     }
 
@@ -317,8 +316,7 @@ impl SerializeMap for MapSer {
             .next_key
             .take()
             .ok_or_else(|| ToValueError("serialize_value called before serialize_key".into()))?;
-        self.map
-            .insert(k, value.serialize(RuntimeValueSerializer)?);
+        self.map.insert(k, value.serialize(RuntimeValueSerializer)?);
         Ok(())
     }
 

@@ -94,10 +94,7 @@ impl WorkspaceCache {
     /// `moonproof.toml` only when its mtime changes.
     #[must_use]
     pub fn project_for(&self, source_path: &Path) -> ProjectContext {
-        let dir_key = source_path
-            .parent()
-            .unwrap_or(source_path)
-            .to_path_buf();
+        let dir_key = source_path.parent().unwrap_or(source_path).to_path_buf();
         if let Some(entry) = self.projects.get(&dir_key) {
             let current_mtime = entry
                 .context
@@ -186,10 +183,15 @@ mod tests {
         let cache = WorkspaceCache::new();
         let first = cache.get_or_parse_file(&file).expect("first parse");
         let second = cache.get_or_parse_file(&file).expect("cache hit");
-        assert!(Arc::ptr_eq(&first, &second), "expected identical Arc on warm cache hit");
+        assert!(
+            Arc::ptr_eq(&first, &second),
+            "expected identical Arc on warm cache hit"
+        );
 
         cache.invalidate_path(&file);
-        let third = cache.get_or_parse_file(&file).expect("post-invalidate parse");
+        let third = cache
+            .get_or_parse_file(&file)
+            .expect("post-invalidate parse");
         assert!(!Arc::ptr_eq(&first, &third));
     }
 }

@@ -325,7 +325,9 @@ fn file_len_or_zero(path: &Path) -> u64 {
 }
 
 fn load_versioned_ir(contract_dir: &Path, circuit_name: &str) -> Result<VersionedIr> {
-    let bzkir_path = contract_dir.join("zkir").join(format!("{circuit_name}.bzkir"));
+    let bzkir_path = contract_dir
+        .join("zkir")
+        .join(format!("{circuit_name}.bzkir"));
     if bzkir_path.exists() {
         let bytes = std::fs::read(&bzkir_path).map_err(|e| ContractRuntimeError::Provider {
             provider: "profile_circuit",
@@ -337,14 +339,15 @@ fn load_versioned_ir(contract_dir: &Path, circuit_name: &str) -> Result<Versione
         });
     }
 
-    let zkir_path = contract_dir.join("zkir").join(format!("{circuit_name}.zkir"));
+    let zkir_path = contract_dir
+        .join("zkir")
+        .join(format!("{circuit_name}.zkir"));
     if zkir_path.exists() {
-        let json = std::fs::read_to_string(&zkir_path).map_err(|e| {
-            ContractRuntimeError::Provider {
+        let json =
+            std::fs::read_to_string(&zkir_path).map_err(|e| ContractRuntimeError::Provider {
                 provider: "profile_circuit",
                 message: format!("reading {}: {e}", zkir_path.display()),
-            }
-        })?;
+            })?;
         return parse_zkir_json(&json).map_err(|e| ContractRuntimeError::Provider {
             provider: "profile_circuit",
             message: format!("parsing {}: {e}", zkir_path.display()),
@@ -388,12 +391,17 @@ pub fn profile_circuit(
     let keys_dir = contract_dir.join("keys");
     let prover_key_bytes = file_len_or_zero(&keys_dir.join(format!("{circuit_name}.prover")));
     let verifier_key_bytes = file_len_or_zero(&keys_dir.join(format!("{circuit_name}.verifier")));
-    let bzkir_bytes =
-        file_len_or_zero(&contract_dir.join("zkir").join(format!("{circuit_name}.bzkir")));
+    let bzkir_bytes = file_len_or_zero(
+        &contract_dir
+            .join("zkir")
+            .join(format!("{circuit_name}.bzkir")),
+    );
 
     let (public_inputs, public_outputs, instruction_count, opcode_histogram) =
         parse_zkir_json_stats(
-            &contract_dir.join("zkir").join(format!("{circuit_name}.zkir")),
+            &contract_dir
+                .join("zkir")
+                .join(format!("{circuit_name}.zkir")),
             include_opcodes,
         );
 
@@ -607,7 +615,13 @@ fn profile_circuits_parallel(
 async fn load_planned_verifier_keys(
     base_exec: &IrExecutable<NoWitnesses>,
     providers: &OfflineSizingProviders,
-) -> std::result::Result<(Vec<PlannedCircuit>, HashMap<String, crate::types::VerifierKey>), String> {
+) -> std::result::Result<
+    (
+        Vec<PlannedCircuit>,
+        HashMap<String, crate::types::VerifierKey>,
+    ),
+    String,
+> {
     let circuit_ids = base_exec.provable_circuit_ids();
     let mut planned = Vec::with_capacity(circuit_ids.len());
     let mut vk_map = HashMap::with_capacity(circuit_ids.len());
@@ -729,11 +743,26 @@ async fn plan_and_price_incremental<C: HasWallet + HasZkConfig + ?Sized>(
     budget: &TransactionBudget,
     params: &LedgerParameters,
 ) -> Result<(usize, usize, Vec<String>, Vec<Vec<String>>, u128, u128)> {
-    let plan = plan_deploy(rng, executable, providers, deploy_opts, planned, budget, params)
-        .await?;
-    let (fee0, fee5) =
-        sum_incremental_fees(rng, executable, providers, deploy_opts, planned, &plan, params)
-            .await?;
+    let plan = plan_deploy(
+        rng,
+        executable,
+        providers,
+        deploy_opts,
+        planned,
+        budget,
+        params,
+    )
+    .await?;
+    let (fee0, fee5) = sum_incremental_fees(
+        rng,
+        executable,
+        providers,
+        deploy_opts,
+        planned,
+        &plan,
+        params,
+    )
+    .await?;
     let d_batch = plan
         .deploy_batch
         .iter()
@@ -779,10 +808,8 @@ fn assemble_deploy_profile(
         single_measure.cost.compute_time.into_picoseconds(),
         budget.max_cost.compute_time.into_picoseconds(),
     );
-    let block_usage = CostDimension::new(
-        single_measure.cost.block_usage,
-        budget.max_cost.block_usage,
-    );
+    let block_usage =
+        CostDimension::new(single_measure.cost.block_usage, budget.max_cost.block_usage);
     let bytes_written = CostDimension::new(
         single_measure.cost.bytes_written,
         budget.max_cost.bytes_written,
@@ -1252,7 +1279,10 @@ mod tests {
         assert_eq!(profile.name, "counter");
         assert!(profile.deploy_note.is_none());
 
-        let inc = profile.circuits.get("increment").expect("increment circuit");
+        let inc = profile
+            .circuits
+            .get("increment")
+            .expect("increment circuit");
         assert_eq!(inc.zkir_version, 3);
         assert!(inc.k >= 4 && inc.k <= 20, "unexpected k={}", inc.k);
         assert_eq!(inc.domain_size, 1u64 << inc.k);
@@ -1319,17 +1349,14 @@ mod tests {
         }
         #[cfg(unix)]
         {
-            let profile = profile_contract_dir(
-                "foreign_curves",
-                tmp.path(),
-                &ProfileOptions::default(),
-            )
-            .await
-            .unwrap();
+            let profile =
+                profile_contract_dir("foreign_curves", tmp.path(), &ProfileOptions::default())
+                    .await
+                    .unwrap();
             assert_eq!(profile.circuits.len(), 13);
-            let deploy = profile
-                .deploy
-                .unwrap_or_else(|| panic!("expected deploy profile, note: {:?}", profile.deploy_note));
+            let deploy = profile.deploy.unwrap_or_else(|| {
+                panic!("expected deploy profile, note: {:?}", profile.deploy_note)
+            });
             assert!(!deploy.single_shot_fits);
             assert!(deploy.total_transactions > 1);
             assert_eq!(deploy.total_transactions, 1 + deploy.maintenance_passes);
@@ -1340,9 +1367,10 @@ mod tests {
         }
 
         // (2) Graceful circuit-only profiling when `runtime-ir.cbor` is absent.
-        let fc_no_ir = profile_contract_dir("foreign_curves", &fc_assets, &ProfileOptions::default())
-            .await
-            .unwrap();
+        let fc_no_ir =
+            profile_contract_dir("foreign_curves", &fc_assets, &ProfileOptions::default())
+                .await
+                .unwrap();
         assert_eq!(fc_no_ir.circuits.len(), 13);
         assert!(fc_no_ir.deploy.is_none());
         assert!(fc_no_ir.deploy_note.is_some());
@@ -1430,7 +1458,14 @@ mod tests {
 
         // Improvement (fewer rows, lower dust) passes strict policy.
         let mut improved = base.clone();
-        improved.contracts.get_mut("token").unwrap().circuits.get_mut("mint").unwrap().rows = 2800;
+        improved
+            .contracts
+            .get_mut("token")
+            .unwrap()
+            .circuits
+            .get_mut("mint")
+            .unwrap()
+            .rows = 2800;
         improved
             .contracts
             .get_mut("token")

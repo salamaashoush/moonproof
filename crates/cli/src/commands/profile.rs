@@ -36,8 +36,8 @@ pub fn run(args: ProfileArgs) -> Result<()> {
 }
 
 async fn run_async(args: ProfileArgs) -> Result<()> {
-    let (params, params_source, network_id) = resolve_ledger_parameters(args.network.as_deref())
-        .await?;
+    let (params, params_source, network_id) =
+        resolve_ledger_parameters(args.network.as_deref()).await?;
     let max_tx_bytes = args.max_tx_bytes.unwrap_or(DEFAULT_MAX_TX_BYTES);
     let mut snapshot = SnapshotFile::new(&params_source);
 
@@ -364,7 +364,11 @@ fn print_contract_human(
         } else {
             style::green(&pct_str)
         };
-        let rows_domain = format!("{} / {}", format_int(c.rows as u64), format_int(c.domain_size));
+        let rows_domain = format!(
+            "{} / {}",
+            format_int(c.rows as u64),
+            format_int(c.domain_size)
+        );
         table.row([
             style::bold(&c.name),
             style::dim(&format!("v{}", c.zkir_version)),
@@ -439,7 +443,10 @@ fn print_deploy_human(d: &DeployProfile) {
                 style::tag_warn("NO"),
                 output::badge::arrow(),
                 style::bold(&d.total_transactions.to_string()),
-                style::dim(&format!("(1 deploy + {} maintenance pass(es))", d.maintenance_passes))
+                style::dim(&format!(
+                    "(1 deploy + {} maintenance pass(es))",
+                    d.maintenance_passes
+                ))
             ),
         );
     }
@@ -522,7 +529,11 @@ fn format_dim_bytes(dim: &CostDimension) -> String {
     let bar = output::progress_bar(pct, 10);
     let pct_s = format!("{pct:>5.1}%");
     let styled_pct = if dim.exceeded() {
-        format!("{} {}", style::bold_red(&pct_s), style::tag_fail("EXCEEDED"))
+        format!(
+            "{} {}",
+            style::bold_red(&pct_s),
+            style::tag_fail("EXCEEDED")
+        )
     } else if pct >= 75.0 {
         style::yellow(&pct_s)
     } else {
@@ -545,7 +556,11 @@ fn format_dim_time(dim: &CostDimension) -> String {
     let limit_ms = (dim.limit as f64) / 1_000_000_000.0;
     let pct_s = format!("{pct:>5.1}%");
     let styled_pct = if dim.exceeded() {
-        format!("{} {}", style::bold_red(&pct_s), style::tag_fail("EXCEEDED"))
+        format!(
+            "{} {}",
+            style::bold_red(&pct_s),
+            style::tag_fail("EXCEEDED")
+        )
     } else if pct >= 75.0 {
         style::yellow(&pct_s)
     } else {

@@ -279,9 +279,7 @@ pub fn check_source_with_options(
             trimmed.to_owned()
         };
         diagnostics.push(CompilerDiagnostic {
-            file: source
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned()),
+            file: source.file_name().map(|n| n.to_string_lossy().into_owned()),
             line: 1,
             column: 1,
             severity: DiagnosticSeverity::Error,
@@ -419,7 +417,10 @@ Exception: generic compiler failure without location
         assert_eq!(diags[3].file, None);
         assert_eq!(diags[3].line, 1);
         assert_eq!(diags[3].column, 1);
-        assert_eq!(diags[3].message, "generic compiler failure without location");
+        assert_eq!(
+            diags[3].message,
+            "generic compiler failure without location"
+        );
     }
 
     #[test]
@@ -448,8 +449,9 @@ Exception: generic compiler failure without location
             "pragma language_version >= 0.28;\nimport CompactStandardLibrary;\nexport circuit broken(x: Uint<16>): Uint<16> {\n  return x + \"nope\";\n}\n",
         )
         .unwrap();
-        let out = check_source_with_options(&src, &dir.path().join("out"), &CompileOptions::default())
-            .expect("check_source");
+        let out =
+            check_source_with_options(&src, &dir.path().join("out"), &CompileOptions::default())
+                .expect("check_source");
         assert!(!out.success);
         assert_eq!(out.diagnostics.first().map(|d| d.line), Some(4));
         assert_eq!(

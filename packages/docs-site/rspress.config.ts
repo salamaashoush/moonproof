@@ -10,14 +10,35 @@ export default defineConfig({
   globalStyles: path.join(here, 'theme/theme.css'),
   title: 'Moonproof',
   description:
-    'High-performance developer framework, simulator, privacy auditor, profiler, package manager, and multi-language SDK for Midnight.',
+    'High-performance Rust developer framework, simulator, privacy auditor, profiler, package manager, and 9-language SDK for Midnight.',
   logo: '/logo.svg',
   logoText: 'Moonproof',
   icon: '/favicon.svg',
   base: basePath,
   outDir: 'doc_build',
+  head: [
+    ['meta', { name: 'theme-color', content: '#070910' }],
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:title', content: 'Moonproof — Native Midnight Developer Framework' }],
+    [
+      'meta',
+      {
+        property: 'og:description',
+        content:
+          'Single-binary Rust toolchain for Midnight: millisecond in-process simulator, deep IR coverage, MP001–MP005 privacy auditing, 5D circuit/DUST profiling, Node-free package manager, and 9-language SDKs.',
+      },
+    ],
+    ['meta', { name: 'twitter:card', content: 'summary' }],
+    ['meta', { name: 'twitter:title', content: 'Moonproof — Native Midnight Developer Framework' }],
+  ],
   themeConfig: {
     darkMode: true,
+    lastUpdated: true,
+    editLink: {
+      docRepoBaseUrl:
+        'https://github.com/salamaashoush/moonproof/tree/main/packages/docs-site/docs',
+      text: 'Edit this page on GitHub',
+    },
     socialLinks: [
       {
         icon: 'github',
@@ -78,7 +99,7 @@ export default defineConfig({
     },
     footer: {
       message:
-        'Independent community toolkit for the Midnight blockchain. MIT Licensed.',
+        'Independent community toolkit for the Midnight blockchain · Dual-licensed MIT OR Apache-2.0.',
     },
     enableContentAnimation: true,
   },

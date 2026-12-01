@@ -61,6 +61,18 @@ napi-build = "2"
 wasm-opt = [
     '-Oz',
     '--enable-bulk-memory',
+    '--enable-bulk-memory-opt',
+    '--enable-mutable-globals',
+    '--enable-nontrapping-float-to-int',
+    '--enable-sign-ext',
+    '--enable-reference-types',
+]
+
+[package.metadata.wasm-pack.profile.wasm]
+wasm-opt = [
+    '-Oz',
+    '--enable-bulk-memory',
+    '--enable-bulk-memory-opt',
     '--enable-mutable-globals',
     '--enable-nontrapping-float-to-int',
     '--enable-sign-ext',
@@ -72,6 +84,7 @@ wasm-opt = [
     '-O',
     '-g',
     '--enable-bulk-memory',
+    '--enable-bulk-memory-opt',
     '--enable-mutable-globals',
     '--enable-nontrapping-float-to-int',
     '--enable-sign-ext',

@@ -304,8 +304,9 @@ fn run_compact_check_blocking(
     let (compile_target, contract_name) =
         materialize_check_target(path, inline_source, scratch.path())?;
 
-    let cache_key = std::fs::read_to_string(&compile_target).ok().map(|source| {
-        CheckCacheKey {
+    let cache_key = std::fs::read_to_string(&compile_target)
+        .ok()
+        .map(|source| CheckCacheKey {
             contract_name: contract_name.clone(),
             source,
             siblings: collect_sibling_sources(&compile_target),
@@ -314,8 +315,7 @@ fn run_compact_check_blocking(
             include_audit,
             fail_on: fail_on.to_owned(),
             include_profile,
-        }
-    });
+        });
     if let Some(key) = &cache_key {
         if let Ok(guard) = check_cache().lock() {
             if let Some(hit) = guard.get(key) {
@@ -564,8 +564,8 @@ fn tool_compact_inspect(
         .and_then(Value::as_str)
         .ok_or_else(|| anyhow!("`compact_inspect` requires `path`"))?;
     let path = resolve_path(workspace_root, raw_path);
-    let source = std::fs::read_to_string(&path)
-        .with_context(|| format!("reading {}", path.display()))?;
+    let source =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
 
     let index = LineIndex::new(&source);
     let tree = parse_compact(&source).ok_or_else(|| anyhow!("failed to parse Compact file"))?;
@@ -627,8 +627,14 @@ async fn tool_compact_fmt_fixup(args: &Value, workspace_root: &Path) -> Result<V
         .get("update_uint_ranges")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let path_arg = args.get("path").and_then(Value::as_str).map(|p| resolve_path(workspace_root, p));
-    let source_arg = args.get("source").and_then(Value::as_str).map(str::to_owned);
+    let path_arg = args
+        .get("path")
+        .and_then(Value::as_str)
+        .map(|p| resolve_path(workspace_root, p));
+    let source_arg = args
+        .get("source")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     let workspace = workspace_root.to_path_buf();
 
     if path_arg.is_none() && source_arg.is_none() {
@@ -709,13 +715,16 @@ fn should_default_no_build(project_dir: &Path) -> bool {
 }
 
 async fn tool_compact_test(args: &Value, workspace_root: &Path) -> Result<Value> {
-    let project_dir = args
-        .get("project_dir")
-        .and_then(Value::as_str)
-        .map_or_else(|| workspace_root.to_path_buf(), |p| resolve_path(workspace_root, p));
+    let project_dir = args.get("project_dir").and_then(Value::as_str).map_or_else(
+        || workspace_root.to_path_buf(),
+        |p| resolve_path(workspace_root, p),
+    );
     let filter = args.get("filter").and_then(Value::as_str);
     let trace = args.get("trace").and_then(Value::as_bool).unwrap_or(false);
-    let coverage = args.get("coverage").and_then(Value::as_bool).unwrap_or(false);
+    let coverage = args
+        .get("coverage")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let no_build = args
         .get("no_build")
         .and_then(Value::as_bool)
@@ -759,8 +768,14 @@ async fn tool_compact_test(args: &Value, workspace_root: &Path) -> Result<Value>
         .output()
         .await
         .with_context(|| format!("invoking `{}` test", exe.display()))?;
-    let stdout = truncate_bytes(&String::from_utf8_lossy(&output.stdout), MAX_TOOL_OUTPUT_BYTES);
-    let stderr = truncate_bytes(&String::from_utf8_lossy(&output.stderr), MAX_TOOL_OUTPUT_BYTES);
+    let stdout = truncate_bytes(
+        &String::from_utf8_lossy(&output.stdout),
+        MAX_TOOL_OUTPUT_BYTES,
+    );
+    let stderr = truncate_bytes(
+        &String::from_utf8_lossy(&output.stderr),
+        MAX_TOOL_OUTPUT_BYTES,
+    );
     let parsed = serde_json::from_str::<Value>(stdout.trim()).ok();
 
     Ok(json!({
@@ -774,11 +789,14 @@ async fn tool_compact_test(args: &Value, workspace_root: &Path) -> Result<Value>
 }
 
 async fn tool_compact_profile(args: &Value, workspace_root: &Path) -> Result<Value> {
-    let project_dir = args
-        .get("project_dir")
-        .and_then(Value::as_str)
-        .map_or_else(|| workspace_root.to_path_buf(), |p| resolve_path(workspace_root, p));
-    let refresh = args.get("refresh").and_then(Value::as_bool).unwrap_or(false);
+    let project_dir = args.get("project_dir").and_then(Value::as_str).map_or_else(
+        || workspace_root.to_path_buf(),
+        |p| resolve_path(workspace_root, p),
+    );
+    let refresh = args
+        .get("refresh")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
 
     let cached_path = project_dir.join(".moonproof-profile");
     if !refresh && cached_path.is_file() {
@@ -802,8 +820,14 @@ async fn tool_compact_profile(args: &Value, workspace_root: &Path) -> Result<Val
         .await
         .with_context(|| format!("invoking `{}` profile", exe.display()))?;
 
-    let stdout = truncate_bytes(&String::from_utf8_lossy(&output.stdout), MAX_TOOL_OUTPUT_BYTES);
-    let stderr = truncate_bytes(&String::from_utf8_lossy(&output.stderr), MAX_TOOL_OUTPUT_BYTES);
+    let stdout = truncate_bytes(
+        &String::from_utf8_lossy(&output.stdout),
+        MAX_TOOL_OUTPUT_BYTES,
+    );
+    let stderr = truncate_bytes(
+        &String::from_utf8_lossy(&output.stderr),
+        MAX_TOOL_OUTPUT_BYTES,
+    );
     let parsed = serde_json::from_str::<Value>(stdout.trim()).ok();
 
     Ok(json!({

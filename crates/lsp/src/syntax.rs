@@ -3,9 +3,7 @@
 //! member-access analysis, `const` bindings, diagnostic span snapping, and
 //! Compact standard-library documentation.
 
-use tower_lsp_server::ls_types::{
-    FoldingRange, FoldingRangeKind, Position, Range, SymbolKind,
-};
+use tower_lsp_server::ls_types::{FoldingRange, FoldingRangeKind, Position, Range, SymbolKind};
 use tree_sitter::{Node, Parser, Tree};
 
 use crate::line_index::LineIndex;
@@ -192,7 +190,8 @@ fn collect_top_level_symbols(
     for child in node.children(&mut cursor) {
         if let Some(sym) = build_decl_symbol(source, index, child) {
             out.push(sym);
-        } else if child.is_named() && !matches!(child.kind(), "block" | "comment" | "idecl" | "pragma")
+        } else if child.is_named()
+            && !matches!(child.kind(), "block" | "comment" | "idecl" | "pragma")
         {
             collect_top_level_symbols(source, index, child, out);
         }
@@ -449,11 +448,7 @@ fn normalize_ws(raw: &str) -> String {
 
 fn extract_signature_header(raw: &str) -> String {
     let header = raw.split('{').next().unwrap_or(raw).trim();
-    header
-        .lines()
-        .map(str::trim)
-        .collect::<Vec<_>>()
-        .join(" ")
+    header.lines().map(str::trim).collect::<Vec<_>>().join(" ")
 }
 
 fn extract_preceding_doc_comment(source: &str, start_line: u32) -> Option<String> {
@@ -497,12 +492,7 @@ pub fn extract_imports(source: &str, index: &LineIndex, tree: &Tree) -> Vec<Comp
     out
 }
 
-fn collect_imports(
-    source: &str,
-    index: &LineIndex,
-    node: Node<'_>,
-    out: &mut Vec<CompactImport>,
-) {
+fn collect_imports(source: &str, index: &LineIndex, node: Node<'_>, out: &mut Vec<CompactImport>) {
     if node.kind() == "idecl" {
         let prefix = node
             .child_by_field_name("prefix")
@@ -772,7 +762,11 @@ fn walk_call_sites(source: &str, index: &LineIndex, node: Node<'_>, out: &mut Ve
     }
 }
 
-fn extract_call_args(source: &str, index: &LineIndex, call_node: Node<'_>) -> (Vec<Range>, Vec<String>) {
+fn extract_call_args(
+    source: &str,
+    index: &LineIndex,
+    call_node: Node<'_>,
+) -> (Vec<Range>, Vec<String>) {
     let mut ranges = Vec::new();
     let mut texts = Vec::new();
     let mut cursor = call_node.walk();
@@ -1024,7 +1018,9 @@ pub fn snap_compiler_range(
         }
     }
     let start = index.position(source, byte_offset);
-    let end_col = index.line_end_utf16(source, start.line).max(start.character + 1);
+    let end_col = index
+        .line_end_utf16(source, start.line)
+        .max(start.character + 1);
     Range::new(start, Position::new(start.line, end_col))
 }
 
@@ -1218,7 +1214,9 @@ pub fn builtin_hover(word: &str) -> Option<&'static str> {
 
 /// Built-in callable signatures for `signatureHelp` and call-site inlay hints.
 #[must_use]
-pub fn builtin_signature(name: &str) -> Option<(&'static str, &'static [(&'static str, &'static str)])> {
+pub fn builtin_signature(
+    name: &str,
+) -> Option<(&'static str, &'static [(&'static str, &'static str)])> {
     match name {
         "disclose" => Some(("disclose(value: T): T", &[("value", "T")])),
         "persistentHash" => Some(("persistentHash<T>(value: T): Bytes<32>", &[("value", "T")])),
@@ -1243,10 +1241,22 @@ pub fn builtin_signature(name: &str) -> Option<(&'static str, &'static [(&'stati
             "merkleTreePathRoot<N, T>(path: MerkleTreePath<N, T>): MerkleTreeDigest",
             &[("path", "MerkleTreePath<N, T>")],
         )),
-        "blockTimeGt" => Some(("blockTimeGt(time: Uint<64>): Boolean", &[("time", "Uint<64>")])),
-        "blockTimeLt" => Some(("blockTimeLt(time: Uint<64>): Boolean", &[("time", "Uint<64>")])),
-        "blockTimeGte" => Some(("blockTimeGte(time: Uint<64>): Boolean", &[("time", "Uint<64>")])),
-        "blockTimeLte" => Some(("blockTimeLte(time: Uint<64>): Boolean", &[("time", "Uint<64>")])),
+        "blockTimeGt" => Some((
+            "blockTimeGt(time: Uint<64>): Boolean",
+            &[("time", "Uint<64>")],
+        )),
+        "blockTimeLt" => Some((
+            "blockTimeLt(time: Uint<64>): Boolean",
+            &[("time", "Uint<64>")],
+        )),
+        "blockTimeGte" => Some((
+            "blockTimeGte(time: Uint<64>): Boolean",
+            &[("time", "Uint<64>")],
+        )),
+        "blockTimeLte" => Some((
+            "blockTimeLte(time: Uint<64>): Boolean",
+            &[("time", "Uint<64>")],
+        )),
         _ => None,
     }
 }
@@ -1347,7 +1357,11 @@ export circuit increment(step: Uint<16>, label: Bytes<32>): Uint<16> {
     fn extracts_hierarchical_symbols_params_imports_and_calls() {
         let index = LineIndex::new(SAMPLE);
         let tree = parse_compact(SAMPLE).expect("tree-sitter-compact parses sample");
-        assert!(!tree.root_node().has_error(), "{}", tree.root_node().to_sexp());
+        assert!(
+            !tree.root_node().has_error(),
+            "{}",
+            tree.root_node().to_sexp()
+        );
 
         let symbols = extract_symbols(SAMPLE, &index, &tree);
 

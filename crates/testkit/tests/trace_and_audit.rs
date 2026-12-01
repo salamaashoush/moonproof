@@ -151,10 +151,10 @@ async fn calls_level_trace_records_frames_without_witness_or_ledger_noise() {
         .events
         .iter()
         .any(|e| matches!(e, TraceEvent::CircuitExit { .. })));
-    assert!(!trace
-        .events
-        .iter()
-        .any(|e| matches!(e, TraceEvent::WitnessCall { .. } | TraceEvent::LedgerOp { .. })));
+    assert!(!trace.events.iter().any(|e| matches!(
+        e,
+        TraceEvent::WitnessCall { .. } | TraceEvent::LedgerOp { .. }
+    )));
 }
 
 #[derive(Debug)]
@@ -188,11 +188,8 @@ fn contract_ref(address: [u8; 32]) -> RuntimeValue {
 async fn simulator_captures_partial_trace_on_assert_revert() {
     let timelock = fixture("timelock");
     let executable = Arc::new(
-        moonproof_runtime::IrExecutable::new(
-            Arc::clone(timelock.ir()),
-            Arc::new(NextNonce),
-        )
-        .with_contract_name("timelock"),
+        moonproof_runtime::IrExecutable::new(Arc::clone(timelock.ir()), Arc::new(NextNonce))
+            .with_contract_name("timelock"),
     );
     let mut sim = moonproof_simulator::CircuitSimulator::deploy_as(
         executable,
@@ -207,7 +204,10 @@ async fn simulator_captures_partial_trace_on_assert_revert() {
 
     // Block time is 0 < unlock_time 100, so `open` must revert via assert.
     let err = sim.call("open", RuntimeValue::Null).await.unwrap_err();
-    assert!(matches!(err, moonproof_simulator::SimulatorError::Reverted { .. }));
+    assert!(matches!(
+        err,
+        moonproof_simulator::SimulatorError::Reverted { .. }
+    ));
     let trace = sim.last_trace().expect("partial trace retained on revert");
     assert!(trace.events.iter().any(|e| matches!(
         e,

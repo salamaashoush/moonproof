@@ -40,10 +40,10 @@ use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::witnesses::WitnessResult;
 use moonproof_runtime::{CompactZswapLocalState, IrDriverError, IrExecutable, Witnesses};
 use moonproof_runtime_ir::RuntimeValue as Value;
-use rand::rngs::StdRng;
 use rand::SeedableRng;
+use rand::rngs::StdRng;
 use serde::Deserialize;
-use serde_json::{json, Value as JsonValue};
+use serde_json::{Value as JsonValue, json};
 
 const DEFAULT_COIN_PK: [u8; 32] = [0x01; 32];
 const DEFAULT_CONTRACT_ADDR: [u8; 32] = [0x77; 32];
@@ -138,9 +138,7 @@ impl DualVal {
             Self::Bool(b) => JsonValue::Bool(*b),
             Self::BigUint { decimal, .. } => json!({ "$bi": decimal }),
             Self::Bytes(b) => json!({ "$u8": hex::encode(b) }),
-            Self::Array(items) => {
-                JsonValue::Array(items.iter().map(Self::to_wire_json).collect())
-            }
+            Self::Array(items) => JsonValue::Array(items.iter().map(Self::to_wire_json).collect()),
             Self::Object(entries) => {
                 let mut m = serde_json::Map::new();
                 for (k, v) in entries {
@@ -277,7 +275,10 @@ fn normalize_rust_transcript(res: &ExecuteCircuitResult) -> Vec<NormTranscriptOp
             } else {
                 None
             };
-            NormTranscriptOp { op: tag, popeq_result }
+            NormTranscriptOp {
+                op: tag,
+                popeq_result,
+            }
         })
         .collect()
 }
@@ -321,8 +322,8 @@ impl NormZswap {
             .iter()
             .map(|q| NormZswapInput {
                 coin: NormCoin {
-                    nonce: hex::encode(q.nonce.0 .0),
-                    color: hex::encode(q.type_.0 .0),
+                    nonce: hex::encode(q.nonce.0.0),
+                    color: hex::encode(q.type_.0.0),
                     value: q.value.to_string(),
                 },
                 mt_index: Some(q.mt_index.to_string()),
@@ -333,15 +334,15 @@ impl NormZswap {
             .iter()
             .map(|o| {
                 let (is_left, left, right) = match o.recipient {
-                    Recipient::User(pk) => (true, hex::encode(pk.0 .0), hex::encode([0u8; 32])),
+                    Recipient::User(pk) => (true, hex::encode(pk.0.0), hex::encode([0u8; 32])),
                     Recipient::Contract(addr) => {
-                        (false, hex::encode([0u8; 32]), hex::encode(addr.0 .0))
+                        (false, hex::encode([0u8; 32]), hex::encode(addr.0.0))
                     }
                 };
                 NormZswapOutput {
                     coin: NormCoin {
-                        nonce: hex::encode(o.coin_info.nonce.0 .0),
-                        color: hex::encode(o.coin_info.type_.0 .0),
+                        nonce: hex::encode(o.coin_info.nonce.0.0),
+                        color: hex::encode(o.coin_info.type_.0.0),
                         value: o.coin_info.value.to_string(),
                     },
                     recipient_is_left: is_left,
@@ -548,9 +549,8 @@ fn find_compact_runtime_node_path() -> Option<PathBuf> {
         }
     }
     let root = repo_root();
-    let bun_pkg = root.join(
-        "node_modules/.bun/@midnight-ntwrk+compact-runtime@0.21.0/node_modules",
-    );
+    let bun_pkg =
+        root.join("node_modules/.bun/@midnight-ntwrk+compact-runtime@0.21.0/node_modules");
     if bun_pkg.join("@midnight-ntwrk/compact-runtime").exists() {
         return Some(bun_pkg);
     }
@@ -1184,11 +1184,17 @@ async fn conformance_schnorr_valid_and_tampered() {
 
     let msg_val = DualVal::Array(msg.into_iter().map(DualVal::field_fr).collect());
     let valid_sig = DualVal::Object(vec![
-        ("announcement".to_owned(), DualVal::jubjub_point(announcement)),
+        (
+            "announcement".to_owned(),
+            DualVal::jubjub_point(announcement),
+        ),
         ("response".to_owned(), DualVal::field_fr(response_fr)),
     ]);
     let bad_sig = DualVal::Object(vec![
-        ("announcement".to_owned(), DualVal::jubjub_point(announcement)),
+        (
+            "announcement".to_owned(),
+            DualVal::jubjub_point(announcement),
+        ),
         (
             "response".to_owned(),
             DualVal::field_fr(response_fr + Fr::from(1u64)),
@@ -1235,10 +1241,8 @@ async fn conformance_schnorr_gate() {
 #[tokio::test]
 async fn conformance_timelock_before_and_after_deadline() {
     let deadline: u64 = 1_800_000_000;
-    let init_wits = WitnessScript::default().push(
-        "nextNonce",
-        ScriptedWitnessEntry::pure(DualVal::uint(100)),
-    );
+    let init_wits =
+        WitnessScript::default().push("nextNonce", ScriptedWitnessEntry::pure(DualVal::uint(100)));
     let Some(mut s) = ConformanceSession::init(
         "timelock",
         &[DualVal::uint(u128::from(deadline))],
@@ -1251,17 +1255,13 @@ async fn conformance_timelock_before_and_after_deadline() {
     };
 
     // Before deadline: must revert on all 3 engines.
-    let wits_early = WitnessScript::default().push(
-        "nextNonce",
-        ScriptedWitnessEntry::pure(DualVal::uint(101)),
-    );
+    let wits_early =
+        WitnessScript::default().push("nextNonce", ScriptedWitnessEntry::pure(DualVal::uint(101)));
     s.step("open", &[], deadline - 1, wits_early, false).await;
 
     // At/after deadline: must succeed and match StateValue + privateTranscriptOutputs.
-    let wits_ready = WitnessScript::default().push(
-        "nextNonce",
-        ScriptedWitnessEntry::pure(DualVal::uint(102)),
-    );
+    let wits_ready =
+        WitnessScript::default().push("nextNonce", ScriptedWitnessEntry::pure(DualVal::uint(102)));
     s.step("open", &[], deadline, wits_ready, true).await;
 }
 

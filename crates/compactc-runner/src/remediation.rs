@@ -59,7 +59,9 @@ pub fn remediate_compiler_diagnostic(message: &str) -> Option<RemediationHint> {
         });
     }
 
-    if (lower.contains("cannot find") || lower.contains("unable to locate") || lower.contains("no such file"))
+    if (lower.contains("cannot find")
+        || lower.contains("unable to locate")
+        || lower.contains("no such file"))
         && (lower.contains("module") || lower.contains("import") || lower.contains("compact"))
     {
         return Some(RemediationHint {
@@ -81,7 +83,9 @@ pub fn remediate_compiler_diagnostic(message: &str) -> Option<RemediationHint> {
         });
     }
 
-    if lower.contains("uint") && (lower.contains("range") || lower.contains("bound") || lower.contains("0..")) {
+    if lower.contains("uint")
+        && (lower.contains("range") || lower.contains("bound") || lower.contains("0.."))
+    {
         return Some(RemediationHint {
             code: "COMPACT_UINT_SYNTAX",
             title: "Update `Uint` bit-width / range syntax",
@@ -103,7 +107,11 @@ pub fn remediate_compiler_diagnostic(message: &str) -> Option<RemediationHint> {
         });
     }
 
-    if lower.contains("type") && (lower.contains("mismatch") || lower.contains("incompatible") || lower.contains("expected")) {
+    if lower.contains("type")
+        && (lower.contains("mismatch")
+            || lower.contains("incompatible")
+            || lower.contains("expected"))
+    {
         return Some(RemediationHint {
             code: "COMPACT_TYPE_CAST",
             title: "Add explicit width/type conversion",

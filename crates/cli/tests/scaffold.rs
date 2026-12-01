@@ -461,8 +461,9 @@ fn every_shipping_language_scaffolds_a_counter() {
             !toml_text.contains("{{"),
             "scaffold for {lang:?} left unresolved placeholder in moonproof.toml:\n{toml_text}"
         );
-        let parsed: moonproof_config::Config = toml::from_str(&toml_text)
-            .unwrap_or_else(|e| panic!("scaffold {lang:?} emitted invalid moonproof.toml: {e}\n{toml_text}"));
+        let parsed: moonproof_config::Config = toml::from_str(&toml_text).unwrap_or_else(|e| {
+            panic!("scaffold {lang:?} emitted invalid moonproof.toml: {e}\n{toml_text}")
+        });
         parsed
             .validate()
             .unwrap_or_else(|e| panic!("scaffold {lang:?} failed Config::validate(): {e:?}"));

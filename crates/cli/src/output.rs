@@ -499,7 +499,10 @@ pub fn step(current: usize, total: usize, label: &str) {
 /// Print a dimmed skipped workflow step (`[2/3] ... (skipped)`).
 pub fn step_skipped(current: usize, total: usize, label: &str) {
     if is_json(false) {
-        eprintln!("{}", err_style::dim(&format!("[{current}/{total}] {label}")));
+        eprintln!(
+            "{}",
+            err_style::dim(&format!("[{current}/{total}] {label}"))
+        );
     } else {
         let prefix = style::dim(&format!("[{current}/{total}]"));
         println!("{prefix} {}", style::dim(label));
@@ -643,7 +646,11 @@ pub fn colorize_audit_human(raw: &str) -> String {
             line.replace("[LOW]", &style::bold_cyan("• LOW"))
         } else if let Some(rest) = line.trim_start().strip_prefix("fix:") {
             let lead = &line[..line.len() - line.trim_start().len()];
-            format!("{lead}{} {}", style::cyan("↳ fix:"), style::dim(rest.trim()))
+            format!(
+                "{lead}{} {}",
+                style::cyan("↳ fix:"),
+                style::dim(rest.trim())
+            )
         } else if line.starts_with("Summary:") {
             if line.contains("0 finding") || line.contains("0 high") && line.contains("0 medium") {
                 style::bold_green(line)
@@ -666,7 +673,8 @@ pub fn colorize_coverage_summary(raw: &str) -> String {
     for line in raw.lines() {
         let trimmed = line.trim_start();
         let lead = &line[..line.len() - trimmed.len()];
-        let styled = if trimmed.starts_with("Circuit coverage") || trimmed.starts_with("Contract:") {
+        let styled = if trimmed.starts_with("Circuit coverage") || trimmed.starts_with("Contract:")
+        {
             format!("{lead}{}", style::accent(trimmed))
         } else if let Some(rest) = trimmed.strip_prefix("+ ") {
             format!("{lead}{} {rest}", badge::ok())

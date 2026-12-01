@@ -178,7 +178,10 @@ pub fn apply_lsp_change(
 
     let new_end_position = if let Some(last_nl) = new_text.rfind('\n') {
         let added_rows = new_text.bytes().filter(|&b| b == b'\n').count();
-        tree_sitter::Point::new(start_position.row + added_rows, new_text.len() - last_nl - 1)
+        tree_sitter::Point::new(
+            start_position.row + added_rows,
+            new_text.len() - last_nl - 1,
+        )
     } else {
         tree_sitter::Point::new(start_position.row, start_position.column + new_text.len())
     };

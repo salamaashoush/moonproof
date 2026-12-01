@@ -18,9 +18,8 @@ pub fn load_cached_schema_executable(
         return Ok(Arc::clone(exec));
     }
     let exec = Arc::new(
-        IrExecutable::from_cbor_slice(cbor, Arc::new(NoWitnesses)).map_err(|e| {
-            SdkError::Chain(format!("load embedded IR for `{contract_name}`: {e}"))
-        })?,
+        IrExecutable::from_cbor_slice(cbor, Arc::new(NoWitnesses))
+            .map_err(|e| SdkError::Chain(format!("load embedded IR for `{contract_name}`: {e}")))?,
     );
     Ok(Arc::clone(cache.get_or_init(|| exec)))
 }
@@ -69,11 +68,13 @@ macro_rules! impl_typed_client_base {
         pub fn ledger_from_state(
             state: $crate::ContractState<$crate::InMemoryDB>,
         ) -> $crate::SdkResult<$ledger_view> {
-            static EXEC: ::std::sync::OnceLock<
-                ::std::sync::Arc<$crate::IrExecutable<$default_w>>,
-            > = ::std::sync::OnceLock::new();
-            let executable =
-                $crate::codegen_support::load_cached_schema_executable(&EXEC, $contract_name, $cbor)?;
+            static EXEC: ::std::sync::OnceLock<::std::sync::Arc<$crate::IrExecutable<$default_w>>> =
+                ::std::sync::OnceLock::new();
+            let executable = $crate::codegen_support::load_cached_schema_executable(
+                &EXEC,
+                $contract_name,
+                $cbor,
+            )?;
             Ok($ledger_view { state, executable })
         }
 
@@ -158,13 +159,18 @@ macro_rules! impl_typed_client_base {
             /// Fetch the contract's current on-chain `ContractState`.
             pub async fn state(
                 &self,
-            ) -> $crate::SdkResult<::std::option::Option<$crate::ContractState<$crate::InMemoryDB>>> {
+            ) -> $crate::SdkResult<::std::option::Option<$crate::ContractState<$crate::InMemoryDB>>>
+            {
                 self.handle.state().await
             }
 
             /// Fetch and decode the contract's current typed ledger view.
             pub async fn ledger(&self) -> $crate::SdkResult<::std::option::Option<$ledger_view>> {
-                self.handle.state().await?.map(ledger_from_state).transpose()
+                self.handle
+                    .state()
+                    .await?
+                    .map(ledger_from_state)
+                    .transpose()
             }
 
             /// Fetch a tagged-serialized snapshot for off-chain/holder proving.

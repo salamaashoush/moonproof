@@ -76,8 +76,8 @@ pub fn run_fmt(args: &FmtArgs) -> Result<()> {
     let mut changed_count = 0usize;
 
     for path in &files {
-        let original = std::fs::read_to_string(path)
-            .with_context(|| format!("reading {}", path.display()))?;
+        let original =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         let formatted = format_source(path, &options)?;
         let changed = formatted != original;
         if changed {
@@ -136,8 +136,8 @@ pub fn run_fixup(args: &FixupArgs) -> Result<()> {
     let mut changed_count = 0usize;
 
     for path in &files {
-        let original = std::fs::read_to_string(path)
-            .with_context(|| format!("reading {}", path.display()))?;
+        let original =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         let fixed = fixup_source(path, &options)?;
         let changed = fixed != original;
         if changed {
@@ -300,10 +300,16 @@ fn print_simple_diff(label: &str, before: &str, after: &str) {
         let new = new_lines.get(idx).copied();
         if old != new {
             if let Some(o) = old {
-                println!("{}", output::style::diff_line(&format!("-{:>4} | {o}", idx + 1)));
+                println!(
+                    "{}",
+                    output::style::diff_line(&format!("-{:>4} | {o}", idx + 1))
+                );
             }
             if let Some(n) = new {
-                println!("{}", output::style::diff_line(&format!("+{:>4} | {n}", idx + 1)));
+                println!(
+                    "{}",
+                    output::style::diff_line(&format!("+{:>4} | {n}", idx + 1))
+                );
             }
         }
     }

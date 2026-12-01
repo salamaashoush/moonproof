@@ -374,7 +374,10 @@ fn format_deep_summary(snap: &CoverageFile) -> String {
         let asserts_col = if t.asserts_total == 0 {
             "n/a".to_owned()
         } else {
-            format!("{}/{} of {}", t.asserts_passed, t.asserts_reverted, t.asserts_total)
+            format!(
+                "{}/{} of {}",
+                t.asserts_passed, t.asserts_reverted, t.asserts_total
+            )
         };
         let _ = writeln!(
             out,
@@ -428,7 +431,11 @@ fn format_deep_summary(snap: &CoverageFile) -> String {
         );
     }
     if !uncovered_circuits.is_empty() {
-        let _ = writeln!(out, "  Uncovered circuits: {}", uncovered_circuits.join(", "));
+        let _ = writeln!(
+            out,
+            "  Uncovered circuits: {}",
+            uncovered_circuits.join(", ")
+        );
     }
     if !untested_reverts.is_empty() {
         let shown = untested_reverts.len().min(8);

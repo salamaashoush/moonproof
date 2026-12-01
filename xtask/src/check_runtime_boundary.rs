@@ -135,8 +135,8 @@ fn check_wasm_budget(root: &Path) -> Result<()> {
         .and_then(|s| s.parse::<usize>().ok())
         .unwrap_or(DEFAULT_WASM_BUDGET_BYTES);
 
-    let raw = std::fs::read(&wasm_path)
-        .with_context(|| format!("reading {}", wasm_path.display()))?;
+    let raw =
+        std::fs::read(&wasm_path).with_context(|| format!("reading {}", wasm_path.display()))?;
     let mut enc = GzEncoder::new(Vec::new(), Compression::best());
     enc.write_all(&raw).context("gzipping wasm bundle")?;
     let gz = enc.finish().context("finishing gzip stream")?;
@@ -171,7 +171,10 @@ moonproof-codegen v0.1.0 (/ws/crates/codegen)
 clap v4.6.10
 ";
         let hits = find_forbidden_deps(sample);
-        assert_eq!(hits, vec!["clap".to_owned(), "moonproof-codegen".to_owned()]);
+        assert_eq!(
+            hits,
+            vec!["clap".to_owned(), "moonproof-codegen".to_owned()]
+        );
     }
 
     #[test]

@@ -147,11 +147,13 @@ fn target_field<'a>(
 ) -> Result<&'a moonproof_runtime_ir::ir::LedgerField> {
     let aligns = collect_aligns(vm_ops);
     if aligns.is_empty() {
-        return Err(LiftError::shape(what, "recipe has no `align` navigation step"));
+        return Err(LiftError::shape(
+            what,
+            "recipe has no `align` navigation step",
+        ));
     }
-    ctx.field_by_align_prefix(&aligns).ok_or_else(|| {
-        LiftError::shape(what, format!("no ledger field at index path {aligns:?}"))
-    })
+    ctx.field_by_align_prefix(&aligns)
+        .ok_or_else(|| LiftError::shape(what, format!("no ledger field at index path {aligns:?}")))
 }
 
 fn literal_field_path(indices: &[u32]) -> Vec<PathElement> {

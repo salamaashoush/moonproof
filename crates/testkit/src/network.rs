@@ -940,7 +940,12 @@ impl NetworkChain {
         Ok(network_call_outcome(
             result.private.result.clone(),
             transcript_effects(&result.public.partitioned_transcript),
-            result.public.events.iter().map(|e| Event::from_runtime(&e.event)).collect(),
+            result
+                .public
+                .events
+                .iter()
+                .map(|e| Event::from_runtime(&e.event))
+                .collect(),
             public_data,
             outcome.finalized.as_ref().map(|f| Submitted {
                 tx_hash: f.finalized.tx_hash.as_str().to_owned(),

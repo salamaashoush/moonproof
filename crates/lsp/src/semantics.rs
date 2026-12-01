@@ -510,7 +510,10 @@ fn infer_member_return_type(
             // Check user-declared external `contract` interface methods or `struct` fields.
             let parent = symbols.iter().find(|s| s.name == base)?;
             let child = parent.children.iter().find(|c| c.name == member)?;
-            child.return_type.clone().or_else(|| child.field_type.clone())
+            child
+                .return_type
+                .clone()
+                .or_else(|| child.field_type.clone())
         }
     }
 }
@@ -597,9 +600,7 @@ fn adt_method_params(adt: &str, method: &str) -> Option<&'static [(&'static str,
         ("Map", "insertDefault" | "lookup" | "member" | "remove") => Some(&[("key", "K")]),
         ("Set", "insert" | "member" | "remove") => Some(&[("elem", "T")]),
         ("MerkleTree" | "HistoricMerkleTree", "insert") => Some(&[("leaf", "T")]),
-        ("MerkleTree" | "HistoricMerkleTree", "checkRoot") => {
-            Some(&[("root", "MerkleTreeDigest")])
-        }
+        ("MerkleTree" | "HistoricMerkleTree", "checkRoot") => Some(&[("root", "MerkleTreeDigest")]),
         _ => None,
     }
 }
@@ -683,36 +684,76 @@ pub fn member_completions(
 fn builtin_type_members(base: &str) -> &'static [(&'static str, CompletionItemKind, &'static str)] {
     match base {
         "Counter" => &[
-            ("increment", CompletionItemKind::METHOD, "increment(amount: Uint<16>): []"),
-            ("decrement", CompletionItemKind::METHOD, "decrement(amount: Uint<16>): []"),
+            (
+                "increment",
+                CompletionItemKind::METHOD,
+                "increment(amount: Uint<16>): []",
+            ),
+            (
+                "decrement",
+                CompletionItemKind::METHOD,
+                "decrement(amount: Uint<16>): []",
+            ),
             ("read", CompletionItemKind::METHOD, "read(): Uint<64>"),
-            ("lessThan", CompletionItemKind::METHOD, "lessThan(threshold: Uint<64>): Boolean"),
+            (
+                "lessThan",
+                CompletionItemKind::METHOD,
+                "lessThan(threshold: Uint<64>): Boolean",
+            ),
         ],
         "Map" => &[
-            ("insert", CompletionItemKind::METHOD, "insert(key: K, value: V): []"),
-            ("insertDefault", CompletionItemKind::METHOD, "insertDefault(key: K): []"),
+            (
+                "insert",
+                CompletionItemKind::METHOD,
+                "insert(key: K, value: V): []",
+            ),
+            (
+                "insertDefault",
+                CompletionItemKind::METHOD,
+                "insertDefault(key: K): []",
+            ),
             ("lookup", CompletionItemKind::METHOD, "lookup(key: K): V"),
-            ("member", CompletionItemKind::METHOD, "member(key: K): Boolean"),
+            (
+                "member",
+                CompletionItemKind::METHOD,
+                "member(key: K): Boolean",
+            ),
             ("remove", CompletionItemKind::METHOD, "remove(key: K): []"),
             ("isEmpty", CompletionItemKind::METHOD, "isEmpty(): Boolean"),
             ("size", CompletionItemKind::METHOD, "size(): Uint<64>"),
         ],
         "Set" => &[
             ("insert", CompletionItemKind::METHOD, "insert(elem: T): []"),
-            ("member", CompletionItemKind::METHOD, "member(elem: T): Boolean"),
+            (
+                "member",
+                CompletionItemKind::METHOD,
+                "member(elem: T): Boolean",
+            ),
             ("remove", CompletionItemKind::METHOD, "remove(elem: T): []"),
             ("isEmpty", CompletionItemKind::METHOD, "isEmpty(): Boolean"),
             ("size", CompletionItemKind::METHOD, "size(): Uint<64>"),
         ],
         "HistoricMerkleTree" => &[
             ("insert", CompletionItemKind::METHOD, "insert(leaf: T): []"),
-            ("checkRoot", CompletionItemKind::METHOD, "checkRoot(root: MerkleTreeDigest): Boolean"),
+            (
+                "checkRoot",
+                CompletionItemKind::METHOD,
+                "checkRoot(root: MerkleTreeDigest): Boolean",
+            ),
             ("isFull", CompletionItemKind::METHOD, "isFull(): Boolean"),
-            ("root", CompletionItemKind::METHOD, "root(): MerkleTreeDigest"),
+            (
+                "root",
+                CompletionItemKind::METHOD,
+                "root(): MerkleTreeDigest",
+            ),
         ],
         "MerkleTree" => &[
             ("insert", CompletionItemKind::METHOD, "insert(leaf: T): []"),
-            ("checkRoot", CompletionItemKind::METHOD, "checkRoot(root: MerkleTreeDigest): Boolean"),
+            (
+                "checkRoot",
+                CompletionItemKind::METHOD,
+                "checkRoot(root: MerkleTreeDigest): Boolean",
+            ),
             ("isFull", CompletionItemKind::METHOD, "isFull(): Boolean"),
         ],
         "Either" => &[
@@ -801,7 +842,9 @@ fn range_intersects(a: Range, b: Range) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::syntax::{collect_call_sites, collect_const_bindings, extract_symbols, parse_compact};
+    use crate::syntax::{
+        collect_call_sites, collect_const_bindings, extract_symbols, parse_compact,
+    };
 
     #[test]
     fn semantic_tokens_inlay_hints_and_dot_completions_work_on_real_compact() {

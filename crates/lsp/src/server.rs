@@ -33,8 +33,8 @@ use tower_lsp_server::ls_types::{
     DocumentSymbolParams, DocumentSymbolResponse, FileSystemWatcher, FoldingRange,
     FoldingRangeParams, FoldingRangeProviderCapability, GlobPattern, GotoDefinitionParams,
     GotoDefinitionResponse, Hover, HoverContents, HoverParams, HoverProviderCapability,
-    ImplementationProviderCapability, InlayHint, InlayHintParams, InitializeParams,
-    InitializeResult, InitializedParams, Location, MarkupContent, MarkupKind, MessageType, OneOf,
+    ImplementationProviderCapability, InitializeParams, InitializeResult, InitializedParams,
+    InlayHint, InlayHintParams, Location, MarkupContent, MarkupKind, MessageType, OneOf,
     ParameterInformation, ParameterLabel, Position, PrepareRenameResponse, Range, ReferenceParams,
     Registration, RenameOptions, RenameParams, SemanticTokens, SemanticTokensFullOptions,
     SemanticTokensOptions, SemanticTokensParams, SemanticTokensRangeParams,
@@ -118,8 +118,7 @@ impl DocumentState {
             )
         };
 
-        let imported =
-            source_path.map_or_default(|p| resolve_imported_symbols(cache, p, &imports));
+        let imported = source_path.map_or_default(|p| resolve_imported_symbols(cache, p, &imports));
 
         Self {
             text,
@@ -149,7 +148,8 @@ impl DocumentState {
         let mut index = std::mem::replace(&mut self.index, LineIndex::new(""));
 
         for change in changes {
-            if let Some(input_edit) = apply_lsp_change(&mut text, &index, change.range, &change.text)
+            if let Some(input_edit) =
+                apply_lsp_change(&mut text, &index, change.range, &change.text)
             {
                 if let Some(t) = tree.as_mut() {
                     t.edit(&input_edit);
@@ -227,13 +227,21 @@ impl Backend {
             if !debounce.is_zero() {
                 tokio::time::sleep(debounce).await;
             }
-            let Some((text, content_hash, index, symbols)) = documents
-                .get(&uri)
-                .map(|d| (d.text.clone(), d.content_hash, d.index.clone(), d.symbols.clone()))
-            else {
+            let Some((text, content_hash, index, symbols)) = documents.get(&uri).map(|d| {
+                (
+                    d.text.clone(),
+                    d.content_hash,
+                    d.index.clone(),
+                    d.symbols.clone(),
+                )
+            }) else {
                 return;
             };
-            if !force && analyzed_hashes.get(&uri).is_some_and(|h| *h == content_hash) {
+            if !force
+                && analyzed_hashes
+                    .get(&uri)
+                    .is_some_and(|h| *h == content_hash)
+            {
                 return;
             }
             let Some(path) = uri_to_path(&uri) else {
@@ -363,7 +371,12 @@ impl LanguageServer for Backend {
         let path = uri_to_path(&uri);
         self.documents.insert(
             uri.clone(),
-            DocumentState::build(params.text_document.text, None, &self.cache, path.as_deref()),
+            DocumentState::build(
+                params.text_document.text,
+                None,
+                &self.cache,
+                path.as_deref(),
+            ),
         );
         self.schedule_analysis(uri, Duration::ZERO, true);
     }
@@ -465,13 +478,8 @@ impl LanguageServer for Backend {
         let Some(tree) = &doc.tree else {
             return Ok(None);
         };
-        let data = compute_semantic_tokens(
-            &doc.text,
-            &doc.index,
-            tree,
-            &doc.symbols,
-            &doc.imported,
-        );
+        let data =
+            compute_semantic_tokens(&doc.text, &doc.index, tree, &doc.symbols, &doc.imported);
         Ok(Some(SemanticTokensResult::Tokens(SemanticTokens {
             result_id: None,
             data,
@@ -558,8 +566,7 @@ impl LanguageServer for Backend {
 
         if let Some(path) = uri_to_path(uri) {
             let open = self.open_buffer_views();
-            let locs =
-                find_workspace_references(&self.cache, &open, &path, &word, include_decl);
+            let locs = find_workspace_references(&self.cache, &open, &path, &word, include_decl);
             return Ok(Some(locs));
         }
 
@@ -810,7 +817,11 @@ impl LanguageServer for Backend {
                 if let Some(path) = uri_to_path(uri) {
                     let hints = self.cache.profile_hints_for(&path);
                     if let Some(h) = hints.get(&sym.name) {
-                        let warn = if h.cliff_warning { " (near k-cliff!)" } else { "" };
+                        let warn = if h.cliff_warning {
+                            " (near k-cliff!)"
+                        } else {
+                            ""
+                        };
                         let _ = write!(
                             md,
                             "\n\n---\n**Profile:** `k={}` · `{}/{}` rows (`{:.1}%`){warn}",
@@ -965,7 +976,8 @@ impl LanguageServer for Backend {
         }
 
         // Context 3: local symbols + imported symbols + auto-import candidates + snippets + keywords.
-        let mut items = Vec::with_capacity(flat.len() + doc.imported.len() + COMPACT_KEYWORDS.len() + 16);
+        let mut items =
+            Vec::with_capacity(flat.len() + doc.imported.len() + COMPACT_KEYWORDS.len() + 16);
         for sym in &flat {
             items.push(CompletionItem {
                 label: sym.name.clone(),

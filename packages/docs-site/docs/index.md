@@ -4,20 +4,71 @@ sidebar: false
 ---
 
 <div class="mp-hero">
-  <div class="mp-eyebrow">MIDNIGHT DEVELOPER FRAMEWORK · SINGLE BINARY</div>
+  <div class="mp-eyebrow">MIDNIGHT DEVELOPER FRAMEWORK · SINGLE BINARY · DUAL-LICENSED MIT / APACHE-2.0</div>
   <h1 class="mp-h1">Build, audit &amp; deploy Midnight contracts at <span class="mp-gradient">native speed</span></h1>
   <p class="mp-hero-sub">
     Moonproof is a high-performance Rust toolchain for the Midnight blockchain: millisecond in-process simulation, deep IR coverage, static &amp; dynamic privacy auditing, 5D circuit/DUST profiling, a Node-free Compact package manager, incremental deployment, and typed SDKs for 9 languages.
   </p>
   <div class="mp-cta-row">
     <a href="./getting-started/quickstart" class="mp-btn mp-btn--primary">60-Second Quickstart →</a>
+    <a href="./getting-started/installation" class="mp-btn mp-btn--outline">Install Guide</a>
     <a href="./reference/cli" class="mp-btn mp-btn--outline">CLI Reference</a>
     <a href="./guides/configuration" class="mp-btn mp-btn--outline">moonproof.toml</a>
   </div>
-  <div class="mp-install-bar">
-    <span class="mp-install-prompt">$</span>
-    <span>curl -sSfL https://github.com/salamaashoush/moonproof/releases/latest/download/install.sh | sh</span>
+  <div class="mp-install-box">
+    <div class="mp-install-bar">
+      <span class="mp-install-os">macOS / Linux</span>
+      <span class="mp-install-prompt">$</span>
+      <span>curl -sSfL https://github.com/salamaashoush/moonproof/releases/latest/download/install.sh | sh</span>
+    </div>
+    <div class="mp-install-bar">
+      <span class="mp-install-os">Windows</span>
+      <span class="mp-install-prompt">&gt;</span>
+      <span>irm https://github.com/salamaashoush/moonproof/releases/latest/download/install.ps1 | iex</span>
+    </div>
   </div>
+</div>
+
+<div class="mp-stats">
+  <div class="mp-stat">
+    <div class="mp-stat__num">32</div>
+    <div class="mp-stat__label">CLI commands in one binary</div>
+  </div>
+  <div class="mp-stat">
+    <div class="mp-stat__num">9</div>
+    <div class="mp-stat__label">Typed SDK target languages</div>
+  </div>
+  <div class="mp-stat">
+    <div class="mp-stat__num">0</div>
+    <div class="mp-stat__label">Docker containers needed for unit tests</div>
+  </div>
+  <div class="mp-stat">
+    <div class="mp-stat__num">&lt;800 KB</div>
+    <div class="mp-stat__label">Gzipped browser WASM runtime</div>
+  </div>
+  <div class="mp-stat">
+    <div class="mp-stat__num">100%</div>
+    <div class="mp-stat__label">9-task agentic Compact eval pass rate</div>
+  </div>
+</div>
+
+<div class="mp-terminal">
+  <div class="mp-terminal__bar">
+    <span class="mp-dot mp-dot--r"></span>
+    <span class="mp-dot mp-dot--y"></span>
+    <span class="mp-dot mp-dot--g"></span>
+    <span class="mp-terminal__title">moonproof — zero-Docker simulator, privacy audit &amp; profiler</span>
+  </div>
+  <pre class="mp-terminal__body"><span class="mp-t-teal">$</span> <span class="mp-t-bold">moonproof test --coverage --privacy-audit=fail</span>
+<span class="mp-t-green">✓</span> <span class="mp-t-bold">vault</span>  <span class="mp-t-dim">6 passed · 0 failed · 42ms (in-process simulator)</span>
+<span class="mp-t-indigo">▸ Coverage</span>   circuits <span class="mp-t-green">100%</span> (4/4) · branches <span class="mp-t-green">100%</span> (8/8) · asserts <span class="mp-t-green">100%</span> (pass+revert)
+<span class="mp-t-indigo">▸ Privacy</span>    <span class="mp-t-green">PASS</span> · 0 witness leaks across 18 dynamic transcripts (MP001–MP005 clean)
+
+<span class="mp-t-teal">$</span> <span class="mp-t-bold">moonproof profile --check</span>
+<span class="mp-t-cyan">Contract</span>     <span class="mp-t-bold">vault</span>  <span class="mp-t-dim">(ledger9 · initial-parameters)</span>
+  deposit     k=<span class="mp-t-bold">13</span>  rows=5,812 / 8,192  <span class="mp-t-green">(71% headroom)</span>   bottleneck=compute
+  withdraw    k=<span class="mp-t-bold">14</span>  rows=14,190 / 16,384 <span class="mp-t-amber">(87% k-cliff!)</span>   bottleneck=compute
+<span class="mp-t-green">✓</span> Baseline matches <span class="mp-t-dim">.moonproof-profile</span> · deploy passes=1 · est. DUST verified</pre>
 </div>
 
 ## Everything you need to ship Compact contracts

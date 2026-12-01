@@ -17,7 +17,10 @@ use crate::error::{LiftError, Result};
 use crate::lift_ctx::LiftCtx;
 use crate::vmops::lift_op_array_with_ctx;
 
-#[expect(clippy::too_many_lines, reason = "central JS expression dispatch table")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "central JS expression dispatch table"
+)]
 pub fn lift_expr(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> {
     match ast::unparen(e) {
         // Decode wrapper: `_descriptor_N.fromValue(inner)` → inner.
@@ -254,7 +257,10 @@ fn lift_bytes_vector(
 /// * `((t1) => { if (t1 > Nn) { throw … } return t1; })(x)` —
 ///   `downcast-unsigned` of `x` to `Uint<0..N>`. The source bound is the
 ///   operand's type, left to the inference pass.
-#[expect(clippy::too_many_lines, reason = "matches compactc's 3 immediately-applied arrow shapes")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "matches compactc's 3 immediately-applied arrow shapes"
+)]
 fn lift_applied_arrow(
     arrow: &oxc_ast::ast::ArrowFunctionExpression<'_>,
     call: &oxc_ast::ast::CallExpression<'_>,
@@ -568,7 +574,10 @@ fn lift_binary(b: &oxc_ast::ast::BinaryExpression<'_>, ctx: &LiftCtx<'_>) -> Res
     }
 }
 
-#[expect(clippy::too_many_lines, reason = "dispatches all JS call and member shapes")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "dispatches all JS call and member shapes"
+)]
 fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> {
     if let Some(member) = ast::as_static_member(e) {
         let field = member.property.name.as_str();
@@ -1173,7 +1182,9 @@ fn lift_coin_checked_ledger_op(
             Argument::ArrayExpression(arr) => Some(arr.as_ref()),
             _ => None,
         })
-        .ok_or_else(|| LiftError::shape("hasCoinCommitment", "queryLedgerState 3rd arg not array"))?;
+        .ok_or_else(|| {
+            LiftError::shape("hasCoinCommitment", "queryLedgerState 3rd arg not array")
+        })?;
     let vm_ops = lift_op_array_with_ctx(arr, ctx.descriptors, Some(ctx), false)?;
     let inv = adt_op::reconstruct_with_coin_check(vm_ops, coin, recipient, ctx)?;
     Ok(Some(Expression::AdtOp(inv)))
@@ -1209,11 +1220,7 @@ fn lift_query_ledger(
         })
         .ok_or_else(|| LiftError::shape("queryLedgerState", "3rd arg is not an op-array"))?;
     let vm_ops = lift_op_array_with_ctx(arr, ctx.descriptors, Some(ctx), false)?;
-    if vm_ops
-        .last()
-        .and_then(moonproof_runtime_ir::VmInstr::op)
-        == Some("log")
-    {
+    if vm_ops.last().and_then(moonproof_runtime_ir::VmInstr::op) == Some("log") {
         return adt_op::reconstruct_emit(vm_ops);
     }
     let inv = adt_op::reconstruct(vm_ops, Vec::new(), ctx)?;

@@ -58,8 +58,8 @@ impl Lockfile {
         }
         let raw = std::fs::read_to_string(path)
             .with_context(|| format!("reading lockfile {}", path.display()))?;
-        let parsed: Self = toml::from_str(&raw)
-            .with_context(|| format!("parsing lockfile {}", path.display()))?;
+        let parsed: Self =
+            toml::from_str(&raw).with_context(|| format!("parsing lockfile {}", path.display()))?;
         Ok(Some(parsed))
     }
 
@@ -226,8 +226,9 @@ pub fn validate_subdir(subdir: &str) -> Result<PathBuf> {
 /// conflict (e.g. both `tag` and `rev`).
 pub fn validate_spec(name: &str, spec: &DependencySpec) -> Result<()> {
     validate_package_name(name)?;
-    let source_count =
-        usize::from(spec.path.is_some()) + usize::from(spec.git.is_some()) + usize::from(spec.npm.is_some());
+    let source_count = usize::from(spec.path.is_some())
+        + usize::from(spec.git.is_some())
+        + usize::from(spec.npm.is_some());
     if source_count != 1 {
         bail!(
             "dependency `{name}` must specify exactly one of `path`, `git`, or `npm` (found {source_count})"
@@ -264,11 +265,7 @@ pub fn hash_directory_tree(dir: &Path) -> Result<(String, usize)> {
     let mut hasher = Sha256::new();
     let mut compact_files = 0usize;
     for (rel_posix, abs_path) in &files {
-        if Path::new(rel_posix)
-            .extension()
-            .and_then(|e| e.to_str())
-            == Some("compact")
-        {
+        if Path::new(rel_posix).extension().and_then(|e| e.to_str()) == Some("compact") {
             compact_files += 1;
         }
         let bytes = std::fs::read(abs_path)
@@ -328,12 +325,7 @@ impl SemVer {
         let mut parts = trimmed.split('.');
         let major = parts.next()?.parse().ok()?;
         let minor = parts.next().unwrap_or("0").parse().ok()?;
-        let patch_str = parts
-            .next()
-            .unwrap_or("0")
-            .split('-')
-            .next()
-            .unwrap_or("0");
+        let patch_str = parts.next().unwrap_or("0").split('-').next().unwrap_or("0");
         let patch = patch_str.parse().ok()?;
         Some(Self {
             major,
@@ -386,9 +378,7 @@ pub fn pragma_matches(constraint: &str, compiler_version: &str) -> bool {
                 if target.major > 0 {
                     compiler >= target && compiler.major == target.major
                 } else {
-                    compiler >= target
-                        && compiler.major == 0
-                        && compiler.minor == target.minor
+                    compiler >= target && compiler.major == 0 && compiler.minor == target.minor
                 }
             }
             _ => {
@@ -420,10 +410,7 @@ pub fn extract_language_pragmas(source: &str) -> Vec<String> {
         let Some(after_kw) = rest.strip_prefix("language_version") else {
             continue;
         };
-        let clause = after_kw
-            .trim()
-            .trim_end_matches(';')
-            .trim();
+        let clause = after_kw.trim().trim_end_matches(';').trim();
         if !clause.is_empty() {
             out.push(clause.to_owned());
         }
@@ -748,9 +735,8 @@ fn copy_dir_clean(src: &Path, dst: &Path) -> Result<()> {
         if let Some(parent) = dst_file.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::copy(&abs_src, &dst_file).with_context(|| {
-            format!("copying {} -> {}", abs_src.display(), dst_file.display())
-        })?;
+        std::fs::copy(&abs_src, &dst_file)
+            .with_context(|| format!("copying {} -> {}", abs_src.display(), dst_file.display()))?;
     }
     Ok(())
 }
@@ -936,10 +922,7 @@ pub async fn install_dependencies(
     })
 }
 
-fn prune_stale_deps(
-    project_root: &Path,
-    deps: &BTreeMap<String, DependencySpec>,
-) -> Result<()> {
+fn prune_stale_deps(project_root: &Path, deps: &BTreeMap<String, DependencySpec>) -> Result<()> {
     let root = deps_dir(project_root);
     if !root.is_dir() {
         return Ok(());
@@ -1063,7 +1046,12 @@ pub fn write_dependency_to_manifest(
         .entry("dependencies")
         .or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()))
         .as_table_mut()
-        .ok_or_else(|| anyhow!("[dependencies] in {} is not a table", manifest_path.display()))?;
+        .ok_or_else(|| {
+            anyhow!(
+                "[dependencies] in {} is not a table",
+                manifest_path.display()
+            )
+        })?;
 
     let mut inline = toml_edit::InlineTable::new();
     if let Some(v) = &spec.path {

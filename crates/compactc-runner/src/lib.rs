@@ -267,9 +267,7 @@ pub fn ensure_runtime_ir_with_options(
                 run_compactc(source, out_dir, options)?;
                 // Only a fork writes runtime-ir.cbor; after an upstream
                 // compile the one on disk is still the stale one.
-                if cbor.is_file()
-                    && up_to_date_with_deps(source, &cbor, &options.compact_paths)?
-                {
+                if cbor.is_file() && up_to_date_with_deps(source, &cbor, &options.compact_paths)? {
                     return Ok(CompileOutcome::Compiled);
                 }
                 if stock_index_js(out_dir).is_file() {

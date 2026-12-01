@@ -135,8 +135,12 @@ pub(crate) fn encode_expr_with(d: &TypeDescriptor, expr: &TokenStream) -> Result
                 RuntimeValue::Array(::std::vec![ #( #elems ),* ])
             }})
         }
-        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => encode_expr_with(of, expr),
-        TypeDescriptor::Contract { .. } => Ok(quote! { compact_rt::encode_contract_address(#expr) }),
+        TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
+            encode_expr_with(of, expr)
+        }
+        TypeDescriptor::Contract { .. } => {
+            Ok(quote! { compact_rt::encode_contract_address(#expr) })
+        }
         _ => Ok(quote! { RuntimeValue::from(#expr) }),
     }
 }

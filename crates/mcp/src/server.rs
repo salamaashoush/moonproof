@@ -245,7 +245,10 @@ fn handle_resources_read(id: &Value, params: &Value, workspace_root: &Path) -> V
                 Err(_) => json_rpc_error(
                     id,
                     -32002,
-                    &format!("Resource not found: {} (run `moonproof profile`)", path.display()),
+                    &format!(
+                        "Resource not found: {} (run `moonproof profile`)",
+                        path.display()
+                    ),
                 ),
             }
         }
@@ -407,7 +410,10 @@ export circuit leak(): [] {
         let payload: Value =
             serde_json::from_str(resp["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(payload["compiled"], true);
-        assert_eq!(payload["ok"], false, "MP001 high finding should set ok=false");
+        assert_eq!(
+            payload["ok"], false,
+            "MP001 high finding should set ok=false"
+        );
         assert!(payload["privacy_findings"]
             .as_array()
             .unwrap()

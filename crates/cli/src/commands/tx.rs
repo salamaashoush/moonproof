@@ -567,7 +567,10 @@ fn render_tx(tx: &Transaction, json: bool) -> Result<()> {
     kv.print();
     if !tx.dust_ledger_events.is_empty() {
         println!();
-        output::section(&format!("DUST Ledger Events ({})", tx.dust_ledger_events.len()));
+        output::section(&format!(
+            "DUST Ledger Events ({})",
+            tx.dust_ledger_events.len()
+        ));
         let mut table = output::Table::new(&["kind", "id", "max_id"])
             .indent(2)
             .align_right(&[1, 2]);

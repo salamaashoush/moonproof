@@ -36,11 +36,11 @@ pub use chain::{
 };
 pub use contract_chain::ContractChain;
 pub use coverage::{CircuitCoverage, Coverage, Outcome};
-pub use moonproof_runtime::{ExecutionTrace, TraceEvent, TraceLevel};
 pub use effects::{bytes32, BalanceChange, CallEffects, ClaimedCall, Holder, Token};
 pub use error::{Error, Result};
 pub use events::Event;
 pub use ledger::read as read_ledger_field;
+pub use moonproof_runtime::{ExecutionTrace, TraceEvent, TraceLevel};
 pub use moonproof_runtime_ir::RuntimeValue;
 #[cfg(feature = "network")]
 pub use network::{NetworkChain, RngSource};

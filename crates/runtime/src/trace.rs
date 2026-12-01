@@ -362,7 +362,9 @@ pub fn format_value_compact(val: &RuntimeValue) -> String {
 
 /// Short hex label for a contract address when no human contract name is set.
 #[must_use]
-pub(crate) fn short_address(addr: &moonproof_ledger::coin_structure::contract::ContractAddress) -> String {
+pub(crate) fn short_address(
+    addr: &moonproof_ledger::coin_structure::contract::ContractAddress,
+) -> String {
     let hex_str = crate::state::contract_address_to_hex(addr);
     if hex_str.len() > 10 {
         format!("0x{}…{}", &hex_str[..6], &hex_str[hex_str.len() - 4..])

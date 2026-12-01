@@ -44,7 +44,9 @@ fn schema_err(
 ) -> ContractRuntimeError {
     ContractRuntimeError::Provider {
         provider: "codegen-rust",
-        message: format!("ledger field `{field}` schema mismatch (expected {expected}, got {other:?})"),
+        message: format!(
+            "ledger field `{field}` schema mismatch (expected {expected}, got {other:?})"
+        ),
     }
 }
 

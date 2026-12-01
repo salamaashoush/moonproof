@@ -190,7 +190,10 @@ fn emit_one_client_circuit(c: &CircuitBody, typed: &TypedContractIR) -> Result<T
         quote! { self.handle.call_typed(#circuit_id_lit, #args_expr).await }
     };
 
-    let call_doc = format!("Invoke the `{}` circuit and decode its typed result.", c.name);
+    let call_doc = format!(
+        "Invoke the `{}` circuit and decode its typed result.",
+        c.name
+    );
     let prove_doc = format!(
         "Generate an unbalanced ZK-proven transaction for the `{}` circuit.",
         c.name

@@ -150,8 +150,12 @@ impl AuditRule {
         match self {
             Self::DirectWitnessDisclosure => "Direct witness disclosure into public sink",
             Self::DerivedWitnessDisclosure => "Derived witness value flows into public sink",
-            Self::ImplicitControlFlowLeak => "Secret-dependent control flow guards public side effect",
-            Self::WeakCommitmentRandomness => "Commitment uses constant or default opening randomness",
+            Self::ImplicitControlFlowLeak => {
+                "Secret-dependent control flow guards public side effect"
+            }
+            Self::WeakCommitmentRandomness => {
+                "Commitment uses constant or default opening randomness"
+            }
             Self::UnconstrainedWitness => "Witness value is not constrained by any assert",
         }
     }
@@ -309,10 +313,11 @@ pub fn audit_ir_path(
     ir_path: &Path,
     opts: &StaticAuditOptions,
 ) -> Result<ContractAuditReport> {
-    let ir = moonproof_runtime_ir::from_path(ir_path).map_err(|e| ContractRuntimeError::Provider {
-        provider: "static-audit",
-        message: format!("loading {}: {e}", ir_path.display()),
-    })?;
+    let ir =
+        moonproof_runtime_ir::from_path(ir_path).map_err(|e| ContractRuntimeError::Provider {
+            provider: "static-audit",
+            message: format!("loading {}: {e}", ir_path.display()),
+        })?;
     Ok(audit_ir(contract_name, &ir, opts))
 }
 
@@ -356,11 +361,7 @@ impl TaintSet {
 
     fn derived(&self) -> Self {
         Self {
-            origins: self
-                .origins
-                .keys()
-                .map(|k| (k.clone(), false))
-                .collect(),
+            origins: self.origins.keys().map(|k| (k.clone(), false)).collect(),
         }
     }
 
@@ -840,7 +841,9 @@ impl<'a> CircuitAnalyzer<'a> {
                 }
                 AbstractVal::constant()
             }
-            Statement::If { cond, then, r#else } => self.eval_if_stmt(cond, then, r#else.as_deref()),
+            Statement::If { cond, then, r#else } => {
+                self.eval_if_stmt(cond, then, r#else.as_deref())
+            }
             Statement::Expr { value } => self.eval_expr(value),
             Statement::Unimplemented | Statement::Noop => AbstractVal::constant(),
         }
@@ -1099,8 +1102,7 @@ impl<'a> CircuitAnalyzer<'a> {
         let weak_opening = opening_arg.is_some_and(|o| o.is_constant);
 
         if weak_opening && value_tainted {
-            let sources =
-                value_arg.map_or_default(|v| v.all_taint().origins_sorted());
+            let sources = value_arg.map_or_default(|v| v.all_taint().origins_sorted());
             for origin in sources {
                 self.push_finding(
                     AuditRule::WeakCommitmentRandomness,
@@ -1154,8 +1156,7 @@ impl<'a> CircuitAnalyzer<'a> {
             taint: summary.return_taint_from_witness.clone(),
             fields: BTreeMap::new(),
             witness_deps: summary.return_deps_from_witness.clone(),
-            is_constant: summary.returns_const_from_const
-                && arg_vals.iter().all(|a| a.is_constant),
+            is_constant: summary.returns_const_from_const && arg_vals.iter().all(|a| a.is_constant),
         };
         for (&param_idx, &direct) in &summary.return_taint_from_param {
             if let Some(arg) = arg_vals.get(param_idx) {
@@ -1479,11 +1480,7 @@ fn extract_wrapped_expr(val: &RuntimeValue) -> Option<Expression> {
     serde_json::from_value(jv).ok()
 }
 
-fn collect_vm_refs(
-    vm_ops: &[VmInstr],
-    exprs: &mut Vec<Expression>,
-    names: &mut BTreeSet<String>,
-) {
+fn collect_vm_refs(vm_ops: &[VmInstr], exprs: &mut Vec<Expression>, names: &mut BTreeSet<String>) {
     for instr in vm_ops {
         for v in instr.0.values() {
             collect_vm_refs_value(v, exprs, names);
@@ -1555,10 +1552,7 @@ fn is_mutating_adt_op(inv: &AdtOpInvocation) -> bool {
     )
 }
 
-fn dedup_and_filter_findings(
-    findings: Vec<StaticFinding>,
-    allow: &[String],
-) -> Vec<StaticFinding> {
+fn dedup_and_filter_findings(findings: Vec<StaticFinding>, allow: &[String]) -> Vec<StaticFinding> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for f in findings {
@@ -1600,10 +1594,7 @@ fn is_allowed(f: &StaticFinding, allow: &[String]) -> bool {
 
     let candidates = [
         format!("{}::{}.{}::{}", f.rule_id, f.contract, f.circuit, f.source),
-        format!(
-            "{}::{}.{}::{bare_source}",
-            f.rule_id, f.contract, f.circuit
-        ),
+        format!("{}::{}.{}::{bare_source}", f.rule_id, f.contract, f.circuit),
         format!("{}::{}.{}::{root_source}", f.rule_id, f.contract, f.circuit),
         format!("{}::{}", f.rule_id, f.source),
         format!("{}::{bare_source}", f.rule_id),
@@ -1615,9 +1606,7 @@ fn is_allowed(f: &StaticFinding, allow: &[String]) -> bool {
         root_source.to_owned(),
     ];
 
-    allow
-        .iter()
-        .any(|pat| candidates.iter().any(|c| c == pat))
+    allow.iter().any(|pat| candidates.iter().any(|c| c == pat))
 }
 
 // =====================================================================

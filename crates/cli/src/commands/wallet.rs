@@ -282,8 +282,14 @@ fn new(args: &WalletNewArgs) -> Result<()> {
     if let Some(addr) = &addresses.shielded_bech32 {
         kv.row("shielded address", crate::output::style::hash(addr));
     }
-    kv.row("coin pk (hex)", crate::output::style::dim(&addresses.coin_pk_hex));
-    kv.row("enc pk (hex)", crate::output::style::dim(&addresses.enc_pk_hex));
+    kv.row(
+        "coin pk (hex)",
+        crate::output::style::dim(&addresses.coin_pk_hex),
+    );
+    kv.row(
+        "enc pk (hex)",
+        crate::output::style::dim(&addresses.enc_pk_hex),
+    );
     kv.print();
     if args.show_mnemonic {
         println!();
@@ -716,12 +722,7 @@ async fn balance(args: WalletBalanceArgs, no_keychain: bool) -> Result<()> {
     };
     let synced = chain::sync_wallet(&session).await?;
 
-    print_balance(
-        &unlocked,
-        &session,
-        &synced,
-        crate::output::is_json(false),
-    );
+    print_balance(&unlocked, &session, &synced, crate::output::is_json(false));
     Ok(())
 }
 
@@ -817,10 +818,16 @@ fn print_balance_text(
 
     output::banner(
         &format!("Wallet: {}", unlocked.file.name),
-        Some(&format!("{} ({})", session.network.name, session.network.chain_kind)),
+        Some(&format!(
+            "{} ({})",
+            session.network.name, session.network.chain_kind
+        )),
     );
     let mut meta = output::Kv::new().indent(2);
-    meta.row("keystore", style::path(&unlocked.path.display().to_string()));
+    meta.row(
+        "keystore",
+        style::path(&unlocked.path.display().to_string()),
+    );
     meta.row(
         "unlock",
         if unlocked.from_keychain {
@@ -859,8 +866,14 @@ fn print_balance_text(
         "NIGHT",
         format!(
             "{}  {}",
-            style::amount(&format!("{} available", format_night(unshielded_summary.available))),
-            style::dim(&format!("({} pending)", format_night(unshielded_summary.pending)))
+            style::amount(&format!(
+                "{} available",
+                format_night(unshielded_summary.available)
+            )),
+            style::dim(&format!(
+                "({} pending)",
+                format_night(unshielded_summary.pending)
+            ))
         ),
     );
     bal.row(
@@ -1361,11 +1374,15 @@ async fn coins(args: WalletCoinsArgs, no_keychain: bool) -> Result<()> {
     if crate::output::is_json(false) {
         crate::output::print_json(&rows)?;
     } else if rows.is_empty() {
-        crate::output::hint(&format!("no shielded coins (network: {})", session.network.name));
+        crate::output::hint(&format!(
+            "no shielded coins (network: {})",
+            session.network.name
+        ));
     } else {
-        let mut table = crate::output::Table::new(&["idx", "color", "nonce", "value", "mt_index", "status"])
-            .align_right(&[0, 3, 4])
-            .with_rule();
+        let mut table =
+            crate::output::Table::new(&["idx", "color", "nonce", "value", "mt_index", "status"])
+                .align_right(&[0, 3, 4])
+                .with_rule();
         for r in &rows {
             let color_short = if r.color.len() > 12 {
                 format!("{}…", &r.color[..11])
@@ -1449,11 +1466,7 @@ fn account_add(args: &WalletAccountAddArgs) -> Result<()> {
     if let Some(m) = &args.mnemonic {
         config_edit::set(&path, &format!("accounts.{}.mnemonic", args.name), m)?;
     } else if let Some(env) = &args.mnemonic_env {
-        config_edit::set(
-            &path,
-            &format!("accounts.{}.mnemonic_env", args.name),
-            env,
-        )?;
+        config_edit::set(&path, &format!("accounts.{}.mnemonic_env", args.name), env)?;
     } else if let Some(ks) = &args.keystore {
         config_edit::set(&path, &format!("accounts.{}.wallet", args.name), ks)?;
     } else {
@@ -1526,9 +1539,15 @@ fn account_show(args: &WalletAccountShowArgs) -> Result<()> {
                     kv.row("source", "inline mnemonic");
                     kv.row("words", format!("{} word(s)", m.split_whitespace().count()));
                 } else if let Some(env) = &acct.mnemonic_env {
-                    kv.row("source", format!("env var {}", crate::output::style::cyan(env)));
+                    kv.row(
+                        "source",
+                        format!("env var {}", crate::output::style::cyan(env)),
+                    );
                 } else if let Some(ks) = &acct.wallet {
-                    kv.row("source", format!("wallet reference {}", crate::output::style::bold(ks)));
+                    kv.row(
+                        "source",
+                        format!("wallet reference {}", crate::output::style::bold(ks)),
+                    );
                 } else {
                     kv.row("source", crate::output::style::dim("(empty record)"));
                 }
@@ -1882,7 +1901,10 @@ fn print_sync_report(
         );
     } else {
         use crate::output::{self, style};
-        output::banner(&format!("Wallet Sync: {wallet_name}"), Some(&session.network.name));
+        output::banner(
+            &format!("Wallet Sync: {wallet_name}"),
+            Some(&session.network.name),
+        );
         let mut kv = output::Kv::new().indent(2);
         kv.row(
             "snapshot",

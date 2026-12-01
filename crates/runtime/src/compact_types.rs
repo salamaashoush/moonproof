@@ -654,8 +654,9 @@ where
     for item in items {
         out.push(f(item)?);
     }
-    out.try_into()
-        .map_err(|_| ValueProjectionError::new("Vector length mismatch after projection".to_owned()))
+    out.try_into().map_err(|_| {
+        ValueProjectionError::new("Vector length mismatch after projection".to_owned())
+    })
 }
 
 /// Define a typed contract front-end struct wrapping `IrExecutable<W>` plus its

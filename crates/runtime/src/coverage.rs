@@ -13,9 +13,7 @@
 
 use std::sync::Arc;
 
-use moonproof_runtime_ir::ir::{
-    CircuitBody, Expression, PathElement, RuntimeIr, Statement,
-};
+use moonproof_runtime_ir::ir::{CircuitBody, Expression, PathElement, RuntimeIr, Statement};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
@@ -680,9 +678,7 @@ mod tests {
     };
     use moonproof_runtime_ir::RuntimeValue;
 
-    use crate::{
-        CircuitCallContext, ConstructorContext, IrExecutable, NoWitnesses, TraceLevel,
-    };
+    use crate::{CircuitCallContext, ConstructorContext, IrExecutable, NoWitnesses, TraceLevel};
 
     #[allow(clippy::default_trait_access)]
     fn sample_ir() -> RuntimeIr {
@@ -783,8 +779,7 @@ mod tests {
     #[tokio::test]
     async fn collector_tracks_branches_asserts_reverts_and_internal_helpers() {
         let exec = IrExecutable::new(Arc::new(sample_ir()), Arc::new(NoWitnesses));
-        let signing_key =
-            moonproof_ledger::signatures::schnorr_signing_key(&[0x11u8; 32]).unwrap();
+        let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x11u8; 32]).unwrap();
         let coin_pk = crate::CoinPublicKey([0x22u8; 32]);
         let init = exec
             .initialize(

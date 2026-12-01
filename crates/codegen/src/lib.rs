@@ -267,21 +267,39 @@ pub fn name_profile(lang: Lang) -> moonproof_codegen_core::LangNameProfile {
             member: verbatim,
             type_name: verbatim,
             field: verbatim,
-            reserved_circuits: &["initialState", "ledger", "rawExecutable", "witnesses", "circuits"],
+            reserved_circuits: &[
+                "initialState",
+                "ledger",
+                "rawExecutable",
+                "witnesses",
+                "circuits",
+            ],
         },
         Lang::Python => LangNameProfile {
             lang: "python",
             member: to_snake,
             type_name: to_pascal,
             field: to_snake,
-            reserved_circuits: &["ledger", "address", "initial_state", "witnesses", "circuits"],
+            reserved_circuits: &[
+                "ledger",
+                "address",
+                "initial_state",
+                "witnesses",
+                "circuits",
+            ],
         },
         Lang::Ruby => LangNameProfile {
             lang: "ruby",
             member: to_snake,
             type_name: to_pascal,
             field: to_snake,
-            reserved_circuits: &["ledger", "address", "initial_state", "witnesses", "circuits"],
+            reserved_circuits: &[
+                "ledger",
+                "address",
+                "initial_state",
+                "witnesses",
+                "circuits",
+            ],
         },
         Lang::Swift => LangNameProfile {
             lang: "swift",
@@ -362,8 +380,12 @@ mod tests {
         assert!(out.source.contains("CounterWitnesses"));
         assert!(out.source.contains("pub struct CounterArgs"));
         assert!(out.source.contains("pub trait CounterWitnesses"));
-        assert!(out.source.contains("NoWitnesses as DefaultCounterWitnesses"));
-        assert!(out.source.contains("ScriptedWitnesses as MockCounterWitnesses"));
+        assert!(out
+            .source
+            .contains("NoWitnesses as DefaultCounterWitnesses"));
+        assert!(out
+            .source
+            .contains("ScriptedWitnesses as MockCounterWitnesses"));
         assert!(out.source.contains("pub type CounterPrivateState = ();"));
         assert!(out.source.contains("pub fn ledger<"));
         assert!(out.source.contains("pub struct CounterLedger"));
@@ -383,7 +405,9 @@ mod tests {
     fn registry_marks_private_state_as_value() {
         let typed = load_typed_contract_ir("registry", &fixture_dir("registry")).unwrap();
         let out = emit(&typed, Lang::Rust).unwrap();
-        assert!(out.source.contains("pub type RegistryPrivateState = RuntimeValue;"));
+        assert!(out
+            .source
+            .contains("pub type RegistryPrivateState = RuntimeValue;"));
         assert!(out.source.contains("pub async fn increment_by"));
     }
 

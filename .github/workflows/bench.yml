@@ -10,10 +10,19 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
   RUSTUP_MAX_RETRIES: 10
+  # Smoke-test compilation on 2-core GitHub runners: avoid single-CGU LTO
+  # which exceeds runner time/memory budgets.
+  CARGO_PROFILE_BENCH_LTO: "false"
+  CARGO_PROFILE_BENCH_CODEGEN_UNITS: "16"
+  CARGO_PROFILE_BENCH_OPT_LEVEL: "2"
 
 # Builds and runs the criterion bench suite under crates/cli/benches/
 # in `--quick` mode so a regression in the bench surface itself

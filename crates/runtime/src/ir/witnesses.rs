@@ -108,7 +108,8 @@ impl ScriptedWitnesses {
     where
         F: Fn(&Value, &Value) -> Result<WitnessResult> + Send + Sync + 'static,
     {
-        self.scripts.insert(witness_name.into(), std::sync::Arc::new(f));
+        self.scripts
+            .insert(witness_name.into(), std::sync::Arc::new(f));
         self
     }
 

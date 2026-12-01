@@ -23,7 +23,7 @@ Full concatenated documentation for LLMs: /llms-full.txt
 
 - [Multi-Language Overview](/sdks/overview): Moonproof generates strongly typed contract bindings for **9 target languages** from a single compiled Compact contract (`runtime-ir.cbor` or lifted `contract/index.js`), backed by
 - [Rust SDK](/sdks/rust): Moonproof exposes a single top-level Rust crate (`moonproof`) so application crates never need to depend on internal `moonproof-*` sub-crates.
-- [TypeScript, Node & WASM](/sdks/typescript): Moonproof ships three complementary npm packages for Bun, Node.js, and browsers:
+- [TypeScript, Node & WASM](/sdks/typescript): Moonproof ships four complementary npm packages for Bun, Node.js, and browsers:
 - [Python, Go, Kotlin, Swift, C#, Ruby](/sdks/ffi-languages): All six UniFFI host languages ship prebuilt native binaries for Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `arm64`), and Windows (`x86_64`), and share the exact same simulator, 
 ## Reference
 

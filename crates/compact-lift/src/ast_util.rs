@@ -182,8 +182,10 @@ pub fn has_exact_keys_2(obj: &ObjectExpression<'_>, k1: &str, k2: &str) -> bool 
     if obj.properties.len() != 2 {
         return false;
     }
-    let (oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p0), oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p1)) =
-        (&obj.properties[0], &obj.properties[1])
+    let (
+        oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p0),
+        oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p1),
+    ) = (&obj.properties[0], &obj.properties[1])
     else {
         return false;
     };

@@ -186,8 +186,9 @@ fn cmd_list(_args: &PkgListArgs) -> Result<()> {
         return Ok(());
     }
 
-    let mut table = crate::output::Table::new(&["package", "status", "source", "rev", "pragma", "sha256"])
-        .with_rule();
+    let mut table =
+        crate::output::Table::new(&["package", "status", "source", "rev", "pragma", "sha256"])
+            .with_rule();
     for (name, spec) in &cfg.merged.dependencies {
         let locked = lock.as_ref().and_then(|l| l.packages.get(name));
         if let Some(entry) = locked {
@@ -199,7 +200,10 @@ fn cmd_list(_args: &PkgListArgs) -> Result<()> {
                 crate::output::style::cyan(&entry.source),
                 crate::output::style::dim(&rev[..rev.len().min(12)]),
                 crate::output::style::dim(pragma),
-                crate::output::style::hash(&format!("{}…", &entry.sha256[..12.min(entry.sha256.len())])),
+                crate::output::style::hash(&format!(
+                    "{}…",
+                    &entry.sha256[..12.min(entry.sha256.len())]
+                )),
             ]);
         } else {
             let src = spec

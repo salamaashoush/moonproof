@@ -20,8 +20,7 @@ use tree_sitter::Tree;
 
 use crate::line_index::LineIndex;
 use crate::syntax::{
-    find_privacy_sink_range, flatten_symbols, snap_compiler_range, CompactSymbol,
-    CompactSymbolKind,
+    find_privacy_sink_range, flatten_symbols, snap_compiler_range, CompactSymbol, CompactSymbolKind,
 };
 
 /// Discovered Moonproof project context for a `.compact` document.
@@ -309,9 +308,10 @@ fn append_privacy_diagnostics(
     let Some(ir) = load_runtime_ir(out_dir) else {
         return;
     };
-    let contract_name = source_path
-        .file_stem()
-        .map_or_else(|| "contract".to_owned(), |s| s.to_string_lossy().into_owned());
+    let contract_name = source_path.file_stem().map_or_else(
+        || "contract".to_owned(),
+        |s| s.to_string_lossy().into_owned(),
+    );
     let audit_opts = StaticAuditOptions {
         allow,
         taint_args: false,
@@ -546,7 +546,11 @@ mod tests {
     fn resolves_package_imports_and_lists_completions() {
         let tmp = tempfile::tempdir().unwrap();
         let project = tmp.path();
-        std::fs::write(project.join("moonproof.toml"), "[project]\nname = \"demo\"\n").unwrap();
+        std::fs::write(
+            project.join("moonproof.toml"),
+            "[project]\nname = \"demo\"\n",
+        )
+        .unwrap();
         let oz_access = project.join(".moonproof/deps/openzeppelin/access");
         std::fs::create_dir_all(&oz_access).unwrap();
         let ownable = oz_access.join("Ownable.compact");
@@ -567,7 +571,11 @@ mod tests {
     fn loads_profile_hints_from_dot_moonproof_profile() {
         let tmp = tempfile::tempdir().unwrap();
         let project = tmp.path();
-        std::fs::write(project.join("moonproof.toml"), "[project]\nname = \"demo\"\n").unwrap();
+        std::fs::write(
+            project.join("moonproof.toml"),
+            "[project]\nname = \"demo\"\n",
+        )
+        .unwrap();
         std::fs::write(
             project.join(".moonproof-profile"),
             r#"{

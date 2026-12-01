@@ -1280,11 +1280,12 @@ For complex multi-contract suites (such as cross-contract calls, custom witness 
 
 # TypeScript, Node & Browser WASM
 
-Moonproof ships three complementary npm packages for Bun, Node.js, and browsers:
+Moonproof ships four complementary npm packages for Bun, Node.js, and browsers:
 
 | Package | Purpose |
 | --- | --- |
 | **`@moonproof/sdk`** | Drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` plus local native proving, CLI proving, fallback composition, and dApp wallet connection (`connectWallet`). |
+| **`@moonproof/midnight-js-provider`** | Bridges Moonproof's local/remote prover and wallet providers directly into `@midnightntwrk/midnight-js` 5 contract call pipelines. |
 | **`@moonproof/node`** | Native NAPI addon (and browser `wasm-bindgen` build) exposing chains, contracts, simulator, wallet, prover, and indexer to Bun/Node/browsers. |
 | **`@moonproof/runtime`** | Lightweight Compact contract runtime imported by generated TypeScript bindings — strictly isolated from toolchain crates and kept under an **800 KB gzipped** WASM budget. |
 

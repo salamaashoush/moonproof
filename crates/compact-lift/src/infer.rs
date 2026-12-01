@@ -150,7 +150,13 @@ impl Sigs {
     /// helper's own, by uniq; otherwise the one its name shares.
     fn def_entry(&mut self, c: &CircuitDefRef<'_>) -> &mut Sig {
         match (c.known.is_none(), c.uniq) {
-            (true, Some(u)) => &mut self.2.entry(u).or_insert_with(|| (c.name.to_owned(), Sig::default())).1,
+            (true, Some(u)) => {
+                &mut self
+                    .2
+                    .entry(u)
+                    .or_insert_with(|| (c.name.to_owned(), Sig::default()))
+                    .1
+            }
             _ => self.0.entry(c.name.to_owned()).or_default(),
         }
     }
@@ -524,61 +530,61 @@ struct PassObservations {
     var_uses: Vec<Vec<(String, TypeDescriptor)>>,
 }
 
-    fn observe_pass(
-        circuits: &[CircuitDefRef<'_>],
-        sigs: &Sigs,
-        ref_seeds: &[Vec<(String, TypeDescriptor)>],
-        local_hints: &[Env],
-    ) -> PassObservations {
-        let mut obs = PassObservations {
-            callsites: FxHashMap::default(),
-            results: Vec::with_capacity(circuits.len()),
-            result_obs: FxHashMap::default(),
-            var_uses: Vec::with_capacity(circuits.len()),
-        };
-        let mut env = Env::default();
-        let mut inf = Inferrer {
-            sigs,
-            obs: Vec::new(),
-            obs_result: Vec::new(),
-            var_obs: Vec::new(),
-            assign_types: Vec::new(),
-        };
-        for (ci, c) in circuits.iter().enumerate() {
-            env.clear();
-            let def_sig = sigs.for_def(c);
-            for (i, p) in c.params.iter().enumerate() {
-                let ty = def_sig
-                    .and_then(|s| s.args.get(i))
-                    .cloned()
-                    .unwrap_or(UNKNOWN);
-                env.insert(p.clone(), ty);
-            }
-            for (name, td) in &ref_seeds[ci] {
-                env.entry(name.clone()).or_insert_with(|| td.clone());
-            }
-            for (name, td) in &local_hints[ci] {
-                env.entry(name.clone()).or_insert_with(|| td.clone());
-            }
-
-            let result_expect = def_sig.map_or(UNKNOWN, |s| s.result.clone());
-            inf.obs.clear();
-            inf.obs_result.clear();
-            inf.var_obs.clear();
-            // Zero-clone borrowed observation pass — walks `&c.body` directly
-            // without cloning or rebuilding any AST nodes.
-            let rty = inf.observe_stmt(c.body, &result_expect, &mut env);
-            obs.results.push(rty);
-            for (callee, atypes) in inf.obs.drain(..) {
-                obs.callsites.entry(callee).or_default().push(atypes);
-            }
-            for (callee, rt) in inf.obs_result.drain(..) {
-                obs.result_obs.entry(callee).or_default().push(rt);
-            }
-            obs.var_uses.push(std::mem::take(&mut inf.var_obs));
+fn observe_pass(
+    circuits: &[CircuitDefRef<'_>],
+    sigs: &Sigs,
+    ref_seeds: &[Vec<(String, TypeDescriptor)>],
+    local_hints: &[Env],
+) -> PassObservations {
+    let mut obs = PassObservations {
+        callsites: FxHashMap::default(),
+        results: Vec::with_capacity(circuits.len()),
+        result_obs: FxHashMap::default(),
+        var_uses: Vec::with_capacity(circuits.len()),
+    };
+    let mut env = Env::default();
+    let mut inf = Inferrer {
+        sigs,
+        obs: Vec::new(),
+        obs_result: Vec::new(),
+        var_obs: Vec::new(),
+        assign_types: Vec::new(),
+    };
+    for (ci, c) in circuits.iter().enumerate() {
+        env.clear();
+        let def_sig = sigs.for_def(c);
+        for (i, p) in c.params.iter().enumerate() {
+            let ty = def_sig
+                .and_then(|s| s.args.get(i))
+                .cloned()
+                .unwrap_or(UNKNOWN);
+            env.insert(p.clone(), ty);
         }
-        obs
+        for (name, td) in &ref_seeds[ci] {
+            env.entry(name.clone()).or_insert_with(|| td.clone());
+        }
+        for (name, td) in &local_hints[ci] {
+            env.entry(name.clone()).or_insert_with(|| td.clone());
+        }
+
+        let result_expect = def_sig.map_or(UNKNOWN, |s| s.result.clone());
+        inf.obs.clear();
+        inf.obs_result.clear();
+        inf.var_obs.clear();
+        // Zero-clone borrowed observation pass — walks `&c.body` directly
+        // without cloning or rebuilding any AST nodes.
+        let rty = inf.observe_stmt(c.body, &result_expect, &mut env);
+        obs.results.push(rty);
+        for (callee, atypes) in inf.obs.drain(..) {
+            obs.callsites.entry(callee).or_default().push(atypes);
+        }
+        for (callee, rt) in inf.obs_result.drain(..) {
+            obs.result_obs.entry(callee).or_default().push(rt);
+        }
+        obs.var_uses.push(std::mem::take(&mut inf.var_obs));
     }
+    obs
+}
 
 fn apply_call_observations(
     circuits: &[CircuitDefRef<'_>],
@@ -671,10 +677,7 @@ fn apply_use_sites(
     changed
 }
 
-fn update_local_hints(
-    var_uses: &[Vec<(String, TypeDescriptor)>],
-    local_hints: &mut [Env],
-) -> bool {
+fn update_local_hints(var_uses: &[Vec<(String, TypeDescriptor)>], local_hints: &mut [Env]) -> bool {
     let mut changed = false;
     for (ci, uses) in var_uses.iter().enumerate() {
         let hints = &mut local_hints[ci];
@@ -823,8 +826,12 @@ fn visit_expr_children<'a>(e: &'a Expression, f: &mut impl FnMut(&'a Expression)
         | Expression::CastFromEnum { value, .. }
         | Expression::CastToEnum { value, .. }
         | Expression::Emit { payload: value, .. } => f(value),
-        Expression::Call { arguments: items, .. }
-        | Expression::New { arguments: items, .. }
+        Expression::Call {
+            arguments: items, ..
+        }
+        | Expression::New {
+            arguments: items, ..
+        }
         | Expression::Seq { items } => {
             for item in items {
                 f(item);
@@ -959,12 +966,17 @@ impl Inferrer<'_> {
                 env.insert(binding.name.clone(), ty);
                 UNKNOWN
             }
-            Statement::Expr { value } => self.observe_expr_inner::<RECORD>(value, Some(result), env),
+            Statement::Expr { value } => {
+                self.observe_expr_inner::<RECORD>(value, Some(result), env)
+            }
             _ => UNKNOWN,
         }
     }
 
-    #[expect(clippy::too_many_lines, reason = "borrowed read-only mirror of `expr` dispatch")]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "borrowed read-only mirror of `expr` dispatch"
+    )]
     fn observe_expr_inner<const RECORD: bool>(
         &mut self,
         expr: &Expression,
@@ -1055,7 +1067,8 @@ impl Inferrer<'_> {
                     }
                 }
                 if RECORD {
-                    self.obs.push(((function.clone(), *function_uniq), arg_types));
+                    self.obs
+                        .push(((function.clone(), *function_uniq), arg_types));
                     if let Some(e) = expected {
                         self.obs_result
                             .push(((function.clone(), *function_uniq), e.clone()));
@@ -1186,12 +1199,12 @@ impl Inferrer<'_> {
                 let has_spread = items.iter().any(|it| it.kind == "spread");
                 let mut total_len: u32 = 0;
                 let mut inferred_elt: Option<TypeDescriptor> = None;
-                let mut inferred_tuple_tys: Vec<TypeDescriptor> = if has_known_expected || has_spread
-                {
-                    Vec::new()
-                } else {
-                    Vec::with_capacity(items.len())
-                };
+                let mut inferred_tuple_tys: Vec<TypeDescriptor> =
+                    if has_known_expected || has_spread {
+                        Vec::new()
+                    } else {
+                        Vec::with_capacity(items.len())
+                    };
                 for (i, it) in items.iter().enumerate() {
                     if it.kind == "spread" {
                         let vt = self.observe_expr_inner::<RECORD>(&it.value, None, env);
@@ -1268,8 +1281,8 @@ impl Inferrer<'_> {
                                 }
                             }
                             TypeDescriptor::Tuple { types } => {
-                                total_len =
-                                    total_len.saturating_add(u32::try_from(types.len()).unwrap_or(u32::MAX));
+                                total_len = total_len
+                                    .saturating_add(u32::try_from(types.len()).unwrap_or(u32::MAX));
                             }
                             _ => {}
                         }
@@ -1305,16 +1318,14 @@ impl Inferrer<'_> {
             } => {
                 let mut elt_types = Vec::with_capacity(arguments.len());
                 for a in arguments {
-                    let coll_ty = a
-                        .get("value")
-                        .map(rv_to_expr)
-                        .map_or(UNKNOWN, |e| self.observe_expr_inner::<RECORD>(&e, None, env));
+                    let coll_ty = a.get("value").map(rv_to_expr).map_or(UNKNOWN, |e| {
+                        self.observe_expr_inner::<RECORD>(&e, None, env)
+                    });
                     elt_types.push(vector_elt(&coll_ty));
                 }
-                let acc_ty = initial
-                    .get("value")
-                    .map(rv_to_expr)
-                    .map_or(UNKNOWN, |e| self.observe_expr_inner::<RECORD>(&e, None, env));
+                let acc_ty = initial.get("value").map(rv_to_expr).map_or(UNKNOWN, |e| {
+                    self.observe_expr_inner::<RECORD>(&e, None, env)
+                });
                 let mut params = vec![acc_ty.clone()];
                 params.extend(elt_types);
                 if let Some(name) = fref_name(function) {
@@ -1324,7 +1335,8 @@ impl Inferrer<'_> {
                     }
                     acc_ty
                 } else if is_lambda(function) {
-                    let lres = self.observe_lambda::<RECORD>(function, &params, opt_ref(&acc_ty), env);
+                    let lres =
+                        self.observe_lambda::<RECORD>(function, &params, opt_ref(&acc_ty), env);
                     pick_type(acc_ty, lres)
                 } else {
                     acc_ty
@@ -1337,17 +1349,13 @@ impl Inferrer<'_> {
             } => {
                 let mut elt_types = Vec::with_capacity(arguments.len());
                 for a in arguments {
-                    let coll_ty = a
-                        .get("value")
-                        .map(rv_to_expr)
-                        .map_or(UNKNOWN, |e| self.observe_expr_inner::<RECORD>(&e, None, env));
+                    let coll_ty = a.get("value").map(rv_to_expr).map_or(UNKNOWN, |e| {
+                        self.observe_expr_inner::<RECORD>(&e, None, env)
+                    });
                     elt_types.push(vector_elt(&coll_ty));
                 }
                 let fres = if let Some(name) = fref_name(function) {
-                    let fres = self
-                        .sigs
-                        .get(&name)
-                        .map_or(UNKNOWN, |s| s.result.clone());
+                    let fres = self.sigs.get(&name).map_or(UNKNOWN, |s| s.result.clone());
                     if RECORD {
                         self.obs.push(((name, None), elt_types));
                     }
@@ -1473,7 +1481,10 @@ impl Inferrer<'_> {
                     exp.clone()
                 } else if !matches!(to, TypeDescriptor::Unknown) {
                     to.clone()
-                } else if matches!(types::unwrap_alias(&vt), TypeDescriptor::Enum { .. } | TypeDescriptor::Boolean) {
+                } else if matches!(
+                    types::unwrap_alias(&vt),
+                    TypeDescriptor::Enum { .. } | TypeDescriptor::Boolean
+                ) {
                     byte_type()
                 } else {
                     vt
@@ -1625,7 +1636,10 @@ impl Inferrer<'_> {
         }
     }
 
-    #[expect(clippy::too_many_lines, reason = "central IR expression inference dispatch")]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "central IR expression inference dispatch"
+    )]
     fn expr(
         &mut self,
         expr: Expression,
@@ -1733,7 +1747,14 @@ impl Inferrer<'_> {
                 payload_length,
                 payload,
                 vm_ops,
-            } => self.expr_emit(event_version, event_tag, payload_length, payload, vm_ops, env),
+            } => self.expr_emit(
+                event_version,
+                event_tag,
+                payload_length,
+                payload,
+                vm_ops,
+                env,
+            ),
             other => {
                 let ty = expected.cloned().unwrap_or(UNKNOWN);
                 (other, ty)
@@ -2101,8 +2122,7 @@ impl Inferrer<'_> {
                     }
                     it
                 } else {
-                    let item_exp = exp_vec_elt
-                        .or_else(|| exp_tuple_tys.and_then(|ts| ts.get(i)));
+                    let item_exp = exp_vec_elt.or_else(|| exp_tuple_tys.and_then(|ts| ts.get(i)));
                     let (v, vt) = self.expr(it.value, item_exp, env);
                     let v = match item_exp {
                         Some(target) => coerce(v, &vt, target),
@@ -2127,7 +2147,10 @@ impl Inferrer<'_> {
             }
         } else if inferred_tuple_tys.is_empty() {
             TypeDescriptor::Tuple { types: Vec::new() }
-        } else if inferred_tuple_tys.iter().all(|t| !matches!(t, TypeDescriptor::Unknown)) {
+        } else if inferred_tuple_tys
+            .iter()
+            .all(|t| !matches!(t, TypeDescriptor::Unknown))
+        {
             // If every element shares the same type, leave unknown unless context asks,
             // except preserve tuple type for multi-element heterogeneous tuples.
             let first = &inferred_tuple_tys[0];
@@ -2265,10 +2288,7 @@ impl Inferrer<'_> {
             })
             .collect();
         let (function, fres) = if let Some(name) = fref_name(&function) {
-            let fres = self
-                .sigs
-                .get(&name)
-                .map_or(UNKNOWN, |s| s.result.clone());
+            let fres = self.sigs.get(&name).map_or(UNKNOWN, |s| s.result.clone());
             self.obs.push(((name, None), elt_types));
             (function, fres)
         } else if is_lambda(&function) {
@@ -2645,11 +2665,9 @@ impl Inferrer<'_> {
         expected: Option<&TypeDescriptor>,
     ) -> (Expression, TypeDescriptor) {
         let resolved = match (&of_type, expected) {
-            (
-                TypeDescriptor::Vector { elt_type, .. },
-                Some(exp),
-            ) if matches!(elt_type.as_ref(), TypeDescriptor::Unknown)
-                && !matches!(exp, TypeDescriptor::Unknown) =>
+            (TypeDescriptor::Vector { elt_type, .. }, Some(exp))
+                if matches!(elt_type.as_ref(), TypeDescriptor::Unknown)
+                    && !matches!(exp, TypeDescriptor::Unknown) =>
             {
                 exp.clone()
             }
@@ -2899,8 +2917,8 @@ impl Inferrer<'_> {
         right: Expression,
         env: &Env,
     ) -> (Expression, TypeDescriptor) {
-        if let Some(field_ty) = explicit_type
-            .filter(|t| FieldType::of_descriptor(types::unwrap_alias(t)).is_some())
+        if let Some(field_ty) =
+            explicit_type.filter(|t| FieldType::of_descriptor(types::unwrap_alias(t)).is_some())
         {
             let (left, lt) = self.expr(left, Some(&field_ty), env);
             let (right, rt) = self.expr(right, Some(&field_ty), env);

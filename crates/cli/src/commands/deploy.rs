@@ -61,7 +61,9 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
     let target_sections = resolve_targets(&cfg.merged.contracts, &args.contracts)?;
     if target_sections.is_empty() {
         if json {
-            crate::output::print_json(&serde_json::json!({ "deployed": [], "message": "no contracts matched" }))?;
+            crate::output::print_json(
+                &serde_json::json!({ "deployed": [], "message": "no contracts matched" }),
+            )?;
         } else {
             crate::output::hint("no contracts matched — nothing to deploy");
         }
@@ -116,9 +118,13 @@ async fn run_async(args: DeployArgs, no_keychain: bool) -> Result<()> {
 
     if machine.all_completed_for_resume() {
         if json {
-            crate::output::print_json(&serde_json::json!({ "resumed": 0, "message": "every requested contract is already completed" }))?;
+            crate::output::print_json(
+                &serde_json::json!({ "resumed": 0, "message": "every requested contract is already completed" }),
+            )?;
         } else {
-            crate::output::success("nothing to resume — every requested contract is already completed");
+            crate::output::success(
+                "nothing to resume — every requested contract is already completed",
+            );
         }
         return Ok(());
     }
@@ -330,10 +336,12 @@ async fn execute_deploy_attempt(
         .map_err(|e| AttemptError::fatal("build-sentinels", e))?;
     let constructor_args = build_constructor_args(section, &typed, &sentinels)
         .map_err(|e| AttemptError::fatal("encode-constructor-args", e))?;
-    let executable =
-        IrExecutable::from_path(&plan.runtime_ir_path, Arc::new(moonproof_runtime::NoWitnesses))
-            .with_context(|| format!("loading IrExecutable for `{name}`"))
-            .map_err(|e| AttemptError::fatal("load-executable", e))?;
+    let executable = IrExecutable::from_path(
+        &plan.runtime_ir_path,
+        Arc::new(moonproof_runtime::NoWitnesses),
+    )
+    .with_context(|| format!("loading IrExecutable for `{name}`"))
+    .map_err(|e| AttemptError::fatal("load-executable", e))?;
     let planned = load_planned_circuits(&typed, &providers)
         .await
         .map_err(|e| AttemptError::fatal("load-verifier-keys", e))?;
@@ -386,11 +394,16 @@ async fn execute_deploy_attempt(
     .map_err(|e| AttemptError::fatal("oversize-precheck", e))?;
 
     let mut rng = new_entropy_rng();
-    match Box::pin(deploy_contract(&mut rng, executable, providers, deploy_opts)).await {
+    match Box::pin(deploy_contract(
+        &mut rng,
+        executable,
+        providers,
+        deploy_opts,
+    ))
+    .await
+    {
         Ok(deployed) => Ok(ContractOutcome::Deployed {
-            address: moonproof_runtime::state::contract_address_to_hex(
-                deployed.contract_address(),
-            ),
+            address: moonproof_runtime::state::contract_address_to_hex(deployed.contract_address()),
             tx_hash: deployed.finalized_deploy_tx().tx_hash.0.clone(),
         }),
         Err(e) => {
@@ -689,7 +702,10 @@ fn emit_failure_line(name: &str, err: &anyhow::Error, json: bool) {
             })
         );
     } else {
-        crate::output::fail(&format!("{}: {err:#}", crate::output::err_style::bold(name)));
+        crate::output::fail(&format!(
+            "{}: {err:#}",
+            crate::output::err_style::bold(name)
+        ));
     }
 }
 
@@ -806,9 +822,8 @@ pub(crate) fn build_providers_with_callees(
 
     let _node_url = Url::parse(&session.network.node_ws).context("parsing node WebSocket URL")?;
     let wait_stage = resolve_wait_stage(wait, &session.network);
-    let midnight = Arc::new(
-        NodeClientMidnightProvider::new(session.node.clone()).with_wait_stage(wait_stage),
-    );
+    let midnight =
+        Arc::new(NodeClientMidnightProvider::new(session.node.clone()).with_wait_stage(wait_stage));
 
     let mut providers = ErasedProviders::builder()
         .private_state(private_state)

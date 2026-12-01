@@ -216,7 +216,10 @@ const BUILTIN_NAMES: &[&str] = &[
 #[must_use]
 pub fn lookup_compact_docs(query: &str) -> Value {
     let trimmed = query.trim();
-    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("cheatsheet") || trimmed.eq_ignore_ascii_case("overview") {
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("cheatsheet")
+        || trimmed.eq_ignore_ascii_case("overview")
+    {
         return json!({
             "query": trimmed,
             "kind": "cheatsheet",
@@ -261,7 +264,11 @@ pub fn lookup_compact_docs(query: &str) -> Value {
         });
     }
 
-    if lower.contains("profile") || lower.contains("cliff") || lower.contains("test") || lower.contains("trace") {
+    if lower.contains("profile")
+        || lower.contains("cliff")
+        || lower.contains("test")
+        || lower.contains("trace")
+    {
         return json!({
             "query": trimmed,
             "kind": "testing_and_profiling",

@@ -41,8 +41,8 @@ pub(crate) async fn submit_proven_bytes(
         cfg.merged.private_state.as_ref(),
     )?;
 
-    let proven = ProvenTx::from_tagged_bytes(&bytes)
-        .map_err(|e| anyhow!("decode ProvenTx: {e}"))?;
+    let proven =
+        ProvenTx::from_tagged_bytes(&bytes).map_err(|e| anyhow!("decode ProvenTx: {e}"))?;
     let finalized_tx = providers
         .wallet()
         .balance_tx(proven, None)

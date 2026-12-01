@@ -4,7 +4,7 @@
    Inter Tight + Inter + JetBrains Mono
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 /* ── Light Mode (Default when not .rp-dark) ────────────────── */
 :root {
@@ -25,6 +25,12 @@
   --mp-brand-soft: rgba(79, 70, 229, 0.08);
   --mp-teal: #0d9488;
   --mp-teal-soft: rgba(13, 148, 136, 0.09);
+  --mp-hero-glow: radial-gradient(
+    ellipse 70% 55% at 22% 0%,
+    rgba(79, 70, 229, 0.08) 0%,
+    rgba(13, 148, 136, 0.05) 45%,
+    transparent 75%
+  );
 
   --rp-c-bg: var(--mp-bg);
   --rp-c-bg-soft: var(--mp-bg-soft);
@@ -47,8 +53,8 @@
 html.rp-dark {
   --mp-bg: #070910;
   --mp-bg-soft: #0d111a;
-  --mp-bg-card: #111624;
-  --mp-bg-code: #121826;
+  --mp-bg-card: #0f1422;
+  --mp-bg-code: #101626;
   --mp-text-0: #ffffff;
   --mp-text-1: #eef2ff;
   --mp-text-2: #a5b4cf;
@@ -62,6 +68,12 @@ html.rp-dark {
   --mp-brand-soft: rgba(129, 140, 248, 0.12);
   --mp-teal: #2dd4bf;
   --mp-teal-soft: rgba(45, 212, 191, 0.11);
+  --mp-hero-glow: radial-gradient(
+    ellipse 70% 60% at 20% 0%,
+    rgba(99, 102, 241, 0.17) 0%,
+    rgba(45, 212, 191, 0.08) 48%,
+    transparent 76%
+  );
 
   --rp-c-bg: var(--mp-bg);
   --rp-c-bg-soft: var(--mp-bg-soft);
@@ -94,9 +106,13 @@ html.rp-dark {
 /* ── Hero Landing Section ──────────────────────────────────── */
 .mp-hero {
   position: relative;
-  padding: 2.75rem 0 2.25rem;
-  border-bottom: 1px solid var(--mp-border);
-  margin-bottom: 2.25rem;
+  padding: 2.75rem 1.75rem 2.25rem;
+  border: 1px solid var(--mp-border);
+  border-radius: 18px;
+  background-image: var(--mp-hero-glow);
+  background-color: var(--mp-bg-soft);
+  margin: 0.5rem 0 2rem;
+  overflow: hidden;
 }
 
 .mp-eyebrow {
@@ -104,7 +120,7 @@ html.rp-dark {
   align-items: center;
   gap: 0.5rem;
   font-family: var(--rp-font-family-mono);
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -118,10 +134,10 @@ html.rp-dark {
 
 .mp-h1 {
   font-family: var(--mp-font-display) !important;
-  font-size: clamp(2.25rem, 4.4vw, 3.4rem) !important;
+  font-size: clamp(2.15rem, 4.2vw, 3.35rem) !important;
   font-weight: 700 !important;
-  line-height: 1.08 !important;
-  letter-spacing: -0.03em !important;
+  line-height: 1.07 !important;
+  letter-spacing: -0.035em !important;
   color: var(--mp-text-0) !important;
   margin: 0 0 1.1rem !important;
   border: none !important;
@@ -136,18 +152,18 @@ html.rp-dark {
 }
 
 .mp-hero-sub {
-  font-size: 1.1rem;
+  font-size: 1.08rem;
   line-height: 1.65;
   color: var(--mp-text-2);
-  max-width: 44rem;
-  margin: 0 0 1.75rem;
+  max-width: 46rem;
+  margin: 0 0 1.65rem;
 }
 
 .mp-cta-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-bottom: 1.75rem;
+  gap: 0.7rem;
+  margin-bottom: 1.65rem;
 }
 
 .mp-btn {
@@ -155,7 +171,7 @@ html.rp-dark {
   align-items: center;
   gap: 0.45rem;
   padding: 0.65rem 1.25rem;
-  border-radius: 8px;
+  border-radius: 9px;
   font-weight: 600;
   font-size: 0.92rem;
   text-decoration: none !important;
@@ -170,7 +186,7 @@ html.rp-dark {
 
 .mp-btn--primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 8px 24px rgba(79, 70, 229, 0.36);
+  box-shadow: 0 8px 26px rgba(79, 70, 229, 0.38);
 }
 
 .mp-btn--outline {
@@ -184,19 +200,38 @@ html.rp-dark {
   color: var(--mp-brand) !important;
 }
 
+/* ── Multi-OS Install Box ──────────────────────────────────── */
+.mp-install-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
 .mp-install-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.65rem;
   background: var(--mp-bg-code);
   border: 1px solid var(--mp-border-strong);
   border-radius: 10px;
-  padding: 0.75rem 1rem;
+  padding: 0.68rem 0.95rem;
   font-family: var(--rp-font-family-mono);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   color: var(--mp-text-1);
   overflow-x: auto;
+  white-space: nowrap;
+}
+
+.mp-install-os {
+  flex: none;
+  font-size: 0.69rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--mp-brand);
+  background: var(--mp-brand-soft);
+  border-radius: 5px;
+  padding: 0.16rem 0.48rem;
 }
 
 .mp-install-prompt {
@@ -205,10 +240,103 @@ html.rp-dark {
   user-select: none;
 }
 
+/* ── Key Metric Strip ──────────────────────────────────────── */
+.mp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 2.25rem;
+}
+
+.mp-stat {
+  padding: 1rem 1.1rem;
+  background: var(--mp-bg-card);
+  border: 1px solid var(--mp-border);
+  border-radius: 12px;
+  text-align: left;
+}
+
+.mp-stat__num {
+  font-family: var(--mp-font-display);
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  background: linear-gradient(120deg, var(--mp-brand) 0%, var(--mp-teal) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.mp-stat__label {
+  margin-top: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--mp-text-2);
+}
+
+/* ── Terminal Showcase Window ──────────────────────────────── */
+.mp-terminal {
+  margin: 1.25rem 0 2.25rem;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: #0b0f1c;
+  color: #e2e8f0;
+  box-shadow: 0 18px 42px rgba(7, 9, 16, 0.32);
+  overflow: hidden;
+}
+
+.mp-terminal__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1rem;
+  background: #11172a;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
+.mp-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.mp-dot--r { background: #f87171; }
+.mp-dot--y { background: #fbbf24; }
+.mp-dot--g { background: #34d399; }
+
+.mp-terminal__title {
+  margin-left: 0.45rem;
+  color: #cbd5e1;
+}
+
+.mp-terminal__body {
+  margin: 0 !important;
+  padding: 1.1rem 1.25rem !important;
+  background: transparent !important;
+  border: none !important;
+  font-family: var(--rp-font-family-mono) !important;
+  font-size: 0.81rem !important;
+  line-height: 1.65 !important;
+  overflow-x: auto;
+  color: #e2e8f0;
+}
+
+.mp-t-dim { color: #64748b; }
+.mp-t-cyan { color: #38bdf8; }
+.mp-t-teal { color: #2dd4bf; }
+.mp-t-green { color: #4ade80; }
+.mp-t-amber { color: #fbbf24; }
+.mp-t-indigo { color: #a5b4fc; }
+.mp-t-bold { font-weight: 600; color: #ffffff; }
+
 /* ── Capability Cards Grid ─────────────────────────────────── */
 .mp-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
   gap: 1rem;
   margin: 1.25rem 0 2.25rem;
 }
@@ -217,10 +345,10 @@ html.rp-dark {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
-  padding: 1.2rem 1.25rem;
+  padding: 1.25rem 1.3rem;
   background: var(--mp-bg-card);
   border: 1px solid var(--mp-border);
-  border-radius: 12px;
+  border-radius: 13px;
   text-decoration: none !important;
   transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
 }
@@ -228,15 +356,16 @@ html.rp-dark {
 .mp-card:hover {
   border-color: var(--mp-brand);
   transform: translateY(-2px);
-  box-shadow: 0 10px 28px rgba(79, 70, 229, 0.12);
+  box-shadow: 0 12px 30px rgba(79, 70, 229, 0.14);
 }
 
 .mp-card__badge {
   display: inline-flex;
   align-self: flex-start;
   font-family: var(--rp-font-family-mono);
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   font-weight: 500;
+  letter-spacing: 0.03em;
   color: var(--mp-brand);
   background: var(--mp-brand-soft);
   border-radius: 6px;
@@ -268,18 +397,19 @@ html.rp-dark {
   font-family: var(--rp-font-family-mono);
   font-size: 0.8rem;
   font-weight: 500;
-  padding: 0.35rem 0.75rem;
+  padding: 0.38rem 0.8rem;
   border-radius: 999px;
   background: var(--mp-bg-soft);
   border: 1px solid var(--mp-border-strong);
   color: var(--mp-text-1);
   text-decoration: none !important;
-  transition: border-color 140ms ease, color 140ms ease;
+  transition: border-color 140ms ease, color 140ms ease, transform 140ms ease;
 }
 
 .mp-lang-pill:hover {
   border-color: var(--mp-teal);
   color: var(--mp-teal) !important;
+  transform: translateY(-1px);
 }
 
 /* ── Tables polish ─────────────────────────────────────────── */
@@ -293,4 +423,10 @@ html.rp-dark {
   font-family: var(--mp-font-display);
   font-weight: 600;
   text-align: left;
+}
+
+@media (max-width: 640px) {
+  .mp-hero {
+    padding: 1.75rem 1.15rem 1.5rem;
+  }
 }

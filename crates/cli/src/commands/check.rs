@@ -100,11 +100,17 @@ pub fn run(args: &CheckArgs) -> Result<()> {
             }
         }
         for missing in &missing_artifacts {
-            output::warn(&format!("{} {missing}", output::err_style::bold("missing:")));
+            output::warn(&format!(
+                "{} {missing}",
+                output::err_style::bold("missing:")
+            ));
         }
         if !audit_reports.is_empty() {
             println!();
-            print!("{}", output::colorize_audit_human(&format_human(&audit_reports)));
+            print!(
+                "{}",
+                output::colorize_audit_human(&format_human(&audit_reports))
+            );
         }
     }
 
@@ -114,10 +120,7 @@ pub fn run(args: &CheckArgs) -> Result<()> {
     Ok(())
 }
 
-fn resolve_threshold(
-    cli: Option<AuditFailOn>,
-    config: Option<&str>,
-) -> Result<Option<Severity>> {
+fn resolve_threshold(cli: Option<AuditFailOn>, config: Option<&str>) -> Result<Option<Severity>> {
     if let Some(flag) = cli {
         return Ok(match flag {
             AuditFailOn::High => Some(Severity::High),

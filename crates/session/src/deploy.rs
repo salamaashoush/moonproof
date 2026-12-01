@@ -453,7 +453,9 @@ impl DeployMachine {
             last_step: Some(step.to_owned()),
             last_error: None,
         };
-        self.cache.contracts.insert(name.to_owned(), deployment.clone());
+        self.cache
+            .contracts
+            .insert(name.to_owned(), deployment.clone());
         self.cache.journal.insert(name.to_owned(), journal.clone());
         self.pending_retry = None;
         self.cursor += 1;
@@ -859,7 +861,14 @@ mod tests {
             machine.next_action(),
             DeployAction::Deploy { attempt: 0, .. }
         ));
-        let (retry, j1) = machine.record_failed("vault", "submit-deploy", "insufficient dust", "t0", "t1", true);
+        let (retry, j1) = machine.record_failed(
+            "vault",
+            "submit-deploy",
+            "insufficient dust",
+            "t0",
+            "t1",
+            true,
+        );
         assert!(retry);
         assert_eq!(j1.state, JournalState::InFlight);
         assert_eq!(j1.retry_count, 1);
@@ -877,7 +886,8 @@ mod tests {
             DeployAction::Deploy { attempt: 1, .. }
         ));
 
-        let (retry2, _) = machine.record_failed("vault", "submit-deploy", "dust race", "t0", "t2", true);
+        let (retry2, _) =
+            machine.record_failed("vault", "submit-deploy", "dust race", "t0", "t2", true);
         assert!(retry2);
         assert!(matches!(
             machine.next_action(),
@@ -888,10 +898,14 @@ mod tests {
             DeployAction::Deploy { attempt: 2, .. }
         ));
 
-        let (retry3, j3) = machine.record_failed("vault", "submit-deploy", "dust race", "t0", "t3", true);
+        let (retry3, j3) =
+            machine.record_failed("vault", "submit-deploy", "dust race", "t0", "t3", true);
         assert!(!retry3);
         assert_eq!(j3.state, JournalState::Failed);
-        assert_eq!(j3.last_step.as_deref(), Some("dust-accrual-retry-exhausted"));
+        assert_eq!(
+            j3.last_step.as_deref(),
+            Some("dust-accrual-retry-exhausted")
+        );
         assert!(matches!(machine.next_action(), DeployAction::Done(_)));
     }
 
@@ -911,11 +925,8 @@ mod tests {
             },
         );
 
-        let mut machine = DeployMachine::new(
-            vec![t_a, t_b, t_c],
-            cache,
-            DeployMachineConfig::default(),
-        );
+        let mut machine =
+            DeployMachine::new(vec![t_a, t_b, t_c], cache, DeployMachineConfig::default());
         // `a` is a cache hit -> no submission -> `b` needs no resync.
         assert!(matches!(
             machine.next_action(),

@@ -507,8 +507,16 @@ impl Chain {
         let mut state = self.state.lock().await;
         let trace_level = self.effective_trace_level();
         let collect_cov = self.coverage.is_some();
-        let (ran, diag) =
-            call_tree(&mut state, id, circuit, args, caller, trace_level, collect_cov).await;
+        let (ran, diag) = call_tree(
+            &mut state,
+            id,
+            circuit,
+            args,
+            caller,
+            trace_level,
+            collect_cov,
+        )
+        .await;
         self.record(circuit, ran, &diag)
     }
 
@@ -560,8 +568,16 @@ impl Chain {
         }
         let trace_level = self.effective_trace_level();
         let collect_cov = self.coverage.is_some();
-        let (ran, diag) =
-            call_tree(&mut state, id, circuit, args, caller, trace_level, collect_cov).await;
+        let (ran, diag) = call_tree(
+            &mut state,
+            id,
+            circuit,
+            args,
+            caller,
+            trace_level,
+            collect_cov,
+        )
+        .await;
         if let Ok((outcome, _)) = &ran {
             working.touched.insert(id.0);
             working.touched.insert(state.contracts[id.0].on);
@@ -692,11 +708,9 @@ impl Chain {
         if self.privacy_audit.is_enabled() {
             let findings = match (&outcome.trace, &self.audit) {
                 (Some(trace), Some(audit)) => audit.record_trace(trace, &outcome.public_data),
-                (Some(trace), None) => audit_trace_against_public_data(
-                    trace,
-                    &outcome.public_data,
-                    &BTreeSet::new(),
-                ),
+                (Some(trace), None) => {
+                    audit_trace_against_public_data(trace, &outcome.public_data, &BTreeSet::new())
+                }
                 (None, _) => Vec::new(),
             };
             outcome.exposure_findings = findings;

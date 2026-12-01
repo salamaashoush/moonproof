@@ -211,7 +211,11 @@ mod tests {
     fn generates_disclosure_and_allowlist_quick_fixes() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        std::fs::write(root.join("moonproof.toml"), "[project]\nname = \"demo\"\n\n[audit]\nfail_on = \"high\"\n").unwrap();
+        std::fs::write(
+            root.join("moonproof.toml"),
+            "[project]\nname = \"demo\"\n\n[audit]\nfail_on = \"high\"\n",
+        )
+        .unwrap();
         let contract = root.join("contracts/vault.compact");
         std::fs::create_dir_all(contract.parent().unwrap()).unwrap();
         let text = "export circuit leak(): Field {\n  return secret();\n}\n";
@@ -246,9 +250,15 @@ mod tests {
                 CodeActionOrCommand::Command(_) => None,
             })
             .collect();
-        assert!(titles.iter().any(|t| t.contains("persistentHash")), "{titles:?}");
+        assert!(
+            titles.iter().any(|t| t.contains("persistentHash")),
+            "{titles:?}"
+        );
         assert!(titles.iter().any(|t| t.contains("disclose")), "{titles:?}");
-        assert!(titles.iter().any(|t| t.contains("MP005:vault.leak:secret")), "{titles:?}");
+        assert!(
+            titles.iter().any(|t| t.contains("MP005:vault.leak:secret")),
+            "{titles:?}"
+        );
         assert!(titles.iter().any(|t| t.contains("pragma")), "{titles:?}");
     }
 }

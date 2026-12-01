@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use moonproof_mcp::knowledge::{
-    AGENTS_MD_TEMPLATE, CURSOR_RULE_TEMPLATE, SKILL_COMPACT_AUTHORING,
-    SKILL_COMPACT_PRIVACY_AUDIT, SKILL_COMPACT_TESTING_PROFILING,
+    AGENTS_MD_TEMPLATE, CURSOR_RULE_TEMPLATE, SKILL_COMPACT_AUTHORING, SKILL_COMPACT_PRIVACY_AUDIT,
+    SKILL_COMPACT_TESTING_PROFILING,
 };
 use serde_json::{json, Value};
 
@@ -110,7 +110,9 @@ fn run_init(args: &AgentInitArgs) -> Result<()> {
             output::success(&format!("updated {path}"));
         }
         for path in &skipped {
-            output::warn(&format!("skipped existing {path} (use --force to overwrite)"));
+            output::warn(&format!(
+                "skipped existing {path} (use --force to overwrite)"
+            ));
         }
     }
 
@@ -171,8 +173,8 @@ fn merge_mcp_json(
         return Ok(());
     }
 
-    let raw = std::fs::read_to_string(&path)
-        .with_context(|| format!("reading {}", path.display()))?;
+    let raw =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     let mut doc: Value = serde_json::from_str(&raw)
         .with_context(|| format!("parsing existing {}", path.display()))?;
 

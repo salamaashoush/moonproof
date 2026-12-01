@@ -8,11 +8,11 @@
 
 use std::path::Path;
 
+use moonproof_runtime_ir::RuntimeValue;
 use moonproof_runtime_ir::ir::{
     Argument, CircuitBody, Constructor, Expression, Native, PathElement, RuntimeIr, StateValue,
     Statement, TupleItem, TypeDescriptor,
 };
-use moonproof_runtime_ir::RuntimeValue;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{Class, ClassElement, Function, Program, Statement as JsStmt};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -68,7 +68,10 @@ pub fn lift_index_js(contract_dir: &Path) -> Result<RuntimeIr> {
 }
 
 /// Assemble from already-parsed inputs (shared with tests).
-#[expect(clippy::too_many_lines, reason = "top-level contract assembly pipeline")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "top-level contract assembly pipeline"
+)]
 pub fn assemble(
     program: &Program<'_>,
     descriptors: &Descriptors,
@@ -105,7 +108,13 @@ pub fn assemble(
             let uniq = next_native_uniq;
             next_native_uniq += 1;
             native_uniqs.insert(method.to_owned(), uniq);
-            natives.push(lift_native_from_call(src, uniq, host_call, host, descriptors)?);
+            natives.push(lift_native_from_call(
+                src,
+                uniq,
+                host_call,
+                host,
+                descriptors,
+            )?);
             continue;
         }
         if skip.contains(src) || func.body.is_none() {
@@ -123,11 +132,8 @@ pub fn assemble(
         .with_circuits(circuit_uniqs)
         .with_contract_types(info.contract_types());
 
-    let exported: FxHashMap<&str, &CiCircuitSig> = info
-        .circuits
-        .iter()
-        .map(|c| (c.name.as_str(), c))
-        .collect();
+    let exported: FxHashMap<&str, &CiCircuitSig> =
+        info.circuits.iter().map(|c| (c.name.as_str(), c)).collect();
 
     // Lift circuit bodies once; borrow them into the signature fixed-point
     // without cloning any circuit AST.
@@ -315,10 +321,7 @@ fn typed_circuit(
     // registry dispatches to directly, and bare source names for the
     // pure ones it routes through `pureCircuits`.
     let is_exported = exported_methods.contains(&method) || exported_methods.contains(&name);
-    let is_proof = is_exported
-        && exported
-            .get(name.as_str())
-            .map_or(!pure, |c| c.proof);
+    let is_proof = is_exported && exported.get(name.as_str()).map_or(!pure, |c| c.proof);
     CircuitBody {
         internal_name: name.clone(),
         name,
@@ -386,6 +389,7 @@ fn rename_rvs(rvs: &mut [RuntimeValue], map: &FxHashMap<String, String>) {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn rename_expr(expr: &mut Expression, map: &FxHashMap<String, String>) {
     match expr {
         Expression::Var { name } => {
@@ -423,36 +427,67 @@ fn rename_expr(expr: &mut Expression, map: &FxHashMap<String, String>) {
         | Expression::CastFromEnum { value, .. }
         | Expression::CastToEnum { value, .. }
         | Expression::Assert { cond: value, .. } => rename_expr(value, map),
-        Expression::VectorRef { value: a, index: b, .. }
-        | Expression::BytesRef { value: a, index: b, .. }
-        | Expression::VectorSlice { value: a, start: b, .. }
-        | Expression::BytesSlice { value: a, start: b, .. }
-        | Expression::Binop { left: a, right: b, .. }
-        | Expression::Eq { left: a, right: b, .. }
-        | Expression::Neq { left: a, right: b, .. }
+        Expression::VectorRef {
+            value: a, index: b, ..
+        }
+        | Expression::BytesRef {
+            value: a, index: b, ..
+        }
+        | Expression::VectorSlice {
+            value: a, start: b, ..
+        }
+        | Expression::BytesSlice {
+            value: a, start: b, ..
+        }
+        | Expression::Binop {
+            left: a, right: b, ..
+        }
+        | Expression::Eq {
+            left: a, right: b, ..
+        }
+        | Expression::Neq {
+            left: a, right: b, ..
+        }
         | Expression::And { left: a, right: b }
         | Expression::Or { left: a, right: b } => {
             rename_expr(a, map);
             rename_expr(b, map);
         }
-        Expression::Call { arguments: items, .. }
-        | Expression::New { arguments: items, .. }
+        Expression::Call {
+            arguments: items, ..
+        }
+        | Expression::New {
+            arguments: items, ..
+        }
         | Expression::Seq { items } => rename_exprs(items, map),
-        Expression::Emit { payload, vm_ops, .. } => {
+        Expression::Emit {
+            payload, vm_ops, ..
+        } => {
             rename_expr(payload, map);
             rename_vm_ops(vm_ops, map);
         }
-        Expression::Map { function, arguments, .. } => {
+        Expression::Map {
+            function,
+            arguments,
+            ..
+        } => {
             rename_rv(function, map);
             rename_rvs(arguments, map);
         }
-        Expression::Fold { function, initial, arguments, .. } => {
+        Expression::Fold {
+            function,
+            initial,
+            arguments,
+            ..
+        } => {
             rename_rv(function, map);
             rename_rv(initial, map);
             rename_rvs(arguments, map);
         }
         Expression::AdtOp(inv) => rename_adt_op(inv, map),
-        Expression::ContractCall { address, arguments, .. } => {
+        Expression::ContractCall {
+            address, arguments, ..
+        } => {
             rename_expr(address, map);
             rename_exprs(arguments, map);
         }

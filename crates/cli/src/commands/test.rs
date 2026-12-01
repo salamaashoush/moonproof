@@ -228,9 +228,24 @@ fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbose:
     };
 
     let status_res = if args.coverage {
-        run_coverage(args, &runner, cfg, project_root, &out_dir, audit_dir.as_deref(), verbose)
+        run_coverage(
+            args,
+            &runner,
+            cfg,
+            project_root,
+            &out_dir,
+            audit_dir.as_deref(),
+            verbose,
+        )
     } else if args.integration {
-        run_integration(args, &runner, cfg, project_root, audit_dir.as_deref(), verbose)
+        run_integration(
+            args,
+            &runner,
+            cfg,
+            project_root,
+            audit_dir.as_deref(),
+            verbose,
+        )
     } else {
         let cmd = build_runner_cmd(
             &runner,
@@ -887,7 +902,12 @@ fn run_status(mut cmd: Command, label: &str) -> Result<()> {
     Ok(())
 }
 
-fn run_watch(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbose: u8) -> Result<()> {
+fn run_watch(
+    args: &TestArgs,
+    cfg: &ResolvedConfig,
+    project_root: &Path,
+    verbose: u8,
+) -> Result<()> {
     eprintln!(
         "{}",
         output::style::dim("moonproof test --watch: initial pass")
@@ -988,7 +1008,12 @@ fn wait_for_event(
 /// runner (`bun test`, or vitest under Node) with `moonproof/test` bound,
 /// as `[test]` and the command line describe. With `--coverage`, each
 /// worker writes its circuit counts and the run reports their sum.
-fn run_builtin(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbose: u8) -> Result<()> {
+fn run_builtin(
+    args: &TestArgs,
+    cfg: &ResolvedConfig,
+    project_root: &Path,
+    verbose: u8,
+) -> Result<()> {
     if args.integration {
         bail!(
             "`--integration` drives an external test command; \

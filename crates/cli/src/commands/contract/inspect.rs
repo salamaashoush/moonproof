@@ -108,7 +108,12 @@ fn print_inspect_human(
         } else {
             style::dim("private")
         };
-        println!("  {} {} {}", output::badge::info(), style::bold(&f.name), vis);
+        println!(
+            "  {} {} {}",
+            output::badge::info(),
+            style::bold(&f.name),
+            vis
+        );
     }
     println!();
     output::section(&format!("Witnesses ({})", summary.witnesses.len()));

@@ -17,11 +17,17 @@ use moonproof_runtime_ir::{RuntimeValue, from_runtime_value, to_runtime_value};
 /// Omits `alignment-bytes` on `Uint` when `None` and stores `maxval`/`depth`
 /// as `RuntimeValue::Int` whenever they fit in `i64` or `u64` (matching the
 /// fork's CBOR encoding; `Uint<128>`'s `2^128 - 1` stays a decimal string).
-#[expect(clippy::too_many_lines, reason = "exhaustive match over all TypeDescriptor variants")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "exhaustive match over all TypeDescriptor variants"
+)]
 pub fn descriptor_to_value(desc: &TypeDescriptor) -> RuntimeValue {
     let tag = |name: &str| {
         let mut m = BTreeMap::new();
-        m.insert("type-name".to_owned(), RuntimeValue::String(name.to_owned()));
+        m.insert(
+            "type-name".to_owned(),
+            RuntimeValue::String(name.to_owned()),
+        );
         m
     };
 

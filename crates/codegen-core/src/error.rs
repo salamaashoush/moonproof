@@ -104,9 +104,7 @@ pub enum CodegenError {
     )]
     IdentifierClash(Box<IdentifierClashInfo>),
 
-    #[error(
-        "{contract} ({lang} {scope}): `{raw}` has no valid target identifier"
-    )]
+    #[error("{contract} ({lang} {scope}): `{raw}` has no valid target identifier")]
     EmptyIdentifier {
         contract: String,
         lang: &'static str,

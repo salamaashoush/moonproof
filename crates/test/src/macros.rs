@@ -59,26 +59,26 @@ macro_rules! impl_contract {
             const NAME: &'static str = $name;
             const PROVABLE_CIRCUITS: &'static [&'static str] = $provable;
 
-            fn build_executable() -> $crate::Result<
-                ::std::sync::Arc<$crate::ir::IrExecutable<Self::Witnesses>>,
-            > {
+            fn build_executable(
+            ) -> $crate::Result<::std::sync::Arc<$crate::ir::IrExecutable<Self::Witnesses>>> {
                 Self::build_executable_with_witnesses($default_w)
             }
 
             fn build_executable_with_witnesses(
                 w: Self::Witnesses,
-            ) -> $crate::Result<
-                ::std::sync::Arc<$crate::ir::IrExecutable<Self::Witnesses>>,
-            > {
-                let contract = $contract::new(w).map_err(|e| $crate::TestError::BuildExecutable {
-                    contract: $name,
-                    source: $crate::__anyhow::anyhow!("{e}"),
-                })?;
+            ) -> $crate::Result<::std::sync::Arc<$crate::ir::IrExecutable<Self::Witnesses>>> {
+                let contract =
+                    $contract::new(w).map_err(|e| $crate::TestError::BuildExecutable {
+                        contract: $name,
+                        source: $crate::__anyhow::anyhow!("{e}"),
+                    })?;
                 Ok(contract.executable().clone())
             }
 
             fn ctor_args_to_runtime_value(args: Self::ConstructorArgs) -> $crate::ir::RuntimeValue {
-                <$crate::ir::RuntimeValue as ::core::convert::From<Self::ConstructorArgs>>::from(args)
+                <$crate::ir::RuntimeValue as ::core::convert::From<Self::ConstructorArgs>>::from(
+                    args,
+                )
             }
 
             fn ledger<'a>(

@@ -23,11 +23,11 @@ pub mod ser;
 pub mod value;
 
 pub use de::{FromValueError, from_runtime_value};
-pub use ser::{ToValueError, to_runtime_value};
 pub use error::{IrError, Result};
 pub use ir::{
     AdtOpInvocation, Argument, CircuitBody, Constructor, Expression, FieldType, LedgerField,
     PathElement, RuntimeIr, Statement, TypeDescriptor, VmInstr, VmOp, Witness,
 };
 pub use loader::{from_cbor_slice, from_path, to_cbor_vec, write_cbor};
+pub use ser::{ToValueError, to_runtime_value};
 pub use value::RuntimeValue;

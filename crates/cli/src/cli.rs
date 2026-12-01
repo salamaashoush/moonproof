@@ -1355,8 +1355,7 @@ pub struct DevStopArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct DevStatusArgs {
-}
+pub struct DevStatusArgs {}
 
 #[derive(Debug, Args)]
 pub struct DevLogsArgs {
@@ -2380,16 +2379,13 @@ pub struct PkgRemoveArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct PkgListArgs {
-}
+pub struct PkgListArgs {}
 
 #[derive(Debug, Args)]
-pub struct PkgVerifyArgs {
-}
+pub struct PkgVerifyArgs {}
 
 #[derive(Debug, Args)]
-pub struct PkgPathArgs {
-}
+pub struct PkgPathArgs {}
 
 #[cfg(test)]
 mod tests {
@@ -3074,8 +3070,8 @@ mod tests {
 
     #[test]
     fn check_and_unified_faucet_flags_parse() {
-        let cli = Cli::try_parse_from(["moonproof", "check", "--fail-on", "medium", "--json"])
-            .unwrap();
+        let cli =
+            Cli::try_parse_from(["moonproof", "check", "--fail-on", "medium", "--json"]).unwrap();
         let Command::Check(c) = cli.command else {
             panic!()
         };
@@ -3304,7 +3300,10 @@ mod tests {
         let Command::Audit(a) = cli.command else {
             panic!()
         };
-        assert_eq!(a.dir.as_deref(), Some(std::path::Path::new("managed/vault")));
+        assert_eq!(
+            a.dir.as_deref(),
+            Some(std::path::Path::new("managed/vault"))
+        );
         assert_eq!(a.format, AuditFormat::Sarif);
         assert_eq!(a.fail_on, Some(AuditFailOn::Medium));
         assert!(a.taint_args);
@@ -3383,13 +3382,8 @@ mod tests {
         assert_eq!(f.line_length, Some(88));
         assert_eq!(f.paths, vec![PathBuf::from("contracts/counter.compact")]);
 
-        let cli = Cli::try_parse_from([
-            "moonproof",
-            "fixup",
-            "--check",
-            "--update-uint-ranges",
-        ])
-        .unwrap();
+        let cli =
+            Cli::try_parse_from(["moonproof", "fixup", "--check", "--update-uint-ranges"]).unwrap();
         let Command::Fixup(fx) = cli.command else {
             panic!()
         };
@@ -3402,7 +3396,8 @@ mod tests {
         let cli = Cli::try_parse_from(["moonproof", "mcp"]).unwrap();
         assert!(matches!(cli.command, Command::Mcp(_)));
 
-        let cli = Cli::try_parse_from(["moonproof", "agent", "init", "--claude", "--cursor"]).unwrap();
+        let cli =
+            Cli::try_parse_from(["moonproof", "agent", "init", "--claude", "--cursor"]).unwrap();
         let Command::Agent(a) = cli.command else {
             panic!()
         };

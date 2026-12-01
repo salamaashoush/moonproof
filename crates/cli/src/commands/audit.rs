@@ -245,8 +245,7 @@ mod tests {
 
     #[test]
     fn loads_and_audits_real_fixture_directory() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../test-fixtures/contracts/vault");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-fixtures/contracts/vault");
         let ir = load_ir_for_audit(&dir, None).expect("vault fixture loads");
         let report = audit_ir("vault", &ir, &StaticAuditOptions::default());
         assert!(report.circuits_analyzed > 0);

@@ -703,17 +703,20 @@ fn canonical_swift_struct(
 ) -> Option<&'static str> {
     match (name, elements) {
         ("ZswapCoinPublicKey", [f])
-            if f.name == "bytes" && matches!(f.field_type, TypeDescriptor::Bytes { length: 32 }) =>
+            if f.name == "bytes"
+                && matches!(f.field_type, TypeDescriptor::Bytes { length: 32 }) =>
         {
             Some("CompactZswapCoinPublicKey")
         }
         ("ContractAddress", [f])
-            if f.name == "bytes" && matches!(f.field_type, TypeDescriptor::Bytes { length: 32 }) =>
+            if f.name == "bytes"
+                && matches!(f.field_type, TypeDescriptor::Bytes { length: 32 }) =>
         {
             Some("CompactContractAddress")
         }
         ("UserAddress", [f])
-            if f.name == "bytes" && matches!(f.field_type, TypeDescriptor::Bytes { length: 32 }) =>
+            if f.name == "bytes"
+                && matches!(f.field_type, TypeDescriptor::Bytes { length: 32 }) =>
         {
             Some("CompactUserAddress")
         }

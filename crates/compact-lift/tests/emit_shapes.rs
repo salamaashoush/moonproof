@@ -6,8 +6,10 @@ use std::path::Path;
 use moonproof_compact_lift::contract::assemble;
 use moonproof_compact_lift::contract_info::ContractInfo;
 use moonproof_compact_lift::{Descriptors, parse};
-use moonproof_runtime_ir::ir::{Expression, FieldType, RuntimeIr, StateValue, Statement, TypeDescriptor};
 use moonproof_runtime_ir::RuntimeValue;
+use moonproof_runtime_ir::ir::{
+    Expression, FieldType, RuntimeIr, StateValue, Statement, TypeDescriptor,
+};
 use oxc_allocator::Allocator;
 
 fn lift_synthetic(js: &str, info_json: &str) -> RuntimeIr {

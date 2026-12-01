@@ -140,10 +140,7 @@ pub fn collect_auto_import_candidates(
         let Some(cached) = cache.get_or_parse_file(&target) else {
             continue;
         };
-        let module_stem = module_path
-            .rsplit('/')
-            .next()
-            .unwrap_or(&module_path);
+        let module_stem = module_path.rsplit('/').next().unwrap_or(&module_path);
         let prefix = format!("{module_stem}_");
 
         for sym in &cached.symbols {
@@ -371,7 +368,13 @@ pub fn find_incoming_calls(
             collect_incoming_in_file(&open.uri, &open.symbols, &open.calls, target_name, &mut out);
         } else if let Some(cached) = cache.get_or_parse_file(&file) {
             if let Some(uri) = Uri::from_file_path(&file) {
-                collect_incoming_in_file(&uri, &cached.symbols, &cached.calls, target_name, &mut out);
+                collect_incoming_in_file(
+                    &uri,
+                    &cached.symbols,
+                    &cached.calls,
+                    target_name,
+                    &mut out,
+                );
             }
         }
     }
@@ -508,9 +511,7 @@ pub fn search_workspace_symbols(
             let Some(uri) = Uri::from_file_path(&file) else {
                 continue;
             };
-            let container = file
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned());
+            let container = file.file_stem().map(|s| s.to_string_lossy().into_owned());
 
             for sym in flatten_symbols(&cached.symbols) {
                 if !q.is_empty() && !sym.name.to_ascii_lowercase().contains(&q) {
@@ -649,6 +650,9 @@ export circuit attestAge(h: Bytes<32>): [] {
         let out_names: Vec<&str> = outgoing.iter().map(|o| o.to.name.as_str()).collect();
         assert!(out_names.contains(&"claimSalt"), "{out_names:?}");
         assert!(out_names.contains(&"assertNotRevoked"), "{out_names:?}");
-        assert!(out_names.contains(&"Ownable_assertOnlyOwner"), "{out_names:?}");
+        assert!(
+            out_names.contains(&"Ownable_assertOnlyOwner"),
+            "{out_names:?}"
+        );
     }
 }

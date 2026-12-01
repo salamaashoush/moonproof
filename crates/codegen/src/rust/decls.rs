@@ -117,9 +117,8 @@ pub fn emit_types_module(typed: &TypedContractIR) -> Result<TokenStream> {
     // exported ledger fields) — matched by full structural TypeDescriptor so
     // an unused disambiguated specialization (e.g. `Maybe_d18`) is not emitted
     // just because another `Maybe` specialization is reachable.
-    let reachable_descs: Vec<TypeDescriptor> = BindingModel::build(typed).map_or_default(|model| {
-        model.nominals.into_iter().cloned().collect()
-    });
+    let reachable_descs: Vec<TypeDescriptor> = BindingModel::build(typed)
+        .map_or_default(|model| model.nominals.into_iter().cloned().collect());
     let is_reachable = |desc: Option<&TypeDescriptor>| -> bool {
         desc.is_some_and(|d| reachable_descs.iter().any(|r| r == d))
     };
@@ -273,7 +272,8 @@ fn emit_struct_conversions(
 
         let proj_field = match field_desc {
             Some(desc) if needs_custom_codec(desc) => {
-                let raw_val = quote! { compact_rt::take_raw_field(&mut __obj, #n_lit, #type_label)? };
+                let raw_val =
+                    quote! { compact_rt::take_raw_field(&mut __obj, #n_lit, #type_label)? };
                 let inner = project_expr_with(desc, &raw_val, Some(typed))?;
                 quote! { #n_id: #inner }
             }
