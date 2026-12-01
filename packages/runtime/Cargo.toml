@@ -24,7 +24,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 serde_bytes = "0.11"
 hex = "0.4"
-rand = "0.8"
+rand = "0.10"
 ethnum = { workspace = true }
 
 # NAPI v3 (napi6 for typed array APIs).

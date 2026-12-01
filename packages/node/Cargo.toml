@@ -56,7 +56,7 @@ moonproof-wallet = { workspace = true }
 async-trait = "0.1"
 futures = { workspace = true }
 hex = "0.4"
-rand = "0.8"
+rand = "0.10"
 serde = { workspace = true }
 serde_json = { workspace = true }
 url = "2"

@@ -131,7 +131,7 @@ tower-http = { version = "0.7", features = ["cors", "trace"] }
 # Cryptography and encoding
 base64 = "0.23"
 hex = "0.4"
-rand = "0.8"
+rand = "0.10"
 # AES-256-GCM authenticated encryption + PBKDF2-HMAC-SHA256 key
 # derivation. Used by the in-memory private-state provider's
 # byte-for-byte-compatible export/import implementation (matches the
