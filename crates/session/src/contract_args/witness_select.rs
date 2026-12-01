@@ -16,7 +16,7 @@ use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
 pub enum CliWitnesses {
     None(NoWitnesses),
     Constant(ConstantWitnesses),
-    Script(ScriptWitnesses),
+    Script(Box<ScriptWitnesses>),
 }
 
 impl Witnesses for CliWitnesses {

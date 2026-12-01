@@ -596,7 +596,7 @@ fn build_witness_backend(
     if let Some(path) = &args.witnesses_script {
         let backend = ScriptWitnesses::spawn(path)
             .with_context(|| format!("spawning script witness backend at {}", path.display()))?;
-        return Ok(Arc::new(CliWitnesses::Script(backend)));
+        return Ok(Arc::new(CliWitnesses::Script(Box::new(backend))));
     }
     if !args.witnesses.is_empty() {
         let mut table = std::collections::BTreeMap::new();
