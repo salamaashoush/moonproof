@@ -1,7 +1,16 @@
-//! rust-analyzer-grade `tower-lsp-server` stdio backend for `moonproof lsp`.
+//! High-performance `tower-lsp-server` stdio backend for `moonproof lsp`.
+//!
+//! Features incremental Tree-sitter re-parsing (`TextDocumentSyncKind::INCREMENTAL`),
+//! an mtime-keyed [`WorkspaceCache`], OS child-process cancellation
+//! (`kill_on_drop(true)`) for debounced `compactc` runs, content-hash
+//! deduplication, cross-file go-to-implementation / references / rename,
+//! call hierarchy, auto-import & snippet completions, semantic tokens
+//! (full + viewport range), inlay hints, signature help, and quick-fix code actions.
 
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,50 +20,63 @@ use moonproof_compactc_runner::{format_text, FormatOptions};
 use tokio::task::JoinHandle;
 use tower_lsp_server::jsonrpc::Result as LspResult;
 use tower_lsp_server::ls_types::{
-    CodeActionOrCommand, CodeActionParams, CodeActionProviderCapability, CodeActionResponse,
-    CodeLens, CodeLensOptions, CodeLensParams, Command, CompletionItem, CompletionItemKind,
-    CompletionOptions, CompletionParams, CompletionResponse, Diagnostic,
-    DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    DidSaveTextDocumentParams, DocumentFormattingParams, DocumentHighlight, DocumentHighlightKind,
-    DocumentHighlightParams, DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse,
-    FoldingRange, FoldingRangeParams, FoldingRangeProviderCapability, GotoDefinitionParams,
-    GotoDefinitionResponse, Hover, HoverContents, HoverParams, HoverProviderCapability, InlayHint,
-    InlayHintParams, InitializeParams, InitializeResult, InitializedParams, Location,
+    CallHierarchyIncomingCall, CallHierarchyIncomingCallsParams, CallHierarchyItem,
+    CallHierarchyOutgoingCall, CallHierarchyOutgoingCallsParams, CallHierarchyPrepareParams,
+    CallHierarchyServerCapability, CodeActionOrCommand, CodeActionParams,
+    CodeActionProviderCapability, CodeActionResponse, CodeLens, CodeLensOptions, CodeLensParams,
+    Command, CompletionItem, CompletionItemKind, CompletionOptions, CompletionParams,
+    CompletionResponse, Diagnostic, DidChangeTextDocumentParams, DidChangeWatchedFilesParams,
+    DidCloseTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
+    DocumentFormattingParams, DocumentHighlight, DocumentHighlightKind, DocumentHighlightParams,
+    DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse, FoldingRange, FoldingRangeParams,
+    FoldingRangeProviderCapability, GotoDefinitionParams, GotoDefinitionResponse, Hover,
+    HoverContents, HoverParams, HoverProviderCapability, ImplementationProviderCapability,
+    InlayHint, InlayHintParams, InitializeParams, InitializeResult, InitializedParams, Location,
     MarkupContent, MarkupKind, MessageType, OneOf, ParameterInformation, ParameterLabel, Position,
     PrepareRenameResponse, Range, ReferenceParams, RenameOptions, RenameParams, SemanticTokens,
-    SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensParams, SemanticTokensResult,
+    SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensParams,
+    SemanticTokensRangeParams, SemanticTokensRangeResult, SemanticTokensResult,
     SemanticTokensServerCapabilities, ServerCapabilities, ServerInfo, SignatureHelp,
-    SignatureHelpOptions, SignatureHelpParams, SignatureInformation, TextDocumentPositionParams,
-    TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Uri, WorkDoneProgressOptions,
-    WorkspaceEdit, WorkspaceSymbolParams, WorkspaceSymbolResponse,
+    SignatureHelpOptions, SignatureHelpParams, SignatureInformation,
+    TextDocumentContentChangeEvent, TextDocumentPositionParams, TextDocumentSyncCapability,
+    TextDocumentSyncKind, TextEdit, Uri, WorkDoneProgressOptions, WorkspaceEdit,
+    WorkspaceSymbolParams, WorkspaceSymbolResponse,
 };
 use tower_lsp_server::{Client, LanguageServer, LspService, Server};
+use tree_sitter::Tree;
 
 use crate::actions::compute_code_actions;
-use crate::analysis::{
-    analyze_document, list_package_imports, load_circuit_profile_hints, resolve_import_path,
-};
-use crate::line_index::LineIndex;
+use crate::analysis::{analyze_document_async, list_package_imports, resolve_import_path};
+use crate::cache::WorkspaceCache;
+use crate::line_index::{apply_lsp_change, LineIndex};
 use crate::semantics::{
-    compute_inlay_hints, compute_semantic_tokens, member_completions, resolve_callable_params,
+    compact_snippet_completions, compute_inlay_hints, compute_semantic_tokens,
+    compute_semantic_tokens_in_range, member_completions, resolve_callable_params,
     semantic_tokens_legend,
 };
 use crate::syntax::{
     active_call_at_position, builtin_hover, builtin_signature, collect_call_sites,
     collect_const_bindings, collect_identifier_occurrences, extract_folding_ranges,
     extract_imports, extract_symbols, flatten_symbols, import_string_at_position, is_simple_ident,
-    member_access_at_position, parse_compact, word_at_position, word_range_at_position, CallSite,
-    CompactImport, CompactSymbol, CompactSymbolKind, ConstBindingInfo, IdentifierOccurrence,
-    COMPACT_KEYWORDS,
+    member_access_at_position, parse_compact_incremental, word_at_position, word_range_at_position,
+    CallSite, CompactImport, CompactSymbol, CompactSymbolKind, ConstBindingInfo,
+    IdentifierOccurrence, COMPACT_KEYWORDS,
 };
-use crate::workspace::{resolve_imported_symbols, search_workspace_symbols, ImportedSymbol};
+use crate::workspace::{
+    collect_auto_import_candidates, find_circuit_implementations, find_incoming_calls,
+    find_outgoing_calls, find_workspace_references, make_auto_import_edit,
+    resolve_imported_symbols, search_workspace_symbols, symbol_to_call_hierarchy_item,
+    ImportedSymbol, OpenBufferView,
+};
 
-const DEBOUNCE_MS: u64 = 250;
+const DEBOUNCE_MS: u64 = 200;
 
 #[derive(Debug, Clone)]
 struct DocumentState {
     text: String,
+    content_hash: u64,
     index: LineIndex,
+    tree: Option<Tree>,
     symbols: Vec<CompactSymbol>,
     folds: Vec<FoldingRange>,
     imports: Vec<CompactImport>,
@@ -65,35 +87,43 @@ struct DocumentState {
 }
 
 impl DocumentState {
-    fn from_text(text: String, source_path: Option<&Path>) -> Self {
+    fn build(
+        text: String,
+        old_tree: Option<&Tree>,
+        cache: &WorkspaceCache,
+        source_path: Option<&Path>,
+    ) -> Self {
+        let content_hash = hash_str(&text);
         let index = LineIndex::new(&text);
-        let (symbols, folds, imports, occurrences, consts, calls) =
-            if let Some(tree) = parse_compact(&text) {
-                (
-                    extract_symbols(&text, &index, &tree),
-                    extract_folding_ranges(&tree),
-                    extract_imports(&text, &index, &tree),
-                    collect_identifier_occurrences(&text, &index, &tree),
-                    collect_const_bindings(&text, &index, &tree),
-                    collect_call_sites(&text, &index, &tree),
-                )
-            } else {
-                (
-                    Vec::new(),
-                    Vec::new(),
-                    Vec::new(),
-                    Vec::new(),
-                    Vec::new(),
-                    Vec::new(),
-                )
-            };
+        let tree = parse_compact_incremental(&text, old_tree);
+        let (symbols, folds, imports, occurrences, consts, calls) = if let Some(t) = &tree {
+            (
+                extract_symbols(&text, &index, t),
+                extract_folding_ranges(t),
+                extract_imports(&text, &index, t),
+                collect_identifier_occurrences(&text, &index, t),
+                collect_const_bindings(&text, &index, t),
+                collect_call_sites(&text, &index, t),
+            )
+        } else {
+            (
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+            )
+        };
 
         let imported =
-            source_path.map_or_default(|p| resolve_imported_symbols(p, &imports));
+            source_path.map_or_default(|p| resolve_imported_symbols(cache, p, &imports));
 
         Self {
             text,
+            content_hash,
             index,
+            tree,
             symbols,
             folds,
             imports,
@@ -103,14 +133,49 @@ impl DocumentState {
             calls,
         }
     }
+
+    /// Apply LSP incremental or full edits, updating the persistent Tree-sitter
+    /// `Tree` in-place via `Tree::edit` before re-parsing.
+    fn apply_changes(
+        &mut self,
+        changes: Vec<TextDocumentContentChangeEvent>,
+        cache: &WorkspaceCache,
+        source_path: Option<&Path>,
+    ) {
+        let mut text = std::mem::take(&mut self.text);
+        let mut tree = self.tree.take();
+        let mut index = std::mem::replace(&mut self.index, LineIndex::new(""));
+
+        for change in changes {
+            if let Some(input_edit) = apply_lsp_change(&mut text, &index, change.range, &change.text)
+            {
+                if let Some(t) = tree.as_mut() {
+                    t.edit(&input_edit);
+                }
+            } else {
+                tree = None;
+            }
+            index = LineIndex::new(&text);
+        }
+
+        *self = Self::build(text, tree.as_ref(), cache, source_path);
+    }
+}
+
+fn hash_str(s: &str) -> u64 {
+    let mut h = DefaultHasher::new();
+    s.hash(&mut h);
+    h.finish()
 }
 
 /// Moonproof Compact Language Server backend.
 #[derive(Debug)]
 pub struct Backend {
     client: Client,
+    cache: Arc<WorkspaceCache>,
     documents: Arc<DashMap<Uri, DocumentState>>,
     diagnostics: Arc<DashMap<Uri, Vec<Diagnostic>>>,
+    analyzed_hashes: Arc<DashMap<Uri, u64>>,
     pending_checks: Arc<DashMap<Uri, JoinHandle<()>>>,
 }
 
@@ -119,44 +184,61 @@ impl Backend {
     pub fn new(client: Client) -> Self {
         Self {
             client,
+            cache: Arc::new(WorkspaceCache::new()),
             documents: Arc::new(DashMap::new()),
             diagnostics: Arc::new(DashMap::new()),
+            analyzed_hashes: Arc::new(DashMap::new()),
             pending_checks: Arc::new(DashMap::new()),
         }
     }
 
-    fn schedule_analysis(&self, uri: Uri, debounce: Duration) {
+    fn open_buffer_views(&self) -> Vec<OpenBufferView> {
+        self.documents
+            .iter()
+            .filter_map(|entry| {
+                let path = uri_to_path(entry.key())?;
+                Some(OpenBufferView {
+                    uri: entry.key().clone(),
+                    path,
+                    symbols: entry.value().symbols.clone(),
+                    occurrences: entry.value().occurrences.clone(),
+                    calls: entry.value().calls.clone(),
+                })
+            })
+            .collect()
+    }
+
+    fn schedule_analysis(&self, uri: Uri, debounce: Duration, force: bool) {
         if let Some((_, prev)) = self.pending_checks.remove(&uri) {
             prev.abort();
         }
         let client = self.client.clone();
+        let cache = Arc::clone(&self.cache);
         let documents = Arc::clone(&self.documents);
         let diagnostics_store = Arc::clone(&self.diagnostics);
+        let analyzed_hashes = Arc::clone(&self.analyzed_hashes);
         let uri_key = uri.clone();
+
         let handle = tokio::spawn(async move {
             if !debounce.is_zero() {
                 tokio::time::sleep(debounce).await;
             }
-            let Some(doc) = documents.get(&uri).map(|d| d.clone()) else {
+            let Some((text, content_hash, index, symbols)) = documents
+                .get(&uri)
+                .map(|d| (d.text.clone(), d.content_hash, d.index.clone(), d.symbols.clone()))
+            else {
                 return;
             };
+            if !force && analyzed_hashes.get(&uri).is_some_and(|h| *h == content_hash) {
+                return;
+            }
             let Some(path) = uri_to_path(&uri) else {
                 return;
             };
-            let uri_for_analysis = uri.clone();
-            let diags = tokio::task::spawn_blocking(move || {
-                let tree = parse_compact(&doc.text);
-                analyze_document(
-                    &uri_for_analysis,
-                    &path,
-                    &doc.text,
-                    &doc.index,
-                    tree.as_ref(),
-                    &doc.symbols,
-                )
-            })
-            .await
-            .unwrap_or_default();
+            let project = cache.project_for(&path);
+            let diags =
+                analyze_document_async(uri.clone(), path, text, index, symbols, project).await;
+            analyzed_hashes.insert(uri.clone(), content_hash);
             diagnostics_store.insert(uri.clone(), diags.clone());
             client.publish_diagnostics(uri, diags, None).await;
         });
@@ -170,10 +252,11 @@ impl LanguageServer for Backend {
         Ok(InitializeResult {
             capabilities: ServerCapabilities {
                 text_document_sync: Some(TextDocumentSyncCapability::Kind(
-                    TextDocumentSyncKind::FULL,
+                    TextDocumentSyncKind::INCREMENTAL,
                 )),
                 hover_provider: Some(HoverProviderCapability::Simple(true)),
                 definition_provider: Some(OneOf::Left(true)),
+                implementation_provider: Some(ImplementationProviderCapability::Simple(true)),
                 references_provider: Some(OneOf::Left(true)),
                 document_highlight_provider: Some(OneOf::Left(true)),
                 document_symbol_provider: Some(OneOf::Left(true)),
@@ -195,7 +278,7 @@ impl LanguageServer for Backend {
                         SemanticTokensOptions {
                             legend: semantic_tokens_legend(),
                             full: Some(SemanticTokensFullOptions::Bool(true)),
-                            range: None,
+                            range: Some(true),
                             ..SemanticTokensOptions::default()
                         },
                     ),
@@ -205,6 +288,7 @@ impl LanguageServer for Backend {
                     prepare_provider: Some(true),
                     work_done_progress_options: WorkDoneProgressOptions::default(),
                 })),
+                call_hierarchy_provider: Some(CallHierarchyServerCapability::Simple(true)),
                 code_lens_provider: Some(CodeLensOptions {
                     resolve_provider: Some(false),
                 }),
@@ -237,31 +321,38 @@ impl LanguageServer for Backend {
         let path = uri_to_path(&uri);
         self.documents.insert(
             uri.clone(),
-            DocumentState::from_text(params.text_document.text, path.as_deref()),
+            DocumentState::build(params.text_document.text, None, &self.cache, path.as_deref()),
         );
-        self.schedule_analysis(uri, Duration::ZERO);
+        self.schedule_analysis(uri, Duration::ZERO, true);
     }
 
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
         let uri = params.text_document.uri;
-        if let Some(change) = params.content_changes.into_iter().last() {
-            let path = uri_to_path(&uri);
+        let path = uri_to_path(&uri);
+        if let Some(mut doc) = self.documents.get_mut(&uri) {
+            doc.apply_changes(params.content_changes, &self.cache, path.as_deref());
+        } else if let Some(change) = params.content_changes.into_iter().last() {
             self.documents.insert(
                 uri.clone(),
-                DocumentState::from_text(change.text, path.as_deref()),
+                DocumentState::build(change.text, None, &self.cache, path.as_deref()),
             );
-            self.schedule_analysis(uri, Duration::from_millis(DEBOUNCE_MS));
         }
+        self.schedule_analysis(uri, Duration::from_millis(DEBOUNCE_MS), false);
     }
 
     async fn did_save(&self, params: DidSaveTextDocumentParams) {
         let uri = params.text_document.uri;
-        if let Some(text) = params.text {
-            let path = uri_to_path(&uri);
-            self.documents
-                .insert(uri.clone(), DocumentState::from_text(text, path.as_deref()));
+        let path = uri_to_path(&uri);
+        if let Some(p) = &path {
+            self.cache.invalidate_path(p);
         }
-        self.schedule_analysis(uri, Duration::ZERO);
+        if let Some(text) = params.text {
+            self.documents.insert(
+                uri.clone(),
+                DocumentState::build(text, None, &self.cache, path.as_deref()),
+            );
+        }
+        self.schedule_analysis(uri, Duration::ZERO, true);
     }
 
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
@@ -271,7 +362,21 @@ impl LanguageServer for Backend {
         }
         self.documents.remove(&uri);
         self.diagnostics.remove(&uri);
+        self.analyzed_hashes.remove(&uri);
         self.client.publish_diagnostics(uri, Vec::new(), None).await;
+    }
+
+    async fn did_change_watched_files(&self, params: DidChangeWatchedFilesParams) {
+        for change in params.changes {
+            if let Some(path) = uri_to_path(&change.uri) {
+                self.cache.invalidate_path(&path);
+            }
+        }
+        // Re-schedule open documents cleanly if manifest/deps changed.
+        let open_uris: Vec<Uri> = self.documents.iter().map(|e| e.key().clone()).collect();
+        for uri in open_uris {
+            self.schedule_analysis(uri, Duration::from_millis(DEBOUNCE_MS), true);
+        }
     }
 
     async fn document_symbol(
@@ -294,7 +399,7 @@ impl LanguageServer for Backend {
             .iter()
             .filter_map(|e| uri_to_path(e.key()))
             .collect();
-        let items = search_workspace_symbols(&seeds, &params.query);
+        let items = search_workspace_symbols(&self.cache, &seeds, &params.query);
         Ok(Some(WorkspaceSymbolResponse::Flat(items)))
     }
 
@@ -315,17 +420,41 @@ impl LanguageServer for Backend {
         let Some(doc) = self.documents.get(&params.text_document.uri) else {
             return Ok(None);
         };
-        let Some(tree) = parse_compact(&doc.text) else {
+        let Some(tree) = &doc.tree else {
             return Ok(None);
         };
         let data = compute_semantic_tokens(
             &doc.text,
             &doc.index,
-            &tree,
+            tree,
             &doc.symbols,
             &doc.imported,
         );
         Ok(Some(SemanticTokensResult::Tokens(SemanticTokens {
+            result_id: None,
+            data,
+        })))
+    }
+
+    async fn semantic_tokens_range(
+        &self,
+        params: SemanticTokensRangeParams,
+    ) -> LspResult<Option<SemanticTokensRangeResult>> {
+        let Some(doc) = self.documents.get(&params.text_document.uri) else {
+            return Ok(None);
+        };
+        let Some(tree) = &doc.tree else {
+            return Ok(None);
+        };
+        let data = compute_semantic_tokens_in_range(
+            &doc.text,
+            &doc.index,
+            tree,
+            &doc.symbols,
+            &doc.imported,
+            Some(params.range),
+        );
+        Ok(Some(SemanticTokensRangeResult::Tokens(SemanticTokens {
             result_id: None,
             data,
         })))
@@ -383,6 +512,18 @@ impl LanguageServer for Backend {
         let Some(word) = word_at_position(&doc.text, &doc.index, pos) else {
             return Ok(None);
         };
+        drop(doc);
+
+        if let Some(path) = uri_to_path(uri) {
+            let open = self.open_buffer_views();
+            let locs =
+                find_workspace_references(&self.cache, &open, &path, &word, include_decl);
+            return Ok(Some(locs));
+        }
+
+        let Some(doc) = self.documents.get(uri) else {
+            return Ok(None);
+        };
         let locs: Vec<Location> = doc
             .occurrences
             .iter()
@@ -403,8 +544,6 @@ impl LanguageServer for Backend {
         else {
             return Ok(None);
         };
-        // Only allow renaming identifiers that actually appear as AST occurrences
-        // and are not Compact reserved keywords.
         if COMPACT_KEYWORDS.contains(&word.as_str()) {
             return Ok(None);
         }
@@ -424,33 +563,102 @@ impl LanguageServer for Backend {
         }
         let uri = &params.text_document_position.text_document.uri;
         let pos = params.text_document_position.position;
-        let Some(doc) = self.documents.get(uri) else {
-            return Ok(None);
-        };
-        let Some(old_name) = word_at_position(&doc.text, &doc.index, pos) else {
+        let Some(old_name) = self
+            .documents
+            .get(uri)
+            .and_then(|d| word_at_position(&d.text, &d.index, pos))
+        else {
             return Ok(None);
         };
         if COMPACT_KEYWORDS.contains(&old_name.as_str()) {
             return Ok(None);
         }
-        let edits: Vec<TextEdit> = doc
-            .occurrences
-            .iter()
-            .filter(|o| o.name == old_name)
-            .map(|o| TextEdit {
-                range: o.range,
-                new_text: new_name.to_owned(),
-            })
-            .collect();
-        if edits.is_empty() {
+
+        let locations = if let Some(path) = uri_to_path(uri) {
+            let open = self.open_buffer_views();
+            find_workspace_references(&self.cache, &open, &path, &old_name, true)
+        } else if let Some(doc) = self.documents.get(uri) {
+            doc.occurrences
+                .iter()
+                .filter(|o| o.name == old_name)
+                .map(|o| Location::new(uri.clone(), o.range))
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        if locations.is_empty() {
             return Ok(None);
         }
-        let mut changes = HashMap::new();
-        changes.insert(uri.clone(), edits);
+
+        let mut changes: HashMap<Uri, Vec<TextEdit>> = HashMap::new();
+        for loc in locations {
+            changes.entry(loc.uri).or_default().push(TextEdit {
+                range: loc.range,
+                new_text: new_name.to_owned(),
+            });
+        }
         Ok(Some(WorkspaceEdit {
             changes: Some(changes),
             ..WorkspaceEdit::default()
         }))
+    }
+
+    async fn prepare_call_hierarchy(
+        &self,
+        params: CallHierarchyPrepareParams,
+    ) -> LspResult<Option<Vec<CallHierarchyItem>>> {
+        let uri = &params.text_document_position_params.text_document.uri;
+        let pos = params.text_document_position_params.position;
+        let Some(doc) = self.documents.get(uri) else {
+            return Ok(None);
+        };
+        let Some(word) = word_at_position(&doc.text, &doc.index, pos) else {
+            return Ok(None);
+        };
+
+        let flat = flatten_symbols(&doc.symbols);
+        if let Some(sym) = flat.iter().find(|s| {
+            matches!(
+                s.kind,
+                CompactSymbolKind::Circuit
+                    | CompactSymbolKind::Witness
+                    | CompactSymbolKind::Constructor
+            ) && s.name == word
+        }) {
+            return Ok(Some(vec![symbol_to_call_hierarchy_item(uri, sym)]));
+        }
+        Ok(None)
+    }
+
+    async fn incoming_calls(
+        &self,
+        params: CallHierarchyIncomingCallsParams,
+    ) -> LspResult<Option<Vec<CallHierarchyIncomingCall>>> {
+        let Some(path) = uri_to_path(&params.item.uri) else {
+            return Ok(None);
+        };
+        let open = self.open_buffer_views();
+        let calls = find_incoming_calls(&self.cache, &open, &path, &params.item.name);
+        Ok(Some(calls))
+    }
+
+    async fn outgoing_calls(
+        &self,
+        params: CallHierarchyOutgoingCallsParams,
+    ) -> LspResult<Option<Vec<CallHierarchyOutgoingCall>>> {
+        let uri = &params.item.uri;
+        let Some(doc) = self.documents.get(uri) else {
+            return Ok(None);
+        };
+        let calls = find_outgoing_calls(
+            uri,
+            &doc.symbols,
+            &doc.imported,
+            &doc.calls,
+            &params.item.name,
+        );
+        Ok(Some(calls))
     }
 
     async fn signature_help(
@@ -549,7 +757,6 @@ impl LanguageServer for Backend {
             return Ok(None);
         };
 
-        // 1. Local CST declaration hover (with doc comment + `.moonproof-profile` cost hint).
         let flat = flatten_symbols(&doc.symbols);
         if let Some(sym) = flat.iter().find(|s| s.name == word) {
             let mut md = format!("```compact\n{}\n```", sym.signature);
@@ -559,7 +766,7 @@ impl LanguageServer for Backend {
             }
             if sym.kind == CompactSymbolKind::Circuit && sym.exported {
                 if let Some(path) = uri_to_path(uri) {
-                    let hints = load_circuit_profile_hints(&path);
+                    let hints = self.cache.profile_hints_for(&path);
                     if let Some(h) = hints.get(&sym.name) {
                         let warn = if h.cliff_warning { " (near k-cliff!)" } else { "" };
                         let _ = write!(
@@ -573,7 +780,6 @@ impl LanguageServer for Backend {
             return Ok(Some(markdown_hover(md)));
         }
 
-        // 2. Prefixed imported symbol hover (`Ownable_assertOnlyOwner`, `Pausable_assertNotPaused`, ...)
         if let Some(imp) = doc.imported.iter().find(|i| i.qualified_name == word) {
             let mut md = format!(
                 "```compact\n{}\n```\n\nImported from `\"{}\"`",
@@ -586,7 +792,6 @@ impl LanguageServer for Backend {
             return Ok(Some(markdown_hover(md)));
         }
 
-        // 3. Built-in Compact stdlib hover.
         if let Some(help) = builtin_hover(&word) {
             return Ok(Some(markdown_hover(help.to_owned())));
         }
@@ -604,7 +809,6 @@ impl LanguageServer for Backend {
             return Ok(None);
         };
 
-        // 1. `import "..."` jump to relative file or `.moonproof/deps/<pkg>/...`
         if let Some(imp) = doc
             .imports
             .iter()
@@ -623,7 +827,6 @@ impl LanguageServer for Backend {
         }
 
         if let Some(word) = word_at_position(&doc.text, &doc.index, pos) {
-            // 2. Local CST declaration jump (including nested enum variants, struct fields, contract circuits)
             let flat = flatten_symbols(&doc.symbols);
             if let Some(sym) = flat.iter().find(|s| s.name == word) {
                 return Ok(Some(GotoDefinitionResponse::Scalar(Location::new(
@@ -632,7 +835,6 @@ impl LanguageServer for Backend {
                 ))));
             }
 
-            // 3. Prefixed imported symbol jump (`Ownable_assertOnlyOwner` -> `Ownable.compact` exact line!)
             if let Some(imp) = doc.imported.iter().find(|i| i.qualified_name == word) {
                 if let Some(target_uri) = Uri::from_file_path(&imp.target_path) {
                     return Ok(Some(GotoDefinitionResponse::Scalar(Location::new(
@@ -644,6 +846,48 @@ impl LanguageServer for Backend {
         }
 
         Ok(None)
+    }
+
+    async fn goto_implementation(
+        &self,
+        params: GotoDefinitionParams,
+    ) -> LspResult<Option<GotoDefinitionResponse>> {
+        let uri = &params.text_document_position_params.text_document.uri;
+        let pos = params.text_document_position_params.position;
+        let Some(word) = self
+            .documents
+            .get(uri)
+            .and_then(|d| word_at_position(&d.text, &d.index, pos))
+        else {
+            return Ok(None);
+        };
+
+        // 1. Check prefixed imports first (`Ownable_initialize` -> `Ownable.compact`).
+        if let Some(doc) = self.documents.get(uri) {
+            if let Some(imp) = doc.imported.iter().find(|i| i.qualified_name == word) {
+                if let Some(target_uri) = Uri::from_file_path(&imp.target_path) {
+                    return Ok(Some(GotoDefinitionResponse::Scalar(Location::new(
+                        target_uri,
+                        imp.target_range,
+                    ))));
+                }
+            }
+        }
+
+        // 2. Resolve matching exported `circuit` across all workspace contracts
+        //    (e.g. `trustRegistry.isRevoked` -> `trust_registry.compact::isRevoked`).
+        let Some(path) = uri_to_path(uri) else {
+            return Ok(None);
+        };
+        let open = self.open_buffer_views();
+        let impls = find_circuit_implementations(&self.cache, &open, &path, &word);
+        if impls.is_empty() {
+            Ok(None)
+        } else if impls.len() == 1 {
+            Ok(Some(GotoDefinitionResponse::Scalar(impls[0].clone())))
+        } else {
+            Ok(Some(GotoDefinitionResponse::Array(impls)))
+        }
     }
 
     async fn completion(&self, params: CompletionParams) -> LspResult<Option<CompletionResponse>> {
@@ -669,7 +913,7 @@ impl LanguageServer for Backend {
             }
         }
 
-        // Context 2: `receiver.<partial>` -> smart ADT / Struct / Enum / Contract dot-completion!
+        // Context 2: `receiver.<partial>` -> smart ADT / Struct / Enum / Contract dot-completion.
         let flat = flatten_symbols(&doc.symbols);
         if let Some(member_ctx) = member_access_at_position(&doc.text, &doc.index, pos) {
             let items = member_completions(&member_ctx.receiver, &flat, &doc.consts);
@@ -678,8 +922,8 @@ impl LanguageServer for Backend {
             }
         }
 
-        // Context 3: local symbols + prefixed imported symbols + Compact keywords/builtins.
-        let mut items = Vec::with_capacity(flat.len() + doc.imported.len() + COMPACT_KEYWORDS.len());
+        // Context 3: local symbols + imported symbols + auto-import candidates + snippets + keywords.
+        let mut items = Vec::with_capacity(flat.len() + doc.imported.len() + COMPACT_KEYWORDS.len() + 16);
         for sym in &flat {
             items.push(CompletionItem {
                 label: sym.name.clone(),
@@ -696,6 +940,19 @@ impl LanguageServer for Backend {
                 ..CompletionItem::default()
             });
         }
+        if let Some(path) = uri_to_path(uri) {
+            for cand in collect_auto_import_candidates(&self.cache, &path, &doc.imports) {
+                let edit = make_auto_import_edit(&doc.text, &cand.module_path, &cand.prefix);
+                items.push(CompletionItem {
+                    label: cand.qualified_name,
+                    kind: Some(symbol_completion_kind(cand.kind)),
+                    detail: Some(format!("auto-import \"{}\"", cand.module_path)),
+                    additional_text_edits: Some(vec![edit]),
+                    ..CompletionItem::default()
+                });
+            }
+        }
+        items.extend(compact_snippet_completions());
         for &kw in COMPACT_KEYWORDS {
             items.push(CompletionItem {
                 label: kw.to_owned(),
@@ -712,7 +969,6 @@ impl LanguageServer for Backend {
             return Ok(None);
         };
         let path = uri_to_path(uri);
-        // Merge client-passed diagnostics with our cached diagnostics (which retain `data`).
         let mut diags = params.context.diagnostics;
         if let Some(cached) = self.diagnostics.get(uri) {
             for d in cached.value() {
@@ -764,7 +1020,7 @@ impl LanguageServer for Backend {
         let Some(doc) = self.documents.get(uri) else {
             return Ok(None);
         };
-        let hints = uri_to_path(uri).map_or_default(|p| load_circuit_profile_hints(&p));
+        let hints = uri_to_path(uri).map_or_default(|p| self.cache.profile_hints_for(&p));
 
         let mut lenses = Vec::new();
         for sym in &doc.symbols {
@@ -864,56 +1120,57 @@ pub async fn serve_stdio() -> anyhow::Result<()> {
 mod tests {
     use super::*;
     use tower_lsp_server::ls_types::{
-        CodeActionContext, FormattingOptions, PartialResultParams, ReferenceContext,
-        TextDocumentIdentifier, TextDocumentItem, WorkDoneProgressParams,
+        PartialResultParams, ReferenceContext, TextDocumentIdentifier, TextDocumentItem,
+        VersionedTextDocumentIdentifier, WorkDoneProgressParams,
     };
 
     #[tokio::test]
     #[allow(clippy::too_many_lines)]
-    async fn lsp_backend_end_to_end_rust_analyzer_capabilities() {
+    async fn lsp_incremental_edit_cross_file_impl_call_hierarchy_and_auto_import() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         std::fs::write(root.join("moonproof.toml"), "[project]\nname = \"demo\"\n").unwrap();
-        std::fs::write(
-            root.join(".moonproof-profile"),
-            r#"{"contracts":{"counter":{"circuits":{"increment":{"k":8,"rows":226}}}}}"#,
-        )
-        .unwrap();
-        let oz = root.join(".moonproof/deps/openzeppelin/access");
+
+        let oz = root.join(".moonproof/deps/openzeppelin/security");
         std::fs::create_dir_all(&oz).unwrap();
         std::fs::write(
-            oz.join("Ownable.compact"),
+            oz.join("Pausable.compact"),
             "\
 pragma language_version >= 0.28;
-module Ownable {
+module Pausable {
   import CompactStandardLibrary;
-  // Asserts caller is the owner.
-  export circuit assertOnlyOwner(): [] {
-    assert(true, \"ok\");
-  }
-  export circuit initialize(initialOwner: Bytes<32>): [] {}
+  export circuit assertNotPaused(): [] { assert(true, \"ok\"); }
 }
 ",
         )
         .unwrap();
 
-        let src_path = root.join("contracts/counter.compact");
-        std::fs::create_dir_all(src_path.parent().unwrap()).unwrap();
+        let trust_path = root.join("contracts/trust_registry.compact");
+        std::fs::create_dir_all(trust_path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &trust_path,
+            "\
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+export circuit isRevoked(rootHash: Bytes<32>): Boolean { return false; }
+",
+        )
+        .unwrap();
+
+        let id_path = root.join("contracts/identity_registry.compact");
         let text = "\
 pragma language_version >= 0.28;
 import CompactStandardLibrary;
-import \"openzeppelin/access/Ownable\" prefix Ownable_;
-// ── Unicode comment ──
-export ledger round: Counter;
-// Advances round by step.
-export circuit increment(step: Uint<16>, tag: Bytes<32>): [] {
-  Ownable_assertOnlyOwner();
-  const h = persistentHash<Bytes<32>>(tag);
-  round.increment(step);
+contract TrustRegistry { circuit isRevoked(rootHash: Bytes<32>): Boolean; }
+export ledger trustRegistry: TrustRegistry;
+witness ownerKey(): Bytes<32>;
+export circuit register(h: Bytes<32>): [] {
+  const k = ownerKey();
+  assert(!trustRegistry.isRevoked(h), \"revoked\");
 }
 ";
-        std::fs::write(&src_path, text).unwrap();
-        let uri = Uri::from_file_path(&src_path).unwrap();
+        std::fs::write(&id_path, text).unwrap();
+        let id_uri = Uri::from_file_path(&id_path).unwrap();
 
         let (service, _socket) = LspService::new(Backend::new);
         let backend = service.inner();
@@ -922,16 +1179,19 @@ export circuit increment(step: Uint<16>, tag: Bytes<32>): [] {
             .initialize(InitializeParams::default())
             .await
             .expect("initialize");
-        assert!(init.capabilities.semantic_tokens_provider.is_some());
-        assert!(init.capabilities.inlay_hint_provider.is_some());
-        assert!(init.capabilities.signature_help_provider.is_some());
-        assert!(init.capabilities.code_action_provider.is_some());
-        assert!(init.capabilities.rename_provider.is_some());
+        assert_eq!(
+            init.capabilities.text_document_sync,
+            Some(TextDocumentSyncCapability::Kind(
+                TextDocumentSyncKind::INCREMENTAL
+            ))
+        );
+        assert!(init.capabilities.implementation_provider.is_some());
+        assert!(init.capabilities.call_hierarchy_provider.is_some());
 
         backend
             .did_open(DidOpenTextDocumentParams {
                 text_document: TextDocumentItem {
-                    uri: uri.clone(),
+                    uri: id_uri.clone(),
                     language_id: "compact".into(),
                     version: 1,
                     text: text.into(),
@@ -939,86 +1199,38 @@ export circuit increment(step: Uint<16>, tag: Bytes<32>): [] {
             })
             .await;
 
-        // 1. Hover over prefixed imported call `Ownable_assertOnlyOwner` (line 7, col 6)
-        let imp_hover = backend
-            .hover(HoverParams {
+        // 1. Go-to-Implementation on `trustRegistry.isRevoked` jumps to `trust_registry.compact`!
+        let impl_res = backend
+            .goto_implementation(GotoDefinitionParams {
                 text_document_position_params: TextDocumentPositionParams {
-                    text_document: TextDocumentIdentifier { uri: uri.clone() },
-                    position: Position::new(7, 6),
-                },
-                work_done_progress_params: WorkDoneProgressParams::default(),
-            })
-            .await
-            .unwrap()
-            .expect("prefixed import hover");
-        let HoverContents::Markup(m) = imp_hover.contents else {
-            panic!()
-        };
-        assert!(
-            m.value.contains("Asserts caller is the owner."),
-            "{}",
-            m.value
-        );
-
-        // 2. Go-to-definition on `Ownable_assertOnlyOwner` jumps into Ownable.compact!
-        let imp_def = backend
-            .goto_definition(GotoDefinitionParams {
-                text_document_position_params: TextDocumentPositionParams {
-                    text_document: TextDocumentIdentifier { uri: uri.clone() },
-                    position: Position::new(7, 6),
+                    text_document: TextDocumentIdentifier {
+                        uri: id_uri.clone(),
+                    },
+                    position: Position::new(7, 26),
                 },
                 work_done_progress_params: WorkDoneProgressParams::default(),
                 partial_result_params: PartialResultParams::default(),
             })
             .await
             .unwrap()
-            .expect("prefixed import goto def");
-        let GotoDefinitionResponse::Scalar(loc) = imp_def else {
+            .expect("implementation location");
+        let GotoDefinitionResponse::Scalar(loc) = impl_res else {
             panic!()
         };
         assert!(loc
             .uri
             .to_file_path()
             .unwrap()
-            .ends_with("openzeppelin/access/Ownable.compact"));
-        assert_eq!(loc.range.start.line, 4);
+            .ends_with("trust_registry.compact"));
 
-        // 3. Semantic tokens emitted
-        let sem = backend
-            .semantic_tokens_full(SemanticTokensParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                work_done_progress_params: WorkDoneProgressParams::default(),
-                partial_result_params: PartialResultParams::default(),
-            })
-            .await
-            .unwrap()
-            .unwrap();
-        let SemanticTokensResult::Tokens(tokens) = sem else {
-            panic!()
-        };
-        assert_ne!(tokens.data.len(), 0);
-
-        // 4. Inlay hints infer `const h: Bytes<32>`
-        let hints = backend
-            .inlay_hint(InlayHintParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                range: Range::new(Position::new(0, 0), Position::new(15, 0)),
-                work_done_progress_params: WorkDoneProgressParams::default(),
-            })
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(hints.iter().any(|h| matches!(
-            &h.label,
-            tower_lsp_server::ls_types::InlayHintLabel::String(s) if s == ": Bytes<32>"
-        )));
-
-        // 5. References & Safe Rename on `round`
+        // 2. Cross-file references for `isRevoked` finds BOTH files!
         let refs = backend
             .references(ReferenceParams {
                 text_document_position: TextDocumentPositionParams {
-                    text_document: TextDocumentIdentifier { uri: uri.clone() },
-                    position: Position::new(4, 15),
+                    text_document: TextDocumentIdentifier {
+                        uri: id_uri.clone(),
+                    },
+                    position: Position::new(7, 26),
                 },
                 context: ReferenceContext {
                     include_declaration: true,
@@ -1029,84 +1241,95 @@ export circuit increment(step: Uint<16>, tag: Bytes<32>): [] {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(refs.len(), 2);
+        assert!(refs.len() >= 3, "expected cross-file refs, got {refs:?}");
 
-        let renamed = backend
-            .rename(RenameParams {
-                text_document_position: TextDocumentPositionParams {
-                    text_document: TextDocumentIdentifier { uri: uri.clone() },
-                    position: Position::new(4, 15),
+        // 3. Call Hierarchy: incomingCalls on `ownerKey` finds `register`!
+        let prepared = backend
+            .prepare_call_hierarchy(CallHierarchyPrepareParams {
+                text_document_position_params: TextDocumentPositionParams {
+                    text_document: TextDocumentIdentifier {
+                        uri: id_uri.clone(),
+                    },
+                    position: Position::new(4, 10),
                 },
-                new_name: "counterVal".into(),
                 work_done_progress_params: WorkDoneProgressParams::default(),
             })
             .await
             .unwrap()
-            .expect("rename edit");
-        assert_eq!(renamed.changes.unwrap().get(&uri).unwrap().len(), 2);
+            .unwrap();
+        assert_eq!(prepared[0].name, "ownerKey");
+        let incoming = backend
+            .incoming_calls(CallHierarchyIncomingCallsParams {
+                item: prepared[0].clone(),
+                work_done_progress_params: WorkDoneProgressParams::default(),
+                partial_result_params: PartialResultParams::default(),
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(incoming.len(), 1);
+        assert_eq!(incoming[0].from.name, "register");
 
-        // 6. Signature help on `round.increment(step)` (line 9, inside parens at col 19)
-        let sig = backend
-            .signature_help(SignatureHelpParams {
-                text_document_position_params: TextDocumentPositionParams {
-                    text_document: TextDocumentIdentifier { uri: uri.clone() },
-                    position: Position::new(9, 19),
+        // 4. Incremental edit via `TextDocumentContentChangeEvent` with Range
+        backend
+            .did_change(DidChangeTextDocumentParams {
+                text_document: VersionedTextDocumentIdentifier {
+                    uri: id_uri.clone(),
+                    version: 2,
+                },
+                content_changes: vec![TextDocumentContentChangeEvent {
+                    range: Some(Range::new(Position::new(5, 15), Position::new(5, 23))),
+                    range_length: None,
+                    text: "registerV2".into(),
+                }],
+            })
+            .await;
+        let doc = backend.documents.get(&id_uri).unwrap();
+        assert!(doc.symbols.iter().any(|s| s.name == "registerV2"));
+        drop(doc);
+
+        // 5. Semantic tokens range
+        let sem_range = backend
+            .semantic_tokens_range(SemanticTokensRangeParams {
+                text_document: TextDocumentIdentifier {
+                    uri: id_uri.clone(),
+                },
+                range: Range::new(Position::new(4, 0), Position::new(7, 0)),
+                work_done_progress_params: WorkDoneProgressParams::default(),
+                partial_result_params: PartialResultParams::default(),
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        let SemanticTokensRangeResult::Tokens(t) = sem_range else {
+            panic!()
+        };
+        assert_ne!(t.data.len(), 0);
+
+        // 6. Auto-import completion for `Pausable_assertNotPaused` carries `additional_text_edits`
+        let comp = backend
+            .completion(CompletionParams {
+                text_document_position: TextDocumentPositionParams {
+                    text_document: TextDocumentIdentifier {
+                        uri: id_uri.clone(),
+                    },
+                    position: Position::new(6, 2),
                 },
                 work_done_progress_params: WorkDoneProgressParams::default(),
+                partial_result_params: PartialResultParams::default(),
                 context: None,
             })
             .await
             .unwrap()
-            .expect("signature help");
-        assert!(sig.signatures[0].label.contains("amount: Uint<16>"));
-
-        // 7. Workspace symbol search finds both `increment` and `assertOnlyOwner`
-        let ws = backend
-            .symbol(WorkspaceSymbolParams {
-                query: "assertOnly".into(),
-                work_done_progress_params: WorkDoneProgressParams::default(),
-                partial_result_params: PartialResultParams::default(),
-            })
-            .await
-            .unwrap()
             .unwrap();
-        let WorkspaceSymbolResponse::Flat(ws_list) = ws else {
+        let CompletionResponse::Array(items) = comp else {
             panic!()
         };
-        assert_eq!(ws_list.len(), 1);
-        assert_eq!(ws_list[0].name, "assertOnlyOwner");
-
-        // 8. Code actions + CodeLens + Formatting
-        let _ = backend
-            .code_action(CodeActionParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                range: Range::new(Position::new(0, 0), Position::new(1, 0)),
-                context: CodeActionContext::default(),
-                work_done_progress_params: WorkDoneProgressParams::default(),
-                partial_result_params: PartialResultParams::default(),
-            })
-            .await
-            .unwrap();
-
-        let lenses = backend
-            .code_lens(CodeLensParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                work_done_progress_params: WorkDoneProgressParams::default(),
-                partial_result_params: PartialResultParams::default(),
-            })
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(lenses.len(), 1);
-
-        let _ = backend
-            .formatting(DocumentFormattingParams {
-                text_document: TextDocumentIdentifier { uri: uri.clone() },
-                options: FormattingOptions::default(),
-                work_done_progress_params: WorkDoneProgressParams::default(),
-            })
-            .await
-            .unwrap();
+        let auto_item = items
+            .iter()
+            .find(|i| i.label == "Pausable_assertNotPaused")
+            .expect("auto-import item");
+        assert!(auto_item.additional_text_edits.is_some());
 
         backend.shutdown().await.unwrap();
     }

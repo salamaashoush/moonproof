@@ -13,6 +13,7 @@
 
 pub mod actions;
 pub mod analysis;
+pub mod cache;
 pub mod line_index;
 pub mod semantics;
 pub mod server;

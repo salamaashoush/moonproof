@@ -5,8 +5,8 @@
 use std::collections::HashMap;
 
 use tower_lsp_server::ls_types::{
-    CompletionItem, CompletionItemKind, InlayHint, InlayHintKind, InlayHintLabel, Range,
-    SemanticToken, SemanticTokenModifier, SemanticTokenType, SemanticTokensLegend,
+    CompletionItem, CompletionItemKind, InlayHint, InlayHintKind, InlayHintLabel, InsertTextFormat,
+    Range, SemanticToken, SemanticTokenModifier, SemanticTokenType, SemanticTokensLegend,
 };
 use tree_sitter::{Node, Tree};
 
@@ -74,6 +74,20 @@ pub fn compute_semantic_tokens(
     symbols: &[CompactSymbol],
     imported: &[ImportedSymbol],
 ) -> Vec<SemanticToken> {
+    compute_semantic_tokens_in_range(source, index, tree, symbols, imported, None)
+}
+
+/// Compute delta-encoded LSP semantic tokens filtered to an optional viewport
+/// `range` (powers `textDocument/semanticTokens/range` for large contracts).
+#[must_use]
+pub fn compute_semantic_tokens_in_range(
+    source: &str,
+    index: &LineIndex,
+    tree: &Tree,
+    symbols: &[CompactSymbol],
+    imported: &[ImportedSymbol],
+    filter_range: Option<Range>,
+) -> Vec<SemanticToken> {
     let mut sym_kinds: HashMap<&str, (u32, u32)> = HashMap::new();
     for sym in flatten_symbols(symbols) {
         let (tt, mods) = match sym.kind {
@@ -112,6 +126,10 @@ pub fn compute_semantic_tokens(
 
     let mut raw = Vec::new();
     collect_semantic_nodes(source, index, tree.root_node(), &sym_kinds, &mut raw);
+
+    if let Some(r) = filter_range {
+        raw.retain(|t| t.line >= r.start.line && t.line <= r.end.line);
+    }
 
     raw.sort_by_key(|t| (t.line, t.start));
     raw.dedup_by_key(|t| (t.line, t.start));
@@ -711,6 +729,65 @@ fn builtin_type_members(base: &str) -> &'static [(&'static str, CompletionItemKi
         }
         _ => &[],
     }
+}
+
+/// Ergonomic Compact snippet completions (circuits, ledgers, witnesses, asserts, structs, enums).
+#[must_use]
+pub fn compact_snippet_completions() -> Vec<CompletionItem> {
+    const SNIPPETS: &[(&str, &str, &str)] = &[
+        (
+            "export circuit",
+            "export circuit ${1:name}(${2:arg: Bytes<32>}): ${3:[]} {\n  $0\n}",
+            "Exported provable Compact circuit",
+        ),
+        (
+            "circuit",
+            "circuit ${1:helper}(${2:arg: Bytes<32>}): ${3:Bytes<32>} {\n  $0\n}",
+            "Internal Compact helper circuit",
+        ),
+        (
+            "export ledger",
+            "export ledger ${1:field}: ${2:Counter};",
+            "Exported public ledger state declaration",
+        ),
+        (
+            "witness",
+            "witness ${1:secret}(): ${2:Bytes<32>};",
+            "Private off-chain witness declaration",
+        ),
+        (
+            "assert",
+            "assert(${1:condition}, \"${2:reason}\");",
+            "In-circuit constraint assertion",
+        ),
+        (
+            "export struct",
+            "export struct ${1:Name} {\n  ${2:field}: ${3:Bytes<32>}\n}",
+            "Exported Compact struct",
+        ),
+        (
+            "export enum",
+            "export enum ${1:Status} {\n  ${2:INACTIVE},\n  ${3:ACTIVE}\n}",
+            "Exported Compact enum",
+        ),
+        (
+            "contract",
+            "contract ${1:Callee} {\n  circuit ${2:method}(${3:arg: Bytes<32>}): ${4:Boolean};\n}",
+            "External cross-contract interface declaration",
+        ),
+    ];
+
+    SNIPPETS
+        .iter()
+        .map(|(label, snippet, detail)| CompletionItem {
+            label: (*label).to_owned(),
+            kind: Some(CompletionItemKind::SNIPPET),
+            detail: Some((*detail).to_owned()),
+            insert_text: Some((*snippet).to_owned()),
+            insert_text_format: Some(InsertTextFormat::SNIPPET),
+            ..CompletionItem::default()
+        })
+        .collect()
 }
 
 fn range_intersects(a: Range, b: Range) -> bool {

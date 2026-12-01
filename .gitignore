@@ -84,3 +84,6 @@ packages/runtime/wasm/
 
 # Rspress developer documentation build output
 packages/docs-site/doc_build/
+
+# Packaged VS Code extensions
+*.vsix

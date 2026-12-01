@@ -137,6 +137,62 @@ impl LineIndex {
         let cols: usize = line_str.chars().map(char::len_utf16).sum();
         u32::try_from(cols).unwrap_or(u32::MAX)
     }
+
+    /// Convert a UTF-8 byte offset into a Tree-sitter [`tree_sitter::Point`]
+    /// (0-based row and UTF-8 byte column).
+    #[must_use]
+    pub fn ts_point(&self, byte_offset: usize) -> tree_sitter::Point {
+        let offset = byte_offset.min(self.len);
+        let row = match self.line_starts.binary_search(&offset) {
+            Ok(i) => i,
+            Err(i) => i.saturating_sub(1),
+        };
+        let col = offset.saturating_sub(self.line_starts[row]);
+        tree_sitter::Point::new(row, col)
+    }
+}
+
+/// Apply an LSP incremental (or full) text change to `text`, returning the
+/// corresponding [`tree_sitter::InputEdit`] when a ranged edit was applied.
+pub fn apply_lsp_change(
+    text: &mut String,
+    index: &LineIndex,
+    range: Option<Range>,
+    new_text: &str,
+) -> Option<tree_sitter::InputEdit> {
+    let Some(range) = range else {
+        text.clear();
+        text.push_str(new_text);
+        return None;
+    };
+
+    let start_byte = index.offset(text, range.start)?;
+    let old_end_byte = index.offset(text, range.end)?;
+    if start_byte > old_end_byte || old_end_byte > text.len() {
+        return None;
+    }
+
+    let start_position = index.ts_point(start_byte);
+    let old_end_position = index.ts_point(old_end_byte);
+    let new_end_byte = start_byte + new_text.len();
+
+    let new_end_position = if let Some(last_nl) = new_text.rfind('\n') {
+        let added_rows = new_text.bytes().filter(|&b| b == b'\n').count();
+        tree_sitter::Point::new(start_position.row + added_rows, new_text.len() - last_nl - 1)
+    } else {
+        tree_sitter::Point::new(start_position.row, start_position.column + new_text.len())
+    };
+
+    text.replace_range(start_byte..old_end_byte, new_text);
+
+    Some(tree_sitter::InputEdit {
+        start_byte,
+        old_end_byte,
+        new_end_byte,
+        start_position,
+        old_end_position,
+        new_end_position,
+    })
 }
 
 #[cfg(test)]

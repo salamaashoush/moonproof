@@ -1,0 +1,124 @@
+{
+  "name": "moonproof-compact",
+  "displayName": "Moonproof — Compact Language & Midnight IDE",
+  "description": "Compiler-backed IDE support for Midnight Compact smart contracts powered by moonproof lsp: live compactc diagnostics, MP001/MP002 privacy audit quick fixes, ZK circuit profile CodeLens, semantic tokens, cross-file navigation, call hierarchy, and formatting.",
+  "version": "0.1.0",
+  "publisher": "moonproof",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Moonproof-dev/moonproof.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters"
+  ],
+  "keywords": [
+    "midnight",
+    "compact",
+    "moonproof",
+    "zk",
+    "smart-contracts",
+    "lsp"
+  ],
+  "activationEvents": [
+    "onLanguage:compact",
+    "workspaceContains:**/moonproof.toml",
+    "workspaceContains:**/*.compact"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "compact",
+        "aliases": [
+          "Compact",
+          "compact"
+        ],
+        "extensions": [
+          ".compact"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "compact",
+        "scopeName": "source.compact",
+        "path": "./syntaxes/compact.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "moonproof.profile",
+        "title": "Profile Circuits (k & Row Utilization)",
+        "category": "Moonproof"
+      },
+      {
+        "command": "moonproof.test",
+        "title": "Run Contract Tests",
+        "category": "Moonproof"
+      },
+      {
+        "command": "moonproof.audit",
+        "title": "Run Privacy Audit",
+        "category": "Moonproof"
+      },
+      {
+        "command": "moonproof.check",
+        "title": "Check Contracts",
+        "category": "Moonproof"
+      },
+      {
+        "command": "moonproof.fmt",
+        "title": "Format Compact Files",
+        "category": "Moonproof"
+      },
+      {
+        "command": "moonproof.restartServer",
+        "title": "Restart Compact Language Server",
+        "category": "Moonproof"
+      }
+    ],
+    "configuration": {
+      "title": "Moonproof",
+      "properties": {
+        "moonproof.path": {
+          "type": "string",
+          "default": "moonproof",
+          "description": "Path to the moonproof CLI executable (defaults to `moonproof` on PATH)."
+        },
+        "moonproof.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Traces JSON-RPC communication between VS Code and `moonproof lsp`."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap",
+    "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
+    "package": "bun run build && bunx @vscode/vsce package"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0"
+  }
+}

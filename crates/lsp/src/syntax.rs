@@ -147,10 +147,17 @@ pub struct MemberAccessContext {
 /// Parse a Compact source buffer with `tree-sitter-compact`.
 #[must_use]
 pub fn parse_compact(source: &str) -> Option<Tree> {
+    parse_compact_incremental(source, None)
+}
+
+/// Incrementally re-parse `source` reusing `old_tree` (after `old_tree.edit(...)`)
+/// for sub-millisecond keystroke updates.
+#[must_use]
+pub fn parse_compact_incremental(source: &str, old_tree: Option<&Tree>) -> Option<Tree> {
     let mut parser = Parser::new();
     let lang = tree_sitter_compact::LANGUAGE.into();
     parser.set_language(&lang).ok()?;
-    parser.parse(source, None)
+    parser.parse(source, old_tree)
 }
 
 /// Extract hierarchical declarations from a Compact CST with exact UTF-16 ranges.

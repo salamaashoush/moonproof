@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use moonproof_compactc_runner::{
-    check_source_with_options, CompileOptions, DiagnosticSeverity as CompilerSeverity,
+    build_compact_path, check_source_with_options, parse_vscode_diagnostics, resolve_compactc,
+    CompileOptions, DiagnosticSeverity as CompilerSeverity,
 };
 use moonproof_config::paths::deps_dir;
 use moonproof_config::schema::Config;
@@ -155,6 +156,142 @@ pub fn analyze_document(
     }
 
     diagnostics
+}
+
+/// Async, cancellation-safe compiler + static privacy audit runner using
+/// `tokio::process::Command::kill_on_drop(true)`.
+///
+/// When a user types rapidly and the LSP aborts the previous debounced task,
+/// dropping the child handle kills the in-flight `compactc` OS process
+/// immediately — preventing CPU pile-up.
+pub async fn analyze_document_async(
+    uri: Uri,
+    source_path: PathBuf,
+    text: String,
+    index: LineIndex,
+    symbols: Vec<CompactSymbol>,
+    project: ProjectContext,
+) -> Vec<Diagnostic> {
+    let Some(compactc) = resolve_compactc() else {
+        return Vec::new();
+    };
+    let Ok(scratch) = tempfile::tempdir() else {
+        return Vec::new();
+    };
+
+    let Some(compile_target) = prepare_compile_target(&source_path, &text, scratch.path()) else {
+        return Vec::new();
+    };
+
+    let out_dir = scratch.path().join("out");
+    if std::fs::create_dir_all(&out_dir).is_err() {
+        return Vec::new();
+    }
+
+    let mut cmd = tokio::process::Command::new(&compactc);
+    cmd.arg("--skip-zk")
+        .arg("--vscode")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    if let Ok(Some(compact_path)) = build_compact_path(&project.compact_paths) {
+        cmd.arg("--compact-path").arg(compact_path);
+    }
+    cmd.arg(&compile_target).arg(&out_dir);
+
+    let Ok(output) = cmd.output().await else {
+        return Vec::new();
+    };
+
+    let tree = crate::syntax::parse_compact(&text);
+    let mut diagnostics =
+        compiler_output_to_diagnostics(&output, &source_path, &text, &index, tree.as_ref());
+
+    if output.status.success() {
+        append_privacy_diagnostics(
+            &uri,
+            &source_path,
+            &text,
+            &index,
+            tree.as_ref(),
+            &symbols,
+            &out_dir,
+            project.audit_allow,
+            &mut diagnostics,
+        );
+    }
+
+    diagnostics
+}
+
+fn prepare_compile_target(source_path: &Path, text: &str, scratch_root: &Path) -> Option<PathBuf> {
+    let disk_matches = std::fs::read_to_string(source_path).is_ok_and(|disk| disk == text);
+    if disk_matches && source_path.is_file() {
+        return Some(source_path.to_path_buf());
+    }
+    let src_dir = scratch_root.join("src");
+    std::fs::create_dir_all(&src_dir).ok()?;
+    if let Some(parent) = source_path.parent() {
+        let _ = copy_compact_siblings(parent, &src_dir);
+    }
+    let file_name = source_path
+        .file_name()
+        .unwrap_or_else(|| std::ffi::OsStr::new("contract.compact"));
+    let target = src_dir.join(file_name);
+    std::fs::write(&target, text).ok()?;
+    Some(target)
+}
+
+fn compiler_output_to_diagnostics(
+    output: &std::process::Output,
+    source_path: &Path,
+    text: &str,
+    index: &LineIndex,
+    tree: Option<&tree_sitter::Tree>,
+) -> Vec<Diagnostic> {
+    let raw_stderr = String::from_utf8_lossy(&output.stderr);
+    let raw_stdout = String::from_utf8_lossy(&output.stdout);
+    let combined = if raw_stderr.trim().is_empty() {
+        raw_stdout.as_ref()
+    } else {
+        raw_stderr.as_ref()
+    };
+    let mut parsed_diags = parse_vscode_diagnostics(combined);
+    if !output.status.success() && parsed_diags.is_empty() {
+        let trimmed = combined.trim();
+        let msg = if trimmed.is_empty() {
+            format!("compactc exited with status {}", output.status)
+        } else {
+            trimmed.to_owned()
+        };
+        parsed_diags.push(moonproof_compactc_runner::CompilerDiagnostic {
+            file: source_path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned()),
+            line: 1,
+            column: 1,
+            severity: CompilerSeverity::Error,
+            message: msg,
+        });
+    }
+
+    parsed_diags
+        .iter()
+        .map(|diag| Diagnostic {
+            range: snap_compiler_range(text, index, tree, diag.line, diag.column),
+            severity: Some(match diag.severity {
+                CompilerSeverity::Error => DiagnosticSeverity::ERROR,
+                CompilerSeverity::Warning => DiagnosticSeverity::WARNING,
+            }),
+            code: None,
+            code_description: None,
+            source: Some("compactc".to_owned()),
+            message: diag.message.clone(),
+            related_information: None,
+            tags: None,
+            data: None,
+        })
+        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -82,6 +82,9 @@ A standalone toolchain crate (strictly outside runtime/WASM dependency graphs, `
 | **Completions** | Context-aware completions: local CST symbols, Compact keywords/builtins/ADTs, and installed `[dependencies]` module paths inside `import "..."` strings. |
 | **Folding Ranges** | CST block nodes (`circuit`, `module`, `struct`, `enum`, `contract`, `constructor`, multi-line comments). |
 | **CodeLens** | Inline circuit metadata lenses on exported circuits showing cached `.moonproof-profile` `k` / rows / utilization (and `!` cliff warning) when `.moonproof-profile` exists in the project root. |
+| **Incremental Sync & Warm Cache** | `TextDocumentSyncKind::INCREMENTAL` updating a persistent `tree_sitter::Tree` via `Tree::edit`, paired with an mtime-keyed `WorkspaceCache` invalidated on `workspace/didChangeWatchedFiles` and cancellation-safe `tokio::process::Command::kill_on_drop(true)` compiler runs with content-hash deduplication. |
+| **Cross-File Intelligence** | `textDocument/implementation` resolving external contract calls to workspace `export circuit` definitions, workspace-wide `textDocument/references` and AST-safe cross-file `textDocument/rename` honoring unsaved buffers, `callHierarchy` (`prepare` / `incomingCalls` / `outgoingCalls`), `semanticTokens/range`, auto-import completion edits, and Compact snippet completions. |
+| **VS Code / Cursor Extension** | Turnkey TypeScript client under `editors/vscode/` with TextMate grammar, language config, file watchers, status bar, and clickable `moonproof.*` commands. |
 
 ## 4. Non-Goals & Boundaries
 

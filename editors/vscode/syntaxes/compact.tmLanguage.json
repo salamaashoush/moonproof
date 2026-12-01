@@ -1,0 +1,129 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Compact",
+  "scopeName": "source.compact",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#pragma" },
+    { "include": "#strings" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#builtins" },
+    { "include": "#constants" },
+    { "include": "#numbers" },
+    { "include": "#functions" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.documentation.compact",
+          "match": "///.*$"
+        },
+        {
+          "name": "comment.line.double-slash.compact",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.compact",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "pragma": {
+      "name": "meta.preprocessor.pragma.compact",
+      "match": "\\b(pragma)\\s+(language_version|compiler_version)\\b",
+      "captures": {
+        "1": { "name": "keyword.control.directive.compact" },
+        "2": { "name": "entity.name.tag.compact" }
+      }
+    },
+    "strings": {
+      "name": "string.quoted.double.compact",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.compact",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.compact",
+          "match": "\\b(if|else|for|of|return|assert|import|prefix|export|new)\\b"
+        },
+        {
+          "name": "storage.type.compact",
+          "match": "\\b(circuit|witness|ledger|constructor|struct|enum|module|contract|type|const)\\b"
+        },
+        {
+          "name": "storage.modifier.compact",
+          "match": "\\b(pure|sealed)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "support.type.primitive.compact",
+          "match": "\\b(Boolean|Field|Bytes|Uint|Opaque|Vector|Maybe|Either|Void|Kernel)\\b"
+        },
+        {
+          "name": "support.type.ledger.compact",
+          "match": "\\b(Counter|Map|Set|List|MerkleTree|HistoricMerkleTree|Cell|MerkleTreeDigest|MerkleTreePath|MerkleTreePathEntry)\\b"
+        },
+        {
+          "name": "support.type.midnight.compact",
+          "match": "\\b(ZswapCoinPublicKey|ContractAddress|ShieldedCoinInfo|QualifiedShieldedCoinInfo|ShieldedSendResult|CoinInfo|QualifiedCoinInfo|SendResult|CurvePoint|UserAddress|Either)\\b"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "keyword.operator.privacy.compact",
+          "match": "\\b(disclose)\\b"
+        },
+        {
+          "name": "support.function.builtin.compact",
+          "match": "\\b(default|pad|persistentHash|persistentCommit|transientHash|transientCommit|ownPublicKey|ecAdd|ecMul|ecMulGenerator|hashToCurve|receiveShielded|sendShielded|sendImmediate|mergeCoin|mergeCoinImmediate|mintShieldedToken|evolveNonce|burnAddress|createZswapInput|createZswapOutput|blockTimeLt|blockTimeLte|blockTimeGt|blockTimeGte|none|some|left|right)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "name": "constant.language.boolean.compact",
+      "match": "\\b(true|false)\\b"
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.compact",
+          "match": "\\b0x[0-9a-fA-F_]+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.compact",
+          "match": "\\b[0-9][0-9_]*\\b"
+        }
+      ]
+    },
+    "functions": {
+      "patterns": [
+        {
+          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=[(<])",
+          "captures": {
+            "1": { "name": "entity.name.function.compact" }
+          }
+        }
+      ]
+    },
+    "operators": {
+      "name": "keyword.operator.compact",
+      "match": "(==|!=|<=|>=|&&|\\|\\||\\.\\.|=>|\\+=|-=|\\+|-|\\*|/|%|<|>|=|!|:)"
+    }
+  }
+}
