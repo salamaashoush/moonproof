@@ -45,7 +45,7 @@ jobs:
       version: ${{ steps.ver.outputs.version }}
       packages: ${{ steps.pkgs.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
 
       - name: Determine version & verify manifests
@@ -104,7 +104,7 @@ jobs:
             os: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
 
@@ -134,7 +134,7 @@ jobs:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.package }}-bindings-${{ matrix.target }}
           path: packages/${{ matrix.package }}/*.node
@@ -149,7 +149,7 @@ jobs:
       matrix:
         package: ${{ fromJson(needs.verify-version.outputs.packages) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
 
@@ -173,7 +173,7 @@ jobs:
         run: bun run build:wasm
 
       - name: Upload WASM artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.package }}-bindings-wasm
           path: packages/${{ matrix.package }}/wasm/
@@ -189,7 +189,7 @@ jobs:
         package: ${{ fromJson(needs.verify-version.outputs.packages) }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
 
@@ -197,7 +197,7 @@ jobs:
         run: bun install -g @napi-rs/cli@3
 
       - name: Download package artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           pattern: '${{ matrix.package }}-bindings-*'
@@ -237,7 +237,7 @@ jobs:
     needs: [verify-version, publish-addons]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
 
