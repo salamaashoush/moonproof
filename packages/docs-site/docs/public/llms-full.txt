@@ -9047,10 +9047,14 @@ moonproof agent init --claude --cursor
 
 ## Reproducible LLM Evaluation Harness (`evals/`)
 
-`evals/` benchmarks AI coding agents across 4 controlled ablation arms (`baseline` vs `moonproof-cli` vs `moonproof-skills` vs `moonproof-full`) using 100% deterministic 4-gate grading (`compile_pass`, real `ContractChain` simulator `functional_pass`, `MP001`–`MP005` `privacy_pass`, and ZKIR `k`/rows `budget_pass` → **`secure_pass@1`**):
+`evals/` benchmarks AI coding agents across 4 controlled ablation arms (`baseline` vs `moonproof-cli` vs `moonproof-skills` vs `moonproof-full`) using 100% tool-agnostic prompts, zero Moonproof in `baseline`, and 100% deterministic 4-gate grading (`compile_pass`, real `ContractChain` simulator `functional_pass`, `MP001`–`MP005` `privacy_pass`, and ZKIR `k`/rows `budget_pass` → **`secure_pass@1`**).
+
+On `gemini-4-carbon-medium` via `agy` across all 8 tasks (including `08-greenfield-dapp-prompt-only`, a completely empty folder with zero starter files or dependencies):
+- **`baseline`** (zero Moonproof): **4/8 (50.0% `secure_pass@1`)** — fails the empty-folder E2E dApp (`0%`), leaks privacy, and hits circuit `k` cliffs.
+- **`moonproof-full`** (CLI + Skills + MCP): **8/8 (100.0% `secure_pass@1`)** — passes all 7 focused tasks **2.76× faster** with **63.6% fewer turns** and **47.8% fewer tokens**, and passes the empty-folder E2E dApp from scratch in **8 turns** (all 6 circuits at `k=13`, 0 privacy findings, 28/28 hidden adversarial assertions + agent's own `moonproof test --no-build` suite green).
 
 ```bash
-# Offline grader self-check (zero API cost: 0/8 starter fail, 8/8 reference pass, including full-stack E2E dApp)
+# Offline grader self-check (zero API cost: 0/8 starter fail, 8/8 reference pass, including empty-folder E2E dApp)
 python3 evals/harness.py --runner starter --arms baseline
 python3 evals/harness.py --runner reference --arms moonproof-full
 

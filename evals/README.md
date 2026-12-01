@@ -64,7 +64,7 @@ python3 evals/report.py evals/results/*.jsonl -o evals/results/report.md
 
 ## Verified Live Benchmark (`agy` / `gemini-4-carbon-medium`, All 8 Tasks)
 
-Measured across tasks `01`–`07` (focused contract tasks) plus `08-private-grants-dapp-e2e` (full-stack 2-contract Private Grants DAO + `moonproof.toml` dependency graph + TypeScript `PrivateGrantsDApp` SDK + E2E test suite):
+All prompts are **100% tool-agnostic** (character-for-character identical across `baseline` and `moonproof-full`), and **`baseline` has zero Moonproof** (no `moonproof.toml`, no CLI, no `@moonproof/node`, no skills, no MCP). Measured across tasks `01`–`07` (focused contract tasks) plus `08-greenfield-dapp-prompt-only` (a completely **empty folder** with zero starter files and zero pre-installed dependencies — building the 2-contract Private Grants DAO + automated E2E tests from scratch):
 
 ### Focused Contract Suite (`01`–`07`, `--workers 4 --timeout 210`)
 
@@ -73,12 +73,12 @@ Measured across tasks `01`–`07` (focused contract tasks) plus `08-private-gran
 | `baseline` (raw `compactc`) | **57.1%** (4/7) | 100.0% | 71.4% | 85.7% | 85.7% | 211.79s | 11.0 | 47,658 |
 | `moonproof-full` (MCP + Skills) | **100.0%** (7/7) | **100.0%** | **100.0%** | **100.0%** | **100.0%** | **76.60s** | **4.0** | **24,862** |
 
-### Full-Stack Multi-Contract E2E dApp (`08-private-grants-dapp-e2e`, `--timeout 360`)
+### Pure Prompt-Only Empty-Folder E2E dApp (`08-greenfield-dapp-prompt-only`, `--timeout 360`)
 
-| Arm | `secure_pass@1` | Contracts Compile | Manifest + E2E Tests + Hidden Grader | Privacy (`MP001`–`MP005`) | 6-Circuit `k`/rows Budget | Time | Turns |
+| Arm | `secure_pass@1` | Contracts Compile | Auto-Detected E2E Tests + 28 Hidden Assertions | Privacy (`MP001`–`MP005`) | 6-Circuit `k`/rows Budget | Turns | MCP Calls |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `baseline` (raw `compactc` + `bun test`) | **0.0%** (FAIL) | 100.0% | **0.0%** (timed out before finishing `src/client.ts` & `tests/e2e.test.ts`) | 100.0% | 100.0% | 362.18s | 20 |
-| `moonproof-full` (MCP + Skills + CLI) | **100.0%** (PASS) | **100.0%** | **100.0%** (all 6 circuits at `k=13`, 0 privacy findings, all E2E tests green) | **100.0%** | **100.0%** | **330.67s** | **14** |
+| `baseline` (empty dir, zero Moonproof) | **0.0%** (FAIL) | 0.0% (`missing_contract`) | 0.0% | 0.0% | 0.0% | 14 | 0 |
+| `moonproof-full` (empty dir, MCP + Skills + CLI) | **100.0%** (PASS) | **100.0%** | **100.0%** (`moonproof test --no-build` + 28/28 hidden assertions) | **100.0%** (0 findings) | **100.0%** (all 6 circuits `k=13`, 3,904–4,145 rows) | **8** | 7 |
 
 ### Combined Across All 8 Tasks (`01`–`08`)
 - **`baseline`**: **4/8 = 50.0% `secure_pass@1`**

@@ -57,15 +57,15 @@ def resolve_moonproof_bin() -> str:
     env_bin = os.environ.get("MOONPROOF_BIN")
     if env_bin and Path(env_bin).is_file():
         return env_bin
+    found = shutil.which("moonproof")
+    if found:
+        return found
     release = REPO_ROOT / "target" / "release" / "moonproof"
     if release.is_file():
         return str(release)
     debug = REPO_ROOT / "target" / "debug" / "moonproof"
     if debug.is_file():
         return str(debug)
-    found = shutil.which("moonproof")
-    if found:
-        return found
     raise RuntimeError("Could not locate `moonproof` binary. Build with `cargo build --release -p moonproof-cli`.")
 
 
@@ -110,11 +110,15 @@ def load_tasks(selected: list[str] | None = None) -> list[dict[str, Any]]:
 def prepare_workspace(task: dict[str, Any], arm: str, moonproof_bin: str) -> Path:
     ws = Path(tempfile.mkdtemp(prefix=f"mp-eval-{task['id']}-{arm}-"))
     starter = task["_dir"] / "starter"
-    shutil.copytree(starter, ws, dirs_exist_ok=True)
-    # If the starter defines a TypeScript dApp workspace importing `@moonproof/node`,
-    # symlink the local workspace package so BOTH baseline and moonproof arms can
-    # import `@moonproof/node` and run `bun test` fairly without network installs.
-    if task.get("link_node_sdk"):
+    if starter.is_dir():
+        shutil.copytree(starter, ws, dirs_exist_ok=True)
+    # In `baseline`, strip any Moonproof files so the baseline environment is
+    # 100% pure Midnight with zero Moonproof config, SDKs, CLI, skills, or MCP.
+    if arm == "baseline":
+        mp_toml = ws / "moonproof.toml"
+        if mp_toml.is_file():
+            mp_toml.unlink()
+    elif task.get("link_node_sdk"):
         scope_dir = ws / "node_modules" / "@moonproof"
         scope_dir.mkdir(parents=True, exist_ok=True)
         link = scope_dir / "node"
@@ -318,6 +322,8 @@ def grade_workspace(
             )
             dapp_tests_pass = ws_res.returncode == 0
             dapp_tests_output = (ws_res.stdout + "\n" + ws_res.stderr)[-2000:]
+        elif task.get("auto_detect_tests"):
+            dapp_tests_pass, dapp_tests_output = run_autodetected_workspace_tests(workspace, moonproof_bin)
 
         # Gate 2: Real hidden functional tests against ContractChain simulator
         grader_test = task["_dir"] / "grader" / "grade.test.ts"
@@ -455,6 +461,58 @@ def grade_workspace(
         }
     finally:
         shutil.rmtree(grade_root, ignore_errors=True)
+
+
+def run_autodetected_workspace_tests(workspace: Path, moonproof_bin: str) -> tuple[bool, str]:
+    """Detect and execute whatever runnable test suite the agent built from scratch."""
+    test_files = [
+        p
+        for p in workspace.rglob("*")
+        if p.is_file()
+        and "node_modules" not in p.parts
+        and ".git" not in p.parts
+        and ".agents" not in p.parts
+        and (
+            p.name.endswith((".test.ts", ".test.js", ".test.mjs", ".spec.ts", ".spec.js"))
+            or ("tests" in p.parts and p.suffix in (".rs", ".py", ".ts", ".js", ".mjs"))
+        )
+    ]
+    if not test_files:
+        return False, "No test files found in workspace."
+
+    candidates: list[list[str]] = []
+    if (workspace / "moonproof.toml").is_file() and any(p.suffix in (".rs", ".ts", ".js") for p in test_files):
+        candidates.append([moonproof_bin, "test", "--no-build"])
+        candidates.append([moonproof_bin, "test"])
+    if any(p.name.endswith((".test.ts", ".test.js", ".test.mjs", ".spec.ts", ".spec.js")) for p in test_files):
+        candidates.append(["bun", "test"])
+    if (workspace / "package.json").is_file():
+        try:
+            pkg = json.loads((workspace / "package.json").read_text(encoding="utf-8"))
+            if "test" in (pkg.get("scripts") or {}):
+                candidates.append(["npm", "test"])
+        except Exception:
+            pass
+    if (workspace / "Cargo.toml").is_file():
+        candidates.append(["cargo", "test"])
+
+    outputs: list[str] = []
+    for cmd in candidates:
+        try:
+            res = subprocess.run(
+                cmd,
+                cwd=str(workspace),
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            out = (res.stdout + "\n" + res.stderr).strip()
+            if res.returncode == 0:
+                return True, out[-2000:]
+            outputs.append(f"$ {' '.join(cmd)} (exit {res.returncode}):\n{out[-800:]}")
+        except Exception as exc:
+            outputs.append(f"$ {' '.join(cmd)} error: {exc}")
+    return False, "\n---\n".join(outputs)[-2000:]
 
 
 def classify_compile_failure(text: str) -> str:
@@ -800,11 +858,8 @@ def run_agy_cli_agent(
     if not agy:
         raise RuntimeError("`agy` CLI not found on PATH for `--runner agy`")
 
+    # Both arms receive the exact same character-for-character tool-agnostic prompt.
     prompt = task["prompt"]
-    if arm == "baseline":
-        prompt += "\n\nNote: `moonproof` is not installed in this environment. Use only raw `compactc` and standard file editing."
-    elif arm == "moonproof-full":
-        prompt += "\n\nNote: Use the `moonproof` MCP tool `compact_check` (~0.3s: compiles with --skip-zk, runs MP001-MP005 privacy audit, and profiles exact circuit k/rows). Edit the contract directly, verify `compact_check` returns `ok: true` with all requirements met, and finish promptly."
 
     cmd = [
         agy,
@@ -824,6 +879,13 @@ def run_agy_cli_agent(
     env = os.environ.copy()
     if arm == "baseline":
         paths = [p for p in env.get("PATH", "").split(os.pathsep) if not (Path(p) / "moonproof").exists()]
+        # Ensure standard `compactc` is discoverable on PATH for baseline without moonproof.
+        try:
+            cc_dir = str(Path(resolve_compactc_bin()).parent)
+            if cc_dir not in paths:
+                paths.insert(0, cc_dir)
+        except Exception:
+            pass
         env["PATH"] = os.pathsep.join(paths)
 
     res = subprocess.run(
@@ -836,6 +898,7 @@ def run_agy_cli_agent(
         timeout=timeout_seconds + 30,
     )
     in_tok = out_tok = thinking_tok = total_tok = turns = tool_calls = mcp_tool_calls = 0
+    tool_trace: list[dict[str, Any]] = []
     for line in res.stdout.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -857,8 +920,13 @@ def run_agy_cli_agent(
                     total_tok += int(usage.get("total_tokens", 0))
                 elif stype == "tool":
                     tool_calls += 1
-                    if su.get("tool_name") == "call_mcp_tool":
+                    tname = su.get("tool_name")
+                    if tname == "call_mcp_tool":
                         mcp_tool_calls += 1
+                    tool_trace.append({
+                        "tool": tname,
+                        "dur_s": round(float(su.get("duration_seconds") or 0.0), 2),
+                    })
         elif "usage" in evt and total_tok == 0:
             usage = evt.get("usage", {})
             in_tok = int(usage.get("input_tokens", 0))
@@ -874,6 +942,7 @@ def run_agy_cli_agent(
         "turns": turns,
         "tool_calls": tool_calls,
         "mcp_tool_calls": mcp_tool_calls,
+        "tool_trace": tool_trace[-30:],
         "estimated_cost_usd": 0.0,
     }
 

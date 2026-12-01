@@ -137,6 +137,10 @@ pub fn tool_definitions() -> Vec<Value> {
                         "type": "boolean",
                         "description": "Collect IR circuit/branch/assert coverage (default: false)."
                     },
+                    "no_build": {
+                        "type": "boolean",
+                        "description": "Pass `--no-build` to skip preflight build (fast for TypeScript tests calling `load(\"contracts/...\")`, default: false)."
+                    },
                     "privacy_audit": {
                         "type": "string",
                         "enum": ["off", "report", "fail"],
@@ -625,6 +629,7 @@ async fn tool_compact_test(args: &Value, workspace_root: &Path) -> Result<Value>
     let filter = args.get("filter").and_then(Value::as_str);
     let trace = args.get("trace").and_then(Value::as_bool).unwrap_or(false);
     let coverage = args.get("coverage").and_then(Value::as_bool).unwrap_or(false);
+    let no_build = args.get("no_build").and_then(Value::as_bool).unwrap_or(false);
     let privacy_audit = args
         .get("privacy_audit")
         .and_then(Value::as_str)
@@ -641,6 +646,9 @@ async fn tool_compact_test(args: &Value, workspace_root: &Path) -> Result<Value>
         cmd.arg("-vv");
     }
     cmd.arg("test");
+    if no_build {
+        cmd.arg("--no-build");
+    }
     if let Some(f) = filter {
         cmd.arg("--filter").arg(f);
     }
