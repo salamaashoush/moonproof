@@ -27,7 +27,7 @@ moonproof-dapp = { workspace = true }
 moonproof-testkit = { workspace = true, features = ["network"] }
 rand.workspace = true
 ethnum.workspace = true
-uniffi = { version = "0.32", features = ["tokio", "cli"] }
+uniffi = { version = "0.33", features = ["tokio", "cli"] }
 thiserror.workspace = true
 hex.workspace = true
 url.workspace = true
