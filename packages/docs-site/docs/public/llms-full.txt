@@ -867,7 +867,16 @@ language-servers = ["moonproof-lsp"]
 formatter = { command = "moonproof", args = ["fmt", "--stdin"] }
 ```
 
-### Zed (`~/.config/zed/settings.json`)
+### Zed (First-Class Extension)
+
+Moonproof ships a native Zed extension in `editors/zed/` (`wasm32-wasip2` + pinned `tree-sitter-compact` grammar with `highlights.scm`, `brackets.scm`, `indents.scm`, and `outline.scm`).
+
+Install it directly in Zed:
+
+1. Open Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`) → **`zed: install dev extension`**.
+2. Select the `editors/zed` directory.
+
+Optional overrides in `~/.config/zed/settings.json` (format-on-save + custom binary path):
 
 ```json
 {
@@ -877,6 +886,12 @@ formatter = { command = "moonproof", args = ["fmt", "--stdin"] }
         "path": "moonproof",
         "arguments": ["lsp"]
       }
+    }
+  },
+  "languages": {
+    "Compact": {
+      "format_on_save": "on",
+      "formatter": "language_server"
     }
   }
 }

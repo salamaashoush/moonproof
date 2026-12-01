@@ -85,6 +85,7 @@ A standalone toolchain crate (strictly outside runtime/WASM dependency graphs, `
 | **Incremental Sync & Warm Cache** | `TextDocumentSyncKind::INCREMENTAL` updating a persistent `tree_sitter::Tree` via `Tree::edit`, paired with an mtime-keyed `WorkspaceCache` invalidated on `workspace/didChangeWatchedFiles` and cancellation-safe `tokio::process::Command::kill_on_drop(true)` compiler runs with content-hash deduplication. |
 | **Cross-File Intelligence** | `textDocument/implementation` resolving external contract calls to workspace `export circuit` definitions, workspace-wide `textDocument/references` and AST-safe cross-file `textDocument/rename` honoring unsaved buffers, `callHierarchy` (`prepare` / `incomingCalls` / `outgoingCalls`), `semanticTokens/range`, auto-import completion edits, and Compact snippet completions. |
 | **VS Code / Cursor Extension** | Turnkey TypeScript client under `editors/vscode/` with TextMate grammar, language config, file watchers, status bar, and clickable `moonproof.*` commands. |
+| **Zed Extension** | Native `wasm32-wasip2` Zed extension under `editors/zed/` using `zed_extension_api`, pinned `tree-sitter-compact` grammar, verified `highlights.scm` / `brackets.scm` / `indents.scm` / `outline.scm` queries, and `LspSettings`-aware `moonproof lsp` launcher. |
 
 ## 4. Non-Goals & Boundaries
 
