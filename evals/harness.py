@@ -20,12 +20,14 @@ Every task is graded 100% deterministically (zero LLM-as-a-judge) on 4 gates:
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -109,11 +111,44 @@ def prepare_workspace(task: dict[str, Any], arm: str, moonproof_bin: str) -> Pat
     ws = Path(tempfile.mkdtemp(prefix=f"mp-eval-{task['id']}-{arm}-"))
     starter = task["_dir"] / "starter"
     shutil.copytree(starter, ws, dirs_exist_ok=True)
+    # Initialize an isolated git root so agent customization discovery (e.g. agy)
+    # never walks above this temp workspace.
+    subprocess.run(
+        ["git", "init", "-q"],
+        cwd=str(ws),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
     if arm in ("moonproof-skills", "moonproof-full"):
         args = [moonproof_bin, "agent", "init", "--dir", str(ws)]
         if arm == "moonproof-skills":
             args.append("--no-mcp")
         subprocess.run(args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if arm == "moonproof-full":
+        # Also write an Antigravity workspace plugin so `agy` auto-mounts `moonproof mcp`
+        # scoped strictly to this eval workspace.
+        plugin_dir = ws / ".agents" / "plugins" / "moonproof"
+        plugin_dir.mkdir(parents=True, exist_ok=True)
+        (plugin_dir / "plugin.json").write_text(
+            json.dumps({"name": "moonproof"}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        (plugin_dir / "mcp_config.json").write_text(
+            json.dumps(
+                {
+                    "mcpServers": {
+                        "moonproof": {
+                            "command": moonproof_bin,
+                            "args": ["mcp", "--workspace", str(ws)],
+                        }
+                    }
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
     return ws
 
 
@@ -652,6 +687,95 @@ def run_claude_cli_agent(
     }
 
 
+def run_agy_cli_agent(
+    task: dict[str, Any],
+    workspace: Path,
+    arm: str,
+    model: str,
+    timeout_seconds: int = 180,
+) -> dict[str, Any]:
+    agy = shutil.which("agy")
+    if not agy:
+        raise RuntimeError("`agy` CLI not found on PATH for `--runner agy`")
+
+    prompt = task["prompt"]
+    if arm == "baseline":
+        prompt += "\n\nNote: `moonproof` is not installed in this environment. Use only raw `compactc` and standard file editing."
+    elif arm == "moonproof-full":
+        prompt += "\n\nNote: You have the `moonproof` MCP server (`compact_check`, `compact_inspect`, `compact_docs`, `compact_fmt_fixup`, `compact_test`, `compact_profile`) and `.agents/skills/` available."
+
+    cmd = [
+        agy,
+        "-p",
+        prompt,
+        "--output-format",
+        "stream-json",
+        "--dangerously-skip-permissions",
+        "--print-timeout",
+        f"{timeout_seconds}s",
+    ]
+    if model and model != "default":
+        cmd.extend(["--model", model])
+    if arm == "baseline":
+        cmd.append("--disable-slash-commands")
+
+    env = os.environ.copy()
+    if arm == "baseline":
+        paths = [p for p in env.get("PATH", "").split(os.pathsep) if not (Path(p) / "moonproof").exists()]
+        env["PATH"] = os.pathsep.join(paths)
+
+    res = subprocess.run(
+        cmd,
+        cwd=str(workspace),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=timeout_seconds + 30,
+    )
+    in_tok = out_tok = thinking_tok = total_tok = turns = tool_calls = mcp_tool_calls = 0
+    for line in res.stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            evt = json.loads(line)
+        except Exception:
+            continue
+        if evt.get("event") == "step_update":
+            su = evt.get("step_update", {})
+            if su.get("state") == "DONE":
+                stype = su.get("step_type")
+                if stype == "agent_response":
+                    turns += 1
+                    usage = su.get("usage") or {}
+                    in_tok += int(usage.get("input_tokens", 0))
+                    out_tok += int(usage.get("output_tokens", 0))
+                    thinking_tok += int(usage.get("thinking_tokens", 0))
+                    total_tok += int(usage.get("total_tokens", 0))
+                elif stype == "tool":
+                    tool_calls += 1
+                    if su.get("tool_name") == "call_mcp_tool":
+                        mcp_tool_calls += 1
+        elif "usage" in evt and total_tok == 0:
+            usage = evt.get("usage", {})
+            in_tok = int(usage.get("input_tokens", 0))
+            out_tok = int(usage.get("output_tokens", 0))
+            thinking_tok = int(usage.get("thinking_tokens", 0))
+            total_tok = int(usage.get("total_tokens", in_tok + out_tok + thinking_tok))
+            turns = max(turns, int(evt.get("num_turns", 0)))
+
+    return {
+        "input_tokens": in_tok,
+        "output_tokens": out_tok + thinking_tok,
+        "total_tokens": total_tok or (in_tok + out_tok + thinking_tok),
+        "turns": turns,
+        "tool_calls": tool_calls,
+        "mcp_tool_calls": mcp_tool_calls,
+        "estimated_cost_usd": 0.0,
+    }
+
+
 def finalize_usage(model: str, in_tok: int, out_tok: int, turns: int, tool_calls: int) -> dict[str, Any]:
     in_rate, out_rate = MODEL_PRICING_PER_M.get(model, (3.0, 15.0))
     cost = (in_tok * in_rate + out_tok * out_rate) / 1_000_000.0
@@ -669,15 +793,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Moonproof Compact Agentic LLM Eval Harness")
     parser.add_argument(
         "--runner",
-        choices=["reference", "starter", "anthropic", "openai", "claude-cli"],
+        choices=["reference", "starter", "anthropic", "openai", "claude-cli", "agy"],
         default="reference",
-        help="Agent runner backend (use `reference`/`starter` for offline grader verification).",
+        help="Agent runner backend (use `reference`/`starter` for offline grader verification, or `agy`/`claude-cli`/`anthropic`/`openai`).",
     )
     parser.add_argument("--model", default="claude-sonnet-4-5", help="Model identifier.")
     parser.add_argument("--arms", nargs="+", choices=list(ARMS), default=["moonproof-full"])
     parser.add_argument("--tasks", nargs="*", help="Optional subset of task IDs.")
     parser.add_argument("--trials", type=int, default=1, help="Trials per (task, arm).")
     parser.add_argument("--max-turns", type=int, default=15, help="Maximum turns per agent trial.")
+    parser.add_argument("--timeout", type=int, default=120, help="Per-trial agent timeout in seconds (for agy/claude-cli).")
+    parser.add_argument("--workers", type=int, default=1, help="Parallel worker threads for running trials concurrently.")
     parser.add_argument("--out", type=Path, help="Output JSONL path.")
     args = parser.parse_args()
 
@@ -692,66 +818,81 @@ def main() -> int:
     out_path = args.out or (RESULTS_DIR / f"{run_id}-{args.runner}.jsonl")
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    total_runs = 0
+    jobs = [
+        (arm, task, trial)
+        for arm in args.arms
+        for task in tasks
+        for trial in range(1, args.trials + 1)
+    ]
+    write_lock = threading.Lock()
+    total_runs = len(jobs)
     secure_passes = 0
 
+    def execute_job(job: tuple[str, dict[str, Any], int]) -> dict[str, Any]:
+        arm, task, trial = job
+        ws = prepare_workspace(task, arm, moonproof_bin)
+        t0 = time.perf_counter()
+        try:
+            if args.runner in ("reference", "starter"):
+                usage = run_reference_or_starter(task, ws, args.runner)
+            elif args.runner == "anthropic":
+                usage = run_anthropic_agent(task, ws, arm, args.model, args.max_turns, moonproof_bin)
+            elif args.runner == "openai":
+                usage = run_openai_agent(task, ws, arm, args.model, args.max_turns, moonproof_bin)
+            elif args.runner == "agy":
+                usage = run_agy_cli_agent(task, ws, arm, args.model, timeout_seconds=args.timeout)
+            else:
+                usage = run_claude_cli_agent(task, ws, arm, args.model, args.max_turns)
+            wall_seconds = round(time.perf_counter() - t0, 3)
+            grade = grade_workspace(task, ws, moonproof_bin, compactc_bin)
+        except Exception as exc:
+            wall_seconds = round(time.perf_counter() - t0, 3)
+            usage = finalize_usage(args.model, 0, 0, 0, 0)
+            grade = {
+                "compile_pass": False,
+                "functional_pass": False,
+                "privacy_pass": False,
+                "budget_pass": False,
+                "secure_pass": False,
+                "failure_category": "runner_error",
+                "details": {"error": str(exc)},
+            }
+        finally:
+            shutil.rmtree(ws, ignore_errors=True)
+
+        return {
+            "task_id": task["id"],
+            "category": task["category"],
+            "arm": arm,
+            "runner": args.runner,
+            "model": args.model if args.runner not in ("reference", "starter") else args.runner,
+            "trial": trial,
+            "wall_seconds": wall_seconds,
+            **usage,
+            **grade,
+        }
+
     with out_path.open("w", encoding="utf-8") as fh:
-        for arm in args.arms:
-            for task in tasks:
-                for trial in range(1, args.trials + 1):
-                    total_runs += 1
-                    ws = prepare_workspace(task, arm, moonproof_bin)
-                    t0 = time.perf_counter()
-                    try:
-                        if args.runner in ("reference", "starter"):
-                            usage = run_reference_or_starter(task, ws, args.runner)
-                        elif args.runner == "anthropic":
-                            usage = run_anthropic_agent(task, ws, arm, args.model, args.max_turns, moonproof_bin)
-                        elif args.runner == "openai":
-                            usage = run_openai_agent(task, ws, arm, args.model, args.max_turns, moonproof_bin)
-                        else:
-                            usage = run_claude_cli_agent(task, ws, arm, args.model, args.max_turns)
-                        wall_seconds = round(time.perf_counter() - t0, 3)
-                        grade = grade_workspace(task, ws, moonproof_bin, compactc_bin)
-                    except Exception as exc:
-                        wall_seconds = round(time.perf_counter() - t0, 3)
-                        usage = finalize_usage(args.model, 0, 0, 0, 0)
-                        grade = {
-                            "compile_pass": False,
-                            "functional_pass": False,
-                            "privacy_pass": False,
-                            "budget_pass": False,
-                            "secure_pass": False,
-                            "failure_category": "runner_error",
-                            "details": {"error": str(exc)},
-                        }
-                    finally:
-                        shutil.rmtree(ws, ignore_errors=True)
-
-                    if grade["secure_pass"]:
-                        secure_passes += 1
-
-                    record = {
-                        "task_id": task["id"],
-                        "category": task["category"],
-                        "arm": arm,
-                        "runner": args.runner,
-                        "model": args.model if args.runner not in ("reference", "starter") else args.runner,
-                        "trial": trial,
-                        "wall_seconds": wall_seconds,
-                        **usage,
-                        **grade,
-                    }
-                    fh.write(json.dumps(record) + "\n")
-                    fh.flush()
-
-                    status = "PASS" if grade["secure_pass"] else f"FAIL ({grade['failure_category']})"
-                    print(
-                        f"[{arm:16s}] {task['id']:30s} trial={trial} -> {status} "
-                        f"(compile={grade['compile_pass']} func={grade['functional_pass']} "
-                        f"priv={grade['privacy_pass']} budget={grade['budget_pass']} "
-                        f"time={wall_seconds}s tokens={usage['total_tokens']})"
-                    )
+        max_workers = max(1, args.workers)
+        if max_workers == 1:
+            iterator = (execute_job(j) for j in jobs)
+            for record in iterator:
+                if record["secure_pass"]:
+                    secure_passes += 1
+                fh.write(json.dumps(record) + "\n")
+                fh.flush()
+                print_trial_line(record)
+        else:
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                futs = [pool.submit(execute_job, j) for j in jobs]
+                for fut in as_completed(futs):
+                    record = fut.result()
+                    with write_lock:
+                        if record["secure_pass"]:
+                            secure_passes += 1
+                        fh.write(json.dumps(record) + "\n")
+                        fh.flush()
+                        print_trial_line(record)
 
     print(f"\nCompleted {total_runs} runs: {secure_passes}/{total_runs} secure_pass -> {out_path}")
     if args.runner == "reference" and secure_passes != total_runs:
@@ -761,6 +902,17 @@ def main() -> int:
         print("ERROR: One or more starter workspaces unexpectedly passed!", file=sys.stderr)
         return 1
     return 0
+
+
+def print_trial_line(r: dict[str, Any]) -> None:
+    status = "PASS" if r["secure_pass"] else f"FAIL ({r['failure_category']})"
+    print(
+        f"[{r['arm']:16s}] {r['task_id']:30s} trial={r['trial']} -> {status} "
+        f"(compile={r['compile_pass']} func={r['functional_pass']} "
+        f"priv={r['privacy_pass']} budget={r['budget_pass']} "
+        f"time={r['wall_seconds']}s tokens={r['total_tokens']})",
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

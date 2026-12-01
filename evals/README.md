@@ -46,6 +46,13 @@ OPENAI_API_KEY=... python3 evals/harness.py \
   --model gpt-4o \
   --arms baseline moonproof-full
 
+# Google Antigravity CLI (`agy`) — auto-mounts `moonproof mcp` via workspace plugin
+python3 evals/harness.py \
+  --runner agy \
+  --model gemini-4-carbon-low \
+  --arms baseline moonproof-skills moonproof-full \
+  --out evals/results/agy-ablation.jsonl
+
 # Headless Claude Code CLI (wires --mcp-config automatically for moonproof-full)
 python3 evals/harness.py \
   --runner claude-cli \

@@ -55,7 +55,11 @@ moonproof agent init --claude --cursor
 python3 evals/harness.py --runner starter --arms baseline
 python3 evals/harness.py --runner reference --arms moonproof-full
 
-# Run real A/B/C/D evals with Anthropic, OpenAI, or Claude Code CLI
+# Run real A/B/C/D evals with Antigravity (`agy`), Anthropic, OpenAI, or Claude Code CLI
+python3 evals/harness.py \
+  --runner agy --model gemini-4-carbon-low \
+  --arms baseline moonproof-skills moonproof-full --trials 1
+
 ANTHROPIC_API_KEY=... python3 evals/harness.py \
   --runner anthropic --model claude-sonnet-4-5 \
   --arms baseline moonproof-cli moonproof-skills moonproof-full --trials 3
