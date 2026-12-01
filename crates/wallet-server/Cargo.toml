@@ -35,7 +35,7 @@ rand.workspace = true
 [dev-dependencies]
 tower = { workspace = true, features = ["util"] }
 moonproof-test-fixtures.workspace = true
-serial_test = "3"
+serial_test = "4"
 
 [lints]
 workspace = true

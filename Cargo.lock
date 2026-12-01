@@ -6313,7 +6313,7 @@ dependencies = [
  "reqwest 0.13.5",
  "serde",
  "serde_json",
- "serial_test 4.0.1",
+ "serial_test",
  "sha2 0.11.1",
  "tempfile",
  "thiserror 2.0.21",
@@ -6902,7 +6902,7 @@ dependencies = [
  "rand 0.8.8",
  "serde",
  "serde_json",
- "serial_test 4.0.1",
+ "serial_test",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -6929,7 +6929,7 @@ dependencies = [
  "rand 0.8.8",
  "serde",
  "serde_json",
- "serial_test 3.5.0",
+ "serial_test",
  "thiserror 2.0.21",
  "tokio",
  "tower",
@@ -9211,20 +9211,6 @@ dependencies = [
 
 [[package]]
 name = "serial_test"
-version = "3.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "699f4197115b8a7e7ff19c9a315a4bd6fffec26cc4626ef45ecaea389e081c6d"
-dependencies = [
- "futures-executor",
- "futures-util",
- "log",
- "once_cell",
- "parking_lot 0.12.5",
- "serial_test_derive 3.5.0",
-]
-
-[[package]]
-name = "serial_test"
 version = "4.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6df5ed973ad8d834e09f824f9e9f449af6b9a3745f78dec7cc752770bd3bf11"
@@ -9234,18 +9220,7 @@ dependencies = [
  "log",
  "once_cell",
  "parking_lot 0.12.5",
- "serial_test_derive 4.0.1",
-]
-
-[[package]]
-name = "serial_test_derive"
-version = "3.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94e153fc76e1c6a068703d6d29c508a0b15c061c4b7e43da59cc097bc342673c"
-dependencies = [
- "proc-macro2",
- "quote 1.0.47",
- "syn 2.0.119",
+ "serial_test_derive",
 ]
 
 [[package]]
