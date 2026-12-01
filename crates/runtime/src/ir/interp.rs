@@ -29,7 +29,7 @@ use moonproof_runtime_ir::ir::{
     TypeDescriptor, VmInstr,
 };
 use moonproof_runtime_ir::RuntimeValue as Value;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use super::descriptor::{decode_aligned_value_full, encode_literal};
 use super::error::{IrDriverError, Result};
@@ -1484,10 +1484,7 @@ fn eval_fold(
             }
             let saved_args = std::mem::replace(
                 &mut state.args,
-                VarMap::with_capacity_and_hasher(
-                    expected_arity,
-                    std::hash::BuildHasherDefault::default(),
-                ),
+                VarMap::with_capacity_and_hasher(expected_arity, FxBuildHasher),
             );
             let saved_locals = std::mem::take(&mut state.locals);
             let mut run_res: Result<()> = Ok(());
@@ -1573,10 +1570,7 @@ fn eval_map(
             }
             let saved_args = std::mem::replace(
                 &mut state.args,
-                VarMap::with_capacity_and_hasher(
-                    expected_arity,
-                    std::hash::BuildHasherDefault::default(),
-                ),
+                VarMap::with_capacity_and_hasher(expected_arity, FxBuildHasher),
             );
             let saved_locals = std::mem::take(&mut state.locals);
             let mut run_res: Result<()> = Ok(());
@@ -2027,10 +2021,7 @@ fn eval_circuit_call(
             got: arg_values.len(),
         });
     }
-    let mut callee_args = VarMap::with_capacity_and_hasher(
-        circuit.arguments.len(),
-        std::hash::BuildHasherDefault::default(),
-    );
+    let mut callee_args = VarMap::with_capacity_and_hasher(circuit.arguments.len(), FxBuildHasher);
     for (def, v) in circuit.arguments.iter().zip(arg_values.iter()) {
         callee_args.insert(def.name.clone(), v.clone());
     }
@@ -2313,10 +2304,7 @@ fn bind_callee_args(
     describe: &dyn Fn() -> String,
 ) -> Result<VarMap> {
     let got = arg_values.len();
-    let mut args = VarMap::with_capacity_and_hasher(
-        body.arguments.len(),
-        std::hash::BuildHasherDefault::default(),
-    );
+    let mut args = VarMap::with_capacity_and_hasher(body.arguments.len(), FxBuildHasher);
     for (a, v) in body.arguments.iter().zip(arg_values) {
         args.insert(a.name.clone(), v);
     }

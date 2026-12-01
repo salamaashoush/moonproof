@@ -799,8 +799,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
 /// - Array (positional) when `arr.len() == defs.len()`
 /// - Object keyed by argument name
 fn bind_args(defs: &[Argument], args: &Value, context: &str) -> Result<VarMap> {
-    let mut out =
-        VarMap::with_capacity_and_hasher(defs.len(), std::hash::BuildHasherDefault::default());
+    let mut out = VarMap::with_capacity_and_hasher(defs.len(), rustc_hash::FxBuildHasher);
     if defs.is_empty() {
         return Ok(out);
     }

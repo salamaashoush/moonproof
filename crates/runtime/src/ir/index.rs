@@ -4,10 +4,8 @@
 //! hot-path circuit execution avoids linear scans and candidate `Vec`
 //! allocations on every `Expression::Call` and circuit dispatch.
 
-use std::hash::BuildHasherDefault;
-
 use moonproof_runtime_ir::ir::{CircuitBody, Native, RuntimeIr, Witness};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxBuildHasher, FxHashMap};
 
 /// O(1) indices into a [`RuntimeIr`]'s `witnesses`, `natives`, and `circuits`
 /// slices. All entries store indices into the owning `RuntimeIr` so the index
@@ -26,15 +24,15 @@ impl IrIndex {
     #[must_use]
     pub fn build(ir: &RuntimeIr) -> Self {
         let mut witnesses_by_name =
-            FxHashMap::with_capacity_and_hasher(ir.witnesses.len(), BuildHasherDefault::default());
+            FxHashMap::with_capacity_and_hasher(ir.witnesses.len(), FxBuildHasher);
         for (idx, w) in ir.witnesses.iter().enumerate() {
             witnesses_by_name.entry(w.name.clone()).or_insert(idx);
         }
 
         let mut natives_by_uniq =
-            FxHashMap::with_capacity_and_hasher(ir.natives.len(), BuildHasherDefault::default());
+            FxHashMap::with_capacity_and_hasher(ir.natives.len(), FxBuildHasher);
         let mut natives_by_name: FxHashMap<String, Vec<usize>> =
-            FxHashMap::with_capacity_and_hasher(ir.natives.len(), BuildHasherDefault::default());
+            FxHashMap::with_capacity_and_hasher(ir.natives.len(), FxBuildHasher);
         for (idx, n) in ir.natives.iter().enumerate() {
             if let Some(u) = n.internal_uniq {
                 natives_by_uniq.insert(u, idx);
@@ -43,9 +41,9 @@ impl IrIndex {
         }
 
         let mut circuits_by_uniq =
-            FxHashMap::with_capacity_and_hasher(ir.circuits.len(), BuildHasherDefault::default());
+            FxHashMap::with_capacity_and_hasher(ir.circuits.len(), FxBuildHasher);
         let mut circuits_by_name: FxHashMap<String, Vec<usize>> =
-            FxHashMap::with_capacity_and_hasher(ir.circuits.len(), BuildHasherDefault::default());
+            FxHashMap::with_capacity_and_hasher(ir.circuits.len(), FxBuildHasher);
         for (idx, c) in ir.circuits.iter().enumerate() {
             if let Some(u) = c.internal_uniq {
                 circuits_by_uniq.insert(u, idx);

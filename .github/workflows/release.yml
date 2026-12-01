@@ -38,7 +38,7 @@ jobs:
       version: ${{ steps.ver.outputs.version }}
       tag: ${{ steps.ver.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check Cargo workspace version matches tag
         id: ver
         run: |
@@ -91,7 +91,7 @@ jobs:
             ext: ".exe"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
 
@@ -164,7 +164,7 @@ jobs:
           Compress-Archive -Path $stage -DestinationPath "dist\moonproof-${{ matrix.target }}.zip" -Force
 
       - name: Upload release archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cli-${{ matrix.target }}
           path: dist/moonproof-${{ matrix.target }}.${{ matrix.archive }}
@@ -175,7 +175,7 @@ jobs:
     needs: verify-version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
 
       - name: Build & package .vsix
@@ -187,7 +187,7 @@ jobs:
           bunx @vscode/vsce package --no-dependencies -o "../../dist/moonproof-compact-${{ needs.verify-version.outputs.tag }}.vsix"
 
       - name: Upload .vsix artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vscode-vsix
           path: dist/moonproof-compact-${{ needs.verify-version.outputs.tag }}.vsix
@@ -198,10 +198,10 @@ jobs:
     needs: [verify-version, build-cli, build-vscode]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download all release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
@@ -267,7 +267,7 @@ jobs:
 
       - name: Generate GitHub Build Provenance Attestation
         if: github.event_name == 'push'
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             release-assets/moonproof-*.tar.xz

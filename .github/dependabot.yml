@@ -13,9 +13,12 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    # Keep Midnight ledger/ZK pins manual so ledger-8 and ledger-9 stay in sync.
+    # Keep Midnight ledger/ZK pins, rand 0.8 (required by upstream midnight-*
+    # crypto trait bounds), and exact flutter_rust_bridge codegen pins manual.
     ignore:
       - dependency-name: "midnight-*"
+      - dependency-name: "rand"
+      - dependency-name: "flutter_rust_bridge"
     groups:
       rust-minor-and-patch:
         update-types:
