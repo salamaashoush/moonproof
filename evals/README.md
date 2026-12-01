@@ -62,24 +62,26 @@ python3 evals/harness.py \
 python3 evals/report.py evals/results/*.jsonl -o evals/results/report.md
 ```
 
-## Verified Live Benchmark (`agy` / `gemini-4-carbon-medium`, All 8 Tasks)
+## Verified 4-Arm Live Ablation (`agy` / `gemini-4-carbon-medium`, All 9 Tasks, 36 Runs)
 
-All prompts are **100% tool-agnostic** (character-for-character identical across `baseline` and `moonproof-full`), and **`baseline` has zero Moonproof** (no `moonproof.toml`, no CLI, no `@moonproof/node`, no skills, no MCP). Measured across tasks `01`–`07` (focused contract tasks) plus `08-greenfield-dapp-prompt-only` (a completely **empty folder** with zero starter files and zero pre-installed dependencies — building the 2-contract Private Grants DAO + automated E2E tests from scratch):
+Every prompt across all 9 tasks is **100% tool-agnostic** (character-for-character identical across all 4 arms), and **`baseline` has zero Moonproof** (no `moonproof.toml`, no CLI on `PATH`, no `@moonproof/node`, no skills, no MCP). Tasks span greenfield Compact (`01`), `MP001`/`MP003`/`MP004` privacy leaks (`02`–`04`), revert debugging (`05`), `k`-cliff optimization (`06`), legacy syntax migration (`07`), an **empty-folder zero-setup 2-contract dApp from scratch** (`08-greenfield-dapp-prompt-only`), and a **schema-safe V1→V2 Confidential Vault upgrade with E2E tests** (`09-vault-v2-upgrade-e2e`):
 
-### Focused Contract Suite (`01`–`07`, `--workers 4 --timeout 210`)
+```bash
+python3 evals/harness.py \
+  --runner agy --model gemini-4-carbon-medium \
+  --arms baseline moonproof-cli moonproof-skills moonproof-full \
+  --workers 6 --timeout 300 \
+  --out evals/results/agy-ablation-9tasks.jsonl
+```
 
-| Arm | `secure_pass@1` | Compile | Functional | Privacy (`MP001`–`MP005`) | Budget (`k`/rows) | Median Time | Median Turns | Median Tokens |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `baseline` (raw `compactc`) | **57.1%** (4/7) | 100.0% | 71.4% | 85.7% | 85.7% | 211.79s | 11.0 | 47,658 |
-| `moonproof-full` (MCP + Skills) | **100.0%** (7/7) | **100.0%** | **100.0%** | **100.0%** | **100.0%** | **76.60s** | **4.0** | **24,862** |
+| Arm | `secure_pass@1` | Compile | Functional + E2E | Privacy (`MP001`–`MP005`) | Budget (`k`/rows) | Median Time | Median Turns | Median Tokens | Failure Taxonomy |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `baseline` (zero Moonproof) | **55.6%** (5/9) | 77.8% | 55.6% | 66.7% | 77.8% | 301.93s | 15.0 | 51,839 | `functional_failure`, `syntax_error`, `missing_contract`, `privacy_leak` |
+| `moonproof-cli` (CLI only) | **77.8%** (7/9) | 88.9% | 77.8% | 77.8% | 88.9% | 301.84s | 19.0 | 75,512 | `missing_contract`, `privacy_leak` |
+| `moonproof-skills` (+ `AGENTS.md` + Skills) | **77.8%** (7/9) | 88.9% | 77.8% | 88.9% | 88.9% | 234.17s | 15.0 | 54,353 | `syntax_error`, `dapp_test_failure` |
+| **`moonproof-full`** (+ `moonproof mcp`) | **100.0%** (9/9) | **100.0%** | **100.0%** | **100.0%** | **100.0%** | **172.97s** | **10.0** | **45,390** | **0 failures** |
 
-### Pure Prompt-Only Empty-Folder E2E dApp (`08-greenfield-dapp-prompt-only`, `--timeout 360`)
-
-| Arm | `secure_pass@1` | Contracts Compile | Auto-Detected E2E Tests + 28 Hidden Assertions | Privacy (`MP001`–`MP005`) | 6-Circuit `k`/rows Budget | Turns | MCP Calls |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `baseline` (empty dir, zero Moonproof) | **0.0%** (FAIL) | 0.0% (`missing_contract`) | 0.0% | 0.0% | 0.0% | 14 | 0 |
-| `moonproof-full` (empty dir, MCP + Skills + CLI) | **100.0%** (PASS) | **100.0%** | **100.0%** (`moonproof test --no-build` + 28/28 hidden assertions) | **100.0%** (0 findings) | **100.0%** (all 6 circuits `k=13`, 3,904–4,145 rows) | **8** | 7 |
-
-### Combined Across All 8 Tasks (`01`–`08`)
-- **`baseline`**: **4/8 = 50.0% `secure_pass@1`**
-- **`moonproof-full`**: **8/8 = 100.0% `secure_pass@1`** (+50.0 pp, **0 failures**)
+### Why Each Layer Matters
+1. **CLI (`baseline` → `moonproof-cli`, +22.2 pp)**: Unlocks deterministic legacy migration (`07`) and revert debugging (`05`), but without guidance the agent burns turns exploring subcommands (`19` turns, `75.5k` tokens) and fails both full E2E tasks (`08`, `09`).
+2. **Skills (`moonproof-cli` → `moonproof-skills`, −22.4% time, −28.0% tokens, +11.1 pp privacy)**: `AGENTS.md` + progressive-disclosure Compact Skills cut wasted exploration and eliminate the V2 upgrade privacy leak, yet shell-only runs still fail both E2E tasks (`08`, `09`).
+3. **Native MCP (`moonproof-skills` → `moonproof-full`, +22.2 pp → 100.0%, −26.1% time, −33.3% turns)**: Atomic `compact_check` (cached compile + remediation + `MP001`–`MP005` audit + `k`/rows profile) plus zero-build `compact_test` is the **only** configuration that passes **9/9 (100.0%)** — including both the empty-folder greenfield dApp (`08`) and the V1→V2 Vault upgrade (`09`) — with **0 failures** and **1.75× lower median latency** than `baseline`.

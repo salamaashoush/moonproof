@@ -132,14 +132,26 @@ pub const AGENTS_MD_TEMPLATE: &str = r#"# Midnight Compact Development Guide (Mo
 
 ## Fast Verification Loop (Be Direct — Avoid Extra Exploration)
 
-1. Read or create the target `.compact` file(s) directly.
-2. Verify in ONE fast call with the `compact_check` MCP tool (~0.3s: runs `compactc --skip-zk`, `MP001`–`MP005` privacy audit, and exact circuit `k`/rows profiling).
+1. Read or create the target `.compact` file(s) directly (no need to read `.agents/skills/` unless you hit an unfamiliar error).
+2. Verify in ONE fast call with the `compact_check` MCP tool (~0.3s, cached on repeat calls: runs `compactc --skip-zk`, `MP001`–`MP005` privacy audit, and exact circuit `k`/rows profiling).
    - **Never** run raw `compactc` without `--skip-zk` or slow full `moonproof build` during editing.
    - If `compact_check` returns `ok: true` and meets all requirements (and no tests are requested), stop immediately.
-3. **Writing & running E2E tests from scratch (zero `npm install` needed)**:
-   - Put `[project]\nname = "app"\nlanguage = "typescript"` in `moonproof.toml` (plus `[contracts.<name>]` entries).
-   - In `tests/e2e.test.ts`, use `import { expect, test } from "bun:test";` and `import { load, simulator } from "moonproof";` — `load("contracts/<name>.compact")` loads and caches the contract on `simulator()` automatically.
-   - Run `moonproof test --no-build` (or `compact_test` MCP tool) — no `package.json` or `node_modules` required!
+3. **Writing & running E2E tests from scratch (zero `npm install` needed, ~250ms)**:
+   - Create `moonproof.toml` with `[project]\nname = "app"\nlanguage = "typescript"` (plus `[contracts.<name>]` entries).
+   - Create `tests/e2e.test.ts` (no `package.json` or `node_modules` required):
+     ```ts
+     import { expect, test } from "bun:test";
+     import { load, simulator } from "moonproof";
+     test("e2e", async () => {
+       const chain = simulator();
+       const c = await chain.deploy(load("contracts/my_contract.compact"), {
+         witnesses: { mySecret: () => ({ observed: secretBytes, next: undefined }) },
+       });
+       await c.myCircuit(arg);
+       expect(await c.ledger.myCounter()).toBe(1n);
+     });
+     ```
+   - Run `compact_test` (with `no_build: true`, auto-enabled for TS `load(...)` projects) or `moonproof test --no-build`.
 
 ## Modern Compact >= 0.28 Rules
 
@@ -148,7 +160,6 @@ pub const AGENTS_MD_TEMPLATE: &str = r#"# Midnight Compact Development Guide (Mo
 - Void return type is `[]`. Cast widened arithmetic explicitly (`(a + b) as Uint<32>`).
 - Never disclose raw secrets (`MP001`/`MP002`); hash/commit with a private witness salt (`witness salt(): Bytes<32>;`, avoids `MP004`) before `disclose(...)`.
 - Enforce private witness conditions with `assert(cond, ...)` instead of branching around public ledger mutations (`MP003`).
-- Additional guides live in `.agents/skills/` (only load them if you hit an unfamiliar error).
 "#;
 
 /// `.cursor/rules/compact.mdc` template for Cursor users.

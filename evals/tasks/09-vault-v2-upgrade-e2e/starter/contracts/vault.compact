@@ -1,0 +1,56 @@
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export ledger adminInitialized: Boolean;
+export ledger adminCommitment: Bytes<32>;
+export ledger paused: Boolean;
+export ledger deposits: Map<Bytes<32>, Uint<32>>;
+export ledger depositCommitments: Map<Bytes<32>, Bytes<32>>;
+export ledger nullifiers: Set<Bytes<32>>;
+export ledger depositCount: Counter;
+export ledger withdrawalCount: Counter;
+
+witness adminSecret(): Bytes<32>;
+witness ownerSecret(): Bytes<32>;
+witness ownerSalt(): Bytes<32>;
+
+export circuit initializeAdmin(): Bytes<32> {
+  assert(!adminInitialized, "already initialized");
+  // BUG (V1 privacy leak): directly discloses raw admin secret!
+  const leaked = disclose(adminSecret());
+  adminCommitment = leaked;
+  adminInitialized = true;
+  return leaked;
+}
+
+export circuit setPaused(nextPaused: Boolean): [] {
+  // BUG (V1): missing admin auth check!
+  paused = disclose(nextPaused);
+}
+
+export circuit deposit(depositId: Bytes<32>, amount: Uint<32>): [] {
+  const id = disclose(depositId);
+  const amt = disclose(amount);
+  // BUG (V1): missing paused check and zero-amount check!
+  assert(!deposits.member(id), "duplicate deposit");
+  // BUG (V1 privacy leak): constant salt in persistentCommit!
+  const c = persistentCommit<Bytes<32>>(ownerSecret(), pad(32, "static-v1-salt"));
+  deposits.insert(id, amt);
+  depositCommitments.insert(id, disclose(c));
+  depositCount.increment(1);
+}
+
+export circuit withdraw(depositId: Bytes<32>): Uint<32> {
+  const id = disclose(depositId);
+  // BUG (V1): allows withdrawals while paused!
+  assert(deposits.member(id), "unknown deposit");
+  const expected = depositCommitments.lookup(id);
+  const actual = persistentCommit<Bytes<32>>(ownerSecret(), pad(32, "static-v1-salt"));
+  // BUG (V1 privacy leak): witness-dependent control flow around ledger write + raw secret in nullifiers!
+  if (actual == expected) {
+    nullifiers.insert(disclose(ownerSecret()));
+    withdrawalCount.increment(1);
+  }
+  return deposits.lookup(id);
+}

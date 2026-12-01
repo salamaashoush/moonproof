@@ -212,8 +212,15 @@ pub fn module() -> Result<PathBuf> {
             .and_then(Path::parent)
             .map(|prefix| prefix.join("lib/moonproof/node/index.js"))
     });
+    let dev_checkout = std::env::current_exe().ok().and_then(|exe| {
+        exe.parent()
+            .and_then(Path::parent)
+            .and_then(Path::parent)
+            .map(|repo| repo.join("packages/node/index.js"))
+    });
     installed
         .chain(shipped)
+        .chain(dev_checkout)
         .find(|candidate| candidate.is_file())
         .ok_or_else(|| {
             anyhow!(

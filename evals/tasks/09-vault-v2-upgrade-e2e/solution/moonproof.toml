@@ -1,0 +1,6 @@
+[project]
+name = "vault-v2"
+language = "typescript"
+
+[contracts.vault]
+source = "contracts/vault.compact"

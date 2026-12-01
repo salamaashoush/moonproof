@@ -1,6 +1,8 @@
 //! Atomic, token-compact MCP tool definitions and handlers for Midnight Compact.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use anyhow::{anyhow, bail, Context, Result};
 use moonproof_compactc_runner::{
@@ -245,6 +247,49 @@ async fn tool_compact_check(args: &Value, workspace_root: &Path) -> Result<Value
     .context("compact_check worker panicked")?
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct CheckCacheKey {
+    contract_name: String,
+    source: String,
+    siblings: Vec<(String, String)>,
+    compact_paths: Vec<PathBuf>,
+    audit_allow: Vec<String>,
+    include_audit: bool,
+    fail_on: String,
+    include_profile: bool,
+}
+
+fn check_cache() -> &'static Mutex<HashMap<CheckCacheKey, Value>> {
+    static CACHE: OnceLock<Mutex<HashMap<CheckCacheKey, Value>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn collect_sibling_sources(target: &Path) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let Some(dir) = target.parent() else {
+        return out;
+    };
+    let target_name = target.file_name();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file()
+                && p.extension().is_some_and(|e| e == "compact")
+                && p.file_name() != target_name
+            {
+                if let (Some(name), Ok(body)) = (
+                    p.file_name().map(|n| n.to_string_lossy().into_owned()),
+                    std::fs::read_to_string(&p),
+                ) {
+                    out.push((name, body));
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
 fn run_compact_check_blocking(
     path: Option<&Path>,
     inline_source: Option<&str>,
@@ -258,6 +303,26 @@ fn run_compact_check_blocking(
     let project = discover_project(project_anchor);
     let (compile_target, contract_name) =
         materialize_check_target(path, inline_source, scratch.path())?;
+
+    let cache_key = std::fs::read_to_string(&compile_target).ok().map(|source| {
+        CheckCacheKey {
+            contract_name: contract_name.clone(),
+            source,
+            siblings: collect_sibling_sources(&compile_target),
+            compact_paths: project.compact_paths.clone(),
+            audit_allow: project.audit_allow.clone(),
+            include_audit,
+            fail_on: fail_on.to_owned(),
+            include_profile,
+        }
+    });
+    if let Some(key) = &cache_key {
+        if let Ok(guard) = check_cache().lock() {
+            if let Some(hit) = guard.get(key) {
+                return Ok(hit.clone());
+            }
+        }
+    }
 
     let out_dir = scratch.path().join("out");
     std::fs::create_dir_all(&out_dir)?;
@@ -310,7 +375,7 @@ fn run_compact_check_blocking(
         &circuits,
     );
 
-    Ok(json!({
+    let result = json!({
         "ok": ok,
         "summary": summary,
         "compiled": check_out.success,
@@ -318,7 +383,16 @@ fn run_compact_check_blocking(
         "diagnostics": diagnostics,
         "privacy_findings": privacy_findings,
         "circuits": circuits,
-    }))
+    });
+    if let Some(key) = cache_key {
+        if let Ok(mut guard) = check_cache().lock() {
+            if guard.len() >= 64 {
+                guard.clear();
+            }
+            guard.insert(key, result.clone());
+        }
+    }
+    Ok(result)
 }
 
 fn build_check_summary(
@@ -621,6 +695,19 @@ async fn tool_compact_fmt_fixup(args: &Value, workspace_root: &Path) -> Result<V
     .context("compact_fmt_fixup worker panicked")?
 }
 
+fn should_default_no_build(project_dir: &Path) -> bool {
+    let manifest_path = project_dir.join("moonproof.toml");
+    let Ok(raw) = std::fs::read_to_string(&manifest_path) else {
+        return false;
+    };
+    let lower = raw.to_ascii_lowercase();
+    let is_ts_js = lower.contains("language = \"typescript\"")
+        || lower.contains("language = \"javascript\"")
+        || lower.contains("language = \"ts\"")
+        || lower.contains("language = \"js\"");
+    is_ts_js && !project_dir.join("src").join("contracts").is_dir()
+}
+
 async fn tool_compact_test(args: &Value, workspace_root: &Path) -> Result<Value> {
     let project_dir = args
         .get("project_dir")
@@ -629,7 +716,10 @@ async fn tool_compact_test(args: &Value, workspace_root: &Path) -> Result<Value>
     let filter = args.get("filter").and_then(Value::as_str);
     let trace = args.get("trace").and_then(Value::as_bool).unwrap_or(false);
     let coverage = args.get("coverage").and_then(Value::as_bool).unwrap_or(false);
-    let no_build = args.get("no_build").and_then(Value::as_bool).unwrap_or(false);
+    let no_build = args
+        .get("no_build")
+        .and_then(Value::as_bool)
+        .unwrap_or_else(|| should_default_no_build(&project_dir));
     let privacy_audit = args
         .get("privacy_audit")
         .and_then(Value::as_str)

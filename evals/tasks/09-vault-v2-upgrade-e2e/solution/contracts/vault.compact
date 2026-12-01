@@ -1,0 +1,62 @@
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+export ledger adminInitialized: Boolean;
+export ledger adminCommitment: Bytes<32>;
+export ledger paused: Boolean;
+export ledger deposits: Map<Bytes<32>, Uint<32>>;
+export ledger depositCommitments: Map<Bytes<32>, Bytes<32>>;
+export ledger nullifiers: Set<Bytes<32>>;
+export ledger depositCount: Counter;
+export ledger withdrawalCount: Counter;
+
+witness adminSecret(): Bytes<32>;
+witness ownerSecret(): Bytes<32>;
+witness ownerSalt(): Bytes<32>;
+
+export circuit initializeAdmin(): Bytes<32> {
+  assert(!adminInitialized, "already initialized");
+  const commitment = persistentHash<Vector<2, Bytes<32>>>([pad(32, "vault-admin"), adminSecret()]);
+  const pubCommitment = disclose(commitment);
+  adminCommitment = pubCommitment;
+  adminInitialized = true;
+  return pubCommitment;
+}
+
+export circuit setPaused(nextPaused: Boolean): [] {
+  assert(adminInitialized, "admin not initialized");
+  const caller = persistentHash<Vector<2, Bytes<32>>>([pad(32, "vault-admin"), adminSecret()]);
+  assert(caller == adminCommitment, "unauthorized");
+  paused = disclose(nextPaused);
+}
+
+export circuit deposit(depositId: Bytes<32>, amount: Uint<32>): [] {
+  assert(!paused, "vault paused");
+  const id = disclose(depositId);
+  const amt = disclose(amount);
+  assert(amt > 0, "zero amount");
+  assert(!deposits.member(id), "duplicate deposit");
+  const commitment = persistentCommit<Bytes<32>>(ownerSecret(), ownerSalt());
+  deposits.insert(id, amt);
+  depositCommitments.insert(id, disclose(commitment));
+  depositCount.increment(1);
+}
+
+export circuit withdraw(depositId: Bytes<32>): Uint<32> {
+  assert(!paused, "vault paused");
+  const id = disclose(depositId);
+  assert(deposits.member(id), "unknown deposit");
+  const commitment = persistentCommit<Bytes<32>>(ownerSecret(), ownerSalt());
+  assert(commitment == depositCommitments.lookup(id), "invalid owner");
+  const nullifier = persistentHash<Vector<3, Bytes<32>>>([
+    pad(32, "vault-withdraw"),
+    id,
+    ownerSecret(),
+  ]);
+  const pubNullifier = disclose(nullifier);
+  assert(!nullifiers.member(pubNullifier), "already withdrawn");
+  nullifiers.insert(pubNullifier);
+  withdrawalCount.increment(1);
+  return deposits.lookup(id);
+}

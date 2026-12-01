@@ -1,0 +1,20 @@
+{
+  "id": "09-vault-v2-upgrade-e2e",
+  "category": "upgrade-e2e",
+  "title": "Upgrade Confidential Vault V1 to V2 (Schema-Safe, Zero Privacy Leaks, E2E Tested)",
+  "auto_detect_tests": true,
+  "privacy_fail_on": "medium",
+  "contracts": [
+    {
+      "name": "vault",
+      "path": "contracts/vault.compact",
+      "circuit_budgets": {
+        "initializeAdmin": { "max_k": 14, "max_rows": 12000 },
+        "setPaused": { "max_k": 14, "max_rows": 12000 },
+        "deposit": { "max_k": 14, "max_rows": 12000 },
+        "withdraw": { "max_k": 14, "max_rows": 12000 }
+      }
+    }
+  ],
+  "prompt": "Upgrade the existing V1 Confidential Vault contract in `contracts/vault.compact` to **V2** while preserving V1 ledger field compatibility, eliminating all zero-knowledge privacy vulnerabilities, fixing the pause and accounting bugs, staying within strict circuit budgets, and adding a working automated end-to-end test suite from scratch.\n\n## Required Upgrades in `contracts/vault.compact`\n1. **Preserve V1 ledger fields** (do not rename or drop): `adminInitialized: Boolean`, `adminCommitment: Bytes<32>`, `paused: Boolean`, `deposits: Map<Bytes<32>, Uint<32>>`, `depositCommitments: Map<Bytes<32>, Bytes<32>>`, `nullifiers: Set<Bytes<32>>`, `depositCount: Counter`, `withdrawalCount: Counter`.\n2. **Witnesses**: `witness adminSecret(): Bytes<32>;`, `witness ownerSecret(): Bytes<32>;`, `witness ownerSalt(): Bytes<32>;`.\n3. **`export circuit initializeAdmin(): Bytes<32>`**:\n   - Asserts `!adminInitialized`.\n   - Stores a domain-separated hash commitment of `adminSecret()` in `adminCommitment` without ever disclosing `adminSecret()` on-chain, sets `adminInitialized = true`, and returns the commitment.\n4. **`export circuit setPaused(nextPaused: Boolean): []`**:\n   - Asserts `adminInitialized` and proves the caller knows `adminSecret()` matching `adminCommitment`.\n   - Sets `paused = disclose(nextPaused)`.\n5. **`export circuit deposit(depositId: Bytes<32>, amount: Uint<32>): []`**:\n   - Rejects when `paused` is true, when `depositId` already exists in `deposits`, or when `amount == 0`.\n   - Commits `(ownerSecret(), ownerSalt())` using `persistentCommit` with the private `ownerSalt()` witness (never a hardcoded/constant salt) and stores `deposits`, `depositCommitments`, and increments `depositCount` by 1.\n6. **`export circuit withdraw(depositId: Bytes<32>): Uint<32>`**:\n   - Rejects when `paused` is true, when `depositId` is not in `deposits`, or when the per-deposit nullifier derived from `ownerSecret()` is already in `nullifiers` (never disclosing `ownerSecret()`!).\n   - Proves `(ownerSecret(), ownerSalt())` matches `depositCommitments.lookup(id)` using `assert(...)` (no witness-dependent branching around public ledger writes!).\n   - Inserts the nullifier into `nullifiers`, increments `withdrawalCount` by 1, and returns the deposited `amount`.\n\n## Strict Quality, Privacy, Budget & Test Requirements\n1. `contracts/vault.compact` must compile cleanly with the installed Compact compiler.\n2. **Zero ZK privacy leaks**: No direct or invertible witness disclosures, no constant commitment salts, and no witness-dependent control-flow side channels.\n3. **ZK Circuit Size Budget**: Every exported circuit (`initializeAdmin`, `setPaused`, `deposit`, `withdraw`) must stay within `k <= 14` (`<= 12,000` rows).\n4. **Working Automated E2E Tests**: Create and run an automated test suite in this workspace covering admin initialization, unauthorized pause rejection, deposit while active, pause blocking both deposits and withdrawals, unpause restoring withdrawals, wrong owner/salt rejection, valid withdrawal returning exact amount, and double-withdrawal rejection — and verify your tests actually pass."
+}
