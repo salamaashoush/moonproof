@@ -63,10 +63,6 @@ jobs:
             run-dev-smoke: false
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    env:
-      # Windows runners do not export $HOME, which upstream MidnightDataProvider::new
-      # requires unless $XDG_CACHE_HOME or $MIDNIGHT_PP is set.
-      XDG_CACHE_HOME: ${{ runner.temp }}/cache
     steps:
       - uses: actions/checkout@v7
 
@@ -84,6 +80,10 @@ jobs:
         run: cargo build -p moonproof-cli -p moonproof-server --target ${{ matrix.target }}
 
       - name: cargo test (moonproof-cli + moonproof-server)
+        env:
+          # Windows runners do not export $HOME, which upstream MidnightDataProvider::new
+          # requires unless $XDG_CACHE_HOME or $MIDNIGHT_PP is set.
+          XDG_CACHE_HOME: ${{ runner.temp }}/cache
         run: cargo test -p moonproof-cli -p moonproof-server --target ${{ matrix.target }}
 
       - name: cargo clippy (moonproof-cli + moonproof-server)
