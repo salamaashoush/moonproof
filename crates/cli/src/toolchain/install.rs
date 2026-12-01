@@ -259,6 +259,7 @@ fn ensure_executable(bin: &Path) -> Result<()> {
 }
 
 #[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
 fn ensure_executable(_bin: &Path) -> Result<()> {
     Ok(())
 }
