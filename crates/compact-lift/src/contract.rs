@@ -67,6 +67,18 @@ pub fn lift_index_js(contract_dir: &Path) -> Result<RuntimeIr> {
     assemble(&program, &descriptors, &info)
 }
 
+/// Lift stock `compactc` outputs (`contract/index.js` + `contract-info.json`)
+/// directly from in-memory strings (for browser WASM and tests).
+pub fn lift_index_js_from_sources(js_source: &str, contract_info_json: &str) -> Result<RuntimeIr> {
+    let js_path = Path::new("contract/index.js");
+    let info_path = Path::new("compiler/contract-info.json");
+    let info = ContractInfo::from_bytes(contract_info_json.as_bytes(), info_path)?;
+    let allocator = Allocator::with_capacity(js_source.len().saturating_mul(2));
+    let program = parse::parse_module(&allocator, js_source, js_path)?;
+    let descriptors = Descriptors::extract(&program)?;
+    assemble(&program, &descriptors, &info)
+}
+
 /// Assemble from already-parsed inputs (shared with tests).
 #[expect(
     clippy::too_many_lines,

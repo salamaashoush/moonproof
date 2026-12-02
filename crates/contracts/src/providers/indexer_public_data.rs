@@ -488,7 +488,8 @@ impl PublicDataProvider for IndexerPublicDataProvider {
             "offset": { "hash": hash_hex },
         });
         let interval = self.poll_interval();
-        loop {
+        let max_attempts = (180_000_u128 / interval.as_millis().max(1)).max(1);
+        for _ in 0..max_attempts {
             let data = self.execute(TX_ID_QUERY, variables.clone()).await?;
             if let Some(arr) = data.get("transactions").and_then(|v| v.as_array()) {
                 if let Some(tx_json) = arr.iter().find(|tx| is_regular_transaction(tx)) {
@@ -497,6 +498,12 @@ impl PublicDataProvider for IndexerPublicDataProvider {
             }
             moonproof_utils::rt::sleep(interval).await;
         }
+        Err(ContractRuntimeError::Provider {
+            provider: "indexer",
+            message: format!(
+                "timed out after 180s waiting for transaction {hash_hex} to appear on the indexer"
+            ),
+        })
     }
 
     async fn watch_for_contract_state(

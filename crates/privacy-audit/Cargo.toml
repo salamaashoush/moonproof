@@ -1,0 +1,19 @@
+[package]
+name = "moonproof-privacy-audit"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust inter-procedural static IR taint and privacy auditor (MP001-MP005) for compiled Midnight Compact contracts — native and wasm32 compatible."
+
+[lints]
+workspace = true
+
+[dependencies]
+moonproof-runtime-ir.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+indexmap.workspace = true

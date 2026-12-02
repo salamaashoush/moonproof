@@ -10,7 +10,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -143,6 +144,7 @@ impl Bridge {
             .route("/rpc", post(handle_rpc))
             .route("/healthz", get(handle_health))
             .layer(cors)
+            .layer(middleware::from_fn(add_pna_header))
             .with_state(self.state.clone())
     }
 
@@ -185,8 +187,44 @@ impl Bridge {
     }
 }
 
-async fn handle_health() -> impl IntoResponse {
-    (StatusCode::OK, Json(json!({"status":"ok"})))
+/// Respond with `Access-Control-Allow-Private-Network: true` so HTTPS
+/// Midnight dApps running in Chromium browsers (Chrome / Brave / Arc / Edge)
+/// pass Private Network Access (PNA) preflight checks against `127.0.0.1:6301`.
+async fn add_pna_header(req: axum::extract::Request, next: Next) -> axum::response::Response {
+    let mut resp = next.run(req).await;
+    resp.headers_mut().insert(
+        HeaderName::from_static("access-control-allow-private-network"),
+        HeaderValue::from_static("true"),
+    );
+    resp
+}
+
+async fn handle_health(State(state): State<Arc<BridgeState>>) -> impl IntoResponse {
+    let session = state.session.read().await.clone();
+    match session.configuration().await {
+        Ok(cfg) => (
+            StatusCode::OK,
+            Json(json!({
+                "status": "ok",
+                "name": "Moonproof Wallet",
+                "version": env!("CARGO_PKG_VERSION"),
+                "apiVersion": "4.1.0",
+                "locked": false,
+                "networkId": cfg.network_id,
+            })),
+        ),
+        Err(_) => (
+            StatusCode::OK,
+            Json(json!({
+                "status": "ok",
+                "name": "Moonproof Wallet",
+                "version": env!("CARGO_PKG_VERSION"),
+                "apiVersion": "4.1.0",
+                "locked": true,
+                "networkId": Value::Null,
+            })),
+        ),
+    }
 }
 
 async fn handle_rpc(

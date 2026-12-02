@@ -6446,6 +6446,7 @@ dependencies = [
  "moonproof-ledger",
  "moonproof-macros",
  "moonproof-node-client",
+ "moonproof-privacy-audit",
  "moonproof-prover",
  "moonproof-runtime",
  "moonproof-runtime-ir",
@@ -6773,6 +6774,43 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "moonproof-playground-wasm"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "bip39 3.0.0",
+ "console_error_panic_hook",
+ "ethnum",
+ "getrandom 0.4.3",
+ "hex",
+ "js-sys",
+ "moonproof-codegen",
+ "moonproof-codegen-core",
+ "moonproof-compact-lift",
+ "moonproof-ledger",
+ "moonproof-privacy-audit",
+ "moonproof-runtime",
+ "moonproof-runtime-ir",
+ "moonproof-test-fixtures",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "moonproof-privacy-audit"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "moonproof-runtime-ir",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

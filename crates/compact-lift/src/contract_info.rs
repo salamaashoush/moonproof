@@ -80,6 +80,11 @@ impl ContractInfo {
             path: path.to_path_buf(),
             source,
         })?;
+        Self::from_bytes(&bytes, path)
+    }
+
+    /// Parse `contract-info.json` bytes directly from memory (used by WASM and tests).
+    pub fn from_bytes(bytes: &[u8], path: &Path) -> Result<Self> {
         // Stock compactc writes `Uint` maxvals as bare JSON integers, and
         // a `Uint<128>` maxval (`2^128 − 1`) overflows `u64`. serde_json
         // (no `arbitrary_precision`) would round such a literal through
@@ -88,7 +93,7 @@ impl ContractInfo {
         // literal that overflows `u64` first, routing it through
         // `IntLit`'s exact decimal-string path. The fork's cbor already
         // stores these as strings, so this only reconciles the two emits.
-        let text = quote_oversized_integers(&bytes);
+        let text = quote_oversized_integers(bytes);
         serde_json::from_slice(&text).map_err(|e| LiftError::Parse {
             path: path.to_path_buf(),
             message: format!("contract-info.json: {e}"),

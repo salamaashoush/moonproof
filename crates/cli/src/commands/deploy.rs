@@ -928,23 +928,23 @@ pub(crate) fn check_wallet_funded(
     synced: &chain::FacadeState,
     session: &chain::WalletSession,
 ) -> Result<()> {
+    let dust_avail = moonproof_wallet::dust_wallet_balance(&synced.dust, synced.chain_tip_ts());
+    if dust_avail > 0 {
+        return Ok(());
+    }
     let native = TokenType::new("native");
     let night_avail = synced.unshielded.available_balance(&native);
     if night_avail == 0 {
         bail!(
-            "deployer wallet has 0 NIGHT at {} — run `moonproof faucet --wallet <name>` (localdev) \
-             or fund via the testnet faucet first",
+            "deployer wallet has 0 DUST and 0 NIGHT at {} — fund via `moonproof faucet --wallet <name>` \
+             (localdev) or the testnet faucet and register for DUST first",
             session.wallet.bech32_address
         );
     }
-    let dust_avail = moonproof_wallet::dust_wallet_balance(&synced.dust, synced.chain_tip_ts());
-    if dust_avail == 0 {
-        bail!(
-            "deployer wallet has 0 DUST — run `moonproof wallet register-dust --wallet <name>` \
-             and re-try once the balance accrues",
-        );
-    }
-    Ok(())
+    bail!(
+        "deployer wallet has 0 DUST (NIGHT balance: {night_avail}) — run \
+         `moonproof wallet register-dust --wallet <name>` and re-try once DUST accrues",
+    );
 }
 
 pub(crate) fn build_constructor_args(

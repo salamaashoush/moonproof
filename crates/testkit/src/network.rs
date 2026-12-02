@@ -11,7 +11,7 @@ use moonproof_contracts::providers::{
     ContractModule, ContractModuleProvider, ErasedProviders, FacadeWalletProvider,
     FileSystemZkConfigProvider, HttpProofProvider, InMemoryPrivateStateProvider,
     InProcessProofProvider, IndexerPublicDataProvider, NodeClientMidnightProvider, ProofProvider,
-    ProveTxConfig, ZkConfigProvider,
+    ProveTxConfig, SubmissionStage, ZkConfigProvider,
 };
 use moonproof_contracts::transaction::{ScopedTransactionOptions, TransactionContextImpl};
 use moonproof_contracts::tx_interfaces::{
@@ -268,11 +268,24 @@ impl NetworkChain {
                 zks.push((artifact.dir().to_path_buf(), Arc::clone(&zk_config)));
             }
         }
-        let proof_server_url = session
+        // Built-in network presets populate `proof_server_url` with
+        // `DEFAULT_LOCAL_PROOF_SERVER` ("http://127.0.0.1:6300") for
+        // browser/remote-prover callers, while native CLI/SDK execution
+        // proves in-process by default (no Docker proof server required).
+        // Honor an explicit remote/custom URL or `MOONPROOF_PROOF_SERVER`,
+        // and fall back to the native in-process Halo2 prover otherwise.
+        let env_proof_server = std::env::var("MOONPROOF_PROOF_SERVER")
+            .ok()
+            .map(|u| u.trim().to_owned())
+            .filter(|u| !u.is_empty());
+        let configured_proof_server = session
             .network
             .proof_server_url
             .clone()
-            .filter(|u| !u.trim().is_empty());
+            .map(|u| u.trim().to_owned())
+            .filter(|u| !u.is_empty())
+            .filter(|u| u != moonproof_wallet::session::DEFAULT_LOCAL_PROOF_SERVER);
+        let proof_server_url = env_proof_server.or(configured_proof_server);
         let engine = if proof_server_url.is_none() {
             Some(Arc::new(
                 ProverEngine::from_env().map_err(|e| fail(format!("prover: {e}")))?,
@@ -299,6 +312,11 @@ impl NetworkChain {
             CoinPublicKey(zswap.coin_public_key().0 .0),
             EncPublicKey(enc),
         ));
+        let wait_stage = if session.network.is_fund_class() {
+            SubmissionStage::Finalized
+        } else {
+            SubmissionStage::InBlock
+        };
         let providers =
             Arc::new(
                 ErasedProviders::builder()
@@ -307,9 +325,10 @@ impl NetworkChain {
                     .zk_config(zk_config)
                     .proof(proof)
                     .wallet(wallet)
-                    .midnight(Arc::new(NodeClientMidnightProvider::new(
-                        session.node.clone(),
-                    )))
+                    .midnight(Arc::new(
+                        NodeClientMidnightProvider::new(session.node.clone())
+                            .with_wait_stage(wait_stage),
+                    ))
                     .build()
                     .with_contract_modules(
                         Arc::clone(&self.modules) as Arc<dyn ContractModuleProvider>

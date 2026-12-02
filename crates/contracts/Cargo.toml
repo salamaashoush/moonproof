@@ -18,6 +18,7 @@ moonproof-macros.workspace = true
 # Wasm-friendly runtime core (walker + IR executor + state struct + types).
 moonproof-runtime.workspace = true
 moonproof-runtime-ir.workspace = true
+moonproof-privacy-audit.workspace = true
 
 # Async / errors
 tokio = { workspace = true, features = ["rt", "macros", "sync"] }

@@ -457,3 +457,37 @@ async fn a_rejected_hint_rejects_the_promise() {
         moonproof_dapp_bridge::PermissionVerdict::NeedsConfirmation
     );
 }
+
+#[tokio::test]
+async fn healthz_reports_lock_state_and_pna_header() {
+    let (unlocked_port, _, _) = boot_with(Arc::new(StubSession)).await;
+    let client = reqwest::Client::new();
+
+    let resp = client
+        .get(format!("http://127.0.0.1:{unlocked_port}/healthz"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    assert_eq!(
+        resp.headers()
+            .get("access-control-allow-private-network")
+            .and_then(|v| v.to_str().ok()),
+        Some("true")
+    );
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["status"], "ok");
+    assert_eq!(body["locked"], false);
+    assert_eq!(body["networkId"], "undeployed");
+
+    // Locked wallet (`NoSession`) reports locked=true without leaking data.
+    let (locked_port, _, _) = boot_with(Arc::new(NoSession)).await;
+    let resp = client
+        .get(format!("http://127.0.0.1:{locked_port}/healthz"))
+        .send()
+        .await
+        .unwrap();
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["locked"], true);
+    assert!(body["networkId"].is_null());
+}

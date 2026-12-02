@@ -75,6 +75,7 @@ pub use in_process_proof::InProcessProofProvider;
 pub use indexer_public_data::IndexerPublicDataProvider;
 pub use logger::LoggerProvider;
 pub use midnight::MidnightProvider;
+pub use moonproof_node_client::SubmissionStage;
 pub use node_client_midnight::NodeClientMidnightProvider;
 pub use private_state::{
     ExportPrivateStatesOptions, ImportConflictStrategy, ImportPrivateStatesOptions,
