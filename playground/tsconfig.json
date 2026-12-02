@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable",
+      "WebWorker"
+    ],
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "@barqjs/web",
+    "paths": {
+      "@moonproof/wasm": ["../packages/wasm/dist/index.d.ts"],
+      "@moonproof/wallet": ["../packages/wallet/dist/index.d.ts"],
+      "@moonproof/sdk/wallet": ["../packages/wallet/dist/index.d.ts"],
+      "@moonproof/wallet-ui": ["../packages/wallet-ui/dist/elements.d.ts"],
+      "@moonproof/react": ["../packages/react/dist/index.d.ts"]
+    }
+  },
+  "include": [
+    "src/**/*",
+    "vite.config.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
+}
