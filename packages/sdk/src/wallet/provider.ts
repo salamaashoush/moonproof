@@ -22,6 +22,7 @@ import type { WalletProviderOptions, WalletTransport } from "./types.js";
 import { LoopbackTransport } from "./transports/loopback.js";
 import { DeepLinkTransport } from "./transports/deep-link.js";
 import { InProcessTransport } from "./transports/in-process.js";
+import { InjectedTransport } from "./transports/injected.js";
 
 /**
  * Pick a transport and return it:
@@ -49,6 +50,9 @@ export async function connectWallet(
     }
     return InProcessTransport.open(opts.inProcess);
   }
+  if (force === "injected") {
+    return InjectedTransport.open(opts);
+  }
   if (force === "loopback") {
     return new LoopbackTransport(opts);
   }
@@ -56,6 +60,9 @@ export async function connectWallet(
     return new DeepLinkTransport(opts);
   }
 
+  if (InjectedTransport.hasProvider(opts.injectedKey)) {
+    return InjectedTransport.open(opts);
+  }
   if (await LoopbackTransport.probe(opts)) {
     return new LoopbackTransport(opts);
   }
@@ -63,11 +70,10 @@ export async function connectWallet(
     return new DeepLinkTransport(opts);
   }
   throw new Error(
-    "Moonproof Wallet not detected. Either start the wallet app " +
-      "(loopback bridge listens on 127.0.0.1:6301), pass a " +
-      "`deepLinkCallback` URL so dApp calls can hand off via the " +
-      "moonproof:// URL scheme, or pass `inProcess` to run the wallet here.",
+    "Midnight wallet not detected. Install/unlock Moonproof Wallet or Lace Midnight " +
+      "(window.midnight), start the desktop loopback bridge (127.0.0.1:6301), pass a " +
+      "`deepLinkCallback` URL, or pass `inProcess` to run the wallet in-process.",
   );
 }
 
-export { LoopbackTransport, DeepLinkTransport, InProcessTransport };
+export { LoopbackTransport, DeepLinkTransport, InProcessTransport, InjectedTransport };

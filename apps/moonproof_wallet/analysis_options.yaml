@@ -17,6 +17,12 @@ analyzer:
     # in particular ships extra build-tool deps the bridge pubspec
     # doesn't include.
     - "bridge/**"
+    - build/**
+    - android/**
+    - ios/**
+    - windows/**
+    - macos/**
+    - linux/**
 
 linter:
   # The lint rules applied to this project can be customized in the

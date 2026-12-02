@@ -1,0 +1,31 @@
+{
+  "name": "@moonproof/test",
+  "version": "0.1.0",
+  "description": "Midnight Compact contract test harness, fixtures, and assertions for Bun and Node.js",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "bun": "./bun.mjs",
+      "default": "./node.mjs"
+    }
+  },
+  "files": [
+    "bun.mjs",
+    "node.mjs",
+    "index.d.ts",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/salamaashoush/moonproof.git",
+    "directory": "packages/test"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@moonproof/node": "workspace:*"
+  }
+}

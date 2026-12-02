@@ -1,0 +1,46 @@
+{
+  "name": "@moonproof/wasm",
+  "version": "0.1.0",
+  "description": "Midnight contracts, in-browser simulator, indexer client, and HD wallet for browsers, Web Workers, and Deno over WebAssembly",
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./wasm": {
+      "types": "./dist/wasm/moonproof_node.d.ts",
+      "default": "./dist/wasm/moonproof_node.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/salamaashoush/moonproof.git",
+    "directory": "packages/wasm"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "midnight",
+    "moonproof",
+    "wasm",
+    "webassembly",
+    "compact",
+    "smart-contract",
+    "wallet",
+    "zk"
+  ],
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

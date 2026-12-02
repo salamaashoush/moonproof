@@ -1,0 +1,30 @@
+{
+  "name": "@moonproof/react",
+  "version": "0.1.0",
+  "description": "React hooks, provider, and drop-in ConnectButton for Midnight dApps powered by @moonproof/wallet and @moonproof/wallet-ui",
+  "type": "module",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs"
+  },
+  "dependencies": {
+    "@moonproof/wallet": "workspace:*",
+    "@moonproof/wallet-ui": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0"
+  }
+}

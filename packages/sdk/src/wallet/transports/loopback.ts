@@ -49,14 +49,37 @@ export class LoopbackTransport implements WalletTransport {
    * timeout so the auto-detector can fail fast.
    */
   static async probe(opts: WalletProviderOptions = {}): Promise<boolean> {
+    const info = await LoopbackTransport.probeStatus(opts);
+    return info !== null;
+  }
+
+  /**
+   * Probe `/healthz` and return rich status (`locked`, `networkId`, `version`)
+   * when Moonproof Desktop is running, or `null` when unreachable.
+   */
+  static async probeStatus(opts: WalletProviderOptions = {}): Promise<{
+    readonly status: string;
+    readonly name: string;
+    readonly version: string;
+    readonly locked: boolean;
+    readonly networkId: string | null;
+  } | null> {
     const url = (opts.loopbackUrl ?? DEFAULT_URL).replace(/\/+$/, "");
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 750);
     try {
       const r = await fetch(`${url}/healthz`, { signal: ac.signal });
-      return r.ok;
+      if (!r.ok) return null;
+      const body = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+      return {
+        status: typeof body.status === "string" ? body.status : "ok",
+        name: typeof body.name === "string" ? body.name : "Moonproof Wallet",
+        version: typeof body.version === "string" ? body.version : "0.1.0",
+        locked: body.locked === true,
+        networkId: typeof body.networkId === "string" ? body.networkId : null,
+      };
     } catch {
-      return false;
+      return null;
     } finally {
       clearTimeout(timer);
     }

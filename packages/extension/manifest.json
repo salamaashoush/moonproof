@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "Moonproof Wallet",
+  "short_name": "Moonproof",
+  "version": "0.1.0",
+  "description": "Universal Midnight wallet companion for Chrome, Brave, Arc, Edge, Firefox & Safari — injects window.midnight (CAIP-372) and connects to Moonproof Desktop for native OS security & Rust ZK proving.",
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["http://127.0.0.1:6301/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Moonproof Wallet",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["inpage.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "world": "ISOLATED",
+      "run_at": "document_start"
+    }
+  ]
+}

@@ -10,6 +10,15 @@
     ".": {
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
+    },
+    "./wallet": {
+      "browser": "./dist/wallet/browser.js",
+      "import": "./dist/wallet/index.js",
+      "types": "./dist/wallet/index.d.ts"
+    },
+    "./wallet/browser": {
+      "import": "./dist/wallet/browser.js",
+      "types": "./dist/wallet/browser.d.ts"
     }
   },
   "files": [

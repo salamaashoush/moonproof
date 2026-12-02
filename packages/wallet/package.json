@@ -1,0 +1,40 @@
+{
+  "name": "@moonproof/wallet",
+  "version": "0.1.0",
+  "description": "Universal headless Midnight wallet protocol, CAIP-372 window.midnight discovery, MidnightWalletRegistry, and cross-platform transports (zero node:* imports)",
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/salamaashoush/moonproof.git",
+    "directory": "packages/wallet"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "midnight",
+    "moonproof",
+    "wallet",
+    "dapp-connector",
+    "caip-372",
+    "zk"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "bun test"
+  }
+}

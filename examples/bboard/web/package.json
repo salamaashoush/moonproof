@@ -10,7 +10,7 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@moonproof/node": "file:../../../packages/node",
+    "@moonproof/wasm": "file:../../../packages/wasm",
     "@moonproof/runtime": "file:../../../packages/runtime"
   },
   "devDependencies": {

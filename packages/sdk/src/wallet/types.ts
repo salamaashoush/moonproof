@@ -153,7 +153,7 @@ export type WalletMethodName = Exclude<keyof MoonproofWalletAPI, "hintUsage">;
  */
 export interface WalletTransport extends MoonproofWalletAPI {
   /** Human-readable transport name — for logs / dApp UX hints. */
-  readonly name: "in-process" | "loopback" | "deep-link";
+  readonly name: "in-process" | "injected" | "loopback" | "deep-link";
   /** Disposes any IPC / connection state. Idempotent. */
   close(): Promise<void>;
 }
@@ -188,11 +188,17 @@ export interface WalletProviderOptions {
    */
   inProcess?: InProcessWalletOptions;
   /**
+   * Specific `window.midnight[key]` provider key (e.g. `"moonproof"` or `"mnLace"`)
+   * when using an injected browser wallet extension.
+   */
+  injectedKey?: string;
+  /**
    * Forced transport selection. By default `connectWallet` uses the
-   * in-process transport when `inProcess` is set, then probes loopback,
+   * in-process transport when `inProcess` is set, then an injected
+   * `window.midnight` wallet in browsers, then probes loopback,
    * then falls back to deep-link.
    */
-  forceTransport?: "in-process" | "loopback" | "deep-link";
+  forceTransport?: "in-process" | "injected" | "loopback" | "deep-link";
 }
 
 /** The wallet the in-process transport opens. */

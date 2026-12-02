@@ -8,7 +8,7 @@ import {
   type Artifact,
   type Chain,
   type Contract,
-} from "@moonproof/node";
+} from "@moonproof/wasm";
 import type { BboardShape, State } from "./contracts/bboard";
 import { connectBrowserWallet } from "./wallet";
 

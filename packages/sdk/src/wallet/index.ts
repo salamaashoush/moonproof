@@ -11,8 +11,45 @@ export {
   LoopbackTransport,
   DeepLinkTransport,
   InProcessTransport,
+  InjectedTransport,
 } from "./provider.js";
 export { buildDeepLinkUrl } from "./transports/deep-link.js";
+export type { InjectedInitialAPI } from "./transports/injected.js";
+export {
+  DEFAULT_READ_HINTS,
+  MIDNIGHT_ANNOUNCE_PROVIDER_EVENT,
+  MIDNIGHT_REQUEST_PROVIDER_EVENT,
+  announceMidnightProvider,
+  builtinMidnightWallets,
+  createUniversalPairingSession,
+  ctrlWalletAdapter,
+  discoverMidnightProviders,
+  eternlWalletAdapter,
+  geroWalletAdapter,
+  injectedWalletAdapter,
+  laceWalletAdapter,
+  loopbackWalletAdapter,
+  moonproofExtensionAdapter,
+  moonproofUniversalAdapter,
+  nufiWalletAdapter,
+  oneAmWalletAdapter,
+  type DetectedMidnightWallet,
+  type MidnightProviderDetail,
+  type MidnightSavedAccount,
+  type MidnightWalletAdapter,
+  type MidnightWalletKind,
+  type UniversalPairingSession,
+} from "./discovery.js";
+export {
+  MidnightWalletRegistry,
+  formatDustAmount,
+  formatNightAmount,
+  type MidnightConnectionState,
+  type MidnightWalletAddresses,
+  type MidnightWalletBalances,
+  type MidnightWalletRegistryOptions,
+  type StorageLike,
+} from "./registry.js";
 export type {
   ConnectedConfiguration,
   ConnectionStatus,
