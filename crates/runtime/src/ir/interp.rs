@@ -12,17 +12,19 @@
 //! the interpreter needs to grow next.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
+use moonproof_ledger::base_crypto::cost_model::RunningCost;
 use moonproof_ledger::base_crypto::fab::AlignedValue;
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
-use moonproof_ledger::onchain_runtime::context::QueryContext;
+use moonproof_ledger::onchain_runtime::context::{Effects, QueryContext};
 use moonproof_ledger::onchain_runtime::cost_model::INITIAL_COST_MODEL;
 use moonproof_ledger::onchain_runtime::ops::Op;
 use moonproof_ledger::onchain_runtime::result_mode::{GatherEvent, ResultModeGather};
-use moonproof_ledger::onchain_runtime::state::ContractState;
+use moonproof_ledger::onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use moonproof_ledger::onchain_runtime::vm_value::{ValueStrength, VmValue};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime_ir::ir::{
     AdtOpInvocation, CircuitBody, Expression, FieldType, IntLit, MoonIr, Statement, TupleItem,
@@ -34,10 +36,232 @@ use rustc_hash::{FxBuildHasher, FxHashMap};
 use super::descriptor::{decode_aligned_value_full, encode_literal, FabPlan};
 use super::error::{IrDriverError, Result};
 use super::index::{IrIndex, NativeFabPlans};
-use super::vm_decode::{decode_op, CompiledLedgerQuery, EvalScope};
+use super::vm_decode::{
+    analyze_ops, decode_op, CompiledLedgerQuery, CompiledQueryBody, EvalScope, QueryFlags,
+};
 use super::witnesses::Witnesses;
 use crate::cross_contract::CallTreeRun;
 use crate::zswap_local::{CompactZswapLocalState, CompactZswapOutput};
+
+/// Process-wide cached empty [`Effects`] to avoid allocating 9 empty storage
+/// MPTs on every circuit call.
+static EMPTY_EFFECTS: LazyLock<Effects<InMemoryDB>> = LazyLock::new(Effects::default);
+
+/// Process-wide cached VM-stack representation of an empty [`Effects`] record
+/// (`stack[1]`). Cloning this is a single `Arc` refcount increment.
+static EMPTY_EFFECTS_VM: LazyLock<VmValue<InMemoryDB>> = LazyLock::new(|| (&*EMPTY_EFFECTS).into());
+
+/// Process-wide cached empty [`ContractState`] used as a placeholder during
+/// single-session constructor execution before building the final `ContractState`.
+static EMPTY_CONTRACT_STATE: LazyLock<ContractState<InMemoryDB>> =
+    LazyLock::new(ContractState::default);
+
+/// Cheap O(1) clone of an empty [`Effects`] record.
+#[inline]
+#[must_use]
+pub(crate) fn empty_effects() -> Effects<InMemoryDB> {
+    EMPTY_EFFECTS.clone()
+}
+
+/// Cheap O(1) clone of an empty [`ContractState`].
+#[inline]
+#[must_use]
+pub(crate) fn empty_contract_state() -> ContractState<InMemoryDB> {
+    EMPTY_CONTRACT_STATE.clone()
+}
+
+#[inline]
+fn effects_is_empty(effects: &Effects<InMemoryDB>) -> bool {
+    effects.claimed_nullifiers.is_empty()
+        && effects.claimed_shielded_receives.is_empty()
+        && effects.claimed_shielded_spends.is_empty()
+        && effects.claimed_contract_calls.is_empty()
+        && effects.shielded_mints.is_empty()
+        && effects.unshielded_mints.is_empty()
+        && effects.unshielded_inputs.is_empty()
+        && effects.unshielded_outputs.is_empty()
+        && effects.claimed_unshielded_spends.is_empty()
+}
+
+/// Apply `ChargedState::update` with the exact same cost-model closures used
+/// by `QueryContext::query`, once at circuit exit when state actually changed.
+fn update_charged_state(
+    charged: &ChargedState<InMemoryDB>,
+    new_state: StateValue<InMemoryDB>,
+) -> ChargedState<InMemoryDB> {
+    let cost_model = &INITIAL_COST_MODEL;
+    let (new_charged_state, _state_cost) = charged.update(
+        new_state,
+        |writes, deletes| {
+            RunningCost::compute(
+                cost_model.gc_rcmap_constant
+                    + cost_model.gc_rcmap_coeff_keys_removed_size * deletes
+                    + cost_model.update_rcmap_constant
+                    + cost_model.update_rcmap_coeff_keys_added_size * writes
+                    + cost_model.get_writes_constant
+                    + cost_model.get_writes_coeff_keys_added_size * writes,
+            )
+        },
+        |budget| {
+            (budget.compute_time / cost_model.gc_rcmap_coeff_keys_removed_size).into_atomic_units(1)
+                as usize
+        },
+    );
+    new_charged_state
+}
+
+/// Persistent on-chain VM stack threaded across sequential `AdtOp`, `Emit`,
+/// and `claimContractCall` queries within a single circuit or constructor run.
+///
+/// Calls `moonproof_ledger::onchain_runtime::vm::run_program` directly on the
+/// 3-slot stack `[ctx_vm, effects_vm, state_vm]` without rebuilding MPTs via
+/// `QueryContext::to_vm_stack()`, decoding `Effects::try_from`, or running
+/// `ChargedState::update` between ops.
+#[derive(Debug, Clone)]
+pub struct VmSession {
+    stack: [VmValue<InMemoryDB>; 3],
+    ctx_materialized: bool,
+    effects_touched: bool,
+    state_mutated: bool,
+}
+
+impl VmSession {
+    /// Start a session directly from a raw contract `StateValue` (used by
+    /// `IrExecutable::initialize` to run `init_ops` + `constructor.body` in
+    /// one session before constructing `ContractState` once).
+    #[must_use]
+    pub(crate) fn from_state_value(initial_state: StateValue<InMemoryDB>) -> Self {
+        Self {
+            stack: [
+                VmValue::new(ValueStrength::Weak, StateValue::Null),
+                EMPTY_EFFECTS_VM.clone(),
+                VmValue::new(ValueStrength::Strong, initial_state),
+            ],
+            ctx_materialized: false,
+            effects_touched: false,
+            state_mutated: false,
+        }
+    }
+
+    /// Start a session from contract state and effects.
+    #[must_use]
+    pub(crate) fn from_state_and_effects(
+        contract_state: &ContractState<InMemoryDB>,
+        effects: &Effects<InMemoryDB>,
+    ) -> Self {
+        let effects_vm = if effects_is_empty(effects) {
+            EMPTY_EFFECTS_VM.clone()
+        } else {
+            effects.into()
+        };
+        Self {
+            stack: [
+                VmValue::new(ValueStrength::Weak, StateValue::Null),
+                effects_vm,
+                VmValue::new(ValueStrength::Strong, contract_state.data.get_ref().clone()),
+            ],
+            ctx_materialized: false,
+            effects_touched: false,
+            state_mutated: false,
+        }
+    }
+
+    /// Start a session from an [`InterpState`]'s current contract state and effects.
+    #[must_use]
+    fn from_interp_state(state: &InterpState<'_>) -> Self {
+        Self::from_state_and_effects(&state.contract_state, &state.effects)
+    }
+
+    /// Flush this session back into `contract_state.data` and `effects`.
+    pub(crate) fn sync_into(
+        self,
+        contract_state: &mut ContractState<InMemoryDB>,
+        effects: &mut Effects<InMemoryDB>,
+    ) -> Result<()> {
+        let [_ctx, effects_vm, state_vm] = self.stack;
+        if self.effects_touched {
+            *effects = Effects::try_from(effects_vm)
+                .map_err(|e| IrDriverError::VmOp(format!("decoding VM effects failed: {e:?}")))?;
+        }
+        if self.state_mutated && &state_vm.value != contract_state.data.get_ref() {
+            contract_state.data = update_charged_state(&contract_state.data, state_vm.value);
+        }
+        Ok(())
+    }
+
+    /// Lazily materialize `stack[0]` (`ctx_vm`) the first time a query reads
+    /// call context.
+    pub(crate) fn ensure_context(
+        &mut self,
+        contract_state: &ContractState<InMemoryDB>,
+        address: ContractAddress,
+        tblock: Timestamp,
+        coin_commitments: &[(moonproof_ledger::coin_structure::coin::Commitment, u64)],
+        caller: Option<ContractAddress>,
+    ) {
+        if !self.ctx_materialized {
+            let qctx = query_context(
+                contract_state,
+                address,
+                tblock,
+                coin_commitments,
+                caller,
+                &EMPTY_EFFECTS,
+            );
+            self.stack[0] = VmValue::from(&qctx);
+            self.ctx_materialized = true;
+        }
+    }
+
+    /// Execute `ops` directly on `self.stack` via `vm::run_program`, checking
+    /// the exact 3-slot stack and strong-state invariants enforced by
+    /// `QueryContext::query`.
+    pub(crate) fn run_ops(
+        &mut self,
+        ops: &[Op<ResultModeGather, InMemoryDB>],
+        flags: QueryFlags,
+        err_context: impl FnOnce() -> String,
+    ) -> Result<Vec<GatherEvent<InMemoryDB>>> {
+        let res = match moonproof_ledger::onchain_runtime::vm::run_program(
+            &self.stack,
+            ops,
+            None,
+            &INITIAL_COST_MODEL,
+        ) {
+            Ok(res) => res,
+            Err(e) => return Err(IrDriverError::VmOp(format!("{}: {e:?}", err_context()))),
+        };
+
+        let mut res_stack = res.stack;
+        if res_stack.len() != 3 {
+            return Err(IrDriverError::VmOp(format!(
+                "{}: FinalStackWrongLength (got {})",
+                err_context(),
+                res_stack.len()
+            )));
+        }
+        let new_state = res_stack.pop().expect("len == 3");
+        if new_state.strength != ValueStrength::Strong {
+            return Err(IrDriverError::VmOp(format!(
+                "{}: WeakStateReturned",
+                err_context()
+            )));
+        }
+        let new_effects = res_stack.pop().expect("len == 3");
+        let new_ctx = res_stack.pop().expect("len == 3");
+        self.stack = [new_ctx, new_effects, new_state];
+        self.effects_touched |= flags.touches_effects;
+        self.state_mutated |= flags.mutates_state;
+        Ok(res.events)
+    }
+
+    /// Consume the session and return the resulting contract `StateValue`.
+    #[must_use]
+    pub(crate) fn into_state_value(self) -> StateValue<InMemoryDB> {
+        let [_ctx, _effects, state] = self.stack;
+        state.value
+    }
+}
 
 /// Fast non-cryptographic variable map used for interpreter `locals` and
 /// `args` scopes.
@@ -89,12 +313,12 @@ pub struct InterpState<'a> {
     /// from it and leaves its additions here, as one call's queries share
     /// one effects record on the ledger.
     pub effects: moonproof_ledger::onchain_runtime::context::Effects<InMemoryDB>,
-    /// Persistent on-chain VM query context threaded across sequential
+    /// Persistent on-chain VM stack threaded across sequential
     /// `AdtOp` / `Emit` / `claimContractCall` queries within this circuit
     /// execution. Lazily constructed on the first ledger op (so pure
-    /// circuits never clone `QueryContext`) and synced back to
+    /// circuits never touch VM state) and synced back to
     /// `contract_state.data` + `effects` via [`Self::sync_from_query_context`].
-    pub query_context: Option<QueryContext<InMemoryDB>>,
+    pub vm_session: Option<VmSession>,
     /// Human-readable contract label for execution traces.
     pub contract_label: String,
     /// Currently executing circuit name for execution traces.
@@ -110,17 +334,25 @@ pub struct InterpState<'a> {
 }
 
 impl InterpState<'_> {
-    /// Flush the persistent VM [`QueryContext`] back into `contract_state.data`
+    /// Flush the persistent [`VmSession`] back into `contract_state.data`
+    /// and `effects`, returning an error if effects decoding fails.
+    pub(crate) fn try_sync_from_query_context(&mut self) -> Result<()> {
+        if let Some(session) = self.vm_session.take() {
+            session.sync_into(&mut self.contract_state, &mut self.effects)?;
+        }
+        Ok(())
+    }
+
+    /// Flush the persistent [`VmSession`] back into `contract_state.data`
     /// and `effects` after executing statements or expressions.
     ///
     /// Direct callers of [`run_statement`] or [`eval_expression`] that construct
     /// [`InterpState`] manually (rather than using [`IrExecutable`](crate::IrExecutable))
     /// must invoke this method before reading `self.contract_state` or `self.effects`
-    /// so ledger updates accumulated in `self.query_context` are committed.
+    /// so ledger updates accumulated in `self.vm_session` are committed.
     pub fn sync_from_query_context(&mut self) {
-        if let Some(qctx) = self.query_context.take() {
-            self.contract_state.data = qctx.state;
-            self.effects = qctx.effects;
+        if let Err(err) = self.try_sync_from_query_context() {
+            tracing::error!("sync_from_query_context failed: {err}");
         }
     }
 }
@@ -2191,7 +2423,17 @@ fn eval_contract_call(
         .iter()
         .map(|e| eval_expression(state, e))
         .collect::<Result<Vec<_>>>()?;
-    let callee_address = contract_address_of(&address_value)?;
+    eval_contract_call_values(state, circuit, &address_value, address_type, arg_values)
+}
+
+pub(crate) fn eval_contract_call_values(
+    state: &mut InterpState<'_>,
+    circuit: &str,
+    address_value: &Value,
+    address_type: &TypeDescriptor,
+    arg_values: Vec<Value>,
+) -> Result<Value> {
+    let callee_address = contract_address_of(address_value)?;
     let own_address = state.contract_address;
     let (interface, declared) = declared_contract_type(address_type)?;
     let describe = || {
@@ -2321,13 +2563,15 @@ fn execute_callee_frame(
         .remove(&callee_address)
         .unwrap_or_else(|| CompactZswapLocalState::empty(coin_public_key));
     run.active.push(callee_address);
-    let effects = moonproof_ledger::onchain_runtime::context::Effects::default();
+    let effects = empty_effects();
     let tracing_active = trace.is_some();
     let circuit_label = if tracing_active {
         circuit.to_owned()
     } else {
         String::new()
     };
+    let transcript_cap =
+        callee_index.map_or(0, |idx| idx.estimated_transcript_ops(&callee.ir, body));
     let mut callee_state = InterpState {
         ir: &callee.ir,
         index: callee_index,
@@ -2336,7 +2580,7 @@ fn execute_callee_frame(
         private_state: Value::Null,
         locals: VarMap::default(),
         args,
-        public_transcript: Vec::new(),
+        public_transcript: Vec::with_capacity(transcript_cap),
         private_transcript_outputs: Vec::new(),
         popeq_read_results: Vec::new(),
         witnesses: Arc::new(crate::cross_contract::CalleeWitnesses {
@@ -2349,7 +2593,7 @@ fn execute_callee_frame(
         caller: Some(own_address),
         call_tree: Some(run),
         effects,
-        query_context: None,
+        vm_session: None,
         contract_label: callee_label,
         circuit_name: circuit_label,
         trace,
@@ -2364,7 +2608,7 @@ fn execute_callee_frame(
         active_run.active.pop();
     }
     let result = run_result?;
-    callee_state.sync_from_query_context();
+    callee_state.try_sync_from_query_context()?;
     if let Some(t) = callee_state.trace.as_deref_mut() {
         t.push(crate::trace::TraceEvent::CircuitExit {
             contract: std::mem::take(&mut callee_state.contract_label),
@@ -2637,7 +2881,7 @@ fn encode_native_arg(
     encode_with_plan(plan, &arg_defs[idx].arg_type, &arg_values[idx])
 }
 
-fn eval_native_circuit(
+pub(crate) fn eval_native_circuit(
     function: &str,
     arg_values: &[Value],
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
@@ -3339,8 +3583,11 @@ fn native_ed25519_verify(
             IrDriverError::TypeMismatch("ed25519Verify.sig missing field 's'".into())
         })?;
         if r_val.as_object().is_some() {
-            let r_pt =
-                super::curve::point_to_affine(ForeignCurve::Curve25519, r_val, "ed25519Verify.sig.r")?;
+            let r_pt = super::curve::point_to_affine(
+                ForeignCurve::Curve25519,
+                r_val,
+                "ed25519Verify.sig.r",
+            )?;
             let s_u256 = super::curve::value_as_u256(s_val, "ed25519Verify.sig.s")?;
             (r_pt, s_u256)
         } else {
@@ -3382,17 +3629,16 @@ fn native_ed25519_verify(
     hasher.update(&msg_bytes);
     let digest: [u8; 64] = hasher.finalize().into();
 
-    let l = num_bigint::BigUint::from_bytes_le(
-        &super::curve::CURVE25519_SCALAR_MODULUS.to_le_bytes(),
-    );
+    let l =
+        num_bigint::BigUint::from_bytes_le(&super::curve::CURVE25519_SCALAR_MODULUS.to_le_bytes());
     let mut k_le = (num_bigint::BigUint::from_bytes_le(&digest) % &l).to_bytes_le();
     k_le.resize(32, 0);
     let k_bytes: [u8; 32] = k_le.try_into().map_err(|_| {
         IrDriverError::VmOp("ed25519Verify: reduced challenge exceeded 32 bytes".into())
     })?;
 
-    let lhs = fc::mul_generator(ForeignCurve::Curve25519, &s_u256.to_le_bytes())
-        .map_err(curve_err)?;
+    let lhs =
+        fc::mul_generator(ForeignCurve::Curve25519, &s_u256.to_le_bytes()).map_err(curve_err)?;
     let ka = fc::mul(ForeignCurve::Curve25519, &a_pt, &k_bytes).map_err(curve_err)?;
     let rhs = fc::add(ForeignCurve::Curve25519, &r_pt, &ka).map_err(curve_err)?;
 
@@ -3496,7 +3742,8 @@ fn native_ecdsa_verify(
     let h_be = exact_bytes32(&arg_values[0], &format!("{host}.msg_hash"))?;
     let msg_scalar = U256::from_be_bytes(h_be) % modulus;
 
-    let (sig_r, sig_s) = decode_ecdsa_sig(host, &arg_values[1], &arg_defs[1].arg_type, &scalar_desc)?;
+    let (sig_r, sig_s) =
+        decode_ecdsa_sig(host, &arg_values[1], &arg_defs[1].arg_type, &scalar_desc)?;
     if sig_r == U256::ZERO || sig_s == U256::ZERO || sig_r >= modulus || sig_s >= modulus {
         return Ok(Value::Bool(false));
     }
@@ -3634,6 +3881,20 @@ fn bridge_zswap_kernel_witness(
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
     arg_values: &[Value],
 ) -> Result<()> {
+    bridge_zswap_kernel_witness_local(
+        &mut state.next_zswap_local_state,
+        function,
+        arg_defs,
+        arg_values,
+    )
+}
+
+pub(crate) fn bridge_zswap_kernel_witness_local(
+    zswap_local: &mut CompactZswapLocalState,
+    function: &str,
+    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_values: &[Value],
+) -> Result<()> {
     use moonproof_ledger::base_crypto::fab::Value as FabValue;
     use moonproof_ledger::coin_structure::coin::{
         Info as CoinInfo, QualifiedInfo as QualifiedCoinInfo,
@@ -3660,15 +3921,11 @@ fn bridge_zswap_kernel_witness(
                         "createZswapOutput recipient → Recipient: {e:?}"
                     ))
                 })?;
-            state
-                .next_zswap_local_state
-                .outputs
-                .push(CompactZswapOutput {
-                    coin_info: coin,
-                    recipient,
-                });
-            state.next_zswap_local_state.current_index =
-                state.next_zswap_local_state.current_index.saturating_add(1);
+            zswap_local.outputs.push(CompactZswapOutput {
+                coin_info: coin,
+                recipient,
+            });
+            zswap_local.current_index = zswap_local.current_index.saturating_add(1);
         }
         "createZswapInput" => {
             if arg_values.is_empty() || arg_defs.is_empty() {
@@ -3685,7 +3942,7 @@ fn bridge_zswap_kernel_witness(
             .map_err(|e| {
                 IrDriverError::TypeMismatch(format!("createZswapInput coin → QualifiedInfo: {e:?}"))
             })?;
-            state.next_zswap_local_state.inputs.push(qcoin);
+            zswap_local.inputs.push(qcoin);
         }
         _ => {}
     }
@@ -3708,23 +3965,25 @@ fn bridge_zswap_kernel_witness(
 fn run_ops_slice(
     state: &mut InterpState<'_>,
     ops: &[Op<ResultModeGather, InMemoryDB>],
+    flags: QueryFlags,
     err_context: impl FnOnce() -> String,
 ) -> Result<Vec<GatherEvent<InMemoryDB>>> {
-    let qctx = state.query_context.get_or_insert_with(|| {
-        query_context(
+    let mut session = state
+        .vm_session
+        .take()
+        .unwrap_or_else(|| VmSession::from_interp_state(state));
+    if flags.reads_context {
+        session.ensure_context(
             &state.contract_state,
             state.contract_address,
             state.tblock,
             &state.coin_commitments,
             state.caller,
-            &state.effects,
-        )
-    });
-    let result = qctx
-        .query::<ResultModeGather>(ops, None, &INITIAL_COST_MODEL)
-        .map_err(|e| IrDriverError::VmOp(format!("{}: {e:?}", err_context())))?;
-    *qctx = result.context;
-    Ok(result.events)
+        );
+    }
+    let result = session.run_ops(ops, flags, err_context);
+    state.vm_session = Some(session);
+    result
 }
 
 fn run_vm_ops(
@@ -3735,20 +3994,21 @@ fn run_vm_ops(
         .index
         .and_then(|idx| idx.compiled_query(state.ir, vm_ops))
     {
-        return match compiled {
-            CompiledLedgerQuery::Static(ops) => {
-                let events = run_ops_slice(state, ops, || "vm-op exec".to_owned())?;
+        let flags = compiled.flags;
+        return match &compiled.body {
+            CompiledQueryBody::Static(ops) => {
+                let events = run_ops_slice(state, ops, flags, || "vm-op exec".to_owned())?;
                 state.public_transcript.extend_from_slice(ops);
                 Ok(events)
             }
-            CompiledLedgerQuery::Dynamic(compiled_ops) => {
+            CompiledQueryBody::Dynamic(compiled_ops) => {
                 let scope = EvalScope {
                     ir: state.ir,
                     locals: &state.locals,
                     args: &state.args,
                 };
                 let ops = CompiledLedgerQuery::materialize_dynamic(compiled_ops, &scope)?;
-                run_ops(state, ops)
+                run_ops_with_flags(state, ops, flags)
             }
         };
     }
@@ -3764,13 +4024,22 @@ fn run_vm_ops(
     run_ops(state, ops)
 }
 
+fn run_ops_with_flags(
+    state: &mut InterpState<'_>,
+    ops: Vec<Op<ResultModeGather, InMemoryDB>>,
+    flags: QueryFlags,
+) -> Result<Vec<GatherEvent<InMemoryDB>>> {
+    let events = run_ops_slice(state, &ops, flags, || "vm-op exec".to_owned())?;
+    state.public_transcript.extend(ops);
+    Ok(events)
+}
+
 fn run_ops(
     state: &mut InterpState<'_>,
     ops: Vec<Op<ResultModeGather, InMemoryDB>>,
 ) -> Result<Vec<GatherEvent<InMemoryDB>>> {
-    let events = run_ops_slice(state, &ops, || "vm-op exec".to_owned())?;
-    state.public_transcript.extend(ops);
-    Ok(events)
+    let flags = analyze_ops(&ops);
+    run_ops_with_flags(state, ops, flags)
 }
 
 fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> Result<Value> {
@@ -3778,15 +4047,16 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
         .index
         .and_then(|idx| idx.compiled_query(state.ir, &invocation.vm_ops))
     {
-        match compiled {
-            CompiledLedgerQuery::Static(ops) => {
-                let events = run_ops_slice(state, ops, || {
+        let flags = compiled.flags;
+        match &compiled.body {
+            CompiledQueryBody::Static(ops) => {
+                let events = run_ops_slice(state, ops, flags, || {
                     format!("{}.{} VM exec", invocation.adt, invocation.operation)
                 })?;
                 state.public_transcript.extend_from_slice(ops);
                 (ops.len(), events)
             }
-            CompiledLedgerQuery::Dynamic(compiled_ops) => {
+            CompiledQueryBody::Dynamic(compiled_ops) => {
                 let scope = EvalScope {
                     ir: state.ir,
                     locals: &state.locals,
@@ -3794,7 +4064,7 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
                 };
                 let ops = CompiledLedgerQuery::materialize_dynamic(compiled_ops, &scope)?;
                 let count = ops.len();
-                let events = run_ops_slice(state, &ops, || {
+                let events = run_ops_slice(state, &ops, flags, || {
                     format!("{}.{} VM exec", invocation.adt, invocation.operation)
                 })?;
                 state.public_transcript.extend(ops);
@@ -3811,8 +4081,9 @@ fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> 
         for i in &invocation.vm_ops {
             ops.push(decode_op(i, &scope)?);
         }
+        let flags = analyze_ops(&ops);
         let count = ops.len();
-        let events = run_ops_slice(state, &ops, || {
+        let events = run_ops_slice(state, &ops, flags, || {
             format!("{}.{} VM exec", invocation.adt, invocation.operation)
         })?;
         state.public_transcript.extend(ops);
@@ -4544,7 +4815,7 @@ mod tests {
             caller: None,
             call_tree: None,
             effects: moonproof_ledger::onchain_runtime::context::Effects::default(),
-            query_context: None,
+            vm_session: None,
             contract_label: String::new(),
             circuit_name: String::new(),
             trace: None,
@@ -4816,8 +5087,7 @@ mod tests {
         let mut k_le = (num_bigint::BigUint::from_bytes_le(&digest) % &l).to_bytes_le();
         k_le.resize(32, 0);
         let k_u256 = U256::from_le_bytes(k_le.try_into().unwrap());
-        let s_u256 =
-            (U256::from(2u64) + k_u256) % super::super::curve::CURVE25519_SCALAR_MODULUS;
+        let s_u256 = (U256::from(2u64) + k_u256) % super::super::curve::CURVE25519_SCALAR_MODULUS;
 
         let mut sig_valid = [0u8; 64];
         sig_valid[..32].copy_from_slice(&r_bytes);

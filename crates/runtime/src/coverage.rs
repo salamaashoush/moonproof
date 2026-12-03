@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use moonproof_runtime_ir::ir::{CircuitBody, Expression, PathElement, MoonIr, Statement};
+use moonproof_runtime_ir::ir::{CircuitBody, Expression, MoonIr, PathElement, Statement};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 

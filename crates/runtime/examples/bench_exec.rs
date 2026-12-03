@@ -49,12 +49,12 @@ fn zero_pk() -> moonproof_runtime::types::CoinPublicKey {
     moonproof_runtime::types::CoinPublicKey([0u8; 32])
 }
 
-fn ctor_ctx() -> ConstructorContext {
+fn ctor_ctx(signing_key: &moonproof_ledger::signatures::SigningKey) -> ConstructorContext {
     ConstructorContext {
         initial_private_state: Value::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(zero_pk()),
         coin_public_key: zero_pk(),
-        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).unwrap(),
+        signing_key: signing_key.clone(),
         time: None,
     }
 }
@@ -84,14 +84,16 @@ async fn main() {
     let exec = IrExecutable::from_path(fixture_cbor(), Arc::new(PredicateWitnesses))
         .expect("predicate_registry cbor loads");
 
+    let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32]).unwrap();
+
     // ── Constructor (the deploy's off-chain work) ──
-    exec.initialize(ctor_ctx(), owner_either())
+    exec.initialize(ctor_ctx(&signing_key), owner_either())
         .await
         .expect("init");
     let n_ctor = 200u32;
     let t = Instant::now();
     for _ in 0..n_ctor {
-        exec.initialize(ctor_ctx(), owner_either())
+        exec.initialize(ctor_ctx(&signing_key), owner_either())
             .await
             .expect("init");
     }
@@ -99,7 +101,7 @@ async fn main() {
 
     // ── Circuit call (the call path's off-chain work) ──
     let init = exec
-        .initialize(ctor_ctx(), owner_either())
+        .initialize(ctor_ctx(&signing_key), owner_either())
         .await
         .expect("init");
     let mk_ctx = || CircuitCallContext {

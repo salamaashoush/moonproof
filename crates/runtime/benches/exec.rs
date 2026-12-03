@@ -73,8 +73,10 @@ fn merkle_path_8() -> Value {
     inner.insert("leaf".to_string(), Value::Bytes(vec![0x11u8; 32]));
     let path: Vec<Value> = (0..8)
         .map(|_| {
+            let mut sibling = BTreeMap::new();
+            sibling.insert("field".to_string(), Value::Bytes(vec![0u8; 32]));
             let mut step = BTreeMap::new();
-            step.insert("sibling".to_string(), Value::Bytes(vec![0u8; 32]));
+            step.insert("sibling".to_string(), Value::Object(sibling));
             step.insert("goes_left".to_string(), Value::Bool(false));
             Value::Object(step)
         })

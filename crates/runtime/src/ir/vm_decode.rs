@@ -9,6 +9,7 @@
 //! constructing the typed `Op`.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::fab::AlignedValue;
 use moonproof_ledger::onchain_runtime::ops::{Key, Op};
@@ -26,6 +27,7 @@ use super::descriptor::{
     json_as_u128, FabPlan,
 };
 use super::error::{IrDriverError, Result};
+use super::vm_val::VmVal;
 
 /// Evaluation scope passed to the vm-op decoder so `vm: ref` refs can
 /// resolve to concrete values.
@@ -756,13 +758,339 @@ fn align_value_with_bytes(value: u128, bytes: u64) -> Result<AlignedValue> {
 // Pre-compiled VM-op query templates (zero BTreeMap / serde on hot path)
 // ===========================================================================
 
-/// Pre-compiled ledger VM query for a `vm-ops` instruction list.
+/// Static summary of which VM stack slots a ledger query may touch.
+///
+/// Every ledger VM query begins with a 3-slot stack:
+/// `[0: call context (Weak), 1: effects (Weak), 2: contract state (Strong)]`.
+///
+/// Computed conservatively: any control-flow op (`Branch`, `Jmp`), dynamic
+/// stack-depth integer (`Dup`/`Swap`/`Ins` with a runtime ref), or stack
+/// underflow sets all flags to `true` so correctness is never compromised.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QueryFlags {
+    /// Query may read or touch stack index 0 (call context: address,
+    /// coin commitments, block timestamp, balance, caller, etc.).
+    pub reads_context: bool,
+    /// Query may read or mutate stack index 1 (`Effects`).
+    pub touches_effects: bool,
+    /// Query may mutate or replace stack index 2 (contract `StateValue`).
+    pub mutates_state: bool,
+}
+
+impl QueryFlags {
+    /// Conservative fallback assuming context, effects, and state are all touched.
+    pub const ALL: Self = Self {
+        reads_context: true,
+        touches_effects: true,
+        mutates_state: true,
+    };
+
+    /// Pure read-only state query (no context read, no effects touch, no state mutation).
+    pub const READ_ONLY_STATE: Self = Self {
+        reads_context: false,
+        touches_effects: false,
+        mutates_state: false,
+    };
+
+    /// Combine two flag sets (logical OR of every field).
+    #[inline]
+    #[must_use]
+    pub const fn union(self, other: Self) -> Self {
+        Self {
+            reads_context: self.reads_context || other.reads_context,
+            touches_effects: self.touches_effects || other.touches_effects,
+            mutates_state: self.mutates_state || other.mutates_state,
+        }
+    }
+}
+
+struct StackTracker {
+    height: usize,
+    flags: QueryFlags,
+}
+
+impl StackTracker {
+    fn new() -> Self {
+        Self {
+            height: 3,
+            flags: QueryFlags::READ_ONLY_STATE,
+        }
+    }
+
+    fn note_read(&mut self, idx: usize) {
+        if idx == 0 {
+            self.flags.reads_context = true;
+        } else if idx == 1 {
+            self.flags.touches_effects = true;
+        }
+    }
+
+    fn note_write(&mut self, idx: usize) {
+        if idx == 0 {
+            self.flags.reads_context = true;
+        }
+        if idx <= 1 {
+            self.flags.touches_effects = true;
+        }
+        if idx <= 2 {
+            self.flags.mutates_state = true;
+        }
+    }
+
+    fn pop(&mut self, n: usize) -> bool {
+        if self.height < n {
+            self.flags = QueryFlags::ALL;
+            return false;
+        }
+        if n > 0 {
+            let lowest = self.height - n;
+            self.note_write(lowest);
+            self.height = lowest;
+        }
+        true
+    }
+
+    fn step_op(&mut self, op: &Op<ResultModeGather, InMemoryDB>) -> bool {
+        match op {
+            Op::Noop { .. } => true,
+            Op::Ckpt => {
+                self.flags.touches_effects = true;
+                true
+            }
+            Op::Push { .. } => {
+                self.height += 1;
+                true
+            }
+            Op::Pop | Op::Popeq { .. } | Op::Log => self.pop(1),
+            Op::Type
+            | Op::Size
+            | Op::New
+            | Op::Neg
+            | Op::Root
+            | Op::Addi { .. }
+            | Op::Subi { .. } => {
+                if !self.pop(1) {
+                    return false;
+                }
+                self.height += 1;
+                true
+            }
+            Op::Lt
+            | Op::Eq
+            | Op::And
+            | Op::Or
+            | Op::Add
+            | Op::Sub
+            | Op::Concat { .. }
+            | Op::Member => {
+                if !self.pop(2) {
+                    return false;
+                }
+                self.height += 1;
+                true
+            }
+            Op::Rem { .. } => {
+                self.flags.mutates_state = true;
+                if !self.pop(2) {
+                    return false;
+                }
+                self.height += 1;
+                true
+            }
+            Op::Dup { n } => {
+                let depth = usize::from(*n);
+                if self.height <= depth {
+                    self.flags = QueryFlags::ALL;
+                    return false;
+                }
+                let idx = self.height - 1 - depth;
+                self.note_read(idx);
+                self.height += 1;
+                true
+            }
+            Op::Swap { n } => {
+                let depth = usize::from(*n);
+                if self.height < depth + 2 {
+                    self.flags = QueryFlags::ALL;
+                    return false;
+                }
+                let top = self.height - 1;
+                let other = self.height - 2 - depth;
+                self.note_write(top);
+                self.note_write(other);
+                true
+            }
+            Op::Idx {
+                push_path, path, ..
+            } => {
+                let stack_keys = path.iter().filter(|k| **k == Key::Stack).count();
+                if !self.pop(stack_keys + 1) {
+                    return false;
+                }
+                if *push_path {
+                    self.height += 2 * path.len();
+                }
+                self.height += 1;
+                true
+            }
+            Op::Ins { n, .. } => {
+                self.flags.mutates_state = true;
+                let popped = usize::from(*n) * 2 + 1;
+                if !self.pop(popped) {
+                    return false;
+                }
+                self.height += 1;
+                true
+            }
+            Op::Branch { .. } | Op::Jmp { .. } | _ => {
+                self.flags = QueryFlags::ALL;
+                false
+            }
+        }
+    }
+
+    fn step_compiled_op(&mut self, op: &CompiledOp) -> bool {
+        match op {
+            CompiledOp::Static(raw) => self.step_op(raw),
+            CompiledOp::Push { .. } => {
+                self.height += 1;
+                true
+            }
+            CompiledOp::Idx {
+                push_path, path, ..
+            } => {
+                let stack_keys = path
+                    .iter()
+                    .filter(|k| matches!(k, CompiledPathKey::Static(Key::Stack)))
+                    .count();
+                if !self.pop(stack_keys + 1) {
+                    return false;
+                }
+                if *push_path {
+                    self.height += 2 * path.len();
+                }
+                self.height += 1;
+                true
+            }
+            CompiledOp::Ins { n, .. } => {
+                self.flags.mutates_state = true;
+                let CompiledIntArg::Static(val) = n else {
+                    self.flags = QueryFlags::ALL;
+                    return false;
+                };
+                let Ok(count) = usize::try_from(*val) else {
+                    self.flags = QueryFlags::ALL;
+                    return false;
+                };
+                let Some(popped) = count.checked_mul(2).and_then(|v| v.checked_add(1)) else {
+                    self.flags = QueryFlags::ALL;
+                    return false;
+                };
+                if !self.pop(popped) {
+                    return false;
+                }
+                self.height += 1;
+                true
+            }
+            CompiledOp::Addi { .. } | CompiledOp::Subi { .. } => {
+                if !self.pop(1) {
+                    return false;
+                }
+                self.height += 1;
+                true
+            }
+            CompiledOp::Noop { .. } => true,
+            CompiledOp::Concat { .. } => {
+                if !self.pop(2) {
+                    return false;
+                }
+                self.height += 1;
+                true
+            }
+            CompiledOp::Dup { n } => {
+                let CompiledIntArg::Static(val) = n else {
+                    self.flags = QueryFlags::ALL;
+                    return false;
+                };
+                let Ok(depth) = usize::try_from(*val) else {
+                    self.flags = QueryFlags::ALL;
+                    return false;
+                };
+                if self.height <= depth {
+                    self.flags = QueryFlags::ALL;
+                    return false;
+                }
+                let idx = self.height - 1 - depth;
+                self.note_read(idx);
+                self.height += 1;
+                true
+            }
+            CompiledOp::Swap { n } => {
+                let CompiledIntArg::Static(val) = n else {
+                    self.flags = QueryFlags::ALL;
+                    return false;
+                };
+                let Ok(depth) = usize::try_from(*val) else {
+                    self.flags = QueryFlags::ALL;
+                    return false;
+                };
+                if self.height < depth + 2 {
+                    self.flags = QueryFlags::ALL;
+                    return false;
+                }
+                let top = self.height - 1;
+                let other = self.height - 2 - depth;
+                self.note_write(top);
+                self.note_write(other);
+                true
+            }
+            CompiledOp::Branch { .. } | CompiledOp::Jmp { .. } => {
+                self.flags = QueryFlags::ALL;
+                false
+            }
+        }
+    }
+}
+
+/// Conservatively analyze a concrete VM-op slice for context/effects/state access.
+#[must_use]
+pub fn analyze_ops(ops: &[Op<ResultModeGather, InMemoryDB>]) -> QueryFlags {
+    let mut tracker = StackTracker::new();
+    for op in ops {
+        if !tracker.step_op(op) {
+            break;
+        }
+    }
+    tracker.flags
+}
+
+/// Conservatively analyze a compiled dynamic VM-op slice for context/effects/state access.
+#[must_use]
+pub fn analyze_compiled_ops(ops: &[CompiledOp]) -> QueryFlags {
+    let mut tracker = StackTracker::new();
+    for op in ops {
+        if !tracker.step_compiled_op(op) {
+            break;
+        }
+    }
+    tracker.flags
+}
+
+/// Pre-compiled ledger VM query for a `vm-ops` instruction list, paired
+/// with conservative static [`QueryFlags`] for lazy context/effects/state handling.
 ///
 /// Static queries require zero per-call decoding or scratch `Vec<Op>`
 /// allocation; dynamic queries resolve only their runtime variable refs
 /// through pre-compiled [`FabPlan`]s.
 #[derive(Debug, Clone)]
-pub enum CompiledLedgerQuery {
+pub struct CompiledLedgerQuery {
+    pub flags: QueryFlags,
+    pub body: CompiledQueryBody,
+}
+
+/// Instruction payload of a [`CompiledLedgerQuery`].
+#[derive(Debug, Clone)]
+pub enum CompiledQueryBody {
     /// Every instruction in the query is independent of runtime scope.
     Static(Vec<Op<ResultModeGather, InMemoryDB>>),
     /// At least one instruction references runtime arguments or locals.
@@ -890,16 +1218,24 @@ pub fn compile_vm_ops(vm_ops: &[VmInstr]) -> Option<CompiledLedgerQuery> {
         compiled.push(op);
     }
     if all_static {
-        let static_ops = compiled
+        let static_ops: Vec<Op<ResultModeGather, InMemoryDB>> = compiled
             .into_iter()
             .map(|op| match op {
                 CompiledOp::Static(raw) => raw,
                 _ => unreachable!("all_static verified"),
             })
             .collect();
-        Some(CompiledLedgerQuery::Static(static_ops))
+        let flags = analyze_ops(&static_ops);
+        Some(CompiledLedgerQuery {
+            flags,
+            body: CompiledQueryBody::Static(static_ops),
+        })
     } else {
-        Some(CompiledLedgerQuery::Dynamic(compiled))
+        let flags = analyze_compiled_ops(&compiled);
+        Some(CompiledLedgerQuery {
+            flags,
+            body: CompiledQueryBody::Dynamic(compiled),
+        })
     }
 }
 
@@ -1615,6 +1951,527 @@ impl CompiledOp {
     }
 }
 
+// ===========================================================================
+// Register-slot-bound compiled VM queries (zero HashMap lookup at runtime)
+// ===========================================================================
+
+/// A [`CompiledLedgerQuery`] whose `vm:ref` variable references have been
+/// resolved at bytecode compile time to dense register slot indices.
+#[derive(Debug, Clone)]
+pub(crate) struct SlotCompiledQuery {
+    pub(crate) flags: QueryFlags,
+    pub(crate) body: SlotQueryBody,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum SlotQueryBody {
+    Static(Box<[Op<ResultModeGather, InMemoryDB>]>),
+    Dynamic(Box<[SlotCompiledOp]>),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum SlotCompiledOp {
+    Static(Op<ResultModeGather, InMemoryDB>),
+    Push {
+        storage: bool,
+        value: SlotStateValue,
+    },
+    Idx {
+        cached: bool,
+        push_path: bool,
+        path: Box<[SlotPathKey]>,
+    },
+    Ins {
+        cached: bool,
+        n: SlotIntArg,
+    },
+    Addi {
+        immediate: SlotIntArg,
+    },
+    Subi {
+        immediate: SlotIntArg,
+    },
+    Noop {
+        n: SlotIntArg,
+    },
+    Dup {
+        n: SlotIntArg,
+    },
+    Swap {
+        n: SlotIntArg,
+    },
+    Concat {
+        cached: bool,
+        n: SlotIntArg,
+    },
+    Branch {
+        skip: SlotIntArg,
+    },
+    Jmp {
+        skip: SlotIntArg,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum SlotStateValue {
+    Static(StateValue<InMemoryDB, AlignedValueChecked>),
+    Cell(SlotAlignedValue),
+    Array(Box<[SlotStateValue]>),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum SlotAlignedValue {
+    Static(AlignedValue),
+    Ref {
+        expr: SlotRefExpr,
+        plan: FabPlan,
+    },
+    AlignedConcat(Box<[SlotAlignedValue]>),
+    CoinCommit {
+        coin: Box<SlotAlignedValue>,
+        recipient: Box<SlotAlignedValue>,
+    },
+    LeafHash(Box<SlotAlignedValue>),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum SlotPathKey {
+    Static(Key),
+    DynamicRef {
+        expr: SlotRefExpr,
+        plan: Option<FabPlan>,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum SlotIntArg {
+    Static(u128),
+    Ref(SlotRefExpr),
+    Add(Box<SlotIntArg>, Box<SlotIntArg>),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum SlotRefExpr {
+    Slot(u16),
+    Const(VmVal),
+    EltRef {
+        base: Box<SlotRefExpr>,
+        field: Arc<str>,
+    },
+    NewStruct {
+        fields: Box<[Arc<str>]>,
+        args: Box<[SlotRefExpr]>,
+    },
+    NewArray(Box<[SlotRefExpr]>),
+}
+
+impl SlotCompiledQuery {
+    /// Bind every variable in `query` to a register slot via `resolve_var`.
+    /// Returns `None` if any `vm:ref` expression cannot be statically bound.
+    #[must_use]
+    pub(crate) fn from_compiled(
+        query: &CompiledLedgerQuery,
+        resolve_var: &impl Fn(&str) -> Option<u16>,
+    ) -> Option<Self> {
+        let body = match &query.body {
+            CompiledQueryBody::Static(ops) => SlotQueryBody::Static(ops.clone().into_boxed_slice()),
+            CompiledQueryBody::Dynamic(ops) => {
+                let mut bound = Vec::with_capacity(ops.len());
+                for op in ops {
+                    bound.push(bind_slot_op(op, resolve_var)?);
+                }
+                SlotQueryBody::Dynamic(bound.into_boxed_slice())
+            }
+        };
+        Some(Self {
+            flags: query.flags,
+            body,
+        })
+    }
+
+    /// Materialize dynamic ops directly from a slice of frame register slots.
+    pub(crate) fn materialize_dynamic(
+        ops: &[SlotCompiledOp],
+        frame: &[VmVal],
+    ) -> Result<Vec<Op<ResultModeGather, InMemoryDB>>> {
+        let mut out = Vec::with_capacity(ops.len());
+        for op in ops {
+            out.push(op.materialize(frame)?);
+        }
+        Ok(out)
+    }
+}
+
+fn bind_slot_op(
+    op: &CompiledOp,
+    resolve_var: &impl Fn(&str) -> Option<u16>,
+) -> Option<SlotCompiledOp> {
+    Some(match op {
+        CompiledOp::Static(raw) => SlotCompiledOp::Static(raw.clone()),
+        CompiledOp::Push { storage, value } => SlotCompiledOp::Push {
+            storage: *storage,
+            value: bind_slot_state_value(value, resolve_var)?,
+        },
+        CompiledOp::Idx {
+            cached,
+            push_path,
+            path,
+        } => {
+            let mut keys = Vec::with_capacity(path.len());
+            for k in path {
+                keys.push(bind_slot_path_key(k, resolve_var)?);
+            }
+            SlotCompiledOp::Idx {
+                cached: *cached,
+                push_path: *push_path,
+                path: keys.into_boxed_slice(),
+            }
+        }
+        CompiledOp::Ins { cached, n } => SlotCompiledOp::Ins {
+            cached: *cached,
+            n: bind_slot_int_arg(n, resolve_var)?,
+        },
+        CompiledOp::Addi { immediate } => SlotCompiledOp::Addi {
+            immediate: bind_slot_int_arg(immediate, resolve_var)?,
+        },
+        CompiledOp::Subi { immediate } => SlotCompiledOp::Subi {
+            immediate: bind_slot_int_arg(immediate, resolve_var)?,
+        },
+        CompiledOp::Noop { n } => SlotCompiledOp::Noop {
+            n: bind_slot_int_arg(n, resolve_var)?,
+        },
+        CompiledOp::Dup { n } => SlotCompiledOp::Dup {
+            n: bind_slot_int_arg(n, resolve_var)?,
+        },
+        CompiledOp::Swap { n } => SlotCompiledOp::Swap {
+            n: bind_slot_int_arg(n, resolve_var)?,
+        },
+        CompiledOp::Concat { cached, n } => SlotCompiledOp::Concat {
+            cached: *cached,
+            n: bind_slot_int_arg(n, resolve_var)?,
+        },
+        CompiledOp::Branch { skip } => SlotCompiledOp::Branch {
+            skip: bind_slot_int_arg(skip, resolve_var)?,
+        },
+        CompiledOp::Jmp { skip } => SlotCompiledOp::Jmp {
+            skip: bind_slot_int_arg(skip, resolve_var)?,
+        },
+    })
+}
+
+fn bind_slot_state_value(
+    sv: &CompiledStateValue,
+    resolve_var: &impl Fn(&str) -> Option<u16>,
+) -> Option<SlotStateValue> {
+    Some(match sv {
+        CompiledStateValue::Static(s) => SlotStateValue::Static(s.clone()),
+        CompiledStateValue::Cell(av) => {
+            SlotStateValue::Cell(bind_slot_aligned_value(av, resolve_var)?)
+        }
+        CompiledStateValue::Array(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                out.push(bind_slot_state_value(item, resolve_var)?);
+            }
+            SlotStateValue::Array(out.into_boxed_slice())
+        }
+    })
+}
+
+fn bind_slot_aligned_value(
+    av: &CompiledAlignedValue,
+    resolve_var: &impl Fn(&str) -> Option<u16>,
+) -> Option<SlotAlignedValue> {
+    Some(match av {
+        CompiledAlignedValue::Static(s) => SlotAlignedValue::Static(s.clone()),
+        CompiledAlignedValue::Ref { expr, plan } => SlotAlignedValue::Ref {
+            expr: bind_slot_ref_expr(expr, resolve_var)?,
+            plan: plan.clone(),
+        },
+        CompiledAlignedValue::AlignedConcat(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                out.push(bind_slot_aligned_value(item, resolve_var)?);
+            }
+            SlotAlignedValue::AlignedConcat(out.into_boxed_slice())
+        }
+        CompiledAlignedValue::CoinCommit { coin, recipient } => SlotAlignedValue::CoinCommit {
+            coin: Box::new(bind_slot_aligned_value(coin, resolve_var)?),
+            recipient: Box::new(bind_slot_aligned_value(recipient, resolve_var)?),
+        },
+        CompiledAlignedValue::LeafHash(inner) => {
+            SlotAlignedValue::LeafHash(Box::new(bind_slot_aligned_value(inner, resolve_var)?))
+        }
+    })
+}
+
+fn bind_slot_path_key(
+    key: &CompiledPathKey,
+    resolve_var: &impl Fn(&str) -> Option<u16>,
+) -> Option<SlotPathKey> {
+    Some(match key {
+        CompiledPathKey::Static(k) => SlotPathKey::Static(k.clone()),
+        CompiledPathKey::DynamicRef { expr, plan } => SlotPathKey::DynamicRef {
+            expr: bind_slot_ref_expr(expr, resolve_var)?,
+            plan: plan.clone(),
+        },
+    })
+}
+
+fn bind_slot_int_arg(
+    arg: &CompiledIntArg,
+    resolve_var: &impl Fn(&str) -> Option<u16>,
+) -> Option<SlotIntArg> {
+    Some(match arg {
+        CompiledIntArg::Static(n) => SlotIntArg::Static(*n),
+        CompiledIntArg::Ref(expr) => SlotIntArg::Ref(bind_slot_ref_expr(expr, resolve_var)?),
+        CompiledIntArg::Add(l, r) => SlotIntArg::Add(
+            Box::new(bind_slot_int_arg(l, resolve_var)?),
+            Box::new(bind_slot_int_arg(r, resolve_var)?),
+        ),
+    })
+}
+
+fn bind_slot_ref_expr(
+    expr: &CompiledRefExpr,
+    resolve_var: &impl Fn(&str) -> Option<u16>,
+) -> Option<SlotRefExpr> {
+    match expr {
+        CompiledRefExpr::Var(name) => Some(SlotRefExpr::Slot(resolve_var(name)?)),
+        CompiledRefExpr::Literal(v) => Some(SlotRefExpr::Const(VmVal::from_runtime_value(v))),
+        CompiledRefExpr::Expr(e) => bind_slot_ir_expr(e, resolve_var),
+    }
+}
+
+fn bind_slot_ir_expr(
+    expr: &moonproof_runtime_ir::ir::Expression,
+    resolve_var: &impl Fn(&str) -> Option<u16>,
+) -> Option<SlotRefExpr> {
+    use moonproof_runtime_ir::ir::{Expression as E, TypeDescriptor as T};
+    match expr {
+        E::Var { name } => Some(SlotRefExpr::Slot(resolve_var(name)?)),
+        E::Literal { value } => Some(SlotRefExpr::Const(VmVal::from_runtime_value(value))),
+        E::EnumRef { of_type, variant } => match of_type {
+            T::Enum { elements, .. } if elements.iter().any(|v| v == variant) => {
+                Some(SlotRefExpr::Const(VmVal::Str(Arc::from(variant.as_str()))))
+            }
+            _ => None,
+        },
+        E::Default { of_type } => {
+            let v = super::vm_val::default_vm_val(of_type).ok()?;
+            Some(SlotRefExpr::Const(v))
+        }
+        E::EltRef { value, field, .. } => Some(SlotRefExpr::EltRef {
+            base: Box::new(bind_slot_ir_expr(value, resolve_var)?),
+            field: Arc::from(field.as_str()),
+        }),
+        E::New { of_type, arguments } => {
+            let mut ty = of_type;
+            while let T::Alias { of, .. } = ty {
+                ty = of;
+            }
+            let mut args = Vec::with_capacity(arguments.len());
+            for a in arguments {
+                args.push(bind_slot_ir_expr(a, resolve_var)?);
+            }
+            match ty {
+                T::Struct { elements, .. } if elements.len() == args.len() => {
+                    let fields: Vec<Arc<str>> = elements
+                        .iter()
+                        .map(|f| Arc::from(f.name.as_str()))
+                        .collect();
+                    Some(SlotRefExpr::NewStruct {
+                        fields: fields.into_boxed_slice(),
+                        args: args.into_boxed_slice(),
+                    })
+                }
+                T::Tuple { types } if types.len() == args.len() => {
+                    Some(SlotRefExpr::NewArray(args.into_boxed_slice()))
+                }
+                T::Vector { length, .. } if *length as usize == args.len() => {
+                    Some(SlotRefExpr::NewArray(args.into_boxed_slice()))
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+impl SlotRefExpr {
+    #[inline]
+    fn resolve<'a>(&'a self, frame: &'a [VmVal]) -> Result<Cow<'a, VmVal>> {
+        match self {
+            Self::Slot(slot) => Ok(Cow::Borrowed(&frame[usize::from(*slot)])),
+            Self::Const(v) => Ok(Cow::Borrowed(v)),
+            Self::EltRef { base, field } => {
+                let v = base.resolve(frame)?;
+                let found = v.get_field(field, None).ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!(
+                        "field '{field}' not in struct {}",
+                        v.to_runtime_value()
+                    ))
+                })?;
+                Ok(Cow::Owned(found.clone()))
+            }
+            Self::NewStruct { fields, args } => {
+                let mut out = Vec::with_capacity(fields.len());
+                for (name, arg) in fields.iter().zip(args.iter()) {
+                    out.push((Arc::clone(name), arg.resolve(frame)?.into_owned()));
+                }
+                Ok(Cow::Owned(VmVal::Object(Arc::from(out))))
+            }
+            Self::NewArray(args) => {
+                let mut out = Vec::with_capacity(args.len());
+                for arg in args {
+                    out.push(arg.resolve(frame)?.into_owned());
+                }
+                Ok(Cow::Owned(VmVal::Array(Arc::from(out))))
+            }
+        }
+    }
+}
+
+impl SlotIntArg {
+    fn eval(&self, frame: &[VmVal]) -> Result<u128> {
+        match self {
+            Self::Static(n) => Ok(*n),
+            Self::Ref(expr) => expr.resolve(frame)?.as_u128_parsed(),
+            Self::Add(left, right) => {
+                let l = left.eval(frame)?;
+                let r = right.eval(frame)?;
+                l.checked_add(r).ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!("vm:add overflow: {l} + {r} exceeds u128"))
+                })
+            }
+        }
+    }
+}
+
+impl SlotAlignedValue {
+    fn materialize(&self, frame: &[VmVal]) -> Result<AlignedValue> {
+        match self {
+            Self::Static(av) => Ok(av.clone()),
+            Self::Ref { expr, plan } => {
+                let resolved = expr.resolve(frame)?;
+                plan.encode_vm_val(&resolved)
+            }
+            Self::AlignedConcat(items) => {
+                let mut avs = Vec::with_capacity(items.len());
+                for item in items {
+                    avs.push(item.materialize(frame)?);
+                }
+                Ok(AlignedValue::concat(avs.iter()))
+            }
+            Self::CoinCommit { coin, recipient } => {
+                let coin_av = coin.materialize(frame)?;
+                let recipient_av = recipient.materialize(frame)?;
+                coin_commit_aligned(&coin_av, &recipient_av)
+            }
+            Self::LeafHash(inner) => {
+                let inner_av = inner.materialize(frame)?;
+                Ok(leaf_hash_aligned(inner_av))
+            }
+        }
+    }
+}
+
+impl SlotStateValue {
+    fn materialize(&self, frame: &[VmVal]) -> Result<StateValue<InMemoryDB, AlignedValueChecked>> {
+        match self {
+            Self::Static(sv) => Ok(sv.clone()),
+            Self::Cell(cav) => {
+                let av = cav.materialize(frame)?;
+                let checked = checked_cell_value(av)?;
+                Ok(StateValue::Cell(Sp::new(checked)))
+            }
+            Self::Array(items) => {
+                let mut resolved = Vec::with_capacity(items.len());
+                for item in items {
+                    resolved.push(item.materialize(frame)?);
+                }
+                Ok(StateValue::Array(StorageArray::from(resolved)))
+            }
+        }
+    }
+}
+
+impl SlotPathKey {
+    fn materialize(&self, frame: &[VmVal]) -> Result<Key> {
+        match self {
+            Self::Static(key) => Ok(key.clone()),
+            Self::DynamicRef { expr, plan } => {
+                let resolved = expr.resolve(frame)?;
+                let av = if let Some(p) = plan {
+                    p.encode_vm_val(&resolved)?
+                } else {
+                    align_value_with_bytes(resolved.as_u128_parsed()?, 1)?
+                };
+                Ok(Key::Value(checked_key(av)?))
+            }
+        }
+    }
+}
+
+impl SlotCompiledOp {
+    fn materialize(&self, frame: &[VmVal]) -> Result<Op<ResultModeGather, InMemoryDB>> {
+        match self {
+            Self::Static(op) => Ok(op.clone()),
+            Self::Push { storage, value } => Ok(Op::Push {
+                storage: *storage,
+                value: value.materialize(frame)?,
+            }),
+            Self::Idx {
+                cached,
+                push_path,
+                path,
+            } => {
+                let mut keys = Vec::with_capacity(path.len());
+                for elt in path {
+                    keys.push(elt.materialize(frame)?);
+                }
+                Ok(Op::Idx {
+                    cached: *cached,
+                    push_path: *push_path,
+                    path: StorageArray::from(keys),
+                })
+            }
+            Self::Ins { cached, n } => Ok(Op::Ins {
+                cached: *cached,
+                n: narrow_int("ins", "n", n.eval(frame)?)?,
+            }),
+            Self::Addi { immediate } => Ok(Op::Addi {
+                immediate: narrow_int("addi", "immediate", immediate.eval(frame)?)?,
+            }),
+            Self::Subi { immediate } => Ok(Op::Subi {
+                immediate: narrow_int("subi", "immediate", immediate.eval(frame)?)?,
+            }),
+            Self::Noop { n } => {
+                let n_raw = n.eval(frame).unwrap_or(0);
+                Ok(Op::Noop {
+                    n: u32::try_from(n_raw).unwrap_or(0),
+                })
+            }
+            Self::Dup { n } => Ok(Op::Dup {
+                n: narrow_int("dup", "n", n.eval(frame)?)?,
+            }),
+            Self::Swap { n } => Ok(Op::Swap {
+                n: narrow_int("swap", "n", n.eval(frame)?)?,
+            }),
+            Self::Concat { cached, n } => Ok(Op::Concat {
+                cached: *cached,
+                n: narrow_int("concat", "n", n.eval(frame)?)?,
+            }),
+            Self::Branch { skip } => Ok(Op::Branch {
+                skip: narrow_int("branch", "skip", skip.eval(frame)?)?,
+            }),
+            Self::Jmp { skip } => Ok(Op::Jmp {
+                skip: narrow_int("jmp", "skip", skip.eval(frame)?)?,
+            }),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1658,5 +2515,96 @@ mod tests {
             checked_state_value(&cell),
             Err(IrDriverError::InvalidIr(_))
         ));
+    }
+
+    #[test]
+    fn analyze_ops_classifies_read_write_context_effects_and_branches() {
+        let key0 = Key::Value(checked_key(AlignedValue::from(0u8)).unwrap());
+
+        // Read-only cell read: Dup(0) -> Idx([0]) -> Popeq
+        let read_ops = vec![
+            Op::Dup { n: 0 },
+            Op::Idx {
+                cached: false,
+                push_path: false,
+                path: StorageArray::from(vec![key0.clone()]),
+            },
+            Op::Popeq {
+                cached: false,
+                result: (),
+            },
+        ];
+        assert_eq!(
+            analyze_ops(&read_ops),
+            QueryFlags {
+                reads_context: false,
+                touches_effects: false,
+                mutates_state: false,
+            }
+        );
+
+        // State mutation: Idx(push_path: true) -> Push -> Ins(1)
+        let write_ops = vec![
+            Op::Idx {
+                cached: false,
+                push_path: true,
+                path: StorageArray::from(vec![key0.clone()]),
+            },
+            Op::Push {
+                storage: true,
+                value: checked_state_value(&StateValue::Cell(Sp::new(AlignedValue::from(1u8))))
+                    .unwrap(),
+            },
+            Op::Ins {
+                cached: false,
+                n: 1,
+            },
+        ];
+        assert_eq!(
+            analyze_ops(&write_ops),
+            QueryFlags {
+                reads_context: false,
+                touches_effects: false,
+                mutates_state: true,
+            }
+        );
+
+        // Context read: Dup(2) reaches stack index 0
+        let ctx_ops = vec![
+            Op::Dup { n: 2 },
+            Op::Idx {
+                cached: true,
+                push_path: false,
+                path: StorageArray::from(vec![key0]),
+            },
+            Op::Popeq {
+                cached: true,
+                result: (),
+            },
+        ];
+        assert_eq!(
+            analyze_ops(&ctx_ops),
+            QueryFlags {
+                reads_context: true,
+                touches_effects: false,
+                mutates_state: false,
+            }
+        );
+
+        // Effects touch: Swap(0) at height 3 touches index 1 and index 2
+        let eff_ops = vec![Op::Swap { n: 0 }, Op::Swap { n: 0 }];
+        assert!(analyze_ops(&eff_ops).touches_effects);
+        assert!(!analyze_ops(&eff_ops).reads_context);
+
+        // Control flow bails conservatively to ALL
+        let branch_ops = vec![
+            Op::Push {
+                storage: false,
+                value: checked_state_value(&StateValue::Cell(Sp::new(AlignedValue::from(true))))
+                    .unwrap(),
+            },
+            Op::Branch { skip: 0 },
+        ];
+        assert_eq!(analyze_ops(&branch_ops), QueryFlags::ALL);
     }
 }
