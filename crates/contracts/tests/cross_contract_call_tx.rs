@@ -479,8 +479,7 @@ async fn ledger_8_refuses_a_cross_contract_call() {
     }
     let mut rng = StdRng::seed_from_u64(0x60);
     let keyless = |name: &str| {
-        IrExecutable::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
-            .unwrap()
+        IrExecutable::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses)).unwrap()
     };
     let init = keyless("adder_caller")
         .initialize(

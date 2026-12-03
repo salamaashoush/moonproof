@@ -219,6 +219,7 @@ async fn live_zkir_check_verifies_single_and_cross_contract_calls() {
 // =========================================================================
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn layered_witnesses_compose_overrides_fallback_snapshots_and_logs() {
     let chain = Chain::simulator();
     let alice = alice();

@@ -27,7 +27,7 @@ use crate::ir::{
     AdtOpInvocation, Argument, BindingTarget, CapabilitiesMeta, CapabilityDef, CapabilityKind,
     CircuitBody, CircuitBoundsMeta, CircuitCapUsage, Constructor, ContractCircuitSig, DebugInfo,
     Expression, FieldRole, FieldType, FrontendLanguage, FrontendMeta, GovernanceSpec, IntLit,
-    LedgerField, MapEntry, Native, PathElement, PrivacyClass, PrivacyMeta, MoonIr,
+    LedgerField, MapEntry, MoonIr, Native, PathElement, PrivacyClass, PrivacyMeta,
     SemanticTypeRole, SourceSpan, StateValue, Statement, Storage, StructField, TupleItem,
     TypeDescriptor, VmInstr, Witness, WorkflowMeta, WorkflowStepMeta,
 };
@@ -717,8 +717,7 @@ fn decode_runtime_ir(d: &mut CborSlice<'_>) -> Result<MoonIr> {
     })?;
 
     Ok(MoonIr {
-        schema_version: schema_version
-            .map_or_else(|| missing("MoonIr", "schema-version"), Ok)?,
+        schema_version: schema_version.map_or_else(|| missing("MoonIr", "schema-version"), Ok)?,
         compiler_version: compiler_version
             .map_or_else(|| missing("MoonIr", "compiler-version"), Ok)?,
         language_version: language_version

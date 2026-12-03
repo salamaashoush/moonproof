@@ -60,10 +60,6 @@ mod selected {
     pub use midnight_transient_crypto_9 as transient_crypto;
     pub use midnight_zswap_9 as zswap;
 
-    /// ZKIR v3 is built against transient-crypto 3.x and no ledger-8
-    /// release references it, so it exists on this side only.
-    pub use midnight_zkir_v3 as zkir_v3;
-
     /// Legacy transient-crypto 2.x used by `midnight-zkir` 2.2's v1
     /// (`IrMinorVersion::V0 | V1`) built-in Dust/ZSwap proving bridge.
     /// Re-exported so `moonproof-prover` can cache v1 `ParamsProver` and
@@ -91,7 +87,14 @@ pub use selected::{
 };
 
 #[cfg(not(feature = "ledger8"))]
-pub use selected::{transient_crypto_v1, zkir_v3};
+pub use selected::transient_crypto_v1;
+
+/// ZKIR v3 crate — available whenever the `ledger9` feature is enabled
+/// (including mixed workspace builds where `--features moonproof-cli/ledger8`
+/// unifies `ledger8` on top of default `ledger9` for standalone crates like
+/// `moonproof-playground-wasm`).
+#[cfg(feature = "ledger9")]
+pub use midnight_zkir_v3 as zkir_v3;
 
 /// The most operations one contract may hold, or `None` where the
 /// generation sets no cap. Ledger 9 refuses a deploy over it

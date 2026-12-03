@@ -29,9 +29,9 @@ pub use error::{IrError, Result};
 pub use ir::{
     AdtOpInvocation, Argument, CapabilitiesMeta, CapabilityDef, CapabilityKind, CircuitBody,
     CircuitBoundsMeta, CircuitCapUsage, Constructor, DebugInfo, Expression, FieldRole, FieldType,
-    FrontendLanguage, FrontendMeta, GovernanceSpec, LedgerField, Native, PathElement, PrivacyClass,
-    PrivacyMeta, MoonIr, SemanticTypeRole, SourceSpan, Statement, TypeDescriptor, VmInstr, VmOp,
-    Witness, WorkflowMeta, WorkflowStepMeta, canonical_intrinsic_name,
+    FrontendLanguage, FrontendMeta, GovernanceSpec, LedgerField, MoonIr, Native, PathElement,
+    PrivacyClass, PrivacyMeta, SemanticTypeRole, SourceSpan, Statement, TypeDescriptor, VmInstr,
+    VmOp, Witness, WorkflowMeta, WorkflowStepMeta, canonical_intrinsic_name,
 };
 pub use layout::{AtomLayout, ChunkOrder, FieldLayout, ForeignFieldSplit};
 pub use loader::{

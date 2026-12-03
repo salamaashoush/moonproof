@@ -10,7 +10,7 @@ use std::path::Path;
 
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_runtime_ir::ir::{
-    Argument, CircuitBody, Constructor, Expression, Native, PathElement, MoonIr, StateValue,
+    Argument, CircuitBody, Constructor, Expression, MoonIr, Native, PathElement, StateValue,
     Statement, TupleItem, TypeDescriptor,
 };
 use oxc_allocator::Allocator;

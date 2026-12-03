@@ -43,11 +43,8 @@ fn fixture_root() -> PathBuf {
 
 async fn executable() -> IrExecutable<NoWitnesses> {
     let zk = FileSystemZkConfigProvider::new(fixture_root());
-    let base = IrExecutable::from_path(
-        fixture_root().join("contract.mpir"),
-        Arc::new(NoWitnesses),
-    )
-    .expect("unshielded_payout contract.mpir loads");
+    let base = IrExecutable::from_path(fixture_root().join("contract.mpir"), Arc::new(NoWitnesses))
+        .expect("unshielded_payout contract.mpir loads");
     let mut keys: std::collections::HashMap<String, VerifierKey> = std::collections::HashMap::new();
     for id in base.provable_circuit_ids() {
         let vk = zk

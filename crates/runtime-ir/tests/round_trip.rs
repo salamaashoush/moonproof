@@ -479,7 +479,7 @@ fn v3_metadata_round_trips_cbor_and_json_identically() {
     use ir::{
         Argument, CapabilitiesMeta, CapabilityDef, CapabilityKind, CircuitBody, CircuitBoundsMeta,
         CircuitCapUsage, DebugInfo, FieldRole, FrontendLanguage, FrontendMeta, GovernanceSpec,
-        Native, PrivacyClass, PrivacyMeta, MoonIr, SemanticTypeRole, SourceSpan, Statement,
+        MoonIr, Native, PrivacyClass, PrivacyMeta, SemanticTypeRole, SourceSpan, Statement,
         TypeDescriptor, WorkflowMeta, WorkflowStepMeta,
     };
 

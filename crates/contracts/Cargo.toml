@@ -70,7 +70,7 @@ moonproof-node-client.workspace = true
 
 [dev-dependencies]
 moonproof-ledger = { workspace = true, features = ["test-utilities", "proving"] }
-moonproof-zkir-compiler.workspace = true
+moonproof-zkir-compiler = { path = "../zkir-compiler" }
 tokio = { workspace = true, features = ["full", "test-util"] }
 tempfile.workspace = true
 moonproof-test-fixtures.workspace = true

@@ -27,6 +27,7 @@ ledger8 = [
     "moonproof-prover/ledger8",
     "moonproof-wallet/ledger8",
     "moonproof-contracts/ledger8",
+    "moonproof-testkit/ledger8",
 ]
 
 [dependencies]

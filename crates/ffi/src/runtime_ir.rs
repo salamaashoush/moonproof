@@ -135,9 +135,8 @@ impl MoonIrHandle {
         )]
         path: String,
     ) -> Result<Arc<Self>, RuntimeError> {
-        let ir = from_path(&path).map_err(|e| {
-            RuntimeError::runtime(format!("MoonIrHandle.from_path({path}): {e:?}"))
-        })?;
+        let ir = from_path(&path)
+            .map_err(|e| RuntimeError::runtime(format!("MoonIrHandle.from_path({path}): {e:?}")))?;
         Ok(Arc::new(Self {
             inner: Arc::new(ir),
         }))

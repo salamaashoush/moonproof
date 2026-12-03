@@ -33,8 +33,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 
 use moonproof_runtime_ir::ir::{
-    AdtOpInvocation, Argument, CircuitBody, Expression, FrontendLanguage, PathElement,
-    PrivacyClass, MoonIr, SourceSpan, Statement, TypeDescriptor, VmInstr,
+    AdtOpInvocation, Argument, CircuitBody, Expression, FrontendLanguage, MoonIr, PathElement,
+    PrivacyClass, SourceSpan, Statement, TypeDescriptor, VmInstr,
 };
 use moonproof_runtime_ir::RuntimeValue;
 use serde::{Deserialize, Serialize};
