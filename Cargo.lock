@@ -6324,7 +6324,6 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "ethnum",
- "heck",
  "hex",
  "insta",
  "moonproof-codegen-core",
@@ -6362,7 +6361,6 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "ethnum",
- "heck",
  "hex",
  "indexmap",
  "moonproof-runtime-ir",
@@ -7133,6 +7131,20 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
+]
+
+[[package]]
+name = "moonproof-zkir-compiler"
+version = "0.1.0"
+dependencies = [
+ "ethnum",
+ "hex",
+ "moonproof-ledger",
+ "moonproof-runtime-ir",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

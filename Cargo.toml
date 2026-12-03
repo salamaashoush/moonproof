@@ -12,6 +12,7 @@ members = [
     "crates/ledger",
     "crates/runtime",
     "crates/runtime-ir",
+    "crates/zkir-compiler",
     "crates/privacy-audit",
     "crates/playground-wasm",
     "crates/contracts",
@@ -67,6 +68,7 @@ moonproof-wallet = { version = "0.1.0", path = "crates/wallet" }
 moonproof-ledger = { version = "0.1.0", path = "crates/ledger" }
 moonproof-runtime = { version = "0.1.0", path = "crates/runtime" }
 moonproof-runtime-ir = { version = "0.1.0", path = "crates/runtime-ir" }
+moonproof-zkir-compiler = { version = "0.1.0", path = "crates/zkir-compiler" }
 moonproof-privacy-audit = { version = "0.1.0", path = "crates/privacy-audit" }
 moonproof-contracts = { version = "0.1.0", path = "crates/contracts" }
 moonproof-dapp = { version = "0.1.0", path = "crates/dapp" }
