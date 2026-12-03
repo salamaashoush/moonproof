@@ -10,8 +10,10 @@ High-performance native Rust developer framework, simulator, static & dynamic pr
 - **Zero-Docker In-Process Simulator & Deep IR Coverage:** Execute compiled Compact IR in milliseconds with `-vvv` execution traces, snapshots, per-branch/per-assert coverage (JSON + LCOV), and 3-way differential conformance against upstream `@midnight-ntwrk/compact-runtime`.
 - **Static & Dynamic Privacy Auditing (`MP001`–`MP005`):** Catch raw/derived witness leaks, implicit control-flow leaks, constant commitment salts, and unconstrained witnesses via inter-procedural static IR taint analysis (human / JSON / SARIF 2.1.0) and dynamic runtime transcript auditing.
 - **5D Circuit & Block-Budget Profiler:** Measure exact Halo2 `k`/rows, 85% `k`-cliff warnings, 5D block-budget bottlenecks, DUST deploy fees, and `.moonproof-profile` regression checks.
+- **Universal Wallet & dApp Stack:** Headless `@moonproof/wallet` (zero `node:*`, CAIP-372 discovery, 9 built-in adapters), isolated Shadow DOM `@moonproof/wallet-ui` (5 themes), `@moonproof/react` hooks & `<ConnectButton />`, 14-route HTTP Wallet Server (`moonproof wallet serve`), 5-platform Flutter wallet app, and zero-key Chrome MV3 extension.
+- **Browser Web Playground IDE:** Zero-install WebAssembly Compact IDE (`playground/`, `crates/playground-wasm`) running Ledger 9 simulation, 20-capability Compact LSP, privacy auditing, 5D ZKIR profiling, and live `esbuild-wasm` React dApp previews off the main thread.
 - **IDE Extensions & Native AI Agent Stack:** Native [VS Code / Cursor](editors/vscode/README.md) and [Zed](editors/zed/README.md) Compact extensions powered by `moonproof lsp`, plus zero-Node `moonproof mcp` (6 atomic tools), `moonproof agent init` skills, and a deterministic 4-arm 9-task LLM eval suite ([`evals/`](evals/README.md) — **55.6% → 100.0% `secure_pass@1`**).
-- **9-Language Typed Bindings & Drop-In Prover:** Rust (`crates/moonproof`), TypeScript/Node/Bun/Browser WASM (`packages/{node,runtime,sdk}`), UniFFI packages for Python, Go, Kotlin, Swift, C#, and Ruby (`bindings/ffi/`), plus Dart/Flutter (`crates/flutter-sdk`, `apps/moonproof_wallet`).
+- **9-Language Typed Bindings & Drop-In Prover:** Rust (`crates/moonproof`), TypeScript/Node/Bun/Browser WASM (`packages/{node,runtime,wasm,wallet,wallet-ui,react,sdk,test,midnight-js-provider}`), UniFFI packages for Python, Go, Kotlin, Swift, C#, and Ruby (`bindings/ffi/`), plus Dart/Flutter (`crates/flutter-sdk`, `apps/moonproof_wallet`).
 
 ## 60-Second Quickstart
 
@@ -140,7 +142,7 @@ moonproof dev stop
 
 ## Documentation
 
-- **Developer Docs Site:** [`packages/docs-site/`](packages/docs-site/docs/index.md) (`bun run docs:dev`)
+- **Developer Docs & Guides:** [salamaashoush.github.io/moonproof](https://salamaashoush.github.io/moonproof/) · [`packages/docs-site/`](packages/docs-site/docs/index.mdx) (`bun run docs:dev` / `bun run docs:build:all`)
 - **AI Agents, MCP & Evals:** [`packages/docs-site/docs/reference/ai-agents.md`](packages/docs-site/docs/reference/ai-agents.md) · [`evals/README.md`](evals/README.md)
 - **Editor & LSP Setup:** [`editors/vscode/README.md`](editors/vscode/README.md) · [`editors/zed/README.md`](editors/zed/README.md)
 - **Engineering Reference:** [`docs/RULES.md`](docs/RULES.md) · [`docs/UPSTREAM_MAP.md`](docs/UPSTREAM_MAP.md) · [`docs/VISION.md`](docs/VISION.md) · [`docs/BINARY_SIZE.md`](docs/BINARY_SIZE.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md)

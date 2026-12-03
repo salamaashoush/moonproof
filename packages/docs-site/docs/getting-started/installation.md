@@ -27,10 +27,10 @@ irm https://github.com/salamaashoush/moonproof/releases/latest/download/install.
 
 ### Option 3: Homebrew (macOS & Linux)
 
-Install directly from the release formula attached to each GitHub Release:
+Install via the Moonproof Homebrew tap (updated automatically on every release):
 
 ```bash title="Shell"
-brew install https://github.com/salamaashoush/moonproof/releases/latest/download/moonproof.rb
+brew install salamaashoush/tap/moonproof
 ```
 
 ### Option 4: Build from source (Rust)

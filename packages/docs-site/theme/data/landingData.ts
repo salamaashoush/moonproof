@@ -179,9 +179,8 @@ export const INSTALL_METHODS: InstallMethod[] = [
   {
     id: 'brew',
     label: 'brew',
-    command:
-      'brew install https://github.com/salamaashoush/moonproof/releases/latest/download/moonproof.rb',
-    note: 'Install via the Homebrew formula attached to every GitHub Release.',
+    command: 'brew install salamaashoush/tap/moonproof',
+    note: 'Install via the Moonproof Homebrew tap, updated on every GitHub Release.',
   },
 ];
 
