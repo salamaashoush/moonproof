@@ -112,8 +112,8 @@ jobs:
       - name: Install napi-rs CLI
         run: bun install -g @napi-rs/cli@3
 
-      - name: Build moonproof CLI & proof-server (production profile)
-        run: cargo build --profile production --locked --target ${{ matrix.target }} -p moonproof-cli -p moonproof-server
+      - name: Build moonproof CLI, proof-server & wallet-server (production profile)
+        run: cargo build --profile production --locked --target ${{ matrix.target }} -p moonproof-cli -p moonproof-server -p moonproof-wallet-server
         env:
           CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
           CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
@@ -136,7 +136,8 @@ jobs:
           mkdir -p "$STAGE/bin" "$STAGE/lib/moonproof/node"
           cp "target/${{ matrix.target }}/production/moonproof" "$STAGE/bin/moonproof"
           cp "target/${{ matrix.target }}/production/moonproof-server" "$STAGE/bin/moonproof-server"
-          chmod +x "$STAGE/bin/moonproof" "$STAGE/bin/moonproof-server"
+          cp "target/${{ matrix.target }}/production/moonproof-wallet-server" "$STAGE/bin/moonproof-wallet-server"
+          chmod +x "$STAGE/bin/moonproof" "$STAGE/bin/moonproof-server" "$STAGE/bin/moonproof-wallet-server"
 
           # Bundle companion @moonproof/node runtime so `moonproof test`/`console`/`run`
           # work zero-install from `<prefix>/lib/moonproof/node`.
@@ -156,6 +157,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$stage\bin", "$stage\lib\moonproof\node" | Out-Null
           Copy-Item "target\${{ matrix.target }}\production\moonproof.exe" "$stage\bin\moonproof.exe"
           Copy-Item "target\${{ matrix.target }}\production\moonproof-server.exe" "$stage\bin\moonproof-server.exe"
+          Copy-Item "target\${{ matrix.target }}\production\moonproof-wallet-server.exe" "$stage\bin\moonproof-wallet-server.exe"
           foreach ($f in @("index.js","index.d.ts","indexer.d.ts","moonproof.d.ts","test.d.ts","test-core.mjs","test-bun.mjs","test-node.mjs","package.json")) {
             if (Test-Path "packages\node\$f") { Copy-Item "packages\node\$f" "$stage\lib\moonproof\node\" }
           }
@@ -256,6 +258,7 @@ jobs:
             def install
               bin.install "bin/moonproof"
               bin.install "bin/moonproof-server"
+              bin.install "bin/moonproof-wallet-server"
               (lib/"moonproof/node").install Dir["lib/moonproof/node/*"]
             end
 

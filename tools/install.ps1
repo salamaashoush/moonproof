@@ -60,6 +60,9 @@ try {
     if (Test-Path (Join-Path $Stage "bin\moonproof-server.exe")) {
         Copy-Item (Join-Path $Stage "bin\moonproof-server.exe") (Join-Path $BinDir "moonproof-server.exe") -Force
     }
+    if (Test-Path (Join-Path $Stage "bin\moonproof-wallet-server.exe")) {
+        Copy-Item (Join-Path $Stage "bin\moonproof-wallet-server.exe") (Join-Path $BinDir "moonproof-wallet-server.exe") -Force
+    }
     if (Test-Path (Join-Path $Stage "lib\moonproof\node")) {
         if (Test-Path $LibNodeDir) { Remove-Item -Recurse -Force $LibNodeDir }
         New-Item -ItemType Directory -Force -Path $LibNodeDir | Out-Null

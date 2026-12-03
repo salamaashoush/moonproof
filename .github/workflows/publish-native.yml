@@ -1,8 +1,11 @@
 name: Publish npm packages
 
-# Builds and publishes the four @moonproof/* npm packages on a version tag:
+# Builds and publishes the @moonproof/* npm packages on a version tag:
 #   - @moonproof/node, the Node and Bun addon (contracts, chains, wallet, prover, indexer);
 #   - @moonproof/runtime, the contract runtime generated code imports;
+#   - @moonproof/wasm, the pure browser / Web Worker / Deno WASM SDK;
+#   - @moonproof/wallet, headless CAIP-372 wallet discovery & registry;
+#   - @moonproof/test, Bun & Node Compact test harness;
 #   - @moonproof/sdk, midnight-js 5 proof provider over @moonproof/node;
 #   - @moonproof/midnight-js-provider, WalletConnectedAPI bridge over @moonproof/sdk.
 #
@@ -55,9 +58,12 @@ jobs:
           RUNTIME_VER=$(bun -e "console.log(require('./packages/runtime/package.json').version)")
           SDK_VER=$(bun -e "console.log(require('./packages/sdk/package.json').version)")
           PROV_VER=$(bun -e "console.log(require('./packages/midnight-js-provider/package.json').version)")
+          WALLET_VER=$(bun -e "console.log(require('./packages/wallet/package.json').version)")
+          WASM_VER=$(bun -e "console.log(require('./packages/wasm/package.json').version)")
+          TEST_VER=$(bun -e "console.log(require('./packages/test/package.json').version)")
 
-          if [ "$NODE_VER" != "$RUNTIME_VER" ] || [ "$NODE_VER" != "$SDK_VER" ] || [ "$NODE_VER" != "$PROV_VER" ]; then
-            echo "::error::npm package versions are out of sync: node=$NODE_VER runtime=$RUNTIME_VER sdk=$SDK_VER provider=$PROV_VER"
+          if [ "$NODE_VER" != "$RUNTIME_VER" ] || [ "$NODE_VER" != "$SDK_VER" ] || [ "$NODE_VER" != "$PROV_VER" ] || [ "$NODE_VER" != "$WALLET_VER" ] || [ "$NODE_VER" != "$WASM_VER" ] || [ "$NODE_VER" != "$TEST_VER" ]; then
+            echo "::error::npm package versions are out of sync: node=$NODE_VER runtime=$RUNTIME_VER sdk=$SDK_VER provider=$PROV_VER wallet=$WALLET_VER wasm=$WASM_VER test=$TEST_VER"
             exit 1
           fi
 
@@ -232,18 +238,26 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   publish-ts-packages:
-    name: Publish @moonproof/sdk & @moonproof/midnight-js-provider
+    name: Publish @moonproof/{wallet,wasm,test,sdk,midnight-js-provider}
     runs-on: ubuntu-latest
-    needs: [verify-version, publish-addons]
+    needs: [verify-version, build-wasm, publish-addons]
 
     steps:
       - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
 
-      - name: Install workspace dependencies & build both TS packages locally
+      - name: Download node WASM artifact for @moonproof/wasm
+        uses: actions/download-artifact@v8
+        with:
+          name: node-bindings-wasm
+          path: packages/node/wasm
+
+      - name: Install workspace dependencies & build TS/WASM packages locally
         run: |
           bun install --frozen-lockfile
+          (cd packages/wallet && bun run build && bun test)
+          (cd packages/wasm && bun run build)
           (cd packages/sdk && bun run build)
           (cd packages/midnight-js-provider && bun run build)
 
@@ -254,7 +268,11 @@ jobs:
           bun -e '
             const fs = require("fs");
             const ver = "^" + process.env.VERSION;
-            for (const p of ["packages/sdk/package.json", "packages/midnight-js-provider/package.json"]) {
+            for (const p of [
+              "packages/sdk/package.json",
+              "packages/midnight-js-provider/package.json",
+              "packages/test/package.json",
+            ]) {
               const pkg = JSON.parse(fs.readFileSync(p, "utf8"));
               for (const [k, v] of Object.entries(pkg.dependencies || {})) {
                 if (v === "workspace:*") pkg.dependencies[k] = ver;
@@ -265,6 +283,9 @@ jobs:
 
       - name: Dry-run pack check
         run: |
+          (cd packages/wallet && npm pack --dry-run)
+          (cd packages/wasm && npm pack --dry-run)
+          (cd packages/test && npm pack --dry-run)
           (cd packages/sdk && npm pack --dry-run)
           (cd packages/midnight-js-provider && npm pack --dry-run)
 
@@ -272,8 +293,11 @@ jobs:
         if: github.event_name == 'push'
         run: echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > ~/.npmrc
 
-      - name: Publish @moonproof/sdk & @moonproof/midnight-js-provider (tag push only)
+      - name: Publish TS/WASM packages (tag push only)
         if: github.event_name == 'push'
         run: |
+          (cd packages/wallet && npm publish --access public --provenance --ignore-scripts)
+          (cd packages/wasm && npm publish --access public --provenance --ignore-scripts)
+          (cd packages/test && npm publish --access public --provenance --ignore-scripts)
           (cd packages/sdk && npm publish --access public --provenance --ignore-scripts)
           (cd packages/midnight-js-provider && npm publish --access public --provenance --ignore-scripts)

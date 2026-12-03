@@ -44,6 +44,10 @@
         "typescript": "^5.8.0",
       },
     },
+    "packages/extension": {
+      "name": "@moonproof/extension",
+      "version": "0.1.0",
+    },
     "packages/midnight-js-provider": {
       "name": "@moonproof/midnight-js-provider",
       "version": "0.1.0",
@@ -70,6 +74,17 @@
         "@moonproof/node-linux-x64-gnu": "0.1.0",
         "@moonproof/node-win32-arm64-msvc": "0.1.0",
         "@moonproof/node-win32-x64-msvc": "0.1.0",
+      },
+    },
+    "packages/react": {
+      "name": "@moonproof/react",
+      "version": "0.1.0",
+      "dependencies": {
+        "@moonproof/wallet": "workspace:*",
+        "@moonproof/wallet-ui": "workspace:*",
+      },
+      "peerDependencies": {
+        "react": ">=18.0.0",
       },
     },
     "packages/runtime": {
@@ -102,6 +117,42 @@
         "@types/node": "^26.6.7",
         "typescript": "^7.0.2",
       },
+    },
+    "packages/test": {
+      "name": "@moonproof/test",
+      "version": "0.1.0",
+      "dependencies": {
+        "@moonproof/node": "workspace:*",
+      },
+    },
+    "packages/wallet": {
+      "name": "@moonproof/wallet",
+      "version": "0.1.0",
+    },
+    "packages/wallet-ui": {
+      "name": "@moonproof/wallet-ui",
+      "version": "0.1.0",
+      "peerDependencies": {
+        "@barqjs/arc": ">=0.2.0-next.3",
+        "@barqjs/aria": ">=0.2.0-next.3",
+        "@barqjs/core": ">=0.2.0-next.3",
+        "@barqjs/css": ">=0.2.0-next.3",
+        "@barqjs/lucide": ">=0.2.0-next.3",
+        "@barqjs/web": ">=0.2.0-next.3",
+        "@moonproof/wallet": "^0.1.0",
+      },
+      "optionalPeers": [
+        "@barqjs/arc",
+        "@barqjs/aria",
+        "@barqjs/core",
+        "@barqjs/css",
+        "@barqjs/lucide",
+        "@barqjs/web",
+      ],
+    },
+    "packages/wasm": {
+      "name": "@moonproof/wasm",
+      "version": "0.1.0",
     },
   },
   "packages": {
@@ -195,13 +246,25 @@
 
     "@moonproof/docs-site": ["@moonproof/docs-site@workspace:packages/docs-site"],
 
+    "@moonproof/extension": ["@moonproof/extension@workspace:packages/extension"],
+
     "@moonproof/midnight-js-provider": ["@moonproof/midnight-js-provider@workspace:packages/midnight-js-provider"],
 
     "@moonproof/node": ["@moonproof/node@workspace:packages/node"],
 
+    "@moonproof/react": ["@moonproof/react@workspace:packages/react"],
+
     "@moonproof/runtime": ["@moonproof/runtime@workspace:packages/runtime"],
 
     "@moonproof/sdk": ["@moonproof/sdk@workspace:packages/sdk"],
+
+    "@moonproof/test": ["@moonproof/test@workspace:packages/test"],
+
+    "@moonproof/wallet": ["@moonproof/wallet@workspace:packages/wallet"],
+
+    "@moonproof/wallet-ui": ["@moonproof/wallet-ui@workspace:packages/wallet-ui"],
+
+    "@moonproof/wasm": ["@moonproof/wasm@workspace:packages/wasm"],
 
     "@msgpackr-extract/msgpackr-extract-darwin-arm64": ["@msgpackr-extract/msgpackr-extract-darwin-arm64@3.0.7", "", { "os": "darwin", "cpu": "arm64" }, "sha512-2zPHLn+MuGJ6GP/5jDrwa9Jy0CI+D3Ibpvopf5SFfmc1G9gdofR4uB7YrJAAp4vodn/7iDOciyv8bgkRPLw7cA=="],
 

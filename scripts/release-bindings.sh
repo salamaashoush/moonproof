@@ -165,6 +165,10 @@ opt = pkg.get('optionalDependencies', {})
 for k in list(opt.keys()):
     if k.startswith('@moonproof/'):
         opt[k] = version
+peers = pkg.get('peerDependencies', {})
+for k in list(peers.keys()):
+    if k.startswith('@moonproof/'):
+        peers[k] = f'^{version}'
 with open(path, 'w') as f:
     json.dump(pkg, f, indent=2)
     f.write('\n')
@@ -172,12 +176,20 @@ PY
 }
 
 for pkg_json in \
+  package.json \
   packages/node/package.json \
   packages/node/npm/*/package.json \
   packages/runtime/package.json \
   packages/runtime/npm/*/package.json \
   packages/sdk/package.json \
   packages/midnight-js-provider/package.json \
+  packages/wallet/package.json \
+  packages/wallet-ui/package.json \
+  packages/react/package.json \
+  packages/wasm/package.json \
+  packages/test/package.json \
+  packages/extension/package.json \
+  packages/docs-site/package.json \
   editors/vscode/package.json
 do
   if [[ -f "$pkg_json" ]]; then

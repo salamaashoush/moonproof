@@ -145,6 +145,9 @@ if [ -x "$STAGE/bin/moonproof" ]; then
     if [ -x "$STAGE/bin/moonproof-server" ]; then
         install -m 0755 "$STAGE/bin/moonproof-server" "$BIN_DIR/moonproof-server"
     fi
+    if [ -x "$STAGE/bin/moonproof-wallet-server" ]; then
+        install -m 0755 "$STAGE/bin/moonproof-wallet-server" "$BIN_DIR/moonproof-wallet-server"
+    fi
     if [ -d "$STAGE/lib/moonproof/node" ]; then
         rm -rf "$LIB_NODE_DIR"
         mkdir -p "$LIB_NODE_DIR"
