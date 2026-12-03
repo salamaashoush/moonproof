@@ -67,8 +67,9 @@ mod zkir_verifier {
     use std::borrow::Cow;
     use std::collections::BTreeMap;
 
+    use moonproof_ledger::base_crypto::fab::AlignedValue;
     use moonproof_ledger::onchain_runtime::ops::Op;
-    use moonproof_ledger::onchain_runtime::result_mode::ResultModeVerify;
+    use moonproof_ledger::onchain_runtime::result_mode::{ResultModeGather, ResultModeVerify};
     use moonproof_ledger::transient_crypto::curve::Fr;
     use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
     use moonproof_ledger::transient_crypto::hash::transient_commit;
@@ -76,7 +77,7 @@ mod zkir_verifier {
     use moonproof_ledger::transient_crypto::repr::FieldRepr;
     use moonproof_ledger::zkir_v3::IrSource;
     use moonproof_ledger::Db;
-    use moonproof_runtime::ExecuteCircuitResult;
+    use moonproof_runtime::{CalleeCall, ExecuteCircuitResult};
     use moonproof_runtime_ir::MoonIr;
     use moonproof_zkir_compiler::compile_contract_to_zkir;
 
@@ -189,23 +190,46 @@ mod zkir_verifier {
             comm_rand: Fr,
             binding_input: Fr,
         ) -> Result<(ProofPreimage, usize)> {
+            Self::build_preimage_parts(
+                &res.input,
+                &res.output,
+                &res.public_transcript,
+                &res.private_transcript_outputs,
+                &res.popeq_read_results,
+                entry_point,
+                comm_rand,
+                binding_input,
+            )
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        fn build_preimage_parts(
+            input: &AlignedValue,
+            output: &AlignedValue,
+            public_transcript: &[Op<ResultModeGather, Db>],
+            private_transcript_outputs: &[AlignedValue],
+            popeq_read_results: &[AlignedValue],
+            entry_point: &str,
+            comm_rand: Fr,
+            binding_input: Fr,
+        ) -> Result<(ProofPreimage, usize)> {
             let mut inputs = Vec::new();
-            ValueReprAlignedValue(res.input.clone()).field_repr(&mut inputs);
+            ValueReprAlignedValue(input.clone()).field_repr(&mut inputs);
 
             let mut outputs = Vec::new();
-            ValueReprAlignedValue(res.output.clone()).field_repr(&mut outputs);
+            ValueReprAlignedValue(output.clone()).field_repr(&mut outputs);
 
             let mut private_transcript = Vec::new();
-            for obs in &res.private_transcript_outputs {
+            for obs in private_transcript_outputs {
                 ValueReprAlignedValue(obs.clone()).field_repr(&mut private_transcript);
             }
 
             let mut verify_ops: Vec<Op<ResultModeVerify, Db>> =
-                Vec::with_capacity(res.public_transcript.len());
-            let mut read_iter = res.popeq_read_results.iter();
+                Vec::with_capacity(public_transcript.len());
+            let mut read_iter = popeq_read_results.iter();
             let mut public_transcript_outputs = Vec::new();
 
-            for op in &res.public_transcript {
+            for op in public_transcript {
                 match op {
                     Op::Idx { path, .. } if path.is_empty() => {}
                     Op::Ins { n: 0, .. } => {}
@@ -276,6 +300,42 @@ mod zkir_verifier {
             circuit: &str,
             res: &ExecuteCircuitResult,
         ) -> Result<ZkirCheckReport> {
+            let (preimage, expected_public_ops) = Self::build_preimage(res, circuit)?;
+            self.check_preimage(circuit, &preimage, expected_public_ops)
+        }
+
+        /// Verify a cross-contract [`CalleeCall`] frame against its live
+        /// ZKIR v3.2 `IrSource::check(&preimage)`.
+        ///
+        /// Reuses the caller's communications-commitment randomness when
+        /// non-zero (falling back to the deterministic simulation default) and
+        /// performs the exact same transcript-alignment check as
+        /// [`Self::verify_call`].
+        pub fn verify_callee_call(&self, call: &CalleeCall) -> Result<ZkirCheckReport> {
+            let comm_rand = if call.communication_commitment_rand == Fr::from(0u64) {
+                Fr::from(DEFAULT_COMM_RAND)
+            } else {
+                call.communication_commitment_rand
+            };
+            let (preimage, expected_public_ops) = Self::build_preimage_parts(
+                &call.input,
+                &call.output,
+                &call.public_transcript,
+                &call.private_transcript_outputs,
+                &call.popeq_read_results,
+                &call.circuit_id,
+                comm_rand,
+                Fr::from(DEFAULT_BINDING_INPUT),
+            )?;
+            self.check_preimage(&call.circuit_id, &preimage, expected_public_ops)
+        }
+
+        fn check_preimage(
+            &self,
+            circuit: &str,
+            preimage: &ProofPreimage,
+            expected_public_ops: usize,
+        ) -> Result<ZkirCheckReport> {
             let cached = self.circuits.get(circuit).ok_or_else(|| {
                 let available: Vec<&str> = self.circuits.keys().map(String::as_str).collect();
                 SimulatorError::InvalidState(format!(
@@ -284,10 +344,9 @@ mod zkir_verifier {
                 ))
             })?;
 
-            let (preimage, expected_public_ops) = Self::build_preimage(res, circuit)?;
             let private_transcript_atoms = preimage.private_transcript.len();
 
-            let pi_skips = cached.ir_source.check(&preimage).map_err(|err| {
+            let pi_skips = cached.ir_source.check(preimage).map_err(|err| {
                 SimulatorError::InvalidState(format!(
                     "ZKIR v3.2 check failed for circuit `{circuit}`: {err}"
                 ))

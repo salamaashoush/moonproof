@@ -34,7 +34,9 @@ use tokio::sync::Mutex;
 
 use crate::account::Account;
 use crate::artifact::Artifact;
-use crate::chain::{Batch, CallOutcome, ContractId, HostWitnesses, Snapshot, Submitted, Witnesses};
+use crate::chain::{
+    Batch, CallOutcome, ContractId, LayeredWitnesses, Snapshot, Submitted, Witnesses,
+};
 use crate::contract_chain::ContractChain;
 use crate::effects::{CallEffects, Holder, Token};
 use crate::error::{Error, Result};
@@ -43,7 +45,7 @@ use crate::RuntimeValue;
 
 struct Deployed {
     artifact: Artifact,
-    contract: Contract<HostWitnesses>,
+    contract: Contract<LayeredWitnesses>,
     providers: Arc<ErasedProviders>,
     private_state: RuntimeValue,
 }
@@ -423,7 +425,7 @@ impl ContractChain for NetworkChain {
         let providers = self.providers_for(artifact).await?;
         let executable = IrExecutable::new(
             Arc::clone(artifact.ir()),
-            Arc::new(HostWitnesses(witnesses)),
+            Arc::new(LayeredWitnesses::new(witnesses)),
         )
         .with_verifier_keys(artifact.verifier_keys().clone());
         let _turn = self.signer.turn().await;
@@ -502,7 +504,7 @@ impl ContractChain for NetworkChain {
         let providers = self.providers_for(artifact).await?;
         let executable = IrExecutable::new(
             Arc::clone(artifact.ir()),
-            Arc::new(HostWitnesses(witnesses)),
+            Arc::new(LayeredWitnesses::new(witnesses)),
         )
         .with_verifier_keys(artifact.verifier_keys().clone());
         let mut rng = self.rng();
@@ -1054,5 +1056,7 @@ fn network_call_outcome(
         submitted,
         trace: None,
         exposure_findings: Vec::new(),
+        zkir_reports: Vec::new(),
+        state_diffs: Vec::new(),
     }
 }

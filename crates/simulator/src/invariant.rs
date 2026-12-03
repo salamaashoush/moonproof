@@ -199,6 +199,734 @@ impl InvariantReport {
     }
 }
 
+/// Pull-stepper directive emitted by [`InvariantDriver::next_directive`].
+///
+/// Decouples deterministic PRNG scheduling, weighted action selection, expected
+/// revert rollback, and delta-debugging shrinking from the underlying chain or
+/// simulator runtime so Rust and polyglot hosts execute the exact same engine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InvariantDirective {
+    /// Capture the baseline state snapshot before any actions execute.
+    SnapshotInitial,
+    /// Restore the baseline state captured on [`Self::SnapshotInitial`].
+    RevertInitial,
+    /// Capture a pre-step snapshot before executing the next action.
+    SnapshotStep,
+    /// Restore the pre-step snapshot after an action returned an expected
+    /// revert.
+    RevertStep,
+    /// Execute the action at `action_index` using deterministic `step_seed`,
+    /// then report the result with [`InvariantDriver::submit_action`].
+    RunAction {
+        action_index: usize,
+        action_name: String,
+        step_seed: u64,
+        step_index: usize,
+    },
+    /// Evaluate the invariant at `invariant_index`, then report `None` (passed)
+    /// or `Some(message)` (violated) with [`InvariantDriver::submit_invariant`].
+    CheckInvariant {
+        invariant_index: usize,
+        invariant_name: String,
+    },
+    /// Compute per-contract ledger state diffs between the initial snapshot and
+    /// the state produced by replaying the minimal counterexample, then report
+    /// them with [`InvariantDriver::submit_failure_diffs`].
+    CaptureFailureDiffs,
+    /// Campaign is complete and state has been reverted to the initial
+    /// snapshot; call [`InvariantDriver::finish`] to obtain the
+    /// [`InvariantReport`].
+    Finished,
+}
+
+#[derive(Debug)]
+struct ShrinkState {
+    run_index: usize,
+    run_seed: u64,
+    target_inv_idx: usize,
+    original_records: Vec<ActionRecord>,
+    best_steps: Vec<(usize, u64)>,
+    best_records: Vec<ActionRecord>,
+    best_msg: String,
+    budget: usize,
+    stage: ShrinkStage,
+}
+
+#[derive(Debug)]
+enum ShrinkStage {
+    StripReverts,
+    StripRevertsApplied,
+    BinaryChunk {
+        chunk_size: usize,
+        start: usize,
+        removed_any: bool,
+    },
+    BinaryChunkApplied {
+        chunk_size: usize,
+        start: usize,
+        end: usize,
+        removed_any: bool,
+    },
+    OneByOne {
+        idx: usize,
+        removed_in_sweep: bool,
+    },
+    OneByOneApplied {
+        idx: usize,
+        removed_in_sweep: bool,
+    },
+    FinalReplay,
+}
+
+#[derive(Debug)]
+struct ReplayState {
+    steps: Vec<(usize, u64)>,
+    cursor: usize,
+    records: Vec<ActionRecord>,
+    step_phase: ReplayStepPhase,
+    for_final_diffs: bool,
+}
+
+impl ReplayState {
+    fn new(steps: Vec<(usize, u64)>, for_final_diffs: bool) -> Self {
+        let cap = steps.len();
+        Self {
+            steps,
+            cursor: 0,
+            records: Vec::with_capacity(cap),
+            step_phase: ReplayStepPhase::InitialRevert,
+            for_final_diffs,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReplayStepPhase {
+    InitialRevert,
+    StepSnapshot,
+    Action,
+    StepRevert,
+    InvariantCheck,
+}
+
+#[derive(Debug)]
+struct RunState {
+    run_index: usize,
+    run_seed: u64,
+    rng: StdRng,
+    step_index: usize,
+    executed_steps: Vec<(usize, u64)>,
+    records: Vec<ActionRecord>,
+}
+
+#[derive(Debug)]
+enum DriverPhase {
+    Init,
+    BaselineCheck {
+        inv_idx: usize,
+    },
+    StartRun {
+        run_index: usize,
+    },
+    FuzzStepSnapshot(Box<RunState>),
+    FuzzStepAction {
+        run: Box<RunState>,
+        action_index: usize,
+        step_seed: u64,
+    },
+    FuzzStepRevert(Box<RunState>),
+    FuzzCheckInvariant {
+        run: Box<RunState>,
+        inv_idx: usize,
+    },
+    ShrinkPlan(Box<ShrinkState>),
+    ShrinkReplay(Box<ShrinkState>, ReplayState),
+    CaptureDiffs(Box<ShrinkState>),
+    FinalRevert,
+    Done,
+}
+
+/// Chain-agnostic pull-stepper state machine for stateful invariant fuzzing and
+/// deterministic delta-debugging shrinking.
+///
+/// Drive it in a loop calling [`Self::next_directive`], executing snapshot /
+/// revert / action / invariant operations against any target chain or
+/// simulator, and reporting outcomes back via [`Self::submit_action`],
+/// [`Self::submit_invariant`], and [`Self::submit_failure_diffs`].
+#[derive(Debug)]
+pub struct InvariantDriver {
+    actions: Vec<(String, u32)>,
+    total_weight: u64,
+    invariants: Vec<String>,
+    config: InvariantConfig,
+    phase: DriverPhase,
+    runs_executed: usize,
+    steps_executed: usize,
+    reverts_ignored: usize,
+    failure: Option<InvariantFailure>,
+}
+
+impl InvariantDriver {
+    /// Create a new [`InvariantDriver`] for the given weighted `(name, weight)`
+    /// actions, invariant names, and fuzzing configuration.
+    #[must_use]
+    pub fn new(
+        actions: Vec<(String, u32)>,
+        invariant_names: Vec<String>,
+        config: InvariantConfig,
+    ) -> Self {
+        let total_weight: u64 = actions.iter().map(|(_, w)| u64::from(*w)).sum();
+        Self {
+            actions,
+            total_weight,
+            invariants: invariant_names,
+            config,
+            phase: DriverPhase::Init,
+            runs_executed: 0,
+            steps_executed: 0,
+            reverts_ignored: 0,
+            failure: None,
+        }
+    }
+
+    /// Advance the state machine and return the next [`InvariantDirective`] for
+    /// the host to execute.
+    #[allow(clippy::too_many_lines)]
+    pub fn next_directive(&mut self) -> InvariantDirective {
+        loop {
+            let phase = std::mem::replace(&mut self.phase, DriverPhase::Done);
+            match phase {
+                DriverPhase::Init => {
+                    self.phase = DriverPhase::BaselineCheck { inv_idx: 0 };
+                    return InvariantDirective::SnapshotInitial;
+                }
+                DriverPhase::BaselineCheck { inv_idx } => {
+                    if inv_idx < self.invariants.len() {
+                        let invariant_name = self.invariants[inv_idx].clone();
+                        self.phase = DriverPhase::BaselineCheck { inv_idx };
+                        return InvariantDirective::CheckInvariant {
+                            invariant_index: inv_idx,
+                            invariant_name,
+                        };
+                    }
+                    if self.actions.is_empty() {
+                        self.runs_executed = self.config.runs;
+                        self.phase = DriverPhase::FinalRevert;
+                    } else {
+                        self.phase = DriverPhase::StartRun { run_index: 0 };
+                    }
+                }
+                DriverPhase::StartRun { run_index } => {
+                    if run_index >= self.config.runs {
+                        self.phase = DriverPhase::FinalRevert;
+                        continue;
+                    }
+                    self.runs_executed += 1;
+                    let run_seed = self.config.seed.wrapping_add(run_index as u64);
+                    if self.config.depth == 0 {
+                        self.phase = DriverPhase::StartRun {
+                            run_index: run_index + 1,
+                        };
+                    } else {
+                        let run = Box::new(RunState {
+                            run_index,
+                            run_seed,
+                            rng: StdRng::seed_from_u64(run_seed),
+                            step_index: 0,
+                            executed_steps: Vec::with_capacity(self.config.depth),
+                            records: Vec::with_capacity(self.config.depth),
+                        });
+                        self.phase = DriverPhase::FuzzStepSnapshot(run);
+                    }
+                    return InvariantDirective::RevertInitial;
+                }
+                DriverPhase::FuzzStepSnapshot(mut run) => {
+                    let action_index = pick_action(&self.actions, &mut run.rng, self.total_weight);
+                    let step_seed: u64 = run.rng.gen();
+                    self.phase = DriverPhase::FuzzStepAction {
+                        run,
+                        action_index,
+                        step_seed,
+                    };
+                    return InvariantDirective::SnapshotStep;
+                }
+                DriverPhase::FuzzStepAction {
+                    run,
+                    action_index,
+                    step_seed,
+                } => {
+                    let step_index = run.step_index;
+                    let action_name = self.actions[action_index].0.clone();
+                    self.phase = DriverPhase::FuzzStepAction {
+                        run,
+                        action_index,
+                        step_seed,
+                    };
+                    return InvariantDirective::RunAction {
+                        action_index,
+                        action_name,
+                        step_seed,
+                        step_index,
+                    };
+                }
+                DriverPhase::FuzzStepRevert(run) => {
+                    self.phase = DriverPhase::FuzzCheckInvariant { run, inv_idx: 0 };
+                    return InvariantDirective::RevertStep;
+                }
+                DriverPhase::FuzzCheckInvariant { mut run, inv_idx } => {
+                    if inv_idx < self.invariants.len() {
+                        let invariant_name = self.invariants[inv_idx].clone();
+                        self.phase = DriverPhase::FuzzCheckInvariant { run, inv_idx };
+                        return InvariantDirective::CheckInvariant {
+                            invariant_index: inv_idx,
+                            invariant_name,
+                        };
+                    }
+                    if run.step_index + 1 < self.config.depth {
+                        run.step_index += 1;
+                        self.phase = DriverPhase::FuzzStepSnapshot(run);
+                    } else {
+                        self.phase = DriverPhase::StartRun {
+                            run_index: run.run_index + 1,
+                        };
+                    }
+                }
+                DriverPhase::ShrinkPlan(state) => {
+                    self.phase = plan_next_shrink(state);
+                }
+                DriverPhase::ShrinkReplay(state, replay) => {
+                    let (next_phase, directive) = self.step_shrink_replay(state, replay);
+                    self.phase = next_phase;
+                    return directive;
+                }
+                DriverPhase::CaptureDiffs(state) => {
+                    self.phase = DriverPhase::CaptureDiffs(state);
+                    return InvariantDirective::CaptureFailureDiffs;
+                }
+                DriverPhase::FinalRevert => {
+                    self.phase = DriverPhase::Done;
+                    return InvariantDirective::RevertInitial;
+                }
+                DriverPhase::Done => {
+                    self.phase = DriverPhase::Done;
+                    return InvariantDirective::Finished;
+                }
+            }
+        }
+    }
+
+    fn step_shrink_replay(
+        &self,
+        state: Box<ShrinkState>,
+        mut replay: ReplayState,
+    ) -> (DriverPhase, InvariantDirective) {
+        match replay.step_phase {
+            ReplayStepPhase::InitialRevert => {
+                let next_phase = if replay.steps.is_empty() {
+                    if replay.for_final_diffs {
+                        DriverPhase::CaptureDiffs(state)
+                    } else {
+                        replay.step_phase = ReplayStepPhase::InvariantCheck;
+                        DriverPhase::ShrinkReplay(state, replay)
+                    }
+                } else {
+                    replay.step_phase = ReplayStepPhase::StepSnapshot;
+                    DriverPhase::ShrinkReplay(state, replay)
+                };
+                (next_phase, InvariantDirective::RevertInitial)
+            }
+            ReplayStepPhase::StepSnapshot => {
+                replay.step_phase = ReplayStepPhase::Action;
+                (
+                    DriverPhase::ShrinkReplay(state, replay),
+                    InvariantDirective::SnapshotStep,
+                )
+            }
+            ReplayStepPhase::Action => {
+                let (action_index, step_seed) = replay.steps[replay.cursor];
+                let step_index = replay.cursor;
+                let action_name = self.actions[action_index].0.clone();
+                (
+                    DriverPhase::ShrinkReplay(state, replay),
+                    InvariantDirective::RunAction {
+                        action_index,
+                        action_name,
+                        step_seed,
+                        step_index,
+                    },
+                )
+            }
+            ReplayStepPhase::StepRevert => {
+                let next_phase = if replay.cursor < replay.steps.len() {
+                    replay.step_phase = ReplayStepPhase::StepSnapshot;
+                    DriverPhase::ShrinkReplay(state, replay)
+                } else if replay.for_final_diffs {
+                    DriverPhase::CaptureDiffs(state)
+                } else {
+                    replay.step_phase = ReplayStepPhase::InvariantCheck;
+                    DriverPhase::ShrinkReplay(state, replay)
+                };
+                (next_phase, InvariantDirective::RevertStep)
+            }
+            ReplayStepPhase::InvariantCheck => {
+                let invariant_index = state.target_inv_idx;
+                let invariant_name = self.invariants[invariant_index].clone();
+                (
+                    DriverPhase::ShrinkReplay(state, replay),
+                    InvariantDirective::CheckInvariant {
+                        invariant_index,
+                        invariant_name,
+                    },
+                )
+            }
+        }
+    }
+
+    /// Report the result of the most recent [`InvariantDirective::RunAction`].
+    ///
+    /// Pass `ok = true` when the action succeeded and `ok = false` when it
+    /// reverted (the driver will emit [`InvariantDirective::RevertStep`] to
+    /// roll back the step).
+    pub fn submit_action(&mut self, ok: bool, detail: String) {
+        let phase = std::mem::replace(&mut self.phase, DriverPhase::Done);
+        match phase {
+            DriverPhase::FuzzStepAction {
+                mut run,
+                action_index,
+                step_seed,
+            } => {
+                self.steps_executed += 1;
+                if !ok {
+                    self.reverts_ignored += 1;
+                }
+                run.executed_steps.push((action_index, step_seed));
+                run.records.push(ActionRecord {
+                    step_index: run.step_index,
+                    action_name: self.actions[action_index].0.clone(),
+                    detail,
+                    reverted: !ok,
+                });
+                self.phase = if ok {
+                    DriverPhase::FuzzCheckInvariant { run, inv_idx: 0 }
+                } else {
+                    DriverPhase::FuzzStepRevert(run)
+                };
+            }
+            DriverPhase::ShrinkReplay(state, mut replay)
+                if replay.step_phase == ReplayStepPhase::Action =>
+            {
+                let (action_index, _) = replay.steps[replay.cursor];
+                replay.records.push(ActionRecord {
+                    step_index: replay.cursor,
+                    action_name: self.actions[action_index].0.clone(),
+                    detail,
+                    reverted: !ok,
+                });
+                replay.cursor += 1;
+                if !ok {
+                    replay.step_phase = ReplayStepPhase::StepRevert;
+                    self.phase = DriverPhase::ShrinkReplay(state, replay);
+                } else if replay.cursor < replay.steps.len() {
+                    replay.step_phase = ReplayStepPhase::StepSnapshot;
+                    self.phase = DriverPhase::ShrinkReplay(state, replay);
+                } else if replay.for_final_diffs {
+                    self.phase = DriverPhase::CaptureDiffs(state);
+                } else {
+                    replay.step_phase = ReplayStepPhase::InvariantCheck;
+                    self.phase = DriverPhase::ShrinkReplay(state, replay);
+                }
+            }
+            other => {
+                self.phase = other;
+            }
+        }
+    }
+
+    /// Report the result of the most recent
+    /// [`InvariantDirective::CheckInvariant`].
+    ///
+    /// Pass `None` when the invariant held or `Some(message)` when violated.
+    pub fn submit_invariant(&mut self, violation: Option<String>) {
+        let phase = std::mem::replace(&mut self.phase, DriverPhase::Done);
+        match phase {
+            DriverPhase::BaselineCheck { inv_idx } => {
+                if let Some(msg) = violation {
+                    self.failure = Some(InvariantFailure {
+                        seed: self.config.seed,
+                        run_index: 0,
+                        invariant_name: self.invariants[inv_idx].clone(),
+                        message: msg,
+                        original_sequence: Vec::new(),
+                        minimal_sequence: Vec::new(),
+                        state_diffs: BTreeMap::new(),
+                    });
+                    self.phase = DriverPhase::FinalRevert;
+                } else {
+                    self.phase = DriverPhase::BaselineCheck {
+                        inv_idx: inv_idx + 1,
+                    };
+                }
+            }
+            DriverPhase::FuzzCheckInvariant { run, inv_idx } => {
+                if let Some(fail_msg) = violation {
+                    let shrink = Box::new(ShrinkState {
+                        run_index: run.run_index,
+                        run_seed: run.run_seed,
+                        target_inv_idx: inv_idx,
+                        original_records: run.records.clone(),
+                        best_steps: run.executed_steps,
+                        best_records: run.records,
+                        best_msg: fail_msg,
+                        budget: self.config.max_shrink_steps,
+                        stage: ShrinkStage::StripReverts,
+                    });
+                    self.phase = DriverPhase::ShrinkPlan(shrink);
+                } else {
+                    self.phase = DriverPhase::FuzzCheckInvariant {
+                        run,
+                        inv_idx: inv_idx + 1,
+                    };
+                }
+            }
+            DriverPhase::ShrinkReplay(state, replay)
+                if replay.step_phase == ReplayStepPhase::InvariantCheck =>
+            {
+                self.phase = apply_shrink_replay_result(state, replay, violation);
+            }
+            other => {
+                self.phase = other;
+            }
+        }
+    }
+
+    /// Report per-contract ledger state diffs requested by
+    /// [`InvariantDirective::CaptureFailureDiffs`].
+    pub fn submit_failure_diffs(&mut self, diffs: BTreeMap<ContractAddress, StateDiff>) {
+        let phase = std::mem::replace(&mut self.phase, DriverPhase::Done);
+        match phase {
+            DriverPhase::CaptureDiffs(state) => {
+                self.failure = Some(InvariantFailure {
+                    seed: state.run_seed,
+                    run_index: state.run_index,
+                    invariant_name: self.invariants[state.target_inv_idx].clone(),
+                    message: state.best_msg,
+                    original_sequence: state.original_records,
+                    minimal_sequence: state.best_records,
+                    state_diffs: diffs,
+                });
+                self.phase = DriverPhase::FinalRevert;
+            }
+            other => {
+                self.phase = other;
+            }
+        }
+    }
+
+    /// Consume the finished driver and return the final [`InvariantReport`].
+    #[must_use]
+    pub fn finish(self) -> InvariantReport {
+        InvariantReport {
+            runs_executed: self.runs_executed,
+            steps_executed: self.steps_executed,
+            reverts_ignored: self.reverts_ignored,
+            failure: self.failure,
+        }
+    }
+}
+
+fn pick_action(actions: &[(String, u32)], rng: &mut StdRng, total_weight: u64) -> usize {
+    if total_weight == 0 {
+        return rng.gen_range(0..actions.len());
+    }
+    let mut roll = rng.gen_range(0..total_weight);
+    for (idx, (_, weight)) in actions.iter().enumerate() {
+        let w = u64::from(*weight);
+        if roll < w {
+            return idx;
+        }
+        roll -= w;
+    }
+    actions.len() - 1
+}
+
+fn apply_shrink_replay_result(
+    mut state: Box<ShrinkState>,
+    replay: ReplayState,
+    violation: Option<String>,
+) -> DriverPhase {
+    let reproduced = violation.map(|msg| (replay.steps, replay.records, msg));
+    match state.stage {
+        ShrinkStage::StripRevertsApplied => {
+            if let Some((steps, recs, msg)) = reproduced {
+                state.best_steps = steps;
+                state.best_records = recs;
+                state.best_msg = msg;
+            }
+            state.stage = ShrinkStage::BinaryChunk {
+                chunk_size: state.best_steps.len() / 2,
+                start: 0,
+                removed_any: false,
+            };
+        }
+        ShrinkStage::BinaryChunkApplied {
+            mut chunk_size,
+            mut start,
+            end,
+            mut removed_any,
+        } => {
+            if let Some((steps, recs, msg)) = reproduced {
+                state.best_steps = steps;
+                state.best_records = recs;
+                state.best_msg = msg;
+                removed_any = true;
+                if chunk_size > state.best_steps.len() / 2 {
+                    chunk_size = (state.best_steps.len() / 2).max(1);
+                }
+            } else {
+                start = end;
+            }
+            state.stage = ShrinkStage::BinaryChunk {
+                chunk_size,
+                start,
+                removed_any,
+            };
+        }
+        ShrinkStage::OneByOneApplied {
+            idx,
+            mut removed_in_sweep,
+        } => {
+            if let Some((steps, recs, msg)) = reproduced {
+                state.best_steps = steps;
+                state.best_records = recs;
+                state.best_msg = msg;
+                removed_in_sweep = true;
+            }
+            state.stage = ShrinkStage::OneByOne {
+                idx,
+                removed_in_sweep,
+            };
+        }
+        _ => {
+            state.stage = ShrinkStage::FinalReplay;
+        }
+    }
+    DriverPhase::ShrinkPlan(state)
+}
+
+#[allow(clippy::too_many_lines)]
+fn plan_next_shrink(mut state: Box<ShrinkState>) -> DriverPhase {
+    loop {
+        match state.stage {
+            ShrinkStage::StripReverts => {
+                if state.budget > 0 && state.best_records.iter().any(|r| r.reverted) {
+                    let non_reverted: Vec<(usize, u64)> = state
+                        .best_steps
+                        .iter()
+                        .zip(state.best_records.iter())
+                        .filter(|(_, rec)| !rec.reverted)
+                        .map(|(step, _)| *step)
+                        .collect();
+                    if non_reverted.len() < state.best_steps.len() {
+                        state.budget -= 1;
+                        state.stage = ShrinkStage::StripRevertsApplied;
+                        return DriverPhase::ShrinkReplay(
+                            state,
+                            ReplayState::new(non_reverted, false),
+                        );
+                    }
+                }
+                state.stage = ShrinkStage::BinaryChunk {
+                    chunk_size: state.best_steps.len() / 2,
+                    start: 0,
+                    removed_any: false,
+                };
+            }
+            ShrinkStage::BinaryChunk {
+                mut chunk_size,
+                mut start,
+                mut removed_any,
+            } => {
+                if !(chunk_size >= 1 && state.budget > 0 && state.best_steps.len() > 1) {
+                    state.stage = ShrinkStage::OneByOne {
+                        idx: state.best_steps.len(),
+                        removed_in_sweep: false,
+                    };
+                    continue;
+                }
+                if start < state.best_steps.len() {
+                    let end = (start + chunk_size).min(state.best_steps.len());
+                    let mut candidate = Vec::with_capacity(state.best_steps.len() - (end - start));
+                    candidate.extend_from_slice(&state.best_steps[..start]);
+                    candidate.extend_from_slice(&state.best_steps[end..]);
+                    if candidate.is_empty() {
+                        state.stage = ShrinkStage::BinaryChunk {
+                            chunk_size,
+                            start: end,
+                            removed_any,
+                        };
+                        continue;
+                    }
+                    state.budget -= 1;
+                    state.stage = ShrinkStage::BinaryChunkApplied {
+                        chunk_size,
+                        start,
+                        end,
+                        removed_any,
+                    };
+                    return DriverPhase::ShrinkReplay(state, ReplayState::new(candidate, false));
+                }
+                if !removed_any {
+                    chunk_size /= 2;
+                }
+                start = 0;
+                removed_any = false;
+                state.stage = ShrinkStage::BinaryChunk {
+                    chunk_size,
+                    start,
+                    removed_any,
+                };
+            }
+            ShrinkStage::OneByOne {
+                mut idx,
+                removed_in_sweep,
+            } => {
+                if state.budget > 0 && state.best_steps.len() > 1 {
+                    if idx > 0 {
+                        idx -= 1;
+                        let mut candidate = Vec::with_capacity(state.best_steps.len() - 1);
+                        candidate.extend_from_slice(&state.best_steps[..idx]);
+                        candidate.extend_from_slice(&state.best_steps[idx + 1..]);
+                        state.budget -= 1;
+                        state.stage = ShrinkStage::OneByOneApplied {
+                            idx,
+                            removed_in_sweep,
+                        };
+                        return DriverPhase::ShrinkReplay(
+                            state,
+                            ReplayState::new(candidate, false),
+                        );
+                    }
+                    if removed_in_sweep {
+                        state.stage = ShrinkStage::OneByOne {
+                            idx: state.best_steps.len(),
+                            removed_in_sweep: false,
+                        };
+                        continue;
+                    }
+                }
+                state.stage = ShrinkStage::FinalReplay;
+            }
+            ShrinkStage::FinalReplay
+            | ShrinkStage::StripRevertsApplied
+            | ShrinkStage::BinaryChunkApplied { .. }
+            | ShrinkStage::OneByOneApplied { .. } => {
+                let steps = state.best_steps.clone();
+                return DriverPhase::ShrinkReplay(state, ReplayState::new(steps, true));
+            }
+        }
+    }
+}
+
 /// Stateful invariant test suite pairing weighted actions with invariants over
 /// a [`SimWorld`].
 #[derive(Default)]
@@ -260,280 +988,60 @@ impl InvariantSuite {
     /// first failing trace via deterministic delta-debugging and always
     /// restoring `world` to its initial snapshot before returning.
     pub fn run(&self, world: &mut SimWorld, config: InvariantConfig) -> InvariantReport {
-        let initial_snap = world.snapshot();
-        let initial_ledgers = world.inspect_all_ledgers().unwrap_or_default();
+        let actions = self
+            .actions
+            .iter()
+            .map(|a| (a.name.clone(), a.weight))
+            .collect();
+        let invariants = self.invariants.iter().map(|i| i.name.clone()).collect();
+        let mut driver = InvariantDriver::new(actions, invariants, config);
 
-        // Check invariants on the baseline state before running any actions.
-        if let Some((inv_idx, msg)) = self.check_all_invariants(world) {
-            let inv_name = self.invariants[inv_idx].name.clone();
-            world.revert_to(initial_snap);
-            return InvariantReport {
-                runs_executed: 0,
-                steps_executed: 0,
-                reverts_ignored: 0,
-                failure: Some(InvariantFailure {
-                    seed: config.seed,
-                    run_index: 0,
-                    invariant_name: inv_name,
-                    message: msg,
-                    original_sequence: Vec::new(),
-                    minimal_sequence: Vec::new(),
-                    state_diffs: BTreeMap::new(),
-                }),
-            };
-        }
+        let mut initial_snap: Option<WorldSnapshot> = None;
+        let mut initial_ledgers = BTreeMap::new();
+        let mut step_snap: Option<WorldSnapshot> = None;
 
-        if self.actions.is_empty() {
-            world.revert_to(initial_snap);
-            return InvariantReport {
-                runs_executed: config.runs,
-                steps_executed: 0,
-                reverts_ignored: 0,
-                failure: None,
-            };
-        }
-
-        let total_weight: u64 = self.actions.iter().map(|a| u64::from(a.weight)).sum();
-        let mut runs_executed = 0usize;
-        let mut steps_executed = 0usize;
-        let mut reverts_ignored = 0usize;
-
-        for run_index in 0..config.runs {
-            runs_executed += 1;
-            let run_seed = config.seed.wrapping_add(run_index as u64);
-            let mut rng = StdRng::seed_from_u64(run_seed);
-            world.revert_to(initial_snap.clone());
-
-            let mut executed_steps: Vec<(usize, u64)> = Vec::with_capacity(config.depth);
-            let mut records: Vec<ActionRecord> = Vec::with_capacity(config.depth);
-
-            for step_index in 0..config.depth {
-                let action_idx = self.pick_action(&mut rng, total_weight);
-                let step_seed: u64 = rng.gen();
-                let record = self.execute_step(world, action_idx, step_seed, step_index);
-                if record.reverted {
-                    reverts_ignored += 1;
+        loop {
+            match driver.next_directive() {
+                InvariantDirective::SnapshotInitial => {
+                    initial_snap = Some(world.snapshot());
+                    initial_ledgers = world.inspect_all_ledgers().unwrap_or_default();
                 }
-                steps_executed += 1;
-                executed_steps.push((action_idx, step_seed));
-                records.push(record);
-
-                if let Some((inv_idx, fail_msg)) = self.check_all_invariants(world) {
-                    let (minimal_sequence, final_msg, state_diffs) = self.shrink_failure(
-                        world,
-                        &initial_snap,
-                        &initial_ledgers,
-                        inv_idx,
-                        &executed_steps,
-                        &records,
-                        fail_msg,
-                        config.max_shrink_steps,
-                    );
-                    world.revert_to(initial_snap);
-                    return InvariantReport {
-                        runs_executed,
-                        steps_executed,
-                        reverts_ignored,
-                        failure: Some(InvariantFailure {
-                            seed: run_seed,
-                            run_index,
-                            invariant_name: self.invariants[inv_idx].name.clone(),
-                            message: final_msg,
-                            original_sequence: records,
-                            minimal_sequence,
-                            state_diffs,
-                        }),
-                    };
-                }
-            }
-        }
-
-        world.revert_to(initial_snap);
-        InvariantReport {
-            runs_executed,
-            steps_executed,
-            reverts_ignored,
-            failure: None,
-        }
-    }
-
-    fn pick_action(&self, rng: &mut StdRng, total_weight: u64) -> usize {
-        if total_weight == 0 {
-            return rng.gen_range(0..self.actions.len());
-        }
-        let mut roll = rng.gen_range(0..total_weight);
-        for (idx, action) in self.actions.iter().enumerate() {
-            let w = u64::from(action.weight);
-            if roll < w {
-                return idx;
-            }
-            roll -= w;
-        }
-        self.actions.len() - 1
-    }
-
-    fn execute_step(
-        &self,
-        world: &mut SimWorld,
-        action_idx: usize,
-        step_seed: u64,
-        step_index: usize,
-    ) -> ActionRecord {
-        let action = &self.actions[action_idx];
-        let pre_step = world.snapshot();
-        match (action.func)(world, step_seed) {
-            Ok(detail) => ActionRecord {
-                step_index,
-                action_name: action.name.clone(),
-                detail,
-                reverted: false,
-            },
-            Err(reason) => {
-                world.revert_to(pre_step);
-                ActionRecord {
-                    step_index,
-                    action_name: action.name.clone(),
-                    detail: reason,
-                    reverted: true,
-                }
-            }
-        }
-    }
-
-    fn check_all_invariants(&self, world: &SimWorld) -> Option<(usize, String)> {
-        for (idx, inv) in self.invariants.iter().enumerate() {
-            if let Err(msg) = (inv.func)(world) {
-                return Some((idx, msg));
-            }
-        }
-        None
-    }
-
-    fn replay_for_invariant(
-        &self,
-        world: &mut SimWorld,
-        initial_snap: &WorldSnapshot,
-        steps: &[(usize, u64)],
-        target_inv_idx: usize,
-    ) -> Option<(Vec<ActionRecord>, String)> {
-        world.revert_to(initial_snap.clone());
-        let mut records = Vec::with_capacity(steps.len());
-        for (idx, &(action_idx, step_seed)) in steps.iter().enumerate() {
-            records.push(self.execute_step(world, action_idx, step_seed, idx));
-        }
-        match (self.invariants[target_inv_idx].func)(world) {
-            Ok(()) => None,
-            Err(msg) => Some((records, msg)),
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn shrink_failure(
-        &self,
-        world: &mut SimWorld,
-        initial_snap: &WorldSnapshot,
-        initial_ledgers: &BTreeMap<
-            ContractAddress,
-            BTreeMap<String, crate::ledger_inspect::LedgerValue>,
-        >,
-        target_inv_idx: usize,
-        original_steps: &[(usize, u64)],
-        original_records: &[ActionRecord],
-        initial_msg: String,
-        max_shrink_steps: usize,
-    ) -> (
-        Vec<ActionRecord>,
-        String,
-        BTreeMap<ContractAddress, StateDiff>,
-    ) {
-        let mut best_steps = original_steps.to_vec();
-        let mut best_records = original_records.to_vec();
-        let mut best_msg = initial_msg;
-        let mut budget = max_shrink_steps;
-
-        // Fast-path: strip all reverted no-op steps in one attempt.
-        if budget > 0 && best_records.iter().any(|r| r.reverted) {
-            let non_reverted: Vec<(usize, u64)> = best_steps
-                .iter()
-                .zip(best_records.iter())
-                .filter(|(_, rec)| !rec.reverted)
-                .map(|(step, _)| *step)
-                .collect();
-            if non_reverted.len() < best_steps.len() {
-                budget -= 1;
-                if let Some((recs, msg)) =
-                    self.replay_for_invariant(world, initial_snap, &non_reverted, target_inv_idx)
-                {
-                    best_steps = non_reverted;
-                    best_records = recs;
-                    best_msg = msg;
-                }
-            }
-        }
-
-        // Pass 1: Binary chunk removal (delta debugging).
-        let mut chunk_size = best_steps.len() / 2;
-        while chunk_size >= 1 && budget > 0 && best_steps.len() > 1 {
-            let mut removed_any = false;
-            let mut start = 0usize;
-            while start < best_steps.len() && budget > 0 && best_steps.len() > 1 {
-                let end = (start + chunk_size).min(best_steps.len());
-                let mut candidate = Vec::with_capacity(best_steps.len() - (end - start));
-                candidate.extend_from_slice(&best_steps[..start]);
-                candidate.extend_from_slice(&best_steps[end..]);
-                if candidate.is_empty() {
-                    start = end;
-                    continue;
-                }
-                budget -= 1;
-                if let Some((recs, msg)) =
-                    self.replay_for_invariant(world, initial_snap, &candidate, target_inv_idx)
-                {
-                    best_steps = candidate;
-                    best_records = recs;
-                    best_msg = msg;
-                    removed_any = true;
-                    if chunk_size > best_steps.len() / 2 {
-                        chunk_size = (best_steps.len() / 2).max(1);
+                InvariantDirective::RevertInitial => {
+                    if let Some(snap) = initial_snap.clone() {
+                        world.revert_to(snap);
                     }
-                } else {
-                    start = end;
                 }
-            }
-            if !removed_any {
-                chunk_size /= 2;
+                InvariantDirective::SnapshotStep => {
+                    step_snap = Some(world.snapshot());
+                }
+                InvariantDirective::RevertStep => {
+                    if let Some(snap) = step_snap.take() {
+                        world.revert_to(snap);
+                    }
+                }
+                InvariantDirective::RunAction {
+                    action_index,
+                    step_seed,
+                    ..
+                } => match (self.actions[action_index].func)(world, step_seed) {
+                    Ok(detail) => driver.submit_action(true, detail),
+                    Err(reason) => driver.submit_action(false, reason),
+                },
+                InvariantDirective::CheckInvariant {
+                    invariant_index, ..
+                } => match (self.invariants[invariant_index].func)(world) {
+                    Ok(()) => driver.submit_invariant(None),
+                    Err(msg) => driver.submit_invariant(Some(msg)),
+                },
+                InvariantDirective::CaptureFailureDiffs => {
+                    let final_ledgers = world.inspect_all_ledgers().unwrap_or_default();
+                    let diffs = diff_world_ledgers(&initial_ledgers, &final_ledgers);
+                    driver.submit_failure_diffs(diffs);
+                }
+                InvariantDirective::Finished => break,
             }
         }
 
-        // Pass 2: 1-by-1 removal sweep for minimality within remaining budget.
-        while budget > 0 && best_steps.len() > 1 {
-            let mut removed_in_sweep = false;
-            let mut idx = best_steps.len();
-            while idx > 0 && budget > 0 && best_steps.len() > 1 {
-                idx -= 1;
-                let mut candidate = Vec::with_capacity(best_steps.len() - 1);
-                candidate.extend_from_slice(&best_steps[..idx]);
-                candidate.extend_from_slice(&best_steps[idx + 1..]);
-                budget -= 1;
-                if let Some((recs, msg)) =
-                    self.replay_for_invariant(world, initial_snap, &candidate, target_inv_idx)
-                {
-                    best_steps = candidate;
-                    best_records = recs;
-                    best_msg = msg;
-                    removed_in_sweep = true;
-                }
-            }
-            if !removed_in_sweep {
-                break;
-            }
-        }
-
-        // Replay the final minimal sequence once to capture exact state diffs.
-        let _ = self.replay_for_invariant(world, initial_snap, &best_steps, target_inv_idx);
-        let final_ledgers = world.inspect_all_ledgers().unwrap_or_default();
-        let state_diffs = diff_world_ledgers(initial_ledgers, &final_ledgers);
-
-        (best_records, best_msg, state_diffs)
+        driver.finish()
     }
 }

@@ -11,6 +11,13 @@ repository.workspace = true
 workspace = true
 
 [features]
+default = ["zkir-check"]
+zkir-check = ["moonproof-simulator/zkir-check"]
+ledger8 = [
+    "moonproof-ledger/ledger8",
+    "moonproof-simulator/ledger8",
+    "moonproof-contracts/ledger8",
+]
 # A configured network as a chain: proves, submits and signs with a wallet.
 network = ["dep:moonproof-session", "dep:moonproof-prover"]
 

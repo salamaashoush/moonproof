@@ -279,6 +279,82 @@ impl DynamicWitnesses {
         self.write_inner().call_log.clear();
     }
 
+    /// Record a witness invocation handled outside this [`DynamicWitnesses`]
+    /// instance (for example, a fallback host callback) so [`Self::call_log`]
+    /// and [`Self::call_count`] reflect every witness call uniformly.
+    pub fn record_external_call(&self, call: WitnessCall) {
+        self.write_inner().call_log.push(call);
+    }
+
+    /// Try to invoke a configured dynamic override (handler, sequence, or
+    /// constant) for `witness_name`.
+    ///
+    /// Returns `None` when no dynamic override is registered for `witness_name`
+    /// so layered witness providers can fall back to host callbacks. When a
+    /// binding is present, runs it, appends successful invocations to
+    /// [`Self::call_log`], and returns `Some(result)`.
+    pub fn try_invoke(
+        &self,
+        witness_name: &str,
+        args: &RuntimeValue,
+        private_state: &RuntimeValue,
+    ) -> Option<std::result::Result<WitnessResult, IrDriverError>> {
+        // Resolve the binding while holding the write lock briefly (needed to
+        // advance sequence cursors), then release it before running any user
+        // callback so handlers cannot deadlock on re-entrant calls.
+        let action = {
+            let mut inner = self.write_inner();
+            if let Some(handler) = inner.handlers.get(witness_name) {
+                ResolvedAction::Handler(Arc::clone(handler))
+            } else if let Some(seq) = inner.sequences.get_mut(witness_name) {
+                let Some(value) = seq.values.get(seq.cursor).cloned() else {
+                    return Some(Err(IrDriverError::Witness(format!(
+                        "witness sequence for '{witness_name}' exhausted after {} call(s)",
+                        seq.values.len()
+                    ))));
+                };
+                seq.cursor += 1;
+                ResolvedAction::Immediate(WitnessResult {
+                    observed: value,
+                    next_private_state: private_state.clone(),
+                })
+            } else {
+                let entry = inner.consts.get(witness_name)?;
+                let next_private_state = entry
+                    .next_private_state
+                    .clone()
+                    .unwrap_or_else(|| private_state.clone());
+                ResolvedAction::Immediate(WitnessResult {
+                    observed: entry.observed.clone(),
+                    next_private_state,
+                })
+            }
+        };
+
+        let result = match action {
+            ResolvedAction::Handler(handler) => {
+                let (observed, next_private_state) = match handler(args, private_state) {
+                    Ok(pair) => pair,
+                    Err(msg) => return Some(Err(IrDriverError::Witness(msg))),
+                };
+                WitnessResult {
+                    observed,
+                    next_private_state,
+                }
+            }
+            ResolvedAction::Immediate(res) => res,
+        };
+
+        self.write_inner().call_log.push(WitnessCall {
+            name: witness_name.to_owned(),
+            args: args.clone(),
+            observed: result.observed.clone(),
+            next_private_state: result.next_private_state.clone(),
+        });
+
+        Some(Ok(result))
+    }
+
     fn read_inner(&self) -> RwLockReadGuard<'_, Inner> {
         self.inner
             .read()
@@ -304,61 +380,12 @@ impl Witnesses for DynamicWitnesses {
         args: &RuntimeValue,
         private_state: &RuntimeValue,
     ) -> IrResult<WitnessResult> {
-        // Resolve the binding while holding the write lock briefly (needed to
-        // advance sequence cursors), then release it before running any user
-        // callback so handlers cannot deadlock on re-entrant calls.
-        let action = {
-            let mut inner = self.write_inner();
-            if let Some(handler) = inner.handlers.get(witness_name) {
-                ResolvedAction::Handler(Arc::clone(handler))
-            } else if let Some(seq) = inner.sequences.get_mut(witness_name) {
-                let Some(value) = seq.values.get(seq.cursor).cloned() else {
-                    return Err(IrDriverError::Witness(format!(
-                        "witness sequence for '{witness_name}' exhausted after {} call(s)",
-                        seq.values.len()
-                    )));
-                };
-                seq.cursor += 1;
-                ResolvedAction::Immediate(WitnessResult {
-                    observed: value,
-                    next_private_state: private_state.clone(),
-                })
-            } else if let Some(entry) = inner.consts.get(witness_name) {
-                let next_private_state = entry
-                    .next_private_state
-                    .clone()
-                    .unwrap_or_else(|| private_state.clone());
-                ResolvedAction::Immediate(WitnessResult {
-                    observed: entry.observed.clone(),
-                    next_private_state,
-                })
-            } else {
-                return Err(IrDriverError::Witness(format!(
+        self.try_invoke(witness_name, args, private_state)
+            .unwrap_or_else(|| {
+                Err(IrDriverError::Witness(format!(
                     "no witness configured for '{witness_name}'"
-                )));
-            }
-        };
-
-        let result = match action {
-            ResolvedAction::Handler(handler) => {
-                let (observed, next_private_state) =
-                    handler(args, private_state).map_err(IrDriverError::Witness)?;
-                WitnessResult {
-                    observed,
-                    next_private_state,
-                }
-            }
-            ResolvedAction::Immediate(res) => res,
-        };
-
-        self.write_inner().call_log.push(WitnessCall {
-            name: witness_name.to_owned(),
-            args: args.clone(),
-            observed: result.observed.clone(),
-            next_private_state: result.next_private_state.clone(),
-        });
-
-        Ok(result)
+                )))
+            })
     }
 }
 
@@ -536,5 +563,30 @@ mod tests {
         w.clear_log();
         assert_eq!(w.call_log().len(), 0);
         assert_eq!(w.call_count("k"), 0);
+    }
+
+    #[test]
+    fn try_invoke_returns_none_when_unconfigured_and_record_external_call_logs() {
+        let w = DynamicWitnesses::new();
+        assert!(w
+            .try_invoke("missing", &RuntimeValue::Null, &RuntimeValue::Null)
+            .is_none());
+
+        w.record_external_call(WitnessCall {
+            name: "host_cb".to_owned(),
+            args: RuntimeValue::Int(1),
+            observed: RuntimeValue::Int(2),
+            next_private_state: RuntimeValue::Int(3),
+        });
+        assert_eq!(w.call_count("host_cb"), 1);
+
+        w.set_const("override_me", RuntimeValue::Int(99));
+        let res = w
+            .try_invoke("override_me", &RuntimeValue::Null, &RuntimeValue::Int(5))
+            .expect("configured witness returns Some")
+            .expect("override succeeds");
+        assert_eq!(res.observed, RuntimeValue::Int(99));
+        assert_eq!(res.next_private_state, RuntimeValue::Int(5));
+        assert_eq!(w.call_log().len(), 2);
     }
 }

@@ -90,7 +90,8 @@ pub use diff::{diff_ledger, event_count, has_event_matching, FieldChange, StateD
 pub use error::{Result, SimulatorError};
 pub use genesis::GenesisMint;
 pub use invariant::{
-    ActionRecord, InvariantConfig, InvariantFailure, InvariantReport, InvariantSuite,
+    ActionRecord, InvariantConfig, InvariantDirective, InvariantDriver, InvariantFailure,
+    InvariantReport, InvariantSuite,
 };
 pub use ledger_inspect::{
     decode_aligned_value_by_descriptor, inspect_ledger, read_ledger_field, LedgerValue,

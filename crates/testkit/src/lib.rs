@@ -20,6 +20,7 @@ mod effects;
 mod error;
 mod events;
 pub mod expect;
+mod invariant;
 mod ledger;
 #[cfg(feature = "network")]
 mod network;
@@ -32,16 +33,26 @@ pub use account::Account;
 pub use artifact::{Artifact, ArtifactSummary};
 pub use audit::{AuditReport, ExposureFinding, PrivacyAudit, PrivacyAuditMode};
 pub use chain::{
-    Batch, CallOutcome, CalleeOutcome, Chain, ContractId, Snapshot, Submitted, Witnesses,
+    Batch, CallOutcome, CalleeOutcome, Chain, ContractId, ContractStateDiff, Snapshot, Submitted,
+    Witnesses,
 };
 pub use contract_chain::ContractChain;
 pub use coverage::{CircuitCoverage, Coverage, Outcome};
 pub use effects::{bytes32, BalanceChange, CallEffects, ClaimedCall, Holder, Token};
 pub use error::{Error, Result};
 pub use events::Event;
+pub use invariant::{
+    ChainInvariantFailure, ChainInvariantReport, ChainInvariantSession, ChainInvariantSuite,
+    HostInvariantStep,
+};
 pub use ledger::read as read_ledger_field;
 pub use moonproof_runtime::{ExecutionTrace, TraceEvent, TraceLevel};
 pub use moonproof_runtime_ir::RuntimeValue;
+pub use moonproof_simulator::{
+    ActionRecord, AuditRule, CircuitProfile, ContractAuditReport, FieldChange, InvariantConfig,
+    InvariantDirective, InvariantDriver, LedgerValue, Severity, SinkKind, StateDiff,
+    StaticAuditOptions, StaticFinding, WitnessCall, WitnessSnapshot, ZkirCheckReport,
+};
 #[cfg(feature = "network")]
 pub use network::{NetworkChain, RngSource};
 pub use project::Project;

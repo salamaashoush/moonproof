@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use moonproof_contracts::types::ContractAddress;
@@ -17,7 +18,13 @@ use moonproof_runtime::{
     CalleeContract, ExecutionTrace, IrCoverageSnapshot, IrExecutable, TraceLevel,
 };
 use moonproof_runtime_ir::RuntimeValue;
-use moonproof_simulator::CircuitSimulator;
+#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+use moonproof_simulator::ZkirVerifier;
+use moonproof_simulator::{
+    diff_ledger, inspect_ledger, CallSample, CircuitProfile, CircuitSimulator, ContractAuditReport,
+    DynamicWitnesses, LedgerValue, SimProfiler, StateDiff, WitnessCall, WitnessSnapshot,
+    ZkirCheckReport,
+};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 
@@ -30,6 +37,7 @@ use crate::coverage::{Coverage, Outcome};
 use crate::effects::{self, BalanceChange, CallEffects, Holder, Token};
 use crate::error::{Error, Result};
 use crate::events::Event;
+use crate::invariant::ChainInvariantSuite;
 
 /// The witnesses a contract's circuits call into, supplied by the host
 /// (a JavaScript object of functions, a Rust implementation).
@@ -39,23 +47,93 @@ pub type Witnesses = Arc<dyn moonproof_runtime::witnesses::Witnesses>;
 /// clock sees the same value on every run.
 const GENESIS_TIME_SECS: u64 = 1_767_225_600;
 
+/// Witness provider that checks dynamic test overrides first and falls back to
+/// the host-supplied [`Witnesses`] callback, recording both into one call log.
 #[derive(Clone)]
-pub(crate) struct HostWitnesses(pub(crate) Witnesses);
+pub(crate) struct LayeredWitnesses {
+    overrides: DynamicWitnesses,
+    fallback: Witnesses,
+}
 
-impl std::fmt::Debug for HostWitnesses {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(f)
+impl LayeredWitnesses {
+    pub(crate) fn new(fallback: Witnesses) -> Self {
+        Self {
+            overrides: DynamicWitnesses::new(),
+            fallback,
+        }
+    }
+
+    pub(crate) fn overrides(&self) -> &DynamicWitnesses {
+        &self.overrides
     }
 }
 
-impl moonproof_runtime::witnesses::Witnesses for HostWitnesses {
+impl std::fmt::Debug for LayeredWitnesses {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LayeredWitnesses")
+            .field("overrides", &self.overrides)
+            .field("fallback", &self.fallback)
+            .finish()
+    }
+}
+
+impl moonproof_runtime::witnesses::Witnesses for LayeredWitnesses {
     fn invoke(
         &self,
         witness_name: &str,
         args: &RuntimeValue,
         private_state: &RuntimeValue,
     ) -> moonproof_runtime::ir::error::Result<WitnessResult> {
-        self.0.invoke(witness_name, args, private_state)
+        if let Some(res) = self.overrides.try_invoke(witness_name, args, private_state) {
+            return res;
+        }
+        let res = self.fallback.invoke(witness_name, args, private_state)?;
+        self.overrides.record_external_call(WitnessCall {
+            name: witness_name.to_owned(),
+            args: args.clone(),
+            observed: res.observed.clone(),
+            next_private_state: res.next_private_state.clone(),
+        });
+        Ok(res)
+    }
+}
+
+/// Per-contract structured ledger state diff returned by
+/// [`Chain::call_with_diff`], [`Chain::diff_since`], [`CallOutcome::state_diffs`],
+/// and invariant failure reports.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ContractStateDiff {
+    /// Name of the contract artifact.
+    pub contract_name: String,
+    /// Hex-encoded contract address.
+    pub contract_address: String,
+    /// Per-field additions, removals, and modifications.
+    pub diff: StateDiff,
+}
+
+impl ContractStateDiff {
+    /// Returns `true` when no ledger field changed on this contract.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.diff.is_empty()
+    }
+
+    /// Render a crisp Foundry-style diff header and field delta lines.
+    #[must_use]
+    pub fn pretty(&self) -> String {
+        let mut out = format!("{} ({}):\n", self.contract_name, self.contract_address);
+        for line in self.diff.pretty().lines() {
+            out.push_str("  ");
+            out.push_str(line);
+            out.push('\n');
+        }
+        out.trim_end_matches('\n').to_owned()
+    }
+}
+
+impl std::fmt::Display for ContractStateDiff {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.pretty())
     }
 }
 
@@ -145,6 +223,11 @@ pub struct CallOutcome {
     /// auditing is enabled (`MOONPROOF_PRIVACY_AUDIT` or
     /// [`Chain::with_privacy_audit_mode`]).
     pub exposure_findings: Vec<ExposureFinding>,
+    /// Live ZKIR v3.2 verification reports collected for the root and callee
+    /// frames when ZKIR checking is enabled on the chain.
+    pub zkir_reports: Vec<ZkirCheckReport>,
+    /// Per-contract structured ledger state diffs produced by this call.
+    pub state_diffs: Vec<ContractStateDiff>,
 }
 
 /// A transaction a network accepted.
@@ -175,18 +258,33 @@ pub struct CalleeOutcome {
 /// runs and written back after.
 struct Deployed {
     artifact: Artifact,
-    sim: CircuitSimulator<HostWitnesses>,
+    sim: CircuitSimulator<LayeredWitnesses>,
+    witnesses: DynamicWitnesses,
     /// The deployment this handle is on: its own index for a deploy.
     on: usize,
     /// The key this chain signs the contract's maintenance with, on the
     /// deployment's handle; replacing the authority replaces it.
     authority: Option<SigningKey>,
+    #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+    zkir_verifier: Option<Arc<ZkirVerifier>>,
+}
+
+#[derive(Clone)]
+struct SavedContract {
+    sim: moonproof_simulator::Snapshot,
+    witnesses: WitnessSnapshot,
+    authority: Option<SigningKey>,
+    artifact: Artifact,
+    address: String,
+    on: usize,
 }
 
 struct Saved {
     now: Timestamp,
-    contracts: Vec<(moonproof_simulator::Snapshot, Option<SigningKey>)>,
+    contracts: Vec<SavedContract>,
     accounts: Balances,
+    one_shot_prank: Option<Account>,
+    persistent_prank: Option<Account>,
 }
 
 /// Users' unshielded balances, by user address.
@@ -195,7 +293,7 @@ type Balances = BTreeMap<[u8; 32], BTreeMap<Token, u128>>;
 /// A batch's view of the chain: every contract and user balance as its
 /// calls left them, and which of them those calls changed.
 struct Working {
-    contracts: Vec<moonproof_simulator::Snapshot>,
+    contracts: Vec<(moonproof_simulator::Snapshot, WitnessSnapshot)>,
     accounts: Balances,
     touched: BTreeSet<usize>,
     users: BTreeSet<[u8; 32]>,
@@ -209,6 +307,9 @@ struct State {
     next_snapshot: u64,
     batches: BTreeMap<u64, Working>,
     next_batch: u64,
+    one_shot_prank: Option<Account>,
+    persistent_prank: Option<Account>,
+    profiler: SimProfiler,
 }
 
 /// An in-process chain: contracts execute their circuits directly
@@ -224,6 +325,7 @@ pub struct Chain {
     privacy_audit: PrivacyAuditMode,
     audit: Option<Arc<PrivacyAudit>>,
     flush_audit_on_drop: bool,
+    zkir_check: AtomicBool,
 }
 
 impl Drop for Chain {
@@ -288,6 +390,7 @@ impl Chain {
             },
             audit: audit_from_env.then(process_audit),
             flush_audit_on_drop: audit_dir_set,
+            zkir_check: AtomicBool::new(false),
             state: Mutex::new(State {
                 now: Timestamp::from_secs(GENESIS_TIME_SECS),
                 contracts: Vec::new(),
@@ -296,8 +399,53 @@ impl Chain {
                 next_snapshot: 1,
                 batches: BTreeMap::new(),
                 next_batch: 1,
+                one_shot_prank: None,
+                persistent_prank: None,
+                profiler: SimProfiler::new(),
             }),
         }
+    }
+
+    /// Enable or disable live ZKIR v3.2 verification after every circuit call
+    /// (builder form).
+    #[must_use]
+    pub fn with_zkir_check(self, enabled: bool) -> Self {
+        #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+        self.zkir_check.store(enabled, Ordering::Relaxed);
+        #[cfg(not(all(feature = "zkir-check", not(feature = "ledger8"))))]
+        let _ = enabled;
+        self
+    }
+
+    /// Enable or disable live ZKIR v3.2 verification on subsequent calls.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Unsupported`] when `enabled` is `true` on a build
+    /// compiled without `zkir-check` or against `ledger8`.
+    pub fn set_zkir_check(&self, enabled: bool) -> Result<()> {
+        #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+        {
+            self.zkir_check.store(enabled, Ordering::Relaxed);
+            Ok(())
+        }
+        #[cfg(not(all(feature = "zkir-check", not(feature = "ledger8"))))]
+        {
+            if enabled {
+                return Err(Error::Unsupported {
+                    operation: "set_zkir_check",
+                    chain: "simulator".to_owned(),
+                });
+            }
+            self.zkir_check.store(false, Ordering::Relaxed);
+            Ok(())
+        }
+    }
+
+    /// Whether live ZKIR v3.2 verification is currently enabled on this chain.
+    #[must_use]
+    pub fn zkir_check_enabled(&self) -> bool {
+        self.zkir_check.load(Ordering::Relaxed)
     }
 
     /// The chain, counting every deploy and call into `coverage`.
@@ -393,12 +541,11 @@ impl Chain {
             contract: artifact.name().to_owned(),
             message,
         };
-        let executable = IrExecutable::new(
-            Arc::clone(artifact.ir()),
-            Arc::new(HostWitnesses(witnesses)),
-        )
-        .with_contract_name(artifact.name())
-        .with_verifier_keys(artifact.verifier_keys().clone());
+        let layered = LayeredWitnesses::new(witnesses);
+        let dynamic_witnesses = layered.overrides().clone();
+        let executable = IrExecutable::new(Arc::clone(artifact.ir()), Arc::new(layered))
+            .with_contract_name(artifact.name())
+            .with_verifier_keys(artifact.verifier_keys().clone());
         let mut state = self.state.lock().await;
         let id = ContractId(state.contracts.len());
         let address = address_for(artifact.name(), id);
@@ -425,8 +572,11 @@ impl Chain {
         state.contracts.push(Deployed {
             artifact: artifact.clone(),
             sim,
+            witnesses: dynamic_witnesses,
             on: id.0,
             authority: Some(authority),
+            #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+            zkir_verifier: None,
         });
         if let Some(coverage) = &self.coverage {
             coverage.deployed(artifact);
@@ -465,12 +615,11 @@ impl Chain {
             .ok_or_else(|| fail("no contract is deployed there on this chain".to_owned()))?;
         let deployed = &state.contracts[on];
         matches_artifact(artifact, deployed.sim.contract_state()).map_err(fail)?;
-        let executable = IrExecutable::new(
-            Arc::clone(artifact.ir()),
-            Arc::new(HostWitnesses(witnesses)),
-        )
-        .with_contract_name(artifact.name())
-        .with_verifier_keys(artifact.verifier_keys().clone());
+        let layered = LayeredWitnesses::new(witnesses);
+        let dynamic_witnesses = layered.overrides().clone();
+        let executable = IrExecutable::new(Arc::clone(artifact.ir()), Arc::new(layered))
+            .with_contract_name(artifact.name())
+            .with_verifier_keys(artifact.verifier_keys().clone());
         let sim = CircuitSimulator::from_state(
             Arc::new(executable),
             deployed.sim.contract_state().clone(),
@@ -482,8 +631,11 @@ impl Chain {
         state.contracts.push(Deployed {
             artifact: artifact.clone(),
             sim,
+            witnesses: dynamic_witnesses,
             on,
             authority: None,
+            #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+            zkir_verifier: None,
         });
         Ok(id)
     }
@@ -507,6 +659,7 @@ impl Chain {
         let mut state = self.state.lock().await;
         let trace_level = self.effective_trace_level();
         let collect_cov = self.coverage.is_some();
+        let zkir_check = self.zkir_check_enabled();
         let (ran, diag) = call_tree(
             &mut state,
             id,
@@ -515,9 +668,29 @@ impl Chain {
             caller,
             trace_level,
             collect_cov,
+            zkir_check,
         )
         .await;
         self.record(circuit, ran, &diag)
+    }
+
+    /// Call `circuit` of contract `id` and return both its [`CallOutcome`] and
+    /// the structured per-contract [`ContractStateDiff`]s for every contract
+    /// whose ledger changed.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::call`].
+    pub async fn call_with_diff(
+        &self,
+        id: ContractId,
+        circuit: &str,
+        args: RuntimeValue,
+        caller: &Account,
+    ) -> Result<(CallOutcome, Vec<ContractStateDiff>)> {
+        let outcome = self.call(id, circuit, args, caller).await?;
+        let diffs = outcome.state_diffs.clone();
+        Ok((outcome, diffs))
     }
 
     /// Start a batch: calls made in it with [`Self::call_in`] see each
@@ -528,7 +701,11 @@ impl Chain {
         let id = state.next_batch;
         state.next_batch += 1;
         let working = Working {
-            contracts: state.contracts.iter().map(|d| d.sim.snapshot()).collect(),
+            contracts: state
+                .contracts
+                .iter()
+                .map(|d| (d.sim.snapshot(), d.witnesses.snapshot()))
+                .collect(),
             accounts: state.accounts.clone(),
             touched: BTreeSet::new(),
             users: BTreeSet::new(),
@@ -557,17 +734,22 @@ impl Chain {
             .batches
             .remove(&batch.0)
             .ok_or(Error::UnknownBatch(batch.0))?;
-        let live: Vec<moonproof_simulator::Snapshot> =
-            state.contracts.iter().map(|d| d.sim.snapshot()).collect();
+        let live: Vec<(moonproof_simulator::Snapshot, WitnessSnapshot)> = state
+            .contracts
+            .iter()
+            .map(|d| (d.sim.snapshot(), d.witnesses.snapshot()))
+            .collect();
         let live_accounts = std::mem::replace(&mut state.accounts, working.accounts.clone());
         working
             .contracts
             .extend(live[working.contracts.len()..].iter().cloned());
-        for (deployed, snapshot) in state.contracts.iter_mut().zip(&working.contracts) {
+        for (deployed, (snapshot, wsnap)) in state.contracts.iter_mut().zip(&working.contracts) {
             deployed.sim.revert_to(snapshot.clone());
+            deployed.witnesses.revert_to(wsnap.clone());
         }
         let trace_level = self.effective_trace_level();
         let collect_cov = self.coverage.is_some();
+        let zkir_check = self.zkir_check_enabled();
         let (ran, diag) = call_tree(
             &mut state,
             id,
@@ -576,6 +758,7 @@ impl Chain {
             caller,
             trace_level,
             collect_cov,
+            zkir_check,
         )
         .await;
         if let Ok((outcome, _)) = &ran {
@@ -606,11 +789,16 @@ impl Chain {
                             Holder::Contract(_) => None,
                         }),
                 );
-            working.contracts = state.contracts.iter().map(|d| d.sim.snapshot()).collect();
+            working.contracts = state
+                .contracts
+                .iter()
+                .map(|d| (d.sim.snapshot(), d.witnesses.snapshot()))
+                .collect();
             working.accounts = state.accounts.clone();
         }
-        for (deployed, snapshot) in state.contracts.iter_mut().zip(live) {
+        for (deployed, (snapshot, wsnap)) in state.contracts.iter_mut().zip(live) {
             deployed.sim.revert_to(snapshot);
+            deployed.witnesses.revert_to(wsnap);
         }
         state.accounts = live_accounts;
         state.batches.insert(batch.0, working);
@@ -631,10 +819,11 @@ impl Chain {
             .remove(&batch.0)
             .ok_or(Error::UnknownBatch(batch.0))?;
         for i in working.touched {
-            if let (Some(deployed), Some(snapshot)) =
+            if let (Some(deployed), Some((snapshot, wsnap))) =
                 (state.contracts.get_mut(i), working.contracts.get(i))
             {
                 deployed.sim.revert_to(snapshot.clone());
+                deployed.witnesses.revert_to(wsnap.clone());
             }
         }
         for user in working.users {
@@ -742,7 +931,145 @@ struct CallDiagnostics {
     ir_coverage: Option<(String, IrCoverageSnapshot)>,
 }
 
-#[allow(clippy::too_many_lines)]
+struct Stopwatch {
+    #[cfg(not(target_arch = "wasm32"))]
+    started: std::time::Instant,
+}
+
+impl Stopwatch {
+    fn start() -> Self {
+        Self {
+            #[cfg(not(target_arch = "wasm32"))]
+            started: std::time::Instant::now(),
+        }
+    }
+
+    fn elapsed(&self) -> std::time::Duration {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.started.elapsed()
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            std::time::Duration::ZERO
+        }
+    }
+}
+
+struct VerifiedCallTree {
+    reports: Vec<ZkirCheckReport>,
+    root_stats: Option<(usize, u32)>,
+    callee_stats: Vec<Option<(usize, u32)>>,
+}
+
+#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+fn get_or_compile_verifier(deployed: &mut Deployed) -> Result<Arc<ZkirVerifier>> {
+    if let Some(verifier) = &deployed.zkir_verifier {
+        return Ok(Arc::clone(verifier));
+    }
+    let compiled =
+        Arc::new(
+            ZkirVerifier::compile(deployed.artifact.ir()).map_err(|e| Error::Verify {
+                contract: deployed.artifact.name().to_owned(),
+                message: e.to_string(),
+            })?,
+        );
+    deployed.zkir_verifier = Some(Arc::clone(&compiled));
+    Ok(compiled)
+}
+
+#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+fn verify_call_tree(
+    contracts: &mut [Deployed],
+    root_on: usize,
+    root_circuit: &str,
+    tree: &moonproof_runtime::CallTreeResult,
+    callees: &HashMap<ContractAddress, (usize, CalleeContract)>,
+    zkir_check: bool,
+) -> Result<VerifiedCallTree> {
+    if !zkir_check {
+        return Ok(VerifiedCallTree {
+            reports: Vec::new(),
+            root_stats: None,
+            callee_stats: vec![None; tree.callees.len()],
+        });
+    }
+
+    let mut reports = Vec::with_capacity(1 + tree.callees.len());
+
+    let root_provable = contracts[root_on]
+        .artifact
+        .circuits()
+        .iter()
+        .any(|c| c.exported && c.proof && c.name == root_circuit);
+    let root_stats = if root_provable {
+        let verifier = get_or_compile_verifier(&mut contracts[root_on])?;
+        let report = verifier
+            .verify_call(root_circuit, &tree.root)
+            .map_err(|e| Error::Verify {
+                contract: contracts[root_on].artifact.name().to_owned(),
+                message: e.to_string(),
+            })?;
+        let stats = (report.instruction_count, report.halo2_k);
+        reports.push(report);
+        Some(stats)
+    } else {
+        None
+    };
+
+    let mut callee_stats = Vec::with_capacity(tree.callees.len());
+    for call in &tree.callees {
+        if let Some((idx, _)) = callees.get(&call.contract_address) {
+            let idx = *idx;
+            let provable = contracts[idx]
+                .artifact
+                .circuits()
+                .iter()
+                .any(|c| c.exported && c.proof && c.name == call.circuit_id);
+            if provable {
+                let verifier = get_or_compile_verifier(&mut contracts[idx])?;
+                let report = verifier
+                    .verify_callee_call(call)
+                    .map_err(|e| Error::Verify {
+                        contract: contracts[idx].artifact.name().to_owned(),
+                        message: e.to_string(),
+                    })?;
+                let stats = (report.instruction_count, report.halo2_k);
+                reports.push(report);
+                callee_stats.push(Some(stats));
+            } else {
+                callee_stats.push(None);
+            }
+        } else {
+            callee_stats.push(None);
+        }
+    }
+
+    Ok(VerifiedCallTree {
+        reports,
+        root_stats,
+        callee_stats,
+    })
+}
+
+#[cfg(not(all(feature = "zkir-check", not(feature = "ledger8"))))]
+#[allow(clippy::unnecessary_wraps)]
+fn verify_call_tree(
+    _contracts: &mut [Deployed],
+    _root_on: usize,
+    _root_circuit: &str,
+    tree: &moonproof_runtime::CallTreeResult,
+    _callees: &HashMap<ContractAddress, (usize, CalleeContract)>,
+    _zkir_check: bool,
+) -> Result<VerifiedCallTree> {
+    Ok(VerifiedCallTree {
+        reports: Vec::new(),
+        root_stats: None,
+        callee_stats: vec![None; tree.callees.len()],
+    })
+}
+
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 async fn call_tree(
     state: &mut State,
     id: ContractId,
@@ -751,11 +1078,15 @@ async fn call_tree(
     caller: &Account,
     trace_level: TraceLevel,
     collect_ir_coverage: bool,
+    zkir_check: bool,
 ) -> (Result<(CallOutcome, CallNames)>, CallDiagnostics) {
     let State {
         now,
         contracts,
         accounts,
+        one_shot_prank,
+        persistent_prank,
+        profiler,
         ..
     } = state;
     let on = match contracts.get(id.0) {
@@ -784,21 +1115,30 @@ async fn call_tree(
             CallDiagnostics::default(),
         );
     }
+    let effective_caller = one_shot_prank
+        .take()
+        .or_else(|| persistent_prank.clone())
+        .unwrap_or_else(|| caller.clone());
+
     let callees = callees_of(contracts, on);
-    let before: Vec<moonproof_simulator::Snapshot> =
-        contracts.iter().map(|d| d.sim.snapshot()).collect();
+    let before: Vec<(moonproof_simulator::Snapshot, WitnessSnapshot)> = contracts
+        .iter()
+        .map(|d| (d.sim.snapshot(), d.witnesses.snapshot()))
+        .collect();
     let restore = |contracts: &mut Vec<Deployed>| {
-        for (deployed, snapshot) in contracts.iter_mut().zip(&before) {
+        for (deployed, (snapshot, wsnap)) in contracts.iter_mut().zip(&before) {
             deployed.sim.revert_to(snapshot.clone());
+            deployed.witnesses.revert_to(wsnap.clone());
         }
     };
 
     sync_handle(contracts, id.0, on);
     let deployed = &mut contracts[id.0];
-    deployed.sim.prank(caller.coin_public_key());
+    deployed.sim.prank(effective_caller.coin_public_key());
     deployed.sim.warp(*now);
     deployed.sim.set_trace_level(trace_level);
     deployed.sim.set_ir_coverage(collect_ir_coverage);
+    let timer = Stopwatch::start();
     let tree = match deployed
         .sim
         .call_tree(circuit, args, &|address| {
@@ -808,11 +1148,14 @@ async fn call_tree(
     {
         Ok(tree) => tree,
         Err(e) => {
+            let elapsed = timer.elapsed();
             let err_trace = deployed.sim.last_trace().cloned();
             let ir_coverage = deployed
                 .sim
                 .take_last_ir_coverage()
                 .map(|snap| (name.clone(), snap));
+            restore(contracts);
+            profiler.record_failure(&name, circuit, elapsed);
             let mapped = match e {
                 moonproof_simulator::SimulatorError::Reverted { reason, .. } => Error::Reverted {
                     contract: name.clone(),
@@ -830,11 +1173,30 @@ async fn call_tree(
             );
         }
     };
+    let elapsed = timer.elapsed();
     let ir_coverage = deployed
         .sim
         .take_last_ir_coverage()
         .map(|snap| (name.clone(), snap));
     let root_address = *deployed.sim.contract_address();
+
+    // Verify live ZKIR v3.2 transcripts across root & provable callees before
+    // committing any state.
+    let verified = match verify_call_tree(contracts, on, circuit, &tree, &callees, zkir_check) {
+        Ok(v) => v,
+        Err(err) => {
+            restore(contracts);
+            profiler.record_failure(&name, circuit, elapsed);
+            return (
+                Err(err),
+                CallDiagnostics {
+                    err_trace: tree.root.trace,
+                    ir_coverage,
+                },
+            );
+        }
+    };
+
     sync_handle(contracts, on, id.0);
     for call in &tree.callees {
         if let Some((i, _)) = callees.get(&call.contract_address) {
@@ -847,13 +1209,15 @@ async fn call_tree(
     let public_data = match public_data(&tree) {
         Ok(bytes) => bytes,
         Err(e) => {
+            restore(contracts);
+            profiler.record_failure(&name, circuit, elapsed);
             return (
                 Err(fail(format!("serializing the transcript: {e}"))),
                 CallDiagnostics {
                     err_trace: None,
                     ir_coverage,
                 },
-            )
+            );
         }
     };
     let effects = CallEffects::from_ledger(&tree.root.effects);
@@ -869,21 +1233,93 @@ async fn call_tree(
         .collect();
     let mut all: Vec<([u8; 32], &CallEffects)> = vec![(root_address.0 .0, &effects)];
     all.extend(callee_effects.iter().map(|(address, e)| (*address, e)));
-    let balance_changes = match settle_tree(contracts, accounts, &all, caller.user_address()) {
-        Ok(changes) => changes,
-        Err(message) => {
-            restore(contracts);
-            return (
-                Err(fail(message)),
-                CallDiagnostics {
-                    err_trace: tree.root.trace,
-                    ir_coverage,
-                },
-            );
+    let balance_changes =
+        match settle_tree(contracts, accounts, &all, effective_caller.user_address()) {
+            Ok(changes) => changes,
+            Err(message) => {
+                restore(contracts);
+                profiler.record_failure(&name, circuit, elapsed);
+                return (
+                    Err(fail(message)),
+                    CallDiagnostics {
+                        err_trace: tree.root.trace,
+                        ir_coverage,
+                    },
+                );
+            }
+        };
+
+    // Compute structured per-contract ledger state diffs across touched
+    // primary deployments (root + cross-contract callees).
+    let mut touched_deployments = BTreeSet::new();
+    touched_deployments.insert(on);
+    for call in &tree.callees {
+        if let Some((i, _)) = callees.get(&call.contract_address) {
+            touched_deployments.insert(*i);
         }
-    };
+    }
+    let mut state_diffs = Vec::new();
+    for idx in touched_deployments {
+        let deployed = &contracts[idx];
+        let before_fields = inspect_ledger(deployed.artifact.ir(), before[idx].0.contract_state())
+            .unwrap_or_default();
+        let after_fields = inspect_ledger(deployed.artifact.ir(), deployed.sim.contract_state())
+            .unwrap_or_default();
+        let diff = diff_ledger(&before_fields, &after_fields);
+        if !diff.is_empty() {
+            state_diffs.push(ContractStateDiff {
+                contract_name: deployed.artifact.name().to_owned(),
+                contract_address: moonproof_runtime::contract_address_to_hex(
+                    deployed.sim.contract_address(),
+                ),
+                diff,
+            });
+        }
+    }
+
+    // Record 5D profiling telemetry for root + callees.
+    profiler.record_result(
+        &name,
+        circuit,
+        elapsed,
+        &tree.root,
+        verified.root_stats.map(|(instrs, _)| instrs),
+        verified.root_stats.map(|(_, k)| k),
+    );
+    for (idx, call) in tree.callees.iter().enumerate() {
+        let callee_name = callees.get(&call.contract_address).map_or_else(
+            || moonproof_runtime::contract_address_to_hex(&call.contract_address),
+            |(i, _)| contracts[*i].artifact.name().to_owned(),
+        );
+        let zkir_stats = verified.callee_stats.get(idx).copied().flatten();
+        profiler.record_sample(CallSample {
+            contract: callee_name,
+            circuit: call.circuit_id.clone(),
+            duration_us: 0,
+            public_transcript_ops: call.public_transcript.len(),
+            popeq_reads: call.popeq_read_results.len(),
+            private_transcript_outputs: call.private_transcript_outputs.len(),
+            emitted_events: 0,
+            compute_time: 0,
+            read_time: 0,
+            bytes_written: 0,
+            bytes_deleted: 0,
+            zkir_instructions: zkir_stats.map(|(instrs, _)| instrs),
+            halo2_k: zkir_stats.map(|(_, k)| k),
+            succeeded: true,
+        });
+    }
+
     let names = build_call_names(name, &tree.callees, &callees, contracts);
-    let outcome = outcome_of(tree, effects, callee_effects, balance_changes, public_data);
+    let outcome = outcome_of(
+        tree,
+        effects,
+        callee_effects,
+        balance_changes,
+        public_data,
+        verified.reports,
+        state_diffs,
+    );
     (
         Ok((outcome, names)),
         CallDiagnostics {
@@ -921,6 +1357,8 @@ fn outcome_of(
     callee_effects: Vec<([u8; 32], CallEffects)>,
     balance_changes: Vec<BalanceChange>,
     public_data: Vec<u8>,
+    zkir_reports: Vec<ZkirCheckReport>,
+    state_diffs: Vec<ContractStateDiff>,
 ) -> CallOutcome {
     CallOutcome {
         result: tree.root.result,
@@ -946,6 +1384,8 @@ fn outcome_of(
         submitted: None,
         trace: tree.root.trace,
         exposure_findings: Vec::new(),
+        zkir_reports,
+        state_diffs,
     }
 }
 
@@ -1301,7 +1741,375 @@ impl Chain {
         state.now = Timestamp::from_secs(state.now.to_secs().saturating_add(seconds));
     }
 
-    /// Save the chain's state: every contract's, and the clock.
+    /// Set the chain's block timestamp to `timestamp_secs` seconds since the
+    /// Unix epoch.
+    pub async fn warp(&self, timestamp_secs: u64) {
+        let mut state = self.state.lock().await;
+        state.now = Timestamp::from_secs(timestamp_secs);
+    }
+
+    /// Set `holder`'s exact balance of `token` to `amount` (replacing any
+    /// previous balance).
+    ///
+    /// # Errors
+    ///
+    /// When `holder` is a contract not deployed on this chain.
+    pub async fn deal(&self, holder: Holder, token: Token, amount: u128) -> Result<()> {
+        let mut state = self.state.lock().await;
+        match holder {
+            Holder::User(user) => {
+                set_user_balance(&mut state.accounts, user, token, amount);
+            }
+            Holder::Contract(address) => {
+                let idx = deployment_at(&state.contracts, address)
+                    .ok_or_else(|| Error::UnknownContractId(effects::hex(&address)))?;
+                state.contracts[idx]
+                    .sim
+                    .set_balance(token.to_ledger(), amount);
+            }
+        }
+        Ok(())
+    }
+
+    /// Override the caller account for the **next call only**.
+    pub async fn prank(&self, account: Account) {
+        let mut state = self.state.lock().await;
+        state.one_shot_prank = Some(account);
+    }
+
+    /// Override the caller account for all subsequent calls until
+    /// [`Self::stop_prank`] is called.
+    pub async fn start_prank(&self, account: Account) {
+        let mut state = self.state.lock().await;
+        state.persistent_prank = Some(account);
+    }
+
+    /// Clear any active one-shot or persistent caller prank.
+    pub async fn stop_prank(&self) {
+        let mut state = self.state.lock().await;
+        state.one_shot_prank = None;
+        state.persistent_prank = None;
+    }
+
+    /// Configure a dynamic witness override on handle `id` returning `value`
+    /// while preserving private state unchanged.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn set_witness(&self, id: ContractId, name: &str, value: RuntimeValue) -> Result<()> {
+        let state = self.state.lock().await;
+        let handle = handle_of(&state.contracts, id)?;
+        handle.witnesses.set_const(name, value);
+        Ok(())
+    }
+
+    /// Configure a dynamic witness override on handle `id` returning `value`
+    /// and rotating private state to `next_private_state`.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn set_witness_with_state(
+        &self,
+        id: ContractId,
+        name: &str,
+        value: RuntimeValue,
+        next_private_state: RuntimeValue,
+    ) -> Result<()> {
+        let state = self.state.lock().await;
+        let handle = handle_of(&state.contracts, id)?;
+        handle
+            .witnesses
+            .set_const_with_state(name, value, next_private_state);
+        Ok(())
+    }
+
+    /// Configure a scripted witness sequence on handle `id` yielding `values`
+    /// in order across successive invocations.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn set_witness_sequence(
+        &self,
+        id: ContractId,
+        name: &str,
+        values: Vec<RuntimeValue>,
+    ) -> Result<()> {
+        let state = self.state.lock().await;
+        let handle = handle_of(&state.contracts, id)?;
+        handle.witnesses.set_sequence(name, values);
+        Ok(())
+    }
+
+    /// Configure a dynamic witness callback on handle `id`.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn set_witness_handler<F>(&self, id: ContractId, name: &str, handler: F) -> Result<()>
+    where
+        F: Fn(
+                &RuntimeValue,
+                &RuntimeValue,
+            ) -> std::result::Result<(RuntimeValue, RuntimeValue), String>
+            + Send
+            + Sync
+            + 'static,
+    {
+        let state = self.state.lock().await;
+        let handle = handle_of(&state.contracts, id)?;
+        handle.witnesses.set_handler(name, handler);
+        Ok(())
+    }
+
+    /// Remove any dynamic witness override for `name` on handle `id` so calls
+    /// fall back to the host witness provider.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn remove_witness(&self, id: ContractId, name: &str) -> Result<()> {
+        let state = self.state.lock().await;
+        let handle = handle_of(&state.contracts, id)?;
+        handle.witnesses.remove(name);
+        Ok(())
+    }
+
+    /// Remove all dynamic witness overrides on handle `id` (without clearing
+    /// the recorded call log).
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn clear_witnesses(&self, id: ContractId) -> Result<()> {
+        let state = self.state.lock().await;
+        let handle = handle_of(&state.contracts, id)?;
+        handle.witnesses.clear();
+        Ok(())
+    }
+
+    /// Return all recorded witness invocations on handle `id` (both dynamic
+    /// overrides and fallback host calls) in call order.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn witness_calls(&self, id: ContractId) -> Result<Vec<WitnessCall>> {
+        let state = self.state.lock().await;
+        let handle = handle_of(&state.contracts, id)?;
+        Ok(handle.witnesses.call_log())
+    }
+
+    /// Clear the recorded witness invocation log on handle `id`.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn clear_witness_log(&self, id: ContractId) -> Result<()> {
+        let state = self.state.lock().await;
+        let handle = handle_of(&state.contracts, id)?;
+        handle.witnesses.clear_log();
+        Ok(())
+    }
+
+    /// Capture a snapshot of dynamic witness overrides, sequence cursors, and
+    /// call log on handle `id`.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn snapshot_witnesses(&self, id: ContractId) -> Result<WitnessSnapshot> {
+        let state = self.state.lock().await;
+        let handle = handle_of(&state.contracts, id)?;
+        Ok(handle.witnesses.snapshot())
+    }
+
+    /// Restore dynamic witness overrides, sequence cursors, and call log on
+    /// handle `id` from `snapshot`.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn revert_witnesses(&self, id: ContractId, snapshot: WitnessSnapshot) -> Result<()> {
+        let state = self.state.lock().await;
+        let handle = handle_of(&state.contracts, id)?;
+        handle.witnesses.revert_to(snapshot);
+        Ok(())
+    }
+
+    /// Run the static `MP001`–`MP005` privacy auditor over contract `id`'s
+    /// artifact.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id`.
+    pub async fn static_audit(&self, id: ContractId) -> Result<ContractAuditReport> {
+        Ok(self.artifact(id).await?.static_audit())
+    }
+
+    /// Audit contract `id` and fail with formatted diagnostics when any
+    /// warning (`Medium`) or error (`High`) privacy finding is present.
+    ///
+    /// # Errors
+    ///
+    /// When there is no contract `id` or the static audit reports findings.
+    pub async fn assert_privacy_clean(&self, id: ContractId) -> Result<ContractAuditReport> {
+        self.artifact(id).await?.assert_privacy_clean()
+    }
+
+    /// Aggregated 5D execution profile rows across all recorded calls on this
+    /// chain.
+    pub async fn profiler_summary(&self) -> Vec<CircuitProfile> {
+        self.state.lock().await.profiler.summary()
+    }
+
+    /// Render the 5D execution profile as an aligned Markdown/ASCII table.
+    pub async fn profiler_table(&self) -> String {
+        self.state.lock().await.profiler.pretty_table()
+    }
+
+    /// Render the 5D execution profile as a structured JSON string.
+    pub async fn profiler_json(&self) -> String {
+        self.state.lock().await.profiler.to_json().to_string()
+    }
+
+    /// Clear all recorded profiler samples on this chain.
+    pub async fn reset_profiler(&self) {
+        self.state.lock().await.profiler.clear();
+    }
+
+    /// Inspect every declared ledger field across every deployed contract on
+    /// this chain, returning `(contract_name, contract_address_hex, fields)`.
+    ///
+    /// # Errors
+    ///
+    /// When a contract's ledger state fails to decode.
+    pub async fn inspect_all_ledgers(
+        &self,
+    ) -> Result<Vec<(String, String, BTreeMap<String, LedgerValue>)>> {
+        let state = self.state.lock().await;
+        let mut out = Vec::new();
+        for (i, deployed) in state.contracts.iter().enumerate() {
+            if deployed.on != i {
+                continue;
+            }
+            let name = deployed.artifact.name().to_owned();
+            let address =
+                moonproof_runtime::contract_address_to_hex(deployed.sim.contract_address());
+            let fields = inspect_ledger(deployed.artifact.ir(), deployed.sim.contract_state())
+                .map_err(|e| Error::Ledger {
+                    contract: name.clone(),
+                    field: "<ledger>".to_owned(),
+                    message: e.to_string(),
+                })?;
+            out.push((name, address, fields));
+        }
+        Ok(out)
+    }
+
+    /// Compute structured per-contract [`ContractStateDiff`]s between
+    /// `snapshot` and the chain's current state across all deployed contracts.
+    ///
+    /// # Errors
+    ///
+    /// When `snapshot` was not taken on this chain or ledger inspection fails.
+    pub async fn diff_since(&self, snapshot: Snapshot) -> Result<Vec<ContractStateDiff>> {
+        let state = self.state.lock().await;
+        let saved = state
+            .snapshots
+            .get(&snapshot.0)
+            .ok_or(Error::UnknownSnapshot(snapshot.0))?;
+
+        let mut before: BTreeMap<String, (String, BTreeMap<String, LedgerValue>)> = BTreeMap::new();
+        for (i, sc) in saved.contracts.iter().enumerate() {
+            if sc.on != i {
+                continue;
+            }
+            let addr = sc.address.clone();
+            let name = sc.artifact.name().to_owned();
+            let fields =
+                inspect_ledger(sc.artifact.ir(), sc.sim.contract_state()).map_err(|e| {
+                    Error::Ledger {
+                        contract: name.clone(),
+                        field: "<ledger>".to_owned(),
+                        message: e.to_string(),
+                    }
+                })?;
+            before.insert(addr, (name, fields));
+        }
+
+        let mut after: BTreeMap<String, (String, BTreeMap<String, LedgerValue>)> = BTreeMap::new();
+        for (i, deployed) in state.contracts.iter().enumerate() {
+            if deployed.on != i {
+                continue;
+            }
+            let addr = moonproof_runtime::contract_address_to_hex(deployed.sim.contract_address());
+            let name = deployed.artifact.name().to_owned();
+            let fields = inspect_ledger(deployed.artifact.ir(), deployed.sim.contract_state())
+                .map_err(|e| Error::Ledger {
+                    contract: name.clone(),
+                    field: "<ledger>".to_owned(),
+                    message: e.to_string(),
+                })?;
+            after.insert(addr, (name, fields));
+        }
+
+        let empty = BTreeMap::new();
+        let mut diffs = Vec::new();
+        for (addr, (name, after_fields)) in &after {
+            let before_fields = before.get(addr).map_or(&empty, |(_, f)| f);
+            let diff = diff_ledger(before_fields, after_fields);
+            if !diff.is_empty() {
+                diffs.push(ContractStateDiff {
+                    contract_name: name.clone(),
+                    contract_address: addr.clone(),
+                    diff,
+                });
+            }
+        }
+        for (addr, (name, before_fields)) in &before {
+            if !after.contains_key(addr) {
+                let diff = diff_ledger(before_fields, &empty);
+                if !diff.is_empty() {
+                    diffs.push(ContractStateDiff {
+                        contract_name: name.clone(),
+                        contract_address: addr.clone(),
+                        diff,
+                    });
+                }
+            }
+        }
+        Ok(diffs)
+    }
+
+    /// Run `f` against this chain and always revert the chain back to its
+    /// pre-call snapshot afterward, returning whatever `f` produced.
+    ///
+    /// # Errors
+    ///
+    /// Returns any error produced by `f`, or an error if reverting the
+    /// snapshot fails.
+    pub async fn with_snapshot<'a, T, F, Fut>(&'a self, f: F) -> Result<T>
+    where
+        F: FnOnce(&'a Self) -> Fut,
+        Fut: std::future::Future<Output = Result<T>> + 'a,
+    {
+        let snap = self.snapshot().await;
+        let result = f(self).await;
+        self.revert(snap).await?;
+        result
+    }
+
+    /// Start building a stateful invariant fuzzing suite over this chain.
+    #[must_use]
+    pub fn invariants(&self) -> ChainInvariantSuite<'_> {
+        ChainInvariantSuite::new(self)
+    }
+
+    /// Save the chain's state: every contract's ledger/private/witness state,
+    /// accounts, clock, and prank settings.
     pub async fn snapshot(&self) -> Snapshot {
         let mut state = self.state.lock().await;
         let id = state.next_snapshot;
@@ -1311,17 +2119,27 @@ impl Chain {
             contracts: state
                 .contracts
                 .iter()
-                .map(|d| (d.sim.snapshot(), d.authority.clone()))
+                .map(|d| SavedContract {
+                    sim: d.sim.snapshot(),
+                    witnesses: d.witnesses.snapshot(),
+                    authority: d.authority.clone(),
+                    artifact: d.artifact.clone(),
+                    address: moonproof_runtime::contract_address_to_hex(d.sim.contract_address()),
+                    on: d.on,
+                })
                 .collect(),
             accounts: state.accounts.clone(),
+            one_shot_prank: state.one_shot_prank.clone(),
+            persistent_prank: state.persistent_prank.clone(),
         };
         state.snapshots.insert(id, saved);
         Snapshot(id)
     }
 
     /// Return the chain to `snapshot`: contracts deployed since are gone,
-    /// the others and the clock are as they were. The snapshot stays
-    /// usable, so one setup can be returned to before every test.
+    /// the others, witnesses, clock, and prank state are as they were. The
+    /// snapshot stays usable, so one setup can be returned to before every
+    /// test.
     ///
     /// # Errors
     ///
@@ -1335,15 +2153,27 @@ impl Chain {
         let now = saved.now;
         let contracts = saved.contracts.clone();
         let accounts = saved.accounts.clone();
+        let one_shot_prank = saved.one_shot_prank.clone();
+        let persistent_prank = saved.persistent_prank.clone();
         state.contracts.truncate(contracts.len());
-        for (deployed, (snap, authority)) in state.contracts.iter_mut().zip(contracts) {
-            deployed.sim.revert_to(snap);
-            deployed.authority = authority;
+        for (deployed, sc) in state.contracts.iter_mut().zip(contracts) {
+            deployed.sim.revert_to(sc.sim);
+            deployed.witnesses.revert_to(sc.witnesses);
+            deployed.authority = sc.authority;
         }
         state.now = now;
         state.accounts = accounts;
+        state.one_shot_prank = one_shot_prank;
+        state.persistent_prank = persistent_prank;
         Ok(())
     }
+}
+
+/// The contract handle at `id` (may be a deployment or a joined handle).
+fn handle_of(contracts: &[Deployed], id: ContractId) -> Result<&Deployed> {
+    contracts
+        .get(id.0)
+        .ok_or_else(|| Error::UnknownContractId(id.to_string()))
 }
 
 /// Whether `state` has an operation for `circuit`, as the ledger requires

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use moonproof_codegen_core::TypedContractIR;
 use moonproof_runtime::types::VerifierKey;
 use moonproof_runtime_ir::ir::{CircuitBody, Constructor, LedgerField, MoonIr, Witness};
+use moonproof_simulator::ContractAuditReport;
 
 use crate::error::{Error, Result};
 
@@ -324,6 +325,30 @@ impl Artifact {
                     .collect::<Vec<_>>()
                     .join(", "),
             })
+    }
+
+    /// Run the static `MP001`–`MP005` privacy auditor over this artifact's
+    /// runtime IR.
+    #[must_use]
+    pub fn static_audit(&self) -> ContractAuditReport {
+        moonproof_simulator::audit_contract(&self.name, self.ir())
+    }
+
+    /// Run the static `MP001`–`MP005` privacy auditor over this artifact and
+    /// fail with formatted diagnostics if any warning (`Medium`) or error
+    /// (`High`) finding is present.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Verify`] containing the formatted findings when the
+    /// contract fails the static privacy audit.
+    pub fn assert_privacy_clean(&self) -> Result<ContractAuditReport> {
+        moonproof_simulator::assert_privacy_clean(&self.name, self.ir()).map_err(|e| {
+            Error::Verify {
+                contract: self.name.clone(),
+                message: e.to_string(),
+            }
+        })
     }
 }
 
