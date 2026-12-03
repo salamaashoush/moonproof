@@ -5,7 +5,7 @@ name: Release Moonproof CLI, Server & VS Code Extension
 #     for 6 platforms (Linux/macOS/Windows × x64/arm64)
 #   - `install.sh` (macOS/Linux) and `install.ps1` (Windows)
 #   - `moonproof-compact-v<ver>.vsix` (VS Code / Cursor extension)
-#   - `moonproof.rb` (Homebrew formula, auto-pushed if HOMEBREW_TAP_TOKEN is set)
+#   - `moonproof.rb` (Homebrew formula, auto-pushed via HOMEBREW_TAP_DEPLOY_KEY)
 #   - `SHA256SUMS.txt` + GitHub Artifact Build Provenance Attestations
 #
 # Manual `workflow_dispatch` builds all targets and verifies packaging without
@@ -291,14 +291,25 @@ jobs:
               --generate-notes
           fi
 
-      - name: Update Homebrew tap (optional, when HOMEBREW_TAP_TOKEN is configured)
-        if: github.event_name == 'push' && env.HOMEBREW_TAP_TOKEN != ''
+      - name: Update Homebrew tap (tag push only)
+        if: github.event_name == 'push' && (env.HOMEBREW_TAP_DEPLOY_KEY != '' || env.HOMEBREW_TAP_TOKEN != '')
         env:
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           HOMEBREW_TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || format('{0}/homebrew-tap', github.repository_owner) }}
           TAG: ${{ needs.verify-version.outputs.tag }}
         run: |
-          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${HOMEBREW_TAP_REPO}.git" tap
+          set -euo pipefail
+          if [ -n "$HOMEBREW_TAP_DEPLOY_KEY" ]; then
+            KEY_FILE=$(mktemp)
+            trap 'rm -f "$KEY_FILE"' EXIT
+            printf '%s\n' "$HOMEBREW_TAP_DEPLOY_KEY" > "$KEY_FILE"
+            chmod 600 "$KEY_FILE"
+            export GIT_SSH_COMMAND="ssh -i $KEY_FILE -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+            git clone "git@github.com:${HOMEBREW_TAP_REPO}.git" tap
+          else
+            git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${HOMEBREW_TAP_REPO}.git" tap
+          fi
           mkdir -p tap/Formula
           cp release-assets/moonproof.rb tap/Formula/moonproof.rb
           cd tap
