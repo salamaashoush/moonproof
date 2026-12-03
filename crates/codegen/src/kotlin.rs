@@ -7,13 +7,131 @@
 use std::fmt::Write as _;
 
 use moonproof_codegen_core::{
-    value_conv, BindingModel, CircuitModel, PayloadShape, TypedContractIR, ValueConv,
+    is_ascii_ident, to_camel, to_pascal, value_conv, BindingModel, CircuitModel, PayloadShape,
+    TypedContractIR, ValueConv,
 };
 use moonproof_runtime_ir::ir::{Argument, Storage, TypeDescriptor};
 
 use crate::{pascal_case, snake_case, EmittedContract, RenderError};
 
 const LANG: &str = "kotlin";
+
+fn escape_kt_keyword(ident: &str) -> String {
+    const KT_KEYWORDS: &[&str] = &[
+        "as",
+        "break",
+        "class",
+        "continue",
+        "do",
+        "else",
+        "false",
+        "for",
+        "fun",
+        "if",
+        "in",
+        "interface",
+        "is",
+        "null",
+        "object",
+        "package",
+        "return",
+        "super",
+        "this",
+        "throw",
+        "true",
+        "try",
+        "typealias",
+        "typeof",
+        "val",
+        "var",
+        "when",
+        "while",
+    ];
+    if KT_KEYWORDS.contains(&ident) {
+        format!("`{ident}`")
+    } else {
+        ident.to_owned()
+    }
+}
+
+fn kt_stem(raw: &str) -> String {
+    if is_ascii_ident(raw) {
+        raw.to_owned()
+    } else {
+        to_camel(raw)
+    }
+}
+
+fn kt_ident(raw: &str) -> String {
+    escape_kt_keyword(&kt_stem(raw))
+}
+
+fn kt_param(raw: &str) -> String {
+    let id = kt_ident(raw);
+    if id == "ctx" {
+        "ctx_".to_owned()
+    } else {
+        id
+    }
+}
+
+pub(crate) fn kt_member_key(raw: &str) -> String {
+    let base = to_camel(raw);
+    if base == "_" {
+        return base;
+    }
+    escape_kt_keyword(&base)
+}
+
+pub(crate) fn kt_param_key(raw: &str) -> String {
+    let id = kt_member_key(raw);
+    if id == "ctx" {
+        "ctx_".to_owned()
+    } else {
+        id
+    }
+}
+
+pub(crate) fn kt_type(raw: &str) -> String {
+    let base = if is_ascii_ident(raw) {
+        raw.to_owned()
+    } else {
+        to_pascal(raw)
+    };
+    if base == "_" {
+        return base;
+    }
+    escape_kt_keyword(&base)
+}
+
+fn kt_package_seg(raw: &str) -> String {
+    let mut seg = snake_case(raw);
+    if seg.is_empty() || seg == "_" {
+        return "contract".to_owned();
+    }
+    if seg.as_bytes()[0].is_ascii_digit() {
+        seg.insert(0, '_');
+    }
+    escape_kt_keyword(&seg)
+}
+
+fn kt_str(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '$' => out.push_str("\\$"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
 
 /// Kotlin expression lowering `expr` (a host-typed value) into a
 /// `RuntimeValue`. See [`moonproof_codegen_core::convert`] for why each
@@ -38,11 +156,15 @@ fn conv_kt(conv: &ValueConv, expr: &str) -> String {
             )
         }
         ValueConv::Tuple(parts) => {
-            let items: Vec<String> = parts
-                .iter()
-                .zip(TUPLE_ACCESSORS_KT)
-                .map(|(c, acc)| conv_kt(c, &format!("{expr}.{acc}")))
-                .collect();
+            let items: Vec<String> = if parts.len() == 1 {
+                vec![conv_kt(&parts[0], expr)]
+            } else {
+                parts
+                    .iter()
+                    .zip(TUPLE_ACCESSORS_KT)
+                    .map(|(c, acc)| conv_kt(c, &format!("{expr}.{acc}")))
+                    .collect()
+            };
             format!("RuntimeValue.Array(listOf({}))", items.join(", "))
         }
         ValueConv::JubjubPoint | ValueConv::Curve25519Point => format!(
@@ -97,9 +219,9 @@ fn payload_kt(
 ) -> Result<String, RenderError> {
     let arg_expr = |n: &str| -> String {
         if prefix.is_empty() {
-            n.to_owned()
+            kt_param(n)
         } else {
-            format!("{prefix}.{n}")
+            format!("{prefix}.{}", kt_ident(n))
         }
     };
     Ok(match payload {
@@ -130,8 +252,8 @@ fn argument_named<'a>(arguments: &'a [Argument], name: &str) -> Result<&'a Argum
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let name = &typed.contract_name;
-    let cap = pascal_case(name);
-    let pkg_seg = snake_case(name);
+    let cap = kt_type(&pascal_case(name));
+    let pkg_seg = kt_package_seg(name);
     // kotlin keeps its own pascal_case call above (identical output to
     // the model's) so the package-segment derivation stays local.
     // Project-scoped Kotlin package: `<project>.contracts.<name>`.
@@ -142,7 +264,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let project_pkg = if typed.project_name.is_empty() {
         "app".to_owned()
     } else {
-        snake_case(&typed.project_name)
+        kt_package_seg(&typed.project_name)
     };
     let model = BindingModel::build(typed).map_err(|e| RenderError::new(LANG, e.to_string()))?;
 
@@ -258,8 +380,13 @@ fn write_args_class(
     } else {
         writeln!(s, "data class {cap}Args(").map_err(render_err)?;
         for a in model.constructor.arguments {
-            writeln!(s, "    val {}: {},", a.name, descriptor_kt(&a.arg_type))
-                .map_err(render_err)?;
+            writeln!(
+                s,
+                "    val {}: {},",
+                kt_ident(&a.name),
+                descriptor_kt(&a.arg_type)
+            )
+            .map_err(render_err)?;
         }
         writeln!(s, ")\n").map_err(render_err)?;
     }
@@ -282,7 +409,7 @@ fn write_ledger_class(
         writeln!(s, "data class {cap}Ledger(").map_err(render_err)?;
         for (_, f) in exported {
             let ty = ledger_field_kt(&f.storage);
-            writeln!(s, "    val {}: {ty},", f.name).map_err(render_err)?;
+            writeln!(s, "    val {}: {ty},", kt_ident(&f.name)).map_err(render_err)?;
         }
         writeln!(s, ")\n").map_err(render_err)?;
     }
@@ -296,11 +423,12 @@ fn write_contract_class(
     cap: &str,
 ) -> Result<(), RenderError> {
     let cbor_b64 = &model.meta.cbor_base64;
+    let name_lit = kt_str(name);
     let provable_list = model
         .meta
         .provable_circuits
         .iter()
-        .map(|n| format!("\"{n}\""))
+        .map(|n| kt_str(n))
         .collect::<Vec<_>>()
         .join(", ");
 
@@ -323,14 +451,14 @@ fn write_contract_class(
     // `Registry.CONTRACT_NAME` — no top-level collision.
     let mut vk_lines = String::new();
     for (k, v) in &model.meta.verifier_key_digests {
-        let _ = writeln!(vk_lines, "            \"{k}\" to \"{v}\",");
+        let _ = writeln!(vk_lines, "            {} to {},", kt_str(k), kt_str(v));
     }
 
     writeln!(
         s,
         "class {cap}(witnesses: Witnesses) {{\n    \
              companion object {{\n        \
-                 const val CONTRACT_NAME: String = \"{name}\"\n        \
+                 const val CONTRACT_NAME: String = {name_lit}\n        \
                  val PROVABLE_CIRCUITS: List<String> = listOf({provable_list})\n        \
                  val VERIFIER_KEY_DIGESTS: Map<String, String> = mapOf(\n{vk_lines}        \
                  )\n        \
@@ -376,18 +504,17 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), R
         let parts: Vec<String> = c
             .arguments
             .iter()
-            .map(|a| format!("{}: {}", a.name, descriptor_kt(&a.arg_type)))
+            .map(|a| format!("{}: {}", kt_param(&a.name), descriptor_kt(&a.arg_type)))
             .collect();
         format!(", {}", parts.join(", "))
     };
     let args_payload = payload_kt(&c.payload, c.arguments, "")?;
+    let method = kt_ident(c.name);
+    let raw_lit = kt_str(c.name);
     writeln!(
         s,
-        "    suspend fun {n}(ctx: CircuitContext{args_decl}): CircuitResults =\n        \
-             executable.runCircuit(\"{n}\", ctx, {args_payload})",
-        n = c.name,
-        args_decl = args_decl,
-        args_payload = args_payload,
+        "    suspend fun {method}(ctx: CircuitContext{args_decl}): CircuitResults =\n        \
+             executable.runCircuit({raw_lit}, ctx, {args_payload})",
     )
     .map_err(render_err)?;
     Ok(())
@@ -404,7 +531,7 @@ fn build_kt_ledger_body(
     }
     writeln!(body, "        return {cap}Ledger(").map_err(render_err)?;
     for &(idx, f) in ledger {
-        let n = &f.name;
+        let n = kt_ident(&f.name);
         let line = match &f.storage {
             // Counter is u128 on the Rust side; the FFI marshals it
             // as a decimal string (UniFFI 0.31's FFI tops at u64).
@@ -459,56 +586,57 @@ fn write_handle_class(
         let args_decl: String = c
             .arguments
             .iter()
-            .map(|a| format!("{}: {}", a.name, descriptor_kt(&a.arg_type)))
+            .map(|a| format!("{}: {}", kt_param(&a.name), descriptor_kt(&a.arg_type)))
             .collect::<Vec<_>>()
             .join(", ");
         let mut rv_items = Vec::with_capacity(c.arguments.len());
         for a in c.arguments {
-            rv_items.push(arg_conv_kt(a, &a.name)?);
+            rv_items.push(arg_conv_kt(a, &kt_param(&a.name))?);
         }
         let call_args = if rv_items.is_empty() {
             String::new()
         } else {
             format!(", {}", rv_items.join(", "))
         };
-        let n_pas = pascal_case(c.name);
+        let method = kt_ident(c.name);
+        let stem = kt_stem(c.name);
+        let n_pas = to_pascal(c.name);
+        let raw_lit = kt_str(c.name);
         let (ret_ty, call_expr) = kt_return_decode(c.name, c.result_type, &call_args);
         writeln!(
             s,
-            "    suspend fun {n}({args_decl}): {ret_ty} = {call_expr}\n    \
-             suspend fun {n}Tx({args_decl}): Receipt = contract.tx(\"{n}\"{call_args})\n    \
-             suspend fun prove{n_pas}({args_decl}): ByteArray = contract.prove(\"{n}\"{call_args})\n",
-            n = c.name,
+            "    suspend fun {method}({args_decl}): {ret_ty} = {call_expr}\n    \
+             suspend fun {stem}Tx({args_decl}): Receipt = contract.tx({raw_lit}{call_args})\n    \
+             suspend fun prove{n_pas}({args_decl}): ByteArray = contract.prove({raw_lit}{call_args})\n",
         )
         .map_err(render_err)?;
     }
 
     for (_, f) in model.exported_ledger() {
-        let f_pas = pascal_case(&f.name);
+        let f_pas = to_pascal(&f.name);
+        let f_stem = kt_stem(&f.name);
+        let raw_lit = kt_str(&f.name);
         match &f.storage {
             Storage::Counter => {
                 writeln!(
                     s,
-                    "    suspend fun read{f_pas}(): Long = contract.readLong(\"{n}\")",
-                    n = f.name,
+                    "    suspend fun read{f_pas}(): Long = contract.readLong({raw_lit})",
                 )
                 .map_err(render_err)?;
             }
             Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. } => {
                 writeln!(
                     s,
-                    "    suspend fun read{f_pas}(): Any? = contract.read(\"{n}\")\n    \
-                     suspend fun {n}MerklePath(leaf: ByteArray, index: ULong? = null): RuntimeValue? =\n        \
-                         contract.merklePath(\"{n}\", leaf, index)",
-                    n = f.name,
+                    "    suspend fun read{f_pas}(): Any? = contract.read({raw_lit})\n    \
+                     suspend fun {f_stem}MerklePath(leaf: ByteArray, index: ULong? = null): RuntimeValue? =\n        \
+                         contract.merklePath({raw_lit}, leaf, index)",
                 )
                 .map_err(render_err)?;
             }
             _ => {
                 writeln!(
                     s,
-                    "    suspend fun read{f_pas}(): Any? = contract.read(\"{n}\")",
-                    n = f.name,
+                    "    suspend fun read{f_pas}(): Any? = contract.read({raw_lit})",
                 )
                 .map_err(render_err)?;
             }
@@ -523,17 +651,18 @@ fn kt_return_decode(
     result_type: &TypeDescriptor,
     call_args: &str,
 ) -> (String, String) {
+    let raw_lit = kt_str(circuit_name);
     match result_type {
         TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
             kt_return_decode(circuit_name, of, call_args)
         }
         TypeDescriptor::Tuple { types } if types.is_empty() => (
             "Unit".to_owned(),
-            format!("run {{ contract.call(\"{circuit_name}\"{call_args}); Unit }}"),
+            format!("run {{ contract.call({raw_lit}{call_args}); Unit }}"),
         ),
         TypeDescriptor::Boolean => (
             "Boolean".to_owned(),
-            format!("contract.call(\"{circuit_name}\"{call_args}) as Boolean"),
+            format!("contract.call({raw_lit}{call_args}) as Boolean"),
         ),
         TypeDescriptor::Bytes { .. }
         | TypeDescriptor::Field
@@ -545,27 +674,35 @@ fn kt_return_decode(
         | TypeDescriptor::Curve25519Base
         | TypeDescriptor::Curve25519Scalar => (
             "ByteArray".to_owned(),
-            format!("contract.call(\"{circuit_name}\"{call_args}) as ByteArray"),
+            format!("contract.call({raw_lit}{call_args}) as ByteArray"),
         ),
         TypeDescriptor::Opaque { ts_type } if ts_type == "Uint8Array" => (
             "ByteArray".to_owned(),
-            format!("contract.call(\"{circuit_name}\"{call_args}) as ByteArray"),
+            format!("contract.call({raw_lit}{call_args}) as ByteArray"),
         ),
         TypeDescriptor::Opaque { ts_type } if ts_type == "string" => (
             "String".to_owned(),
-            format!("contract.call(\"{circuit_name}\"{call_args}) as String"),
+            format!("contract.call({raw_lit}{call_args}) as String"),
         ),
         TypeDescriptor::Counter | TypeDescriptor::Uint { .. } => (
             "java.math.BigInteger".to_owned(),
-            format!("contract.call(\"{circuit_name}\"{call_args}) as java.math.BigInteger"),
+            format!("contract.call({raw_lit}{call_args}) as java.math.BigInteger"),
         ),
-        TypeDescriptor::Enum { name, .. } => (
-            name.clone(),
-            format!("{name}.valueOf(contract.call(\"{circuit_name}\"{call_args}) as String)"),
-        ),
+        TypeDescriptor::Enum { name, elements } => {
+            let ty = kt_type(name);
+            let decode_fn = if elements.iter().any(|v| kt_type(v) != *v) {
+                "fromWire"
+            } else {
+                "valueOf"
+            };
+            (
+                ty.clone(),
+                format!("{ty}.{decode_fn}(contract.call({raw_lit}{call_args}) as String)"),
+            )
+        }
         _ => (
             "Any?".to_owned(),
-            format!("contract.call(\"{circuit_name}\"{call_args})"),
+            format!("contract.call({raw_lit}{call_args})"),
         ),
     }
 }
@@ -614,23 +751,21 @@ pub(crate) fn descriptor_kt(d: &TypeDescriptor) -> String {
             other => other.to_string(),
         },
         TypeDescriptor::Vector { elt_type, .. } => format!("List<{}>", descriptor_kt(elt_type)),
-        TypeDescriptor::Tuple { types } => {
-            if types.is_empty() {
-                "Unit".into()
-            } else {
-                format!(
-                    "Triple<{}>",
-                    types
-                        .iter()
-                        .map(descriptor_kt)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
-            }
-        }
+        TypeDescriptor::Tuple { types } => match types.as_slice() {
+            [] => "Unit".into(),
+            [only] => descriptor_kt(only),
+            [a, b] => format!("Pair<{}, {}>", descriptor_kt(a), descriptor_kt(b)),
+            [a, b, c] => format!(
+                "Triple<{}, {}, {}>",
+                descriptor_kt(a),
+                descriptor_kt(b),
+                descriptor_kt(c)
+            ),
+            _ => "List<Any?>".into(),
+        },
         TypeDescriptor::Struct { name, .. }
         | TypeDescriptor::Enum { name, .. }
-        | TypeDescriptor::Alias { name, .. } => name.clone(),
+        | TypeDescriptor::Alias { name, .. } => kt_type(name),
         TypeDescriptor::Contract { .. } => leaves.contract.clone(),
         TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_kt(of),
@@ -651,20 +786,32 @@ pub(crate) fn descriptor_kt(d: &TypeDescriptor) -> String {
 fn render_nominal(d: &TypeDescriptor, out: &mut String) {
     match d {
         TypeDescriptor::Struct { name, elements } => {
-            let _ = writeln!(out, "data class {name}(");
+            let ty = kt_type(name);
+            if elements.is_empty() {
+                let _ = writeln!(out, "class {ty}\n");
+                let _ = writeln!(out, "fun {ty}.toRuntimeValue(): RuntimeValue =");
+                let _ = writeln!(out, "    RuntimeValue.Object(emptyList())\n");
+                return;
+            }
+            let _ = writeln!(out, "data class {ty}(");
             for f in elements {
-                let _ = writeln!(out, "    val {}: {},", f.name, descriptor_kt(&f.field_type));
+                let _ = writeln!(
+                    out,
+                    "    val {}: {},",
+                    kt_ident(&f.name),
+                    descriptor_kt(&f.field_type)
+                );
             }
             if crate::is_oz_either_struct(name, elements) {
                 let _ = writeln!(
                     out,
                     ") {{\n    companion object {{\n        \
-                         fun coinPublicKey(bytes: ByteArray): {name} = {name}(\n            \
+                         fun coinPublicKey(bytes: ByteArray): {ty} = {ty}(\n            \
                              is_left = true,\n            \
                              left = ZswapCoinPublicKey(bytes),\n            \
                              right = ContractAddress(ByteArray(32)),\n        \
                          )\n\n        \
-                         fun contract(bytes: ByteArray): {name} = {name}(\n            \
+                         fun contract(bytes: ByteArray): {ty} = {ty}(\n            \
                              is_left = false,\n            \
                              left = ZswapCoinPublicKey(ByteArray(32)),\n            \
                              right = ContractAddress(bytes),\n        \
@@ -676,32 +823,57 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
 
             // Lowering to the FFI's `RuntimeValue`. Emitted as an
             // extension so the data class stays a plain record.
-            let _ = writeln!(out, "fun {name}.toRuntimeValue(): RuntimeValue =");
+            let _ = writeln!(out, "fun {ty}.toRuntimeValue(): RuntimeValue =");
             let _ = writeln!(out, "    RuntimeValue.Object(listOf(");
             for f in elements {
                 // A field whose descriptor has no lowering cannot
                 // appear in a value the FFI accepts; passing the field
                 // through unchanged surfaces that at the Kotlin type
                 // check rather than silently mis-encoding.
+                let field_id = kt_ident(&f.name);
                 let inner = value_conv(&f.field_type).map_or_else(
-                    |_| format!("this.{}", f.name),
-                    |c| conv_kt(&c, &format!("this.{}", f.name)),
+                    |_| format!("this.{field_id}"),
+                    |c| conv_kt(&c, &format!("this.{field_id}")),
                 );
-                let _ = writeln!(out, "        RuntimeValueEntry(\"{}\", {inner}),", f.name);
+                let _ = writeln!(
+                    out,
+                    "        RuntimeValueEntry({}, {inner}),",
+                    kt_str(&f.name)
+                );
             }
             let _ = writeln!(out, "    ))\n");
         }
         TypeDescriptor::Enum { name, elements } => {
-            let _ = writeln!(out, "enum class {name} {{");
-            for v in elements {
-                let _ = writeln!(out, "    {v},");
+            let ty = kt_type(name);
+            let needs_wire = elements.iter().any(|v| kt_type(v) != *v);
+            if needs_wire {
+                let _ = writeln!(out, "enum class {ty}(val wireName: String) {{");
+                for (idx, v) in elements.iter().enumerate() {
+                    let sep = if idx + 1 == elements.len() { ";" } else { "," };
+                    let _ = writeln!(out, "    {}({}){sep}", kt_type(v), kt_str(v));
+                }
+                let _ = writeln!(
+                    out,
+                    "\n    companion object {{\n        \
+                         fun fromWire(wire: String): {ty} = entries.first {{ it.wireName == wire }}\n    \
+                     }}\n}}\n"
+                );
+                let _ = writeln!(
+                    out,
+                    "fun {ty}.toRuntimeValue(): RuntimeValue = RuntimeValue.Str(this.wireName)\n"
+                );
+            } else {
+                let _ = writeln!(out, "enum class {ty} {{");
+                for v in elements {
+                    let _ = writeln!(out, "    {v},");
+                }
+                let _ = writeln!(out, "}}\n");
+                // `encode_enum` resolves the variant by name, not ordinal.
+                let _ = writeln!(
+                    out,
+                    "fun {ty}.toRuntimeValue(): RuntimeValue = RuntimeValue.Str(this.name)\n"
+                );
             }
-            let _ = writeln!(out, "}}\n");
-            // `encode_enum` resolves the variant by name, not ordinal.
-            let _ = writeln!(
-                out,
-                "fun {name}.toRuntimeValue(): RuntimeValue = RuntimeValue.Str(this.name)\n"
-            );
         }
         _ => {}
     }

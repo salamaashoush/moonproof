@@ -18,7 +18,90 @@
 
 use std::fmt::Write as _;
 
-use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
+use moonproof_codegen_core::{
+    is_ascii_ident, to_pascal, to_snake, BindingModel, CircuitModel, PayloadShape, TypedContractIR,
+};
+
+fn escape_py_keyword(ident: &str) -> String {
+    const PY_KEYWORDS: &[&str] = &[
+        "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class",
+        "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global",
+        "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return",
+        "try", "while", "with", "yield",
+    ];
+    if PY_KEYWORDS.contains(&ident) {
+        format!("{ident}_")
+    } else {
+        ident.to_owned()
+    }
+}
+
+fn py_stem(raw: &str) -> String {
+    if is_ascii_ident(raw) {
+        raw.to_owned()
+    } else {
+        to_snake(raw)
+    }
+}
+
+fn py_ident(raw: &str) -> String {
+    escape_py_keyword(&py_stem(raw))
+}
+
+fn py_param(raw: &str) -> String {
+    let id = py_ident(raw);
+    if matches!(id.as_str(), "self" | "ctx") {
+        format!("{id}_")
+    } else {
+        id
+    }
+}
+
+pub(crate) fn py_member_key(raw: &str) -> String {
+    let base = to_snake(raw);
+    if base == "_" {
+        return base;
+    }
+    escape_py_keyword(&base)
+}
+
+pub(crate) fn py_param_key(raw: &str) -> String {
+    let id = py_member_key(raw);
+    if matches!(id.as_str(), "self" | "ctx") {
+        format!("{id}_")
+    } else {
+        id
+    }
+}
+
+pub(crate) fn py_type(raw: &str) -> String {
+    let base = if is_ascii_ident(raw) {
+        raw.to_owned()
+    } else {
+        to_pascal(raw)
+    };
+    if base == "_" {
+        return base;
+    }
+    escape_py_keyword(&base)
+}
+
+fn py_str(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
 
 /// The single `RuntimeValue` an argument list lowers into.
 ///
@@ -29,13 +112,20 @@ use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedCont
 /// through it, which is what an emit that passed the bare value was
 /// missing.
 fn payload_py(payload: &PayloadShape<'_>, prefix: &str) -> String {
+    let arg_ref = |n: &str| {
+        if prefix.is_empty() {
+            py_param(n)
+        } else {
+            format!("{prefix}{}", py_ident(n))
+        }
+    };
     match payload {
         PayloadShape::Null => "RuntimeValue.NULL()".to_owned(),
-        PayloadShape::Single(n) => format!("to_runtime_value({prefix}{n})"),
+        PayloadShape::Single(n) => format!("to_runtime_value({})", arg_ref(n)),
         PayloadShape::Array(names) => {
             let items: Vec<String> = names
                 .iter()
-                .map(|n| format!("to_runtime_value({prefix}{n})"))
+                .map(|n| format!("to_runtime_value({})", arg_ref(n)))
                 .collect();
             format!("RuntimeValue.ARRAY(items=[{}])", items.join(", "))
         }
@@ -50,7 +140,7 @@ const LANG: &str = "python";
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let model = BindingModel::build(typed).map_err(|e| RenderError::new(LANG, e.to_string()))?;
     let name = &model.meta.name;
-    let cap = &model.meta.pascal;
+    let cap = py_type(&model.meta.pascal);
 
     let mut s = String::new();
 
@@ -66,10 +156,10 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         s.push('\n');
     }
 
-    write_args_class(&mut s, &model, cap)?;
-    write_ledger_class(&mut s, &model, cap)?;
-    write_handle_class(&mut s, &model, cap)?;
-    write_contract_class(&mut s, &model, name, cap)?;
+    write_args_class(&mut s, &model, &cap)?;
+    write_ledger_class(&mut s, &model, &cap)?;
+    write_handle_class(&mut s, &model, &cap)?;
+    write_contract_class(&mut s, &model, name, &cap)?;
 
     // ----- _<Cap>Circuits dispatcher (private — accessed via Contract.circuits) -----
     writeln!(s, "class _{cap}Circuits:").map_err(render_err)?;
@@ -167,7 +257,13 @@ fn write_args_class(
     } else {
         writeln!(s, "@dataclass\nclass {cap}Args:").map_err(render_err)?;
         for a in model.constructor.arguments {
-            writeln!(s, "    {}: {}", a.name, descriptor_py(&a.arg_type)).map_err(render_err)?;
+            writeln!(
+                s,
+                "    {}: {}",
+                py_ident(&a.name),
+                descriptor_py(&a.arg_type)
+            )
+            .map_err(render_err)?;
         }
         writeln!(s).map_err(render_err)?;
     }
@@ -187,7 +283,7 @@ fn write_ledger_class(
     } else {
         for (_, f) in exported {
             let ty = ledger_field_py(&f.storage);
-            writeln!(s, "    {}: {ty}", f.name).map_err(render_err)?;
+            writeln!(s, "    {}: {ty}", py_ident(&f.name)).map_err(render_err)?;
         }
         writeln!(s).map_err(render_err)?;
     }
@@ -201,12 +297,13 @@ fn write_contract_class(
     cap: &str,
 ) -> Result<(), RenderError> {
     let cbor_b64 = &model.meta.cbor_base64;
+    let name_lit = py_str(name);
     // ----- <Cap> contract class -----
     let provable_list = model
         .meta
         .provable_circuits
         .iter()
-        .map(|n| format!("\"{n}\""))
+        .map(|n| py_str(n))
         .collect::<Vec<_>>()
         .join(", ");
 
@@ -222,13 +319,13 @@ fn write_contract_class(
              \"\"\"\n    \
              # ----- per-contract metadata (class statics — disambiguates when\n    \
              # multiple contracts are imported into the same module). -----\n    \
-             CONTRACT_NAME: str = \"{name}\"\n    \
+             CONTRACT_NAME: str = {name_lit}\n    \
              PROVABLE_CIRCUITS: tuple[str, ...] = ({provable_list},)"
     )
     .map_err(render_err)?;
     writeln!(s, "    VERIFIER_KEY_DIGESTS: dict[str, str] = {{").map_err(render_err)?;
     for (k, v) in &model.meta.verifier_key_digests {
-        writeln!(s, "        \"{k}\": \"{v}\",").map_err(render_err)?;
+        writeln!(s, "        {}: {},", py_str(k), py_str(v)).map_err(render_err)?;
     }
     writeln!(s, "    }}").map_err(render_err)?;
     writeln!(
@@ -361,7 +458,7 @@ fn write_handle_class(
             let parts: Vec<String> = c
                 .arguments
                 .iter()
-                .map(|a| format!("{}: {}", a.name, descriptor_py(&a.arg_type)))
+                .map(|a| format!("{}: {}", py_param(&a.name), descriptor_py(&a.arg_type)))
                 .collect();
             format!(", {}", parts.join(", "))
         };
@@ -371,52 +468,53 @@ fn write_handle_class(
             let parts: Vec<String> = c
                 .arguments
                 .iter()
-                .map(|a| format!("to_runtime_value({})", a.name))
+                .map(|a| format!("to_runtime_value({})", py_param(&a.name)))
                 .collect();
             format!(", {}", parts.join(", "))
         };
+        let method = py_ident(c.name);
+        let stem = py_stem(c.name);
+        let raw_lit = py_str(c.name);
         let (ret_ann, call_stmt) = py_return_annotation_and_call(c.name, c.result_type, &call_args);
         writeln!(
             s,
-            "    def {n}(self{args_decl}) -> {ret_ann}:\n        \
+            "    def {method}(self{args_decl}) -> {ret_ann}:\n        \
                  {call_stmt}\n\n    \
-             def {n}_tx(self{args_decl}) -> Receipt:\n        \
-                 return self._contract.tx(\"{n}\"{call_args})\n\n    \
-             def prove_{n}(self{args_decl}) -> bytes:\n        \
-                 return self._contract.prove(\"{n}\"{call_args})\n",
-            n = c.name,
+             def {stem}_tx(self{args_decl}) -> Receipt:\n        \
+                 return self._contract.tx({raw_lit}{call_args})\n\n    \
+             def prove_{stem}(self{args_decl}) -> bytes:\n        \
+                 return self._contract.prove({raw_lit}{call_args})\n",
         )
         .map_err(render_err)?;
     }
 
     for (_, f) in model.exported_ledger() {
+        let stem = py_stem(&f.name);
+        let raw_lit = py_str(&f.name);
         match &f.storage {
             Storage::Counter => {
                 writeln!(
                     s,
-                    "    def read_{n}(self) -> int:\n        \
-                         return int(self._contract.read(\"{n}\"))\n",
-                    n = f.name,
+                    "    def read_{stem}(self) -> int:\n        \
+                         return int(self._contract.read({raw_lit}))\n",
                 )
                 .map_err(render_err)?;
             }
             Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. } => {
                 writeln!(
                     s,
-                    "    def read_{n}(self) -> Any:\n        \
-                         return self._contract.read(\"{n}\")\n\n    \
-                     def {n}_merkle_path(self, leaf: bytes, index: Optional[int] = None) -> Any:\n        \
-                         return self._contract.merkle_path(\"{n}\", leaf, index)\n",
-                    n = f.name,
+                    "    def read_{stem}(self) -> Any:\n        \
+                         return self._contract.read({raw_lit})\n\n    \
+                     def {stem}_merkle_path(self, leaf: bytes, index: Optional[int] = None) -> Any:\n        \
+                         return self._contract.merkle_path({raw_lit}, leaf, index)\n",
                 )
                 .map_err(render_err)?;
             }
             _ => {
                 writeln!(
                     s,
-                    "    def read_{n}(self) -> Any:\n        \
-                         return self._contract.read(\"{n}\")\n",
-                    n = f.name,
+                    "    def read_{stem}(self) -> Any:\n        \
+                         return self._contract.read({raw_lit})\n",
                 )
                 .map_err(render_err)?;
             }
@@ -430,17 +528,18 @@ fn py_return_annotation_and_call(
     result_type: &TypeDescriptor,
     call_args: &str,
 ) -> (String, String) {
+    let raw_lit = py_str(circuit_name);
     match result_type {
         TypeDescriptor::Cell { of } | TypeDescriptor::Alias { of, .. } => {
             py_return_annotation_and_call(circuit_name, of, call_args)
         }
         TypeDescriptor::Tuple { types } if types.is_empty() => (
             "None".to_owned(),
-            format!("self._contract.call(\"{circuit_name}\"{call_args})"),
+            format!("self._contract.call({raw_lit}{call_args})"),
         ),
         TypeDescriptor::Boolean => (
             "bool".to_owned(),
-            format!("return bool(self._contract.call(\"{circuit_name}\"{call_args}))"),
+            format!("return bool(self._contract.call({raw_lit}{call_args}))"),
         ),
         TypeDescriptor::Bytes { .. }
         | TypeDescriptor::Field
@@ -452,27 +551,27 @@ fn py_return_annotation_and_call(
         | TypeDescriptor::Curve25519Base
         | TypeDescriptor::Curve25519Scalar => (
             "bytes".to_owned(),
-            format!("return bytes(self._contract.call(\"{circuit_name}\"{call_args}))"),
+            format!("return bytes(self._contract.call({raw_lit}{call_args}))"),
         ),
         TypeDescriptor::Opaque { ts_type } if ts_type == "Uint8Array" => (
             "bytes".to_owned(),
-            format!("return bytes(self._contract.call(\"{circuit_name}\"{call_args}))"),
+            format!("return bytes(self._contract.call({raw_lit}{call_args}))"),
         ),
         TypeDescriptor::Opaque { ts_type } if ts_type == "string" => (
             "str".to_owned(),
-            format!("return str(self._contract.call(\"{circuit_name}\"{call_args}))"),
+            format!("return str(self._contract.call({raw_lit}{call_args}))"),
         ),
         TypeDescriptor::Counter | TypeDescriptor::Uint { .. } => (
             "int".to_owned(),
-            format!("return int(self._contract.call(\"{circuit_name}\"{call_args}))"),
+            format!("return int(self._contract.call({raw_lit}{call_args}))"),
         ),
         TypeDescriptor::Enum { name, .. } => (
-            name.clone(),
-            format!("return self._contract.call(\"{circuit_name}\"{call_args})"),
+            py_type(name),
+            format!("return self._contract.call({raw_lit}{call_args})"),
         ),
         _ => (
             "Any".to_owned(),
-            format!("return self._contract.call(\"{circuit_name}\"{call_args})"),
+            format!("return self._contract.call({raw_lit}{call_args})"),
         ),
     }
 }
@@ -492,20 +591,18 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), R
         let parts: Vec<String> = c
             .arguments
             .iter()
-            .map(|a| format!("{}: {}", a.name, descriptor_py(&a.arg_type)))
+            .map(|a| format!("{}: {}", py_param(&a.name), descriptor_py(&a.arg_type)))
             .collect();
         format!(", {}", parts.join(", "))
     };
     let args_payload = payload_py(&c.payload, "");
     let ret = descriptor_py(c.result_type);
+    let method = py_ident(c.name);
+    let raw_lit = py_str(c.name);
     writeln!(
         s,
-        "    async def {n}(self, ctx: CircuitContext{args_decl}) -> CircuitResults:\n        \
-             return await run_circuit(self._executable, \"{n}\", ctx, {args_payload})  # returns {ret}\n",
-        n = c.name,
-        args_decl = args_decl,
-        args_payload = args_payload,
-        ret = ret,
+        "    async def {method}(self, ctx: CircuitContext{args_decl}) -> CircuitResults:\n        \
+             return await run_circuit(self._executable, {raw_lit}, ctx, {args_payload})  # returns {ret}\n",
     )
     .map_err(render_err)?;
     Ok(())
@@ -516,7 +613,7 @@ fn emit_ledger_field_reader(
     idx: usize,
     f: &moonproof_runtime_ir::ir::LedgerField,
 ) -> Result<(), RenderError> {
-    let n = &f.name;
+    let n = py_ident(&f.name);
     let line = match &f.storage {
         Storage::Counter => {
             format!("            {n}=int(handle.read_counter_field({idx})),")
@@ -605,7 +702,7 @@ pub(crate) fn descriptor_py(d: &TypeDescriptor) -> String {
         }
         TypeDescriptor::Struct { name, .. }
         | TypeDescriptor::Enum { name, .. }
-        | TypeDescriptor::Alias { name, .. } => name.clone(),
+        | TypeDescriptor::Alias { name, .. } => py_type(name),
         TypeDescriptor::Contract { .. } => leaves.contract.clone(),
         TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_py(of),
@@ -629,28 +726,49 @@ pub(crate) fn descriptor_py(d: &TypeDescriptor) -> String {
 fn render_nominal(d: &TypeDescriptor, out: &mut String) {
     match d {
         TypeDescriptor::Struct { name, elements } => {
-            let _ = writeln!(out, "@dataclass\nclass {name}:");
-            for f in elements {
-                let _ = writeln!(out, "    {}: {}", f.name, descriptor_py(&f.field_type));
+            let ty = py_type(name);
+            let _ = writeln!(out, "@dataclass\nclass {ty}:");
+            if elements.is_empty() {
+                let _ = writeln!(out, "    pass");
+            } else {
+                for f in elements {
+                    let _ = writeln!(
+                        out,
+                        "    {}: {}",
+                        py_ident(&f.name),
+                        descriptor_py(&f.field_type)
+                    );
+                }
+            }
+            let has_renamed_field = elements.iter().any(|f| py_ident(&f.name) != f.name);
+            if has_renamed_field {
+                let _ = writeln!(out, "\n    def to_runtime_value(self) -> RuntimeValue:");
+                let _ = writeln!(out, "        return to_runtime_value({{");
+                for f in elements {
+                    let field = py_ident(&f.name);
+                    let _ = writeln!(out, "            {}: self.{field},", py_str(&f.name));
+                }
+                let _ = writeln!(out, "        }})");
             }
             if crate::is_oz_either_struct(name, elements) {
                 let _ = writeln!(
                     out,
                     "\n    @classmethod\n    \
-                     def coin_public_key(cls, key_bytes: bytes) -> {name}:\n        \
+                     def coin_public_key(cls, key_bytes: bytes) -> {ty}:\n        \
                          return cls(is_left=True, left=ZswapCoinPublicKey(bytes=key_bytes), right=ContractAddress(bytes=bytes(32)))\n\n    \
                      @classmethod\n    \
-                     def contract(cls, addr_bytes: bytes) -> {name}:\n        \
+                     def contract(cls, addr_bytes: bytes) -> {ty}:\n        \
                          return cls(is_left=False, left=ZswapCoinPublicKey(bytes=bytes(32)), right=ContractAddress(bytes=addr_bytes))"
                 );
             }
             let _ = writeln!(out);
         }
         TypeDescriptor::Enum { name, elements } => {
-            let lits: Vec<String> = elements.iter().map(|v| format!("\"{v}\"")).collect();
+            let ty = py_type(name);
+            let lits: Vec<String> = elements.iter().map(|v| py_str(v)).collect();
             let _ = writeln!(
                 out,
-                "from typing import Literal\n{name} = Literal[{}]\n",
+                "from typing import Literal\n{ty} = Literal[{}]\n",
                 lits.join(", ")
             );
         }

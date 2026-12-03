@@ -23,7 +23,9 @@
 
 use std::fmt::Write as _;
 
-use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
+use moonproof_codegen_core::{
+    is_js_ident, to_camel, to_pascal, BindingModel, CircuitModel, PayloadShape, TypedContractIR,
+};
 use moonproof_runtime_ir::ir::{RuntimeIr, Storage, TypeDescriptor};
 use moonproof_runtime_ir::present::MAX_SAFE_INTEGER;
 use thiserror::Error;
@@ -43,7 +45,7 @@ pub type Result<T> = std::result::Result<T, TsEmitError>;
 pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     let model = BindingModel::build(typed).map_err(|e| TsEmitError::Render(e.to_string()))?;
     let name = &model.meta.name;
-    let cap = &model.meta.pascal;
+    let cap = ts_type_ident(&model.meta.pascal);
 
     let mut s = String::new();
 
@@ -64,18 +66,18 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         s.push('\n');
     }
 
-    write_args_interface(&mut s, &model, cap)?;
+    write_args_interface(&mut s, &model, &cap)?;
     write_witnesses_alias(&mut s, &model)?;
     write_ledger_alias(&mut s, &model)?;
-    write_chain_shape(&mut s, typed, &model, cap)?;
+    write_chain_shape(&mut s, typed, &model, &cap)?;
     write_context_interfaces(&mut s)?;
     write_circuit_types(&mut s, &model)?;
 
-    write_class_fields(&mut s, &model)?;
-    write_class_constructor(&mut s, &model)?;
-    write_initial_state(&mut s, &model)?;
+    write_class_fields(&mut s, &model, &cap)?;
+    write_class_constructor(&mut s, &model, &cap)?;
+    write_initial_state(&mut s, &model, &cap)?;
     write_ledger_method(&mut s, &model)?;
-    write_chain_helpers(&mut s, &model, cap)?;
+    write_chain_helpers(&mut s, &model, &cap)?;
 
     // shared circuit dispatch helper + executable accessor
     writeln!(
@@ -165,7 +167,13 @@ fn write_args_interface(s: &mut String, model: &BindingModel<'_>, cap: &str) -> 
     } else {
         writeln!(s, "export interface {cap}Args {{").map_err(render_err)?;
         for a in model.constructor.arguments {
-            writeln!(s, "  {}: {};", a.name, descriptor_ts(&a.arg_type)).map_err(render_err)?;
+            writeln!(
+                s,
+                "  {}: {};",
+                ts_ident(&a.name),
+                descriptor_ts(&a.arg_type)
+            )
+            .map_err(render_err)?;
         }
         writeln!(s, "}}").map_err(render_err)?;
     }
@@ -182,12 +190,16 @@ fn write_witnesses_alias(s: &mut String, model: &BindingModel<'_>) -> Result<()>
         for w in model.witnesses {
             let mut params = vec!["privateState: PS".to_owned()];
             for a in &w.arguments {
-                params.push(format!("{}: {}", a.name, descriptor_ts(&a.arg_type)));
+                params.push(format!(
+                    "{}: {}",
+                    ts_witness_param(&a.name),
+                    descriptor_ts(&a.arg_type)
+                ));
             }
             writeln!(
                 s,
                 "  {n}({params}): [PS, {ret}];",
-                n = w.name,
+                n = ts_ident(&w.name),
                 params = params.join(", "),
                 ret = descriptor_ts(&w.result_type),
             )
@@ -203,7 +215,7 @@ fn write_ledger_alias(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
     writeln!(s, "export type Ledger = {{").map_err(render_err)?;
     for (_, f) in model.exported_ledger() {
         let ty = ledger_field_ts(&f.storage);
-        writeln!(s, "  readonly {n}: {ty};", n = f.name).map_err(render_err)?;
+        writeln!(s, "  readonly {n}: {ty};", n = ts_ident(&f.name)).map_err(render_err)?;
     }
     writeln!(s, "}};").map_err(render_err)?;
     writeln!(s).map_err(render_err)
@@ -269,7 +281,7 @@ fn write_circuit_types(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
             writeln!(
                 s,
                 "  {n}(context: CircuitContext<PS>{params}): Promise<CircuitResults<PS, {ret}>>;",
-                n = c.name,
+                n = ts_ident(c.name),
                 ret = descriptor_ts(c.result_type),
             )
             .map_err(render_err)?;
@@ -282,9 +294,12 @@ fn write_circuit_types(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
     writeln!(s, "export type PureCircuits = Record<string, never>;\n").map_err(render_err)
 }
 
-fn write_class_fields(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
-    let name = &model.meta.name;
-    let cap = &model.meta.pascal;
+fn has_renamed_witnesses(model: &BindingModel<'_>) -> bool {
+    model.witnesses.iter().any(|w| ts_ident(&w.name) != w.name)
+}
+
+fn write_class_fields(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Result<()> {
+    let name_lit = ts_key(&model.meta.name);
     // CBOR is inlined as base64 in the generated TS so a single file
     // is enough to bootstrap the contract.
     let cbor_b64 = &model.meta.cbor_base64;
@@ -292,24 +307,39 @@ fn write_class_fields(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
         .meta
         .provable_circuits
         .iter()
-        .map(|n| format!("\"{n}\""))
+        .map(|n| ts_key(n))
         .collect::<Vec<_>>()
         .join(", ");
 
     // ----- per-contract class (`<Cap>`) -----
     let mut vk_lines = String::new();
     for (k, v) in &model.meta.verifier_key_digests {
-        let _ = writeln!(vk_lines, "    {k}: \"{v}\",");
+        let key = ts_prop_key(k);
+        let val = ts_key(v);
+        let _ = writeln!(vk_lines, "    {key}: {val},");
     }
+    let witness_map_field = if has_renamed_witnesses(model) {
+        let mut entries = String::new();
+        for w in model.witnesses {
+            let prop = ts_ident(&w.name);
+            if prop != w.name {
+                let _ = writeln!(entries, "    {}: {},", ts_key(&w.name), ts_key(&prop));
+            }
+        }
+        format!("  static readonly WITNESS_NAME_MAP: Record<string, string> = {{\n{entries}  }};\n")
+    } else {
+        String::new()
+    };
     writeln!(
         s,
         "export class {cap}<PS, W extends Witnesses<PS> = Witnesses<PS>> {{\n  \
            // ----- per-contract metadata (static readonly so multi-\n  \
            // contract projects access as `{cap}.CONTRACT_NAME`). -----\n  \
-           static readonly CONTRACT_NAME = \"{name}\" as const;\n  \
+           static readonly CONTRACT_NAME = {name_lit} as const;\n  \
            static readonly PROVABLE_CIRCUITS = [{provable_list}] as const;\n  \
            static readonly VERIFIER_KEY_DIGESTS = {{\n{vk_lines}  \
-           }} as const;\n  \
+           }} as const;\n\
+           {witness_map_field}  \
            /** runtime-ir.cbor bytes, base64-encoded. Decoded once per construction. */\n  \
            static readonly RUNTIME_IR_CBOR_BASE64 = \"{cbor_b64}\";\n\n  \
            readonly witnesses: W;\n  \
@@ -326,8 +356,7 @@ fn write_class_fields(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
     .map_err(render_err)
 }
 
-fn write_class_constructor(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
-    let cap = &model.meta.pascal;
+fn write_class_constructor(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Result<()> {
     writeln!(s, "  constructor(witnesses: W) {{").map_err(render_err)?;
     writeln!(s, "    this.witnesses = witnesses;").map_err(render_err)?;
     writeln!(
@@ -335,10 +364,18 @@ fn write_class_constructor(s: &mut String, model: &BindingModel<'_>) -> Result<(
         "    this.runtimeIrCborBytes = base64ToBytes({cap}.RUNTIME_IR_CBOR_BASE64);"
     )
     .map_err(render_err)?;
+    let fn_lookup = if has_renamed_witnesses(model) {
+        format!(
+            "const propName = {cap}.WITNESS_NAME_MAP[witnessName] ?? witnessName;\n      \
+             const fn = (witnesses as Record<string, Function | undefined>)[propName];"
+        )
+    } else {
+        "const fn = (witnesses as Record<string, Function | undefined>)[witnessName];".to_owned()
+    };
     writeln!(
         s,
         "    this.witnessesCallback = ({{ witnessName, args, privateState }}: WitnessInvokeArgs): WitnessInvocation => {{\n      \
-           const fn = (witnesses as Record<string, Function | undefined>)[witnessName];\n      \
+           {fn_lookup}\n      \
            if (typeof fn !== \"function\") {{\n        \
              throw new Error(`unknown witness: ${{witnessName}}`);\n      \
            }}\n      \
@@ -379,8 +416,7 @@ fn write_class_constructor(s: &mut String, model: &BindingModel<'_>) -> Result<(
     writeln!(s, "  }}\n").map_err(render_err)
 }
 
-fn write_initial_state(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
-    let cap = &model.meta.pascal;
+fn write_initial_state(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Result<()> {
     // initialState
     writeln!(
         s,
@@ -394,9 +430,12 @@ fn write_initial_state(s: &mut String, model: &BindingModel<'_>) -> Result<()> {
     .map_err(render_err)?;
     let ctor_args_payload = match &model.constructor.payload {
         PayloadShape::Null => "null".to_owned(),
-        PayloadShape::Single(n) => format!("args.{n}"),
+        PayloadShape::Single(n) => format!("args.{}", ts_ident(n)),
         PayloadShape::Array(names) => {
-            let parts: Vec<String> = names.iter().map(|n| format!("args.{n}")).collect();
+            let parts: Vec<String> = names
+                .iter()
+                .map(|n| format!("args.{}", ts_ident(n)))
+                .collect();
             format!("[{}]", parts.join(", "))
         }
     };
@@ -543,7 +582,7 @@ fn write_chain_witnesses_alias(s: &mut String, model: &BindingModel<'_>, cap: &s
             for a in &w.arguments {
                 params.push(format!(
                     "{}: {}",
-                    ts_param(&a.name),
+                    ts_witness_param(&a.name),
                     shape_ts(&a.arg_type, ShapeFlow::Out)
                 ));
             }
@@ -584,6 +623,25 @@ fn write_chain_helpers(s: &mut String, model: &BindingModel<'_>, cap: &str) -> R
             "  /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */\n  \
              static adaptWitnesses<PS>(_witnesses: Witnesses<PS>): {cap}ChainWitnesses<PS> {{\n    \
                return {{}} as {cap}ChainWitnesses<PS>;\n  \
+             }}\n"
+        )
+        .map_err(render_err)?;
+    } else if has_renamed_witnesses(model) {
+        writeln!(
+            s,
+            "  /** Adapt tuple-returning witnesses to `chain.deploy` / `chain.join`. */\n  \
+             static adaptWitnesses<PS>(witnesses: Witnesses<PS>): {cap}ChainWitnesses<PS> {{\n    \
+               const toWire: Record<string, string> = Object.fromEntries(\n      \
+                 Object.entries({cap}.WITNESS_NAME_MAP).map(([wire, prop]) => [prop, wire]),\n    \
+               );\n    \
+               return Object.fromEntries(\n      \
+                 Object.entries(witnesses as Record<string, (ps: PS, ...args: unknown[]) => [PS, unknown]>).map(\n        \
+                   ([name, fn]) => [toWire[name] ?? name, (privateState: PS, ...args: unknown[]) => {{\n          \
+                     const [next, observed] = fn.call(witnesses, privateState, ...args);\n          \
+                     return {{ observed, next }};\n        \
+                   }}],\n      \
+                 ),\n    \
+               ) as unknown as {cap}ChainWitnesses<PS>;\n  \
              }}\n"
         )
         .map_err(render_err)?;
@@ -710,17 +768,117 @@ fn shape_ts(d: &TypeDescriptor, flow: ShapeFlow) -> String {
     }
 }
 
+/// Normalize a member/field/parameter identifier for TypeScript.
+/// Preserves already-valid JS/TS identifiers verbatim (zero change for
+/// existing Compact fixtures) and converts kebab-case / punctuated names
+/// (e.g. `transfer-crosschain`, `guard-key`, `enforce-unit?`) to `camelCase`.
+pub(crate) fn ts_ident(raw: &str) -> String {
+    if is_js_ident(raw) {
+        raw.to_owned()
+    } else {
+        to_camel(raw)
+    }
+}
+
+/// Normalize a nominal type identifier (`interface` / `type` / `class`) for
+/// TypeScript. Preserves already-valid non-reserved JS/TS identifiers verbatim,
+/// converts kebab-case / punctuated names (e.g. `note-record`) to `PascalCase`,
+/// and escapes reserved JS/TS type keywords (`class`, `any`, `default`, …).
+pub(crate) fn ts_type_ident(raw: &str) -> String {
+    const TS_TYPE_RESERVED: &[&str] = &[
+        "any",
+        "await",
+        "bigint",
+        "boolean",
+        "break",
+        "case",
+        "catch",
+        "class",
+        "const",
+        "continue",
+        "debugger",
+        "default",
+        "delete",
+        "do",
+        "else",
+        "enum",
+        "export",
+        "extends",
+        "false",
+        "finally",
+        "for",
+        "function",
+        "if",
+        "implements",
+        "import",
+        "in",
+        "instanceof",
+        "interface",
+        "intrinsic",
+        "let",
+        "never",
+        "new",
+        "null",
+        "number",
+        "object",
+        "package",
+        "private",
+        "protected",
+        "public",
+        "return",
+        "static",
+        "string",
+        "super",
+        "switch",
+        "symbol",
+        "this",
+        "throw",
+        "true",
+        "try",
+        "type",
+        "typeof",
+        "undefined",
+        "unknown",
+        "var",
+        "void",
+        "while",
+        "with",
+        "yield",
+    ];
+    let base = if is_js_ident(raw) {
+        raw.to_owned()
+    } else {
+        to_pascal(raw)
+    };
+    if TS_TYPE_RESERVED.contains(&base.as_str()) {
+        format!("{base}_")
+    } else {
+        base
+    }
+}
+
+/// Render an object-literal property key preserving the exact wire string:
+/// bare when it is already a valid JS identifier, JSON-quoted otherwise.
+fn ts_prop_key(raw: &str) -> String {
+    if is_js_ident(raw) {
+        raw.to_owned()
+    } else {
+        ts_key(raw)
+    }
+}
+
 fn ts_key(name: &str) -> String {
     serde_json::to_string(name).unwrap_or_else(|_| format!("\"{name}\""))
 }
 
-fn ts_param(name: &str) -> String {
+pub(crate) fn ts_param(name: &str) -> String {
     const RESERVED: &[&str] = &[
         "break",
         "case",
         "catch",
         "class",
         "const",
+        "context",
         "continue",
         "debugger",
         "default",
@@ -763,10 +921,20 @@ fn ts_param(name: &str) -> String {
         "public",
         "await",
     ];
-    if RESERVED.contains(&name) {
-        format!("{name}_")
+    let ident = ts_ident(name);
+    if RESERVED.contains(&ident.as_str()) {
+        format!("{ident}_")
     } else {
-        name.to_owned()
+        ident
+    }
+}
+
+fn ts_witness_param(name: &str) -> String {
+    let ident = ts_param(name);
+    if ident == "privateState" {
+        "privateState_".to_owned()
+    } else {
+        ident
     }
 }
 
@@ -809,7 +977,7 @@ fn circuit_method_params(args: &[moonproof_runtime_ir::ir::Argument]) -> String 
     } else {
         let parts: Vec<String> = args
             .iter()
-            .map(|a| format!("{}: {}", a.name, descriptor_ts(&a.arg_type)))
+            .map(|a| format!("{}: {}", ts_param(&a.name), descriptor_ts(&a.arg_type)))
             .collect();
         format!(", {}", parts.join(", "))
     }
@@ -822,20 +990,24 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<()> {
         let parts: Vec<String> = c
             .arguments
             .iter()
-            .map(|a| format!("{}: {}", a.name, descriptor_ts(&a.arg_type)))
+            .map(|a| format!("{}: {}", ts_param(&a.name), descriptor_ts(&a.arg_type)))
             .collect();
         format!(", {}", parts.join(", "))
     };
     let args_payload = match &c.payload {
         PayloadShape::Null => "null".to_owned(),
-        PayloadShape::Single(n) => (*n).to_owned(),
-        PayloadShape::Array(names) => format!("[{}]", names.join(", ")),
+        PayloadShape::Single(n) => ts_param(n),
+        PayloadShape::Array(names) => {
+            let parts: Vec<String> = names.iter().map(|n| ts_param(n)).collect();
+            format!("[{}]", parts.join(", "))
+        }
     };
+    let method = ts_ident(c.name);
+    let wire_name = ts_key(c.name);
     writeln!(
         s,
-        "      {n}: (context: CircuitContext<PS>{args_decl}): Promise<CircuitResults<PS, {ret}>> =>\n        \
-           this._exec<{ret}>(\"{n}\", context, {args_payload}),",
-        n = c.name,
+        "      {method}: (context: CircuitContext<PS>{args_decl}): Promise<CircuitResults<PS, {ret}>> =>\n        \
+           this._exec<{ret}>({wire_name}, context, {args_payload}),",
         ret = descriptor_ts(c.result_type),
     )
     .map_err(render_err)?;
@@ -847,7 +1019,7 @@ fn emit_ledger_field_getter(
     idx: usize,
     f: &moonproof_runtime_ir::ir::LedgerField,
 ) -> Result<()> {
-    let n = &f.name;
+    let n = ts_ident(&f.name);
     let getter = match &f.storage {
         Storage::Counter => {
             format!("      get {n}() {{ return handle.readCounterField({idx}); }},")
@@ -934,7 +1106,7 @@ pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
         }
         TypeDescriptor::Struct { name, .. }
         | TypeDescriptor::Enum { name, .. }
-        | TypeDescriptor::Alias { name, .. } => name.clone(),
+        | TypeDescriptor::Alias { name, .. } => ts_type_ident(name),
         TypeDescriptor::Contract { .. } => leaves.contract.clone(),
         TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_ts(of),
@@ -956,16 +1128,23 @@ pub(crate) fn descriptor_ts(d: &TypeDescriptor) -> String {
 fn render_nominal(d: &TypeDescriptor, out: &mut String) {
     match d {
         TypeDescriptor::Struct { name, elements } => {
-            let _ = writeln!(out, "export interface {name} {{");
+            let ty = ts_type_ident(name);
+            let _ = writeln!(out, "export interface {ty} {{");
             for f in elements {
-                let _ = writeln!(out, "  {}: {};", f.name, descriptor_ts(&f.field_type));
+                let _ = writeln!(
+                    out,
+                    "  {}: {};",
+                    ts_prop_key(&f.name),
+                    descriptor_ts(&f.field_type)
+                );
             }
             let _ = writeln!(out, "}}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
-            let _ = writeln!(out, "export type {name} =");
+            let ty = ts_type_ident(name);
+            let _ = writeln!(out, "export type {ty} =");
             for v in elements {
-                let _ = writeln!(out, "  | \"{v}\"");
+                let _ = writeln!(out, "  | {}", ts_key(v));
             }
             let _ = writeln!(out, ";\n");
         }

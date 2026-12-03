@@ -5,16 +5,86 @@
 use std::fmt::Write as _;
 
 use moonproof_codegen_core::{
-    value_conv, BindingModel, CircuitModel, PayloadShape, TypedContractIR, ValueConv,
+    to_pascal, value_conv, BindingModel, CircuitModel, PayloadShape, TypedContractIR, ValueConv,
 };
 use moonproof_runtime_ir::ir::{Argument, Storage, TypeDescriptor};
 
-use crate::{pascal_case, snake_case, EmittedContract, RenderError};
+use crate::{snake_case, EmittedContract, RenderError};
 
 const LANG: &str = "go";
 
 /// Module path of the published moonproof-ffi Go binding.
 const FFI_MODULE: &str = "github.com/salamaashoush/moonproof-go";
+
+/// Exported Go identifier: `PascalCase`, prefixing leading digits with `N`
+/// so Go exports them (e.g. `1foo` → `N1foo`, not unexported `_1foo`).
+pub(crate) fn go_ident(raw: &str) -> String {
+    let base = to_pascal(raw);
+    if let Some(rest) = base.strip_prefix('_') {
+        if rest.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+            return format!("N{rest}");
+        }
+    }
+    base
+}
+
+fn go_package(raw: &str) -> String {
+    const GO_KEYWORDS: &[&str] = &[
+        "break",
+        "case",
+        "chan",
+        "const",
+        "continue",
+        "default",
+        "defer",
+        "else",
+        "fallthrough",
+        "for",
+        "func",
+        "go",
+        "goto",
+        "if",
+        "import",
+        "interface",
+        "map",
+        "package",
+        "range",
+        "return",
+        "select",
+        "struct",
+        "switch",
+        "type",
+        "var",
+    ];
+    let mut seg = snake_case(raw);
+    if seg.is_empty() || seg == "_" {
+        return "contract".to_owned();
+    }
+    if seg.as_bytes()[0].is_ascii_digit() {
+        seg.insert(0, 'p');
+    }
+    if GO_KEYWORDS.contains(&seg.as_str()) {
+        seg.push('_');
+    }
+    seg
+}
+
+fn go_str(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
 
 /// Go expression lowering `expr` (a host-typed value) into a
 /// `runtimeffi.RuntimeValue`. See [`moonproof_codegen_core::convert`].
@@ -88,9 +158,9 @@ fn payload_go(
     // circuit parameters carry the pascal-cased spelling.
     let arg_expr = |n: &str| -> String {
         if prefix.is_empty() {
-            pascal(n)
+            go_ident(n)
         } else {
-            format!("{prefix}.{}", pascal(n))
+            format!("{prefix}.{}", go_ident(n))
         }
     };
     Ok(match payload {
@@ -120,11 +190,11 @@ fn argument_named<'a>(arguments: &'a [Argument], name: &str) -> Result<&'a Argum
 
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let name = &typed.contract_name;
-    let cap = pascal_case(name);
+    let cap = go_ident(name);
     // Go package = directory name. Per-contract subdir matches the
     // canonical `managed/<name>/contract/` layout: file lands at
     // `managed/<name>/contract/<name>.go` with `package <name>`.
-    let pkg = snake_case(name);
+    let pkg = go_package(name);
     let model = BindingModel::build(typed).map_err(|e| RenderError::new(LANG, e.to_string()))?;
 
     let mut s = String::new();
@@ -193,23 +263,24 @@ fn write_preamble(s: &mut String, model: &BindingModel<'_>, pkg: &str) -> Result
 
 fn write_metadata(s: &mut String, model: &BindingModel<'_>, name: &str) -> Result<(), RenderError> {
     let cbor_b64 = &model.meta.cbor_base64;
+    let name_lit = go_str(name);
     let provable_list = model
         .meta
         .provable_circuits
         .iter()
-        .map(|c| format!("\"{c}\""))
+        .map(|c| go_str(c))
         .collect::<Vec<_>>()
         .join(", ");
 
     writeln!(
         s,
-        "const ContractName = \"{name}\"\n\nvar ProvableCircuits = []string{{ {provable_list} }}"
+        "const ContractName = {name_lit}\n\nvar ProvableCircuits = []string{{ {provable_list} }}"
     )
     .map_err(render_err)?;
 
     writeln!(s, "\nvar VerifierKeyDigests = map[string]string{{").map_err(render_err)?;
     for (k, v) in &model.meta.verifier_key_digests {
-        writeln!(s, "    \"{k}\": \"{v}\",").map_err(render_err)?;
+        writeln!(s, "    {}: {},", go_str(k), go_str(v)).map_err(render_err)?;
     }
     writeln!(s, "}}\n").map_err(render_err)?;
 
@@ -227,8 +298,13 @@ fn write_args_struct(
 ) -> Result<(), RenderError> {
     writeln!(s, "type {cap}Args struct {{").map_err(render_err)?;
     for a in model.constructor.arguments {
-        writeln!(s, "    {} {}", pascal(&a.name), descriptor_go(&a.arg_type))
-            .map_err(render_err)?;
+        writeln!(
+            s,
+            "    {} {}",
+            go_ident(&a.name),
+            descriptor_go(&a.arg_type)
+        )
+        .map_err(render_err)?;
     }
     writeln!(s, "}}\n").map_err(render_err)
 }
@@ -241,7 +317,7 @@ fn write_ledger_struct(
     writeln!(s, "type {cap}Ledger struct {{").map_err(render_err)?;
     for (_, f) in model.exported_ledger() {
         let ty = ledger_field_go(&f.storage);
-        writeln!(s, "    {} {}", pascal(&f.name), ty).map_err(render_err)?;
+        writeln!(s, "    {} {}", go_ident(&f.name), ty).map_err(render_err)?;
     }
     writeln!(s, "}}\n").map_err(render_err)
 }
@@ -373,16 +449,17 @@ fn write_handle_struct(
     .map_err(render_err)?;
 
     for c in &model.circuits {
-        let n_pas = pascal(c.name);
+        let n_pas = go_ident(c.name);
+        let raw_lit = go_str(c.name);
         let args_decl: String = c
             .arguments
             .iter()
-            .map(|a| format!("{} {}", pascal(&a.name), descriptor_go(&a.arg_type)))
+            .map(|a| format!("{} {}", go_ident(&a.name), descriptor_go(&a.arg_type)))
             .collect::<Vec<_>>()
             .join(", ");
         let mut rv_items = Vec::with_capacity(c.arguments.len());
         for a in c.arguments {
-            rv_items.push(arg_conv_go(a, &pascal(&a.name))?);
+            rv_items.push(arg_conv_go(a, &go_ident(&a.name))?);
         }
         let rv_slice = if rv_items.is_empty() {
             "[]runtimeffi.RuntimeValue{}".to_owned()
@@ -392,15 +469,14 @@ fn write_handle_struct(
         writeln!(
             s,
             "func (h *{cap}Handle) {n_pas}({args_decl}) (runtimeffi.RuntimeValue, error) {{\n    \
-                 return h.Contract.CallSync(\"{n}\", {rv_slice})\n\
+                 return h.Contract.CallSync({raw_lit}, {rv_slice})\n\
              }}\n\n\
              func (h *{cap}Handle) {n_pas}Tx({args_decl}) (*runtimeffi.Receipt, error) {{\n    \
-                 return h.Contract.TxSync(\"{n}\", {rv_slice})\n\
+                 return h.Contract.TxSync({raw_lit}, {rv_slice})\n\
              }}\n\n\
              func (h *{cap}Handle) Prove{n_pas}({args_decl}) ([]byte, error) {{\n    \
-                 return h.Contract.ProveSync(\"{n}\", {rv_slice})\n\
+                 return h.Contract.ProveSync({raw_lit}, {rv_slice})\n\
              }}\n",
-            n = c.name,
         )
         .map_err(render_err)?;
     }
@@ -414,17 +490,17 @@ fn write_handle_ledger_methods(
     cap: &str,
 ) -> Result<(), RenderError> {
     for (_, f) in model.exported_ledger() {
-        let f_pas = pascal(&f.name);
+        let f_pas = go_ident(&f.name);
+        let raw_lit = go_str(&f.name);
         match &f.storage {
             Storage::Counter => {
                 writeln!(
                     s,
                     "func (h *{cap}Handle) Read{f_pas}() (uint64, error) {{\n    \
-                         v, err := h.Contract.ReadSync(\"{n}\")\n    \
+                         v, err := h.Contract.ReadSync({raw_lit})\n    \
                          if err != nil {{ return 0, err }}\n    \
                          return runtimeffi.AsUint64(v)\n\
                      }}\n",
-                    n = f.name,
                 )
                 .map_err(render_err)?;
             }
@@ -432,12 +508,11 @@ fn write_handle_ledger_methods(
                 writeln!(
                     s,
                     "func (h *{cap}Handle) Read{f_pas}() (runtimeffi.RuntimeValue, error) {{\n    \
-                         return h.Contract.ReadSync(\"{n}\")\n\
+                         return h.Contract.ReadSync({raw_lit})\n\
                      }}\n\n\
                      func (h *{cap}Handle) {f_pas}MerklePath(leaf []byte, index *uint64) (*runtimeffi.RuntimeValue, error) {{\n    \
-                         return h.Contract.MerklePathSync(\"{n}\", runtimeffi.RuntimeValueBytes{{Value: leaf}}, index)\n\
+                         return h.Contract.MerklePathSync({raw_lit}, runtimeffi.RuntimeValueBytes{{Value: leaf}}, index)\n\
                      }}\n",
-                    n = f.name,
                 )
                 .map_err(render_err)?;
             }
@@ -445,31 +520,14 @@ fn write_handle_ledger_methods(
                 writeln!(
                     s,
                     "func (h *{cap}Handle) Read{f_pas}() (runtimeffi.RuntimeValue, error) {{\n    \
-                         return h.Contract.ReadSync(\"{n}\")\n\
+                         return h.Contract.ReadSync({raw_lit})\n\
                      }}\n",
-                    n = f.name,
                 )
                 .map_err(render_err)?;
             }
         }
     }
     Ok(())
-}
-
-fn pascal(s: &str) -> String {
-    let mut out = String::new();
-    let mut up = true;
-    for ch in s.chars() {
-        if ch == '_' {
-            up = true;
-        } else if up {
-            out.push(ch.to_ascii_uppercase());
-            up = false;
-        } else {
-            out.push(ch);
-        }
-    }
-    out
 }
 
 fn ledger_field_go(storage: &Storage) -> String {
@@ -504,7 +562,7 @@ fn build_go_ledger_body(
     writeln!(body, "    _ = raw").map_err(render_err)?;
     writeln!(body, "    _ = rawErr").map_err(render_err)?;
     for &(idx, f) in ledger {
-        let n_pas = pascal(&f.name);
+        let n_pas = go_ident(&f.name);
         let line = match &f.storage {
             // Counter is u64 on the Rust side; the FFI marshals it
             // as a decimal string. Parse into the exact-width uint64.
@@ -543,14 +601,15 @@ fn emit_circuit_dispatcher(
     c: &CircuitModel<'_>,
     cap: &str,
 ) -> Result<(), RenderError> {
-    let n_pas = pascal(c.name);
+    let n_pas = go_ident(c.name);
+    let raw_lit = go_str(c.name);
     let args_decl = if c.arguments.is_empty() {
         String::new()
     } else {
         let parts: Vec<String> = c
             .arguments
             .iter()
-            .map(|a| format!("{} {}", pascal(&a.name), descriptor_go(&a.arg_type)))
+            .map(|a| format!("{} {}", go_ident(&a.name), descriptor_go(&a.arg_type)))
             .collect();
         format!(", {}", parts.join(", "))
     };
@@ -558,13 +617,8 @@ fn emit_circuit_dispatcher(
     writeln!(
         s,
         "func (cs *{cap}Circuits) {n_pas}(ctx runtimeffi.CircuitContext{args_decl}) (runtimeffi.CircuitResults, error) {{\n    \
-             return runtimeffi.RunCircuit(cs.executable, \"{n}\", ctx, {args_payload})\n\
+             return runtimeffi.RunCircuit(cs.executable, {raw_lit}, ctx, {args_payload})\n\
          }}",
-        n = c.name,
-        n_pas = n_pas,
-        cap = cap,
-        args_decl = args_decl,
-        args_payload = args_payload,
     )
     .map_err(render_err)?;
     Ok(())
@@ -602,7 +656,7 @@ pub(crate) fn descriptor_go(d: &TypeDescriptor) -> String {
         TypeDescriptor::Tuple { .. } => "interface{}".into(),
         TypeDescriptor::Struct { name, .. }
         | TypeDescriptor::Enum { name, .. }
-        | TypeDescriptor::Alias { name, .. } => name.clone(),
+        | TypeDescriptor::Alias { name, .. } => go_ident(name),
         TypeDescriptor::Contract { .. } => leaves.contract.clone(),
         TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_go(of),
@@ -624,12 +678,13 @@ pub(crate) fn descriptor_go(d: &TypeDescriptor) -> String {
 fn render_nominal(d: &TypeDescriptor, out: &mut String) {
     match d {
         TypeDescriptor::Struct { name, elements } => {
-            let _ = writeln!(out, "type {name} struct {{");
+            let ty = go_ident(name);
+            let _ = writeln!(out, "type {ty} struct {{");
             for f in elements {
                 let _ = writeln!(
                     out,
                     "    {} {}",
-                    pascal(&f.name),
+                    go_ident(&f.name),
                     descriptor_go(&f.field_type)
                 );
             }
@@ -640,33 +695,33 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
             // by the name the IR declares.
             let _ = writeln!(
                 out,
-                "func (v {name}) ToRuntimeValue() runtimeffi.RuntimeValue {{"
+                "func (v {ty}) ToRuntimeValue() runtimeffi.RuntimeValue {{"
             );
             let _ = writeln!(
                 out,
                 "    return runtimeffi.RuntimeValueObject{{Entries: []runtimeffi.RuntimeValueEntry{{"
             );
             for f in elements {
-                let member = format!("v.{}", pascal(&f.name));
+                let member = format!("v.{}", go_ident(&f.name));
                 let inner = value_conv(&f.field_type)
                     .ok()
                     .and_then(|c| conv_go(&c, &member).ok())
                     .unwrap_or_else(|| member.clone());
-                let _ = writeln!(out, "        {{Key: \"{}\", Value: {inner}}},", f.name);
+                let _ = writeln!(out, "        {{Key: {}, Value: {inner}}},", go_str(&f.name));
             }
             let _ = writeln!(out, "    }}}}\n}}\n");
             if crate::is_oz_either_struct(name, elements) {
                 let _ = writeln!(
                     out,
-                    "func EitherCoinPublicKey(bytes []byte) {name} {{\n    \
-                         return {name}{{\n        \
+                    "func EitherCoinPublicKey(bytes []byte) {ty} {{\n    \
+                         return {ty}{{\n        \
                              IsLeft: true,\n        \
                              Left:   ZswapCoinPublicKey{{Bytes: bytes}},\n        \
                              Right:  ContractAddress{{Bytes: make([]byte, 32)}},\n    \
                          }}\n\
                      }}\n\n\
-                     func EitherContract(bytes []byte) {name} {{\n    \
-                         return {name}{{\n        \
+                     func EitherContract(bytes []byte) {ty} {{\n    \
+                         return {ty}{{\n        \
                              IsLeft: false,\n        \
                              Left:   ZswapCoinPublicKey{{Bytes: make([]byte, 32)}},\n        \
                              Right:  ContractAddress{{Bytes: bytes}},\n    \
@@ -676,10 +731,11 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
             }
         }
         TypeDescriptor::Enum { name, elements } => {
-            let _ = writeln!(out, "type {name} string\n");
+            let ty = go_ident(name);
+            let _ = writeln!(out, "type {ty} string\n");
             let _ = writeln!(out, "const (");
             for v in elements {
-                let _ = writeln!(out, "    {name}{v} {name} = \"{v}\"");
+                let _ = writeln!(out, "    {ty}{} {ty} = {}", go_ident(v), go_str(v));
             }
             let _ = writeln!(out, ")\n");
         }

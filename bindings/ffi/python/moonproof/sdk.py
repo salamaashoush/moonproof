@@ -76,6 +76,8 @@ def to_runtime_value(value: Any) -> RuntimeValue:
                 RuntimeValueEntry(key="identity", value=RuntimeValue.BOOL(value=value.identity)),
             ]
         )
+    if not isinstance(value, type) and hasattr(value, "to_runtime_value") and callable(value.to_runtime_value):
+        return value.to_runtime_value()
     if is_dataclass(value) and not isinstance(value, type):
         return RuntimeValue.OBJECT(
             entries=[

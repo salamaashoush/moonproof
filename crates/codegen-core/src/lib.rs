@@ -31,7 +31,8 @@ pub mod model;
 pub use manifest::{ContentAddressedManifest, ManifestEntry};
 pub use model::{BindingModel, CircuitModel, ConstructorModel, ContractMeta, PayloadShape};
 pub use names::{
-    to_camel, to_pascal, to_snake, validate_binding_names, verbatim, LangNameProfile, NameRegistry,
+    is_ascii_ident, is_js_ident, to_camel, to_pascal, to_snake, validate_binding_names, verbatim,
+    HandleSiblingStyle, LangNameProfile, NameRegistry,
 };
 pub use types::{
     host_leaves, safe_ident, BindingKind, HostLeafTable, NominalDecl, NominalField, Resolver,

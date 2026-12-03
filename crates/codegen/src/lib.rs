@@ -154,19 +154,10 @@ pub type Result<T> = std::result::Result<T, CodegenError>;
 /// `IdentityRegistry`, `issuer-registry` → `IssuerRegistry`).
 #[must_use]
 pub fn pascal_case(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut up = true;
-    for ch in s.chars() {
-        if ch == '_' || ch == '-' || ch.is_whitespace() {
-            up = true;
-        } else if up {
-            out.extend(ch.to_uppercase());
-            up = false;
-        } else {
-            out.push(ch);
-        }
+    if s.is_empty() {
+        return String::new();
     }
-    out
+    moonproof_codegen_core::to_pascal(s)
 }
 
 /// `snake_case` form of a contract name: lowercases letters, drops
@@ -249,92 +240,274 @@ mod case_tests {
     }
 }
 
+const RUST_RESERVED_CIRCUITS: &[&str] = &[
+    "ledger",
+    "address",
+    "deploy",
+    "join",
+    "new",
+    "executable",
+    "initial_state",
+];
+
+const TS_RESERVED_CIRCUITS: &[&str] = &[
+    "initialState",
+    "ledger",
+    "rawExecutable",
+    "witnesses",
+    "circuits",
+    "impureCircuits",
+    "provableCircuits",
+    "constructor",
+];
+
+const PYTHON_RESERVED_CIRCUITS: &[&str] = &[
+    "ledger",
+    "address",
+    "initial_state",
+    "witnesses",
+    "circuits",
+    "deploy",
+    "join",
+    "as_",
+    "as_account",
+    "raw",
+    "name",
+    "holder",
+    "account",
+    "call",
+    "tx",
+    "prove",
+    "read",
+    "state",
+    "private_state",
+    "public_state",
+    "minted_token",
+    "merkle_path",
+    "exposes",
+];
+
+const RUBY_RESERVED_CIRCUITS: &[&str] = &[
+    "ledger",
+    "address",
+    "initial_state",
+    "witnesses",
+    "circuits",
+    "deploy",
+    "join",
+    "initialize",
+    "as_account",
+    "name",
+    "call",
+    "tx",
+    "prove",
+    "read",
+    "state",
+    "private_state",
+    "public_state",
+    "merkle_path",
+    "exposes",
+];
+
+const SWIFT_RESERVED_CIRCUITS: &[&str] = &[
+    "ledger",
+    "address",
+    "initialState",
+    "witnesses",
+    "circuits",
+    "deploy",
+    "join",
+    "artifact",
+    "asAccount",
+    "contract",
+    "name",
+    "call",
+    "tx",
+    "prove",
+    "read",
+    "state",
+    "privateState",
+    "publicState",
+    "merklePath",
+    "exposes",
+];
+
+const KOTLIN_RESERVED_CIRCUITS: &[&str] = &[
+    "ledger",
+    "address",
+    "initialState",
+    "witnesses",
+    "circuits",
+    "deploy",
+    "join",
+    "asAccount",
+    "contract",
+    "name",
+    "call",
+    "tx",
+    "prove",
+    "read",
+    "state",
+    "privateState",
+    "publicState",
+    "merklePath",
+    "exposes",
+    "equals",
+    "hashCode",
+    "toString",
+];
+
+const DART_RESERVED_CIRCUITS: &[&str] = &[
+    "ledger",
+    "address",
+    "witnesses",
+    "deploy",
+    "join",
+    "asAccount",
+    "contract",
+    "name",
+    "call",
+    "tx",
+    "prove",
+    "read",
+    "readCounter",
+    "state",
+    "privateState",
+    "publicState",
+    "merklePath",
+    "exposes",
+    "hashCode",
+    "runtimeType",
+    "toString",
+    "noSuchMethod",
+];
+
+const GO_RESERVED_CIRCUITS: &[&str] = &[
+    "Ledger",
+    "Address",
+    "InitialState",
+    "Witnesses",
+    "Circuits",
+    "Deploy",
+    "Join",
+    "Contract",
+    "Name",
+    "AsAccount",
+    "State",
+];
+
+const CSHARP_RESERVED_CIRCUITS: &[&str] = &[
+    "Ledger",
+    "Address",
+    "InitialState",
+    "Witnesses",
+    "Circuits",
+    "DeployAsync",
+    "JoinAsync",
+    "AsAccount",
+    "Contract",
+    "Name",
+    "Equals",
+    "GetHashCode",
+    "ToString",
+    "GetType",
+];
+
 /// Return the target-language identifier normalization & reserved-member
 /// profile used to catch name collisions before emission.
 #[must_use]
 pub fn name_profile(lang: Lang) -> moonproof_codegen_core::LangNameProfile {
-    use moonproof_codegen_core::{to_camel, to_pascal, to_snake, verbatim, LangNameProfile};
+    use moonproof_codegen_core::{verbatim, HandleSiblingStyle, LangNameProfile};
     match lang {
         Lang::Rust => LangNameProfile {
             lang: "rust",
-            member: to_snake,
-            type_name: to_pascal,
-            field: to_snake,
-            reserved_circuits: &["ledger", "address", "deploy", "join", "new"],
+            member: rust::naming::rust_member,
+            type_name: rust::naming::rust_type,
+            field: rust::naming::rust_member,
+            param: rust::naming::rust_param,
+            enum_variant: rust::naming::rust_variant,
+            reserved_circuits: RUST_RESERVED_CIRCUITS,
+            handle_siblings: HandleSiblingStyle::RustClient,
         },
         Lang::Ts => LangNameProfile {
             lang: "ts",
-            member: verbatim,
-            type_name: verbatim,
-            field: verbatim,
-            reserved_circuits: &[
-                "initialState",
-                "ledger",
-                "rawExecutable",
-                "witnesses",
-                "circuits",
-            ],
+            member: ts::ts_ident,
+            type_name: ts::ts_type_ident,
+            field: ts::ts_ident,
+            param: ts::ts_param,
+            enum_variant: verbatim,
+            reserved_circuits: TS_RESERVED_CIRCUITS,
+            handle_siblings: HandleSiblingStyle::None,
         },
         Lang::Python => LangNameProfile {
             lang: "python",
-            member: to_snake,
-            type_name: to_pascal,
-            field: to_snake,
-            reserved_circuits: &[
-                "ledger",
-                "address",
-                "initial_state",
-                "witnesses",
-                "circuits",
-            ],
+            member: python::py_member_key,
+            type_name: python::py_type,
+            field: python::py_member_key,
+            param: python::py_param_key,
+            enum_variant: verbatim,
+            reserved_circuits: PYTHON_RESERVED_CIRCUITS,
+            handle_siblings: HandleSiblingStyle::SnakeHandle,
         },
         Lang::Ruby => LangNameProfile {
             lang: "ruby",
-            member: to_snake,
-            type_name: to_pascal,
-            field: to_snake,
-            reserved_circuits: &[
-                "ledger",
-                "address",
-                "initial_state",
-                "witnesses",
-                "circuits",
-            ],
+            member: ruby::rb_member_key,
+            type_name: ruby::rb_const,
+            field: ruby::rb_member_key,
+            param: ruby::rb_param_key,
+            enum_variant: verbatim,
+            reserved_circuits: RUBY_RESERVED_CIRCUITS,
+            handle_siblings: HandleSiblingStyle::SnakeHandle,
         },
         Lang::Swift => LangNameProfile {
             lang: "swift",
-            member: to_camel,
-            type_name: to_pascal,
-            field: to_camel,
-            reserved_circuits: &["ledger", "address", "initialState", "witnesses", "circuits"],
+            member: swift::swift_member_key,
+            type_name: swift::swift_type,
+            field: swift::swift_member_key,
+            param: swift::swift_param_key,
+            enum_variant: swift::swift_member_key,
+            reserved_circuits: SWIFT_RESERVED_CIRCUITS,
+            handle_siblings: HandleSiblingStyle::CamelHandle { has_tx: true },
         },
         Lang::Kotlin => LangNameProfile {
             lang: "kotlin",
-            member: to_camel,
-            type_name: to_pascal,
-            field: to_camel,
-            reserved_circuits: &["ledger", "address", "initialState", "witnesses", "circuits"],
+            member: kotlin::kt_member_key,
+            type_name: kotlin::kt_type,
+            field: kotlin::kt_member_key,
+            param: kotlin::kt_param_key,
+            enum_variant: kotlin::kt_type,
+            reserved_circuits: KOTLIN_RESERVED_CIRCUITS,
+            handle_siblings: HandleSiblingStyle::CamelHandle { has_tx: true },
         },
         Lang::Dart => LangNameProfile {
             lang: "dart",
-            member: to_camel,
-            type_name: to_pascal,
-            field: to_camel,
-            reserved_circuits: &["ledger", "address", "witnesses", "deploy", "join"],
+            member: dart::camel,
+            type_name: dart::dart_type,
+            field: dart::camel,
+            param: dart::dart_param,
+            enum_variant: dart::dart_enum_variant,
+            reserved_circuits: DART_RESERVED_CIRCUITS,
+            handle_siblings: HandleSiblingStyle::CamelHandle { has_tx: false },
         },
         Lang::Go => LangNameProfile {
             lang: "go",
-            member: to_pascal,
-            type_name: to_pascal,
-            field: to_pascal,
-            reserved_circuits: &["Ledger", "Address", "InitialState", "Witnesses", "Circuits"],
+            member: go::go_ident,
+            type_name: go::go_ident,
+            field: go::go_ident,
+            param: go::go_ident,
+            enum_variant: go::go_ident,
+            reserved_circuits: GO_RESERVED_CIRCUITS,
+            handle_siblings: HandleSiblingStyle::GoHandle,
         },
         Lang::Csharp => LangNameProfile {
             lang: "csharp",
-            member: to_pascal,
-            type_name: to_pascal,
-            field: to_pascal,
-            reserved_circuits: &["Ledger", "Address", "InitialState", "Witnesses", "Circuits"],
+            member: csharp::cs_ident,
+            type_name: csharp::cs_ident,
+            field: csharp::cs_ident,
+            param: csharp::cs_param,
+            enum_variant: csharp::cs_ident,
+            reserved_circuits: CSHARP_RESERVED_CIRCUITS,
+            handle_siblings: HandleSiblingStyle::CsharpHandle,
         },
     }
 }
@@ -515,9 +688,7 @@ mod tests {
     )]
     fn emit_rejects_colliding_circuit_names_across_case_normalizing_languages() {
         use moonproof_codegen_core::ContentAddressedManifest;
-        use moonproof_runtime_ir::ir::{
-            CircuitBody, Constructor, RuntimeIr, StateValue, Statement, TypeDescriptor,
-        };
+        use moonproof_runtime_ir::ir::{CircuitBody, RuntimeIr, Statement, TypeDescriptor};
         let make_circuit = |name: &str| CircuitBody {
             name: name.into(),
             internal_name: name.into(),
@@ -529,27 +700,9 @@ mod tests {
             result_type: TypeDescriptor::Tuple { types: Vec::new() },
             body: Statement::Noop,
         };
-        let ir = RuntimeIr {
-            contracts: Vec::new(),
-            schema_version: 1,
-            compiler_version: "test".into(),
-            language_version: "test".into(),
-            runtime_version: "test".into(),
-            ledger: Vec::new(),
-            witnesses: Vec::new(),
-            natives: Vec::new(),
-            circuits: vec![make_circuit("fooBar"), make_circuit("foo_bar")],
-            descriptors: Default::default(),
-            constructor: Constructor {
-                arguments: Vec::new(),
-                initial_state: StateValue::Null,
-                init_ops: Vec::new(),
-                register_operations: Vec::new(),
-                body: Statement::Noop,
-            },
-            external_contracts: Vec::new(),
-            pure_circuits: Vec::new(),
-        };
+        let mut ir = RuntimeIr::new_v3("test", "test", "test");
+        ir.schema_version = 1;
+        ir.circuits = vec![make_circuit("fooBar"), make_circuit("foo_bar")];
         let typed = TypedContractIR {
             contract_name: "clash_demo".into(),
             project_name: String::new(),

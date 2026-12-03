@@ -102,25 +102,14 @@ impl TypedContractIR {
 
 #[must_use]
 /// Convert a contract name to `PascalCase` for use as a class /
-/// type / namespace identifier in emitted source. Splits on `_`,
-/// `-`, and whitespace; uppercases the first character of each
-/// segment. Mirrors `moonproof_codegen::pascal_case` (kept in sync
-/// for the rust emit path which depends on this crate, not on
-/// `moonproof-codegen` directly).
+/// type / namespace identifier in emitted source. Delegates to
+/// [`crate::names::to_pascal`] so kebab-case and punctuated names
+/// normalize consistently across every emitter.
 fn capitalise(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut up = true;
-    for ch in s.chars() {
-        if ch == '_' || ch == '-' || ch.is_whitespace() {
-            up = true;
-        } else if up {
-            out.extend(ch.to_uppercase());
-            up = false;
-        } else {
-            out.push(ch);
-        }
+    if s.is_empty() {
+        return String::new();
     }
-    out
+    crate::names::to_pascal(s)
 }
 
 #[cfg(test)]
@@ -128,30 +117,12 @@ mod tests {
     use super::*;
 
     fn typed(name: &str) -> TypedContractIR {
+        let mut ir = RuntimeIr::new_v3("0.0.0", "0.0.0", "0.0.0");
+        ir.schema_version = 1;
         TypedContractIR {
             contract_name: name.to_owned(),
             project_name: String::new(),
-            runtime_ir: Arc::new(RuntimeIr {
-                contracts: Vec::new(),
-                schema_version: 1,
-                compiler_version: "0.0.0".into(),
-                language_version: "0.0.0".into(),
-                runtime_version: "0.0.0".into(),
-                ledger: vec![],
-                witnesses: vec![],
-                natives: vec![],
-                circuits: vec![],
-                descriptors: IndexMap::new(),
-                constructor: moonproof_runtime_ir::ir::Constructor {
-                    arguments: vec![],
-                    initial_state: moonproof_runtime_ir::ir::StateValue::Null,
-                    init_ops: vec![],
-                    register_operations: vec![],
-                    body: moonproof_runtime_ir::ir::Statement::Noop,
-                },
-                external_contracts: vec![],
-                pure_circuits: vec![],
-            }),
+            runtime_ir: Arc::new(ir),
             descriptor_bindings: IndexMap::new(),
             manifest: ContentAddressedManifest::default(),
         }

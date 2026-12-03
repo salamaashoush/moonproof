@@ -7,7 +7,7 @@
 //! circuit callers.
 
 use proc_macro2::{Literal, TokenStream};
-use quote::{format_ident, quote};
+use quote::quote;
 
 use moonproof_codegen_core::TypedContractIR;
 use moonproof_runtime_ir::ir::{CircuitBody, Storage, TypeDescriptor};
@@ -38,11 +38,11 @@ const RESERVED_CLIENT_METHODS: &[&str] = &[
 
 pub fn emit_client_handle(typed: &TypedContractIR) -> Result<TokenStream> {
     let struct_prefix = typed.rust_struct_name();
-    let client_name = format_ident!("{struct_prefix}Client");
-    let args_name = format_ident!("{}", typed.args_struct_name());
-    let default_w = format_ident!("{}", typed.default_witnesses_struct_name());
-    let ledger_name = format_ident!("{}", typed.ledger_struct_name());
-    let ledger_view_name = format_ident!("{struct_prefix}LedgerView");
+    let client_name = ident(&format!("{struct_prefix}Client"));
+    let args_name = ident(&typed.args_struct_name());
+    let default_w = ident(&typed.default_witnesses_struct_name());
+    let ledger_name = ident(&typed.ledger_struct_name());
+    let ledger_view_name = ident(&format!("{struct_prefix}LedgerView"));
 
     let ledger_view_methods = emit_ledger_view_delegates(typed)?;
     let merkle_methods = emit_historic_merkle_helpers(typed);

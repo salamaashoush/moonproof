@@ -9,10 +9,12 @@
 
 use std::fmt::Write as _;
 
-use moonproof_codegen_core::{value_conv, BindingModel, TypedContractIR, ValueConv};
+use moonproof_codegen_core::{
+    to_camel, to_pascal, value_conv, BindingModel, TypedContractIR, ValueConv,
+};
 use moonproof_runtime_ir::ir::{Argument, Storage, StructField, TypeDescriptor};
 
-use crate::{pascal_case, EmittedContract, RenderError};
+use crate::{EmittedContract, RenderError};
 
 const LANG: &str = "dart";
 
@@ -56,13 +58,83 @@ fn arg_conv_dart(a: &Argument, expr: &str) -> Result<String, RenderError> {
     Ok(conv_dart(&conv, expr))
 }
 
-fn camel(s: &str) -> String {
-    let pas = pascal_case(s);
-    let mut chars = pas.chars();
-    match chars.next() {
-        None => String::new(),
-        Some(first) => first.to_lowercase().collect::<String>() + chars.as_str(),
+fn escape_dart_keyword(ident: &str) -> String {
+    const DART_KEYWORDS: &[&str] = &[
+        "assert", "break", "case", "catch", "class", "const", "continue", "default", "do", "else",
+        "enum", "extends", "false", "final", "finally", "for", "if", "in", "is", "new", "null",
+        "rethrow", "return", "super", "switch", "this", "throw", "true", "try", "var", "void",
+        "while", "with",
+    ];
+    if DART_KEYWORDS.contains(&ident) {
+        format!("{ident}_")
+    } else {
+        ident.to_owned()
     }
+}
+
+pub(crate) fn camel(s: &str) -> String {
+    let base = to_camel(s);
+    if base == "_" {
+        return base;
+    }
+    escape_dart_keyword(&base)
+}
+
+pub(crate) fn dart_param(s: &str) -> String {
+    let id = camel(s);
+    if id == "contract" {
+        "contract_".to_owned()
+    } else {
+        id
+    }
+}
+
+pub(crate) fn dart_type(s: &str) -> String {
+    let base = to_pascal(s);
+    if base == "_" {
+        return base;
+    }
+    escape_dart_keyword(&base)
+}
+
+pub(crate) fn dart_enum_variant(s: &str) -> String {
+    const ENUM_FORBIDDEN: &[&str] = &[
+        "values",
+        "index",
+        "name",
+        "hashCode",
+        "runtimeType",
+        "toString",
+        "toMoonproofValue",
+    ];
+    let id = camel(s);
+    if ENUM_FORBIDDEN.contains(&id.as_str()) {
+        format!("{id}_")
+    } else {
+        id
+    }
+}
+
+fn dart_str(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('\'');
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("\\'"),
+            '$' => out.push_str("\\$"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('\'');
+    out
+}
+
+fn dart_stem(s: &str) -> String {
+    to_camel(s)
 }
 
 /// Returns `true` when `d` matches a canonical Compact stdlib struct already
@@ -110,7 +182,7 @@ fn is_sdk_builtin_struct(d: &TypeDescriptor) -> bool {
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let model = BindingModel::build(typed).map_err(|e| RenderError::new(LANG, e.to_string()))?;
     let name = &model.meta.name;
-    let cap = &model.meta.pascal;
+    let cap = dart_type(&model.meta.pascal);
 
     let mut s = String::new();
     write_preamble(&mut s, &model)?;
@@ -125,9 +197,9 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         s.push_str(&decls);
     }
 
-    write_args_class(&mut s, &model, cap)?;
-    write_contract_class(&mut s, &model, name, cap)?;
-    write_handle_class(&mut s, &model, cap)?;
+    write_args_class(&mut s, &model, &cap)?;
+    write_contract_class(&mut s, &model, name, &cap)?;
+    write_handle_class(&mut s, &model, &cap)?;
 
     Ok(EmittedContract {
         source: s,
@@ -211,22 +283,23 @@ fn write_contract_class(
     cap: &str,
 ) -> Result<(), RenderError> {
     let cbor_b64 = &model.meta.cbor_base64;
+    let name_lit = dart_str(name);
     let provable_list = model
         .meta
         .provable_circuits
         .iter()
-        .map(|c| format!("'{c}'"))
+        .map(|c| dart_str(c))
         .collect::<Vec<_>>()
         .join(", ");
     let mut vk_lines = String::new();
     for (k, v) in &model.meta.verifier_key_digests {
-        let _ = writeln!(vk_lines, "    '{k}': '{v}',");
+        let _ = writeln!(vk_lines, "    {}: {},", dart_str(k), dart_str(v));
     }
 
     writeln!(
         s,
         "abstract final class {cap} {{\n  \
-             static const String contractName = '{name}';\n  \
+             static const String contractName = {name_lit};\n  \
              static const List<String> provableCircuits = [{provable_list}];\n  \
              static const Map<String, String> verifierKeyDigests = {{\n{vk_lines}  \
              }};\n  \
@@ -286,57 +359,55 @@ fn write_handle_class(
         let args_decl: String = c
             .arguments
             .iter()
-            .map(|a| format!("{} {}", descriptor_dart(&a.arg_type), camel(&a.name)))
+            .map(|a| format!("{} {}", descriptor_dart(&a.arg_type), dart_param(&a.name)))
             .collect::<Vec<_>>()
             .join(", ");
         let mut rv_items = Vec::with_capacity(c.arguments.len());
         for a in c.arguments {
-            rv_items.push(arg_conv_dart(a, &camel(&a.name))?);
+            rv_items.push(arg_conv_dart(a, &dart_param(&a.name))?);
         }
         let rv_list = if rv_items.is_empty() {
             "const []".to_owned()
         } else {
             format!("[{}]", rv_items.join(", "))
         };
-        let n_pas = pascal_case(c.name);
+        let n_pas = to_pascal(c.name);
+        let wire_lit = dart_str(c.name);
         writeln!(
             s,
             "  Future<MoonproofValue> {method}({args_decl}) =>\n      \
-                 contract.call('{n}', {rv_list});\n  \
+                 contract.call({wire_lit}, {rv_list});\n  \
              Future<Uint8List> prove{n_pas}({args_decl}) =>\n      \
-                 contract.prove('{n}', {rv_list});\n",
-            n = c.name,
+                 contract.prove({wire_lit}, {rv_list});\n",
         )
         .map_err(render_err)?;
     }
 
     for (_, f) in model.exported_ledger() {
-        let f_pas = pascal_case(&f.name);
-        let f_cam = camel(&f.name);
+        let f_pas = to_pascal(&f.name);
+        let f_cam = dart_stem(&f.name);
+        let wire_lit = dart_str(&f.name);
         match &f.storage {
             Storage::Counter => {
                 writeln!(
                     s,
-                    "  Future<BigInt> read{f_pas}() => readCounter('{n}');",
-                    n = f.name,
+                    "  Future<BigInt> read{f_pas}() => readCounter({wire_lit});",
                 )
                 .map_err(render_err)?;
             }
             Storage::MerkleTree { .. } | Storage::HistoricMerkleTree { .. } => {
                 writeln!(
                     s,
-                    "  Future<MoonproofValue> read{f_pas}() => contract.read('{n}');\n  \
+                    "  Future<MoonproofValue> read{f_pas}() => contract.read({wire_lit});\n  \
                      Future<MoonproofValue?> {f_cam}MerklePath(Uint8List leaf, {{int? index}}) =>\n      \
-                         contract.merklePath('{n}', MoonproofBytes(leaf), index: index);",
-                    n = f.name,
+                         contract.merklePath({wire_lit}, MoonproofBytes(leaf), index: index);",
                 )
                 .map_err(render_err)?;
             }
             _ => {
                 writeln!(
                     s,
-                    "  Future<MoonproofValue> read{f_pas}() => contract.read('{n}');",
-                    n = f.name,
+                    "  Future<MoonproofValue> read{f_pas}() => contract.read({wire_lit});",
                 )
                 .map_err(render_err)?;
             }
@@ -390,7 +461,7 @@ pub(crate) fn descriptor_dart(d: &TypeDescriptor) -> String {
         }
         TypeDescriptor::Struct { name, .. }
         | TypeDescriptor::Enum { name, .. }
-        | TypeDescriptor::Alias { name, .. } => name.clone(),
+        | TypeDescriptor::Alias { name, .. } => dart_type(name),
         TypeDescriptor::Contract { .. } => leaves.contract.clone(),
         TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_dart(of),
@@ -409,8 +480,17 @@ pub(crate) fn descriptor_dart(d: &TypeDescriptor) -> String {
 fn render_nominal(d: &TypeDescriptor, out: &mut String) {
     match d {
         TypeDescriptor::Struct { name, elements } => {
-            let _ = writeln!(out, "class {name} implements MoonproofEncodable {{");
-            let _ = writeln!(out, "  const {name}({{");
+            let ty = dart_type(name);
+            let _ = writeln!(out, "class {ty} implements MoonproofEncodable {{");
+            if elements.is_empty() {
+                let _ = writeln!(out, "  const {ty}();");
+                let _ = writeln!(
+                    out,
+                    "\n  @override\n  MoonproofValue toMoonproofValue() => const MoonproofObject({{}});\n}}\n"
+                );
+                return;
+            }
+            let _ = writeln!(out, "  const {ty}({{");
             for f in elements {
                 let _ = writeln!(out, "    required this.{},", camel(&f.name));
             }
@@ -433,20 +513,34 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                     |_| format!("MoonproofValue.fromDynamic({member})"),
                     |c| conv_dart(&c, &member),
                 );
-                let _ = writeln!(out, "        '{}': {inner},", f.name);
+                let _ = writeln!(out, "        {}: {inner},", dart_str(&f.name));
             }
             let _ = writeln!(out, "      }});\n}}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
-            let _ = writeln!(out, "enum {name} implements MoonproofEncodable {{");
-            for (idx, v) in elements.iter().enumerate() {
-                let sep = if idx + 1 == elements.len() { ";" } else { "," };
-                let _ = writeln!(out, "  {v}{sep}");
+            let ty = dart_type(name);
+            let needs_wire = elements.iter().any(|v| dart_enum_variant(v) != *v);
+            let _ = writeln!(out, "enum {ty} implements MoonproofEncodable {{");
+            if needs_wire {
+                for (idx, v) in elements.iter().enumerate() {
+                    let sep = if idx + 1 == elements.len() { ";" } else { "," };
+                    let _ = writeln!(out, "  {}({}){sep}", dart_enum_variant(v), dart_str(v));
+                }
+                let _ = writeln!(
+                    out,
+                    "\n  const {ty}(this.wireName);\n  final String wireName;\n\n  \
+                     @override\n  MoonproofValue toMoonproofValue() => MoonproofStr(wireName);\n}}\n"
+                );
+            } else {
+                for (idx, v) in elements.iter().enumerate() {
+                    let sep = if idx + 1 == elements.len() { ";" } else { "," };
+                    let _ = writeln!(out, "  {v}{sep}");
+                }
+                let _ = writeln!(
+                    out,
+                    "\n  @override\n  MoonproofValue toMoonproofValue() => MoonproofStr(name);\n}}\n"
+                );
             }
-            let _ = writeln!(
-                out,
-                "\n  @override\n  MoonproofValue toMoonproofValue() => MoonproofStr(name);\n}}\n"
-            );
         }
         _ => {}
     }

@@ -5,13 +5,135 @@
 use std::fmt::Write as _;
 
 use moonproof_codegen_core::{
-    value_conv, BindingModel, CircuitModel, PayloadShape, TypedContractIR, ValueConv,
+    to_camel, to_pascal, value_conv, BindingModel, CircuitModel, PayloadShape, TypedContractIR,
+    ValueConv,
 };
 use moonproof_runtime_ir::ir::{Argument, Storage, TypeDescriptor};
 
 use crate::{pascal_case, EmittedContract, RenderError};
 
 const LANG: &str = "csharp";
+
+fn escape_cs_keyword(ident: &str) -> String {
+    const CS_KEYWORDS: &[&str] = &[
+        "abstract",
+        "as",
+        "base",
+        "bool",
+        "break",
+        "byte",
+        "case",
+        "catch",
+        "char",
+        "checked",
+        "class",
+        "const",
+        "continue",
+        "decimal",
+        "default",
+        "delegate",
+        "do",
+        "double",
+        "else",
+        "enum",
+        "event",
+        "explicit",
+        "extern",
+        "false",
+        "finally",
+        "fixed",
+        "float",
+        "for",
+        "foreach",
+        "goto",
+        "if",
+        "implicit",
+        "in",
+        "int",
+        "interface",
+        "internal",
+        "is",
+        "lock",
+        "long",
+        "namespace",
+        "new",
+        "null",
+        "object",
+        "operator",
+        "out",
+        "override",
+        "params",
+        "private",
+        "protected",
+        "public",
+        "readonly",
+        "ref",
+        "return",
+        "sbyte",
+        "sealed",
+        "short",
+        "sizeof",
+        "stackalloc",
+        "static",
+        "string",
+        "struct",
+        "switch",
+        "this",
+        "throw",
+        "true",
+        "try",
+        "typeof",
+        "uint",
+        "ulong",
+        "unchecked",
+        "unsafe",
+        "ushort",
+        "using",
+        "virtual",
+        "void",
+        "volatile",
+        "while",
+    ];
+    if CS_KEYWORDS.contains(&ident) {
+        format!("@{ident}")
+    } else {
+        ident.to_owned()
+    }
+}
+
+pub(crate) fn cs_ident(raw: &str) -> String {
+    to_pascal(raw)
+}
+
+pub(crate) fn cs_param(raw: &str) -> String {
+    let base = to_camel(raw);
+    if base == "_" {
+        return base;
+    }
+    let id = escape_cs_keyword(&base);
+    if id == "ctx" {
+        "ctx_".to_owned()
+    } else {
+        id
+    }
+}
+
+fn cs_str(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
 
 /// C# expression lowering `expr` (a host-typed value) into a
 /// `RuntimeValue`. See [`moonproof_codegen_core::convert`].
@@ -72,13 +194,12 @@ fn payload_cs(
     prefix: &str,
 ) -> Result<String, RenderError> {
     // Constructor args arrive as fields on an `<Cap>Args` record, which
-    // pascal-cases its members; circuit args arrive as bare parameters,
-    // which keep the IR spelling.
+    // pascal-cases its members; circuit args arrive as camelCase parameters.
     let arg_expr = |n: &str| -> String {
         if prefix.is_empty() {
-            n.to_owned()
+            cs_param(n)
         } else {
-            format!("{prefix}.{}", pascal(n))
+            format!("{prefix}.{}", to_pascal(n))
         }
     };
     Ok(match payload {
@@ -201,7 +322,7 @@ fn write_args_record(
             .constructor
             .arguments
             .iter()
-            .map(|a| format!("    {} {}", descriptor_cs(&a.arg_type), pascal(&a.name)))
+            .map(|a| format!("    {} {}", descriptor_cs(&a.arg_type), to_pascal(&a.name)))
             .collect();
         writeln!(s, "{}\n);\n", parts.join(",\n")).map_err(render_err)?;
     }
@@ -219,7 +340,7 @@ fn write_ledger_class(
         writeln!(
             s,
             "    public {ty} {} {{ get; init; }} = default!;",
-            pascal(&f.name)
+            to_pascal(&f.name)
         )
         .map_err(render_err)?;
     }
@@ -233,11 +354,12 @@ fn write_contract_class(
     cap: &str,
 ) -> Result<(), RenderError> {
     let cbor_b64 = &model.meta.cbor_base64;
+    let name_lit = cs_str(name);
     let provable_list = model
         .meta
         .provable_circuits
         .iter()
-        .map(|c| format!("\"{c}\""))
+        .map(|c| cs_str(c))
         .collect::<Vec<_>>()
         .join(", ");
 
@@ -257,7 +379,7 @@ fn write_contract_class(
 
     let mut vk_lines = String::new();
     for (k, v) in &model.meta.verifier_key_digests {
-        let _ = writeln!(vk_lines, "        [\"{k}\"] = \"{v}\",");
+        let _ = writeln!(vk_lines, "        [{}] = {},", cs_str(k), cs_str(v));
     }
 
     // Per-contract metadata as static fields on the `<Cap>` class so
@@ -265,7 +387,7 @@ fn write_contract_class(
     writeln!(
         s,
         "public sealed class {cap} {{\n    \
-             public const string ContractName = \"{name}\";\n    \
+             public const string ContractName = {name_lit};\n    \
              public static readonly IReadOnlyList<string> ProvableCircuits = new[] {{ {provable_list} }};\n    \
              public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {{\n{vk_lines}    \
              }};\n    \
@@ -320,20 +442,17 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), R
         let parts: Vec<String> = c
             .arguments
             .iter()
-            .map(|a| format!("{} {}", descriptor_cs(&a.arg_type), a.name))
+            .map(|a| format!("{} {}", descriptor_cs(&a.arg_type), cs_param(&a.name)))
             .collect();
         format!(", {}", parts.join(", "))
     };
     let args_payload = payload_cs(&c.payload, c.arguments, "")?;
-    let n_pas = pascal(c.name);
+    let n_pas = to_pascal(c.name);
+    let raw_lit = cs_str(c.name);
     writeln!(
         s,
         "    public Task<CircuitResults> {n_pas}(CircuitContext ctx{args_decl}) =>\n        \
-             _executable.RunCircuitAsync(\"{n}\", ctx, {args_payload});",
-        n = c.name,
-        n_pas = n_pas,
-        args_decl = args_decl,
-        args_payload = args_payload,
+             _executable.RunCircuitAsync({raw_lit}, ctx, {args_payload});",
     )
     .map_err(render_err)?;
     Ok(())
@@ -350,7 +469,7 @@ fn build_cs_ledger_body(
     }
     writeln!(body, "        return new {cap}Ledger {{").map_err(render_err)?;
     for &(idx, f) in ledger {
-        let n_pas = pascal(&f.name);
+        let n_pas = to_pascal(&f.name);
         let line = match &f.storage {
             // Counter is u128 on the Rust side; the FFI marshals it
             // as a decimal string. Parse into BigInteger so the typed
@@ -393,16 +512,17 @@ fn write_handle_class(
     .map_err(render_err)?;
 
     for c in &model.circuits {
-        let n_pas = pascal(c.name);
+        let n_pas = to_pascal(c.name);
+        let raw_lit = cs_str(c.name);
         let args_decl: String = c
             .arguments
             .iter()
-            .map(|a| format!("{} {}", descriptor_cs(&a.arg_type), a.name))
+            .map(|a| format!("{} {}", descriptor_cs(&a.arg_type), cs_param(&a.name)))
             .collect::<Vec<_>>()
             .join(", ");
         let mut rv_items = Vec::with_capacity(c.arguments.len());
         for a in c.arguments {
-            rv_items.push(arg_conv_cs(a, &a.name)?);
+            rv_items.push(arg_conv_cs(a, &cs_param(&a.name))?);
         }
         let rv_arr = if rv_items.is_empty() {
             "System.Array.Empty<RuntimeValue>()".to_owned()
@@ -412,25 +532,24 @@ fn write_handle_class(
         writeln!(
             s,
             "    public Task<RuntimeValue> {n_pas}Async({args_decl}) =>\n        \
-                 Contract.Call(\"{n}\", {rv_arr});\n\n    \
+                 Contract.Call({raw_lit}, {rv_arr});\n\n    \
              public Task<Receipt> {n_pas}TxAsync({args_decl}) =>\n        \
-                 Contract.Tx(\"{n}\", {rv_arr});\n\n    \
+                 Contract.Tx({raw_lit}, {rv_arr});\n\n    \
              public Task<byte[]> Prove{n_pas}Async({args_decl}) =>\n        \
-                 Contract.Prove(\"{n}\", {rv_arr});\n",
-            n = c.name,
+                 Contract.Prove({raw_lit}, {rv_arr});\n",
         )
         .map_err(render_err)?;
     }
 
     for (_, f) in model.exported_ledger() {
-        let f_pas = pascal(&f.name);
+        let f_pas = to_pascal(&f.name);
+        let raw_lit = cs_str(&f.name);
         match &f.storage {
             Storage::Counter => {
                 writeln!(
                     s,
                     "    public async Task<ulong> Read{f_pas}Async() =>\n        \
-                         ulong.Parse(((RuntimeValue.Int)(await Contract.Read(\"{n}\"))).Value);\n",
-                    n = f.name,
+                         ulong.Parse(((RuntimeValue.Int)(await Contract.Read({raw_lit}))).Value);\n",
                 )
                 .map_err(render_err)?;
             }
@@ -438,10 +557,9 @@ fn write_handle_class(
                 writeln!(
                     s,
                     "    public Task<RuntimeValue> Read{f_pas}Async() =>\n        \
-                         Contract.Read(\"{n}\");\n\n    \
+                         Contract.Read({raw_lit});\n\n    \
                      public Task<RuntimeValue?> {f_pas}MerklePathAsync(byte[] leaf, ulong? index = null) =>\n        \
-                         Contract.MerklePath(\"{n}\", new RuntimeValue.Bytes(leaf), index);\n",
-                    n = f.name,
+                         Contract.MerklePath({raw_lit}, new RuntimeValue.Bytes(leaf), index);\n",
                 )
                 .map_err(render_err)?;
             }
@@ -449,8 +567,7 @@ fn write_handle_class(
                 writeln!(
                     s,
                     "    public Task<RuntimeValue> Read{f_pas}Async() =>\n        \
-                         Contract.Read(\"{n}\");\n",
-                    n = f.name,
+                         Contract.Read({raw_lit});\n",
                 )
                 .map_err(render_err)?;
             }
@@ -458,22 +575,6 @@ fn write_handle_class(
     }
 
     writeln!(s, "}}\n").map_err(render_err)
-}
-
-fn pascal(s: &str) -> String {
-    let mut out = String::new();
-    let mut up = true;
-    for ch in s.chars() {
-        if ch == '_' {
-            up = true;
-        } else if up {
-            out.push(ch.to_ascii_uppercase());
-            up = false;
-        } else {
-            out.push(ch);
-        }
-    }
-    out
 }
 
 fn ledger_field_cs(storage: &Storage) -> String {
@@ -534,7 +635,7 @@ pub(crate) fn descriptor_cs(d: &TypeDescriptor) -> String {
         }
         TypeDescriptor::Struct { name, .. }
         | TypeDescriptor::Enum { name, .. }
-        | TypeDescriptor::Alias { name, .. } => name.clone(),
+        | TypeDescriptor::Alias { name, .. } => to_pascal(name),
         TypeDescriptor::Contract { .. } => leaves.contract.clone(),
         TypeDescriptor::Unknown => leaves.unknown.clone(),
         TypeDescriptor::Cell { of } => descriptor_cs(of),
@@ -559,12 +660,23 @@ pub(crate) fn descriptor_cs(d: &TypeDescriptor) -> String {
 fn render_nominal(d: &TypeDescriptor, out: &mut String) {
     match d {
         TypeDescriptor::Struct { name, elements } => {
-            let parts: Vec<String> = elements
-                .iter()
-                .map(|f| format!("    {} {}", descriptor_cs(&f.field_type), pascal(&f.name)))
-                .collect();
-            let _ = writeln!(out, "public sealed record {name}(");
-            let _ = writeln!(out, "{}\n) {{", parts.join(",\n"));
+            let ty = to_pascal(name);
+            if elements.is_empty() {
+                let _ = writeln!(out, "public sealed record {ty}() {{");
+            } else {
+                let parts: Vec<String> = elements
+                    .iter()
+                    .map(|f| {
+                        format!(
+                            "    {} {}",
+                            descriptor_cs(&f.field_type),
+                            to_pascal(&f.name)
+                        )
+                    })
+                    .collect();
+                let _ = writeln!(out, "public sealed record {ty}(");
+                let _ = writeln!(out, "{}\n) {{", parts.join(",\n"));
+            }
             // Object keys are the descriptor's field names, not the
             // pascal-cased C# members — `encode_struct` looks each one
             // up by the name the IR declares.
@@ -574,41 +686,56 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
                 "        new RuntimeValue.Object(new RuntimeValueEntry[] {{"
             );
             for f in elements {
-                let member = format!("this.{}", pascal(&f.name));
+                let member = format!("this.{}", to_pascal(&f.name));
                 let inner = value_conv(&f.field_type)
                     .map_or_else(|_| member.clone(), |c| conv_cs(&c, &member));
                 let _ = writeln!(
                     out,
-                    "            new RuntimeValueEntry(\"{}\", {inner}),",
-                    f.name
+                    "            new RuntimeValueEntry({}, {inner}),",
+                    cs_str(&f.name)
                 );
             }
             let _ = writeln!(out, "        }});");
             if crate::is_oz_either_struct(name, elements) {
                 let _ = writeln!(
                     out,
-                    "\n    public static {name} CoinPublicKey(byte[] bytes) =>\n        \
+                    "\n    public static {ty} CoinPublicKey(byte[] bytes) =>\n        \
                          new(true, new ZswapCoinPublicKey(bytes), new ContractAddress(new byte[32]));\n\n    \
-                     public static {name} Contract(byte[] bytes) =>\n        \
+                     public static {ty} Contract(byte[] bytes) =>\n        \
                          new(false, new ZswapCoinPublicKey(new byte[32]), new ContractAddress(bytes));"
                 );
             }
             let _ = writeln!(out, "}}\n");
         }
         TypeDescriptor::Enum { name, elements } => {
-            let _ = writeln!(out, "public enum {name} {{");
+            let ty = to_pascal(name);
+            let needs_wire = elements.iter().any(|v| to_pascal(v) != *v);
+            let _ = writeln!(out, "public enum {ty} {{");
             for v in elements {
-                let _ = writeln!(out, "    {v},");
+                let _ = writeln!(out, "    {},", to_pascal(v));
             }
             let _ = writeln!(out, "}}\n");
             // C# enums cannot carry members, so the lowering is an
-            // extension. `encode_enum` resolves by variant name.
-            let _ = writeln!(out, "public static class {name}RuntimeValueExt {{");
-            let _ = writeln!(
-                out,
-                "    public static RuntimeValue ToRuntimeValue(this {name} self) =>\n        \
-                 new RuntimeValue.Str(self.ToString());\n}}\n"
-            );
+            // extension. `encode_enum` resolves by wire variant name.
+            let _ = writeln!(out, "public static class {ty}RuntimeValueExt {{");
+            if needs_wire {
+                let _ = writeln!(
+                    out,
+                    "    public static RuntimeValue ToRuntimeValue(this {ty} self) =>"
+                );
+                let _ = writeln!(out, "        new RuntimeValue.Str(self switch {{");
+                for v in elements {
+                    let _ = writeln!(out, "            {ty}.{} => {},", to_pascal(v), cs_str(v));
+                }
+                let _ = writeln!(out, "            _ => self.ToString(),");
+                let _ = writeln!(out, "        }});\n}}\n");
+            } else {
+                let _ = writeln!(
+                    out,
+                    "    public static RuntimeValue ToRuntimeValue(this {ty} self) =>\n        \
+                     new RuntimeValue.Str(self.ToString());\n}}\n"
+                );
+            }
         }
         _ => {}
     }

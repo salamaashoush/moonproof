@@ -57,7 +57,8 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     //   pattern.
     // - Contract-named wrapper makes the inner module discoverable in
     //   error messages and trace dumps.
-    let inner_mod_ident = quote::format_ident!("{}_impl", typed.contract_name);
+    let inner_mod_ident =
+        quote::format_ident!("{}_impl", naming::to_snake_case(&typed.contract_name));
     let module: TokenStream = quote! {
         #header
         mod #inner_mod_ident {

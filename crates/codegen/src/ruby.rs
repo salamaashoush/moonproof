@@ -11,7 +11,123 @@
 
 use std::fmt::Write as _;
 
-use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedContractIR};
+use moonproof_codegen_core::{
+    is_ascii_ident, to_pascal, to_snake, BindingModel, CircuitModel, PayloadShape, TypedContractIR,
+};
+
+fn escape_rb_keyword(ident: &str) -> String {
+    const RB_KEYWORDS: &[&str] = &[
+        "__ENCODING__",
+        "__LINE__",
+        "__FILE__",
+        "BEGIN",
+        "END",
+        "alias",
+        "and",
+        "begin",
+        "break",
+        "case",
+        "class",
+        "def",
+        "do",
+        "else",
+        "elsif",
+        "end",
+        "ensure",
+        "false",
+        "for",
+        "if",
+        "in",
+        "module",
+        "next",
+        "nil",
+        "not",
+        "or",
+        "redo",
+        "rescue",
+        "retry",
+        "return",
+        "self",
+        "super",
+        "then",
+        "true",
+        "undef",
+        "unless",
+        "until",
+        "when",
+        "while",
+        "yield",
+    ];
+    if RB_KEYWORDS.contains(&ident) {
+        format!("{ident}_")
+    } else {
+        ident.to_owned()
+    }
+}
+
+fn rb_stem(raw: &str) -> String {
+    if is_ascii_ident(raw) {
+        raw.to_owned()
+    } else {
+        to_snake(raw)
+    }
+}
+
+fn rb_ident(raw: &str) -> String {
+    escape_rb_keyword(&rb_stem(raw))
+}
+
+fn rb_param(raw: &str) -> String {
+    let id = rb_ident(raw);
+    if id == "ctx" {
+        "ctx_".to_owned()
+    } else {
+        id
+    }
+}
+
+pub(crate) fn rb_member_key(raw: &str) -> String {
+    let base = to_snake(raw);
+    if base == "_" {
+        return base;
+    }
+    escape_rb_keyword(&base)
+}
+
+pub(crate) fn rb_param_key(raw: &str) -> String {
+    let id = rb_member_key(raw);
+    if id == "ctx" {
+        "ctx_".to_owned()
+    } else {
+        id
+    }
+}
+
+/// Ruby constant/module identifier: must start with an ASCII uppercase letter
+/// (`A-Z`), so leading digits get an `M` prefix (e.g. `1foo` → `M1foo`).
+pub(crate) fn rb_const(raw: &str) -> String {
+    let base = to_pascal(raw);
+    if let Some(rest) = base.strip_prefix('_') {
+        if rest.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+            return format!("M{rest}");
+        }
+    }
+    base
+}
+
+fn rb_str(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('\'');
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("\\'"),
+            c => out.push(c),
+        }
+    }
+    out.push('\'');
+    out
+}
 
 /// The single `RuntimeValue` an argument list lowers into.
 ///
@@ -20,7 +136,14 @@ use moonproof_codegen_core::{BindingModel, CircuitModel, PayloadShape, TypedCont
 /// work. `module_prefix` names the emitted module it hangs off; an
 /// emit that passed the bare value skipped the coercion entirely.
 fn payload_rb(payload: &PayloadShape<'_>, arg_prefix: &str) -> String {
-    let conv = |n: &str| format!("Moonproof.to_runtime_value({arg_prefix}{n})");
+    let conv = |n: &str| {
+        let id = if arg_prefix.is_empty() {
+            rb_param(n)
+        } else {
+            rb_ident(n)
+        };
+        format!("Moonproof.to_runtime_value({arg_prefix}{id})")
+    };
     match payload {
         PayloadShape::Null => "Moonproof::RuntimeValue::NULL.new".to_owned(),
         PayloadShape::Single(n) => conv(n),
@@ -39,7 +162,7 @@ const LANG: &str = "ruby";
 pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     let model = BindingModel::build(typed).map_err(|e| RenderError::new(LANG, e.to_string()))?;
     let name = &model.meta.name;
-    let cap = &model.meta.pascal;
+    let cap = rb_const(name);
 
     let mut s = String::new();
 
@@ -93,20 +216,21 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
 
 fn write_metadata(s: &mut String, model: &BindingModel<'_>, name: &str) -> Result<(), RenderError> {
     let cbor_b64 = &model.meta.cbor_base64;
+    let name_lit = rb_str(name);
     let provable_list = model
         .meta
         .provable_circuits
         .iter()
-        .map(|c| format!("'{c}'"))
+        .map(|c| rb_str(c))
         .collect::<Vec<_>>()
         .join(", ");
 
-    writeln!(s, "  CONTRACT_NAME = '{name}'").map_err(render_err)?;
+    writeln!(s, "  CONTRACT_NAME = {name_lit}").map_err(render_err)?;
     writeln!(s, "  PROVABLE_CIRCUITS = [{provable_list}].freeze").map_err(render_err)?;
 
     writeln!(s, "  VERIFIER_KEY_DIGESTS = {{").map_err(render_err)?;
     for (k, v) in &model.meta.verifier_key_digests {
-        writeln!(s, "    '{k}' => '{v}',").map_err(render_err)?;
+        writeln!(s, "    {} => {},", rb_str(k), rb_str(v)).map_err(render_err)?;
     }
     writeln!(s, "  }}.freeze").map_err(render_err)?;
 
@@ -126,7 +250,7 @@ fn write_records(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderE
             .constructor
             .arguments
             .iter()
-            .map(|a| format!("    :{}", a.name))
+            .map(|a| format!("    :{}", rb_ident(&a.name)))
             .collect();
         writeln!(s, "{},", parts.join(",\n")).map_err(render_err)?;
         writeln!(s, "    keyword_init: true\n  )\n").map_err(render_err)?;
@@ -148,7 +272,7 @@ fn write_records(s: &mut String, model: &BindingModel<'_>) -> Result<(), RenderE
     } else {
         let parts: Vec<String> = exported
             .iter()
-            .map(|(_, f)| format!("    :{}", f.name))
+            .map(|(_, f)| format!("    :{}", rb_ident(&f.name)))
             .collect();
         writeln!(s, "{},", parts.join(",\n")).map_err(render_err)?;
         writeln!(s, "    keyword_init: true\n  )\n").map_err(render_err)?;
@@ -200,7 +324,7 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
 }
 
 fn ledger_field_reader_rb(idx: usize, f: &moonproof_runtime_ir::ir::LedgerField) -> String {
-    let n = &f.name;
+    let n = rb_ident(&f.name);
     match &f.storage {
         Storage::Counter => format!("        {n}: handle.read_counter_field({idx}).to_i,"),
         Storage::Cell { .. } => {
@@ -228,18 +352,17 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), R
     let args_decl = if c.arguments.is_empty() {
         String::new()
     } else {
-        let parts: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
+        let parts: Vec<String> = c.arguments.iter().map(|a| rb_param(&a.name)).collect();
         format!(", {}", parts.join(", "))
     };
     let args_payload = payload_rb(&c.payload, "");
+    let method = rb_ident(c.name);
+    let raw_lit = rb_str(c.name);
     writeln!(
         s,
-        "\n    def {n}(ctx{args_decl})\n      \
-             Moonproof.run_circuit(@executable, '{n}', ctx, {args_payload})\n    \
+        "\n    def {method}(ctx{args_decl})\n      \
+             Moonproof.run_circuit(@executable, {raw_lit}, ctx, {args_payload})\n    \
          end",
-        n = c.name,
-        args_decl = args_decl,
-        args_payload = args_payload,
     )
     .map_err(render_err)?;
     Ok(())
@@ -269,7 +392,7 @@ fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), Re
         let args_decl = if c.arguments.is_empty() {
             String::new()
         } else {
-            let parts: Vec<String> = c.arguments.iter().map(|a| a.name.clone()).collect();
+            let parts: Vec<String> = c.arguments.iter().map(|a| rb_param(&a.name)).collect();
             format!("({})", parts.join(", "))
         };
         let call_args = if c.arguments.is_empty() {
@@ -278,22 +401,24 @@ fn write_handle_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), Re
             let parts: Vec<String> = c
                 .arguments
                 .iter()
-                .map(|a| format!("Moonproof.to_runtime_value({})", a.name))
+                .map(|a| format!("Moonproof.to_runtime_value({})", rb_param(&a.name)))
                 .collect();
             format!(", {}", parts.join(", "))
         };
+        let method = rb_ident(c.name);
+        let stem = rb_stem(c.name);
+        let raw_lit = rb_str(c.name);
         writeln!(
             s,
-            "\n    def {n}{args_decl}\n      \
-                 @contract.call('{n}'{call_args})\n    \
+            "\n    def {method}{args_decl}\n      \
+                 @contract.call({raw_lit}{call_args})\n    \
              end\n\n    \
-             def {n}_tx{args_decl}\n      \
-                 @contract.tx('{n}'{call_args})\n    \
+             def {stem}_tx{args_decl}\n      \
+                 @contract.tx({raw_lit}{call_args})\n    \
              end\n\n    \
-             def prove_{n}{args_decl}\n      \
-                 @contract.prove('{n}'{call_args})\n    \
+             def prove_{stem}{args_decl}\n      \
+                 @contract.prove({raw_lit}{call_args})\n    \
              end",
-            n = c.name,
         )
         .map_err(render_err)?;
     }
@@ -307,12 +432,13 @@ fn write_handle_ledger_methods(
     model: &BindingModel<'_>,
 ) -> Result<(), RenderError> {
     for (_, f) in model.exported_ledger() {
+        let stem = rb_stem(&f.name);
+        let raw_lit = rb_str(&f.name);
         writeln!(
             s,
-            "\n    def read_{n}\n      \
-                 @contract.read('{n}')\n    \
+            "\n    def read_{stem}\n      \
+                 @contract.read({raw_lit})\n    \
              end",
-            n = f.name,
         )
         .map_err(render_err)?;
         if matches!(
@@ -321,10 +447,9 @@ fn write_handle_ledger_methods(
         ) {
             writeln!(
                 s,
-                "\n    def {n}_merkle_path(leaf, index: nil)\n      \
-                     @contract.merkle_path('{n}', leaf, index: index)\n    \
+                "\n    def {stem}_merkle_path(leaf, index: nil)\n      \
+                     @contract.merkle_path({raw_lit}, leaf, index: index)\n    \
                  end",
-                n = f.name,
             )
             .map_err(render_err)?;
         }

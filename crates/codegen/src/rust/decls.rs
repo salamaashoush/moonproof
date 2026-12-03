@@ -19,7 +19,7 @@ use moonproof_codegen_core::{
 use moonproof_runtime_ir::ir::TypeDescriptor;
 
 use crate::rust::error::Result;
-use crate::rust::naming::{ident, ty_from_str};
+use crate::rust::naming::{field_ident, ident, ty_from_str, type_ident, variant_ident};
 use crate::rust::surface::{encode_expr_with, needs_custom_codec, project_expr_with};
 
 /// Return the canonical `moonproof_runtime::compact_types` item name if `decl`
@@ -139,7 +139,7 @@ pub fn emit_types_module(typed: &TypedContractIR) -> Result<TokenStream> {
                 if let Some(rt_name) = canonical_runtime_struct(decl) {
                     if emitted_decls.insert(decl.canonical_name.clone()) {
                         let rt_id = ident(rt_name);
-                        let local_id = ident(&decl.canonical_name);
+                        let local_id = type_ident(&decl.canonical_name);
                         if rt_name == decl.canonical_name {
                             decl_items.push(quote! {
                                 pub use ::moonproof::__codegen::runtime::compact_types::#rt_id;
@@ -197,7 +197,7 @@ pub fn emit_types_module(typed: &TypedContractIR) -> Result<TokenStream> {
 }
 
 fn emit_struct_decl(decl: &NominalDecl) -> Result<TokenStream> {
-    let name = ident(&decl.canonical_name);
+    let name = type_ident(&decl.canonical_name);
     let ir_name_doc = format!(
         "Compact struct `{}` (canonical: `{}`).",
         decl.ir_name, decl.canonical_name
@@ -214,7 +214,7 @@ fn emit_struct_decl(decl: &NominalDecl) -> Result<TokenStream> {
 
     let mut fields = Vec::with_capacity(decl.fields.len());
     for f in &decl.fields {
-        let n = ident(&f.name);
+        let n = field_ident(&f.name);
         let t = ty_from_str(field_type_path(&f.binding).as_str())?;
         fields.push(quote! { pub #n: #t });
     }
@@ -234,8 +234,8 @@ fn emit_struct_conversions(
     descriptor_elements: Option<&[moonproof_runtime_ir::ir::StructField]>,
     typed: &TypedContractIR,
 ) -> Result<TokenStream> {
-    let name = ident(&decl.canonical_name);
-    let type_label = Literal::string(&format!("types::{}", decl.canonical_name));
+    let name = type_ident(&decl.canonical_name);
+    let type_label = Literal::string(&format!("types::{name}"));
 
     if decl.fields.is_empty() {
         return Ok(quote! {
@@ -257,8 +257,14 @@ fn emit_struct_conversions(
     let mut field_projections: Vec<TokenStream> = Vec::with_capacity(decl.fields.len());
 
     for (idx, f) in decl.fields.iter().enumerate() {
-        let n_id = ident(&f.name);
-        let n_lit = Literal::string(&f.name);
+        let wire_name = descriptor_elements
+            .and_then(|elems| elems.get(idx))
+            .map_or_else(
+                || f.name.strip_prefix("r#").unwrap_or(&f.name),
+                |e| e.name.as_str(),
+            );
+        let n_id = field_ident(wire_name);
+        let n_lit = Literal::string(wire_name);
         let field_desc = descriptor_elements
             .and_then(|elems| elems.get(idx))
             .map(|e| &e.field_type);
@@ -304,7 +310,7 @@ fn emit_struct_conversions(
 }
 
 fn emit_enum_decl(decl: &NominalDecl) -> TokenStream {
-    let name = ident(&decl.canonical_name);
+    let name = type_ident(&decl.canonical_name);
     let ir_name_doc = format!(
         "Compact enum `{}` (canonical: `{}`).",
         decl.ir_name, decl.canonical_name
@@ -313,7 +319,7 @@ fn emit_enum_decl(decl: &NominalDecl) -> TokenStream {
         .enum_variants
         .iter()
         .map(|v| {
-            let id = ident(v);
+            let id = variant_ident(v);
             quote! { #id }
         })
         .collect();
@@ -328,13 +334,13 @@ fn emit_enum_decl(decl: &NominalDecl) -> TokenStream {
 }
 
 fn emit_enum_conversions(decl: &NominalDecl) -> TokenStream {
-    let name = ident(&decl.canonical_name);
-    let type_label = Literal::string(&format!("types::{}", decl.canonical_name));
+    let name = type_ident(&decl.canonical_name);
+    let type_label = Literal::string(&format!("types::{name}"));
     let enc_arms: Vec<TokenStream> = decl
         .enum_variants
         .iter()
         .map(|v| {
-            let id = ident(v);
+            let id = variant_ident(v);
             let lit = Literal::string(v);
             quote! { types::#name::#id => RuntimeValue::String(#lit.to_owned()) }
         })
@@ -343,7 +349,7 @@ fn emit_enum_conversions(decl: &NominalDecl) -> TokenStream {
         .enum_variants
         .iter()
         .map(|v| {
-            let id = ident(v);
+            let id = variant_ident(v);
             let lit = Literal::string(v);
             quote! { #lit => Ok(types::#name::#id) }
         })

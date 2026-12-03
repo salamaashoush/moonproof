@@ -1,28 +1,120 @@
-//! Identifier helpers — snake-case + ident builders.
+//! Identifier helpers — snake/pascal-case + panic-free ident builders.
 
-use heck::ToSnakeCase;
+use moonproof_codegen_core::{is_ascii_ident, to_pascal, to_snake};
 use proc_macro2::Ident;
 use quote::format_ident;
 
 use crate::rust::error::{Result, RustEmitError};
 
-/// Convert a camelCase IR identifier (e.g. `incrementBy`,
-/// `mintShieldedToken`) into the snake-cased form used for Rust
-/// methods (e.g. `increment_by`, `mint_shielded_token`).
+/// Convert an IR identifier (camelCase, kebab-case, or punctuated) into the
+/// `snake_case` form used for Rust methods and fields.
 #[must_use]
 pub fn to_snake_case(s: &str) -> String {
-    s.to_snake_case()
+    to_snake(s)
 }
 
-/// Build a `proc_macro2::Ident` for the given identifier string.
-/// Falls back to a raw-prefixed `r#name` for Rust keywords.
+/// Build a `proc_macro2::Ident` for the given identifier string without ever
+/// panicking on kebab-case, punctuation, leading digits, or keywords.
+/// Uses `r#name` for raw-capable Rust keywords and `name_` for keywords that
+/// Rust forbids as raw identifiers (`self`, `Self`, `super`, `crate`).
 #[must_use]
 pub fn ident(s: &str) -> Ident {
-    if is_rust_keyword(s) {
-        format_ident!("r#{}", s)
+    let stripped = s.strip_prefix("r#").unwrap_or(s);
+    let clean = if is_ascii_ident(stripped) {
+        stripped.to_owned()
     } else {
-        format_ident!("{}", s)
+        to_snake(stripped)
+    };
+    if is_non_raw_rust_keyword(&clean) {
+        format_ident!("{}_", clean)
+    } else if is_rust_keyword(&clean) {
+        format_ident!("r#{}", clean)
+    } else {
+        format_ident!("{}", clean)
     }
+}
+
+/// Build a Rust type identifier (struct / enum), preserving already-valid
+/// canonical identifiers (such as `Either_d9`) and converting kebab-case /
+/// punctuated names (`note-record`) to `PascalCase`.
+#[must_use]
+pub fn type_ident(s: &str) -> Ident {
+    let stripped = s.strip_prefix("r#").unwrap_or(s);
+    if is_ascii_ident(stripped) {
+        ident(stripped)
+    } else {
+        ident(&to_pascal(stripped))
+    }
+}
+
+/// Build a Rust struct field identifier (`snake_case` + keyword escaping).
+#[must_use]
+pub fn field_ident(s: &str) -> Ident {
+    let stripped = s.strip_prefix("r#").unwrap_or(s);
+    ident(&to_snake(stripped))
+}
+
+/// Build a Rust circuit parameter identifier (`snake_case` + keyword escaping
+/// + avoiding collision with the fixed `ctx: CircuitCallContext` parameter).
+#[must_use]
+pub fn param_ident(s: &str) -> Ident {
+    let stripped = s.strip_prefix("r#").unwrap_or(s);
+    let base = to_snake(stripped);
+    if base == "ctx" {
+        format_ident!("ctx_")
+    } else {
+        ident(&base)
+    }
+}
+
+/// Build a Rust enum variant identifier (`PascalCase` + keyword escaping).
+#[must_use]
+pub fn variant_ident(s: &str) -> Ident {
+    let stripped = s.strip_prefix("r#").unwrap_or(s);
+    ident(&to_pascal(stripped))
+}
+
+/// String form of a Rust member/field identifier for collision validation.
+pub(crate) fn rust_member(s: &str) -> String {
+    let base = to_snake(s);
+    if base == "_" {
+        return base;
+    }
+    ident(&base).to_string()
+}
+
+/// String form of a Rust nominal type / contract identifier for collision validation.
+pub(crate) fn rust_type(s: &str) -> String {
+    let base = if is_ascii_ident(s) {
+        s.to_owned()
+    } else {
+        to_pascal(s)
+    };
+    if base == "_" {
+        return base;
+    }
+    moonproof_codegen_core::safe_ident(&base)
+}
+
+/// String form of a Rust circuit parameter identifier for collision validation.
+pub(crate) fn rust_param(s: &str) -> String {
+    let base = to_snake(s);
+    if base == "_" {
+        return base;
+    }
+    if base == "ctx" {
+        return "ctx_".to_owned();
+    }
+    ident(&base).to_string()
+}
+
+/// String form of a Rust enum variant identifier for collision validation.
+pub(crate) fn rust_variant(s: &str) -> String {
+    let base = to_pascal(s);
+    if base == "_" {
+        return base;
+    }
+    ident(&base).to_string()
 }
 
 /// Parse an arbitrary Rust expression-string into a `syn::Type`
@@ -33,6 +125,10 @@ pub fn ty_from_str(s: &str) -> Result<syn::Type> {
         value: s.to_owned(),
         source,
     })
+}
+
+fn is_non_raw_rust_keyword(s: &str) -> bool {
+    matches!(s, "self" | "Self" | "super" | "crate")
 }
 
 fn is_rust_keyword(s: &str) -> bool {

@@ -480,7 +480,12 @@ impl<'a> Resolver<'a> {
         {
             return prev.canonical_name.clone();
         }
-        let safe = safe_ident(ir_name);
+        let base = if crate::names::is_ascii_ident(ir_name) {
+            ir_name.to_owned()
+        } else {
+            crate::names::to_pascal(ir_name)
+        };
+        let safe = safe_ident(&base);
         if self.seen_nominals.contains_key(&safe) {
             format!("{safe}_d{descriptor_id}")
         } else {
@@ -518,16 +523,21 @@ fn resolve_opaque(ts_type: &str) -> Result<RustBinding> {
 /// Escape Rust keywords + characters that would break an identifier.
 /// IR identifiers are already snake/Camel-cased ASCII; this is a
 /// safety net for the rare name like `type` or `crate`.
+/// Keywords forbidden as raw identifiers (`self`, `Self`, `super`, `crate`)
+/// are suffixed with `_` instead of emitting illegal `r#...` tokens.
 #[must_use]
 pub fn safe_ident(raw: &str) -> String {
+    const NON_RAW_RUST_KEYWORDS: &[&str] = &["self", "Self", "super", "crate"];
     const RUST_KEYWORDS: &[&str] = &[
-        "as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn",
-        "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref",
-        "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe",
-        "use", "where", "while", "async", "await", "dyn", "abstract", "become", "box", "do",
-        "final", "macro", "override", "priv", "typeof", "unsized", "virtual", "yield", "try",
+        "as", "break", "const", "continue", "else", "enum", "extern", "false", "fn", "for", "if",
+        "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return",
+        "static", "struct", "trait", "true", "type", "unsafe", "use", "where", "while", "async",
+        "await", "dyn", "abstract", "become", "box", "do", "final", "macro", "override", "priv",
+        "typeof", "unsized", "virtual", "yield", "try",
     ];
-    if RUST_KEYWORDS.contains(&raw) {
+    if NON_RAW_RUST_KEYWORDS.contains(&raw) {
+        format!("{raw}_")
+    } else if RUST_KEYWORDS.contains(&raw) {
         format!("r#{raw}")
     } else {
         raw.to_owned()
@@ -771,6 +781,9 @@ mod tests {
     fn safe_ident_escapes_rust_keywords() {
         assert_eq!(safe_ident("Either"), "Either");
         assert_eq!(safe_ident("type"), "r#type");
-        assert_eq!(safe_ident("crate"), "r#crate");
+        assert_eq!(safe_ident("crate"), "crate_");
+        assert_eq!(safe_ident("self"), "self_");
+        assert_eq!(safe_ident("Self"), "Self_");
+        assert_eq!(safe_ident("super"), "super_");
     }
 }

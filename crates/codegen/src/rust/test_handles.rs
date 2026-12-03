@@ -18,17 +18,17 @@
 use moonproof_codegen_core::TypedContractIR;
 use moonproof_runtime_ir::ir::CircuitBody;
 use proc_macro2::{Literal, TokenStream};
-use quote::{format_ident, quote};
+use quote::quote;
 
-use crate::rust::naming::{ident, to_snake_case};
+use crate::rust::naming::{ident, param_ident, to_snake_case};
 use crate::rust::surface::render_rust_type_with;
 
 pub fn emit_test_handles(typed: &TypedContractIR) -> TokenStream {
-    let zst = format_ident!("{}", typed.rust_struct_name());
-    let default_w = format_ident!("{}", typed.default_witnesses_struct_name());
-    let args = format_ident!("{}", typed.args_struct_name());
-    let ledger = format_ident!("{}", typed.ledger_struct_name());
-    let calls_trait = format_ident!("{}Calls", typed.rust_struct_name());
+    let zst = ident(&typed.rust_struct_name());
+    let default_w = ident(&typed.default_witnesses_struct_name());
+    let args = ident(&typed.args_struct_name());
+    let ledger = ident(&typed.ledger_struct_name());
+    let calls_trait = ident(&format!("{}Calls", typed.rust_struct_name()));
     let name_lit = Literal::string(&typed.contract_name);
 
     let impl_calls_entries: Vec<TokenStream> = typed
@@ -75,7 +75,7 @@ fn emit_one_call_entry(
 
     let mut params: Vec<TokenStream> = Vec::with_capacity(c.arguments.len());
     for arg in &c.arguments {
-        let n = ident(&to_snake_case(&arg.name));
+        let n = param_ident(&arg.name);
         let t = render_rust_type_with(&arg.arg_type, Some(typed))?;
         params.push(quote! { #n : #t });
     }

@@ -357,22 +357,13 @@ fn collect_curve_points(d: &TypeDescriptor, out: &mut BTreeSet<&'static str>) {
     }
 }
 
-/// Identical semantics to `moonproof_codegen::pascal_case` — the
-/// emitters' historical casing.
+/// Identical semantics to `moonproof_codegen::pascal_case` — delegates to
+/// [`crate::names::to_pascal`] while preserving empty-string handling.
 pub fn pascal_case(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut up = true;
-    for ch in s.chars() {
-        if ch == '_' || ch == '-' || ch.is_whitespace() {
-            up = true;
-        } else if up {
-            out.extend(ch.to_uppercase());
-            up = false;
-        } else {
-            out.push(ch);
-        }
+    if s.is_empty() {
+        return String::new();
     }
-    out
+    crate::names::to_pascal(s)
 }
 
 fn base64_encode(bytes: &[u8]) -> String {

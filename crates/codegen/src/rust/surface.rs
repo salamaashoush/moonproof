@@ -9,7 +9,7 @@ use moonproof_codegen_core::{BindingKind, RustBinding, TypedContractIR};
 use moonproof_runtime_ir::ir::{CircuitBody, LedgerField, Storage, TypeDescriptor};
 
 use crate::rust::error::{Result, RustEmitError};
-use crate::rust::naming::{ident, to_snake_case, ty_from_str};
+use crate::rust::naming::{ident, param_ident, to_snake_case, ty_from_str};
 
 /// Resolve `descriptor` through codegen-core's `Resolver` and return
 /// the user-facing Rust type token stream — qualified with `types::`
@@ -421,7 +421,7 @@ pub(crate) fn encode_circuit_args(
     let mut params: Vec<TokenStream> = Vec::with_capacity(c.arguments.len());
     let mut arg_encodes: Vec<TokenStream> = Vec::with_capacity(c.arguments.len());
     for arg in &c.arguments {
-        let n = ident(&to_snake_case(&arg.name));
+        let n = param_ident(&arg.name);
         let t = render_rust_type_with(&arg.arg_type, Some(typed))?;
         params.push(quote! { #n: #t });
         let n_expr = quote! { #n };
