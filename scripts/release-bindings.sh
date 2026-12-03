@@ -230,12 +230,18 @@ bump_manifest crates/flutter-sdk/pubspec.yaml '^(version:\s*)[^\s]+()'
 bump_manifest editors/zed/extension.toml '^(version\s*=\s*")[^"]+(")'
 
 # ---------------------------------------------------------------------------
-# 5. Cargo.lock — regenerate so bumped workspace crate versions are reflected.
+# 5. Cargo.lock & bun.lock — regenerate so bumped workspace versions are
+#    reflected and CI `bun install --frozen-lockfile` stays green.
 #    `cargo update --workspace` pulls only workspace members forward;
 #    third-party deps stay pinned.
 # ---------------------------------------------------------------------------
 echo "==> regenerate Cargo.lock"
 run cargo update --workspace --offline 2>/dev/null || run cargo update --workspace
+
+if command -v bun >/dev/null 2>&1; then
+  echo "==> regenerate bun.lock"
+  run bun install --lockfile-only
+fi
 
 # ---------------------------------------------------------------------------
 # 6. Sanity: workspace compiles cleanly at the new version.
@@ -262,10 +268,12 @@ Release $TAG staged locally. To publish:
 That single tag push fans out to every release workflow:
 
   CLI & VS Code: release.yml            (moonproof, moonproof-server,
+                                         moonproof-wallet-server,
                                          bundled @moonproof/node, installers,
                                          Homebrew formula, VS Code .vsix)
   npm packages:  publish-native.yml     (@moonproof/node, @moonproof/runtime,
-                                         @moonproof/sdk,
+                                         @moonproof/wasm, @moonproof/wallet,
+                                         @moonproof/test, @moonproof/sdk,
                                          @moonproof/midnight-js-provider)
   crates.io:     publish-crates.yml     (workspace Rust crates)
   FFI packages:  publish-ffi.yml        (PyPI, Maven Central, NuGet,
