@@ -2266,6 +2266,7 @@ function PlaygroundWorkbench() {
                       minSize={25}
                     >
                       <EditorTabs
+                        fill
                         aria-label="Open files"
                         items={editorTabs()}
                         selectedKey={activeTab()}
