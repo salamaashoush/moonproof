@@ -1,26 +1,58 @@
+---
+title: Multi-Language SDK Overview
+description: Strongly typed Midnight contract bindings, Foundry-grade simulator testing, live ZKIR v3.2 checks, and invariant fuzzing across 9 languages from a single Rust core.
+---
+
 # Multi-Language SDK Overview
 
-Moonproof generates strongly typed contract bindings for **9 target languages** from a single compiled Compact contract (`runtime-ir.cbor` or lifted `contract/index.js`), backed by the same Rust execution, proving, and simulator engine.
+Moonproof generates strongly typed contract bindings for **9 target languages** from a single compiled Midnight contract (`contract.mpir` / `MoonIr`), backed by one shared Rust execution, proving, auditing, and simulator engine.
 
-## Supported targets
+## 9-Language Capability & Foundry Ergonomics Matrix
 
-| Language | Codegen target | Published Runtime Package | Backing Transport |
+Every language exposes the same six Foundry testing pillars (live ZKIR v3.2 verification, layered dynamic witnesses, structured per-contract state diffs, static `MP001`–`MP005` privacy auditing, 5D execution profiling, and stateful invariant fuzzing with delta-debugging shrinking) wrapped in each language's native idioms.
+
+| Language | Bridge | Scoped Resource Idiom | Invariant Fuzzing DSL | Test Runner Integration |
+| --- | --- | --- | --- | --- |
+| [**Rust**](/sdks/rust) | Native crate | `chain.with_snapshot(\|c\| async { ... })` | `chain.invariants().action(...).invariant(...).run(cfg)` | `cargo test` (`#[moonproof_test::test]`) |
+| [**TypeScript / JS**](/sdks/typescript) | NAPI-RS & WASM | `await using _ = await scopedWitness(...)` (`Symbol.asyncDispose`), `withSnapshot`, `withPrank` | `invariants(chain).action(...).invariant(...).run(cfg)` | `bun test` / `vitest` (`@moonproof/test` custom matchers) |
+| [**Python**](/sdks/ffi-languages#python) | UniFFI | `with contract.witness(...)`, `with chain.snapshot_scope()`, `with chain.prank_scope(...)` | `@suite.action` & `@suite.invariant` decorators (sync + `AsyncChain`) | `pytest` / `unittest` (`assert_privacy_clean`, `assert_invariants_hold`) |
+| [**Go**](/sdks/ffi-languages#go) | UniFFI + cgo | `defer chain.Destroy()`, `WithWitness`, `WithPrank`, `WithSnapshot` | Fluent `chain.Invariants().Action(...).Invariant(...).Run(cfg)` | `go test` (zero-dep `TestingTB` `Require*` helpers) |
+| [**Kotlin**](/sdks/ffi-languages#kotlin) | UniFFI + JNA | `simulator().use { ... }`, `withWitness("k" to v)`, `withPrank`, `withSnapshot` | `@DslMarker` `chain.invariants { action(...) {}; invariant(...) {} }` | JUnit / `kotlin.test` + `kotlinx.coroutines` |
+| [**Swift**](/sdks/ffi-languages#swift) | UniFFI XCFramework | `async` closures (`withWitness`, `withPrank`, `withSnapshot`) | `@resultBuilder` `chain.invariants { Action(...) {}; Invariant(...) {} }` | `swift test` / `XCTest` (`invariantAssert`) |
+| [**C# / .NET**](/sdks/ffi-languages#c-and-net) | UniFFI P/Invoke | `await using (await handle.ScopedWitnessAsync(...))`, `BeginSnapshotAsync()`, `ScopedPrankAsync()` | Fluent `chain.Invariants().Action(...).Invariant(...).RunAsync(...)` | `dotnet test` / xUnit (`EnsurePassed()`) |
+| [**Ruby**](/sdks/ffi-languages#ruby) | UniFFI FFI | `ensure`-backed blocks (`with_witness`, `with_prank`, `with_snapshot`) | `instance_eval` block & fluent `chain.invariants { action(...) {}; invariant(...) {} }` | Minitest / RSpec (`assert_privacy_clean!`) |
+| [**Dart / Flutter**](/sdks/dart-flutter) | `flutter_rust_bridge` (FRB) | `finally`-backed async closures (`withWitness`, `withPrank`, `withSnapshot`) | Cascade `chain.invariants()..action(..)..invariant(..)` & fluent chaining | `dart test` / `flutter test` (`expect*` Foundry helpers) |
+
+## One Core, Zero Foreign Callbacks
+
+Most cross-language testing toolkits either reimplement execution logic per language (causing behavioral drift) or pass foreign closures into Rust (causing FFI re-entrancy hazards, GIL deadlocks, and stack-overflow crashes across thread boundaries).
+
+Moonproof avoids both traps with a two-layer architecture:
+
+1. **Unified core (`moonproof-testkit`)**: All simulator state, Ledger execution, live ZKIR v3.2 verification (`set_zkir_check(true)`), layered `DynamicWitnesses`, structured `ContractStateDiff` computation, static `MP001`–`MP005` analysis, and 5D profiling live in one Rust crate.
+2. **Pull-stepper invariant engine (`ChainInvariantSession`)**: Instead of invoking foreign language closures from inside Rust, the Rust fuzzer and delta-debugging shrinker expose a pull-based state machine (`next_step` -> `RunAction` | `CheckInvariant` | `Finished` -> `submit_action` / `submit_invariant`). Each host SDK drives this loop natively on its own runtime (Tokio, Bun/Node event loop, Python sync/`asyncio`, Go goroutines, Kotlin coroutines, Swift structured concurrency, .NET `Task`, Ruby VM, or Dart isolates) with zero cross-FFI callback re-entrancy.
+
+For an architectural deep dive into all six Foundry capabilities and how to design multi-contract invariant suites, see the [Foundry Simulator & Verification Guide](/guides/foundry-simulator).
+
+## Supported Packages & Transports
+
+| Language | Codegen Target | Published Runtime Package | Backing Transport |
 | --- | --- | --- | --- |
-| **Rust** | `lang = "rust"` | `moonproof` (single-crate SDK) | Direct Rust crate |
-| **TypeScript / JS** | `lang = "typescript"` | `@moonproof/sdk`, `@moonproof/node`, `@moonproof/runtime` | NAPI native addon (Bun/Node) + Browser WASM (<800 KB gzip) |
+| **Rust** | `lang = "rust"` | `moonproof`, `moonproof-test`, `moonproof-testkit` | Direct Rust crates |
+| **TypeScript / JS** | `lang = "typescript"` | `@moonproof/node`, `@moonproof/test`, `@moonproof/wasm`, `@moonproof/runtime`, `@moonproof/sdk`, `@moonproof/wallet`, `@moonproof/react` | NAPI-RS native addon (Bun/Node) + Browser WASM (<800 KB gzip) |
 | **Python** | `lang = "python"` | `moonproof` (PyPI platform wheels) | UniFFI native cdylib |
 | **Go** | `lang = "go"` | `github.com/salamaashoush/moonproof-go` | UniFFI + cgo |
 | **Kotlin / JVM** | `lang = "kotlin"` | `io.github.salamaashoush:moonproof` (Maven Central multi-platform JAR) | UniFFI + JNA |
 | **Swift** | `lang = "swift"` | `github.com/salamaashoush/moonproof-swift` (SwiftPM + XCFramework) | UniFFI native framework |
 | **C# / .NET** | `lang = "csharp"` | `Moonproof` (NuGet RID-packed) | UniFFI P/Invoke |
 | **Ruby** | `lang = "ruby"` | `moonproof` (RubyGems platform gems) | UniFFI FFI |
-| **Dart / Flutter** | `lang = "dart"` | Flutter / Dart FFI bridge (`crates/flutter-sdk`) | Native FFI |
+| **Dart / Flutter** | `lang = "dart"` | `moonproof_sdk` (`crates/flutter-sdk`) | `flutter_rust_bridge` v2 native FFI |
 
-## Multi-target codegen in `moonproof.toml`
+## Multi-Target Codegen in `moonproof.toml`
 
-Generate bindings for backend services, web apps, and mobile wallets simultaneously in one `moonproof build` pass:
+Generate typed bindings for backend services, web apps, and mobile wallets simultaneously from the compiled `contract.mpir` artifacts in a single `moonproof build` pass:
 
-```toml
+```toml title="moonproof.toml"
 [[codegen.targets]]
 lang = "rust"
 out = "crates/backend/src/contracts"
@@ -38,21 +70,29 @@ lang = "dart"
 out = "apps/flutter/lib/contracts"
 ```
 
-Or invoke codegen ad-hoc:
+Or invoke codegen ad-hoc for any target language:
 
-```bash
+```bash title="Terminal"
 moonproof codegen --lang python --out managed/counter/contract
+moonproof codegen --lang dart --out apps/flutter/lib/contracts
 moonproof codegen --watch
 ```
 
-## Cross-language identifier safety
+## Cross-Language Identifier Safety
 
-Moonproof's `crates/codegen-core` validates every Compact circuit name, ledger field, witness name, struct field, and enum variant against reserved keywords and case-normalization clashes across all 9 languages (`validate_binding_names`), surfacing clear diagnostics at build time rather than emitting broken generated code.
+Moonproof's `codegen-core` validates every Compact circuit name, ledger field, witness name, struct field, and enum variant against reserved keywords and case-normalization collisions across all 9 target languages (`validate_binding_names`), surfacing actionable diagnostics at build time instead of emitting broken bindings.
 
-## Shared testing idioms across every language
+## Shared Chain Abstraction
 
-Every language runtime exposes the same chain abstraction:
-- **`chain_from_env()` / `ChainFromEnv`**: defaults to the fast in-process simulator and switches automatically to `localdev`, `preview`, or `preprod` when `moonproof test --chain <network> --wallet <name>` is passed — zero test edits required.
-- **`as("bob")` / `asAccount("bob")`**: impersonate any named account declared in `[accounts.*]` (or deterministically derived from the name).
-- **`with_snapshot` / `snapshot_scope`**: run state mutations inside a revertible snapshot block.
-- **Automatic coverage & privacy audit hooks**: every language emits the exact same deep IR coverage and dynamic privacy audit fragments when run under `moonproof test --coverage --privacy-audit=fail`.
+Every language runtime exposes the same chain switching and instrumentation model:
+
+- `chain_from_env()` / `ChainFromEnv` defaults to the fast in-process simulator and switches automatically to `localdev`, `preview`, or `preprod` when `moonproof test --chain <network> --wallet <name>` is passed, with no test edits required.
+- `as("bob")` / `as_account("bob")` binds a contract handle to any named account declared in `[accounts.*]` (or deterministically derived on the simulator).
+- Automatic coverage and privacy audit hooks emit identical deep IR coverage and dynamic privacy audit fragments across all 9 languages under `moonproof test --coverage --privacy-audit=fail`.
+
+## Language Guides
+
+- [Rust SDK](/sdks/rust): codegen handles, `moonproof_testkit::Chain`, `moonproof_simulator::SimWorld`, async invariant builder
+- [TypeScript, Node & Browser WASM](/sdks/typescript): `@moonproof/node`, `@moonproof/test`, `await using` scopes, `@moonproof/wasm`, `@moonproof/wallet`, `@moonproof/react`
+- [Python, Go, Kotlin, Swift, C# & Ruby SDKs](/sdks/ffi-languages): all six UniFFI languages with native Foundry ergonomics
+- [Dart & Flutter SDK](/sdks/dart-flutter): `moonproof_sdk` via `flutter_rust_bridge`, Dart Foundry testing, and mobile wallet integration

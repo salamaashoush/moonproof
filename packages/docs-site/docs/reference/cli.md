@@ -186,7 +186,7 @@ Options:
           [default: human]
 
       --ir-source <IR_SOURCE>
-          Where `runtime-ir.cbor` comes from: `auto` (default), `fork` (fork-compile the `.compact` source), or `lift` (lift the stock compactc output). Overrides `[toolchain] ir_source`
+          Where `contract.mpir` comes from: `auto` (default), `fork` (fork-compile the `.compact` source), or `lift` (lift the stock compactc output). Overrides `[toolchain] ir_source`
 
       --json
           Shorthand for `--output json` (applies to every subcommand)
@@ -258,7 +258,7 @@ Options:
           [default: human]
 
       --watch
-          Re-run on file changes (`.compact`, `runtime-ir.cbor`, `manifest.toml`, `*.rs`, `Cargo.toml`). Same notify-rs machinery `moonproof codegen --watch` uses; 300ms debounce
+          Re-run on file changes (`.compact`, `contract.mpir`, `manifest.toml`, `*.rs`, `Cargo.toml`). Same notify-rs machinery `moonproof codegen --watch` uses; 300ms debounce
 
       --fuzz <FUZZ_RUNS>
           Set the `MOONPROOF_FUZZ_RUNS` env var for the cargo invocation. Tests that opt into the simulator's `fuzz()` cheatcode can read this to scale per-iteration runs (defaults to whatever the test code passes — 64 in `FuzzConfig::default()`)
@@ -565,7 +565,7 @@ Options:
           Increase log verbosity (-v = debug, -vv = trace + circuit call traces in `moonproof test`, -vvv = full IR execution traces)
 
       --dir <DIR>
-          Audit a standalone compiled contract directory (supports both `runtime-ir.cbor` and stock `contract/index.js` via the lifter)
+          Audit a standalone compiled contract directory (supports both `contract.mpir` and stock `contract/index.js` via the lifter)
 
   -q, --quiet...
           Decrease log verbosity (-q = warn, -qq = error)
@@ -623,7 +623,7 @@ Options:
           Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
 
       --ir-source <IR_SOURCE>
-          Force lifting from stock `contract/index.js` even if `runtime-ir.cbor` exists
+          Force lifting from stock `contract/index.js` even if `contract.mpir` exists
 
   -y, --yes
           Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
@@ -814,10 +814,10 @@ Options:
           A per-transaction byte cap tighter than the ledger's and the node's, which always apply: the incremental planner packs under it, and a single-shot deploy over it gets the oversize hint
 
       --build
-          Compile each target's `.compact` source before deploying (the `compactc` step of `moonproof build`), refreshing `runtime-ir.cbor` + `keys/` when stale. Uses whatever compactc is reachable: the runtime-ir fork emits `runtime-ir.cbor` directly, the upstream compactc's output is lifted. See `--ir-source`
+          Compile each target's `.compact` source before deploying (the `compactc` step of `moonproof build`), refreshing `contract.mpir` + `keys/` when stale. Uses whatever compactc is reachable: the runtime-ir fork emits `contract.mpir` directly, the upstream compactc's output is lifted. See `--ir-source`
 
       --ir-source <IR_SOURCE>
-          With `--build`, where `runtime-ir.cbor` comes from: `auto` (default), `fork` (fork-compile the `.compact` source), or `lift` (lift the stock compactc output). Overrides `[toolchain] ir_source`
+          With `--build`, where `contract.mpir` comes from: `auto` (default), `fork` (fork-compile the `.compact` source), or `lift` (lift the stock compactc output). Overrides `[toolchain] ir_source`
 
   -h, --help
           Print help (see a summary with '-h')
@@ -1841,7 +1841,7 @@ Options:
           [default: auto]
 
       --watch
-          Re-run codegen whenever a contract's `runtime-ir.cbor` / `manifest.toml` / `.compact` source changes.  Blocks until interrupted
+          Re-run codegen whenever a contract's `contract.mpir` / `manifest.toml` / `.compact` source changes.  Blocks until interrupted
 
       --log-format <LOG_FORMAT>
           Diagnostic log format on stderr
@@ -5484,7 +5484,7 @@ Usage: moonproof toolchain install [OPTIONS] [VERSION]
 
 Arguments:
   [VERSION]
-          compactc version to install, or `latest`. Plain semver (e.g. `0.31.0`) installs the official upstream compiler — moonproof lifts its output into runtime-ir.cbor; a `…-runtime-ir.N` tag installs the runtime-ir fork. Defaults to the latest upstream release (or the pinned fork version with `--source fork`)
+          compactc version to install, or `latest`. Plain semver (e.g. `0.31.0`) installs the official upstream compiler — moonproof lifts its output into contract.mpir; a `…-runtime-ir.N` tag installs the runtime-ir fork. Defaults to the latest upstream release (or the pinned fork version with `--source fork`)
           
           [default: ""]
 

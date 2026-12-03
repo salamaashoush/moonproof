@@ -113,7 +113,16 @@ function generateCliReference(): void {
     },
     {
       title: 'Runtime & Network',
-      commands: ['dev', 'console', 'run', 'status', 'faucet', 'network', 'tx', 'inspect'],
+      commands: [
+        'dev',
+        'console',
+        'run',
+        'status',
+        'faucet',
+        'network',
+        'tx',
+        'inspect',
+      ],
     },
     {
       title: 'Wallets & Keys',
@@ -121,13 +130,25 @@ function generateCliReference(): void {
     },
     {
       title: 'Toolchain & Setup',
-      commands: ['toolchain', 'lsp', 'mcp', 'agent', 'doctor', 'config', 'prove', 'completions', 'version'],
+      commands: [
+        'toolchain',
+        'lsp',
+        'mcp',
+        'agent',
+        'doctor',
+        'config',
+        'prove',
+        'completions',
+        'version',
+      ],
     },
   ];
 
   const byName = new Map(topCommands.map((c) => [c.name, c]));
   const grouped = new Set(GROUPS.flatMap((g) => g.commands));
-  const ungrouped = topCommands.filter((c) => !grouped.has(c.name)).map((c) => c.name);
+  const ungrouped = topCommands
+    .filter((c) => !grouped.has(c.name))
+    .map((c) => c.name);
   if (ungrouped.length > 0) {
     GROUPS.push({ title: 'Other Commands', commands: ungrouped });
   }
@@ -157,7 +178,9 @@ function generateCliReference(): void {
   ];
 
   for (const cmd of topCommands) {
-    md.push(`| [\`moonproof ${cmd.name}\`](#moonproof-${cmd.name}) | ${cmd.summary} |`);
+    md.push(
+      `| [\`moonproof ${cmd.name}\`](#moonproof-${cmd.name}) | ${cmd.summary} |`,
+    );
   }
 
   md.push('');
@@ -185,7 +208,9 @@ function generateCliReference(): void {
   const outPath = path.join(docsRoot, 'reference', 'cli.md');
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, `${md.join('\n').trimEnd()}\n`);
-  console.log(`generated ${path.relative(repoRoot, outPath)} (${topCommands.length} top-level commands)`);
+  console.log(
+    `generated ${path.relative(repoRoot, outPath)} (${topCommands.length} top-level commands)`,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -201,12 +226,18 @@ interface DocEntry {
   body: string;
 }
 
-const ORDERED_SECTIONS: Array<{ section: string; pages: Array<{ title: string; route: string }> }> = [
+const ORDERED_SECTIONS: Array<{
+  section: string;
+  pages: Array<{ title: string; route: string }>;
+}> = [
   {
     section: 'Getting Started',
     pages: [
       { title: 'Overview', route: '/getting-started/overview' },
-      { title: 'Installation & Toolchain', route: '/getting-started/installation' },
+      {
+        title: 'Installation & Toolchain',
+        route: '/getting-started/installation',
+      },
       { title: '60-Second Quickstart', route: '/getting-started/quickstart' },
     ],
   },
@@ -214,13 +245,29 @@ const ORDERED_SECTIONS: Array<{ section: string; pages: Array<{ title: string; r
     section: 'Core Workflows',
     pages: [
       { title: 'Configuration (moonproof.toml)', route: '/guides/configuration' },
-      { title: 'Testing, Tracing & Coverage', route: '/guides/testing-and-coverage' },
+      {
+        title: 'Foundry Simulator & Invariants',
+        route: '/guides/foundry-simulator',
+      },
+      {
+        title: 'Testing, Tracing & Coverage',
+        route: '/guides/testing-and-coverage',
+      },
       { title: 'Privacy Auditing', route: '/guides/privacy-auditing' },
       { title: 'Circuit & DUST Profiling', route: '/guides/profiling' },
       { title: 'Compact Package Manager', route: '/guides/package-manager' },
-      { title: 'Editor Setup, Formatting & LSP', route: '/guides/editor-and-lsp' },
-      { title: 'Deployment & Contracts', route: '/guides/deployment-and-contracts' },
-      { title: 'Wallets, Faucet & Networks', route: '/guides/wallets-and-networks' },
+      {
+        title: 'Editor Setup, Formatting & LSP',
+        route: '/guides/editor-and-lsp',
+      },
+      {
+        title: 'Deployment & Contracts',
+        route: '/guides/deployment-and-contracts',
+      },
+      {
+        title: 'Wallets, Faucet & Networks',
+        route: '/guides/wallets-and-networks',
+      },
     ],
   },
   {
@@ -229,7 +276,11 @@ const ORDERED_SECTIONS: Array<{ section: string; pages: Array<{ title: string; r
       { title: 'Multi-Language Overview', route: '/sdks/overview' },
       { title: 'Rust SDK', route: '/sdks/rust' },
       { title: 'TypeScript, Node & WASM', route: '/sdks/typescript' },
-      { title: 'Python, Go, Kotlin, Swift, C#, Ruby', route: '/sdks/ffi-languages' },
+      {
+        title: 'Python, Go, Kotlin, Swift, C#, Ruby',
+        route: '/sdks/ffi-languages',
+      },
+      { title: 'Dart & Flutter SDK', route: '/sdks/dart-flutter' },
     ],
   },
   {
@@ -243,6 +294,15 @@ const ORDERED_SECTIONS: Array<{ section: string; pages: Array<{ title: string; r
   },
 ];
 
+function resolveDocFile(route: string): string | null {
+  const rel = route.replace(/^\//, '');
+  for (const ext of ['.md', '.mdx']) {
+    const candidate = path.join(docsRoot, `${rel}${ext}`);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
 function stripFrontmatter(md: string): string {
   return md.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, '').trim();
 }
@@ -251,7 +311,15 @@ function extractSummary(body: string): string {
   for (const rawLine of body.split('\n')) {
     const line = rawLine.trim();
     if (!line) continue;
-    if (line.startsWith('#') || line.startsWith('>') || line.startsWith('|') || line.startsWith('```') || line.startsWith('<')) {
+    if (
+      line.startsWith('#') ||
+      line.startsWith('>') ||
+      line.startsWith('|') ||
+      line.startsWith('```') ||
+      line.startsWith('<') ||
+      line.startsWith('import ') ||
+      line.startsWith('export ')
+    ) {
       continue;
     }
     return line.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').slice(0, 180);
@@ -263,8 +331,8 @@ function generateLlmsFiles(): void {
   const entries: DocEntry[] = [];
   for (const { section, pages } of ORDERED_SECTIONS) {
     for (const p of pages) {
-      const file = path.join(docsRoot, `${p.route.replace(/^\//, '')}.md`);
-      if (!fs.existsSync(file)) continue;
+      const file = resolveDocFile(p.route);
+      if (!file) continue;
       const body = stripFrontmatter(fs.readFileSync(file, 'utf8'));
       entries.push({
         section,
@@ -280,7 +348,7 @@ function generateLlmsFiles(): void {
   const llmsLines: string[] = [
     '# Moonproof',
     '',
-    '> High-performance single-binary developer framework, zero-Docker simulator, static & dynamic privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, sans-I/O incremental deployer, and 9-language SDK for the Midnight blockchain.',
+    '> Single-binary Rust developer framework for Midnight: MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compiler, Foundry-style simulator with invariant shrinking, MP001–MP005 privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, sans-I/O incremental deployer, and 9-language SDKs.',
     '',
     'Full concatenated documentation for LLMs: /llms-full.txt',
     '',
@@ -299,7 +367,7 @@ function generateLlmsFiles(): void {
   const fullLines: string[] = [
     '# Moonproof — Complete Developer Documentation',
     '',
-    '> Auto-generated from packages/docs-site/docs. Every command and schema key is validated against the Moonproof source tree.',
+    '> Auto-generated from packages/docs-site/docs. Every command, config key, proof-server route, and privacy audit rule is validated against the Moonproof source tree.',
     '',
   ];
 
@@ -315,9 +383,17 @@ function generateLlmsFiles(): void {
   }
 
   fs.mkdirSync(publicDir, { recursive: true });
-  fs.writeFileSync(path.join(publicDir, 'llms.txt'), `${llmsLines.join('\n').trimEnd()}\n`);
-  fs.writeFileSync(path.join(publicDir, 'llms-full.txt'), `${fullLines.join('\n').trimEnd()}\n`);
-  console.log(`generated docs/public/llms.txt and docs/public/llms-full.txt (${entries.length} pages)`);
+  fs.writeFileSync(
+    path.join(publicDir, 'llms.txt'),
+    `${llmsLines.join('\n').trimEnd()}\n`,
+  );
+  fs.writeFileSync(
+    path.join(publicDir, 'llms-full.txt'),
+    `${fullLines.join('\n').trimEnd()}\n`,
+  );
+  console.log(
+    `generated docs/public/llms.txt and docs/public/llms-full.txt (${entries.length} pages)`,
+  );
 }
 
 generateCliReference();

@@ -1,38 +1,41 @@
+---
+title: Installation & Toolchain
+description: Install the single-binary moonproof CLI, standalone HTTP proof server, and pinned compactc toolchains with automatic contract.mpir and lifted MoonIr support.
+---
+
 # Installation & Toolchain
 
-Moonproof ships as a single self-contained native binary with zero Node.js runtime requirement.
+Moonproof installs as a self-contained native binary (`moonproof`) with zero Node.js runtime requirement. Every release archive bundles `moonproof`, `moonproof-server`, and the companion `@moonproof/node` native addon under `<prefix>/lib/moonproof/node/` so TypeScript tests, scripts, and the interactive console work without extra npm setup.
 
 ## Install the `moonproof` CLI
 
-Each release archive bundles `moonproof`, `moonproof-server`, and the companion `@moonproof/node` native addon under `<prefix>/lib/moonproof/node/` so TypeScript/JavaScript tests, scripts, and the interactive console work out of the box without any extra npm setup.
-
 ### Option 1: macOS & Linux installer
 
-Verifies the archive against `SHA256SUMS.txt` (and `minisign` when available or `--require-signature` is passed) before extracting:
+Downloads the platform archive, verifies `SHA256SUMS.txt` (and `minisign` signatures when available or when `--require-signature` is passed), and installs into `~/.local/bin` or your configured prefix:
 
-```bash
+```bash title="Shell"
 curl -sSfL https://github.com/salamaashoush/moonproof/releases/latest/download/install.sh | sh
 ```
 
 ### Option 2: Windows (PowerShell)
 
-Downloads the `x86_64` or `arm64` Windows zip, verifies its SHA-256 checksum, extracts `moonproof.exe`, `moonproof-server.exe`, and the bundled Node addon, and updates your user `PATH`:
+Downloads the `x86_64` or `arm64` archive, verifies its SHA-256 checksum, extracts `moonproof.exe`, `moonproof-server.exe`, and the bundled Node addon, and updates your user `PATH`:
 
-```powershell
+```powershell title="PowerShell"
 irm https://github.com/salamaashoush/moonproof/releases/latest/download/install.ps1 | iex
 ```
 
 ### Option 3: Homebrew (macOS & Linux)
 
-Each GitHub Release attaches a ready-to-install `moonproof.rb` formula:
+Install directly from the release formula attached to each GitHub Release:
 
-```bash
+```bash title="Shell"
 brew install https://github.com/salamaashoush/moonproof/releases/latest/download/moonproof.rb
 ```
 
 ### Option 4: Build from source (Rust)
 
-```bash
+```bash title="Shell"
 git clone https://github.com/salamaashoush/moonproof.git
 cd moonproof
 cargo install --path crates/cli --locked
@@ -40,78 +43,88 @@ cargo install --path crates/cli --locked
 
 ### Standalone proof server (Docker / GHCR)
 
-Multi-arch (`linux/amd64`, `linux/arm64`) images for the HTTP proof server are published on every release:
+Multi-arch (`linux/amd64`, `linux/arm64`) containers for the native HTTP proof server are published on every release:
 
-```bash
+```bash title="Shell"
 docker run -p 6300:6300 ghcr.io/salamaashoush/moonproof-server:latest
 ```
 
-Verify the installation:
+Confirm the CLI binary is on your `PATH`:
 
-```bash
+```bash title="Shell"
 moonproof --version
 ```
 
 ## Install & pin `compactc`
 
-Moonproof manages pinned `compactc` toolchains directly — no manual downloads or PATH juggling:
+Moonproof downloads, verifies, and switches pinned `compactc` compiler toolchains directly without manual archive unpacking or `PATH` edits:
 
-```bash
-# List available / installed compiler versions
+```bash title="Shell"
+# List installed and available compiler releases
 moonproof toolchain list
 
-# Install a specific compactc version (upstream or runtime-ir fork)
+# Install a pinned compactc toolchain (upstream stock or the contract.mpir-emitting fork; `-runtime-ir.1` is its upstream release tag suffix)
 moonproof toolchain install 0.36.1-runtime-ir.1
 
-# Activate a version globally (or pin per-project in moonproof.toml)
+# Activate globally (or pin per-project in moonproof.toml)
 moonproof toolchain use 0.36.1-runtime-ir.1
 ```
 
-To pin a compiler version declaratively for your entire team and CI, add `[toolchain]` to `moonproof.toml`:
+Pin a compiler version declaratively in `moonproof.toml` (where `0.36.1-runtime-ir.1` is the upstream release tag suffix for the `contract.mpir`-emitting `compactc` fork) so every developer and CI runner compiles identically:
 
-```toml
+```toml title="moonproof.toml"
 [toolchain]
 compactc = "0.36.1-runtime-ir.1"
 ir_source = "auto" # "auto" | "fork" | "lift"
 ```
 
-### `ir_source` modes
+### How `ir_source` resolves `MoonIr`
 
-| Mode | Behavior |
-| --- | --- |
-| `auto` (default) | Uses `runtime-ir.cbor` emitted by the `runtime-ir` fork of `compactc` when present; transparently lifts stock `contract/index.js` in memory via `moonproof-compact-lift` otherwise. |
-| `fork` | Requires `runtime-ir.cbor` (fails if missing). |
-| `lift` | Always lifts stock `contract/index.js` directly into `RuntimeIr` in memory. |
+Moonproof executes and audits contracts using its portable `MoonIr` (schema v3) representation, loaded either from a pre-emitted `contract.mpir` artifact or by lifting stock `compactc` output in memory:
 
-Both fork IR and lifted stock IR are verified byte-for-byte against upstream `@midnight-ntwrk/compact-runtime` by Moonproof's 3-way differential conformance suite.
+| Mode | Artifact source | Behavior |
+| --- | --- | --- |
+| `auto` (default) | `contract.mpir` or `contract/index.js` | Loads `contract.mpir` directly when emitted by a `MoonIr`-enabled `compactc` build; otherwise lifts stock `contract/index.js` into `MoonIr` in memory via `moonproof-compact-lift`. |
+| `fork` | `contract.mpir` only | Requires `contract.mpir` on disk and fails fast if the artifact is missing. |
+| `lift` | `contract/index.js` only | Always parses and lifts stock `compactc` JavaScript output into `MoonIr` in memory. |
+
+:::info
+Both direct `contract.mpir` artifacts and lifted stock `contract/index.js` artifacts are validated byte-for-byte against upstream `@midnight-ntwrk/compact-runtime` across Moonproof's 16-fixture 3-way differential conformance suite.
+:::
 
 ## Verify your environment
 
-Run `moonproof doctor` to check your binary, pinned `compactc`, Docker daemon (only needed for `moonproof dev` / `--integration` sandbox tests), OS keychain, layered configuration, and host language toolchains:
+Run `moonproof doctor` to check the CLI binary, active `compactc` installation, Docker daemon, OS keychain access, layered configuration, and detected host language toolchains:
 
-```bash
+```bash title="Shell"
 moonproof doctor
-# Or machine-readable JSON for CI:
+
+# Machine-readable JSON report for CI diagnostics
 moonproof doctor --json
 ```
 
 ## Shell completions
 
-Generate shell completions for `bash`, `zsh`, `fish`, `powershell`, or `elvish`:
+Generate completion scripts for `bash`, `zsh`, `fish`, `powershell`, or `elvish`:
 
-```bash
-# Zsh example
+```bash title="Shell"
+# Zsh
 moonproof completions zsh > "${fpath[1]}/_moonproof"
 
-# Bash example
+# Bash
 moonproof completions bash > ~/.local/share/bash-completion/completions/moonproof
 
-# Fish example
+# Fish
 moonproof completions fish > ~/.config/fish/completions/moonproof.fish
 ```
 
 ## Optional prerequisites
 
-- **Docker** — Only required if you run the local devnet (`moonproof dev start`) or sandbox integration tests (`moonproof test --integration`). In-process simulator tests, coverage, static/dynamic privacy auditing, profiling, and package management require **no Docker**.
-- **SRS parameters** — Downloaded and cached automatically on demand when generating proofs (`moonproof prove fetch-params 14` can pre-warm a given `k` offline).
-- **`cargo-llvm-cov`** — Optional for Rust projects if you want Rust line coverage alongside Moonproof's built-in Compact IR coverage.
+- **Docker:** Required only for the local devnet (`moonproof dev start`) and sandbox integration tests (`moonproof test --integration`). In-process simulation, invariant fuzzing, deep IR coverage, privacy auditing, profiling, and package management require zero Docker containers.
+- **Halo2 SRS parameters:** Fetched and cached on demand during proof generation. Pre-warm a specific circuit exponent offline with `moonproof prove fetch-params 14`.
+- **`cargo-llvm-cov`:** Optional for Rust projects that combine Rust line coverage with Moonproof's built-in Compact IR coverage.
+
+## Next steps
+
+- [Follow the 60-Second Quickstart](/getting-started/quickstart) to compile, test, audit, profile, and deploy a sample contract.
+- [Configure `moonproof.toml`](/guides/configuration) for multi-contract dependency graphs and CI defaults.

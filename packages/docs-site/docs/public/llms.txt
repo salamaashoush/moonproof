@@ -1,33 +1,35 @@
 # Moonproof
 
-> High-performance single-binary developer framework, zero-Docker simulator, static & dynamic privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, sans-I/O incremental deployer, and 9-language SDK for the Midnight blockchain.
+> Single-binary Rust developer framework for Midnight: MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compiler, Foundry-style simulator with invariant shrinking, MP001–MP005 privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, sans-I/O incremental deployer, and 9-language SDKs.
 
 Full concatenated documentation for LLMs: /llms-full.txt
 
 ## Getting Started
 
-- [Overview](/getting-started/overview): Moonproof is an independent, community-built Rust developer framework and zero-knowledge toolchain for the Midnight blockchain.
-- [Installation & Toolchain](/getting-started/installation): Moonproof ships as a single self-contained native binary with zero Node.js runtime requirement.
-- [60-Second Quickstart](/getting-started/quickstart): Go from zero to a compiled, tested, privacy-audited, profiled, and deployed Midnight Compact contract in under a minute.
+- [Overview](/getting-started/overview): Moonproof is an independent Rust developer framework and zero-knowledge toolchain for the Midnight blockchain. A single native binary (`moonproof`) and shared Rust runtime engine c
+- [Installation & Toolchain](/getting-started/installation): Moonproof installs as a self-contained native binary (`moonproof`) with zero Node.js runtime requirement. Every release archive bundles `moonproof`, `moonproof-server`, and the com
+- [60-Second Quickstart](/getting-started/quickstart): Go from an empty directory to a compiled, tested, privacy-audited, profiled, and locally deployed Midnight Compact contract in under a minute. Every offline step runs natively in-p
 ## Core Workflows
 
-- [Configuration (moonproof.toml)](/guides/configuration): Moonproof is configured through a single, strictly typed, schema-validated `moonproof.toml` manifest at the root of your project. Unknown fields are rejected (`deny_unknown_fields`
-- [Testing, Tracing & Coverage](/guides/testing-and-coverage): Moonproof separates fast unit/contract testing from heavy Docker/network integration testing while keeping the **exact same contract API** across all execution layers.
-- [Privacy Auditing](/guides/privacy-auditing): Midnight contracts mix **private off-chain witnesses** with **public on-chain ledger state**. A single accidental `disclose(...)`, arithmetic transform, secret-dependent branch, or
+- [Configuration (moonproof.toml)](/guides/configuration): Moonproof reads project settings from a single schema-validated `moonproof.toml` manifest at the repository root. Unknown keys are rejected (`deny_unknown_fields`), and semantic ru
+- [Foundry Simulator & Invariants](/guides/foundry-simulator): Moonproof executes Midnight Compact contracts (`contract.mpir` / `MoonIr`) directly in memory on **MoonVM** in microseconds, with no Docker containers, no local node, and no full S
+- [Testing, Tracing & Coverage](/guides/testing-and-coverage): Moonproof separates fast local contract testing from Docker sandbox and testnet integration runs while keeping the **exact same contract API** across every execution layer.
+- [Privacy Auditing](/guides/privacy-auditing): Midnight contracts combine **private off-chain witnesses** with **public on-chain ledger state**. A single misplaced `disclose(...)`, arithmetic derivation, secret-dependent branch
 - [Circuit & DUST Profiling](/guides/profiling): On Midnight, ZK circuits scale in discrete power-of-two Halo2 domains (`2^k`), and deployment transactions must fit inside **five independent per-transaction block budget dimension
-- [Compact Package Manager](/guides/package-manager): Moonproof includes a built-in, **Node-free Compact package manager** that replaces manual `contracts/lib/` copy-pasting and heavy `node_modules/` trees with deterministic, SHA-256-
-- [Editor Setup, Formatting & LSP](/guides/editor-and-lsp): Moonproof ships first-class IDE intelligence (`moonproof lsp`), canonical formatting (`moonproof fmt`), and language migration (`moonproof fixup`) in the same single binary — zero 
-- [Deployment & Contracts](/guides/deployment-and-contracts): Moonproof's deployment engine is built around a **pure sans-I/O `DeployMachine`** with dependency ordering, constructor argument sentinels, automatic incremental multi-transaction 
-- [Wallets, Faucet & Networks](/guides/wallets-and-networks): Moonproof includes a native Rust Midnight wallet (`moonproof-wallet`) with encrypted keystores (`moonproof-keystore`), OS keychain caching, unshielded + shielded + DUST sub-wallets
+- [Compact Package Manager](/guides/package-manager): Moonproof includes a native, **Node-free Compact package manager** that replaces manual `contracts/lib/` copy-pasting and `node_modules/` trees with deterministic, SHA-256-verified
+- [Editor Setup, Formatting & LSP](/guides/editor-and-lsp): Moonproof bundles compiler-backed IDE intelligence (`moonproof lsp`), canonical formatting (`moonproof fmt`), and syntax migration (`moonproof fixup`) in the same native binary wit
+- [Deployment & Contracts](/guides/deployment-and-contracts): Moonproof's deployment engine runs a **sans-I/O `DeployMachine`** that resolves contract dependency graphs, expands constructor sentinels, splits large contracts into incremental v
+- [Wallets, Faucet & Networks](/guides/wallets-and-networks): Moonproof pairs a native Rust CLI wallet (`moonproof-wallet` + `moonproof-keystore`) with a universal web, React, Chrome extension, and Flutter wallet stack for Midnight dApps. All
 ## SDKs & Languages
 
-- [Multi-Language Overview](/sdks/overview): Moonproof generates strongly typed contract bindings for **9 target languages** from a single compiled Compact contract (`runtime-ir.cbor` or lifted `contract/index.js`), backed by
-- [Rust SDK](/sdks/rust): Moonproof exposes a single top-level Rust crate (`moonproof`) so application crates never need to depend on internal `moonproof-*` sub-crates.
-- [TypeScript, Node & WASM](/sdks/typescript): Moonproof ships four complementary npm packages for Bun, Node.js, and browsers:
-- [Python, Go, Kotlin, Swift, C#, Ruby](/sdks/ffi-languages): All six UniFFI host languages ship prebuilt native binaries for Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `arm64`), and Windows (`x86_64`), and share the exact same simulator, 
+- [Multi-Language Overview](/sdks/overview): Moonproof generates strongly typed contract bindings for **9 target languages** from a single compiled Midnight contract (`contract.mpir` / `MoonIr`), backed by one shared Rust exe
+- [Rust SDK](/sdks/rust): Moonproof exposes a single top-level application crate (`moonproof`) alongside dedicated testing crates (`moonproof-test`, `moonproof-testkit`, and `moonproof-simulator`) so your p
+- [TypeScript, Node & WASM](/sdks/typescript): Moonproof ships a modular npm ecosystem covering native Bun/Node execution, Foundry-grade contract testing, browser WebAssembly, local/remote proving, headless wallet discovery, an
+- [Python, Go, Kotlin, Swift, C#, Ruby](/sdks/ffi-languages): All six UniFFI host languages ship prebuilt native binaries for Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `arm64`), and Windows (`x86_64`). Every language binds directly to `mo
+- [Dart & Flutter SDK](/sdks/dart-flutter): `moonproof_sdk` (`crates/flutter-sdk`) brings Moonproof's full Rust runtime — in-process simulator, live ZKIR v3.2 verification, layered witnesses, state diffs, static privacy audi
 ## Reference
 
 - [CLI Reference](/reference/cli): Every subcommand supports global `--json` (shorthand for `--output json`), `--color`, `-v`/`-q` verbosity levels, `--yes`, and `--no-keychain`.
-- [HTTP Proof Server API](/reference/proof-server): Moonproof ships a drop-in, protocol-compatible replacement for the official Midnight proof server (default port `6300`), powered directly by the native Rust `moonproof-prover` engi
-- [Architecture & Conformance](/reference/architecture): Moonproof is structured as a modular Rust workspace with strict dependency boundaries enforced automatically in CI via `cargo xtask`.
-- [AI Agents & MCP](/reference/ai-agents): Moonproof is built to work natively with AI coding agents out of the box: a zero-Node Model Context Protocol server (`moonproof mcp`), progressive-disclosure Compact Agent Skills (
+- [HTTP Proof Server API](/reference/proof-server): Moonproof ships a drop-in, wire-compatible replacement for the official Midnight proof server (default port `6300`), powered directly by the native Rust `moonproof-prover` Halo2/ZK
+- [Architecture & Conformance](/reference/architecture): Moonproof is a modular Rust workspace anchored around a single portable intermediate representation (`MoonIr`, serialized as `contract.mpir`) and strict crate-level dependency boun
+- [AI Agents & MCP](/reference/ai-agents): Moonproof ships first-class tooling for AI coding agents inside the same native binary: a zero-Node Model Context Protocol server (`moonproof mcp`), progressive-disclosure Compact

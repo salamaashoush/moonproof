@@ -1,52 +1,57 @@
+---
+title: Editor Setup, Formatting & LSP
+description: Format and migrate Compact contracts, connect the compiler-backed moonproof lsp server to VS Code, Cursor, Zed, Neovim, or Helix, and prototype in the browser playground.
+---
+
 # Editor Setup, Formatting & LSP
 
-Moonproof ships first-class IDE intelligence (`moonproof lsp`), canonical formatting (`moonproof fmt`), and language migration (`moonproof fixup`) in the same single binary — zero Node.js required.
+Moonproof bundles compiler-backed IDE intelligence (`moonproof lsp`), canonical formatting (`moonproof fmt`), and syntax migration (`moonproof fixup`) in the same native binary with zero Node.js required. For zero-install prototyping, the same toolchain also compiles to WebAssembly in the Moonproof Browser Playground.
 
-## Formatting & Migration (`moonproof fmt` / `moonproof fixup`)
+## Formatting & migration (`moonproof fmt` / `moonproof fixup`)
 
-`moonproof fmt` and `moonproof fixup` delegate directly to the native `format-compact` and `fixup-compact` binaries shipped in your installed Compact toolchain (automatically falling back from a `runtime-ir` fork install to the matching upstream base version):
+`moonproof fmt` and `moonproof fixup` invoke the native `format-compact` and `fixup-compact` binaries from your installed Compact toolchain (falling back automatically from a `MoonIr` fork install to the matching upstream base version):
 
-```bash
+```bash title="Shell"
 # Format all project `.compact` files in place (preserves mtimes for unchanged files)
 moonproof fmt
 
-# CI formatting gate with unified diff preview
+# CI formatting check with unified diff preview
 moonproof fmt --check --diff
 moonproof fmt --check --json
 
-# Format stdin -> stdout (ideal for editor format-on-save hooks)
+# Format stdin -> stdout (for editor format-on-save hooks)
 moonproof fmt --stdin < contracts/counter.compact
 
-# Migrate Compact syntax for newer compiler versions (auto-wires COMPACT_PATH from moonproof pkg)
+# Migrate Compact syntax for newer compiler versions (auto-wires COMPACT_PATH)
 moonproof fixup --check --diff
 moonproof fixup --update-uint-ranges
 ```
 
 ## Language Server (`moonproof lsp`)
 
-`moonproof lsp` is a compiler-backed Language Server Protocol (LSP) server over stdio combining `tree-sitter-compact` syntax analysis with real `compactc --skip-zk --vscode` diagnostics and live `MP001`–`MP005` privacy auditing:
+`moonproof lsp` serves Language Server Protocol diagnostics and navigation over stdio, combining `tree-sitter-compact` syntax analysis with real `compactc --skip-zk --vscode` compilation and live `MP001`–`MP005` privacy auditing:
 
-| Feature | What it provides |
+| Capability | What it provides |
 | --- | --- |
 | **Incremental engine & warm cache** | `TextDocumentSyncKind::INCREMENTAL` with persistent Tree-sitter CST (`Tree::edit`) and an mtime-keyed `WorkspaceCache` (`moonproof.toml`, `.moonproof-profile`, `.moonproof/deps/`) invalidated via `didChangeWatchedFiles` for sub-millisecond hover, completion, and navigation. |
-| **Real compiler diagnostics (cancellable)** | Debounced `compactc --skip-zk --vscode` checks with `COMPACT_PATH` wired to `.moonproof/deps/`, content-hash deduplication, and immediate OS child-process cancellation (`kill_on_drop`) on rapid typing. |
-| **Live inline privacy auditing** | Runs `moonproof audit` (`MP001`–`MP005`) after compilation and pins squiggles directly onto `disclose(...)`, `if (...)`, and `persistentCommit(...)` sinks with related-location links back to the `witness` declaration. |
-| **Cross-file intelligence & Go to Implementation** | Resolves `import "openzeppelin/access/Ownable" prefix Ownable_;` cross-file, jumps from external contract calls (`trustRegistry.isRevoked`) straight to `export circuit isRevoked` (`textDocument/implementation`), and powers workspace-wide Find References & AST-safe Cross-File Rename (respecting unsaved buffers). |
-| **Call Hierarchy** | `prepareCallHierarchy`, `incomingCalls`, and `outgoingCalls` across circuits, constructors, and private witnesses across the entire workspace. |
-| **Smart completions, Auto-imports & Snippets** | Type-aware dot-completions on ledger ADTs (`Counter`, `Map`, `Set`, `HistoricMerkleTree`, `MerkleTree`), `Either`, `Maybe`, user `struct` fields, `enum` variants, and external `contract` interfaces — plus auto-import edits inserting `import "<pkg>" prefix <Mod>_;` and Compact snippets (`ecirc`, `wit`, `led`, `str`, `enm`). |
-| **Inlay hints & Semantic tokens (full + range)** | Inferred `: Type` hints on `const` bindings, parameter-name hints on multi-argument calls, and both full-document and viewport (`semanticTokens/range`) semantic highlighting. |
-| **Quick-fix code actions** | Wrap witness disclosure errors in `persistentHash(...)` or `disclose(...)`, add `[audit] allow` entries straight into `moonproof.toml`, or insert missing `pragma` / `CompactStandardLibrary`. |
-| **Circuit cost CodeLens & Hover** | Displays cached `k`, `rows / 2^k`, utilization %, and `!` cliff warnings from `.moonproof-profile` inline above every exported circuit, wired directly to `moonproof profile`. |
+| **Cancellable compiler diagnostics** | Debounced `compactc --skip-zk --vscode` checks with `COMPACT_PATH` wired to `.moonproof/deps/`, content-hash deduplication, and immediate child-process cancellation (`kill_on_drop`) while typing. |
+| **Live inline privacy auditing** | Runs static `MP001`–`MP005` auditing after compilation and pins diagnostics onto `disclose(...)`, `if (...)`, and `persistentCommit(...)` sinks with related-location links back to the `witness` declaration. |
+| **Cross-file navigation & Go to Implementation** | Resolves `import "openzeppelin/access/Ownable" prefix Ownable_;` cross-file, jumps from external contract calls (`trustRegistry.isRevoked`) directly to `export circuit isRevoked` (`textDocument/implementation`), and powers workspace-wide Find References and AST-safe Cross-File Rename across unsaved buffers. |
+| **Call hierarchy** | `prepareCallHierarchy`, `incomingCalls`, and `outgoingCalls` across circuits, constructors, and private witnesses workspace-wide. |
+| **Type-aware completions, auto-imports & snippets** | Dot-completions on ledger ADTs (`Counter`, `Map`, `Set`, `HistoricMerkleTree`, `MerkleTree`), `Either`, `Maybe`, `struct` fields, `enum` variants, and external `contract` interfaces, plus auto-import edits inserting `import "<pkg>" prefix <Mod>_;` and snippets (`ecirc`, `wit`, `led`, `str`, `enm`). |
+| **Inlay hints & semantic tokens** | Inferred `: Type` hints on `const` bindings, parameter-name hints on multi-argument calls, and full-document plus viewport (`semanticTokens/range`) semantic highlighting. |
+| **Quick-fix code actions** | Wrap witness disclosures in `persistentHash(...)` or `disclose(...)`, add `[audit] allow` entries directly into `moonproof.toml`, or insert missing `pragma` and `CompactStandardLibrary` imports. |
+| **Circuit cost CodeLens & hover** | Shows cached `k`, `rows / 2^k`, utilization %, and `!` cliff alerts from `.moonproof-profile` above every exported circuit, wired directly to `moonproof profile`. |
 
 ## Connecting your editor
 
-### VS Code & Cursor (First-Class Extension)
+### VS Code & Cursor
 
-Moonproof ships a dedicated TypeScript VS Code / Cursor extension in `editors/vscode/` with a Compact TextMate grammar, language configuration, file watchers (`moonproof.toml`, `moonproof.lock`, `.moonproof-profile`, `**/*.compact`), clickable CodeLens actions, and Command Palette commands (`Moonproof: Profile Circuits`, `Run Contract Tests`, `Run Privacy Audit`, `Check Contracts`, `Format Compact Files`, `Restart Compact Language Server`).
+Moonproof ships a dedicated VS Code / Cursor extension in `editors/vscode/` with a Compact TextMate grammar, language configuration, file watchers (`moonproof.toml`, `moonproof.lock`, `.moonproof-profile`, `**/*.compact`), clickable CodeLens actions, and Command Palette commands (`Moonproof: Profile Circuits`, `Run Contract Tests`, `Run Privacy Audit`, `Check Contracts`, `Format Compact Files`, `Restart Compact Language Server`).
 
-Build or install it locally:
+Build and install locally:
 
-```bash
+```bash title="Shell"
 cd editors/vscode
 bun install
 bun run build
@@ -54,47 +59,19 @@ bun run package
 code --install-extension moonproof-compact-0.1.0.vsix
 ```
 
-Configure `moonproof.path` in VS Code settings if the `moonproof` binary is not on your default `PATH`.
+Set `moonproof.path` in VS Code settings if `moonproof` is outside your default `PATH`.
 
-### Neovim (`nvim-lspconfig` / native `vim.lsp.config`)
+### Zed
 
-```lua
-vim.lsp.config('moonproof', {
-  cmd = { 'moonproof', 'lsp' },
-  filetypes = { 'compact' },
-  root_markers = { 'moonproof.toml', '.git' },
-})
-vim.lsp.enable('moonproof')
-```
+Moonproof ships a native Zed extension in `editors/zed/` (`wasm32-wasip2` plus a pinned `tree-sitter-compact` grammar with highlights, brackets, indents, outline, textobjects, gutter runnables, and dynamic watched-file registration).
 
-### Helix (`~/.config/helix/languages.toml`)
+Install directly in Zed:
+1. Open the Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`) and select **`zed: install dev extension`**.
+2. Point it at the `editors/zed` directory.
 
-```toml
-[language-server.moonproof-lsp]
-command = "moonproof"
-args = ["lsp"]
+Optional format-on-save and binary overrides in `~/.config/zed/settings.json`:
 
-[[language]]
-name = "compact"
-scope = "source.compact"
-file-types = ["compact"]
-roots = ["moonproof.toml", ".git"]
-language-servers = ["moonproof-lsp"]
-formatter = { command = "moonproof", args = ["fmt", "--stdin"] }
-```
-
-### Zed (First-Class Extension)
-
-Moonproof ships a native Zed extension in `editors/zed/` (`wasm32-wasip2` + pinned `tree-sitter-compact` grammar with `highlights.scm`, `brackets.scm`, `indents.scm`, `outline.scm`, `textobjects.scm`, gutter ▶ `runnables.scm` + `tasks.json`, syntax-highlighted completion/symbol labels, and dynamic watched-file registration).
-
-Install it directly in Zed:
-
-1. Open Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`) → **`zed: install dev extension`**.
-2. Select the `editors/zed` directory.
-
-Optional overrides in `~/.config/zed/settings.json` (format-on-save + custom binary path):
-
-```json
+```json title="~/.config/zed/settings.json"
 {
   "lsp": {
     "moonproof-lsp": {
@@ -112,3 +89,38 @@ Optional overrides in `~/.config/zed/settings.json` (format-on-save + custom bin
   }
 }
 ```
+
+### Neovim (`vim.lsp.config`)
+
+```lua title="init.lua"
+vim.lsp.config('moonproof', {
+  cmd = { 'moonproof', 'lsp' },
+  filetypes = { 'compact' },
+  root_markers = { 'moonproof.toml', '.git' },
+})
+vim.lsp.enable('moonproof')
+```
+
+### Helix
+
+```toml title="~/.config/helix/languages.toml"
+[language-server.moonproof-lsp]
+command = "moonproof"
+args = ["lsp"]
+
+[[language]]
+name = "compact"
+scope = "source.compact"
+file-types = ["compact"]
+roots = ["moonproof.toml", ".git"]
+language-servers = ["moonproof-lsp"]
+formatter = { command = "moonproof", args = ["fmt", "--stdin"] }
+```
+
+## Moonproof Browser Playground (`playground-wasm`)
+
+For zero-install prototyping, interactive docs, or sharing reproducible contract examples, `crates/playground-wasm` compiles the core Moonproof toolchain into a browser Web Worker (`Playground` and `LanguageServer` WASM classes):
+
+- **In-browser Ledger 9 simulation:** Loads `contract.mpir` or lifts stock `contract/index.js` directly in the browser with BIP-39 dev accounts, snapshots, time travel, and `-vvv` execution traces.
+- **Browser LSP & privacy auditing:** Runs the `LanguageServer` JSON-RPC 2.0 server alongside both static (`MP001`–`MP005`) and dynamic runtime privacy checks.
+- **Live 5D profiling, coverage & codegen:** Inspects Halo2 `k`/row budgets, collects deep IR branch and `assert` coverage, and previews typed bindings across all 9 target languages without leaving the browser tab.

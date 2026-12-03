@@ -1,94 +1,110 @@
+---
+title: 60-Second Quickstart
+description: Scaffold, compile to contract.mpir, simulate, privacy-audit, profile, and deploy a Midnight Compact contract in under a minute.
+---
+
 # 60-Second Quickstart
 
-Go from zero to a compiled, tested, privacy-audited, profiled, and deployed Midnight Compact contract in under a minute.
+Go from an empty directory to a compiled, tested, privacy-audited, profiled, and locally deployed Midnight Compact contract in under a minute. Every offline step runs natively in-process without Docker or proof generation.
 
-## 1. Scaffold a new project
+## 1. Scaffold a project
 
-Pick any of the 8 supported project languages (`rust`, `typescript`, `python`, `go`, `kotlin`, `swift`, `csharp`, `ruby`):
+Choose any supported host language (`rust`, `typescript`, `python`, `go`, `kotlin`, `swift`, `csharp`, `ruby`). For Dart and Flutter apps, generate typed bindings with `moonproof codegen --lang dart` and see the [Dart & Flutter SDK guide](/sdks/dart-flutter):
 
-```bash
+```bash title="Shell"
 moonproof init my-counter --language rust
 cd my-counter
 ```
 
-Every scaffolded project includes:
-- `moonproof.toml` — clean declarative config using built-in network presets
-- `contracts/counter.compact` — starter Compact contract
-- Simulator and sandbox integration tests wired to your language's native test runner
-- `README.md` — workflow reference
-- `AGENTS.md` — structured agentic engineering guide with `--json` verification loops
+Each scaffolded project includes:
+- **`moonproof.toml`:** Declarative manifest using built-in Midnight network presets (`localdev`, `preview`, `preprod`, `mainnet`).
+- **`contracts/counter.compact`:** Starter Compact contract with ledger state and exported circuits.
+- **Simulator and sandbox tests:** Wired directly to your language's native test runner.
+- **`README.md` & `AGENTS.md`:** Workflow reference and structured `--json` verification loop for AI coding agents.
 
-## 2. Build contracts & generate typed bindings
+## 2. Compile contracts & generate typed bindings
 
-```bash
+```bash title="Shell"
 moonproof build
 ```
 
-This runs three stages automatically:
-1. Compiles every contract in `[contracts.*]` with pinned `compactc` (injecting `COMPACT_PATH` for `[dependencies]`).
-2. Emits strongly typed bindings for every target in `[[codegen.targets]]`.
-3. Builds your native host project (pass `--no-cargo` to skip the trailing `cargo build` step when iterating on Rust contracts).
+`moonproof build` runs three stages in order:
+1. Compiles every contract under `[contracts.*]` with your pinned `compactc` (injecting `COMPACT_PATH` for `[dependencies]`), producing `contract.mpir` (or stock `contract/index.js` lifted into `MoonIr`).
+2. Emits strongly typed contract bindings for every entry in `[[codegen.targets]]`.
+3. Builds your host project (pass `--no-cargo` to skip `cargo build` while iterating on Compact code).
 
-## 3. Run simulator tests with coverage & privacy auditing
+## 3. Run in-process simulator tests
 
-No Docker, no network, no waiting for proofs — simulator tests finish in milliseconds:
+Simulator tests execute `MoonIr` directly on MoonVM in milliseconds with zero Docker containers and zero proving latency:
 
-```bash
+```bash title="Shell"
 # Fast simulator test run
 moonproof test
 
-# With deep Compact IR coverage + dynamic privacy leak detection
+# Enforce deep Compact IR coverage and dynamic runtime privacy leak checks
 moonproof test --coverage --privacy-audit=fail
 
-# With full IR execution traces (circuit frames, witnesses, ledger ops, reverts)
+# Print full execution traces (circuit frames, witnesses, ledger ops, reverts)
 moonproof test -vvv
 ```
 
-## 4. Run the offline quality & cost gates
+:::tip
+Need cheatcodes (`prank`, `warp`, snapshots), ledger state diffs, live ZKIR constraint verification, or stateful invariant fuzzing with automatic counterexample shrinking? See the [Foundry-Grade Simulator guide](/guides/foundry-simulator).
+:::
 
-```bash
-# Single-command CI gate: config validation + contract DAG + static privacy audit (MP001–MP005)
+## 4. Audit privacy & profile circuit budgets
+
+Run static privacy analysis (`MP001`–`MP005`) and exact Halo2/5D block-budget profiling offline before touching a network:
+
+```bash title="Shell"
+# Static privacy taint audit over compiled MoonIr (also available as SARIF 2.1.0)
+moonproof audit
+
+# Combined offline CI gate: config validation + contract DAG + static privacy audit
 moonproof check
 
-# Profile Halo2 k/rows, 85% k-cliff headroom, 5D block budget, and DUST deploy fees
+# Measure Halo2 k/rows, 85% k-cliff headroom, 5D deploy budgets, and DUST fees
 moonproof profile
 ```
 
-`moonproof profile` writes a `.moonproof-profile` baseline. Commit it and run `moonproof profile --check` in CI to catch constraint or block-budget regressions automatically.
+`moonproof profile` writes a `.moonproof-profile` snapshot file. Commit it and run `moonproof profile --check` in CI to catch `k`-cliff crossings, row growth, or DUST budget regressions automatically.
 
 ## 5. Deploy to a local Midnight devnet
 
-```bash
-# Start local node + indexer + proof server
+When you are ready to run full proof generation and on-chain transactions locally:
+
+```bash title="Shell"
+# Start local Midnight node + indexer + proof server
 moonproof dev start
 
 # Create an encrypted keystore wallet and fund it from genesis (auto-registers DUST)
 moonproof wallet new dev
 moonproof faucet --wallet dev
 
-# Preview the DAG deployment plan, then deploy
+# Preview the topological deployment plan, then deploy
 moonproof deploy --plan
 moonproof deploy
 
-# Call circuits and read ledger state directly from the CLI
+# Invoke exported circuits and read on-chain ledger state
 moonproof contract call counter increment --wallet dev
 moonproof contract read counter round
 moonproof inspect contract counter
 ```
 
-## 6. Inspect project status & clean up
+## 6. Inspect status & shut down
 
-```bash
+```bash title="Shell"
 # Unified dashboard of contracts, deployments, network health, and wallets
 moonproof status
 
-# Stop the local devnet when done
+# Stop the local devnet containers
 moonproof dev stop
 ```
 
 ## Next steps
 
-- Learn every section of [`moonproof.toml`](/guides/configuration)
-- Dive into [Testing, Tracing & Deep IR Coverage](/guides/testing-and-coverage)
-- Set up [Static & Dynamic Privacy Auditing](/guides/privacy-auditing)
-- Replace vendored `.compact` files with [the Compact Package Manager](/guides/package-manager)
+- [Foundry-Grade Simulator](/guides/foundry-simulator): add cheatcodes, live ZKIR verification, state diffs, and stateful invariant fuzzing.
+- [Testing, Tracing & Coverage](/guides/testing-and-coverage): configure deep IR branch/assert coverage and multi-process test aggregation.
+- [Privacy Auditing](/guides/privacy-auditing): enforce `MP001`–`MP005` in CLI, LSP, simulator tests, and GitHub Code Scanning.
+- [Circuit & DUST Profiling](/guides/profiling): track Halo2 `k` cliffs and 5D block budgets in CLI and `SimProfiler`.
+- [Compact Package Manager](/guides/package-manager): replace vendored `.compact` libraries with SHA-256-locked dependencies.

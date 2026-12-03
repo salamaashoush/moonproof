@@ -10,7 +10,7 @@ export default defineConfig({
   globalStyles: path.join(here, 'theme/theme.css'),
   title: 'Moonproof',
   description:
-    'High-performance Rust developer framework, simulator, privacy auditor, profiler, package manager, and 9-language SDK for Midnight.',
+    'Native Rust developer framework for Midnight: MoonVM bytecode, direct ZKIR v3.2 compiler, Foundry simulator, privacy auditing, 5D profiling, and 9-language SDKs.',
   logo: '/logo.svg',
   logoText: 'Moonproof',
   icon: '/favicon.svg',
@@ -18,18 +18,54 @@ export default defineConfig({
   outDir: 'doc_build',
   head: [
     ['meta', { name: 'theme-color', content: '#070910' }],
+    ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
+    [
+      'link',
+      {
+        rel: 'preconnect',
+        href: 'https://fonts.gstatic.com',
+        crossorigin: '',
+      },
+    ],
+    [
+      'link',
+      {
+        rel: 'stylesheet',
+        href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap',
+      },
+    ],
     ['meta', { property: 'og:type', content: 'website' }],
-    ['meta', { property: 'og:title', content: 'Moonproof — Native Midnight Developer Framework' }],
+    [
+      'meta',
+      {
+        property: 'og:title',
+        content: 'Moonproof — Native Midnight Developer Framework',
+      },
+    ],
     [
       'meta',
       {
         property: 'og:description',
         content:
-          'Single-binary Rust toolchain for Midnight: millisecond in-process simulator, deep IR coverage, MP001–MP005 privacy auditing, 5D circuit/DUST profiling, Node-free package manager, and 9-language SDKs.',
+          'Single-binary Rust toolchain for Midnight: MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compilation, Foundry-style invariant simulator, MP001–MP005 privacy auditing, 5D circuit/DUST profiling, and 9-language SDKs.',
       },
     ],
     ['meta', { name: 'twitter:card', content: 'summary' }],
-    ['meta', { name: 'twitter:title', content: 'Moonproof — Native Midnight Developer Framework' }],
+    [
+      'meta',
+      {
+        name: 'twitter:title',
+        content: 'Moonproof — Native Midnight Developer Framework',
+      },
+    ],
+    [
+      'meta',
+      {
+        name: 'twitter:description',
+        content:
+          'Build, simulate, audit, profile, and deploy Midnight Compact contracts with one Rust binary and 9 typed language SDKs.',
+      },
+    ],
   ],
   themeConfig: {
     darkMode: true,
@@ -37,7 +73,6 @@ export default defineConfig({
     editLink: {
       docRepoBaseUrl:
         'https://github.com/salamaashoush/moonproof/tree/main/packages/docs-site/docs',
-      text: 'Edit this page on GitHub',
     },
     socialLinks: [
       {
@@ -49,9 +84,9 @@ export default defineConfig({
     nav: [
       { text: 'Getting Started', link: '/getting-started/overview' },
       { text: 'Guides', link: '/guides/configuration' },
+      { text: 'Foundry Simulator', link: '/guides/foundry-simulator' },
       { text: 'SDKs', link: '/sdks/overview' },
-      { text: 'CLI Reference', link: '/reference/cli' },
-      { text: 'AI & MCP', link: '/reference/ai-agents' },
+      { text: 'CLI', link: '/reference/cli' },
       { text: 'Architecture', link: '/reference/architecture' },
     ],
     sidebar: {
@@ -60,21 +95,46 @@ export default defineConfig({
           text: 'Getting Started',
           items: [
             { text: 'Overview', link: '/getting-started/overview' },
-            { text: 'Installation & Toolchain', link: '/getting-started/installation' },
+            {
+              text: 'Installation & Toolchain',
+              link: '/getting-started/installation',
+            },
             { text: '60-Second Quickstart', link: '/getting-started/quickstart' },
           ],
         },
         {
           text: 'Core Workflows',
           items: [
-            { text: 'Configuration (moonproof.toml)', link: '/guides/configuration' },
-            { text: 'Testing, Tracing & Coverage', link: '/guides/testing-and-coverage' },
+            {
+              text: 'Configuration (moonproof.toml)',
+              link: '/guides/configuration',
+            },
+            {
+              text: 'Foundry Simulator & Invariants',
+              link: '/guides/foundry-simulator',
+            },
+            {
+              text: 'Testing, Tracing & Coverage',
+              link: '/guides/testing-and-coverage',
+            },
             { text: 'Privacy Auditing', link: '/guides/privacy-auditing' },
             { text: 'Circuit & DUST Profiling', link: '/guides/profiling' },
-            { text: 'Compact Package Manager', link: '/guides/package-manager' },
-            { text: 'Editor Setup, Formatting & LSP', link: '/guides/editor-and-lsp' },
-            { text: 'Deployment & Contracts', link: '/guides/deployment-and-contracts' },
-            { text: 'Wallets, Faucet & Networks', link: '/guides/wallets-and-networks' },
+            {
+              text: 'Compact Package Manager',
+              link: '/guides/package-manager',
+            },
+            {
+              text: 'Editor Setup, Formatting & LSP',
+              link: '/guides/editor-and-lsp',
+            },
+            {
+              text: 'Deployment & Contracts',
+              link: '/guides/deployment-and-contracts',
+            },
+            {
+              text: 'Wallets, Faucet & Networks',
+              link: '/guides/wallets-and-networks',
+            },
           ],
         },
         {
@@ -83,7 +143,11 @@ export default defineConfig({
             { text: 'Multi-Language Overview', link: '/sdks/overview' },
             { text: 'Rust SDK', link: '/sdks/rust' },
             { text: 'TypeScript, Node & WASM', link: '/sdks/typescript' },
-            { text: 'Python, Go, Kotlin, Swift, C#, Ruby', link: '/sdks/ffi-languages' },
+            {
+              text: 'Python, Go, Kotlin, Swift, C#, Ruby',
+              link: '/sdks/ffi-languages',
+            },
+            { text: 'Dart & Flutter SDK', link: '/sdks/dart-flutter' },
           ],
         },
         {
@@ -91,7 +155,10 @@ export default defineConfig({
           items: [
             { text: 'CLI Reference', link: '/reference/cli' },
             { text: 'HTTP Proof Server API', link: '/reference/proof-server' },
-            { text: 'Architecture & Conformance', link: '/reference/architecture' },
+            {
+              text: 'Architecture & Conformance',
+              link: '/reference/architecture',
+            },
             { text: 'AI Agents & MCP', link: '/reference/ai-agents' },
           ],
         },

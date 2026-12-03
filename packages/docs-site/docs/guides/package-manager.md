@@ -1,23 +1,32 @@
+---
+title: Compact Package Manager
+description: Manage Compact library dependencies from git, HTTPS npm tarballs, or local paths without Node.js, locked by canonical SHA-256 checksums in moonproof.lock.
+---
+
 # Compact Package Manager (`moonproof pkg`)
 
-Moonproof includes a built-in, **Node-free Compact package manager** that replaces manual `contracts/lib/` copy-pasting and heavy `node_modules/` trees with deterministic, SHA-256-verified dependencies wired straight into `compactc --compact-path`.
+Moonproof includes a native, **Node-free Compact package manager** that replaces manual `contracts/lib/` copy-pasting and `node_modules/` trees with deterministic, SHA-256-verified dependencies wired straight into `compactc --compact-path`.
 
 ## Adding dependencies
 
-Declare libraries via `moonproof pkg add` (or directly under `[dependencies]` in `moonproof.toml`):
+Add libraries via `moonproof pkg add` or edit `[dependencies]` in `moonproof.toml` directly.
 
-### Git repository (with optional `subdir`, `tag`, `branch`, or `rev`)
+### Git repository
 
-```bash
+Supports `rev`, `tag`, `branch`, and optional `subdir`:
+
+```bash title="Shell"
 moonproof pkg add openzeppelin \
   --git https://github.com/OpenZeppelin/compact-contracts \
   --rev d6c2e0f00783845eb9ca07d1ae9cebc4bf9623f6 \
   --subdir contracts/src
 ```
 
-### npm registry package (pure HTTPS + gzip + tar — zero Node.js!)
+### npm registry package (pure HTTPS + gzip + tar)
 
-```bash
+Fetches tarballs directly over HTTPS with zero Node.js or npm binary dependency:
+
+```bash title="Shell"
 moonproof pkg add openzeppelin \
   --npm @openzeppelin/compact-contracts \
   --version 0.4.0 \
@@ -26,20 +35,18 @@ moonproof pkg add openzeppelin \
 
 ### Local workspace path
 
-```bash
+```bash title="Shell"
 moonproof pkg add shared-lib --path ../shared-compact-lib
 ```
 
-This writes the entry to `moonproof.toml`, materializes the package into `.moonproof/deps/<name>/`, checks every file's `pragma language_version` against your active `compactc`, and writes a deterministic `moonproof.lock`:
+Each `pkg add` writes the entry into `moonproof.toml`, materializes the files under `.moonproof/deps/<name>/`, checks every file's `pragma language_version` against your pinned `compactc`, and updates `moonproof.lock`:
 
-```toml
-# moonproof.toml
+```toml title="moonproof.toml"
 [dependencies]
 openzeppelin = { git = "https://github.com/OpenZeppelin/compact-contracts", rev = "d6c2e0f00783845eb9ca07d1ae9cebc4bf9623f6", subdir = "contracts/src" }
 ```
 
-```toml
-# moonproof.lock (commit this file!)
+```toml title="moonproof.lock"
 schema_version = 1
 
 [packages.openzeppelin]
@@ -53,7 +60,7 @@ pragma_version = ">= 0.21.0"
 
 ## Importing packages in `.compact` contracts
 
-Once installed, import modules directly by package name — nested relative imports inside the upstream package (such as `../utils/Utils`) work seamlessly:
+Import modules directly by package name; nested relative imports inside upstream libraries (such as `../utils/Utils`) resolve automatically:
 
 ```ts title="contracts/trust_registry.compact"
 pragma language_version >= 0.28;
@@ -64,22 +71,22 @@ import "openzeppelin/security/Pausable" prefix Pausable_;
 import "openzeppelin/security/Initializable" prefix Initializable_;
 ```
 
-`moonproof build` automatically passes `--compact-path <project>/.moonproof/deps` to `compactc` and tracks dependency file mtimes so contract rebuilds invalidate cleanly when a dependency updates.
+`moonproof build`, `moonproof lsp`, `moonproof fixup`, and `moonproof mcp` automatically pass `--compact-path <project>/.moonproof/deps` to `compactc` and track dependency mtimes so contract builds invalidate cleanly when a library changes.
 
 ## Day-to-day commands
 
 | Command | Description |
 | --- | --- |
 | `moonproof pkg install` | Resolve and materialize all `[dependencies]`, updating `moonproof.lock`. |
-| `moonproof pkg install --locked` | CI mode: refuse to resolve anything that differs from `moonproof.lock` or fails SHA-256 verification. |
+| `moonproof pkg install --locked` | CI mode: fail if resolution differs from `moonproof.lock` or fails SHA-256 verification. |
 | `moonproof pkg verify` | Verify materialized `.moonproof/deps/` matches `moonproof.lock` (detects tampering or missing files). |
 | `moonproof pkg list` | List declared and locked dependencies with revisions, `.compact` file counts, and pragma floors. |
-| `moonproof pkg path` | Print the resolved `COMPACT_PATH` value for external tooling or editor integrations. |
-| `moonproof pkg remove <name>` | Remove a package from `moonproof.toml`, `moonproof.lock`, and `.moonproof/deps/`. |
+| `moonproof pkg path` | Print the resolved `COMPACT_PATH` value for external scripts or editors. |
+| `moonproof pkg remove <name>` | Remove a dependency from `moonproof.toml`, `moonproof.lock`, and `.moonproof/deps/`. |
 
 ## Security & integrity guarantees
 
-- **Canonical tree SHA-256:** Every file path and byte inside the materialized package is hashed deterministically into `moonproof.lock`.
-- **Tarball traversal & symlink protection:** Path traversal (`../`) and symlink entries inside npm tarballs are rejected before extraction.
-- **Pragma compatibility checks:** Warns immediately if a dependency declares a `pragma language_version` incompatible with your active `compactc`.
-- **`.gitignore` convention:** Commit `moonproof.lock`; keep `.moonproof/` ignored.
+- **Canonical tree SHA-256:** Every relative file path and byte inside a materialized package is hashed deterministically into `moonproof.lock`.
+- **Tarball path-traversal and symlink protection:** Path traversal (`../`) and symlink entries inside npm tarballs are rejected prior to extraction.
+- **Pragma compatibility checks:** Flags any dependency whose `pragma language_version` conflicts with your active `compactc` release.
+- **Repository hygiene:** Commit `moonproof.lock` to version control and keep `.moonproof/` gitignored.

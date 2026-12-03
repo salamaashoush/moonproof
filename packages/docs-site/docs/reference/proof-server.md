@@ -1,31 +1,35 @@
+---
+title: HTTP Proof Server API
+description: Protocol-compatible Midnight HTTP proof server backed by native Rust moonproof-prover with automatic ZSwap/DUST key resolution and Halo2 SRS caching.
+---
+
 # HTTP Proof Server API
 
-Moonproof ships a drop-in, protocol-compatible replacement for the official Midnight proof server (default port `6300`), powered directly by the native Rust `moonproof-prover` engine.
+Moonproof ships a drop-in, wire-compatible replacement for the official Midnight proof server (default port `6300`), powered directly by the native Rust `moonproof-prover` Halo2/ZKIR engine. Run it locally via the CLI or deploy the multi-arch container image.
 
 ## Starting the proof server
 
-```bash
-# Via the moonproof CLI
+```bash title="Shell"
+# Start via the moonproof CLI
 moonproof prove serve --bind 0.0.0.0:6300
 
-# Pre-warm Halo2 SRS parameters (for circuit size k) or contract proving keys
+# Pre-warm Halo2 SRS parameters (for circuit size k) or project proving keys
 moonproof prove fetch-params 14
 moonproof prove warm
 
-# Or via Docker
-docker build -f Dockerfile.proof-server -t moonproof-server .
-docker run -p 6300:6300 moonproof-server
+# Run the published container image
+docker run -p 6300:6300 ghcr.io/salamaashoush/moonproof-server:latest
 ```
 
-### Built-in key & SRS resolution
+### Automatic key & SRS resolution
 
-Both the HTTP proof server and native prover automatically fetch and cache:
-- **ZSwap & DUST system keys** (`midnight/zswap/spend`, `midnight/zswap/output`, `midnight/zswap/sign`, `midnight/dust/spend`)
-- **Halo2 SRS parameters** for any required circuit exponent `k`
+Both the HTTP proof server and local `moonproof-prover` automatically fetch and cache:
+- **ZSwap & DUST system keys:** `midnight/zswap/spend`, `midnight/zswap/output`, `midnight/zswap/sign`, and `midnight/dust/spend`.
+- **Halo2 SRS parameters:** Downloaded on demand for any required circuit exponent `k` and cached locally for offline reuse.
 
 ## HTTP endpoints
 
-All routes match the official Midnight proof-server wire protocol:
+All 11 routes implement the Midnight proof-server HTTP protocol:
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -43,14 +47,14 @@ All routes match the official Midnight proof-server wire protocol:
 
 ## Client configuration
 
-Point any Midnight dApp, `@moonproof/sdk`, or `moonproof.toml` network preset at your proof server:
+Point any `moonproof.toml` network preset or `@moonproof/sdk` client at your proof server:
 
-```toml
+```toml title="moonproof.toml"
 [networks.localdev]
 proof_server_url = "http://127.0.0.1:6300"
 ```
 
-```ts
+```ts title="src/prover.ts"
 import { httpClientProofProvider } from "@moonproof/sdk";
 
 const provider = httpClientProofProvider("http://127.0.0.1:6300", zkConfigProvider);

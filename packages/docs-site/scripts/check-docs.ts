@@ -1,7 +1,7 @@
 /**
  * Fails CI when the developer docs drift from the Moonproof codebase.
  *
- * Seven independent checks anchored to real Rust source files:
+ * Eight independent checks anchored to real Rust source files:
  *   1. links       every relative `/path` and `#anchor` resolves to a real doc heading or public asset
  *   2. sidebar     every route in rspress.config.ts exists on disk, and no doc page is orphaned
  *   3. cli         every top-level Command in crates/cli/src/cli.rs is documented in reference/cli.md,
@@ -9,8 +9,9 @@
  *   4. config      every top-level field of Config in crates/config/src/schema.rs is documented in
  *                  guides/configuration.md, and stale config keys do not appear anywhere
  *   5. proof-api   HTTP route table in reference/proof-server.md matches crates/proof-server/src/lib.rs
- *   6. audit-rules every MP00* rule in crates/contracts/src/audit.rs is documented in guides/privacy-auditing.md
+ *   6. audit-rules every MP00* rule in crates/privacy-audit/src/lib.rs is documented in guides/privacy-auditing.md
  *   7. llms.txt    docs/public/llms.txt and docs/public/llms-full.txt exist and cover all doc pages
+ *   8. hygiene     no stale runtime-ir.cbor / RuntimeIr, no off-scope chain terms, and no internal RFC/Phase/Wave tags
  *
  * Run: bun run check (from packages/docs-site) or bun run docs:check (from repo root)
  */
@@ -21,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const siteRoot = path.join(here, '..');
 const docsRoot = path.join(siteRoot, 'docs');
+const themeRoot = path.join(siteRoot, 'theme');
 const publicDir = path.join(docsRoot, 'public');
 const repoRoot = path.join(siteRoot, '..', '..');
 
@@ -36,17 +38,26 @@ function fail(file: string, line: number, message: string) {
   failures.push({ file: path.relative(repoRoot, file), line, message });
 }
 
-function walkMarkdown(dir: string, out: string[] = []): string[] {
+function walkFiles(
+  dir: string,
+  extensions: readonly string[],
+  skipDirs: ReadonlySet<string> = new Set(),
+  out: string[] = [],
+): string[] {
+  if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === 'public') continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) walkMarkdown(full, out);
-    else if (entry.name.endsWith('.md') || entry.name.endsWith('.mdx')) out.push(full);
+    if (entry.isDirectory()) {
+      if (skipDirs.has(entry.name)) continue;
+      walkFiles(path.join(dir, entry.name), extensions, skipDirs, out);
+    } else if (extensions.some((ext) => entry.name.endsWith(ext))) {
+      out.push(path.join(dir, entry.name));
+    }
   }
   return out;
 }
 
-const markdownFiles = walkMarkdown(docsRoot).sort();
+const markdownFiles = walkFiles(docsRoot, ['.md', '.mdx'], new Set(['public'])).sort();
+const themeFiles = walkFiles(themeRoot, ['.ts', '.tsx', '.css']).sort();
 
 // ---------------------------------------------------------------------------
 // Check 1 — internal links and #anchors resolve
@@ -79,9 +90,32 @@ for (const file of markdownFiles) {
   anchorsByRoute.set(route.replace(/\/$/, '') || '/', slugs);
 }
 
+function validateInternalLink(
+  file: string,
+  line: number,
+  target: string,
+  fileDirRoute: string,
+) {
+  const [routeRaw, anchor] = target.split('#');
+  const resolvedRaw = routeRaw?.startsWith('/')
+    ? routeRaw
+    : path.posix.resolve(fileDirRoute, routeRaw ?? '');
+  if (!anchor && resolvedRaw && fs.existsSync(path.join(publicDir, resolvedRaw))) return;
+  const route = resolvedRaw.replace(/\.html$/, '').replace(/\/$/, '') || '/';
+  const slugs = anchorsByRoute.get(route);
+  if (!slugs) {
+    fail(file, line, `broken internal link: ${target}`);
+    return;
+  }
+  if (anchor && !slugs.has(anchor)) {
+    fail(file, line, `anchor #${anchor} not found on ${route}`);
+  }
+}
+
 const LINK_RE = /\[[^\]]*\]\((\/[^)\s]*)\)|href="((?:\/|\.\.?\/)[^"#]*(?:#[^"]*)?)"/g;
 for (const file of markdownFiles) {
-  const fileDirRoute = `/${path.relative(docsRoot, path.dirname(file))}`.replace(/\/\.$/, '') || '/';
+  const fileDirRoute =
+    `/${path.relative(docsRoot, path.dirname(file))}`.replace(/\/\.$/, '') || '/';
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   let inFence = false;
   lines.forEach((raw, idx) => {
@@ -90,20 +124,19 @@ for (const file of markdownFiles) {
     for (const m of raw.matchAll(LINK_RE)) {
       const target = m[1] ?? m[2];
       if (!target) continue;
-      const [routeRaw, anchor] = target.split('#');
-      const resolvedRaw = routeRaw?.startsWith('/')
-        ? routeRaw
-        : path.posix.resolve(fileDirRoute, routeRaw ?? '');
-      if (!anchor && resolvedRaw && fs.existsSync(path.join(publicDir, resolvedRaw))) continue;
-      const route = resolvedRaw.replace(/\.html$/, '').replace(/\/$/, '') || '/';
-      const slugs = anchorsByRoute.get(route);
-      if (!slugs) {
-        fail(file, idx + 1, `broken internal link: ${target}`);
-        continue;
-      }
-      if (anchor && !slugs.has(anchor)) {
-        fail(file, idx + 1, `anchor #${anchor} not found on ${route}`);
-      }
+      validateInternalLink(file, idx + 1, target, fileDirRoute);
+    }
+  });
+}
+
+const THEME_LINK_RE = /(?:href|docHref)\s*[:=]\s*['"](\/[^'"]+)['"]/g;
+for (const file of themeFiles) {
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  lines.forEach((raw, idx) => {
+    for (const m of raw.matchAll(THEME_LINK_RE)) {
+      const target = m[1];
+      if (!target) continue;
+      validateInternalLink(file, idx + 1, target, '/');
     }
   });
 }
@@ -150,7 +183,11 @@ const cliMdPath = path.join(docsRoot, 'reference/cli.md');
 const cliMd = fs.existsSync(cliMdPath) ? fs.readFileSync(cliMdPath, 'utf8') : '';
 for (const cmd of cliCommands) {
   if (!cliMd.includes(`\`moonproof ${cmd}\``)) {
-    fail(cliMdPath, 1, `top-level CLI command \`moonproof ${cmd}\` is missing from reference/cli.md`);
+    fail(
+      cliMdPath,
+      1,
+      `top-level CLI command \`moonproof ${cmd}\` is missing from reference/cli.md`,
+    );
   }
 }
 
@@ -162,7 +199,7 @@ const DELETED_LEGACY_COMMANDS = [
   'moonproof tx sign',
   'moonproof wallet faucet',
 ];
-for (const file of markdownFiles) {
+for (const file of [...markdownFiles, ...themeFiles, configPath]) {
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   lines.forEach((raw, idx) => {
     for (const legacy of DELETED_LEGACY_COMMANDS) {
@@ -202,7 +239,7 @@ for (const field of configFields) {
 }
 
 const STALE_CONFIG_PATTERNS = ['[dev.accounts]', 'dev.default_network', 'mnemonic-env ='];
-for (const file of markdownFiles) {
+for (const file of [...markdownFiles, ...themeFiles, configPath]) {
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   lines.forEach((raw, idx) => {
     for (const stale of STALE_CONFIG_PATTERNS) {
@@ -238,15 +275,19 @@ proofMdLines.forEach((raw, idx) => {
 });
 for (const route of servedRoutes) {
   if (!documentedRoutes.has(route)) {
-    fail(proofMdPath, 1, `served proof-server route \`${route}\` is missing from reference/proof-server.md`);
+    fail(
+      proofMdPath,
+      1,
+      `served proof-server route \`${route}\` is missing from reference/proof-server.md`,
+    );
   }
 }
 
 // ---------------------------------------------------------------------------
-// Check 6 — Static privacy audit rules MP00* match crates/contracts/src/audit.rs
+// Check 6 — Static privacy audit rules MP00* match crates/privacy-audit/src/lib.rs
 // ---------------------------------------------------------------------------
 
-const auditRs = path.join(repoRoot, 'crates/contracts/src/audit.rs');
+const auditRs = path.join(repoRoot, 'crates/privacy-audit/src/lib.rs');
 const auditSrc = fs.readFileSync(auditRs, 'utf8');
 const auditRules = new Set<string>();
 for (const m of auditSrc.matchAll(/"(MP\d{3})"/g)) {
@@ -257,19 +298,92 @@ const privacyMdPath = path.join(docsRoot, 'guides/privacy-auditing.md');
 const privacyMd = fs.readFileSync(privacyMdPath, 'utf8');
 for (const rule of auditRules) {
   if (!privacyMd.includes(rule)) {
-    fail(privacyMdPath, 1, `privacy audit rule ${rule} from crates/contracts/src/audit.rs is undocumented`);
+    fail(
+      privacyMdPath,
+      1,
+      `privacy audit rule ${rule} from crates/privacy-audit/src/lib.rs is undocumented`,
+    );
   }
 }
 
 // ---------------------------------------------------------------------------
-// Check 7 — llms.txt & llms-full.txt exist and are non-empty
+// Check 7 — llms.txt & llms-full.txt exist, are non-empty, and cover all routes
 // ---------------------------------------------------------------------------
 
-for (const name of ['llms.txt', 'llms-full.txt']) {
+for (const name of ['llms.txt', 'llms-full.txt'] as const) {
   const full = path.join(publicDir, name);
-  if (!fs.existsSync(full) || fs.readFileSync(full, 'utf8').trim().length < 200) {
-    fail(full, 1, `${name} is missing or empty — run \`bun run docs:generate\``);
+  if (!fs.existsSync(full)) {
+    fail(full, 1, `${name} is missing — run \`bun run docs:generate\``);
+    continue;
   }
+  const content = fs.readFileSync(full, 'utf8');
+  if (content.trim().length < 200) {
+    fail(full, 1, `${name} is empty — run \`bun run docs:generate\``);
+    continue;
+  }
+  for (const route of anchorsByRoute.keys()) {
+    if (route === '/') continue;
+    const marker =
+      name === 'llms.txt' ? `(${route})` : `<!-- Source: ${route} -->`;
+    if (!content.includes(marker)) {
+      fail(
+        full,
+        1,
+        `${name} is missing doc route \`${route}\` — run \`bun run docs:generate\``,
+      );
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Check 8 — Terminology & Scope Hygiene (docs/ + theme/ + rspress.config.ts)
+// ---------------------------------------------------------------------------
+
+const HYGIENE_RULES: Array<{ re: RegExp; reason: string; stripUrls?: boolean }> = [
+  {
+    re: /runtime-ir\.cbor/i,
+    reason: 'uses stale `runtime-ir.cbor` filename (use `contract.mpir`)',
+  },
+  {
+    re: /\bRuntimeIr\b/,
+    reason: 'uses stale `RuntimeIr` type name (use `MoonIr`)',
+  },
+  {
+    re: /\bkadena\b/i,
+    reason: 'mentions off-scope chain term (Moonproof docs are strictly Midnight-focused)',
+    stripUrls: true,
+  },
+  {
+    re: /\bpact\b/i,
+    reason: 'mentions off-scope language term (Moonproof docs are strictly Compact / Midnight-focused)',
+    stripUrls: true,
+  },
+  {
+    re: /\bRFC-\d+\b/i,
+    reason: 'references internal RFC identifier',
+  },
+  {
+    re: /\bPhase\s+\d+\b/i,
+    reason: 'references internal Phase milestone',
+  },
+  {
+    re: /\bWave\s+\d+\b/i,
+    reason: 'references internal Wave milestone',
+  },
+];
+
+for (const file of [...markdownFiles, ...themeFiles, configPath]) {
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  lines.forEach((raw, idx) => {
+    const cleanedForUrlStrip = raw.replace(/https?:\/\/\S+/g, '');
+    for (const rule of HYGIENE_RULES) {
+      const text = rule.stripUrls ? cleanedForUrlStrip : raw;
+      const m = rule.re.exec(text);
+      if (m) {
+        fail(file, idx + 1, `hygiene: found \`${m[0]}\` — ${rule.reason}`);
+      }
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -278,9 +392,9 @@ for (const name of ['llms.txt', 'llms-full.txt']) {
 
 if (failures.length === 0) {
   console.log(
-    `docs check passed — ${markdownFiles.length} pages, ${cliCommands.length} CLI commands, ` +
-      `${configFields.length} config sections, ${servedRoutes.size} proof-server routes, ` +
-      `${auditRules.size} privacy rules.`,
+    `docs check passed — ${markdownFiles.length} pages, ${themeFiles.length} theme files, ` +
+      `${cliCommands.length} CLI commands, ${configFields.length} config sections, ` +
+      `${servedRoutes.size} proof-server routes, ${auditRules.size} privacy rules.`,
   );
   process.exit(0);
 }
