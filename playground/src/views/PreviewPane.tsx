@@ -146,7 +146,10 @@ export function PreviewPane(props: PreviewPaneProps) {
             ...simNodeMod,
             load: async (url: string, name?: string) => {
               if (latest.isRemote && latest.liveSession) {
-                return latest.liveSession.sdk.load(url, name);
+                const resolvedUrl = url.startsWith("/contracts/")
+                  ? `${import.meta.env.BASE_URL}${url.slice(1)}`
+                  : url;
+                return latest.liveSession.sdk.load(resolvedUrl, name);
               }
               return simNodeMod.load(url, name);
             },
@@ -163,7 +166,7 @@ export function PreviewPane(props: PreviewPaneProps) {
                 proofServerUrl: sess.proofServerUrl,
                 networkId: sess.target.networkId,
                 zkConfigUrl: (n: string) =>
-                  new URL(`/contracts/${n}`, globalThis.location.href).href,
+                  new URL(`${import.meta.env.BASE_URL}contracts/${n}`, globalThis.location.href).href,
                 privateState: "localStorage",
                 ...(opts ?? {}),
               });

@@ -200,7 +200,7 @@ async function getChain(): Promise<any> {
       indexerUrl,
       proofServerUrl: activeProofServerUrl,
       networkId: activeTarget.networkId,
-      zkConfigUrl: (name: string) => `${activeOrigin}/contracts/${name}`,
+      zkConfigUrl: (name: string) => `${activeOrigin}${import.meta.env.BASE_URL}contracts/${name}`,
       accountName: activeWalletName,
       privateState: "memory",
     });
@@ -328,7 +328,7 @@ async function handleRpc(method: string, params: any): Promise<unknown> {
     const sdk = await getSdk();
     const chain = await getChain();
     const surface = params.surface as ContractSurface;
-    const artifact = await sdk.load(`${activeOrigin}/contracts/${surface.name}`, surface.name);
+    const artifact = await sdk.load(`${activeOrigin}${import.meta.env.BASE_URL}contracts/${surface.name}`, surface.name);
     const deployOpts: Record<string, unknown> = {};
     if (Array.isArray(params.args) && params.args.length > 0) {
       deployOpts.args = params.args.length === 1 ? params.args[0] : [...params.args];
@@ -364,7 +364,7 @@ async function handleRpc(method: string, params: any): Promise<unknown> {
     const sdk = await getSdk();
     const chain = await getChain();
     const surface = params.surface as ContractSurface;
-    const artifact = await sdk.load(`${activeOrigin}/contracts/${surface.name}`, surface.name);
+    const artifact = await sdk.load(`${activeOrigin}${import.meta.env.BASE_URL}contracts/${surface.name}`, surface.name);
     const cleanAddr = String(params.address).trim().replace(/^0x/i, "");
     const joinOpts: Record<string, unknown> = {};
     if (params.privateState !== undefined && params.privateState !== null) {

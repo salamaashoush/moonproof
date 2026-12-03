@@ -642,7 +642,7 @@ export class LiveWalletSession {
         proofServerUrl: this.proofServerUrl,
         networkId: this.target.networkId,
         zkConfigUrl: (name: string) =>
-          new URL(`/contracts/${name}`, globalThis.location.href).href,
+          new URL(`${import.meta.env.BASE_URL}contracts/${name}`, globalThis.location.href).href,
         accountName: this.name,
         privateState: "localStorage",
       });
@@ -683,7 +683,7 @@ export class LiveWalletSession {
     }
 
     const chain = await this.getChain();
-    const artifact = await this.sdk.load(`/contracts/${surface.name}`, surface.name);
+    const artifact = await this.sdk.load(`${import.meta.env.BASE_URL}contracts/${surface.name}`, surface.name);
     const deployOpts: Record<string, unknown> = {};
     if (options.args && options.args.length > 0) {
       deployOpts.args = options.args.length === 1 ? options.args[0] : [...options.args];
@@ -748,7 +748,7 @@ export class LiveWalletSession {
     }
 
     const chain = await this.getChain();
-    const artifact = await this.sdk.load(`/contracts/${surface.name}`, surface.name);
+    const artifact = await this.sdk.load(`${import.meta.env.BASE_URL}contracts/${surface.name}`, surface.name);
     const cleanAddr = address.trim().replace(/^0x/i, "");
     const joinOpts: Record<string, unknown> = {};
     if (options.privateState !== undefined && options.privateState !== null) {

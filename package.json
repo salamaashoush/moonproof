@@ -31,6 +31,7 @@
     "test:extension": "cd packages/extension && bun test",
     "docs:dev": "cd packages/docs-site && bun run dev",
     "docs:build": "cd packages/docs-site && bun run build",
+    "docs:build:all": "bun run docs:build && cd playground && PLAYGROUND_BASE_PATH=/playground/ bun run build -- --outDir ../packages/docs-site/doc_build/playground --emptyOutDir",
     "docs:generate": "cd packages/docs-site && bun run generate",
     "docs:check": "cd packages/docs-site && bun run check",
     "playground:wasm": "cd playground && bun run wasm",
