@@ -15,6 +15,8 @@ use moonproof_ledger::onchain_runtime::ops::Op;
 use moonproof_ledger::onchain_runtime::result_mode::ResultModeVerify;
 use moonproof_ledger::transient_crypto::curve::Fr;
 use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
+use moonproof_ledger::base_crypto::hash::{HashOutput, PersistentHashWriter};
+use moonproof_ledger::base_crypto::repr::BinaryHashRepr;
 use moonproof_ledger::transient_crypto::hash::{transient_commit, transient_hash};
 use moonproof_ledger::transient_crypto::proofs::{KeyLocation, ProofPreimage, Zkir};
 use moonproof_ledger::transient_crypto::repr::FieldRepr;
@@ -25,6 +27,7 @@ use moonproof_simulator::CircuitSimulator;
 use moonproof_zkir_compiler::{compile_contract_to_zkir, emit_contract_artifacts};
 
 const PACT_SECRET_COUNTER_MPIR: &[u8] = include_bytes!("fixtures/pact_secret_counter.mpir");
+const PACT_SHIELDED_VAULT_MPIR: &[u8] = include_bytes!("fixtures/pact_shielded_vault.mpir");
 
 fn build_preimage(res: &ExecuteCircuitResult, entry_point: &'static str) -> (ProofPreimage, usize) {
     let mut inputs = Vec::new();
@@ -175,4 +178,110 @@ async fn pact_secret_counter_executes_checks_zkir_v32_audits_and_generates_sdks(
     assert!(rust_sdk.source.contains("fn bump"));
     let ts_sdk = emit(&typed, Lang::Ts).expect("emit TS SDK");
     assert!(ts_sdk.source.contains("bump("));
+}
+
+#[tokio::test]
+async fn pact_shielded_vault_constructor_guard_and_enum_e2e() {
+    let ir = Arc::new(from_cbor_slice(PACT_SHIELDED_VAULT_MPIR).expect("decode pact vault .mpir"));
+    assert_eq!(ir.schema_version, 3);
+    assert_eq!(
+        ir.frontend.as_ref().map(|f| &f.language),
+        Some(&FrontendLanguage::Pact5)
+    );
+    // Constructor must NOT be registered as a runtime circuit!
+    assert_eq!(ir.constructor.register_operations, vec!["deposit"]);
+    assert_eq!(ir.constructor.arguments.len(), 1);
+    assert_eq!(ir.constructor.arguments[0].name, "initial_owner");
+
+    // Compile to ZKIR v3.2
+    let compiled = compile_contract_to_zkir(&ir).expect("compile Pact vault to ZKIR v3.2");
+    let deposit = compiled.get("deposit").expect("deposit ZKIR circuit");
+
+    // Owner secret key & OpenZeppelin-compatible account ID = persistentHash(Bytes<32>(sk))
+    let owner_sk = [0x42u8; 32];
+    let mut hasher = PersistentHashWriter::default();
+    owner_sk.binary_repr(&mut hasher);
+    let HashOutput(owner_id) = hasher.finalize();
+
+    // 1. Deploy with typed constructor arg `initial_owner = owner_id`
+    let good_witnesses = Arc::new(ScriptedWitnesses::new().with_const(
+        "wit_guard_sk",
+        RuntimeValue::Bytes(owner_sk.to_vec()),
+        RuntimeValue::Null,
+    ));
+    let exec = Arc::new(IrExecutable::new(Arc::clone(&ir), good_witnesses));
+    let mut sim = CircuitSimulator::deploy(exec, RuntimeValue::Bytes(owner_id.to_vec()))
+        .await
+        .expect("deploy Pact shielded-vault with constructor arg on Ledger 9");
+
+    // 2. Call `deposit(25)` as real owner -> succeeds, returns 25, passes LIVE midnight-zkir 3.2.1 IrSource::check!
+    let res = sim
+        .call("deposit", RuntimeValue::Int(25))
+        .await
+        .expect("execute Pact `deposit` circuit as authorized owner");
+    assert_eq!(res.result, RuntimeValue::Int(25));
+
+    let (preimage, op_count) = build_preimage(&res, "deposit");
+    let pi_skips = deposit
+        .ir_source
+        .check(&preimage)
+        .expect("LIVE midnight-zkir 3.2.1 IrSource::check FAILED on Pact vault transcript!");
+    assert_eq!(pi_skips.len(), op_count);
+    assert!(pi_skips.iter().all(Option::is_none));
+
+    // 3. Second deposit(17) accumulates counter to 42!
+    let res2 = sim
+        .call("deposit", RuntimeValue::Int(17))
+        .await
+        .expect("second deposit");
+    assert_eq!(res2.result, RuntimeValue::Int(42));
+
+    // 4. Forged caller supplying wrong secret key MUST be rejected by `enforce-guard`!
+    let bad_witnesses = Arc::new(ScriptedWitnesses::new().with_const(
+        "wit_guard_sk",
+        RuntimeValue::Bytes(vec![0x99u8; 32]),
+        RuntimeValue::Null,
+    ));
+    let bad_exec = Arc::new(IrExecutable::new(Arc::clone(&ir), bad_witnesses));
+    let mut bad_sim = CircuitSimulator::deploy(bad_exec, RuntimeValue::Bytes(owner_id.to_vec()))
+        .await
+        .expect("deploy with bad witness host");
+    let forged = bad_sim.call("deposit", RuntimeValue::Int(10)).await;
+    assert!(forged.is_err(), "forged guard secret MUST be rejected");
+
+    // 5. Privacy audit clean (0 MP001..MP005 findings!)
+    let audit = audit_ir("shielded-vault", &ir, &StaticAuditOptions::default());
+    assert!(
+        audit.findings.is_empty(),
+        "expected 0 privacy-audit findings, got: {:?}",
+        audit.findings
+    );
+
+    // 6. Rust & TS SDK generation emits typed Constructor Args & Enum!
+    let typed = typed_contract_ir(
+        "shielded-vault",
+        (*ir).clone(),
+        ContentAddressedManifest::default(),
+    )
+    .expect("typed_contract_ir");
+    let rust_sdk = emit(&typed, Lang::Rust).expect("emit Rust SDK");
+    assert!(
+        rust_sdk.source.contains("initial_owner"),
+        "Rust SDK missing typed constructor arg:\n{}",
+        rust_sdk.source
+    );
+    assert!(
+        rust_sdk.source.contains("VaultMode") || rust_sdk.source.contains("vault_mode"),
+        "Rust SDK missing vault_mode enum:\n{}",
+        rust_sdk.source
+    );
+    assert!(rust_sdk.source.contains("fn deposit"));
+    let ts_sdk = emit(&typed, Lang::Ts).expect("emit TS SDK");
+    assert!(ts_sdk.source.contains("initial_owner"), "TS SDK missing typed constructor arg");
+    assert!(
+        ts_sdk.source.contains("VaultMode") || ts_sdk.source.contains("vault_mode"),
+        "TS SDK missing vault_mode enum:\n{}",
+        ts_sdk.source
+    );
+    assert!(ts_sdk.source.contains("deposit("));
 }
