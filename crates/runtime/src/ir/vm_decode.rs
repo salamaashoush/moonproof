@@ -23,7 +23,7 @@ use rustc_hash::FxHashMap;
 
 use super::descriptor::{
     encode_bool, encode_bytes, encode_default, encode_field, encode_literal, encode_uint,
-    json_as_u128,
+    json_as_u128, FabPlan,
 };
 use super::error::{IrDriverError, Result};
 
@@ -44,22 +44,15 @@ pub struct EvalScope<'a> {
 impl EvalScope<'_> {
     /// Fast-path resolver for an expression stored as a `RuntimeValue`
     /// inside a VM-op `{vm: "ref", value: ...}` slot. Handles the
-    /// overwhelming common case (`{"kind": "var", "name": "..."}`) with
+    /// overwhelming common case (`{"expr": "var", "name": "..."}`) with
     /// zero allocations and zero `serde` deserialization, borrowing
     /// directly from `args` / `locals`.
     fn resolve_ref_value<'s>(&'s self, inner: &'s Value) -> Result<Cow<'s, Value>> {
         if let Some(obj) = inner.as_object() {
-            match obj.get("kind").and_then(Value::as_str) {
+            match obj.get("expr").and_then(Value::as_str) {
                 Some("var") => {
                     if let Some(name) = obj.get("name").and_then(Value::as_str) {
-                        if let Some(v) = self.args.get(name) {
-                            return Ok(Cow::Borrowed(v));
-                        }
-                        return self
-                            .locals
-                            .get(name)
-                            .map(Cow::Borrowed)
-                            .ok_or_else(|| IrDriverError::UnboundVariable(name.to_owned()));
+                        return self.lookup_var(name);
                     }
                 }
                 Some("literal") => {
@@ -73,6 +66,17 @@ impl EvalScope<'_> {
         let expr: moonproof_runtime_ir::ir::Expression = crate::ir::interp::decode_value_as(inner)
             .map_err(|e| IrDriverError::InvalidIr(format!("ref.value not an Expression: {e}")))?;
         self.resolve_expr(&expr).map(Cow::Owned)
+    }
+
+    #[inline]
+    fn lookup_var(&self, name: &str) -> Result<Cow<'_, Value>> {
+        if let Some(v) = self.args.get(name) {
+            return Ok(Cow::Borrowed(v));
+        }
+        self.locals
+            .get(name)
+            .map(Cow::Borrowed)
+            .ok_or_else(|| IrDriverError::UnboundVariable(name.to_owned()))
     }
     /// Resolve an expression IR node against the current scope to a
     /// JSON value. Used by VM-op decoding to turn `{vm: ref, value:
@@ -381,20 +385,20 @@ fn decode_path(value: &Value, scope: &EvalScope<'_>) -> Result<Vec<Key>> {
 
 /// Fast-path encoder for `{vm: "ref", type: <descriptor>, value: ...}`
 /// avoiding `serde` `TypeDescriptor` deserialization for primitive leaf
-/// types (`bytes`, `boolean`, `field`, `uint`).
+/// types (`Bytes`, `Boolean`, `Field`, `Uint`).
 fn encode_ref_with_type_value(type_obj: &Value, resolved: &Value) -> Result<AlignedValue> {
     if let Some(obj) = type_obj.as_object() {
-        match obj.get("kind").and_then(Value::as_str) {
-            Some("bytes") => {
+        match obj.get("type-name").and_then(Value::as_str) {
+            Some("Bytes") => {
                 if let Some(len) = obj.get("length").and_then(Value::as_u64) {
                     if let Ok(len32) = u32::try_from(len) {
                         return encode_bytes(len32, resolved);
                     }
                 }
             }
-            Some("boolean") => return encode_bool(resolved),
-            Some("field") => return encode_field(resolved),
-            Some("uint") => {
+            Some("Boolean") => return encode_bool(resolved),
+            Some("Field") => return encode_field(resolved),
+            Some("Uint") => {
                 if let Some(max_v) = obj.get("maxval") {
                     if let Ok(max_u128) = json_as_u128(max_v) {
                         let max_lit = moonproof_runtime_ir::ir::IntLit::from_u128(max_u128);
@@ -647,25 +651,7 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
             })?;
             let coin_av = decode_aligned_value(coin_inner, scope)?;
             let recipient_av = decode_aligned_value(recipient_inner, scope)?;
-            let coin: moonproof_ledger::coin_structure::coin::Info =
-                moonproof_ledger::coin_structure::coin::Info::try_from(&**AsRef::<
-                    moonproof_ledger::base_crypto::fab::Value,
-                >::as_ref(
-                    &coin_av
-                ))
-                .map_err(|e| {
-                    IrDriverError::TypeMismatch(format!("coin-commit coin → CoinInfo: {e:?}"))
-                })?;
-            let recipient: moonproof_ledger::coin_structure::transfer::Recipient =
-                moonproof_ledger::coin_structure::transfer::Recipient::try_from(&**AsRef::<
-                    moonproof_ledger::base_crypto::fab::Value,
-                >::as_ref(
-                    &recipient_av
-                ))
-                .map_err(|e| {
-                    IrDriverError::TypeMismatch(format!("coin-commit recipient → Recipient: {e:?}"))
-                })?;
-            Ok(AlignedValue::from(coin.commitment(&recipient)))
+            coin_commit_aligned(&coin_av, &recipient_av)
         }
         "leaf-hash" => {
             // `{vm: leaf-hash, value: <inner aligned-value>}` —
@@ -676,16 +662,51 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
                 .get("value")
                 .ok_or_else(|| IrDriverError::InvalidIr("leaf-hash missing 'value'".into()))?;
             let inner_av = decode_aligned_value(inner, scope)?;
-            let hash = moonproof_ledger::transient_crypto::merkle_tree::leaf_hash(
-                &moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue(inner_av),
-            );
-            let moonproof_ledger::base_crypto::hash::HashOutput(bytes) = hash;
-            Ok(AlignedValue::from(bytes))
+            Ok(leaf_hash_aligned(inner_av))
         }
         other => Err(IrDriverError::unimplemented(format!(
             "aligned-value vm wrapper '{other}'"
         ))),
     }
+}
+
+fn coin_commit_aligned(
+    coin_av: &AlignedValue,
+    recipient_av: &AlignedValue,
+) -> Result<AlignedValue> {
+    let coin: moonproof_ledger::coin_structure::coin::Info =
+        moonproof_ledger::coin_structure::coin::Info::try_from(&**AsRef::<
+            moonproof_ledger::base_crypto::fab::Value,
+        >::as_ref(coin_av))
+        .map_err(|e| IrDriverError::TypeMismatch(format!("coin-commit coin → CoinInfo: {e:?}")))?;
+    let recipient: moonproof_ledger::coin_structure::transfer::Recipient =
+        moonproof_ledger::coin_structure::transfer::Recipient::try_from(&**AsRef::<
+            moonproof_ledger::base_crypto::fab::Value,
+        >::as_ref(
+            recipient_av
+        ))
+        .map_err(|e| {
+            IrDriverError::TypeMismatch(format!("coin-commit recipient → Recipient: {e:?}"))
+        })?;
+    Ok(AlignedValue::from(coin.commitment(&recipient)))
+}
+
+fn leaf_hash_aligned(inner_av: AlignedValue) -> AlignedValue {
+    let hash = moonproof_ledger::transient_crypto::merkle_tree::leaf_hash(
+        &moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue(inner_av),
+    );
+    let moonproof_ledger::base_crypto::hash::HashOutput(bytes) = hash;
+    AlignedValue::from(bytes)
+}
+
+fn checked_cell_value(av: AlignedValue) -> Result<AlignedValueChecked> {
+    AlignedValueChecked::try_from(av).map_err(|()| {
+        IrDriverError::InvalidIr(
+            "push value is not canonical: a field atom is not below the field modulus, \
+             or a Merkle tree is not blank"
+                .into(),
+        )
+    })
 }
 
 /// The VM only pushes canonical values: every field atom below the
@@ -728,6 +749,869 @@ fn align_value_with_bytes(value: u128, bytes: u64) -> Result<AlignedValue> {
         other => Err(IrDriverError::unimplemented(format!(
             "align width {other} bytes"
         ))),
+    }
+}
+
+// ===========================================================================
+// Pre-compiled VM-op query templates (zero BTreeMap / serde on hot path)
+// ===========================================================================
+
+/// Pre-compiled ledger VM query for a `vm-ops` instruction list.
+///
+/// Static queries require zero per-call decoding or scratch `Vec<Op>`
+/// allocation; dynamic queries resolve only their runtime variable refs
+/// through pre-compiled [`FabPlan`]s.
+#[derive(Debug, Clone)]
+pub enum CompiledLedgerQuery {
+    /// Every instruction in the query is independent of runtime scope.
+    Static(Vec<Op<ResultModeGather, InMemoryDB>>),
+    /// At least one instruction references runtime arguments or locals.
+    Dynamic(Vec<CompiledOp>),
+}
+
+impl CompiledLedgerQuery {
+    /// Materialize a dynamic query into concrete VM ops for `scope`.
+    pub fn materialize_dynamic(
+        ops: &[CompiledOp],
+        scope: &EvalScope<'_>,
+    ) -> Result<Vec<Op<ResultModeGather, InMemoryDB>>> {
+        let mut out = Vec::with_capacity(ops.len());
+        for op in ops {
+            out.push(op.materialize(scope)?);
+        }
+        Ok(out)
+    }
+}
+
+/// One pre-compiled VM instruction inside a [`CompiledLedgerQuery`].
+#[derive(Debug, Clone)]
+pub enum CompiledOp {
+    Static(Op<ResultModeGather, InMemoryDB>),
+    Push {
+        storage: bool,
+        value: CompiledStateValue,
+    },
+    Idx {
+        cached: bool,
+        push_path: bool,
+        path: Vec<CompiledPathKey>,
+    },
+    Ins {
+        cached: bool,
+        n: CompiledIntArg,
+    },
+    Addi {
+        immediate: CompiledIntArg,
+    },
+    Subi {
+        immediate: CompiledIntArg,
+    },
+    Noop {
+        n: CompiledIntArg,
+    },
+    Dup {
+        n: CompiledIntArg,
+    },
+    Swap {
+        n: CompiledIntArg,
+    },
+    Concat {
+        cached: bool,
+        n: CompiledIntArg,
+    },
+    Branch {
+        skip: CompiledIntArg,
+    },
+    Jmp {
+        skip: CompiledIntArg,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub enum CompiledStateValue {
+    Static(StateValue<InMemoryDB, AlignedValueChecked>),
+    Cell(CompiledAlignedValue),
+    Array(Vec<CompiledStateValue>),
+}
+
+#[derive(Debug, Clone)]
+pub enum CompiledAlignedValue {
+    Static(AlignedValue),
+    Ref {
+        expr: CompiledRefExpr,
+        plan: FabPlan,
+    },
+    AlignedConcat(Vec<CompiledAlignedValue>),
+    CoinCommit {
+        coin: Box<CompiledAlignedValue>,
+        recipient: Box<CompiledAlignedValue>,
+    },
+    LeafHash(Box<CompiledAlignedValue>),
+}
+
+#[derive(Debug, Clone)]
+pub enum CompiledPathKey {
+    Static(Key),
+    DynamicRef {
+        expr: CompiledRefExpr,
+        plan: Option<FabPlan>,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub enum CompiledIntArg {
+    Static(u128),
+    Ref(CompiledRefExpr),
+    Add(Box<CompiledIntArg>, Box<CompiledIntArg>),
+}
+
+#[derive(Debug, Clone)]
+pub enum CompiledRefExpr {
+    Var(String),
+    Literal(Value),
+    Expr(Box<moonproof_runtime_ir::ir::Expression>),
+}
+
+/// Pre-compile a slice of raw IR `VmInstr` objects into a
+/// [`CompiledLedgerQuery`].
+///
+/// Returns `None` if any instruction contains an unimplemented or malformed
+/// shape so `IrExecutable::new` remains infallible and runtime execution falls
+/// back to [`decode_op`] to surface the exact error if that site is reached.
+#[must_use]
+pub fn compile_vm_ops(vm_ops: &[VmInstr]) -> Option<CompiledLedgerQuery> {
+    let mut compiled = Vec::with_capacity(vm_ops.len());
+    let mut all_static = true;
+    for instr in vm_ops {
+        let op = compile_op(instr).ok()?;
+        if !matches!(op, CompiledOp::Static(_)) {
+            all_static = false;
+        }
+        compiled.push(op);
+    }
+    if all_static {
+        let static_ops = compiled
+            .into_iter()
+            .map(|op| match op {
+                CompiledOp::Static(raw) => raw,
+                _ => unreachable!("all_static verified"),
+            })
+            .collect();
+        Some(CompiledLedgerQuery::Static(static_ops))
+    } else {
+        Some(CompiledLedgerQuery::Dynamic(compiled))
+    }
+}
+
+fn narrow_int<T: TryFrom<u128>>(op: &str, key: &str, n: u128) -> Result<T> {
+    T::try_from(n).map_err(|_| {
+        IrDriverError::TypeMismatch(format!(
+            "{op}.{key} out of {}: {n}",
+            std::any::type_name::<T>()
+        ))
+    })
+}
+
+fn compile_int_op(op_name: &str, instr: &VmInstr) -> Result<CompiledOp> {
+    match op_name {
+        "ins" => {
+            let cached = instr_field_bool(instr, "cached")?;
+            match compile_int_arg(instr_field(instr, "n")?)? {
+                CompiledIntArg::Static(n) => Ok(CompiledOp::Static(Op::Ins {
+                    cached,
+                    n: narrow_int("ins", "n", n)?,
+                })),
+                dynamic => Ok(CompiledOp::Ins { cached, n: dynamic }),
+            }
+        }
+        "addi" => match compile_int_arg(instr_field(instr, "immediate")?)? {
+            CompiledIntArg::Static(n) => Ok(CompiledOp::Static(Op::Addi {
+                immediate: narrow_int("addi", "immediate", n)?,
+            })),
+            dynamic => Ok(CompiledOp::Addi { immediate: dynamic }),
+        },
+        "subi" => match compile_int_arg(instr_field(instr, "immediate")?)? {
+            CompiledIntArg::Static(n) => Ok(CompiledOp::Static(Op::Subi {
+                immediate: narrow_int("subi", "immediate", n)?,
+            })),
+            dynamic => Ok(CompiledOp::Subi { immediate: dynamic }),
+        },
+        "noop" => match instr.0.get("n") {
+            None | Some(Value::Null) => Ok(CompiledOp::Static(Op::Noop { n: 0 })),
+            Some(v) => match compile_int_arg(v) {
+                Ok(CompiledIntArg::Static(n)) => Ok(CompiledOp::Static(Op::Noop {
+                    n: u32::try_from(n).unwrap_or(0),
+                })),
+                Ok(dynamic) => Ok(CompiledOp::Noop { n: dynamic }),
+                Err(_) => Ok(CompiledOp::Static(Op::Noop { n: 0 })),
+            },
+        },
+        "dup" => match compile_int_arg(instr_field(instr, "n")?)? {
+            CompiledIntArg::Static(n) => Ok(CompiledOp::Static(Op::Dup {
+                n: narrow_int("dup", "n", n)?,
+            })),
+            dynamic => Ok(CompiledOp::Dup { n: dynamic }),
+        },
+        "swap" => match compile_int_arg(instr_field(instr, "n")?)? {
+            CompiledIntArg::Static(n) => Ok(CompiledOp::Static(Op::Swap {
+                n: narrow_int("swap", "n", n)?,
+            })),
+            dynamic => Ok(CompiledOp::Swap { n: dynamic }),
+        },
+        "concat" => {
+            let cached = instr_field_bool(instr, "cached")?;
+            match compile_int_arg(instr_field(instr, "n")?)? {
+                CompiledIntArg::Static(n) => Ok(CompiledOp::Static(Op::Concat {
+                    cached,
+                    n: narrow_int("concat", "n", n)?,
+                })),
+                dynamic => Ok(CompiledOp::Concat { cached, n: dynamic }),
+            }
+        }
+        "branch" => match compile_int_arg(instr_field(instr, "skip")?)? {
+            CompiledIntArg::Static(skip) => Ok(CompiledOp::Static(Op::Branch {
+                skip: narrow_int("branch", "skip", skip)?,
+            })),
+            dynamic => Ok(CompiledOp::Branch { skip: dynamic }),
+        },
+        "jmp" => match compile_int_arg(instr_field(instr, "skip")?)? {
+            CompiledIntArg::Static(skip) => Ok(CompiledOp::Static(Op::Jmp {
+                skip: narrow_int("jmp", "skip", skip)?,
+            })),
+            dynamic => Ok(CompiledOp::Jmp { skip: dynamic }),
+        },
+        other => Err(IrDriverError::unimplemented(format!(
+            "vm op '{other}' not yet handled by the IR driver"
+        ))),
+    }
+}
+
+fn compile_op(instr: &VmInstr) -> Result<CompiledOp> {
+    let op_name = instr
+        .op()
+        .ok_or_else(|| IrDriverError::InvalidIr("vm-op missing 'op' key".into()))?;
+    match op_name {
+        "push" => {
+            let storage = instr_field_bool(instr, "storage")?;
+            let value = compile_state_value(instr_field(instr, "value")?)?;
+            match value {
+                CompiledStateValue::Static(sv) => {
+                    Ok(CompiledOp::Static(Op::Push { storage, value: sv }))
+                }
+                dynamic => Ok(CompiledOp::Push {
+                    storage,
+                    value: dynamic,
+                }),
+            }
+        }
+        "idx" => {
+            let cached = instr_field_bool(instr, "cached")?;
+            let push_path = instr_field_bool(instr, "pushPath")?;
+            let path = compile_path(instr_field(instr, "path")?)?;
+            if path.iter().all(|k| matches!(k, CompiledPathKey::Static(_))) {
+                let keys: Vec<Key> = path
+                    .into_iter()
+                    .map(|k| match k {
+                        CompiledPathKey::Static(key) => key,
+                        CompiledPathKey::DynamicRef { .. } => unreachable!(),
+                    })
+                    .collect();
+                Ok(CompiledOp::Static(Op::Idx {
+                    cached,
+                    push_path,
+                    path: StorageArray::from(keys),
+                }))
+            } else {
+                Ok(CompiledOp::Idx {
+                    cached,
+                    push_path,
+                    path,
+                })
+            }
+        }
+        "ins" | "addi" | "subi" | "noop" | "dup" | "swap" | "concat" | "branch" | "jmp" => {
+            compile_int_op(op_name, instr)
+        }
+        "popeq" => Ok(CompiledOp::Static(Op::Popeq {
+            cached: instr_field_bool(instr, "cached")?,
+            result: (),
+        })),
+        "rem" => Ok(CompiledOp::Static(Op::Rem {
+            cached: instr_field_bool(instr, "cached")?,
+        })),
+        "pop" => Ok(CompiledOp::Static(Op::Pop)),
+        "lt" => Ok(CompiledOp::Static(Op::Lt)),
+        "eq" => Ok(CompiledOp::Static(Op::Eq)),
+        "neg" => Ok(CompiledOp::Static(Op::Neg)),
+        "size" => Ok(CompiledOp::Static(Op::Size)),
+        "member" => Ok(CompiledOp::Static(Op::Member)),
+        "ckpt" => Ok(CompiledOp::Static(Op::Ckpt)),
+        "add" => Ok(CompiledOp::Static(Op::Add)),
+        "sub" => Ok(CompiledOp::Static(Op::Sub)),
+        "and" => Ok(CompiledOp::Static(Op::And)),
+        "or" => Ok(CompiledOp::Static(Op::Or)),
+        "new" => Ok(CompiledOp::Static(Op::New)),
+        "type" => Ok(CompiledOp::Static(Op::Type)),
+        "log" => Ok(CompiledOp::Static(Op::Log)),
+        "root" => Ok(CompiledOp::Static(Op::Root)),
+        other => Err(IrDriverError::unimplemented(format!(
+            "vm op '{other}' not yet handled by the IR driver"
+        ))),
+    }
+}
+
+fn compile_ref_expr(inner: &Value) -> Result<CompiledRefExpr> {
+    if let Some(obj) = inner.as_object() {
+        match obj.get("expr").and_then(Value::as_str) {
+            Some("var") => {
+                if let Some(name) = obj.get("name").and_then(Value::as_str) {
+                    return Ok(CompiledRefExpr::Var(name.to_owned()));
+                }
+            }
+            Some("literal") => {
+                if let Some(v) = obj.get("value") {
+                    return Ok(CompiledRefExpr::Literal(v.clone()));
+                }
+            }
+            _ => {}
+        }
+    }
+    let expr: moonproof_runtime_ir::ir::Expression = crate::ir::interp::decode_value_as(inner)
+        .map_err(|e| IrDriverError::InvalidIr(format!("ref.value not an Expression: {e}")))?;
+    match expr {
+        moonproof_runtime_ir::ir::Expression::Var { name } => Ok(CompiledRefExpr::Var(name)),
+        moonproof_runtime_ir::ir::Expression::Literal { value } => {
+            Ok(CompiledRefExpr::Literal(value))
+        }
+        moonproof_runtime_ir::ir::Expression::EnumRef { of_type, variant } => match of_type {
+            moonproof_runtime_ir::ir::TypeDescriptor::Enum { elements, name } => {
+                if !elements.iter().any(|v| v == &variant) {
+                    return Err(IrDriverError::TypeMismatch(format!(
+                        "enum {name} has no variant '{variant}' (variants: {elements:?})"
+                    )));
+                }
+                Ok(CompiledRefExpr::Literal(Value::String(variant)))
+            }
+            other => Err(IrDriverError::TypeMismatch(format!(
+                "enum-ref descriptor not an Enum: {other:?}"
+            ))),
+        },
+        moonproof_runtime_ir::ir::Expression::Default { of_type } => {
+            let av = encode_default(&of_type)?;
+            let v = super::descriptor::decode_aligned_value_full(&of_type, &av)?;
+            Ok(CompiledRefExpr::Literal(v))
+        }
+        other => Ok(CompiledRefExpr::Expr(Box::new(other))),
+    }
+}
+
+fn compile_type_plan(type_obj: &Value) -> Result<FabPlan> {
+    let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+        crate::ir::interp::decode_value_as(type_obj)
+            .map_err(|e| IrDriverError::InvalidIr(format!("ref.type not a TypeDescriptor: {e}")))?;
+    FabPlan::compile(&descriptor).ok_or_else(|| {
+        IrDriverError::unimplemented(format!("FabPlan unsupported for descriptor {descriptor:?}"))
+    })
+}
+
+fn compile_int_arg(value: &Value) -> Result<CompiledIntArg> {
+    if value.is_number() || value.is_string() {
+        return Ok(CompiledIntArg::Static(json_as_u128(value)?));
+    }
+    let obj = value
+        .as_object()
+        .ok_or_else(|| IrDriverError::InvalidIr(format!("expected object int arg, got {value}")))?;
+    let vm_kind = obj.get("vm").and_then(Value::as_str).ok_or_else(|| {
+        IrDriverError::InvalidIr(format!("object int arg has no 'vm' key: {value}"))
+    })?;
+    match vm_kind {
+        "align" => {
+            let v = obj
+                .get("value")
+                .ok_or_else(|| IrDriverError::InvalidIr("align missing 'value'".into()))?;
+            Ok(CompiledIntArg::Static(json_as_u128(v)?))
+        }
+        "value->int" => {
+            let inner = obj
+                .get("value")
+                .ok_or_else(|| IrDriverError::InvalidIr("value->int missing 'value'".into()))?;
+            compile_int_arg(inner)
+        }
+        "ref" => {
+            let inner = obj
+                .get("value")
+                .ok_or_else(|| IrDriverError::InvalidIr("ref missing 'value'".into()))?;
+            match compile_ref_expr(inner)? {
+                CompiledRefExpr::Literal(v) => Ok(CompiledIntArg::Static(json_as_u128(&v)?)),
+                dynamic => Ok(CompiledIntArg::Ref(dynamic)),
+            }
+        }
+        "add" => {
+            let left = obj
+                .get("left")
+                .ok_or_else(|| IrDriverError::InvalidIr("vm:add missing 'left'".into()))?;
+            let right = obj
+                .get("right")
+                .ok_or_else(|| IrDriverError::InvalidIr("vm:add missing 'right'".into()))?;
+            let l = compile_int_arg(left)?;
+            let r = compile_int_arg(right)?;
+            match (l, r) {
+                (CompiledIntArg::Static(lv), CompiledIntArg::Static(rv)) => {
+                    let sum = lv.checked_add(rv).ok_or_else(|| {
+                        IrDriverError::TypeMismatch(format!(
+                            "vm:add overflow: {lv} + {rv} exceeds u128"
+                        ))
+                    })?;
+                    Ok(CompiledIntArg::Static(sum))
+                }
+                (l, r) => Ok(CompiledIntArg::Add(Box::new(l), Box::new(r))),
+            }
+        }
+        "max-sizeof" => {
+            let type_obj = obj
+                .get("type")
+                .ok_or_else(|| IrDriverError::InvalidIr("vm:max-sizeof missing 'type'".into()))?;
+            let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+                crate::ir::interp::decode_value_as(type_obj).map_err(|e| {
+                    IrDriverError::InvalidIr(format!(
+                        "vm:max-sizeof.type not a TypeDescriptor: {e}"
+                    ))
+                })?;
+            let size = if let Some(plan) = FabPlan::compile(&descriptor) {
+                plan.max_aligned_size()
+            } else {
+                use moonproof_ledger::transient_crypto::fab::AlignmentExt;
+                encode_default(&descriptor)?.alignment.max_aligned_size()
+            };
+            Ok(CompiledIntArg::Static(size as u128))
+        }
+        other => Err(IrDriverError::unimplemented(format!(
+            "vm wrapper '{other}' in int arg position"
+        ))),
+    }
+}
+
+fn compile_path(value: &Value) -> Result<Vec<CompiledPathKey>> {
+    let arr = value
+        .as_array()
+        .ok_or_else(|| IrDriverError::InvalidIr(format!("path not an array: {value}")))?;
+    let mut out = Vec::with_capacity(arr.len());
+    for elt in arr {
+        out.push(compile_path_elt(elt)?);
+    }
+    Ok(out)
+}
+
+fn compile_path_elt(value: &Value) -> Result<CompiledPathKey> {
+    if value.as_str() == Some("@stack") {
+        return Ok(CompiledPathKey::Static(Key::Stack));
+    }
+    let obj = value
+        .as_object()
+        .ok_or_else(|| IrDriverError::InvalidIr(format!("path elt not an object: {value}")))?;
+    let vm_kind = obj
+        .get("vm")
+        .and_then(Value::as_str)
+        .ok_or_else(|| IrDriverError::InvalidIr(format!("path elt has no 'vm' key: {value}")))?;
+    match vm_kind {
+        "align" => {
+            let v = obj
+                .get("value")
+                .ok_or_else(|| IrDriverError::InvalidIr("align missing 'value'".into()))?;
+            let bytes = obj.get("bytes").and_then(Value::as_u64).unwrap_or(1);
+            let n = json_as_u128(v)?;
+            let av = align_value_with_bytes(n, bytes)?;
+            Ok(CompiledPathKey::Static(Key::Value(checked_key(av)?)))
+        }
+        "stack" => Ok(CompiledPathKey::Static(Key::Stack)),
+        "ref" => {
+            let inner = obj
+                .get("value")
+                .ok_or_else(|| IrDriverError::InvalidIr("path ref missing 'value'".into()))?;
+            let expr = compile_ref_expr(inner)?;
+            let plan = obj.get("type").map(compile_type_plan).transpose()?;
+            if let CompiledRefExpr::Literal(val) = expr {
+                let av = if let Some(ref p) = plan {
+                    p.encode(&val)?
+                } else {
+                    align_value_with_bytes(json_as_u128(&val)?, 1)?
+                };
+                return Ok(CompiledPathKey::Static(Key::Value(checked_key(av)?)));
+            }
+            Ok(CompiledPathKey::DynamicRef { expr, plan })
+        }
+        other => Err(IrDriverError::unimplemented(format!(
+            "path elt vm wrapper '{other}'"
+        ))),
+    }
+}
+
+fn compile_state_value(value: &Value) -> Result<CompiledStateValue> {
+    let obj = value
+        .as_object()
+        .ok_or_else(|| IrDriverError::InvalidIr(format!("state-value not an object: {value}")))?;
+    if obj.get("vm").and_then(Value::as_str) != Some("state-value") {
+        return Err(IrDriverError::InvalidIr(format!(
+            "expected vm=state-value, got {value}"
+        )));
+    }
+    let kind = obj
+        .get("kind")
+        .and_then(Value::as_str)
+        .ok_or_else(|| IrDriverError::InvalidIr("state-value missing 'kind'".into()))?;
+    match kind {
+        "null" => Ok(CompiledStateValue::Static(checked_state_value(
+            &StateValue::Null,
+        )?)),
+        "cell" | "adt" => {
+            let inner = obj.get("value").ok_or_else(|| {
+                IrDriverError::InvalidIr(format!("state-value {kind} missing 'value'"))
+            })?;
+            match compile_aligned_value(inner)? {
+                CompiledAlignedValue::Static(av) => {
+                    let checked = checked_cell_value(av)?;
+                    Ok(CompiledStateValue::Static(StateValue::Cell(Sp::new(
+                        checked,
+                    ))))
+                }
+                dynamic => Ok(CompiledStateValue::Cell(dynamic)),
+            }
+        }
+        "map" => {
+            if let Some(entries) = obj.get("entries").and_then(Value::as_array) {
+                if !entries.is_empty() {
+                    return Err(IrDriverError::unimplemented(
+                        "state-value map with non-empty entries (no contract shape uses this yet)",
+                    ));
+                }
+            }
+            Ok(CompiledStateValue::Static(checked_state_value(
+                &StateValue::Map(moonproof_ledger::storage::storage::HashMap::new()),
+            )?))
+        }
+        "array" => {
+            let values = obj.get("values").and_then(Value::as_array).ok_or_else(|| {
+                IrDriverError::InvalidIr("state-value array missing 'values'".into())
+            })?;
+            let mut items = Vec::with_capacity(values.len());
+            let mut all_static = true;
+            for v in values {
+                let compiled = compile_state_value(v)?;
+                if !matches!(compiled, CompiledStateValue::Static(_)) {
+                    all_static = false;
+                }
+                items.push(compiled);
+            }
+            if all_static {
+                let static_items: Vec<StateValue<InMemoryDB, AlignedValueChecked>> = items
+                    .into_iter()
+                    .map(|c| match c {
+                        CompiledStateValue::Static(sv) => sv,
+                        _ => unreachable!(),
+                    })
+                    .collect();
+                Ok(CompiledStateValue::Static(StateValue::Array(
+                    StorageArray::from(static_items),
+                )))
+            } else {
+                Ok(CompiledStateValue::Array(items))
+            }
+        }
+        "merkle-tree" => {
+            let depth_v = obj
+                .get("depth")
+                .ok_or_else(|| IrDriverError::InvalidIr("merkle-tree missing 'depth'".into()))?;
+            let depth_u128 = json_as_u128(depth_v)?;
+            let depth = u8::try_from(depth_u128).map_err(|_| {
+                IrDriverError::TypeMismatch(format!(
+                    "merkle-tree depth out of u8 range: {depth_u128}"
+                ))
+            })?;
+            if let Some(entries) = obj.get("entries").and_then(Value::as_array) {
+                if !entries.is_empty() {
+                    return Err(IrDriverError::unimplemented(
+                        "state-value merkle-tree with pre-populated entries",
+                    ));
+                }
+            }
+            let tree = StateValue::BoundedMerkleTree(
+                moonproof_ledger::transient_crypto::merkle_tree::MerkleTree::<(), InMemoryDB>::blank(
+                    depth,
+                ),
+            );
+            Ok(CompiledStateValue::Static(checked_state_value(&tree)?))
+        }
+        other => Err(IrDriverError::unimplemented(format!(
+            "state-value kind '{other}'"
+        ))),
+    }
+}
+
+fn compile_aligned_concat(values: &[Value]) -> Result<CompiledAlignedValue> {
+    let mut items = Vec::with_capacity(values.len());
+    let mut all_static = true;
+    for v in values {
+        let c = compile_aligned_value(v)?;
+        if !matches!(c, CompiledAlignedValue::Static(_)) {
+            all_static = false;
+        }
+        items.push(c);
+    }
+    if all_static {
+        let avs: Vec<AlignedValue> = items
+            .into_iter()
+            .map(|c| match c {
+                CompiledAlignedValue::Static(av) => av,
+                _ => unreachable!(),
+            })
+            .collect();
+        Ok(CompiledAlignedValue::Static(AlignedValue::concat(
+            avs.iter(),
+        )))
+    } else {
+        Ok(CompiledAlignedValue::AlignedConcat(items))
+    }
+}
+
+fn compile_aligned_value(value: &Value) -> Result<CompiledAlignedValue> {
+    let obj = value
+        .as_object()
+        .ok_or_else(|| IrDriverError::InvalidIr(format!("aligned-value not an object: {value}")))?;
+    let kind = obj
+        .get("vm")
+        .and_then(Value::as_str)
+        .ok_or_else(|| IrDriverError::InvalidIr("aligned-value missing 'vm'".into()))?;
+    match kind {
+        "align" => {
+            let v = obj
+                .get("value")
+                .ok_or_else(|| IrDriverError::InvalidIr("align missing 'value'".into()))?;
+            let bytes = obj.get("bytes").and_then(Value::as_u64).unwrap_or(1);
+            let n = json_as_u128(v)?;
+            Ok(CompiledAlignedValue::Static(align_value_with_bytes(
+                n, bytes,
+            )?))
+        }
+        "ref" => {
+            let type_obj = obj.get("type").ok_or_else(|| {
+                IrDriverError::InvalidIr("aligned-value ref missing 'type'".into())
+            })?;
+            let inner = obj.get("value").ok_or_else(|| {
+                IrDriverError::InvalidIr("aligned-value ref missing 'value'".into())
+            })?;
+            let plan = compile_type_plan(type_obj)?;
+            let expr = compile_ref_expr(inner)?;
+            if let CompiledRefExpr::Literal(val) = expr {
+                return Ok(CompiledAlignedValue::Static(plan.encode(&val)?));
+            }
+            Ok(CompiledAlignedValue::Ref { expr, plan })
+        }
+        "null" => {
+            let type_obj = obj.get("type").ok_or_else(|| {
+                IrDriverError::InvalidIr("aligned-value null missing 'type'".into())
+            })?;
+            let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+                crate::ir::interp::decode_value_as(type_obj).map_err(|e| {
+                    IrDriverError::InvalidIr(format!("null.type not a TypeDescriptor: {e}"))
+                })?;
+            Ok(CompiledAlignedValue::Static(encode_default(&descriptor)?))
+        }
+        "aligned-concat" => {
+            let values = obj.get("values").and_then(Value::as_array).ok_or_else(|| {
+                IrDriverError::InvalidIr("aligned-concat missing 'values' array".into())
+            })?;
+            compile_aligned_concat(values)
+        }
+        "coin-commit" => {
+            let coin_inner = obj
+                .get("coin")
+                .ok_or_else(|| IrDriverError::InvalidIr("coin-commit missing 'coin'".into()))?;
+            let recipient_inner = obj.get("recipient").ok_or_else(|| {
+                IrDriverError::InvalidIr("coin-commit missing 'recipient'".into())
+            })?;
+            let coin = compile_aligned_value(coin_inner)?;
+            let recipient = compile_aligned_value(recipient_inner)?;
+            match (coin, recipient) {
+                (CompiledAlignedValue::Static(c), CompiledAlignedValue::Static(r)) => {
+                    Ok(CompiledAlignedValue::Static(coin_commit_aligned(&c, &r)?))
+                }
+                (coin, recipient) => Ok(CompiledAlignedValue::CoinCommit {
+                    coin: Box::new(coin),
+                    recipient: Box::new(recipient),
+                }),
+            }
+        }
+        "leaf-hash" => {
+            let inner = obj
+                .get("value")
+                .ok_or_else(|| IrDriverError::InvalidIr("leaf-hash missing 'value'".into()))?;
+            match compile_aligned_value(inner)? {
+                CompiledAlignedValue::Static(av) => {
+                    Ok(CompiledAlignedValue::Static(leaf_hash_aligned(av)))
+                }
+                dynamic => Ok(CompiledAlignedValue::LeafHash(Box::new(dynamic))),
+            }
+        }
+        other => Err(IrDriverError::unimplemented(format!(
+            "aligned-value vm wrapper '{other}'"
+        ))),
+    }
+}
+
+impl CompiledRefExpr {
+    fn resolve<'s>(&'s self, scope: &'s EvalScope<'_>) -> Result<Cow<'s, Value>> {
+        match self {
+            Self::Var(name) => scope.lookup_var(name),
+            Self::Literal(v) => Ok(Cow::Borrowed(v)),
+            Self::Expr(expr) => scope.resolve_expr(expr).map(Cow::Owned),
+        }
+    }
+}
+
+impl CompiledIntArg {
+    fn eval(&self, scope: &EvalScope<'_>) -> Result<u128> {
+        match self {
+            Self::Static(n) => Ok(*n),
+            Self::Ref(expr) => {
+                let resolved = expr.resolve(scope)?;
+                json_as_u128(&resolved)
+            }
+            Self::Add(left, right) => {
+                let l = left.eval(scope)?;
+                let r = right.eval(scope)?;
+                l.checked_add(r).ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!("vm:add overflow: {l} + {r} exceeds u128"))
+                })
+            }
+        }
+    }
+}
+
+impl CompiledAlignedValue {
+    fn materialize(&self, scope: &EvalScope<'_>) -> Result<AlignedValue> {
+        match self {
+            Self::Static(av) => Ok(av.clone()),
+            Self::Ref { expr, plan } => {
+                let resolved = expr.resolve(scope)?;
+                plan.encode(&resolved)
+            }
+            Self::AlignedConcat(items) => {
+                let mut avs = Vec::with_capacity(items.len());
+                for item in items {
+                    avs.push(item.materialize(scope)?);
+                }
+                Ok(AlignedValue::concat(avs.iter()))
+            }
+            Self::CoinCommit { coin, recipient } => {
+                let coin_av = coin.materialize(scope)?;
+                let recipient_av = recipient.materialize(scope)?;
+                coin_commit_aligned(&coin_av, &recipient_av)
+            }
+            Self::LeafHash(inner) => {
+                let inner_av = inner.materialize(scope)?;
+                Ok(leaf_hash_aligned(inner_av))
+            }
+        }
+    }
+}
+
+impl CompiledStateValue {
+    fn materialize(
+        &self,
+        scope: &EvalScope<'_>,
+    ) -> Result<StateValue<InMemoryDB, AlignedValueChecked>> {
+        match self {
+            Self::Static(sv) => Ok(sv.clone()),
+            Self::Cell(cav) => {
+                let av = cav.materialize(scope)?;
+                let checked = checked_cell_value(av)?;
+                Ok(StateValue::Cell(Sp::new(checked)))
+            }
+            Self::Array(items) => {
+                let mut resolved = Vec::with_capacity(items.len());
+                for item in items {
+                    resolved.push(item.materialize(scope)?);
+                }
+                Ok(StateValue::Array(StorageArray::from(resolved)))
+            }
+        }
+    }
+}
+
+impl CompiledPathKey {
+    fn materialize(&self, scope: &EvalScope<'_>) -> Result<Key> {
+        match self {
+            Self::Static(key) => Ok(key.clone()),
+            Self::DynamicRef { expr, plan } => {
+                let resolved = expr.resolve(scope)?;
+                let av = if let Some(p) = plan {
+                    p.encode(&resolved)?
+                } else {
+                    align_value_with_bytes(json_as_u128(&resolved)?, 1)?
+                };
+                Ok(Key::Value(checked_key(av)?))
+            }
+        }
+    }
+}
+
+impl CompiledOp {
+    /// Materialize one pre-compiled VM instruction into a concrete ledger `Op`.
+    pub fn materialize(&self, scope: &EvalScope<'_>) -> Result<Op<ResultModeGather, InMemoryDB>> {
+        match self {
+            Self::Static(op) => Ok(op.clone()),
+            Self::Push { storage, value } => Ok(Op::Push {
+                storage: *storage,
+                value: value.materialize(scope)?,
+            }),
+            Self::Idx {
+                cached,
+                push_path,
+                path,
+            } => {
+                let mut keys = Vec::with_capacity(path.len());
+                for elt in path {
+                    keys.push(elt.materialize(scope)?);
+                }
+                Ok(Op::Idx {
+                    cached: *cached,
+                    push_path: *push_path,
+                    path: StorageArray::from(keys),
+                })
+            }
+            Self::Ins { cached, n } => Ok(Op::Ins {
+                cached: *cached,
+                n: narrow_int("ins", "n", n.eval(scope)?)?,
+            }),
+            Self::Addi { immediate } => Ok(Op::Addi {
+                immediate: narrow_int("addi", "immediate", immediate.eval(scope)?)?,
+            }),
+            Self::Subi { immediate } => Ok(Op::Subi {
+                immediate: narrow_int("subi", "immediate", immediate.eval(scope)?)?,
+            }),
+            Self::Noop { n } => {
+                let n_raw = n.eval(scope).unwrap_or(0);
+                Ok(Op::Noop {
+                    n: u32::try_from(n_raw).unwrap_or(0),
+                })
+            }
+            Self::Dup { n } => Ok(Op::Dup {
+                n: narrow_int("dup", "n", n.eval(scope)?)?,
+            }),
+            Self::Swap { n } => Ok(Op::Swap {
+                n: narrow_int("swap", "n", n.eval(scope)?)?,
+            }),
+            Self::Concat { cached, n } => Ok(Op::Concat {
+                cached: *cached,
+                n: narrow_int("concat", "n", n.eval(scope)?)?,
+            }),
+            Self::Branch { skip } => Ok(Op::Branch {
+                skip: narrow_int("branch", "skip", skip.eval(scope)?)?,
+            }),
+            Self::Jmp { skip } => Ok(Op::Jmp {
+                skip: narrow_int("jmp", "skip", skip.eval(scope)?)?,
+            }),
+        }
     }
 }
 

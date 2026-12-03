@@ -31,10 +31,10 @@ use moonproof_runtime_ir::ir::{
 use moonproof_runtime_ir::RuntimeValue as Value;
 use rustc_hash::{FxBuildHasher, FxHashMap};
 
-use super::descriptor::{decode_aligned_value_full, encode_literal};
+use super::descriptor::{decode_aligned_value_full, encode_literal, FabPlan};
 use super::error::{IrDriverError, Result};
-use super::index::IrIndex;
-use super::vm_decode::{decode_op, EvalScope};
+use super::index::{IrIndex, NativeFabPlans};
+use super::vm_decode::{decode_op, CompiledLedgerQuery, EvalScope};
 use super::witnesses::Witnesses;
 use crate::cross_contract::CallTreeRun;
 use crate::zswap_local::{CompactZswapLocalState, CompactZswapOutput};
@@ -89,6 +89,12 @@ pub struct InterpState<'a> {
     /// from it and leaves its additions here, as one call's queries share
     /// one effects record on the ledger.
     pub effects: moonproof_ledger::onchain_runtime::context::Effects<InMemoryDB>,
+    /// Persistent on-chain VM query context threaded across sequential
+    /// `AdtOp` / `Emit` / `claimContractCall` queries within this circuit
+    /// execution. Lazily constructed on the first ledger op (so pure
+    /// circuits never clone `QueryContext`) and synced back to
+    /// `contract_state.data` + `effects` via [`Self::sync_from_query_context`].
+    pub query_context: Option<QueryContext<InMemoryDB>>,
     /// Human-readable contract label for execution traces.
     pub contract_label: String,
     /// Currently executing circuit name for execution traces.
@@ -101,6 +107,22 @@ pub struct InterpState<'a> {
     pub trace_depth: usize,
     /// Optional IR execution coverage collector (`None` when disabled).
     pub coverage: Option<&'a mut crate::coverage::IrCoverageCollector>,
+}
+
+impl InterpState<'_> {
+    /// Flush the persistent VM [`QueryContext`] back into `contract_state.data`
+    /// and `effects` after executing statements or expressions.
+    ///
+    /// Direct callers of [`run_statement`] or [`eval_expression`] that construct
+    /// [`InterpState`] manually (rather than using [`IrExecutable`](crate::IrExecutable))
+    /// must invoke this method before reading `self.contract_state` or `self.effects`
+    /// so ledger updates accumulated in `self.query_context` are committed.
+    pub fn sync_from_query_context(&mut self) {
+        if let Some(qctx) = self.query_context.take() {
+            self.contract_state.data = qctx.state;
+            self.effects = qctx.effects;
+        }
+    }
 }
 
 /// The query context VM ops run in, filled the way compact-runtime's
@@ -1120,18 +1142,99 @@ fn eval_cast_from_bytes(
 /// `SafeCast(Int(n))`. Without typed normalization the structural
 /// `RuntimeValue` `PartialEq` treats `Bytes(...)` and `Int(_)` as
 /// distinct even when they encode the same Field element.
+fn value_to_fr_fast(value: &Value) -> Option<moonproof_ledger::transient_crypto::curve::Fr> {
+    use moonproof_ledger::transient_crypto::curve::Fr;
+    if let Some(b) = value.as_bytes() {
+        Fr::from_le_bytes(b)
+    } else if let Some(n) = value.as_u128() {
+        Some(Fr::from(n))
+    } else if let Some(s) = value.as_str() {
+        s.parse::<u128>().ok().map(Fr::from)
+    } else {
+        None
+    }
+}
+
 fn values_equal_typed(
     of_type: Option<&TypeDescriptor>,
     left: &Value,
     right: &Value,
 ) -> Result<bool> {
-    if let Some(t) = of_type {
-        let l_av = super::descriptor::encode_literal(t, left)?;
-        let r_av = super::descriptor::encode_literal(t, right)?;
-        Ok(l_av == r_av)
-    } else {
-        Ok(left == right)
+    let Some(mut ty) = of_type else {
+        return Ok(left == right);
+    };
+    while let TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } = ty {
+        ty = of;
     }
+    match ty {
+        TypeDescriptor::Boolean => {
+            if let (Value::Bool(a), Value::Bool(b)) = (left, right) {
+                return Ok(a == b);
+            }
+        }
+        TypeDescriptor::Uint { maxval, .. } => {
+            if let Some(max) = maxval.as_u128() {
+                if let (Ok(l), Ok(r)) = (
+                    super::descriptor::json_as_u128(left),
+                    super::descriptor::json_as_u128(right),
+                ) {
+                    if l <= max && r <= max {
+                        return Ok(l == r);
+                    }
+                }
+            }
+        }
+        TypeDescriptor::Counter => {
+            if let (Ok(l), Ok(r)) = (
+                super::descriptor::json_as_u128(left),
+                super::descriptor::json_as_u128(right),
+            ) {
+                if l <= u128::from(u64::MAX) && r <= u128::from(u64::MAX) {
+                    return Ok(l == r);
+                }
+            }
+        }
+        TypeDescriptor::Bytes { length } => {
+            let expected = *length as usize;
+            if let (Value::Bytes(a), Value::Bytes(b)) = (left, right) {
+                if a.len() == expected && b.len() == expected {
+                    return Ok(a == b);
+                }
+            }
+        }
+        TypeDescriptor::Field => {
+            if let (Value::Int(a), Value::Int(b)) = (left, right) {
+                if *a >= 0 && *b >= 0 {
+                    return Ok(a == b);
+                }
+            }
+            if let (Some(lf), Some(rf)) = (value_to_fr_fast(left), value_to_fr_fast(right)) {
+                return Ok(lf == rf);
+            }
+        }
+        TypeDescriptor::Enum { elements, .. } => {
+            if let (Value::String(a), Value::String(b)) = (left, right) {
+                if a == b {
+                    if let Some(idx) = elements.iter().position(|v| v == a) {
+                        if u8::try_from(idx).is_ok() {
+                            return Ok(true);
+                        }
+                    }
+                } else if let (Some(ia), Some(ib)) = (
+                    elements.iter().position(|v| v == a),
+                    elements.iter().position(|v| v == b),
+                ) {
+                    if u8::try_from(ia).is_ok() && u8::try_from(ib).is_ok() {
+                        return Ok(ia == ib);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    let l_av = super::descriptor::encode_literal(ty, left)?;
+    let r_av = super::descriptor::encode_literal(ty, right)?;
+    Ok(l_av == r_av)
 }
 
 /// Arithmetic in a field is modular, never a checked overflow —
@@ -1689,17 +1792,17 @@ fn eval_call(
     // `Value::Array` wrapper is built only on the witness paths that
     // actually pass it to the host callback — circuit-helper and
     // native-circuit calls (the common case) skip the clone.
-    let witness_def = state
-        .index
-        .and_then(|idx| idx.witness(state.ir, function))
-        .or_else(|| {
-            if state.index.is_some() {
-                None
-            } else {
-                state.ir.witnesses.iter().find(|w| w.name == function)
-            }
-        });
-    if let Some(witness_def) = witness_def {
+    let witness_entry = if let Some(idx) = state.index.filter(|idx| idx.matches_ir(state.ir)) {
+        idx.witness_with_plan(state.ir, function)
+    } else {
+        state
+            .ir
+            .witnesses
+            .iter()
+            .find(|w| w.name == function)
+            .map(|w| (w, None))
+    };
+    if let Some((witness_def, result_plan)) = witness_entry {
         let args_json = Value::Array(arg_values.clone());
         let result = state
             .witnesses
@@ -1716,7 +1819,8 @@ fn eval_call(
                 });
             }
         }
-        let observed_av = encode_literal(&witness_def.result_type, &result.observed)?;
+        let observed_av =
+            encode_with_plan(result_plan, &witness_def.result_type, &result.observed)?;
         state.private_transcript_outputs.push(observed_av);
         state.private_state = result.next_private_state;
         bridge_zswap_kernel_witness(state, function, &witness_def.arguments, &arg_values)?;
@@ -1762,7 +1866,7 @@ fn select_native<'ir>(
     function_uniq: Option<u64>,
     arg_values: &[Value],
 ) -> Result<Option<&'ir moonproof_runtime_ir::ir::Native>> {
-    if let Some(idx) = index {
+    if let Some(idx) = index.filter(|idx| idx.matches_ir(ir)) {
         if let Some(uniq) = function_uniq {
             if let Some(def) = idx.native_by_uniq(ir, uniq) {
                 if def.name == function {
@@ -1770,7 +1874,7 @@ fn select_native<'ir>(
                 }
             }
         }
-        let Some(indices) = idx.native_indices_by_name(function) else {
+        let Some(indices) = idx.native_indices_by_name(ir, function) else {
             return Ok(None);
         };
         if indices.len() == 1 {
@@ -1839,69 +1943,86 @@ fn select_native<'ir>(
     Ok(Some(native_def))
 }
 
-/// Dispatch a call to a native by its class.
+#[inline]
+fn encode_with_plan(
+    plan: Option<&FabPlan>,
+    descriptor: &TypeDescriptor,
+    value: &Value,
+) -> Result<AlignedValue> {
+    if let Some(plan) = plan {
+        plan.encode(value)
+    } else {
+        encode_literal(descriptor, value)
+    }
+}
+
+/// Dispatch a call to a native by its canonical intrinsic name and class.
 fn eval_native_call(
     state: &mut InterpState<'_>,
     function: &str,
     native_def: &moonproof_runtime_ir::ir::Native,
     arg_values: &[Value],
 ) -> Result<Value> {
+    let resolved = native_def.resolve_intrinsic();
+    let intrinsic = if resolved.is_empty() {
+        moonproof_runtime_ir::canonical_intrinsic_name(function)
+    } else {
+        moonproof_runtime_ir::canonical_intrinsic_name(resolved)
+    };
+    let plans = state
+        .index
+        .and_then(|idx| idx.native_plans(state.ir, native_def));
+    let result_plan = plans.and_then(|p| p.result.as_ref());
+
+    // Check runtime-provided witness intrinsics first (regardless of whether
+    // the frontend tagged them as `class: "witness"` or a semantic class such
+    // as `"context"` / `"zswap"`).
+    //
+    // `ownPublicKey` reads the caller's coin public key from the call context,
+    // as compact-runtime's does; the contract's witnesses have no say in it.
+    if intrinsic == "ownPublicKey" {
+        let mut key = std::collections::BTreeMap::new();
+        key.insert(
+            "bytes".to_owned(),
+            Value::Bytes(state.next_zswap_local_state.coin_public_key.0.to_vec()),
+        );
+        let observed = Value::Object(key);
+        let observed_av = encode_with_plan(result_plan, &native_def.result_type, &observed)?;
+        state.private_transcript_outputs.push(observed_av);
+        return Ok(observed);
+    }
+    // Kernel witnesses (`createZswapOutput` / `createZswapInput`) are
+    // runtime-side primitives: they observe `[]` (empty tuple), the host
+    // side-effect is recorded by `bridge_zswap_kernel_witness`, and the
+    // user's Witnesses backend has nothing to contribute.
+    if matches!(intrinsic, "createZswapOutput" | "createZswapInput") {
+        let observed = Value::Array(Vec::new());
+        let observed_av = encode_with_plan(result_plan, &native_def.result_type, &observed)?;
+        state.private_transcript_outputs.push(observed_av);
+        bridge_zswap_kernel_witness(state, intrinsic, &native_def.arguments, arg_values)?;
+        return Ok(observed);
+    }
+
     match native_def.class.as_str() {
         "witness" => {
-            // `ownPublicKey` reads the caller's coin public key from
-            // the call context, as compact-runtime's does; the
-            // contract's witnesses have no say in it.
-            if native_def.host_symbol == "__compactRuntime.ownPublicKey" {
-                let mut key = std::collections::BTreeMap::new();
-                key.insert(
-                    "bytes".to_owned(),
-                    Value::Bytes(state.next_zswap_local_state.coin_public_key.0.to_vec()),
-                );
-                let observed = Value::Object(key);
-                let observed_av = encode_literal(&native_def.result_type, &observed)?;
-                state.private_transcript_outputs.push(observed_av);
-                return Ok(observed);
-            }
-            // Kernel witnesses (`createZswapOutput` /
-            // `createZswapInput`) are runtime-side primitives: they
-            // observe `[]` (empty tuple), the host side-effect is
-            // recorded by `bridge_zswap_kernel_witness`, and the
-            // user's Witnesses backend has nothing to contribute.
-            // Asking it would force every contract that emits a
-            // shielded coin to ship a witness implementation that
-            // returns unit — surface noise with no semantic value.
-            if matches!(function, "createZswapOutput" | "createZswapInput") {
-                let observed = Value::Array(Vec::new());
-                let observed_av = encode_literal(&native_def.result_type, &observed)?;
-                state.private_transcript_outputs.push(observed_av);
-                bridge_zswap_kernel_witness(state, function, &native_def.arguments, arg_values)?;
-                return Ok(observed);
-            }
             let args_json = Value::Array(arg_values.to_vec());
             let result = state
                 .witnesses
                 .invoke(function, &args_json, &state.private_state)?;
-            let observed_av = encode_literal(&native_def.result_type, &result.observed)?;
+            let observed_av =
+                encode_with_plan(result_plan, &native_def.result_type, &result.observed)?;
             state.private_transcript_outputs.push(observed_av);
             state.private_state = result.next_private_state;
             bridge_zswap_kernel_witness(state, function, &native_def.arguments, arg_values)?;
             Ok(result.observed)
         }
-        "circuit" => {
-            // Dispatch on the host symbol: one source name covers a
-            // native per curve or field (`ecAdd`, `neg`), each its own
-            // compact-runtime function.
-            let host = native_def
-                .host_symbol
-                .strip_prefix("__compactRuntime.")
-                .unwrap_or(function);
-            eval_native_circuit(
-                host,
-                arg_values,
-                &native_def.arguments,
-                &native_def.result_type,
-            )
-        }
+        "circuit" | "hash" | "commit" | "crypto" | "curve" | "pure" => eval_native_circuit(
+            intrinsic,
+            arg_values,
+            &native_def.arguments,
+            plans,
+            &native_def.result_type,
+        ),
         other => Err(IrDriverError::unimplemented(format!(
             "native class '{other}' for '{function}'"
         ))),
@@ -1925,14 +2046,14 @@ fn select_circuit<'ir>(
     function_uniq: Option<u64>,
     arity: usize,
 ) -> Result<Option<&'ir CircuitBody>> {
-    if let Some(idx) = index {
+    if let Some(idx) = index.filter(|idx| idx.matches_ir(ir)) {
         if let Some(uniq) = function_uniq {
             if let Some(c) = idx.circuit_by_uniq(ir, uniq) {
                 if c.name == function {
                     return Ok(Some(c));
                 }
             }
-            let Some(indices) = idx.circuit_indices_by_name(function) else {
+            let Some(indices) = idx.circuit_indices_by_name(ir, function) else {
                 return Ok(None);
             };
             return Err(IrDriverError::TypeMismatch(format!(
@@ -1945,7 +2066,7 @@ fn select_circuit<'ir>(
                     .collect::<Vec<_>>()
             )));
         }
-        let Some(indices) = idx.circuit_indices_by_name(function) else {
+        let Some(indices) = idx.circuit_indices_by_name(ir, function) else {
             return Ok(None);
         };
         if indices.len() == 1 {
@@ -2089,24 +2210,22 @@ fn eval_contract_call(
             describe()
         )));
     };
+    let callee_index = run.callee_indices.get(&callee_address).cloned();
     crate::cross_contract::check_conformance(declared, &callee.ir, &describe)?;
     crate::cross_contract::check_implementation(&callee, circuit, &describe)?;
-    let body = callee
-        .ir
-        .circuits
-        .iter()
-        .find(|c| c.exported && c.name == circuit)
-        .ok_or_else(|| IrDriverError::UnknownCircuit(circuit.to_owned()))?;
+    let body = find_exported_callee_circuit(&callee.ir, callee_index.as_deref(), circuit)?;
     let trace_args = state
         .trace
         .as_ref()
         .map(|_| Value::Array(arg_values.clone()));
     let args = bind_callee_args(body, arg_values, &describe)?;
 
-    let callee_label = format!(
-        "{interface}@{}",
-        crate::trace::short_address(&callee_address)
-    );
+    let callee_label = state.trace.as_ref().map_or_else(String::new, |_| {
+        format!(
+            "{interface}@{}",
+            crate::trace::short_address(&callee_address)
+        )
+    });
     let callee_depth = state.trace_depth + 1;
     let trace_level = state.trace_level;
     record_cross_contract_enter(
@@ -2120,6 +2239,7 @@ fn eval_contract_call(
     let (result, finished) = execute_callee_frame(
         run,
         &callee,
+        callee_index.as_deref(),
         body,
         callee_address,
         own_address,
@@ -2147,10 +2267,22 @@ fn eval_contract_call(
     Ok(result)
 }
 
+fn find_exported_callee_circuit<'ir>(
+    ir: &'ir RuntimeIr,
+    index: Option<&IrIndex>,
+    circuit: &str,
+) -> Result<&'ir CircuitBody> {
+    index
+        .and_then(|idx| idx.exported_circuit(ir, circuit))
+        .or_else(|| ir.circuits.iter().find(|c| c.exported && c.name == circuit))
+        .ok_or_else(|| IrDriverError::UnknownCircuit(circuit.to_owned()))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn execute_callee_frame(
     run: &mut CallTreeRun,
     callee: &crate::cross_contract::CalleeContract,
+    callee_index: Option<&IrIndex>,
     body: &CircuitBody,
     callee_address: ContractAddress,
     own_address: ContractAddress,
@@ -2176,9 +2308,16 @@ fn execute_callee_frame(
         .remove(&callee_address)
         .unwrap_or_else(|| CompactZswapLocalState::empty(coin_public_key));
     run.active.push(callee_address);
+    let effects = moonproof_ledger::onchain_runtime::context::Effects::default();
+    let tracing_active = trace.is_some();
+    let circuit_label = if tracing_active {
+        circuit.to_owned()
+    } else {
+        String::new()
+    };
     let mut callee_state = InterpState {
         ir: &callee.ir,
-        index: None,
+        index: callee_index,
         contract_state: initial_contract_state.clone(),
         contract_address: callee_address,
         private_state: Value::Null,
@@ -2196,19 +2335,27 @@ fn execute_callee_frame(
         tblock,
         caller: Some(own_address),
         call_tree: Some(run),
-        effects: moonproof_ledger::onchain_runtime::context::Effects::default(),
-        contract_label: callee_label.clone(),
-        circuit_name: circuit.to_owned(),
+        effects,
+        query_context: None,
+        contract_label: callee_label,
+        circuit_name: circuit_label,
         trace,
         trace_level,
         trace_depth: callee_depth,
         coverage: None,
     };
-    let result = run_statement(&mut callee_state, &body.body)?;
+    let run_result = run_statement(&mut callee_state, &body.body);
+    // Always pop this callee from `run.active` before propagating any error so
+    // the active call stack stays balanced even when `execute_callee_frame` fails.
+    if let Some(active_run) = callee_state.call_tree.as_deref_mut() {
+        active_run.active.pop();
+    }
+    let result = run_result?;
+    callee_state.sync_from_query_context();
     if let Some(t) = callee_state.trace.as_deref_mut() {
         t.push(crate::trace::TraceEvent::CircuitExit {
-            contract: callee_label,
-            circuit: circuit.to_owned(),
+            contract: std::mem::take(&mut callee_state.contract_label),
+            circuit: std::mem::take(&mut callee_state.circuit_name),
             result: result.clone(),
             depth: callee_depth,
         });
@@ -2329,15 +2476,21 @@ struct FinishedCall {
 /// Record a finished callee run on its call tree: the callee's final
 /// state and zswap outputs, and the call itself with its commitment.
 fn finish_callee_run(
-    callee_state: InterpState<'_>,
+    mut callee_state: InterpState<'_>,
     body: &CircuitBody,
     result: &Value,
     caller_address: ContractAddress,
     initial_contract_state: ContractState<InMemoryDB>,
     describe: &dyn Fn() -> String,
 ) -> Result<FinishedCall> {
-    let input = encode_input(body, &callee_state.args)?;
-    let output = encode_output(&body.result_type, result)?;
+    callee_state.sync_from_query_context();
+    let input = encode_input_with_index(
+        callee_state.ir,
+        callee_state.index,
+        body,
+        &callee_state.args,
+    )?;
+    let output = encode_output_with_index(callee_state.ir, callee_state.index, body, result)?;
     let InterpState {
         contract_state: next_contract_state,
         contract_address,
@@ -2353,7 +2506,6 @@ fn finish_callee_run(
     let run = call_tree.ok_or_else(|| {
         IrDriverError::CrossContract(format!("{}: the call tree was lost", describe()))
     })?;
-    run.active.pop();
     let rand: moonproof_ledger::transient_crypto::curve::Fr = rand::Rng::r#gen(&mut run.rng);
     run.states
         .insert(contract_address, next_contract_state.clone());
@@ -2461,27 +2613,39 @@ fn claim_contract_call_ops(
 /// its declared descriptor into an `AlignedValue`, then run
 /// `ValueReprAlignedValue::binary_repr` through a
 /// `PersistentHashWriter` (which is SHA-256 underneath).
+#[inline]
+fn encode_native_arg(
+    plans: Option<&NativeFabPlans>,
+    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_values: &[Value],
+    idx: usize,
+) -> Result<AlignedValue> {
+    let plan = plans.and_then(|p| p.args.get(idx)).and_then(Option::as_ref);
+    encode_with_plan(plan, &arg_defs[idx].arg_type, &arg_values[idx])
+}
+
 fn eval_native_circuit(
     function: &str,
     arg_values: &[Value],
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    plans: Option<&NativeFabPlans>,
     _result_type: &TypeDescriptor,
 ) -> Result<Value> {
     match function {
-        "persistentHash" => native_persistent_hash(arg_values, arg_defs),
+        "persistentHash" => native_persistent_hash(arg_values, arg_defs, plans),
         // `transientHash(value) -> Field` — Poseidon hash of the
         // value's `field_vec()` representation. Mirrors
         // `transient-crypto/src/hash.rs:76`.
-        "transientHash" => native_transient_hash(arg_values, arg_defs),
+        "transientHash" => native_transient_hash(arg_values, arg_defs, plans),
         // `transientCommit(value, opening) -> Field` — commits to a
         // value with a Field opening via Poseidon. Mirrors
         // `transient-crypto/src/hash.rs:84`: prepend `opening` to the
         // value's field-repr, then `transient_hash`.
-        "transientCommit" => native_transient_commit(arg_values, arg_defs),
+        "transientCommit" => native_transient_commit(arg_values, arg_defs, plans),
         // `degradeToTransient(persistent) -> Field` — extracts the
         // 2nd field-element of a 32-byte `HashOutput`'s `field_vec`
         // representation. Mirrors `transient-crypto/src/hash.rs:71`.
-        "degradeToTransient" => native_degrade_to_transient(arg_values, arg_defs),
+        "degradeToTransient" => native_degrade_to_transient(arg_values, arg_defs, plans),
         // `upgradeFromTransient(transient) -> Bytes<32>` — converts a
         // Field to a 32-byte HashOutput by taking its LE byte repr.
         // Mirrors `transient-crypto/src/hash.rs:64`.
@@ -2492,7 +2656,7 @@ fn eval_native_circuit(
         // opening hash, then the value's binary_repr, into a SHA-256
         // PersistentHashWriter. Used by Compact's `_tokenType_0`
         // helper to derive a per-contract token color.
-        "persistentCommit" => native_persistent_commit(arg_values, arg_defs),
+        "persistentCommit" => native_persistent_commit(arg_values, arg_defs, plans),
         // `coinCommitment(coin: ShieldedCoinInfo, recipient: Either<...>) -> Bytes<32>`
         // — direct-call form of the `coin-commit` VM wrapper. Same
         // logic as the wrapper: build the typed CoinInfo + Recipient
@@ -2500,13 +2664,13 @@ fn eval_native_circuit(
         // `onchain-runtime-wasm/src/primitives.rs:135`'s
         // `runtimeCoinCommitment` and the closed `coin-commit` VM
         // wrapper at `vm_decode.rs::coin-commit`.
-        "coinCommitment" => native_coin_commitment(arg_values, arg_defs),
+        "coinCommitment" => native_coin_commitment(arg_values, arg_defs, plans),
         // `tokenType(domain_sep: Bytes<32>, contractAddress: ContractAddress) -> Bytes<32>`
         // — derive the per-contract custom token type. Mirrors
         // `ContractAddress::custom_shielded_token_type(domain_sep)` —
         // a SHA-256 commit over `b"midnight:custom-token-type[v1]"
         // + domain_sep + contract_address.0`.
-        "tokenType" => native_token_type(arg_values, arg_defs),
+        "tokenType" => native_token_type(arg_values, arg_defs, plans),
         // ---------------------------- JubJub primitives ----------------------------
         //
         // `JubjubPoint` is `Opaque<'JubjubPoint'>` at source but is laid out as two
@@ -2520,13 +2684,13 @@ fn eval_native_circuit(
         "ecAdd" => native_ec_add(arg_values),
         "ecMul" => native_ec_mul(arg_values),
         "ecMulGenerator" => native_ec_mul_generator(arg_values),
-        "hashToCurve" => native_hash_to_curve(arg_values, arg_defs),
+        "hashToCurve" => native_hash_to_curve(arg_values, arg_defs, plans),
         // compact-runtime's host function is `reduceModJubjubOrder`;
         // IR lifted from emitted JS names it by its Compact name.
         "jubjubScalarFromNative" | "reduceModJubjubOrder" => {
             native_reduce_mod_jubjub_order(arg_values)
         }
-        "keccak256" | "sha512" => native_digest(function, arg_values, arg_defs),
+        "keccak256" | "sha512" => native_digest(function, arg_values, arg_defs, plans),
         // Jubjub is a twisted Edwards curve, so `-(x, y) = (-x, y)`.
         // compact-runtime negates the coordinate without checking the
         // point, and so does this.
@@ -2548,6 +2712,7 @@ fn eval_native_circuit(
 fn native_persistent_hash(
     arg_values: &[Value],
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     use moonproof_ledger::base_crypto::hash::PersistentHashWriter;
     use moonproof_ledger::base_crypto::repr::BinaryHashRepr;
@@ -2559,7 +2724,7 @@ fn native_persistent_hash(
             got: arg_values.len(),
         });
     }
-    let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+    let av = encode_native_arg(plans, arg_defs, arg_values, 0)?;
     // Replicate the WASM impl: feed `binary_repr` of the
     // (value, alignment) pair into a SHA-256 sink.
     let mut hasher = PersistentHashWriter::default();
@@ -2571,6 +2736,7 @@ fn native_persistent_hash(
 fn native_transient_hash(
     arg_values: &[Value],
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
     use moonproof_ledger::transient_crypto::repr::FieldRepr;
@@ -2581,7 +2747,7 @@ fn native_transient_hash(
             got: arg_values.len(),
         });
     }
-    let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+    let av = encode_native_arg(plans, arg_defs, arg_values, 0)?;
     let repr = ValueReprAlignedValue(av).field_vec();
     let fr = moonproof_ledger::transient_crypto::hash::transient_hash(&repr);
     Ok(Value::Bytes(fr.as_le_bytes().clone()))
@@ -2590,6 +2756,7 @@ fn native_transient_hash(
 fn native_transient_commit(
     arg_values: &[Value],
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
     use moonproof_ledger::transient_crypto::repr::FieldRepr;
@@ -2600,8 +2767,8 @@ fn native_transient_commit(
             got: arg_values.len(),
         });
     }
-    let value_av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
-    let opening_av = encode_literal(&arg_defs[1].arg_type, &arg_values[1])?;
+    let value_av = encode_native_arg(plans, arg_defs, arg_values, 0)?;
+    let opening_av = encode_native_arg(plans, arg_defs, arg_values, 1)?;
     // The opening AlignedValue is a Field — decode back to Fr.
     let opening_atom = opening_av.value.0.first().ok_or_else(|| {
         IrDriverError::TypeMismatch("transientCommit opening AlignedValue empty".into())
@@ -2621,6 +2788,7 @@ fn native_transient_commit(
 fn native_degrade_to_transient(
     arg_values: &[Value],
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     if arg_values.len() != 1 || arg_defs.len() != 1 {
         return Err(IrDriverError::ArgCount {
@@ -2630,7 +2798,7 @@ fn native_degrade_to_transient(
         });
     }
     // Input is `Bytes<32>`. Decode to HashOutput.
-    let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+    let av = encode_native_arg(plans, arg_defs, arg_values, 0)?;
     let atom = av.value.0.first().ok_or_else(|| {
         IrDriverError::TypeMismatch("degradeToTransient input AlignedValue empty".into())
     })?;
@@ -2670,6 +2838,7 @@ fn native_upgrade_from_transient(
 fn native_persistent_commit(
     arg_values: &[Value],
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     use moonproof_ledger::base_crypto::hash::persistent_commit;
     use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
@@ -2680,8 +2849,8 @@ fn native_persistent_commit(
             got: arg_values.len(),
         });
     }
-    let value_av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
-    let opening_av = encode_literal(&arg_defs[1].arg_type, &arg_values[1])?;
+    let value_av = encode_native_arg(plans, arg_defs, arg_values, 0)?;
+    let opening_av = encode_native_arg(plans, arg_defs, arg_values, 1)?;
     // Decode the opening AlignedValue back to a 32-byte
     // HashOutput. The IR's `rand` arg is `Bytes<32>`.
     let opening_bytes = opening_av
@@ -2709,6 +2878,7 @@ fn native_persistent_commit(
 fn native_coin_commitment(
     arg_values: &[Value],
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     if arg_values.len() != 2 || arg_defs.len() != 2 {
         return Err(IrDriverError::ArgCount {
@@ -2717,8 +2887,8 @@ fn native_coin_commitment(
             got: arg_values.len(),
         });
     }
-    let coin_av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
-    let recipient_av = encode_literal(&arg_defs[1].arg_type, &arg_values[1])?;
+    let coin_av = encode_native_arg(plans, arg_defs, arg_values, 0)?;
+    let recipient_av = encode_native_arg(plans, arg_defs, arg_values, 1)?;
     let coin: moonproof_ledger::coin_structure::coin::Info =
         moonproof_ledger::coin_structure::coin::Info::try_from(&**AsRef::<
             moonproof_ledger::base_crypto::fab::Value,
@@ -2742,6 +2912,7 @@ fn native_coin_commitment(
 fn native_token_type(
     arg_values: &[Value],
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     if arg_values.len() != 2 || arg_defs.len() != 2 {
         return Err(IrDriverError::ArgCount {
@@ -2751,7 +2922,7 @@ fn native_token_type(
         });
     }
     // domain_sep: Bytes<32>
-    let domain_av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+    let domain_av = encode_native_arg(plans, arg_defs, arg_values, 0)?;
     let domain_atom = domain_av.value.0.first().ok_or_else(|| {
         IrDriverError::TypeMismatch("tokenType domain_sep AlignedValue empty".into())
     })?;
@@ -2760,7 +2931,7 @@ fn native_token_type(
     let mut domain_arr = [0u8; 32];
     domain_arr.copy_from_slice(&domain_buf);
     // contractAddress: Struct ContractAddress { bytes: Bytes<32> }
-    let addr_av = encode_literal(&arg_defs[1].arg_type, &arg_values[1])?;
+    let addr_av = encode_native_arg(plans, arg_defs, arg_values, 1)?;
     let addr_atom = addr_av.value.0.first().ok_or_else(|| {
         IrDriverError::TypeMismatch("tokenType contractAddress AlignedValue empty".into())
     })?;
@@ -2868,6 +3039,7 @@ fn native_ec_mul_generator(arg_values: &[Value]) -> Result<Value> {
 fn native_hash_to_curve(
     arg_values: &[Value],
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
     if arg_values.len() != 1 || arg_defs.len() != 1 {
@@ -2877,7 +3049,7 @@ fn native_hash_to_curve(
             got: arg_values.len(),
         });
     }
-    let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+    let av = encode_native_arg(plans, arg_defs, arg_values, 0)?;
     let p = moonproof_ledger::transient_crypto::hash::hash_to_curve(&ValueReprAlignedValue(av));
     Ok(encode_jubjub_point(&p))
 }
@@ -2917,6 +3089,7 @@ fn native_digest(
     function: &str,
     arg_values: &[Value],
     arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     if arg_values.len() != 1 || arg_defs.len() != 1 {
         return Err(IrDriverError::ArgCount {
@@ -2925,7 +3098,7 @@ fn native_digest(
             got: arg_values.len(),
         });
     }
-    let av = encode_literal(&arg_defs[0].arg_type, &arg_values[0])?;
+    let av = encode_native_arg(plans, arg_defs, arg_values, 0)?;
     let bytes = super::curve::binary_repr(&av)?;
     Ok(Value::Bytes(if function == "keccak256" {
         use sha3::Digest;
@@ -3246,10 +3419,53 @@ fn bridge_zswap_kernel_witness(
 /// Decode and run a bare vm-op sequence against the contract state,
 /// returning the events it gathered. Used by `emit`, whose ops are a
 /// `queryLedgerState` sequence with no ADT context and no popeq reads.
+fn run_ops_slice(
+    state: &mut InterpState<'_>,
+    ops: &[Op<ResultModeGather, InMemoryDB>],
+    err_context: impl FnOnce() -> String,
+) -> Result<Vec<GatherEvent<InMemoryDB>>> {
+    let qctx = state.query_context.get_or_insert_with(|| {
+        query_context(
+            &state.contract_state,
+            state.contract_address,
+            state.tblock,
+            &state.coin_commitments,
+            state.caller,
+            &state.effects,
+        )
+    });
+    let result = qctx
+        .query::<ResultModeGather>(ops, None, &INITIAL_COST_MODEL)
+        .map_err(|e| IrDriverError::VmOp(format!("{}: {e:?}", err_context())))?;
+    *qctx = result.context;
+    Ok(result.events)
+}
+
 fn run_vm_ops(
     state: &mut InterpState<'_>,
     vm_ops: &[moonproof_runtime_ir::ir::VmInstr],
 ) -> Result<Vec<GatherEvent<InMemoryDB>>> {
+    if let Some(compiled) = state
+        .index
+        .and_then(|idx| idx.compiled_query(state.ir, vm_ops))
+    {
+        return match compiled {
+            CompiledLedgerQuery::Static(ops) => {
+                let events = run_ops_slice(state, ops, || "vm-op exec".to_owned())?;
+                state.public_transcript.extend_from_slice(ops);
+                Ok(events)
+            }
+            CompiledLedgerQuery::Dynamic(compiled_ops) => {
+                let scope = EvalScope {
+                    ir: state.ir,
+                    locals: &state.locals,
+                    args: &state.args,
+                };
+                let ops = CompiledLedgerQuery::materialize_dynamic(compiled_ops, &scope)?;
+                run_ops(state, ops)
+            }
+        };
+    }
     let scope = EvalScope {
         ir: state.ir,
         locals: &state.locals,
@@ -3266,62 +3482,63 @@ fn run_ops(
     state: &mut InterpState<'_>,
     ops: Vec<Op<ResultModeGather, InMemoryDB>>,
 ) -> Result<Vec<GatherEvent<InMemoryDB>>> {
-    let qctx = query_context(
-        &state.contract_state,
-        state.contract_address,
-        state.tblock,
-        &state.coin_commitments,
-        state.caller,
-        &state.effects,
-    );
-    let result = qctx
-        .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
-        .map_err(|e| IrDriverError::VmOp(format!("vm-op exec: {e:?}")))?;
-    state.contract_state.data = result.context.state;
-    state.effects = result.context.effects;
+    let events = run_ops_slice(state, &ops, || "vm-op exec".to_owned())?;
     state.public_transcript.extend(ops);
-    Ok(result.events)
+    Ok(events)
 }
 
 fn execute_adt_op(state: &mut InterpState<'_>, invocation: &AdtOpInvocation) -> Result<Value> {
-    let scope = EvalScope {
-        ir: state.ir,
-        locals: &state.locals,
-        args: &state.args,
-    };
-    let mut ops = Vec::with_capacity(invocation.vm_ops.len());
-    for i in &invocation.vm_ops {
-        ops.push(decode_op(i, &scope)?);
-    }
-    let qctx = query_context(
-        &state.contract_state,
-        state.contract_address,
-        state.tblock,
-        &state.coin_commitments,
-        state.caller,
-        &state.effects,
-    );
-    let result = qctx
-        .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
-        .map_err(|e| {
-            IrDriverError::VmOp(format!(
-                "{}.{} VM exec: {e:?}",
-                invocation.adt, invocation.operation
-            ))
+    let (vm_op_count, events) = if let Some(compiled) = state
+        .index
+        .and_then(|idx| idx.compiled_query(state.ir, &invocation.vm_ops))
+    {
+        match compiled {
+            CompiledLedgerQuery::Static(ops) => {
+                let events = run_ops_slice(state, ops, || {
+                    format!("{}.{} VM exec", invocation.adt, invocation.operation)
+                })?;
+                state.public_transcript.extend_from_slice(ops);
+                (ops.len(), events)
+            }
+            CompiledLedgerQuery::Dynamic(compiled_ops) => {
+                let scope = EvalScope {
+                    ir: state.ir,
+                    locals: &state.locals,
+                    args: &state.args,
+                };
+                let ops = CompiledLedgerQuery::materialize_dynamic(compiled_ops, &scope)?;
+                let count = ops.len();
+                let events = run_ops_slice(state, &ops, || {
+                    format!("{}.{} VM exec", invocation.adt, invocation.operation)
+                })?;
+                state.public_transcript.extend(ops);
+                (count, events)
+            }
+        }
+    } else {
+        let scope = EvalScope {
+            ir: state.ir,
+            locals: &state.locals,
+            args: &state.args,
+        };
+        let mut ops = Vec::with_capacity(invocation.vm_ops.len());
+        for i in &invocation.vm_ops {
+            ops.push(decode_op(i, &scope)?);
+        }
+        let count = ops.len();
+        let events = run_ops_slice(state, &ops, || {
+            format!("{}.{} VM exec", invocation.adt, invocation.operation)
         })?;
-    // Move the post-query state in rather than clone it — `result`
-    // owns it and is only read for its `events` afterward.
-    let vm_op_count = ops.len();
-    state.contract_state.data = result.context.state;
-    state.effects = result.context.effects;
-    state.public_transcript.extend(ops);
+        state.public_transcript.extend(ops);
+        (count, events)
+    };
 
     // Each `popeq` op fires a `GatherEvent::Read(av)` carrying the
     // value that landed at the top of the stack. Push reads directly
     // into `popeq_read_results` without an intermediate Vec or clone,
     // and borrow the last read in place to decode the return value.
     let reads_start = state.popeq_read_results.len();
-    for event in result.events {
+    for event in events {
         if let GatherEvent::Read(av) = event {
             state.popeq_read_results.push(av);
         }
@@ -3399,10 +3616,885 @@ pub fn encode_input<S: std::hash::BuildHasher>(
     Ok(AlignedValue::concat(refs))
 }
 
+/// Encode circuit inputs using a pre-compiled [`CircuitInputPlan`](super::descriptor::CircuitInputPlan)
+/// from `index` when available, falling back to [`encode_input`].
+pub(crate) fn encode_input_with_index<S: std::hash::BuildHasher>(
+    ir: &RuntimeIr,
+    index: Option<&IrIndex>,
+    circuit: &CircuitBody,
+    args: &HashMap<String, Value, S>,
+) -> Result<AlignedValue> {
+    if let Some(plan) = index
+        .and_then(|idx| idx.circuit_io_plan(ir, circuit))
+        .and_then(|io| io.input.as_ref())
+    {
+        return plan.encode(&circuit.name, args);
+    }
+    encode_input(circuit, args)
+}
+
 /// Encode the circuit's result value as an `AlignedValue`.
 pub fn encode_output(result_type: &TypeDescriptor, result: &Value) -> Result<AlignedValue> {
     if matches!(result_type, TypeDescriptor::Tuple { types } if types.is_empty()) {
         return Ok(AlignedValue::concat(std::iter::empty::<&AlignedValue>()));
     }
     encode_literal(result_type, result)
+}
+
+/// Encode a circuit result using a pre-compiled [`FabPlan`] from `index`
+/// when available, falling back to [`encode_output`].
+pub(crate) fn encode_output_with_index(
+    ir: &RuntimeIr,
+    index: Option<&IrIndex>,
+    circuit: &CircuitBody,
+    result: &Value,
+) -> Result<AlignedValue> {
+    if matches!(&circuit.result_type, TypeDescriptor::Tuple { types } if types.is_empty()) {
+        return Ok(AlignedValue::concat(std::iter::empty::<&AlignedValue>()));
+    }
+    if let Some(plan) = index
+        .and_then(|idx| idx.circuit_io_plan(ir, circuit))
+        .and_then(|io| io.output.as_ref())
+    {
+        return plan.encode(result);
+    }
+    encode_literal(&circuit.result_type, result)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+    use moonproof_runtime_ir::ir::{
+        Argument, BindingTarget, Constructor, Native, StateValue as IrStateValue, StructField,
+    };
+
+    use super::*;
+    use crate::{CircuitCallContext, CoinPublicKey, ConstructorContext, IrExecutable, NoWitnesses};
+
+    fn make_ctx(state: ContractState<InMemoryDB>, coin_pk: CoinPublicKey) -> CircuitCallContext {
+        CircuitCallContext {
+            contract_address: ContractAddress(HashOutput([0x44u8; 32])),
+            contract_state: state,
+            private_state: Value::Null,
+            ledger_parameters: INITIAL_PARAMETERS,
+            coin_public_key: coin_pk,
+            tblock: Timestamp::from_secs(100),
+        }
+    }
+
+    async fn init_empty(
+        ir: RuntimeIr,
+        coin_pk: CoinPublicKey,
+    ) -> (IrExecutable<NoWitnesses>, ContractState<InMemoryDB>) {
+        let exec = IrExecutable::new(Arc::new(ir), Arc::new(NoWitnesses));
+        let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x11u8; 32]).unwrap();
+        let init = exec
+            .initialize(
+                ConstructorContext {
+                    initial_private_state: Value::Null,
+                    initial_zswap_local_state: CompactZswapLocalState::empty(coin_pk),
+                    coin_public_key: coin_pk,
+                    signing_key,
+                    time: Some(Timestamp::from_secs(0)),
+                },
+                Value::Null,
+            )
+            .await
+            .unwrap();
+        (exec, init.initial_contract_state)
+    }
+
+    fn ir_calling_native(
+        native: Native,
+        call_args: Vec<Expression>,
+        circuit_args: Vec<Argument>,
+        result_type: TypeDescriptor,
+    ) -> RuntimeIr {
+        let fn_name = native.name.clone();
+        let mut ir = RuntimeIr::new_v3("test", "0.33", "0.14").with_constructor(Constructor {
+            arguments: Vec::new(),
+            initial_state: IrStateValue::Array { items: Vec::new() },
+            init_ops: Vec::new(),
+            register_operations: vec!["run".to_owned()],
+            body: Statement::Noop,
+        });
+        ir.add_native(native);
+        ir.add_circuit(CircuitBody {
+            name: "run".to_owned(),
+            internal_name: "run".to_owned(),
+            internal_uniq: Some(1),
+            exported: true,
+            pure: true,
+            proof: true,
+            arguments: circuit_args,
+            result_type,
+            body: Statement::Expr {
+                value: Expression::Call {
+                    function: fn_name,
+                    function_uniq: None,
+                    arguments: call_args,
+                },
+            },
+        });
+        ir
+    }
+
+    async fn run_native_ir(
+        native: Native,
+        call_args: Vec<Expression>,
+        circuit_args: Vec<Argument>,
+        result_type: TypeDescriptor,
+        input: Value,
+        coin_pk: CoinPublicKey,
+    ) -> crate::ExecuteCircuitResult {
+        let ir = ir_calling_native(native, call_args, circuit_args, result_type);
+        let (exec, state) = init_empty(ir, coin_pk).await;
+        exec.execute_circuit("run", make_ctx(state, coin_pk), input)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn intrinsic_dispatch_matches_compact_runtime_persistent_and_transient_hash() {
+        let coin_pk = CoinPublicKey([0x7au8; 32]);
+        let bytes32 = TypeDescriptor::Bytes { length: 32 };
+        let byte_arg = vec![Argument {
+            name: "x".to_owned(),
+            arg_type: bytes32.clone(),
+        }];
+        let var_x = vec![Expression::Var {
+            name: "x".to_owned(),
+        }];
+
+        let persistent_natives = [
+            Native {
+                name: "persistentHash".to_owned(),
+                internal_uniq: None,
+                host_symbol: "__compactRuntime.persistentHash".to_owned(),
+                intrinsic: None,
+                class: "circuit".to_owned(),
+                arguments: byte_arg.clone(),
+                result_type: bytes32.clone(),
+            },
+            Native::new_intrinsic(
+                "persistentHash",
+                "persistentHash",
+                "circuit",
+                byte_arg.clone(),
+                bytes32.clone(),
+            ),
+            Native::new_intrinsic(
+                "hash_bytes",
+                "mp:hash/persistent",
+                "circuit",
+                byte_arg.clone(),
+                bytes32.clone(),
+            ),
+        ];
+        let mut persistent_out = Vec::new();
+        for native in persistent_natives {
+            let res = run_native_ir(
+                native,
+                var_x.clone(),
+                byte_arg.clone(),
+                bytes32.clone(),
+                Value::Bytes(vec![0x5cu8; 32]),
+                coin_pk,
+            )
+            .await;
+            persistent_out.push((res.result, res.output));
+        }
+        assert_eq!(persistent_out[0], persistent_out[1]);
+        assert_eq!(persistent_out[0], persistent_out[2]);
+
+        let field_arg = vec![Argument {
+            name: "x".to_owned(),
+            arg_type: TypeDescriptor::Field,
+        }];
+        let transient_natives = [
+            Native {
+                name: "transientHash".to_owned(),
+                internal_uniq: None,
+                host_symbol: "__compactRuntime.transientHash".to_owned(),
+                intrinsic: None,
+                class: "circuit".to_owned(),
+                arguments: field_arg.clone(),
+                result_type: TypeDescriptor::Field,
+            },
+            Native::new_intrinsic(
+                "poseidon",
+                "mp:hash/transient",
+                "circuit",
+                field_arg.clone(),
+                TypeDescriptor::Field,
+            ),
+        ];
+        let mut transient_out = Vec::new();
+        for native in transient_natives {
+            let res = run_native_ir(
+                native,
+                var_x.clone(),
+                field_arg.clone(),
+                TypeDescriptor::Field,
+                Value::Int(12345),
+                coin_pk,
+            )
+            .await;
+            transient_out.push((res.result, res.output));
+        }
+        assert_eq!(transient_out[0], transient_out[1]);
+    }
+
+    #[tokio::test]
+    async fn intrinsic_dispatch_matches_compact_runtime_own_public_key() {
+        let coin_pk = CoinPublicKey([0x7au8; 32]);
+        let pk_struct = TypeDescriptor::Struct {
+            name: "ZswapCoinPublicKey".to_owned(),
+            elements: vec![StructField {
+                name: "bytes".to_owned(),
+                field_type: TypeDescriptor::Bytes { length: 32 },
+            }],
+        };
+        let natives = [
+            Native {
+                name: "ownPublicKey".to_owned(),
+                internal_uniq: None,
+                host_symbol: "__compactRuntime.ownPublicKey".to_owned(),
+                intrinsic: None,
+                class: "witness".to_owned(),
+                arguments: Vec::new(),
+                result_type: pk_struct.clone(),
+            },
+            Native::new_intrinsic(
+                "ownPublicKey",
+                "ownPublicKey",
+                "witness",
+                Vec::new(),
+                pk_struct.clone(),
+            ),
+            Native::new_intrinsic(
+                "caller_pk",
+                "mp:context/own-public-key",
+                "witness",
+                Vec::new(),
+                pk_struct.clone(),
+            ),
+        ];
+        let mut outputs = Vec::new();
+        for native in natives {
+            let res = run_native_ir(
+                native,
+                Vec::new(),
+                Vec::new(),
+                pk_struct.clone(),
+                Value::Null,
+                coin_pk,
+            )
+            .await;
+            outputs.push((res.result, res.private_transcript_outputs));
+        }
+        assert_eq!(outputs[0], outputs[1]);
+        assert_eq!(outputs[0], outputs[2]);
+    }
+
+    fn vm_instr(pairs: Vec<(&str, Value)>) -> VmInstr {
+        let mut map = BTreeMap::new();
+        for (k, v) in pairs {
+            map.insert(k.to_owned(), v);
+        }
+        VmInstr(map)
+    }
+
+    fn vm_obj(pairs: Vec<(&str, Value)>) -> Value {
+        let mut map = BTreeMap::new();
+        for (k, v) in pairs {
+            map.insert(k.to_owned(), v);
+        }
+        Value::Object(map)
+    }
+
+    fn idx_op(slot: u64, push_path: bool) -> VmInstr {
+        vm_instr(vec![
+            ("op", Value::String("idx".to_owned())),
+            ("cached", Value::Bool(false)),
+            ("pushPath", Value::Bool(push_path)),
+            (
+                "path",
+                Value::Array(vec![vm_obj(vec![
+                    ("vm", Value::String("align".to_owned())),
+                    ("value", Value::Int(i128::from(slot))),
+                    ("bytes", Value::Int(1)),
+                ])]),
+            ),
+        ])
+    }
+
+    fn push_cell_align(storage: bool, val: i128, bytes: i128) -> VmInstr {
+        vm_instr(vec![
+            ("op", Value::String("push".to_owned())),
+            ("storage", Value::Bool(storage)),
+            (
+                "value",
+                vm_obj(vec![
+                    ("vm", Value::String("state-value".to_owned())),
+                    ("kind", Value::String("cell".to_owned())),
+                    (
+                        "value",
+                        vm_obj(vec![
+                            ("vm", Value::String("align".to_owned())),
+                            ("value", Value::Int(val)),
+                            ("bytes", Value::Int(bytes)),
+                        ]),
+                    ),
+                ]),
+            ),
+        ])
+    }
+
+    fn adt_expr(
+        adt: &str,
+        operation: &str,
+        op_class: &str,
+        field: &str,
+        result_type: TypeDescriptor,
+        vm_ops: Vec<VmInstr>,
+    ) -> Expression {
+        Expression::AdtOp(AdtOpInvocation {
+            adt: adt.to_owned(),
+            operation: operation.to_owned(),
+            op_class: op_class.to_owned(),
+            op_class_coin_index: None,
+            op_class_recipient_index: None,
+            field: Some(field.to_owned()),
+            field_path: Vec::new(),
+            arguments: Vec::new(),
+            result_type,
+            vm_ops,
+        })
+    }
+
+    fn read_slot_expr(
+        adt: &str,
+        field: &str,
+        slot: u64,
+        result_type: TypeDescriptor,
+    ) -> Expression {
+        adt_expr(
+            adt,
+            "read",
+            "read",
+            field,
+            result_type,
+            vec![
+                vm_instr(vec![
+                    ("op", Value::String("dup".to_owned())),
+                    ("n", Value::Int(0)),
+                ]),
+                idx_op(slot, false),
+                vm_instr(vec![
+                    ("op", Value::String("popeq".to_owned())),
+                    ("cached", Value::Bool(false)),
+                ]),
+            ],
+        )
+    }
+
+    fn ins_op(n: i128) -> VmInstr {
+        vm_instr(vec![
+            ("op", Value::String("ins".to_owned())),
+            ("cached", Value::Bool(false)),
+            ("n", Value::Int(n)),
+        ])
+    }
+
+    fn var_expr_obj(name: &str) -> Value {
+        vm_obj(vec![
+            ("expr", Value::String("var".to_owned())),
+            ("name", Value::String(name.to_owned())),
+        ])
+    }
+
+    fn build_multi_op_writes(
+        unit_ty: &TypeDescriptor,
+    ) -> (Expression, Expression, Expression, Expression) {
+        let init_counter = adt_expr(
+            "Counter",
+            "resetToDefault",
+            "write",
+            "count",
+            unit_ty.clone(),
+            vec![
+                push_cell_align(false, 0, 1),
+                push_cell_align(true, 10, 8),
+                ins_op(1),
+            ],
+        );
+        let inc_static = adt_expr(
+            "Counter",
+            "increment",
+            "write",
+            "count",
+            unit_ty.clone(),
+            vec![
+                idx_op(0, true),
+                vm_instr(vec![
+                    ("op", Value::String("addi".to_owned())),
+                    ("immediate", Value::Int(5)),
+                ]),
+                ins_op(1),
+            ],
+        );
+        let write_cell_dynamic = adt_expr(
+            "Cell",
+            "write",
+            "write",
+            "tag",
+            unit_ty.clone(),
+            vec![
+                push_cell_align(false, 1, 1),
+                vm_instr(vec![
+                    ("op", Value::String("push".to_owned())),
+                    ("storage", Value::Bool(true)),
+                    (
+                        "value",
+                        vm_obj(vec![
+                            ("vm", Value::String("state-value".to_owned())),
+                            ("kind", Value::String("cell".to_owned())),
+                            (
+                                "value",
+                                vm_obj(vec![
+                                    ("vm", Value::String("ref".to_owned())),
+                                    (
+                                        "type",
+                                        vm_obj(vec![
+                                            ("type-name", Value::String("Bytes".to_owned())),
+                                            ("length", Value::Int(32)),
+                                        ]),
+                                    ),
+                                    ("value", var_expr_obj("tag")),
+                                ]),
+                            ),
+                        ]),
+                    ),
+                ]),
+                ins_op(1),
+            ],
+        );
+        let inc_dynamic = adt_expr(
+            "Counter",
+            "increment",
+            "write",
+            "count",
+            unit_ty.clone(),
+            vec![
+                idx_op(0, true),
+                vm_instr(vec![
+                    ("op", Value::String("addi".to_owned())),
+                    (
+                        "immediate",
+                        vm_obj(vec![
+                            ("vm", Value::String("ref".to_owned())),
+                            ("value", var_expr_obj("delta")),
+                        ]),
+                    ),
+                ]),
+                ins_op(1),
+            ],
+        );
+        (init_counter, inc_static, write_cell_dynamic, inc_dynamic)
+    }
+
+    fn build_multi_op_ir() -> RuntimeIr {
+        let u64_ty = TypeDescriptor::Uint {
+            maxval: IntLit::from_u128(u128::from(u64::MAX)),
+            alignment_bytes: None,
+        };
+        let bytes32_ty = TypeDescriptor::Bytes { length: 32 };
+        let unit_ty = TypeDescriptor::Tuple { types: Vec::new() };
+        let (init_counter, inc_static, write_cell_dynamic, inc_dynamic) =
+            build_multi_op_writes(&unit_ty);
+
+        let tuple_var = |name: &str| TupleItem {
+            kind: "single".to_owned(),
+            length: None,
+            value: Expression::Var {
+                name: name.to_owned(),
+            },
+        };
+        let mut ir = RuntimeIr::new_v3("test", "0.33", "0.14").with_constructor(Constructor {
+            arguments: Vec::new(),
+            initial_state: IrStateValue::Array {
+                items: vec![IrStateValue::Null, IrStateValue::Null],
+            },
+            init_ops: vec![init_counter],
+            register_operations: vec!["multi".to_owned()],
+            body: Statement::Noop,
+        });
+        ir.add_circuit(CircuitBody {
+            name: "multi".to_owned(),
+            internal_name: "multi".to_owned(),
+            internal_uniq: Some(1),
+            exported: true,
+            pure: false,
+            proof: true,
+            arguments: vec![
+                Argument {
+                    name: "tag".to_owned(),
+                    arg_type: bytes32_ty.clone(),
+                },
+                Argument {
+                    name: "delta".to_owned(),
+                    arg_type: u64_ty.clone(),
+                },
+            ],
+            result_type: TypeDescriptor::Tuple {
+                types: vec![u64_ty.clone(), u64_ty.clone(), bytes32_ty.clone()],
+            },
+            body: Statement::Seq {
+                items: vec![
+                    Statement::Expr { value: inc_static },
+                    Statement::Expr {
+                        value: write_cell_dynamic,
+                    },
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "c1".to_owned(),
+                            binding_type: u64_ty.clone(),
+                        },
+                        value: read_slot_expr("Counter", "count", 0, u64_ty.clone()),
+                    },
+                    Statement::Expr { value: inc_dynamic },
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "t".to_owned(),
+                            binding_type: bytes32_ty.clone(),
+                        },
+                        value: read_slot_expr("Cell", "tag", 1, bytes32_ty),
+                    },
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "c2".to_owned(),
+                            binding_type: u64_ty.clone(),
+                        },
+                        value: read_slot_expr("Counter", "count", 0, u64_ty),
+                    },
+                    Statement::Expr {
+                        value: Expression::Tuple {
+                            items: vec![tuple_var("c1"), tuple_var("c2"), tuple_var("t")],
+                        },
+                    },
+                ],
+            },
+        });
+        ir
+    }
+
+    #[tokio::test]
+    async fn precompiled_queries_and_persistent_query_context_match_uncached_baseline() {
+        let ir_arc = Arc::new(build_multi_op_ir());
+        let idx = IrIndex::build(&ir_arc);
+        // 1 init op + 6 circuit adt ops = 7 pre-compiled queries cached
+        assert_eq!(idx.compiled_query_count(), 7);
+
+        let coin_pk = CoinPublicKey([0x12u8; 32]);
+        let exec = IrExecutable::new(ir_arc.clone(), Arc::new(NoWitnesses));
+        let signing_key = moonproof_ledger::signatures::schnorr_signing_key(&[0x11u8; 32]).unwrap();
+        let init = exec
+            .initialize(
+                ConstructorContext {
+                    initial_private_state: Value::Null,
+                    initial_zswap_local_state: CompactZswapLocalState::empty(coin_pk),
+                    coin_public_key: coin_pk,
+                    signing_key,
+                    time: Some(Timestamp::from_secs(0)),
+                },
+                Value::Null,
+            )
+            .await
+            .unwrap();
+
+        let tag_bytes = vec![0x9au8; 32];
+        let args = Value::Array(vec![Value::Bytes(tag_bytes.clone()), Value::Int(7)]);
+
+        let fast = exec
+            .execute_circuit(
+                "multi",
+                make_ctx(init.initial_contract_state.clone(), coin_pk),
+                args,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            fast.result,
+            Value::Array(vec![
+                Value::Int(15),
+                Value::Int(22),
+                Value::Bytes(tag_bytes.clone()),
+            ])
+        );
+        assert_eq!(fast.popeq_read_results.len(), 3);
+
+        let mut baseline_args = VarMap::default();
+        baseline_args.insert("tag".to_owned(), Value::Bytes(tag_bytes));
+        baseline_args.insert("delta".to_owned(), Value::Int(7));
+        let mut baseline_state = InterpState {
+            ir: &ir_arc,
+            index: None,
+            contract_state: init.initial_contract_state,
+            contract_address: ContractAddress(HashOutput([0x44u8; 32])),
+            private_state: Value::Null,
+            locals: VarMap::default(),
+            args: baseline_args,
+            public_transcript: Vec::new(),
+            private_transcript_outputs: Vec::new(),
+            popeq_read_results: Vec::new(),
+            witnesses: Arc::new(NoWitnesses),
+            coin_commitments: Vec::new(),
+            next_zswap_local_state: CompactZswapLocalState::empty(coin_pk),
+            emitted_events: Vec::new(),
+            tblock: Timestamp::from_secs(100),
+            caller: None,
+            call_tree: None,
+            effects: moonproof_ledger::onchain_runtime::context::Effects::default(),
+            query_context: None,
+            contract_label: String::new(),
+            circuit_name: String::new(),
+            trace: None,
+            trace_level: crate::trace::TraceLevel::Off,
+            trace_depth: 0,
+            coverage: None,
+        };
+        let baseline_result = run_statement(&mut baseline_state, &ir_arc.circuits[0].body).unwrap();
+        baseline_state.sync_from_query_context();
+
+        assert_eq!(fast.result, baseline_result);
+        assert_eq!(fast.popeq_read_results, baseline_state.popeq_read_results);
+        assert_eq!(fast.public_transcript, baseline_state.public_transcript);
+
+        let mut fast_bytes = Vec::new();
+        moonproof_ledger::serialize::tagged_serialize(&fast.next_contract_state, &mut fast_bytes)
+            .unwrap();
+        let mut base_bytes = Vec::new();
+        moonproof_ledger::serialize::tagged_serialize(
+            &baseline_state.contract_state,
+            &mut base_bytes,
+        )
+        .unwrap();
+        assert_eq!(fast_bytes, base_bytes);
+    }
+
+    #[test]
+    fn fast_scalar_equality_matches_aligned_value_encoding_across_edge_cases() {
+        let check = |ty: &TypeDescriptor, l: &Value, r: &Value| {
+            let fast = values_equal_typed(Some(ty), l, r);
+            let ref_eq =
+                encode_literal(ty, l).and_then(|la| encode_literal(ty, r).map(|ra| la == ra));
+            match (fast, ref_eq) {
+                (Ok(a), Ok(b)) => assert_eq!(a, b, "equality mismatch for {ty:?}: {l:?} vs {r:?}"),
+                (Err(_), Err(_)) => {}
+                (f, s) => {
+                    panic!("result mismatch for {ty:?} ({l:?} vs {r:?}): fast={f:?}, slow={s:?}")
+                }
+            }
+        };
+
+        // Bool
+        for (l, r) in [
+            (Value::Bool(true), Value::Bool(true)),
+            (Value::Bool(true), Value::Bool(false)),
+            (Value::Bool(false), Value::Bool(false)),
+            (Value::Bool(false), Value::Int(0)),
+        ] {
+            check(&TypeDescriptor::Boolean, &l, &r);
+        }
+
+        // Uint (u8, u64, u128, string vs int, overflow, negative)
+        let u8_ty = TypeDescriptor::Uint {
+            maxval: IntLit::from_u128(255),
+            alignment_bytes: None,
+        };
+        let u128_ty = TypeDescriptor::Uint {
+            maxval: IntLit::from_u128(u128::MAX),
+            alignment_bytes: None,
+        };
+        for (ty, l, r) in [
+            (&u8_ty, Value::Int(0), Value::Int(0)),
+            (&u8_ty, Value::Int(255), Value::String("255".to_owned())),
+            (&u8_ty, Value::Int(10), Value::Int(11)),
+            (&u8_ty, Value::Int(256), Value::Int(256)),
+            (&u8_ty, Value::Int(-1), Value::Int(0)),
+            (
+                &u128_ty,
+                Value::String(u128::MAX.to_string()),
+                Value::String(u128::MAX.to_string()),
+            ),
+            (
+                &u128_ty,
+                Value::String(u128::MAX.to_string()),
+                Value::Int(0),
+            ),
+            (
+                &TypeDescriptor::Counter,
+                Value::Int(42),
+                Value::String("42".to_owned()),
+            ),
+            (
+                &TypeDescriptor::Counter,
+                Value::String((u128::from(u64::MAX) + 1).to_string()),
+                Value::Int(0),
+            ),
+        ] {
+            check(ty, &l, &r);
+        }
+
+        // Field (int vs 32-byte LE bytes vs decimal string, out-of-range)
+        let mut le_258 = vec![0u8; 32];
+        le_258[0] = 2;
+        le_258[1] = 1;
+        for (l, r) in [
+            (Value::Int(0), Value::Bytes(vec![0u8; 32])),
+            (Value::Int(258), Value::Bytes(le_258.clone())),
+            (
+                Value::String("258".to_owned()),
+                Value::Bytes(le_258.clone()),
+            ),
+            (Value::Int(258), Value::Int(259)),
+            (Value::Bytes(vec![0xff; 32]), Value::Bytes(vec![0xff; 32])),
+            (Value::Int(-5), Value::Int(-5)),
+        ] {
+            check(&TypeDescriptor::Field, &l, &r);
+        }
+
+        // Bytes (equal, trailing zeros, distinct, hex string, wrong length)
+        let b4 = TypeDescriptor::Bytes { length: 4 };
+        for (l, r) in [
+            (
+                Value::Bytes(vec![0, 0, 0, 0]),
+                Value::Bytes(vec![0, 0, 0, 0]),
+            ),
+            (
+                Value::Bytes(vec![1, 2, 0, 0]),
+                Value::Bytes(vec![1, 2, 0, 0]),
+            ),
+            (
+                Value::Bytes(vec![1, 2, 0, 0]),
+                Value::Bytes(vec![1, 2, 0, 1]),
+            ),
+            (
+                Value::Bytes(vec![0xaa, 0xbb, 0xcc, 0xdd]),
+                Value::String("aabbccdd".to_owned()),
+            ),
+            (Value::Bytes(vec![1, 2, 3]), Value::Bytes(vec![1, 2, 3])),
+        ] {
+            check(&b4, &l, &r);
+        }
+
+        // Enum (valid equal, valid distinct, invalid variant error parity)
+        let enum_ty = TypeDescriptor::Enum {
+            name: "Mode".to_owned(),
+            elements: vec!["A".to_owned(), "B".to_owned()],
+        };
+        for (l, r) in [
+            (Value::String("A".to_owned()), Value::String("A".to_owned())),
+            (Value::String("A".to_owned()), Value::String("B".to_owned())),
+            (
+                Value::String("Invalid".to_owned()),
+                Value::String("Invalid".to_owned()),
+            ),
+        ] {
+            check(&enum_ty, &l, &r);
+        }
+
+        // Alias wrapping a primitive
+        let aliased = TypeDescriptor::Alias {
+            name: "MyField".to_owned(),
+            of: Box::new(TypeDescriptor::Field),
+        };
+        check(&aliased, &Value::Int(258), &Value::Bytes(le_258));
+    }
+
+    #[tokio::test]
+    async fn pure_native_classes_route_to_eval_native_circuit() {
+        let coin_pk = CoinPublicKey([0x33u8; 32]);
+        let bytes32 = TypeDescriptor::Bytes { length: 32 };
+        let byte_arg = vec![Argument {
+            name: "x".to_owned(),
+            arg_type: bytes32.clone(),
+        }];
+        let var_x = vec![Expression::Var {
+            name: "x".to_owned(),
+        }];
+        let input = Value::Bytes(vec![0x42u8; 32]);
+
+        let baseline = run_native_ir(
+            Native::new_intrinsic(
+                "persistentHash",
+                "persistentHash",
+                "circuit",
+                byte_arg.clone(),
+                bytes32.clone(),
+            ),
+            var_x.clone(),
+            byte_arg.clone(),
+            bytes32.clone(),
+            input.clone(),
+            coin_pk,
+        )
+        .await;
+
+        for class in ["hash", "commit", "crypto", "curve", "pure"] {
+            let res = run_native_ir(
+                Native::new_intrinsic(
+                    "zk_hash",
+                    "mp:hash/persistent",
+                    class,
+                    byte_arg.clone(),
+                    bytes32.clone(),
+                ),
+                var_x.clone(),
+                byte_arg.clone(),
+                bytes32.clone(),
+                input.clone(),
+                coin_pk,
+            )
+            .await;
+            assert_eq!(
+                res.result, baseline.result,
+                "class '{class}' must match baseline persistentHash"
+            );
+            assert_eq!(res.output, baseline.output);
+        }
+    }
+
+    #[test]
+    fn ir_index_guards_lookups_on_ir_pointer_identity() {
+        let mut ir_a = RuntimeIr::new_v3("0.1.0", "0.1.0", "0.1.0");
+        ir_a.add_circuit(CircuitBody {
+            name: "foo".to_owned(),
+            internal_name: "foo".to_owned(),
+            internal_uniq: Some(1),
+            exported: true,
+            pure: true,
+            proof: false,
+            arguments: Vec::new(),
+            result_type: TypeDescriptor::Field,
+            body: Statement::Expr {
+                value: Expression::Literal {
+                    value: Value::Int(1),
+                },
+            },
+        });
+        let ir_a = Arc::new(ir_a);
+        let ir_b = Arc::new((*ir_a).clone());
+
+        let idx = IrIndex::build(&ir_a);
+        assert!(idx.matches_ir(&ir_a));
+        assert!(!idx.matches_ir(&ir_b));
+        assert!(idx.first_circuit(&ir_a, "foo").is_some());
+        assert!(idx.first_circuit(&ir_b, "foo").is_none());
+        assert!(idx.circuit_io_plan(&ir_a, &ir_a.circuits[0]).is_some());
+        assert!(idx.circuit_io_plan(&ir_b, &ir_b.circuits[0]).is_none());
+    }
 }

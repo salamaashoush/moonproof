@@ -34,6 +34,7 @@ use sha2::{Digest, Sha256};
 
 use crate::executable::ExecuteCircuitResult;
 use crate::ir::error::{IrDriverError, Result};
+use crate::ir::index::IrIndex;
 use crate::ir::witnesses::{WitnessResult, Witnesses};
 use crate::types::VerifierKey;
 use crate::zswap_local::CompactZswapLocalState;
@@ -112,6 +113,7 @@ struct RecordedWitness {
 #[derive(Debug, Default)]
 pub struct CrossContractSession {
     callees: HashMap<ContractAddress, Arc<CalleeContract>>,
+    callee_indices: HashMap<ContractAddress, Arc<IrIndex>>,
     witness_tape: Vec<RecordedWitness>,
 }
 
@@ -122,7 +124,9 @@ impl CrossContractSession {
     }
 
     pub fn bind_callee(&mut self, address: ContractAddress, callee: CalleeContract) {
+        let index = Arc::new(IrIndex::build(&callee.ir));
         self.callees.insert(address, Arc::new(callee));
+        self.callee_indices.insert(address, index);
     }
 
     #[must_use]
@@ -144,6 +148,7 @@ impl CrossContractSession {
         });
         let run = CallTreeRun {
             callees: self.callees.clone(),
+            callee_indices: self.callee_indices.clone(),
             states: HashMap::new(),
             zswap: HashMap::new(),
             active: Vec::new(),
@@ -169,6 +174,7 @@ impl CrossContractSession {
 #[derive(Debug)]
 pub struct CallTreeRun {
     pub(crate) callees: HashMap<ContractAddress, Arc<CalleeContract>>,
+    pub(crate) callee_indices: HashMap<ContractAddress, Arc<IrIndex>>,
     /// Callee states as earlier calls in this run left them.
     pub(crate) states: HashMap<ContractAddress, ContractState<InMemoryDB>>,
     pub(crate) zswap: HashMap<ContractAddress, CompactZswapLocalState>,

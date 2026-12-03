@@ -747,8 +747,8 @@ pub fn decode_aligned_value_full(
 /// Decode a JSON value as `u128`. Accepts unsigned numbers and
 /// decimal strings (matching the IR's big-int convention).
 pub fn json_as_u128(value: &Value) -> Result<u128> {
-    if let Some(n) = value.as_u64() {
-        return Ok(u128::from(n));
+    if let Some(n) = value.as_u128() {
+        return Ok(n);
     }
     if let Some(s) = value.as_str() {
         return s
@@ -758,4 +758,719 @@ pub fn json_as_u128(value: &Value) -> Result<u128> {
     Err(IrDriverError::TypeMismatch(format!(
         "expected u128-shaped value, got {value}"
     )))
+}
+
+// ===========================================================================
+// Pre-compiled FAB encoding plans (cached Alignment + zero-concat atom writer)
+// ===========================================================================
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UintWidth {
+    U8,
+    U16,
+    U32,
+    U64,
+    U128,
+}
+
+impl UintWidth {
+    const fn byte_len(self) -> u32 {
+        match self {
+            Self::U8 => 1,
+            Self::U16 => 2,
+            Self::U32 => 4,
+            Self::U64 => 8,
+            Self::U128 => 16,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+enum FabNode {
+    Bool,
+    Uint {
+        max: u128,
+        width: UintWidth,
+    },
+    Bytes {
+        length: u32,
+    },
+    Field,
+    ForeignField(FieldType),
+    JubjubPoint,
+    WeierstrassPoint {
+        base: FieldType,
+        name: &'static str,
+    },
+    Curve25519Point,
+    Enum {
+        name: String,
+        elements: Vec<String>,
+    },
+    OpaqueString,
+    OpaqueBytes,
+    OpaqueJubjubPoint,
+    Struct {
+        name: String,
+        fields: Vec<(String, FabNode)>,
+    },
+    Tuple(Vec<FabNode>),
+    Vector {
+        length: u32,
+        elem: Box<FabNode>,
+    },
+    EmptyVector,
+}
+
+/// Pre-compiled FAB `AlignedValue` encoder for a [`TypeDescriptor`].
+///
+/// Computing the flat [`Alignment`](moonproof_ledger::base_crypto::fab::Alignment)
+/// and resolving wrapper descriptors (`Alias`, `Cell`, `Contract`, `Uint` widths)
+/// once at IR load time lets hot-path encoding write atoms straight into a single
+/// pre-sized `Vec<ValueAtom>`, skipping intermediate `AlignedValue` allocations
+/// and `AlignedValue::concat` copies.
+#[derive(Debug, Clone)]
+pub struct FabPlan {
+    alignment: moonproof_ledger::base_crypto::fab::Alignment,
+    root: FabNode,
+}
+
+/// Pre-compiled encoder for a circuit's full argument tuple (`encode_input`).
+#[derive(Debug, Clone)]
+pub struct CircuitInputPlan {
+    alignment: moonproof_ledger::base_crypto::fab::Alignment,
+    args: Vec<(String, FabNode)>,
+}
+
+impl FabPlan {
+    /// Compile a flat [`TypeDescriptor`] into a reusable [`FabPlan`].
+    ///
+    /// Returns `None` for non-flat container descriptors (`Map`, `Set`,
+    /// `List`, `MerkleTree`, `HistoricMerkleTree`), `Unknown`, invalid `Uint`
+    /// bounds, or unsupported `Opaque` tags so callers can fall back to
+    /// [`encode_literal`] for exact error reporting.
+    #[must_use]
+    pub fn compile(descriptor: &TypeDescriptor) -> Option<Self> {
+        let mut segments = Vec::new();
+        let root = compile_fab_node(descriptor, &mut segments)?;
+        Some(Self {
+            alignment: moonproof_ledger::base_crypto::fab::Alignment(segments),
+            root,
+        })
+    }
+
+    /// Cached flat alignment for this descriptor.
+    #[must_use]
+    pub fn alignment(&self) -> &moonproof_ledger::base_crypto::fab::Alignment {
+        &self.alignment
+    }
+
+    /// Maximum aligned byte size of values matching this plan.
+    #[must_use]
+    pub fn max_aligned_size(&self) -> usize {
+        use moonproof_ledger::transient_crypto::fab::AlignmentExt;
+        self.alignment.max_aligned_size()
+    }
+
+    /// Encode `value` directly into a single flat [`AlignedValue`].
+    pub fn encode(&self, value: &Value) -> Result<AlignedValue> {
+        use moonproof_ledger::base_crypto::fab::Value as FabValue;
+        let mut atoms = Vec::with_capacity(self.alignment.0.len());
+        self.root.encode_into(value, &mut atoms)?;
+        AlignedValue::new(FabValue(atoms), self.alignment.clone()).ok_or_else(|| {
+            IrDriverError::TypeMismatch(
+                "FabPlan AlignedValue construction failed (alignment/value mismatch)".into(),
+            )
+        })
+    }
+}
+
+impl CircuitInputPlan {
+    /// Compile all arguments of a circuit into a single flat encoder.
+    #[must_use]
+    pub fn compile(arguments: &[moonproof_runtime_ir::ir::Argument]) -> Option<Self> {
+        let mut segments = Vec::new();
+        let mut args = Vec::with_capacity(arguments.len());
+        for arg in arguments {
+            let node = compile_fab_node(&arg.arg_type, &mut segments)?;
+            args.push((arg.name.clone(), node));
+        }
+        Some(Self {
+            alignment: moonproof_ledger::base_crypto::fab::Alignment(segments),
+            args,
+        })
+    }
+
+    /// Encode all circuit arguments into a single concatenated [`AlignedValue`].
+    pub fn encode<S: std::hash::BuildHasher>(
+        &self,
+        circuit_name: &str,
+        arg_values: &std::collections::HashMap<String, Value, S>,
+    ) -> Result<AlignedValue> {
+        use moonproof_ledger::base_crypto::fab::Value as FabValue;
+        if self.args.is_empty() {
+            return Ok(AlignedValue::concat(std::iter::empty::<&AlignedValue>()));
+        }
+        let mut atoms = Vec::with_capacity(self.alignment.0.len());
+        for (name, node) in &self.args {
+            let v = arg_values
+                .get(name)
+                .ok_or_else(|| IrDriverError::ArgCount {
+                    context: format!("circuit '{circuit_name}' arg '{name}'"),
+                    expected: self.args.len(),
+                    got: arg_values.len(),
+                })?;
+            node.encode_into(v, &mut atoms)?;
+        }
+        AlignedValue::new(FabValue(atoms), self.alignment.clone()).ok_or_else(|| {
+            IrDriverError::TypeMismatch(format!(
+                "circuit '{circuit_name}' input AlignedValue construction failed"
+            ))
+        })
+    }
+}
+
+fn compile_curve_fab_node(
+    descriptor: &TypeDescriptor,
+    segments: &mut Vec<moonproof_ledger::base_crypto::fab::AlignmentSegment>,
+) -> Option<FabNode> {
+    use moonproof_ledger::base_crypto::fab::{AlignmentAtom, AlignmentSegment};
+    let push_atom = |segs: &mut Vec<AlignmentSegment>, atom: AlignmentAtom| {
+        segs.push(AlignmentSegment::Atom(atom));
+    };
+    let push_split = |segs: &mut Vec<AlignmentSegment>, lo: u32, hi: u32| {
+        push_atom(segs, AlignmentAtom::Bytes { length: lo });
+        push_atom(segs, AlignmentAtom::Bytes { length: hi });
+    };
+    match descriptor {
+        TypeDescriptor::JubjubScalar => {
+            push_atom(segments, AlignmentAtom::Field);
+            Some(FabNode::ForeignField(FieldType::JubjubScalar))
+        }
+        TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base => {
+            let ft = FieldType::of_descriptor(descriptor)?;
+            push_split(segments, 24, 8);
+            Some(FabNode::ForeignField(ft))
+        }
+        TypeDescriptor::Curve25519Scalar => {
+            push_split(segments, 26, 7);
+            Some(FabNode::ForeignField(FieldType::Curve25519Scalar))
+        }
+        TypeDescriptor::JubjubPoint => {
+            push_atom(segments, AlignmentAtom::Field);
+            push_atom(segments, AlignmentAtom::Field);
+            Some(FabNode::JubjubPoint)
+        }
+        TypeDescriptor::Secp256k1Point => {
+            push_split(segments, 24, 8);
+            push_split(segments, 24, 8);
+            push_atom(segments, AlignmentAtom::Field);
+            Some(FabNode::WeierstrassPoint {
+                base: FieldType::Secp256k1Base,
+                name: "Secp256k1Point",
+            })
+        }
+        TypeDescriptor::Secp256r1Point => {
+            push_split(segments, 24, 8);
+            push_split(segments, 24, 8);
+            push_atom(segments, AlignmentAtom::Field);
+            Some(FabNode::WeierstrassPoint {
+                base: FieldType::Secp256r1Base,
+                name: "Secp256r1Point",
+            })
+        }
+        TypeDescriptor::Curve25519Point => {
+            push_split(segments, 24, 8);
+            push_split(segments, 24, 8);
+            Some(FabNode::Curve25519Point)
+        }
+        _ => None,
+    }
+}
+
+fn compile_compound_fab_node(
+    descriptor: &TypeDescriptor,
+    segments: &mut Vec<moonproof_ledger::base_crypto::fab::AlignmentSegment>,
+) -> Option<FabNode> {
+    use moonproof_ledger::base_crypto::fab::{AlignmentAtom, AlignmentSegment};
+    match descriptor {
+        TypeDescriptor::Opaque { ts_type } => match ts_type.as_str() {
+            "string" => {
+                segments.push(AlignmentSegment::Atom(AlignmentAtom::Compress));
+                Some(FabNode::OpaqueString)
+            }
+            "Uint8Array" => {
+                segments.push(AlignmentSegment::Atom(AlignmentAtom::Compress));
+                Some(FabNode::OpaqueBytes)
+            }
+            "JubjubPoint" => {
+                segments.push(AlignmentSegment::Atom(AlignmentAtom::Field));
+                segments.push(AlignmentSegment::Atom(AlignmentAtom::Field));
+                Some(FabNode::OpaqueJubjubPoint)
+            }
+            _ => None,
+        },
+        TypeDescriptor::Struct { name, elements } => {
+            let mut fields = Vec::with_capacity(elements.len());
+            for field in elements {
+                let node = compile_fab_node(&field.field_type, segments)?;
+                fields.push((field.name.clone(), node));
+            }
+            Some(FabNode::Struct {
+                name: name.clone(),
+                fields,
+            })
+        }
+        TypeDescriptor::Tuple { types } => {
+            let mut nodes = Vec::with_capacity(types.len());
+            for ty in types {
+                nodes.push(compile_fab_node(ty, segments)?);
+            }
+            Some(FabNode::Tuple(nodes))
+        }
+        TypeDescriptor::Vector { length, elt_type } => {
+            if *length == 0 {
+                return Some(FabNode::EmptyVector);
+            }
+            let mut elem_segs = Vec::new();
+            let elem = compile_fab_node(elt_type, &mut elem_segs)?;
+            let count = usize::try_from(*length).ok()?;
+            segments.reserve(elem_segs.len().checked_mul(count)?);
+            for _ in 0..count {
+                segments.extend_from_slice(&elem_segs);
+            }
+            Some(FabNode::Vector {
+                length: *length,
+                elem: Box::new(elem),
+            })
+        }
+        _ => None,
+    }
+}
+
+fn compile_fab_node(
+    descriptor: &TypeDescriptor,
+    segments: &mut Vec<moonproof_ledger::base_crypto::fab::AlignmentSegment>,
+) -> Option<FabNode> {
+    use moonproof_ledger::base_crypto::fab::{AlignmentAtom, AlignmentSegment};
+    let push_atom = |segs: &mut Vec<AlignmentSegment>, atom: AlignmentAtom| {
+        segs.push(AlignmentSegment::Atom(atom));
+    };
+
+    match descriptor {
+        TypeDescriptor::Boolean => {
+            push_atom(segments, AlignmentAtom::Bytes { length: 1 });
+            Some(FabNode::Bool)
+        }
+        TypeDescriptor::Uint { maxval, .. } => {
+            let max = maxval.as_u128()?;
+            let width = if max <= u128::from(u8::MAX) {
+                UintWidth::U8
+            } else if max <= u128::from(u16::MAX) {
+                UintWidth::U16
+            } else if max <= u128::from(u32::MAX) {
+                UintWidth::U32
+            } else if max <= u128::from(u64::MAX) {
+                UintWidth::U64
+            } else {
+                UintWidth::U128
+            };
+            push_atom(
+                segments,
+                AlignmentAtom::Bytes {
+                    length: width.byte_len(),
+                },
+            );
+            Some(FabNode::Uint { max, width })
+        }
+        TypeDescriptor::Counter => {
+            push_atom(segments, AlignmentAtom::Bytes { length: 8 });
+            Some(FabNode::Uint {
+                max: u128::from(u64::MAX),
+                width: UintWidth::U64,
+            })
+        }
+        TypeDescriptor::Bytes { length } => {
+            push_atom(segments, AlignmentAtom::Bytes { length: *length });
+            Some(FabNode::Bytes { length: *length })
+        }
+        TypeDescriptor::Field => {
+            push_atom(segments, AlignmentAtom::Field);
+            Some(FabNode::Field)
+        }
+        TypeDescriptor::JubjubScalar
+        | TypeDescriptor::Secp256k1Base
+        | TypeDescriptor::Secp256k1Scalar
+        | TypeDescriptor::Secp256r1Base
+        | TypeDescriptor::Secp256r1Scalar
+        | TypeDescriptor::Curve25519Base
+        | TypeDescriptor::Curve25519Scalar
+        | TypeDescriptor::JubjubPoint
+        | TypeDescriptor::Secp256k1Point
+        | TypeDescriptor::Secp256r1Point
+        | TypeDescriptor::Curve25519Point => compile_curve_fab_node(descriptor, segments),
+        TypeDescriptor::Enum { name, elements } => {
+            push_atom(segments, AlignmentAtom::Bytes { length: 1 });
+            Some(FabNode::Enum {
+                name: name.clone(),
+                elements: elements.clone(),
+            })
+        }
+        TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
+            compile_fab_node(of, segments)
+        }
+        TypeDescriptor::Contract { .. } => {
+            compile_fab_node(&TypeDescriptor::contract_address(), segments)
+        }
+        TypeDescriptor::Opaque { .. }
+        | TypeDescriptor::Struct { .. }
+        | TypeDescriptor::Tuple { .. }
+        | TypeDescriptor::Vector { .. } => compile_compound_fab_node(descriptor, segments),
+        TypeDescriptor::Map { .. }
+        | TypeDescriptor::Set { .. }
+        | TypeDescriptor::List { .. }
+        | TypeDescriptor::MerkleTree { .. }
+        | TypeDescriptor::HistoricMerkleTree { .. }
+        | TypeDescriptor::Unknown => None,
+    }
+}
+
+fn push_le_trimmed(bytes: &[u8], atoms: &mut Vec<moonproof_ledger::base_crypto::fab::ValueAtom>) {
+    let mut end = bytes.len();
+    while end > 0 && bytes[end - 1] == 0 {
+        end -= 1;
+    }
+    atoms.push(moonproof_ledger::base_crypto::fab::ValueAtom(
+        bytes[..end].to_vec(),
+    ));
+}
+
+fn encode_bytes_into(
+    length: u32,
+    value: &Value,
+    atoms: &mut Vec<moonproof_ledger::base_crypto::fab::ValueAtom>,
+) -> Result<()> {
+    let owned: Vec<u8>;
+    let bytes: &[u8] = if let Some(b) = value.as_bytes() {
+        b
+    } else if let Some(s) = value.as_str() {
+        let trimmed = s
+            .strip_prefix("0x")
+            .or_else(|| s.strip_prefix("0X"))
+            .unwrap_or(s);
+        owned = hex::decode(trimmed).map_err(|e| {
+            IrDriverError::TypeMismatch(format!(
+                "Bytes<{length}> string is not valid hex: {s:?} ({e})"
+            ))
+        })?;
+        owned.as_slice()
+    } else {
+        return Err(IrDriverError::TypeMismatch(format!(
+            "expected Bytes for Bytes<{length}>, got {value}"
+        )));
+    };
+    if bytes.len() != length as usize {
+        return Err(IrDriverError::TypeMismatch(format!(
+            "Bytes<{length}> received {} bytes",
+            bytes.len()
+        )));
+    }
+    push_le_trimmed(bytes, atoms);
+    Ok(())
+}
+
+impl FabNode {
+    fn encode_compound_into(
+        &self,
+        value: &Value,
+        atoms: &mut Vec<moonproof_ledger::base_crypto::fab::ValueAtom>,
+    ) -> Result<()> {
+        match self {
+            Self::Struct { name, fields } => {
+                let obj = value.as_object().ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!(
+                        "expected object for struct {name}, got {value}"
+                    ))
+                })?;
+                for (field_name, field_node) in fields {
+                    let field_v = obj.get(field_name).ok_or_else(|| {
+                        IrDriverError::TypeMismatch(format!(
+                            "struct {name} missing field '{field_name}'; got keys {:?}",
+                            obj.keys().collect::<Vec<_>>()
+                        ))
+                    })?;
+                    field_node.encode_into(field_v, atoms)?;
+                }
+                Ok(())
+            }
+            Self::Tuple(nodes) => {
+                let arr = value.as_array().ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!("expected array for tuple, got {value}"))
+                })?;
+                if arr.len() != nodes.len() {
+                    return Err(IrDriverError::TypeMismatch(format!(
+                        "tuple arity mismatch: expected {}, got {}",
+                        nodes.len(),
+                        arr.len()
+                    )));
+                }
+                for (node, v) in nodes.iter().zip(arr.iter()) {
+                    node.encode_into(v, atoms)?;
+                }
+                Ok(())
+            }
+            Self::Vector { length, elem } => {
+                let arr = value.as_array().ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!("expected array for vector, got {value}"))
+                })?;
+                if u32::try_from(arr.len()) != Ok(*length) {
+                    return Err(IrDriverError::TypeMismatch(format!(
+                        "vector length mismatch: expected {length}, got {}",
+                        arr.len()
+                    )));
+                }
+                for v in arr {
+                    elem.encode_into(v, atoms)?;
+                }
+                Ok(())
+            }
+            Self::EmptyVector => {
+                let arr = value.as_array().ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!("expected array for vector, got {value}"))
+                })?;
+                if !arr.is_empty() {
+                    return Err(IrDriverError::TypeMismatch(format!(
+                        "vector length mismatch: expected 0, got {}",
+                        arr.len()
+                    )));
+                }
+                Ok(())
+            }
+            _ => unreachable!("only called for compound variants"),
+        }
+    }
+
+    fn encode_into(
+        &self,
+        value: &Value,
+        atoms: &mut Vec<moonproof_ledger::base_crypto::fab::ValueAtom>,
+    ) -> Result<()> {
+        match self {
+            Self::Bool => {
+                let b = value.as_bool().ok_or_else(|| {
+                    IrDriverError::TypeMismatch(format!("expected bool, got {value}"))
+                })?;
+                atoms.push(moonproof_ledger::base_crypto::fab::ValueAtom(if b {
+                    vec![1]
+                } else {
+                    Vec::new()
+                }));
+                Ok(())
+            }
+            Self::Uint { max, width } => {
+                let v = json_as_u128(value)?;
+                if v > *max {
+                    return Err(IrDriverError::TypeMismatch(format!(
+                        "value {v} exceeds Uint maxval {max}"
+                    )));
+                }
+                let le = v.to_le_bytes();
+                push_le_trimmed(&le[..width.byte_len() as usize], atoms);
+                Ok(())
+            }
+            Self::Bytes { length } => encode_bytes_into(*length, value, atoms),
+            Self::Field => {
+                atoms.extend(encode_field(value)?.value.0);
+                Ok(())
+            }
+            Self::ForeignField(ft) => {
+                atoms.extend(super::curve::encode_field_type(*ft, value)?.value.0);
+                Ok(())
+            }
+            Self::JubjubPoint => {
+                atoms.extend(super::curve::encode_jubjub_point(value)?.value.0);
+                Ok(())
+            }
+            Self::WeierstrassPoint { base, name } => {
+                atoms.extend(
+                    super::curve::encode_weierstrass_point(*base, value, name)?
+                        .value
+                        .0,
+                );
+                Ok(())
+            }
+            Self::Curve25519Point => {
+                atoms.extend(super::curve::encode_curve25519_point(value)?.value.0);
+                Ok(())
+            }
+            Self::Enum { name, elements } => {
+                atoms.extend(encode_enum(name, elements, value)?.value.0);
+                Ok(())
+            }
+            Self::OpaqueString => {
+                atoms.extend(encode_opaque("string", value)?.value.0);
+                Ok(())
+            }
+            Self::OpaqueBytes => {
+                atoms.extend(encode_opaque("Uint8Array", value)?.value.0);
+                Ok(())
+            }
+            Self::OpaqueJubjubPoint => {
+                atoms.extend(encode_opaque("JubjubPoint", value)?.value.0);
+                Ok(())
+            }
+            Self::Struct { .. } | Self::Tuple(_) | Self::Vector { .. } | Self::EmptyVector => {
+                self.encode_compound_into(value, atoms)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use moonproof_runtime_ir::ir::{IntLit, StructField};
+
+    use super::*;
+
+    fn assert_plan_matches_encode_literal(desc: &TypeDescriptor, val: &Value) {
+        let plan = FabPlan::compile(desc).expect("descriptor should compile to FabPlan");
+        let expected = encode_literal(desc, val).expect("encode_literal should succeed");
+        let actual = plan.encode(val).expect("FabPlan::encode should succeed");
+        assert_eq!(actual, expected, "FabPlan mismatch for {desc:?} / {val:?}");
+    }
+
+    #[test]
+    fn fab_plan_matches_encode_literal_for_primitives() {
+        assert_plan_matches_encode_literal(&TypeDescriptor::Boolean, &Value::Bool(false));
+        assert_plan_matches_encode_literal(&TypeDescriptor::Boolean, &Value::Bool(true));
+
+        for (max, v) in [
+            (0u128, Value::Int(0)),
+            (255, Value::Int(0)),
+            (255, Value::Int(255)),
+            (65535, Value::Int(256)),
+            (u128::from(u32::MAX), Value::Int(0x1234_5678)),
+            (u128::from(u64::MAX), Value::Int(i128::from(u64::MAX))),
+            (u128::MAX, Value::String(u128::MAX.to_string())),
+        ] {
+            assert_plan_matches_encode_literal(
+                &TypeDescriptor::Uint {
+                    maxval: IntLit::from_u128(max),
+                    alignment_bytes: None,
+                },
+                &v,
+            );
+        }
+
+        assert_plan_matches_encode_literal(&TypeDescriptor::Counter, &Value::Int(42));
+        assert_plan_matches_encode_literal(
+            &TypeDescriptor::Bytes { length: 32 },
+            &Value::Bytes(vec![0u8; 32]),
+        );
+        assert_plan_matches_encode_literal(
+            &TypeDescriptor::Bytes { length: 4 },
+            &Value::Bytes(vec![0xaa, 0xbb, 0, 0]),
+        );
+        assert_plan_matches_encode_literal(&TypeDescriptor::Field, &Value::Int(0));
+        assert_plan_matches_encode_literal(&TypeDescriptor::Field, &Value::Int(123_456));
+        assert_plan_matches_encode_literal(&TypeDescriptor::Secp256k1Base, &Value::Int(0));
+        assert_plan_matches_encode_literal(&TypeDescriptor::Curve25519Scalar, &Value::Int(99));
+        assert_plan_matches_encode_literal(
+            &TypeDescriptor::Enum {
+                name: "Color".to_owned(),
+                elements: vec!["Red".to_owned(), "Green".to_owned(), "Blue".to_owned()],
+            },
+            &Value::String("Green".to_owned()),
+        );
+        assert_plan_matches_encode_literal(
+            &TypeDescriptor::Opaque {
+                ts_type: "string".to_owned(),
+            },
+            &Value::String("hello\0\0".to_owned()),
+        );
+        assert_plan_matches_encode_literal(
+            &TypeDescriptor::Opaque {
+                ts_type: "Uint8Array".to_owned(),
+            },
+            &Value::Bytes(vec![1, 2, 0, 0]),
+        );
+    }
+
+    #[test]
+    fn fab_plan_matches_encode_literal_for_compounds() {
+        assert_plan_matches_encode_literal(
+            &TypeDescriptor::Vector {
+                length: 0,
+                elt_type: Box::new(TypeDescriptor::Unknown),
+            },
+            &Value::Array(Vec::new()),
+        );
+
+        let compound = TypeDescriptor::Struct {
+            name: "Envelope".to_owned(),
+            elements: vec![
+                StructField {
+                    name: "flag".to_owned(),
+                    field_type: TypeDescriptor::Boolean,
+                },
+                StructField {
+                    name: "payload".to_owned(),
+                    field_type: TypeDescriptor::Tuple {
+                        types: vec![
+                            TypeDescriptor::Uint {
+                                maxval: IntLit::from_u128(255),
+                                alignment_bytes: None,
+                            },
+                            TypeDescriptor::Bytes { length: 32 },
+                        ],
+                    },
+                },
+                StructField {
+                    name: "items".to_owned(),
+                    field_type: TypeDescriptor::Vector {
+                        length: 2,
+                        elt_type: Box::new(TypeDescriptor::Field),
+                    },
+                },
+            ],
+        };
+        let mut obj = BTreeMap::new();
+        obj.insert("flag".to_owned(), Value::Bool(true));
+        obj.insert(
+            "payload".to_owned(),
+            Value::Array(vec![Value::Int(7), Value::Bytes(vec![0x5a; 32])]),
+        );
+        obj.insert(
+            "items".to_owned(),
+            Value::Array(vec![Value::Int(10), Value::Int(20)]),
+        );
+        assert_plan_matches_encode_literal(&compound, &Value::Object(obj));
+    }
+
+    #[test]
+    fn json_as_u128_accepts_int_above_u64_max() {
+        let signed_input = i128::from(u64::MAX) + 1;
+        let expected_u128 = u128::from(u64::MAX) + 1;
+        assert_eq!(
+            json_as_u128(&Value::Int(signed_input)).unwrap(),
+            expected_u128
+        );
+        assert_eq!(
+            json_as_u128(&Value::Int(i128::MAX)).unwrap(),
+            u128::try_from(i128::MAX).unwrap()
+        );
+        assert!(json_as_u128(&Value::Int(-1)).is_err());
+
+        let u128_ty = TypeDescriptor::Uint {
+            maxval: IntLit::from_u128(u128::MAX),
+            alignment_bytes: None,
+        };
+        assert_plan_matches_encode_literal(&u128_ty, &Value::Int(signed_input));
+    }
 }

@@ -1,25 +1,29 @@
-//! Static IR taint and privacy analyzer for compiled Compact contracts.
+//! Static IR taint and privacy analyzer for compiled Compact and Pact 5 contracts.
 //!
-//! Operates directly on [`RuntimeIr`] (produced either by the runtime-IR
-//! `compactc` fork or lifted from stock `contract/index.js`), performing
-//! inter-procedural fixed-point taint propagation across helper circuits,
-//! `fold`/`map` lambdas, struct fields, ledger ADT operations, event
-//! emissions, cross-contract calls, and exported circuit returns.
+//! Operates directly on [`RuntimeIr`] (produced by the runtime-IR `compactc`
+//! fork, lifted from stock `contract/index.js`, or emitted by multi-language
+//! frontends such as Pact 5), performing inter-procedural fixed-point taint
+//! propagation across helper circuits, `fold`/`map` lambdas, struct fields,
+//! ledger ADT operations, event emissions, cross-contract calls, and exported
+//! circuit returns.
 //!
 //! # Rules
 //!
-//! - `MP001` (`High`): `direct-witness-disclosure` — a raw witness value flows
-//!   into a public sink (ledger ADT op, event emit, exported return, or
-//!   cross-contract call argument) without a one-way cryptographic sanitizer.
+//! - `MP001` (`High`): `direct-witness-disclosure` — a raw witness or private
+//!   parameter value flows into a public sink (ledger ADT op, event emit,
+//!   exported return, or cross-contract call argument) without a one-way
+//!   cryptographic sanitizer.
 //! - `MP002` (`High`): `derived-witness-disclosure` — a value derived from a
-//!   witness via non-sanitizing operations (arithmetic, casts, slices, curve
-//!   add/mul, `degradeToTransient`, etc.) flows into a public sink.
-//! - `MP003` (`Medium`): `implicit-control-flow-leak` — a witness-tainted
+//!   witness or private input via non-sanitizing operations (arithmetic, casts,
+//!   slices, curve add/mul, `degradeToTransient`, etc.) flows into a public
+//!   sink.
+//! - `MP003` (`Medium`): `implicit-control-flow-leak` — a secret-tainted
 //!   boolean controls an `if` branch that performs a public side effect
 //!   (ledger write, event emit, or cross-contract call), leaking the secret
 //!   bit through observable on-chain execution.
-//! - `MP004` (`High`): `weak-commitment-randomness` — `persistentCommit` or
-//!   `transientCommit` is called with a constant or default opening rather
+//! - `MP004` (`High`): `weak-commitment-randomness` — a commitment primitive
+//!   (`persistentCommit`, `transientCommit`, `mp:commit/persistent`, or
+//!   `mp:commit/transient`) is called with a constant or default opening rather
 //!   than secret/witness randomness, breaking hiding.
 //! - `MP005` (`Low`): `unconstrained-witness` — a witness value never
 //!   influences any `assert` constraint in the circuit or its callees,
@@ -29,7 +33,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 
 use moonproof_runtime_ir::ir::{
-    AdtOpInvocation, CircuitBody, Expression, PathElement, RuntimeIr, Statement, VmInstr,
+    AdtOpInvocation, Argument, CircuitBody, Expression, FrontendLanguage, PathElement,
+    PrivacyClass, RuntimeIr, SourceSpan, Statement, TypeDescriptor, VmInstr,
 };
 use moonproof_runtime_ir::RuntimeValue;
 use serde::{Deserialize, Serialize};
@@ -224,12 +229,18 @@ pub struct StaticFinding {
     pub sink: SinkKind,
     pub message: String,
     pub remediation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<SourceSpan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_file: Option<String>,
 }
 
 /// Complete static audit report for one contract.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContractAuditReport {
     pub contract: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frontend_language: Option<FrontendLanguage>,
     pub circuits_analyzed: usize,
     pub witnesses_found: Vec<String>,
     pub findings: Vec<StaticFinding>,
@@ -254,11 +265,15 @@ pub struct StaticAuditOptions {
     pub taint_args: bool,
     /// Allowlist patterns suppressing expected intentional disclosures.
     ///
-    /// Accepted forms:
+    /// Accepted forms (namespaces `witness:`, `arg:`, and `field:` never
+    /// collapse across each other, and `field:<Struct>.<field>` never strips
+    /// down to the bare struct name):
     /// - `MP001::contract.circuit::witness:secret`
     /// - `contract.circuit::witness:secret`
-    /// - `contract.circuit::secret`
-    /// - `witness:secret` or `secret`
+    /// - `contract.circuit::secret` (shorthand for `witness:secret` only)
+    /// - `witness:secret` or `secret` (witnesses only)
+    /// - `contract.circuit::arg:secret` or `arg:secret`
+    /// - `contract.circuit::field:Struct.field` or `field:Struct.field`
     pub allow: Vec<String>,
 }
 
@@ -291,9 +306,11 @@ pub fn audit_ir(
 
     let findings = dedup_and_filter_findings(findings, &opts.allow);
     let witnesses_found = ir.witnesses.iter().map(|w| w.name.clone()).collect();
+    let frontend_language = ir.frontend.as_ref().map(|f| f.language.clone());
 
     ContractAuditReport {
         contract: contract_name.to_owned(),
+        frontend_language,
         circuits_analyzed,
         witnesses_found,
         findings,
@@ -500,8 +517,8 @@ struct CircuitKey {
 
 struct IrCatalog {
     witness_names: BTreeSet<String>,
-    native_host_by_name: BTreeMap<(String, Option<u64>), String>,
-    native_host_fallback: BTreeMap<String, String>,
+    native_intrinsic_by_name: BTreeMap<(String, Option<u64>), String>,
+    native_intrinsic_fallback: BTreeMap<String, String>,
     circuit_by_key: BTreeMap<CircuitKey, usize>,
     circuit_fallback: BTreeMap<String, usize>,
 }
@@ -509,13 +526,15 @@ struct IrCatalog {
 impl IrCatalog {
     fn build(ir: &RuntimeIr) -> Self {
         let witness_names = ir.witnesses.iter().map(|w| w.name.clone()).collect();
-        let mut native_host_by_name = BTreeMap::new();
-        let mut native_host_fallback = BTreeMap::new();
+        let mut native_intrinsic_by_name = BTreeMap::new();
+        let mut native_intrinsic_fallback = BTreeMap::new();
         for n in &ir.natives {
-            native_host_by_name.insert((n.name.clone(), n.internal_uniq), n.host_symbol.clone());
-            native_host_fallback
+            let intrinsic =
+                moonproof_runtime_ir::canonical_intrinsic_name(n.resolve_intrinsic()).to_owned();
+            native_intrinsic_by_name.insert((n.name.clone(), n.internal_uniq), intrinsic.clone());
+            native_intrinsic_fallback
                 .entry(n.name.clone())
-                .or_insert_with(|| n.host_symbol.clone());
+                .or_insert(intrinsic);
         }
         let mut circuit_by_key = BTreeMap::new();
         let mut circuit_fallback = BTreeMap::new();
@@ -531,8 +550,8 @@ impl IrCatalog {
         }
         Self {
             witness_names,
-            native_host_by_name,
-            native_host_fallback,
+            native_intrinsic_by_name,
+            native_intrinsic_fallback,
             circuit_by_key,
             circuit_fallback,
         }
@@ -542,11 +561,11 @@ impl IrCatalog {
         self.witness_names.contains(name)
     }
 
-    fn native_symbol(&self, name: &str, uniq: Option<u64>) -> Option<&str> {
-        if let Some(sym) = self.native_host_by_name.get(&(name.to_owned(), uniq)) {
+    fn native_intrinsic(&self, name: &str, uniq: Option<u64>) -> Option<&str> {
+        if let Some(sym) = self.native_intrinsic_by_name.get(&(name.to_owned(), uniq)) {
             return Some(sym.as_str());
         }
-        self.native_host_fallback.get(name).map(String::as_str)
+        self.native_intrinsic_fallback.get(name).map(String::as_str)
     }
 
     fn resolve_circuit<'a>(
@@ -569,9 +588,13 @@ impl IrCatalog {
 }
 
 /// Cryptographic one-way primitives that clear confidentiality taint on output.
+///
+/// Normalizes through [`moonproof_runtime_ir::canonical_intrinsic_name`] so
+/// Compact standard-library names, `"__compactRuntime.*"` symbols, and
+/// language-agnostic `"mp:*"` URIs share one canonical dispatch table.
 fn is_one_way_sanitizer(name: &str) -> bool {
     matches!(
-        name,
+        moonproof_runtime_ir::canonical_intrinsic_name(name),
         "persistentHash"
             | "transientHash"
             | "keccak256"
@@ -584,12 +607,42 @@ fn is_one_way_sanitizer(name: &str) -> bool {
             | "secp256k1MulGenerator"
             | "secp256r1MulGenerator"
             | "curve25519MulGenerator"
+            | "mp:hash/blake2b"
+            | "mp:hash/sha256"
     )
 }
 
 /// Commitment primitives whose second argument is the blinding randomness.
 fn is_commitment_primitive(name: &str) -> bool {
-    matches!(name, "persistentCommit" | "transientCommit")
+    matches!(
+        moonproof_runtime_ir::canonical_intrinsic_name(name),
+        "persistentCommit" | "transientCommit"
+    )
+}
+
+fn is_zswap_constructor(name: &str) -> bool {
+    matches!(
+        moonproof_runtime_ir::canonical_intrinsic_name(name),
+        "createZswapOutput" | "createZswapInput"
+    )
+}
+
+fn is_own_public_key(name: &str) -> bool {
+    moonproof_runtime_ir::canonical_intrinsic_name(name) == "ownPublicKey"
+}
+
+const fn is_confidential_class(class: PrivacyClass) -> bool {
+    matches!(class, PrivacyClass::Private | PrivacyClass::Shielded)
+}
+
+fn resolve_alias(mut td: &TypeDescriptor) -> &TypeDescriptor {
+    for _ in 0..8 {
+        match td {
+            TypeDescriptor::Alias { of, .. } => td = of,
+            _ => break,
+        }
+    }
+    td
 }
 
 // =====================================================================
@@ -607,10 +660,13 @@ struct CircuitSummary {
     return_deps_from_param: BTreeSet<usize>,
     /// Witness names invoked inside the helper that flow to its return value.
     return_deps_from_witness: BTreeSet<String>,
+    /// Witness names invoked inside the helper (transitively) that were not
+    /// already constrained by an `assert` inside the helper itself.
+    invoked_witnesses: BTreeSet<String>,
     /// Which parameter indices flow into an `assert` inside the helper.
     constrained_params: BTreeSet<usize>,
-    /// Which parameter indices reach a public sink inside the helper.
-    sink_params: BTreeMap<usize, (bool, SinkKind)>,
+    /// Public sinks each parameter index reaches inside the helper.
+    sink_params: BTreeMap<usize, Vec<(bool, SinkKind)>>,
     /// Whether this helper performs any observable public side effect.
     has_public_effect: bool,
     /// Whether this helper returns a constant when all args are constant.
@@ -687,6 +743,12 @@ fn summarize_circuit(
         }
     }
 
+    summary.invoked_witnesses = analyzer
+        .invoked_witnesses
+        .difference(&analyzer.constrained_witnesses)
+        .cloned()
+        .collect();
+
     for dep in &analyzer.constrained_witnesses {
         if let Some(idx) = parse_param_tag(dep) {
             summary.constrained_params.insert(idx);
@@ -700,11 +762,14 @@ fn summarize_circuit(
         ) {
             if let Some(idx) = parse_param_tag(&finding.source) {
                 let direct = finding.rule == AuditRule::DirectWitnessDisclosure;
-                summary
-                    .sink_params
-                    .entry(idx)
-                    .and_modify(|(d, _)| *d = *d || direct)
-                    .or_insert((direct, finding.sink.clone()));
+                let entries = summary.sink_params.entry(idx).or_default();
+                if let Some((existing_direct, _)) =
+                    entries.iter_mut().find(|(_, sink)| sink == &finding.sink)
+                {
+                    *existing_direct = *existing_direct || direct;
+                } else {
+                    entries.push((direct, finding.sink.clone()));
+                }
             }
         }
     }
@@ -763,13 +828,138 @@ impl<'a> CircuitAnalyzer<'a> {
         }
     }
 
+    fn is_pact(&self) -> bool {
+        matches!(
+            self.ir.frontend.as_ref().map(|f| &f.language),
+            Some(FrontendLanguage::Pact5)
+        )
+    }
+
+    fn param_privacy(&self, circuit_name: &str, arg_name: &str) -> Option<PrivacyClass> {
+        let privacy = self.ir.privacy.as_ref()?;
+        privacy
+            .field_classes
+            .get(&format!("{circuit_name}.{arg_name}"))
+            .or_else(|| {
+                privacy
+                    .field_classes
+                    .get(&format!("{circuit_name}::{arg_name}"))
+            })
+            .copied()
+    }
+
+    fn struct_field_privacy(&self, struct_name: &str, field_name: &str) -> Option<PrivacyClass> {
+        let privacy = self.ir.privacy.as_ref()?;
+        privacy
+            .field_classes
+            .get(&format!("{struct_name}.{field_name}"))
+            .or_else(|| {
+                privacy
+                    .field_classes
+                    .get(&format!("{struct_name}::{field_name}"))
+            })
+            .copied()
+    }
+
+    fn initial_arg_val(&self, circuit_name: &str, arg: &Argument) -> AbstractVal {
+        let tainted = self.opts.taint_args
+            || self
+                .param_privacy(circuit_name, &arg.name)
+                .is_some_and(is_confidential_class);
+        if tainted {
+            return AbstractVal::argument(&arg.name, true);
+        }
+        let mut val = AbstractVal::argument(&arg.name, false);
+        self.populate_private_struct_fields(
+            &arg.arg_type,
+            &format!("arg:{}", arg.name),
+            &mut val,
+            0,
+        );
+        val
+    }
+
+    fn populate_private_struct_fields(
+        &self,
+        td: &TypeDescriptor,
+        prefix: &str,
+        out: &mut AbstractVal,
+        depth: usize,
+    ) {
+        if depth >= 8 || self.ir.privacy.is_none() {
+            return;
+        }
+        match resolve_alias(td) {
+            TypeDescriptor::Struct { name, elements } => {
+                for elt in elements {
+                    let field_source = format!("{prefix}.{}", elt.name);
+                    let mut field_val = if self
+                        .struct_field_privacy(name, &elt.name)
+                        .is_some_and(is_confidential_class)
+                    {
+                        AbstractVal {
+                            taint: TaintSet::singleton(field_source.clone(), true),
+                            fields: BTreeMap::new(),
+                            witness_deps: BTreeSet::new(),
+                            is_constant: false,
+                        }
+                    } else {
+                        AbstractVal::default()
+                    };
+                    self.populate_private_struct_fields(
+                        &elt.field_type,
+                        &field_source,
+                        &mut field_val,
+                        depth + 1,
+                    );
+                    if !field_val.all_taint().is_empty() {
+                        out.fields
+                            .entry(elt.name.clone())
+                            .and_modify(|existing| *existing = existing.join(&field_val))
+                            .or_insert(field_val);
+                    }
+                }
+            }
+            TypeDescriptor::Vector { elt_type, .. } => {
+                let elem_prefix = format!("{prefix}[]");
+                self.populate_private_struct_fields(elt_type, &elem_prefix, out, depth + 1);
+            }
+            TypeDescriptor::Tuple { types } => {
+                for (idx, item_ty) in types.iter().enumerate() {
+                    let item_prefix = format!("{prefix}.{idx}");
+                    self.populate_private_struct_fields(item_ty, &item_prefix, out, depth + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn resolve_location(&self, sink: &SinkKind) -> (Option<SourceSpan>, Option<String>) {
+        let Some(ref debug_info) = self.ir.debug_info else {
+            return (None, None);
+        };
+        let span = debug_info
+            .circuit_spans
+            .get(&self.circuit_name)
+            .cloned()
+            .or_else(|| match sink {
+                SinkKind::LedgerOp {
+                    field: Some(ref f), ..
+                } => debug_info.field_spans.get(f).cloned(),
+                _ => None,
+            });
+        let source_file = span
+            .as_ref()
+            .and_then(|s| s.file.clone())
+            .or_else(|| debug_info.sources.first().cloned());
+        (span, source_file)
+    }
+
     fn analyze_exported_circuit(&mut self, circuit: &CircuitBody) {
         self.circuit_name.clone_from(&circuit.name);
         for arg in &circuit.arguments {
-            self.env.insert(
-                arg.name.clone(),
-                AbstractVal::argument(&arg.name, self.opts.taint_args),
-            );
+            let val = self.initial_arg_val(&circuit.name, arg);
+            self.env.insert(arg.name.clone(), val);
         }
 
         let ret = self.eval_stmt(&circuit.body);
@@ -785,17 +975,33 @@ impl<'a> CircuitAnalyzer<'a> {
             .cloned()
             .collect();
         for witness in unconstrained {
+            let (message, remediation) = if self.is_pact() {
+                (
+                    format!(
+                        "witness `{witness}` in `{}.{}` is never constrained by `(enforce ...)`; a malicious prover can supply any value",
+                        self.contract_name, self.circuit_name
+                    ),
+                    format!(
+                        "Constrain `{witness}` (or a commitment/hash derived from it) with `(enforce ...)` against table state or public inputs."
+                    ),
+                )
+            } else {
+                (
+                    format!(
+                        "witness `{witness}` in `{}.{}` is never constrained by an `assert`; a malicious prover can supply any value",
+                        self.contract_name, self.circuit_name
+                    ),
+                    format!(
+                        "Constrain `{witness}` (or a commitment/hash derived from it) with `assert(...)` against ledger state or public inputs."
+                    ),
+                )
+            };
             self.push_finding(
                 AuditRule::UnconstrainedWitness,
                 format!("witness:{witness}"),
                 SinkKind::UnconstrainedWitness,
-                format!(
-                    "witness `{witness}` in `{}.{}` is never constrained by an `assert`; a malicious prover can supply any value",
-                    self.contract_name, self.circuit_name
-                ),
-                format!(
-                    "Constrain `{witness}` (or a commitment/hash derived from it) with `assert(...)` against ledger state or public inputs."
-                ),
+                message,
+                remediation,
             );
         }
     }
@@ -839,13 +1045,20 @@ impl<'a> CircuitAnalyzer<'a> {
         self.pc_taint.union_with(&cond_val.all_taint());
 
         let base_env = self.env.clone();
+        let base_constrained = self.constrained_witnesses.clone();
         let then_val = self.eval_stmt(then_stmt);
         let then_env = std::mem::replace(&mut self.env, base_env);
+        let then_constrained = std::mem::replace(&mut self.constrained_witnesses, base_constrained);
 
         let else_val = else_stmt.map_or_else(AbstractVal::constant, |e| self.eval_stmt(e));
         let else_env = std::mem::take(&mut self.env);
+        let else_constrained = std::mem::take(&mut self.constrained_witnesses);
 
         self.env = join_envs(&then_env, &else_env);
+        self.constrained_witnesses = then_constrained
+            .intersection(&else_constrained)
+            .cloned()
+            .collect();
         self.pc_taint = saved_pc;
 
         let mut merged = then_val.join(&else_val);
@@ -967,13 +1180,20 @@ impl<'a> CircuitAnalyzer<'a> {
         self.pc_taint.union_with(&cond_val.all_taint());
 
         let base_env = self.env.clone();
+        let base_constrained = self.constrained_witnesses.clone();
         let then_val = self.eval_expr(then_expr);
         let then_env = std::mem::replace(&mut self.env, base_env);
+        let then_constrained = std::mem::replace(&mut self.constrained_witnesses, base_constrained);
 
         let else_val = self.eval_expr(else_expr);
         let else_env = std::mem::take(&mut self.env);
+        let else_constrained = std::mem::take(&mut self.constrained_witnesses);
 
         self.env = join_envs(&then_env, &else_env);
+        self.constrained_witnesses = then_constrained
+            .intersection(&else_constrained)
+            .cloned()
+            .collect();
         self.pc_taint = saved_pc;
 
         let mut merged = then_val.join(&else_val);
@@ -983,20 +1203,26 @@ impl<'a> CircuitAnalyzer<'a> {
         merged
     }
 
-    fn eval_new(
-        &mut self,
-        of_type: &moonproof_runtime_ir::ir::TypeDescriptor,
-        arguments: &[Expression],
-    ) -> AbstractVal {
+    fn eval_new(&mut self, of_type: &TypeDescriptor, arguments: &[Expression]) -> AbstractVal {
         let vals: Vec<AbstractVal> = arguments.iter().map(|a| self.eval_expr(a)).collect();
         let mut fields = BTreeMap::new();
         let mut deps = BTreeSet::new();
         let mut all_const = true;
-        if let moonproof_runtime_ir::ir::TypeDescriptor::Struct { elements, .. } = of_type {
+        if let TypeDescriptor::Struct { name, elements } = resolve_alias(of_type) {
             for (elt, val) in elements.iter().zip(&vals) {
                 deps.extend(val.all_witness_deps());
-                all_const &= val.is_constant;
-                fields.insert(elt.name.clone(), val.clone());
+                let mut field_val = val.clone();
+                if field_val.all_taint().is_empty()
+                    && self
+                        .struct_field_privacy(name, &elt.name)
+                        .is_some_and(is_confidential_class)
+                {
+                    field_val.taint =
+                        TaintSet::singleton(format!("field:{name}.{}", elt.name), true);
+                    field_val.is_constant = false;
+                }
+                all_const &= field_val.is_constant;
+                fields.insert(elt.name.clone(), field_val);
             }
             return AbstractVal {
                 taint: TaintSet::default(),
@@ -1034,25 +1260,26 @@ impl<'a> CircuitAnalyzer<'a> {
             return AbstractVal::witness(function);
         }
 
-        // 2. Native stdlib call (check both Compact name and resolved host symbol).
-        let host_sym = self
+        // 2. Native stdlib call (check both caller-side name and canonicalized intrinsic).
+        let canonical_fn = moonproof_runtime_ir::canonical_intrinsic_name(function);
+        let intrinsic = self
             .ctx
-            .native_symbol(function, function_uniq)
-            .unwrap_or(function);
+            .native_intrinsic(function, function_uniq)
+            .unwrap_or(canonical_fn);
 
-        if is_commitment_primitive(function) || is_commitment_primitive(host_sym) {
-            return self.eval_commitment_call(host_sym, arg_vals);
+        if is_commitment_primitive(canonical_fn) || is_commitment_primitive(intrinsic) {
+            return self.eval_commitment_call(intrinsic, arg_vals);
         }
-        if is_one_way_sanitizer(function) || is_one_way_sanitizer(host_sym) {
+        if is_one_way_sanitizer(canonical_fn) || is_one_way_sanitizer(intrinsic) {
             return AbstractVal::sanitized_from(arg_vals);
         }
-        if matches!(host_sym, "createZswapOutput" | "createZswapInput") {
+        if is_zswap_constructor(canonical_fn) || is_zswap_constructor(intrinsic) {
             for arg in arg_vals {
                 self.constrained_witnesses.extend(arg.all_witness_deps());
             }
             return AbstractVal::constant();
         }
-        if host_sym == "ownPublicKey" {
+        if is_own_public_key(canonical_fn) || is_own_public_key(intrinsic) {
             return AbstractVal::default();
         }
 
@@ -1074,6 +1301,7 @@ impl<'a> CircuitAnalyzer<'a> {
 
     fn eval_commitment_call(&mut self, func: &str, arg_vals: &[AbstractVal]) -> AbstractVal {
         // persistentCommit(value, opening) / transientCommit(value, opening)
+        // or mp:commit/persistent / mp:commit/transient
         let value_arg = arg_vals.first();
         let opening_arg = arg_vals.get(1);
 
@@ -1082,7 +1310,17 @@ impl<'a> CircuitAnalyzer<'a> {
 
         if weak_opening && value_tainted {
             let sources = value_arg.map_or_default(|v| v.all_taint().origins_sorted());
+            let is_pact = self.is_pact();
             for origin in sources {
+                let remediation = if is_pact {
+                    format!(
+                        "Pass secret witness randomness as the blinding argument to `(zk.commit value blinding)` (`{func}`) instead of a constant or default value."
+                    )
+                } else {
+                    format!(
+                        "Pass secret witness randomness as the opening argument to `{func}` instead of a constant/default value."
+                    )
+                };
                 self.push_finding(
                     AuditRule::WeakCommitmentRandomness,
                     origin.source.clone(),
@@ -1093,9 +1331,7 @@ impl<'a> CircuitAnalyzer<'a> {
                         "`{func}` in `{}.{}` commits `{}` with a constant or default opening, breaking hiding",
                         self.contract_name, self.circuit_name, origin.source
                     ),
-                    format!(
-                        "Pass secret witness randomness as the opening argument to `{func}` instead of a constant/default value."
-                    ),
+                    remediation,
                 );
             }
             // Do NOT sanitize when the commitment opening is constant/weak.
@@ -1119,15 +1355,19 @@ impl<'a> CircuitAnalyzer<'a> {
             self.saw_public_effect = true;
             self.check_implicit_flow("helper circuit public effect");
         }
+        self.invoked_witnesses
+            .extend(summary.invoked_witnesses.iter().cloned());
         for &param_idx in &summary.constrained_params {
             if let Some(arg) = arg_vals.get(param_idx) {
                 self.constrained_witnesses.extend(arg.all_witness_deps());
             }
         }
-        for (&param_idx, &(direct, ref sink)) in &summary.sink_params {
+        for (&param_idx, sinks) in &summary.sink_params {
             if let Some(arg) = arg_vals.get(param_idx) {
-                let effective = if direct { arg.clone() } else { arg.derive() };
-                self.check_public_sink(&effective, sink);
+                for &(direct, ref sink) in sinks {
+                    let effective = if direct { arg.clone() } else { arg.derive() };
+                    self.check_public_sink(&effective, sink);
+                }
             }
         }
 
@@ -1336,10 +1576,11 @@ impl<'a> CircuitAnalyzer<'a> {
                             })
                             .collect()
                     });
-                let body = obj
-                    .get("body")
-                    .and_then(|v| serde_json::to_value(v).ok())
-                    .and_then(|jv| serde_json::from_value::<Statement>(jv).ok());
+                let body = obj.get("body").and_then(|v| {
+                    moonproof_runtime_ir::from_runtime_value::<Statement>(v)
+                        .ok()
+                        .or_else(|| moonproof_runtime_ir::cbor_fast::decode_statement_value(v).ok())
+                });
                 let Some(body) = body else {
                     let mut combined = AbstractVal::constant();
                     for a in call_args {
@@ -1371,18 +1612,27 @@ impl<'a> CircuitAnalyzer<'a> {
             return;
         }
         let sink_desc = sink.describe();
+        let is_pact = self.is_pact();
         for origin in taint.origins_sorted() {
             let (rule, verb, remediation) = if origin.direct {
                 (
                     AuditRule::DirectWitnessDisclosure,
                     "flows directly into",
-                    "Hash or commit this secret (`persistentHash` / `persistentCommit` with secret randomness) before passing it to public ledger state, events, or returns.",
+                    if is_pact {
+                        "Hash or commit this secret with `(zk.hash ...)` or `(zk.commit value blinding)` using secret randomness, or wrap intentional public reveals in `(zk.disclose ...)` before passing to public tables, events, or returns."
+                    } else {
+                        "Hash or commit this secret (`persistentHash` / `persistentCommit` with secret randomness) before passing it to public ledger state, events, or returns."
+                    },
                 )
             } else {
                 (
                     AuditRule::DerivedWitnessDisclosure,
                     "derives a value that flows into",
-                    "Ensure secret-derived values pass through a one-way cryptographic primitive (`persistentHash`, `transientHash`, `persistentCommit`) before reaching a public sink.",
+                    if is_pact {
+                        "Ensure secret-derived values pass through a one-way cryptographic primitive (`(zk.hash ...)`, `(zk.commit value blinding)`) or explicit `(zk.disclose ...)` before reaching a public sink."
+                    } else {
+                        "Ensure secret-derived values pass through a one-way cryptographic primitive (`persistentHash`, `transientHash`, `persistentCommit`) before reaching a public sink."
+                    },
                 )
             };
             self.push_finding(
@@ -1402,6 +1652,12 @@ impl<'a> CircuitAnalyzer<'a> {
         if self.in_summary_mode || self.pc_taint.is_empty() {
             return;
         }
+        let is_pact = self.is_pact();
+        let remediation = if is_pact {
+            "Avoid branching public table writes, event emissions, or cross-module calls on secret conditions in `(if ...)`, or make both branches perform uniform public operations or wrap intentional branch reveals in `(zk.disclose ...)`."
+        } else {
+            "Avoid branching public ledger writes, emits, or cross-contract calls on secret witness conditions, or make both branches perform uniform public operations."
+        };
         for origin in self.pc_taint.origins_sorted() {
             self.push_finding(
                 AuditRule::ImplicitControlFlowLeak,
@@ -1413,7 +1669,7 @@ impl<'a> CircuitAnalyzer<'a> {
                     "secret-dependent branch on `{}` guards public side effect ({effect}) in `{}.{}`",
                     origin.source, self.contract_name, self.circuit_name
                 ),
-                "Avoid branching public ledger writes, emits, or cross-contract calls on secret witness conditions, or make both branches perform uniform public operations.".to_owned(),
+                remediation.to_owned(),
             );
         }
     }
@@ -1426,6 +1682,7 @@ impl<'a> CircuitAnalyzer<'a> {
         message: String,
         remediation: String,
     ) {
+        let (span, source_file) = self.resolve_location(&sink);
         self.findings.push(StaticFinding {
             rule,
             rule_id: rule.id().to_owned(),
@@ -1436,6 +1693,8 @@ impl<'a> CircuitAnalyzer<'a> {
             sink,
             message,
             remediation,
+            span,
+            source_file,
         });
     }
 }
@@ -1455,8 +1714,9 @@ fn join_envs(
 
 fn extract_wrapped_expr(val: &RuntimeValue) -> Option<Expression> {
     let inner = val.as_object()?.get("value")?;
-    let jv = serde_json::to_value(inner).ok()?;
-    serde_json::from_value(jv).ok()
+    moonproof_runtime_ir::from_runtime_value(inner)
+        .ok()
+        .or_else(|| moonproof_runtime_ir::cbor_fast::decode_expression_value(inner).ok())
 }
 
 fn collect_vm_refs(vm_ops: &[VmInstr], exprs: &mut Vec<Expression>, names: &mut BTreeSet<String>) {
@@ -1479,9 +1739,12 @@ fn collect_vm_refs_value(
                     names.insert(name.to_owned());
                 }
                 if let Some(inner) = map.get("value") {
-                    if let Some(expr) = serde_json::to_value(inner)
-                        .ok()
-                        .and_then(|jv| serde_json::from_value::<Expression>(jv).ok())
+                    if let Some(expr) =
+                        moonproof_runtime_ir::from_runtime_value::<Expression>(inner)
+                            .ok()
+                            .or_else(|| {
+                                moonproof_runtime_ir::cbor_fast::decode_expression_value(inner).ok()
+                            })
                     {
                         exprs.push(expr);
                         return;
@@ -1564,28 +1827,31 @@ fn is_allowed(f: &StaticFinding, allow: &[String]) -> bool {
     if allow.is_empty() {
         return false;
     }
-    let bare_source = f
-        .source
-        .strip_prefix("witness:")
-        .or_else(|| f.source.strip_prefix("arg:"))
-        .unwrap_or(&f.source);
-    let root_source = bare_source.split('.').next().unwrap_or(bare_source);
 
-    let candidates = [
-        format!("{}::{}.{}::{}", f.rule_id, f.contract, f.circuit, f.source),
-        format!("{}::{}.{}::{bare_source}", f.rule_id, f.contract, f.circuit),
-        format!("{}::{}.{}::{root_source}", f.rule_id, f.contract, f.circuit),
-        format!("{}::{}", f.rule_id, f.source),
-        format!("{}::{bare_source}", f.rule_id),
-        format!("{}.{}::{}", f.contract, f.circuit, f.source),
-        format!("{}.{}::{bare_source}", f.contract, f.circuit),
-        format!("{}.{}::{root_source}", f.contract, f.circuit),
-        f.source.clone(),
-        bare_source.to_owned(),
-        root_source.to_owned(),
-    ];
+    // Build source keys strictly within the finding's own namespace:
+    // - `witness:<name>` (and `witness:<name>.<field>`) may also match the
+    //   unprefixed shorthand `<name>` and witness root `witness:<name>` / `<name>`.
+    // - `arg:<...>` and `field:<Struct>.<field>` NEVER drop their namespace
+    //   prefix and NEVER collapse `field:<Struct>.<field>` down to the bare
+    //   struct type name (`field:<Struct>` or `<Struct>`).
+    let mut source_keys = Vec::with_capacity(4);
+    source_keys.push(f.source.clone());
+    if let Some(bare_witness) = f.source.strip_prefix("witness:") {
+        source_keys.push(bare_witness.to_owned());
+        if let Some((root, _)) = bare_witness.split_once('.') {
+            source_keys.push(format!("witness:{root}"));
+            source_keys.push(root.to_owned());
+        }
+    }
 
-    allow.iter().any(|pat| candidates.iter().any(|c| c == pat))
+    allow.iter().any(|pat| {
+        source_keys.iter().any(|src| {
+            pat == src
+                || *pat == format!("{}.{}::{src}", f.contract, f.circuit)
+                || *pat == format!("{}::{src}", f.rule_id)
+                || *pat == format!("{}::{}.{}::{src}", f.rule_id, f.contract, f.circuit)
+        })
+    })
 }
 
 // =====================================================================
@@ -1649,6 +1915,26 @@ pub fn format_human(reports: &[ContractAuditReport]) -> String {
                 f.contract,
                 f.circuit
             );
+            match (f.source_file.as_deref(), f.span.as_ref()) {
+                (Some(file), Some(span)) => {
+                    let _ = writeln!(
+                        out,
+                        "             at {file}:{}:{}",
+                        span.start_line, span.start_col
+                    );
+                }
+                (Some(file), None) => {
+                    let _ = writeln!(out, "             at {file}");
+                }
+                (None, Some(span)) => {
+                    let _ = writeln!(
+                        out,
+                        "             at line {}:{}",
+                        span.start_line, span.start_col
+                    );
+                }
+                (None, None) => {}
+            }
             let _ = writeln!(out, "             {}", f.message);
             let _ = writeln!(out, "             fix: {}", f.remediation);
         }
@@ -1688,10 +1974,62 @@ pub fn format_json(reports: &[ContractAuditReport]) -> serde_json::Value {
     })
 }
 
+fn sarif_language_tag(lang: Option<&FrontendLanguage>, findings: &[StaticFinding]) -> String {
+    match lang {
+        Some(FrontendLanguage::Pact5) => "pact".to_owned(),
+        Some(FrontendLanguage::Compact) => "compact".to_owned(),
+        Some(FrontendLanguage::Custom(name)) => name.to_ascii_lowercase(),
+        None => {
+            if findings.iter().any(|f| {
+                f.source_file.as_deref().is_some_and(|p| {
+                    std::path::Path::new(p)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("pact"))
+                })
+            }) {
+                "pact".to_owned()
+            } else {
+                "compact".to_owned()
+            }
+        }
+    }
+}
+
+fn sarif_artifact_uri(lang: Option<&FrontendLanguage>, finding: &StaticFinding) -> String {
+    if let Some(ref file) = finding.source_file {
+        return file.clone();
+    }
+    if let Some(file) = finding.span.as_ref().and_then(|s| s.file.as_ref()) {
+        return file.clone();
+    }
+    match lang {
+        Some(FrontendLanguage::Pact5) => format!("{}.pact", finding.contract),
+        Some(FrontendLanguage::Compact) | None => format!("{}.compact", finding.contract),
+        Some(FrontendLanguage::Custom(name)) => {
+            format!("{}.{}", finding.contract, name.to_ascii_lowercase())
+        }
+    }
+}
+
 /// Format one or more contract audit reports as SARIF 2.1.0 for GitHub Code
 /// Scanning and IDE diagnostic integrations.
 #[must_use]
 pub fn format_sarif(reports: &[ContractAuditReport]) -> serde_json::Value {
+    let mut lang_tags = BTreeSet::new();
+    for report in reports {
+        lang_tags.insert(sarif_language_tag(
+            report.frontend_language.as_ref(),
+            &report.findings,
+        ));
+    }
+    if lang_tags.is_empty() {
+        lang_tags.insert("compact".to_owned());
+    }
+    let mut tags = Vec::with_capacity(2 + lang_tags.len());
+    tags.push("privacy".to_owned());
+    tags.push("zk".to_owned());
+    tags.extend(lang_tags);
+
     let rules: Vec<serde_json::Value> = AuditRule::ALL
         .iter()
         .map(|r| {
@@ -1701,7 +2039,7 @@ pub fn format_sarif(reports: &[ContractAuditReport]) -> serde_json::Value {
                 "shortDescription": { "text": r.short_description() },
                 "defaultConfiguration": { "level": r.default_severity().sarif_level() },
                 "properties": {
-                    "tags": ["privacy", "zk", "compact"],
+                    "tags": tags,
                     "severity": r.default_severity().as_str(),
                 }
             })
@@ -1710,16 +2048,29 @@ pub fn format_sarif(reports: &[ContractAuditReport]) -> serde_json::Value {
 
     let results: Vec<serde_json::Value> = reports
         .iter()
-        .flat_map(|r| &r.findings)
-        .map(|f| {
+        .flat_map(|report| {
+            let lang = report.frontend_language.as_ref();
+            report.findings.iter().map(move |f| (lang, f))
+        })
+        .map(|(lang, f)| {
+            let uri = sarif_artifact_uri(lang, f);
+            let mut physical_location = serde_json::json!({
+                "artifactLocation": { "uri": uri }
+            });
+            if let Some(ref span) = f.span {
+                physical_location["region"] = serde_json::json!({
+                    "startLine": span.start_line,
+                    "startColumn": span.start_col,
+                    "endLine": span.end_line,
+                    "endColumn": span.end_col,
+                });
+            }
             serde_json::json!({
                 "ruleId": f.rule_id,
                 "level": f.severity.sarif_level(),
                 "message": { "text": format!("{} Remediation: {}", f.message, f.remediation) },
                 "locations": [{
-                    "physicalLocation": {
-                        "artifactLocation": { "uri": format!("{}.compact", f.contract) }
-                    },
+                    "physicalLocation": physical_location,
                     "logicalLocations": [{
                         "name": f.circuit,
                         "fullyQualifiedName": format!("{}.{}", f.contract, f.circuit),
@@ -1761,8 +2112,11 @@ pub fn format_sarif(reports: &[ContractAuditReport]) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use indexmap::IndexMap;
     use moonproof_runtime_ir::ir::{
-        Argument, BindingTarget, Constructor, Native, StateValue, TypeDescriptor, Witness,
+        Argument, BindingTarget, Constructor, DebugInfo, FrontendLanguage, FrontendMeta, IntLit,
+        Native, PrivacyClass, PrivacyMeta, SourceSpan, StateValue, StructField, TypeDescriptor,
+        Witness,
     };
 
     fn empty_ir() -> RuntimeIr {
@@ -1783,6 +2137,7 @@ mod tests {
                     name: "persistentHash".to_owned(),
                     internal_uniq: Some(10),
                     host_symbol: "persistentHash".to_owned(),
+                    intrinsic: None,
                     class: "circuit".to_owned(),
                     arguments: Vec::new(),
                     result_type: TypeDescriptor::Bytes { length: 32 },
@@ -1791,13 +2146,14 @@ mod tests {
                     name: "persistentCommit".to_owned(),
                     internal_uniq: Some(11),
                     host_symbol: "persistentCommit".to_owned(),
+                    intrinsic: None,
                     class: "circuit".to_owned(),
                     arguments: Vec::new(),
                     result_type: TypeDescriptor::Bytes { length: 32 },
                 },
             ],
             circuits: Vec::new(),
-            descriptors: indexmap::IndexMap::default(),
+            descriptors: IndexMap::default(),
             constructor: Constructor {
                 arguments: Vec::new(),
                 initial_state: StateValue::Array { items: Vec::new() },
@@ -1807,6 +2163,12 @@ mod tests {
             },
             external_contracts: Vec::new(),
             pure_circuits: Vec::new(),
+            frontend: None,
+            debug_info: None,
+            capabilities: None,
+            workflows: Vec::new(),
+            privacy: None,
+            type_roles: IndexMap::default(),
         }
     }
 
@@ -2045,5 +2407,1185 @@ mod tests {
             },
         );
         assert_eq!(allowed.findings, Vec::new());
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn pact5_ir_v3_mp001_mp004_mp005_sarif_spans_and_remediation() {
+        let mut circuit_spans = IndexMap::new();
+        circuit_spans.insert(
+            "unsafe_transfer".to_owned(),
+            SourceSpan {
+                file: Some("vault.pact".to_owned()),
+                start_line: 24,
+                start_col: 4,
+                end_line: 39,
+                end_col: 5,
+            },
+        );
+        circuit_spans.insert(
+            "safe_transfer".to_owned(),
+            SourceSpan {
+                file: None,
+                start_line: 41,
+                start_col: 4,
+                end_line: 55,
+                end_col: 5,
+            },
+        );
+
+        let mut field_classes = IndexMap::new();
+        // Per-circuit parameter privacy classification: taints `secret_amount`
+        // without requiring `opts.taint_args = true`, while `public_memo` stays public.
+        field_classes.insert(
+            "unsafe_transfer.secret_amount".to_owned(),
+            PrivacyClass::Private,
+        );
+        field_classes.insert(
+            "unsafe_transfer.public_memo".to_owned(),
+            PrivacyClass::Public,
+        );
+        field_classes.insert(
+            "safe_transfer.secret_amount".to_owned(),
+            PrivacyClass::Shielded,
+        );
+
+        let mut ir = RuntimeIr::new_v3("pact5c-0.1.0", "pact-5.0", "0.14.0")
+            .with_frontend(FrontendMeta {
+                language: FrontendLanguage::Pact5,
+                frontend_version: "0.1.0".to_owned(),
+                source_module: Some("free.vault".to_owned()),
+                source_hash: None,
+                metadata: IndexMap::new(),
+            })
+            .with_debug_info(DebugInfo {
+                sources: vec!["vault.pact".to_owned()],
+                circuit_spans,
+                field_spans: IndexMap::new(),
+            })
+            .with_privacy(PrivacyMeta {
+                field_classes,
+                field_roles: IndexMap::new(),
+                circuit_bounds: IndexMap::new(),
+            });
+
+        ir.add_witness(Witness {
+            name: "blinding_nonce".to_owned(),
+            arguments: Vec::new(),
+            result_type: TypeDescriptor::Bytes { length: 32 },
+        });
+        ir.add_native(Native::new_intrinsic(
+            "zk_hash",
+            "mp:hash/persistent",
+            "hash",
+            Vec::new(),
+            TypeDescriptor::Bytes { length: 32 },
+        ));
+        ir.add_native(Native::new_intrinsic(
+            "zk_commit",
+            "mp:commit/persistent",
+            "commit",
+            Vec::new(),
+            TypeDescriptor::Bytes { length: 32 },
+        ));
+        ir.add_native(Native::new_intrinsic(
+            "zk_transient_commit",
+            "mp:commit/transient",
+            "commit",
+            Vec::new(),
+            TypeDescriptor::Field,
+        ));
+
+        // Circuit 1: leaks private param directly (MP001), commits private param with
+        // constant opening via `mp:commit/persistent` (MP004), and invokes witness
+        // `blinding_nonce` without constraining it (MP005).
+        ir.add_circuit(circuit(
+            "unsafe_transfer",
+            true,
+            vec![
+                Argument {
+                    name: "secret_amount".to_owned(),
+                    arg_type: TypeDescriptor::Field,
+                },
+                Argument {
+                    name: "public_memo".to_owned(),
+                    arg_type: TypeDescriptor::Bytes { length: 32 },
+                },
+            ],
+            Statement::Seq {
+                items: vec![
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "unused_witness".to_owned(),
+                            binding_type: TypeDescriptor::Bytes { length: 32 },
+                        },
+                        value: call_witness("blinding_nonce"),
+                    },
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "weak_commit".to_owned(),
+                            binding_type: TypeDescriptor::Bytes { length: 32 },
+                        },
+                        value: Expression::Call {
+                            function: "zk_commit".to_owned(),
+                            function_uniq: None,
+                            arguments: vec![
+                                Expression::Var {
+                                    name: "secret_amount".to_owned(),
+                                },
+                                Expression::Default {
+                                    of_type: TypeDescriptor::Bytes { length: 32 },
+                                },
+                            ],
+                        },
+                    },
+                    Statement::Expr {
+                        value: Expression::Var {
+                            name: "secret_amount".to_owned(),
+                        },
+                    },
+                ],
+            },
+        ));
+
+        // Circuit 2: commits shielded param with witness blinding (`mp:commit/transient`),
+        // hashes it (`mp:hash/persistent`), constrains it via Assert, and returns hash -> 0 findings!
+        ir.add_circuit(circuit(
+            "safe_transfer",
+            true,
+            vec![
+                Argument {
+                    name: "secret_amount".to_owned(),
+                    arg_type: TypeDescriptor::Field,
+                },
+                Argument {
+                    name: "expected_digest".to_owned(),
+                    arg_type: TypeDescriptor::Bytes { length: 32 },
+                },
+            ],
+            Statement::Seq {
+                items: vec![
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "r".to_owned(),
+                            binding_type: TypeDescriptor::Bytes { length: 32 },
+                        },
+                        value: call_witness("blinding_nonce"),
+                    },
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "c".to_owned(),
+                            binding_type: TypeDescriptor::Field,
+                        },
+                        value: Expression::Call {
+                            function: "zk_transient_commit".to_owned(),
+                            function_uniq: None,
+                            arguments: vec![
+                                Expression::Var {
+                                    name: "secret_amount".to_owned(),
+                                },
+                                Expression::Var {
+                                    name: "r".to_owned(),
+                                },
+                            ],
+                        },
+                    },
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "digest".to_owned(),
+                            binding_type: TypeDescriptor::Bytes { length: 32 },
+                        },
+                        value: Expression::Call {
+                            function: "zk_hash".to_owned(),
+                            function_uniq: None,
+                            arguments: vec![Expression::Var {
+                                name: "c".to_owned(),
+                            }],
+                        },
+                    },
+                    Statement::Expr {
+                        value: Expression::Assert {
+                            cond: Box::new(Expression::Eq {
+                                of_type: None,
+                                left: Box::new(Expression::Var {
+                                    name: "digest".to_owned(),
+                                }),
+                                right: Box::new(Expression::Var {
+                                    name: "expected_digest".to_owned(),
+                                }),
+                            }),
+                            message: "commitment mismatch".to_owned(),
+                        },
+                    },
+                    Statement::Expr {
+                        value: Expression::Var {
+                            name: "digest".to_owned(),
+                        },
+                    },
+                ],
+            },
+        ));
+
+        // Default options (`taint_args: false`) MUST still taint `secret_amount` via PrivacyMeta!
+        let report = audit_ir("vault", &ir, &StaticAuditOptions::default());
+        assert_eq!(report.frontend_language, Some(FrontendLanguage::Pact5));
+        assert!(
+            report.findings.iter().all(|f| f.circuit != "safe_transfer"),
+            "expected zero findings for safe_transfer, got {:?}",
+            report.findings
+        );
+
+        let mp001 = report
+            .findings
+            .iter()
+            .find(|f| f.rule == AuditRule::DirectWitnessDisclosure)
+            .expect("expected MP001 on private Pact parameter");
+        assert_eq!(mp001.source, "arg:secret_amount");
+        assert_eq!(mp001.source_file.as_deref(), Some("vault.pact"));
+        assert_eq!(
+            mp001.span,
+            Some(SourceSpan {
+                file: Some("vault.pact".to_owned()),
+                start_line: 24,
+                start_col: 4,
+                end_line: 39,
+                end_col: 5,
+            })
+        );
+        assert!(mp001.remediation.contains("(zk.commit"));
+        assert!(mp001.remediation.contains("(zk.disclose"));
+
+        let mp004 = report
+            .findings
+            .iter()
+            .find(|f| f.rule == AuditRule::WeakCommitmentRandomness)
+            .expect("expected MP004 on mp:commit/persistent with default opening");
+        assert!(mp004.remediation.contains("(zk.commit"));
+
+        let mp005 = report
+            .findings
+            .iter()
+            .find(|f| f.rule == AuditRule::UnconstrainedWitness)
+            .expect("expected MP005 on unconstrained blinding_nonce");
+        assert_eq!(mp005.source, "witness:blinding_nonce");
+        assert!(mp005.remediation.contains("(enforce"));
+
+        // Verify SARIF 2.1.0 tags, .pact URI, and physicalLocation.region!
+        let sarif = format_sarif(std::slice::from_ref(&report));
+        let rule_tags = sarif["runs"][0]["tool"]["driver"]["rules"][0]["properties"]["tags"]
+            .as_array()
+            .expect("tags array");
+        assert!(rule_tags.iter().any(|t| t == "pact"));
+        assert!(!rule_tags.iter().any(|t| t == "compact"));
+
+        let results = sarif["runs"][0]["results"].as_array().expect("results");
+        assert_eq!(results.len(), 3);
+        for res in results {
+            let phys = &res["locations"][0]["physicalLocation"];
+            assert_eq!(phys["artifactLocation"]["uri"], "vault.pact");
+            assert_eq!(phys["region"]["startLine"], 24);
+            assert_eq!(phys["region"]["startColumn"], 4);
+            assert_eq!(phys["region"]["endLine"], 39);
+            assert_eq!(phys["region"]["endColumn"], 5);
+        }
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn privacy_meta_taints_private_struct_fields_on_args_and_new() {
+        let note_ty = TypeDescriptor::Struct {
+            name: "ShieldedNote".to_owned(),
+            elements: vec![
+                StructField {
+                    name: "owner".to_owned(),
+                    field_type: TypeDescriptor::Bytes { length: 32 },
+                },
+                StructField {
+                    name: "blinding".to_owned(),
+                    field_type: TypeDescriptor::Bytes { length: 32 },
+                },
+            ],
+        };
+
+        let mut field_classes = IndexMap::new();
+        field_classes.insert("ShieldedNote.blinding".to_owned(), PrivacyClass::Private);
+
+        let mut ir = RuntimeIr::new_v3("pact5c-0.1.0", "pact-5.0", "0.14.0")
+            .with_frontend(FrontendMeta {
+                language: FrontendLanguage::Pact5,
+                frontend_version: "0.1.0".to_owned(),
+                source_module: Some("free.notes".to_owned()),
+                source_hash: None,
+                metadata: IndexMap::new(),
+            })
+            .with_privacy(PrivacyMeta {
+                field_classes,
+                field_roles: IndexMap::new(),
+                circuit_bounds: IndexMap::new(),
+            });
+
+        ir.add_native(Native::new_intrinsic(
+            "poseidon",
+            "mp:hash/transient",
+            "hash",
+            Vec::new(),
+            TypeDescriptor::Field,
+        ));
+
+        // 1. Public field `note.owner` returned -> 0 findings.
+        ir.add_circuit(circuit(
+            "read_owner",
+            true,
+            vec![Argument {
+                name: "note".to_owned(),
+                arg_type: note_ty.clone(),
+            }],
+            Statement::Expr {
+                value: Expression::EltRef {
+                    value: Box::new(Expression::Var {
+                        name: "note".to_owned(),
+                    }),
+                    field: "owner".to_owned(),
+                    index: IntLit::ZERO,
+                },
+            },
+        ));
+
+        // 2. Private field `note.blinding` returned -> MP001.
+        ir.add_circuit(circuit(
+            "leak_blinding",
+            true,
+            vec![Argument {
+                name: "note".to_owned(),
+                arg_type: note_ty.clone(),
+            }],
+            Statement::Expr {
+                value: Expression::EltRef {
+                    value: Box::new(Expression::Var {
+                        name: "note".to_owned(),
+                    }),
+                    field: "blinding".to_owned(),
+                    index: IntLit::ONE,
+                },
+            },
+        ));
+
+        // 3. Struct constructed via `New` with private field returned -> MP001.
+        ir.add_circuit(circuit(
+            "leak_constructed_note",
+            true,
+            vec![
+                Argument {
+                    name: "owner".to_owned(),
+                    arg_type: TypeDescriptor::Bytes { length: 32 },
+                },
+                Argument {
+                    name: "raw_blind".to_owned(),
+                    arg_type: TypeDescriptor::Bytes { length: 32 },
+                },
+            ],
+            Statement::Expr {
+                value: Expression::New {
+                    of_type: note_ty.clone(),
+                    arguments: vec![
+                        Expression::Var {
+                            name: "owner".to_owned(),
+                        },
+                        Expression::Var {
+                            name: "raw_blind".to_owned(),
+                        },
+                    ],
+                },
+            },
+        ));
+
+        // 4. Private field sanitized via `mp:hash/transient` -> 0 findings.
+        ir.add_circuit(circuit(
+            "hash_blinding",
+            true,
+            vec![Argument {
+                name: "note".to_owned(),
+                arg_type: note_ty,
+            }],
+            Statement::Expr {
+                value: Expression::Call {
+                    function: "poseidon".to_owned(),
+                    function_uniq: None,
+                    arguments: vec![Expression::EltRef {
+                        value: Box::new(Expression::Var {
+                            name: "note".to_owned(),
+                        }),
+                        field: "blinding".to_owned(),
+                        index: IntLit::ONE,
+                    }],
+                },
+            },
+        ));
+
+        let report = audit_ir("notes", &ir, &StaticAuditOptions::default());
+        assert!(report.findings.iter().all(|f| f.circuit != "read_owner"));
+        assert!(report.findings.iter().all(|f| f.circuit != "hash_blinding"));
+        assert!(report.findings.iter().any(|f| {
+            f.circuit == "leak_blinding"
+                && f.rule == AuditRule::DirectWitnessDisclosure
+                && f.source == "arg:note.blinding"
+        }));
+        assert!(report.findings.iter().any(|f| {
+            f.circuit == "leak_constructed_note"
+                && f.rule == AuditRule::DirectWitnessDisclosure
+                && f.source == "field:ShieldedNote.blinding"
+        }));
+
+        // Without DebugInfo, Pact5 SARIF falls back to `<contract>.pact` without region.
+        let sarif = format_sarif(std::slice::from_ref(&report));
+        let first_phys = &sarif["runs"][0]["results"][0]["locations"][0]["physicalLocation"];
+        assert_eq!(first_phys["artifactLocation"]["uri"], "notes.pact");
+        assert!(first_phys.get("region").is_none());
+    }
+
+    #[test]
+    fn native_resolve_intrinsic_strips_compact_runtime_prefix() {
+        let mut ir = empty_ir();
+        ir.natives = vec![Native {
+            name: "hash_prefixed".to_owned(),
+            internal_uniq: Some(99),
+            host_symbol: "__compactRuntime.persistentHash".to_owned(),
+            intrinsic: None,
+            class: "circuit".to_owned(),
+            arguments: Vec::new(),
+            result_type: TypeDescriptor::Bytes { length: 32 },
+        }];
+        ir.circuits.push(circuit(
+            "sanitized",
+            true,
+            vec![Argument {
+                name: "expected".to_owned(),
+                arg_type: TypeDescriptor::Bytes { length: 32 },
+            }],
+            Statement::Seq {
+                items: vec![
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "h".to_owned(),
+                            binding_type: TypeDescriptor::Bytes { length: 32 },
+                        },
+                        value: Expression::Call {
+                            function: "hash_prefixed".to_owned(),
+                            function_uniq: Some(99),
+                            arguments: vec![call_witness("secret_key")],
+                        },
+                    },
+                    Statement::Expr {
+                        value: Expression::Assert {
+                            cond: Box::new(Expression::Eq {
+                                of_type: None,
+                                left: Box::new(Expression::Var {
+                                    name: "h".to_owned(),
+                                }),
+                                right: Box::new(Expression::Var {
+                                    name: "expected".to_owned(),
+                                }),
+                            }),
+                            message: "match".to_owned(),
+                        },
+                    },
+                    Statement::Expr {
+                        value: Expression::Var {
+                            name: "h".to_owned(),
+                        },
+                    },
+                ],
+            },
+        ));
+
+        let report = audit_ir("prefixed", &ir, &StaticAuditOptions::default());
+        assert_eq!(report.findings, Vec::new());
+    }
+
+    #[test]
+    fn nested_vector_and_tuple_struct_fields_propagate_taint() {
+        let note_ty = TypeDescriptor::Struct {
+            name: "ShieldedNote".to_owned(),
+            elements: vec![
+                StructField {
+                    name: "owner".to_owned(),
+                    field_type: TypeDescriptor::Bytes { length: 32 },
+                },
+                StructField {
+                    name: "blinding".to_owned(),
+                    field_type: TypeDescriptor::Bytes { length: 32 },
+                },
+            ],
+        };
+        let vec_notes_ty = TypeDescriptor::Vector {
+            length: 4,
+            elt_type: Box::new(note_ty.clone()),
+        };
+        let tuple_note_ty = TypeDescriptor::Tuple {
+            types: vec![TypeDescriptor::Field, note_ty],
+        };
+
+        let mut field_classes = IndexMap::new();
+        field_classes.insert("ShieldedNote.blinding".to_owned(), PrivacyClass::Private);
+
+        let mut ir = RuntimeIr::new_v3("0.1.0", "0.1.0", "0.1.0").with_privacy(PrivacyMeta {
+            field_classes,
+            field_roles: IndexMap::new(),
+            circuit_bounds: IndexMap::new(),
+        });
+
+        // Returning `Vector<4, ShieldedNote>` directly must trigger MP001.
+        ir.add_circuit(circuit(
+            "leak_vec",
+            true,
+            vec![Argument {
+                name: "notes".to_owned(),
+                arg_type: vec_notes_ty.clone(),
+            }],
+            Statement::Expr {
+                value: Expression::Var {
+                    name: "notes".to_owned(),
+                },
+            },
+        ));
+
+        // Indexing `notes[0]` must trigger MP002 (derived from private element field).
+        ir.add_circuit(circuit(
+            "leak_vec_elem",
+            true,
+            vec![Argument {
+                name: "notes".to_owned(),
+                arg_type: vec_notes_ty,
+            }],
+            Statement::Expr {
+                value: Expression::VectorRef {
+                    value: Box::new(Expression::Var {
+                        name: "notes".to_owned(),
+                    }),
+                    index: Box::new(Expression::Literal {
+                        value: RuntimeValue::Int(0),
+                    }),
+                    result_type: TypeDescriptor::Field,
+                },
+            },
+        ));
+
+        // Returning `Tuple<Field, ShieldedNote>` must also trigger MP001.
+        ir.add_circuit(circuit(
+            "leak_tuple",
+            true,
+            vec![Argument {
+                name: "pair".to_owned(),
+                arg_type: tuple_note_ty,
+            }],
+            Statement::Expr {
+                value: Expression::Var {
+                    name: "pair".to_owned(),
+                },
+            },
+        ));
+
+        let report = audit_ir("batch", &ir, &StaticAuditOptions::default());
+        assert!(
+            report.findings.iter().any(|f| {
+                f.circuit == "leak_vec"
+                    && f.rule == AuditRule::DirectWitnessDisclosure
+                    && f.source == "arg:notes[].blinding"
+            }),
+            "expected MP001 on Vector<4, ShieldedNote>, got {:?}",
+            report.findings
+        );
+        assert!(
+            report.findings.iter().any(|f| {
+                f.circuit == "leak_vec_elem"
+                    && f.rule == AuditRule::DerivedWitnessDisclosure
+                    && f.source == "arg:notes[].blinding"
+            }),
+            "expected MP002 on notes[0], got {:?}",
+            report.findings
+        );
+        assert!(
+            report.findings.iter().any(|f| {
+                f.circuit == "leak_tuple"
+                    && f.rule == AuditRule::DirectWitnessDisclosure
+                    && f.source == "arg:pair.1.blinding"
+            }),
+            "expected MP001 on Tuple<Field, ShieldedNote>, got {:?}",
+            report.findings
+        );
+    }
+
+    #[test]
+    fn no_bare_name_privacy_contamination() {
+        let public_struct = TypeDescriptor::Struct {
+            name: "PublicInfo".to_owned(),
+            elements: vec![StructField {
+                name: "amount".to_owned(),
+                field_type: TypeDescriptor::Field,
+            }],
+        };
+
+        let mut field_classes = IndexMap::new();
+        // Bare/unqualified entry must NOT taint unrelated circuit params or struct fields.
+        field_classes.insert("amount".to_owned(), PrivacyClass::Private);
+        // Qualified entries for a different circuit/struct must NOT leak here either.
+        field_classes.insert("other_circuit.amount".to_owned(), PrivacyClass::Private);
+        field_classes.insert("OtherStruct.amount".to_owned(), PrivacyClass::Private);
+
+        let mut ir = RuntimeIr::new_v3("0.1.0", "0.1.0", "0.1.0").with_privacy(PrivacyMeta {
+            field_classes,
+            field_roles: IndexMap::new(),
+            circuit_bounds: IndexMap::new(),
+        });
+
+        ir.add_circuit(circuit(
+            "read_public_arg",
+            true,
+            vec![Argument {
+                name: "amount".to_owned(),
+                arg_type: TypeDescriptor::Field,
+            }],
+            Statement::Expr {
+                value: Expression::Var {
+                    name: "amount".to_owned(),
+                },
+            },
+        ));
+        ir.add_circuit(circuit(
+            "read_public_struct",
+            true,
+            vec![Argument {
+                name: "info".to_owned(),
+                arg_type: public_struct,
+            }],
+            Statement::Expr {
+                value: Expression::EltRef {
+                    value: Box::new(Expression::Var {
+                        name: "info".to_owned(),
+                    }),
+                    field: "amount".to_owned(),
+                    index: IntLit::ZERO,
+                },
+            },
+        ));
+
+        let report = audit_ir("clean", &ir, &StaticAuditOptions::default());
+        assert_eq!(report.findings, Vec::new());
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn allowlist_never_over_suppresses_field_struct_or_cross_namespace() {
+        let note_ty = TypeDescriptor::Struct {
+            name: "ShieldedNote".to_owned(),
+            elements: vec![
+                StructField {
+                    name: "blinding".to_owned(),
+                    field_type: TypeDescriptor::Bytes { length: 32 },
+                },
+                StructField {
+                    name: "secret".to_owned(),
+                    field_type: TypeDescriptor::Bytes { length: 32 },
+                },
+            ],
+        };
+
+        let mut field_classes = IndexMap::new();
+        field_classes.insert("ShieldedNote.blinding".to_owned(), PrivacyClass::Private);
+        field_classes.insert("ShieldedNote.secret".to_owned(), PrivacyClass::Private);
+        field_classes.insert("leak_arg.secret_key".to_owned(), PrivacyClass::Private);
+
+        let mut ir = empty_ir().with_privacy(PrivacyMeta {
+            field_classes,
+            field_roles: IndexMap::new(),
+            circuit_bounds: IndexMap::new(),
+        });
+
+        // Constructs ShieldedNote (two private fields: blinding & secret) and returns it.
+        ir.add_circuit(circuit(
+            "leak_struct",
+            true,
+            vec![
+                Argument {
+                    name: "a".to_owned(),
+                    arg_type: TypeDescriptor::Bytes { length: 32 },
+                },
+                Argument {
+                    name: "b".to_owned(),
+                    arg_type: TypeDescriptor::Bytes { length: 32 },
+                },
+            ],
+            Statement::Expr {
+                value: Expression::New {
+                    of_type: note_ty,
+                    arguments: vec![
+                        Expression::Var {
+                            name: "a".to_owned(),
+                        },
+                        Expression::Var {
+                            name: "b".to_owned(),
+                        },
+                    ],
+                },
+            },
+        ));
+
+        // Leaks a private circuit parameter named `secret_key` (arg:secret_key).
+        ir.add_circuit(circuit(
+            "leak_arg",
+            true,
+            vec![Argument {
+                name: "secret_key".to_owned(),
+                arg_type: TypeDescriptor::Bytes { length: 32 },
+            }],
+            Statement::Expr {
+                value: Expression::Var {
+                    name: "secret_key".to_owned(),
+                },
+            },
+        ));
+
+        // 1. Bare struct name / `field:ShieldedNote` / unprefixed `ShieldedNote.blinding`
+        //    must NOT suppress `field:ShieldedNote.blinding` or `field:ShieldedNote.secret`.
+        // 2. Witness shorthand `secret_key` / `witness:secret_key` must NOT suppress `arg:secret_key`.
+        let report = audit_ir(
+            "vault",
+            &ir,
+            &StaticAuditOptions {
+                taint_args: false,
+                allow: vec![
+                    "ShieldedNote".to_owned(),
+                    "field:ShieldedNote".to_owned(),
+                    "vault.leak_struct::ShieldedNote".to_owned(),
+                    "vault.leak_struct::field:ShieldedNote".to_owned(),
+                    "ShieldedNote.blinding".to_owned(),
+                    "secret_key".to_owned(),
+                    "witness:secret_key".to_owned(),
+                    "vault.leak_arg::secret_key".to_owned(),
+                ],
+            },
+        );
+        assert!(report
+            .findings
+            .iter()
+            .any(|f| { f.circuit == "leak_struct" && f.source == "field:ShieldedNote.blinding" }));
+        assert!(report
+            .findings
+            .iter()
+            .any(|f| { f.circuit == "leak_struct" && f.source == "field:ShieldedNote.secret" }));
+        assert!(report
+            .findings
+            .iter()
+            .any(|f| { f.circuit == "leak_arg" && f.source == "arg:secret_key" }));
+
+        // Allowing the exact namespaced `field:ShieldedNote.blinding` suppresses ONLY
+        // `blinding` while keeping `field:ShieldedNote.secret`, and `arg:secret_key`
+        // suppresses `arg:secret_key`.
+        let exact = audit_ir(
+            "vault",
+            &ir,
+            &StaticAuditOptions {
+                taint_args: false,
+                allow: vec![
+                    "vault.leak_struct::field:ShieldedNote.blinding".to_owned(),
+                    "vault.leak_arg::arg:secret_key".to_owned(),
+                ],
+            },
+        );
+        assert_eq!(exact.findings.len(), 1);
+        assert_eq!(exact.findings[0].source, "field:ShieldedNote.secret");
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn helper_mp005_witness_propagation_and_multi_sink_params() {
+        let mut ir = empty_ir();
+        // Internal helper invokes witness without constraining it.
+        ir.circuits.push(circuit(
+            "read_secret_helper",
+            false,
+            Vec::new(),
+            Statement::Expr {
+                value: call_witness("secret_key"),
+            },
+        ));
+        // Internal helper invokes witness AND constrains it internally.
+        ir.circuits.push(circuit(
+            "verified_secret_helper",
+            false,
+            vec![Argument {
+                name: "expected".to_owned(),
+                arg_type: TypeDescriptor::Bytes { length: 32 },
+            }],
+            Statement::Seq {
+                items: vec![
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "h".to_owned(),
+                            binding_type: TypeDescriptor::Bytes { length: 32 },
+                        },
+                        value: Expression::Call {
+                            function: "persistentHash".to_owned(),
+                            function_uniq: Some(10),
+                            arguments: vec![call_witness("secret_key")],
+                        },
+                    },
+                    Statement::Expr {
+                        value: Expression::Assert {
+                            cond: Box::new(Expression::Eq {
+                                of_type: None,
+                                left: Box::new(Expression::Var {
+                                    name: "h".to_owned(),
+                                }),
+                                right: Box::new(Expression::Var {
+                                    name: "expected".to_owned(),
+                                }),
+                            }),
+                            message: "bad".to_owned(),
+                        },
+                    },
+                    Statement::Expr {
+                        value: Expression::Var {
+                            name: "h".to_owned(),
+                        },
+                    },
+                ],
+            },
+        ));
+        // Helper that leaks its param to TWO distinct public sinks (ledger op + event emit).
+        ir.circuits.push(circuit(
+            "dual_sink_helper",
+            false,
+            vec![Argument {
+                name: "x".to_owned(),
+                arg_type: TypeDescriptor::Bytes { length: 32 },
+            }],
+            Statement::Seq {
+                items: vec![
+                    Statement::Expr {
+                        value: Expression::AdtOp(AdtOpInvocation {
+                            adt: "Cell".to_owned(),
+                            operation: "write".to_owned(),
+                            op_class: "update".to_owned(),
+                            op_class_coin_index: None,
+                            op_class_recipient_index: None,
+                            field: Some("slot_a".to_owned()),
+                            field_path: Vec::new(),
+                            arguments: vec![Expression::Var {
+                                name: "x".to_owned(),
+                            }],
+                            result_type: TypeDescriptor::Tuple { types: Vec::new() },
+                            vm_ops: Vec::new(),
+                        }),
+                    },
+                    Statement::Expr {
+                        value: Expression::Emit {
+                            event_version: 1,
+                            event_tag: 7,
+                            payload_length: 32,
+                            payload: Box::new(Expression::Var {
+                                name: "x".to_owned(),
+                            }),
+                            vm_ops: Vec::new(),
+                        },
+                    },
+                ],
+            },
+        ));
+
+        // Exported 1: calls `read_secret_helper`, hashes result (so no MP001), never asserts -> MP005!
+        ir.circuits.push(circuit(
+            "caller_unconstrained",
+            true,
+            Vec::new(),
+            Statement::Expr {
+                value: Expression::Call {
+                    function: "persistentHash".to_owned(),
+                    function_uniq: Some(10),
+                    arguments: vec![Expression::Call {
+                        function: "read_secret_helper".to_owned(),
+                        function_uniq: None,
+                        arguments: Vec::new(),
+                    }],
+                },
+            },
+        ));
+
+        // Exported 2: calls `verified_secret_helper` -> 0 findings!
+        ir.circuits.push(circuit(
+            "caller_verified",
+            true,
+            vec![Argument {
+                name: "expected".to_owned(),
+                arg_type: TypeDescriptor::Bytes { length: 32 },
+            }],
+            Statement::Expr {
+                value: Expression::Call {
+                    function: "verified_secret_helper".to_owned(),
+                    function_uniq: None,
+                    arguments: vec![Expression::Var {
+                        name: "expected".to_owned(),
+                    }],
+                },
+            },
+        ));
+
+        // Exported 3: passes witness to `dual_sink_helper` -> BOTH LedgerOp and EventEmit MP001!
+        ir.circuits.push(circuit(
+            "caller_dual_sink",
+            true,
+            Vec::new(),
+            Statement::Seq {
+                items: vec![
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "s".to_owned(),
+                            binding_type: TypeDescriptor::Bytes { length: 32 },
+                        },
+                        value: call_witness("secret_key"),
+                    },
+                    Statement::Expr {
+                        value: Expression::Assert {
+                            cond: Box::new(Expression::Neq {
+                                of_type: None,
+                                left: Box::new(Expression::Var {
+                                    name: "s".to_owned(),
+                                }),
+                                right: Box::new(Expression::Default {
+                                    of_type: TypeDescriptor::Bytes { length: 32 },
+                                }),
+                            }),
+                            message: "nz".to_owned(),
+                        },
+                    },
+                    Statement::Expr {
+                        value: Expression::Call {
+                            function: "dual_sink_helper".to_owned(),
+                            function_uniq: None,
+                            arguments: vec![Expression::Var {
+                                name: "s".to_owned(),
+                            }],
+                        },
+                    },
+                ],
+            },
+        ));
+
+        let report = audit_ir("helpers", &ir, &StaticAuditOptions::default());
+        assert!(
+            report.findings.iter().any(|f| {
+                f.circuit == "caller_unconstrained"
+                    && f.rule == AuditRule::UnconstrainedWitness
+                    && f.source == "witness:secret_key"
+            }),
+            "expected MP005 propagated from helper, got {:?}",
+            report.findings
+        );
+        assert!(
+            report
+                .findings
+                .iter()
+                .all(|f| f.circuit != "caller_verified"),
+            "expected 0 findings for caller_verified, got {:?}",
+            report.findings
+        );
+        let dual_sinks: Vec<&StaticFinding> = report
+            .findings
+            .iter()
+            .filter(|f| {
+                f.circuit == "caller_dual_sink" && f.rule == AuditRule::DirectWitnessDisclosure
+            })
+            .collect();
+        assert_eq!(
+            dual_sinks.len(),
+            2,
+            "expected both LedgerOp and EventEmit sinks, got {dual_sinks:?}"
+        );
+        assert!(dual_sinks
+            .iter()
+            .any(|f| matches!(f.sink, SinkKind::LedgerOp { .. })));
+        assert!(dual_sinks
+            .iter()
+            .any(|f| matches!(f.sink, SinkKind::EventEmit { .. })));
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn branch_local_assert_does_not_silence_mp005() {
+        let mut ir = empty_ir();
+        let assert_secret = || Statement::Expr {
+            value: Expression::Assert {
+                cond: Box::new(Expression::Neq {
+                    of_type: None,
+                    left: Box::new(Expression::Var {
+                        name: "s".to_owned(),
+                    }),
+                    right: Box::new(Expression::Default {
+                        of_type: TypeDescriptor::Bytes { length: 32 },
+                    }),
+                }),
+                message: "nz".to_owned(),
+            },
+        };
+
+        // Circuit 1: `assert` only in `then` branch (no `else`) -> MUST still flag MP005!
+        ir.circuits.push(circuit(
+            "only_then_assert",
+            true,
+            vec![Argument {
+                name: "flag".to_owned(),
+                arg_type: TypeDescriptor::Boolean,
+            }],
+            Statement::Seq {
+                items: vec![
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "s".to_owned(),
+                            binding_type: TypeDescriptor::Bytes { length: 32 },
+                        },
+                        value: call_witness("secret_key"),
+                    },
+                    Statement::If {
+                        cond: Expression::Var {
+                            name: "flag".to_owned(),
+                        },
+                        then: Box::new(assert_secret()),
+                        r#else: None,
+                    },
+                    Statement::Expr {
+                        value: Expression::Call {
+                            function: "persistentHash".to_owned(),
+                            function_uniq: Some(10),
+                            arguments: vec![Expression::Var {
+                                name: "s".to_owned(),
+                            }],
+                        },
+                    },
+                ],
+            },
+        ));
+
+        // Circuit 2: `assert` in BOTH `then` and `else` branches -> MUST NOT flag MP005!
+        ir.circuits.push(circuit(
+            "both_branches_assert",
+            true,
+            vec![Argument {
+                name: "flag".to_owned(),
+                arg_type: TypeDescriptor::Boolean,
+            }],
+            Statement::Seq {
+                items: vec![
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "s".to_owned(),
+                            binding_type: TypeDescriptor::Bytes { length: 32 },
+                        },
+                        value: call_witness("secret_key"),
+                    },
+                    Statement::If {
+                        cond: Expression::Var {
+                            name: "flag".to_owned(),
+                        },
+                        then: Box::new(assert_secret()),
+                        r#else: Some(Box::new(assert_secret())),
+                    },
+                    Statement::Expr {
+                        value: Expression::Call {
+                            function: "persistentHash".to_owned(),
+                            function_uniq: Some(10),
+                            arguments: vec![Expression::Var {
+                                name: "s".to_owned(),
+                            }],
+                        },
+                    },
+                ],
+            },
+        ));
+
+        let report = audit_ir("branches", &ir, &StaticAuditOptions::default());
+        assert!(
+            report.findings.iter().any(|f| {
+                f.circuit == "only_then_assert"
+                    && f.rule == AuditRule::UnconstrainedWitness
+                    && f.source == "witness:secret_key"
+            }),
+            "branch-local assert must not silence MP005, got {:?}",
+            report.findings
+        );
+        assert!(
+            report
+                .findings
+                .iter()
+                .all(|f| f.circuit != "both_branches_assert"),
+            "assert in both branches must satisfy MP005, got {:?}",
+            report.findings
+        );
+    }
+
+    #[test]
+    fn vm_ref_expression_with_i128_literal_still_detects_taint() {
+        let mut ir = empty_ir();
+        // Embed an `Expression::Binop` containing a `RuntimeValue::Int(u64::MAX + 1)` inside
+        // a VM op `{"vm": "ref", "value": ...}` — previously silently dropped by `serde_json`.
+        let big_expr = Expression::Binop {
+            op: "+".to_owned(),
+            bits: None,
+            of_type: None,
+            left: Box::new(Expression::Var {
+                name: "s".to_owned(),
+            }),
+            right: Box::new(Expression::Literal {
+                value: RuntimeValue::Int(i128::from(u64::MAX) + 1),
+            }),
+        };
+        let big_expr_rv = moonproof_runtime_ir::to_runtime_value(&big_expr).unwrap();
+        let mut ref_obj = BTreeMap::new();
+        ref_obj.insert("vm".to_owned(), RuntimeValue::String("ref".to_owned()));
+        ref_obj.insert("value".to_owned(), big_expr_rv);
+        let mut vm_map = BTreeMap::new();
+        vm_map.insert("op".to_owned(), RuntimeValue::String("push".to_owned()));
+        vm_map.insert("value".to_owned(), RuntimeValue::Object(ref_obj));
+
+        ir.circuits.push(circuit(
+            "vm_ref_big_int",
+            true,
+            Vec::new(),
+            Statement::Seq {
+                items: vec![
+                    Statement::Const {
+                        binding: BindingTarget {
+                            name: "s".to_owned(),
+                            binding_type: TypeDescriptor::Field,
+                        },
+                        value: call_witness("secret_key"),
+                    },
+                    Statement::Expr {
+                        value: Expression::AdtOp(AdtOpInvocation {
+                            adt: "Cell".to_owned(),
+                            operation: "write".to_owned(),
+                            op_class: "update".to_owned(),
+                            op_class_coin_index: None,
+                            op_class_recipient_index: None,
+                            field: Some("slot".to_owned()),
+                            field_path: Vec::new(),
+                            arguments: Vec::new(),
+                            result_type: TypeDescriptor::Tuple { types: Vec::new() },
+                            vm_ops: vec![VmInstr(vm_map)],
+                        }),
+                    },
+                ],
+            },
+        ));
+
+        let report = audit_ir("vmref", &ir, &StaticAuditOptions::default());
+        assert!(
+            report.findings.iter().any(|f| {
+                f.circuit == "vm_ref_big_int"
+                    && f.rule == AuditRule::DerivedWitnessDisclosure
+                    && f.source == "witness:secret_key"
+            }),
+            "expected MP002 via vm_ops ref containing i128 > u64::MAX, got {:?}",
+            report.findings
+        );
     }
 }

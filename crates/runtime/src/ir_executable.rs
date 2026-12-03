@@ -37,9 +37,11 @@ use crate::executable::{
 };
 use crate::ir::error::{IrDriverError, Result};
 use crate::ir::index::IrIndex;
-use crate::ir::interp::{encode_input, encode_output, run_statement, InterpState, VarMap};
+use crate::ir::interp::{
+    encode_input_with_index, encode_output_with_index, run_statement, InterpState, VarMap,
+};
 use crate::ir::state_value::build_state_value;
-use crate::ir::vm_decode::{decode_op, EvalScope};
+use crate::ir::vm_decode::{decode_op, CompiledLedgerQuery, EvalScope};
 use crate::ir::witnesses::Witnesses;
 use crate::zswap_local::CompactZswapLocalState;
 
@@ -345,6 +347,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         let mut zswap_state = CompactZswapLocalState::empty(ctx.coin_public_key);
         let mut private_state = ctx.initial_private_state;
         if !matches!(body, moonproof_runtime_ir::ir::Statement::Noop) {
+            let effects = moonproof_ledger::onchain_runtime::context::Effects::default();
             let mut state = crate::ir::interp::InterpState {
                 ir: &self.ir,
                 index: Some(&self.index),
@@ -363,18 +366,17 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                 tblock: constructor_time,
                 caller: None,
                 call_tree: None,
-                effects: moonproof_ledger::onchain_runtime::context::Effects::default(),
-                contract_label: self
-                    .contract_name
-                    .clone()
-                    .unwrap_or_else(|| crate::trace::short_address(&dummy_address)),
-                circuit_name: "constructor".to_owned(),
+                effects,
+                query_context: None,
+                contract_label: String::new(),
+                circuit_name: String::new(),
                 trace: None,
                 trace_level: crate::trace::TraceLevel::Off,
                 trace_depth: 0,
                 coverage: None,
             };
             crate::ir::interp::run_statement(&mut state, body).map_err(driver_to_runtime_err)?;
+            state.sync_from_query_context();
             contract_state = state.contract_state;
             zswap_state = state.next_zswap_local_state;
             private_state = state.private_state;
@@ -414,6 +416,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             })
             .sum();
         let mut batched_ops: Vec<Op<ResultModeGather, InMemoryDB>> = Vec::with_capacity(total_ops);
+        let mut has_control_flow = false;
         for invocation in &self.ir.constructor.init_ops {
             let invocation = match invocation {
                 moonproof_runtime_ir::ir::Expression::AdtOp(inv) => inv,
@@ -423,41 +426,68 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                     ))));
                 }
             };
-            for instr in &invocation.vm_ops {
-                batched_ops.push(decode_op(instr, &scope).map_err(driver_to_runtime_err)?);
+            let start = batched_ops.len();
+            if let Some(compiled) = self.index.compiled_query(&self.ir, &invocation.vm_ops) {
+                match compiled {
+                    CompiledLedgerQuery::Static(ops) => batched_ops.extend_from_slice(ops),
+                    CompiledLedgerQuery::Dynamic(compiled_ops) => {
+                        for op in compiled_ops {
+                            batched_ops
+                                .push(op.materialize(&scope).map_err(driver_to_runtime_err)?);
+                        }
+                    }
+                }
+            } else {
+                for instr in &invocation.vm_ops {
+                    batched_ops.push(decode_op(instr, &scope).map_err(driver_to_runtime_err)?);
+                }
+            }
+            if !has_control_flow
+                && batched_ops[start..]
+                    .iter()
+                    .any(|op| matches!(op, Op::Branch { .. } | Op::Jmp { .. }))
+            {
+                has_control_flow = true;
             }
         }
-        // Execute all init-ops in a single VM query so the on-chain VM
-        // builds its state/context MPT once instead of once per ledger
-        // field. On error, fall back to per-op execution to report the
-        // exact failing `adt.operation`.
+        // Execute all init-ops in a single VM query when none use relative
+        // control-flow (`Branch`/`Jmp`) so the on-chain VM builds its
+        // state/context MPT once instead of once per ledger field. When any
+        // init-op contains `Branch`/`Jmp` (whose skip offsets are scoped to a
+        // single op sequence) or the batched query errors, run sequentially
+        // over the persistent `qctx`.
         let effects = moonproof_ledger::onchain_runtime::context::Effects::default();
-        let qctx =
+        let mut qctx =
             crate::ir::interp::query_context(contract_state, address, time, &[], None, &effects);
-        if let Ok(result) = qctx.query::<ResultModeGather>(&batched_ops, None, &INITIAL_COST_MODEL)
-        {
-            contract_state.data = result.context.state;
-            return Ok(());
+        if !has_control_flow {
+            if let Ok(result) =
+                qctx.query::<ResultModeGather>(&batched_ops, None, &INITIAL_COST_MODEL)
+            {
+                contract_state.data = result.context.state;
+                return Ok(());
+            }
         }
         for invocation in &self.ir.constructor.init_ops {
             let moonproof_runtime_ir::ir::Expression::AdtOp(invocation) = invocation else {
                 continue;
             };
-            let ops: std::result::Result<Vec<Op<ResultModeGather, InMemoryDB>>, IrDriverError> =
-                invocation
-                    .vm_ops
-                    .iter()
-                    .map(|i| decode_op(i, &scope))
-                    .collect();
-            let ops = ops.map_err(driver_to_runtime_err)?;
-            let qctx = crate::ir::interp::query_context(
-                contract_state,
-                address,
-                time,
-                &[],
-                None,
-                &effects,
-            );
+            let ops: Vec<Op<ResultModeGather, InMemoryDB>> =
+                if let Some(compiled) = self.index.compiled_query(&self.ir, &invocation.vm_ops) {
+                    match compiled {
+                        CompiledLedgerQuery::Static(ops) => ops.clone(),
+                        CompiledLedgerQuery::Dynamic(compiled_ops) => {
+                            CompiledLedgerQuery::materialize_dynamic(compiled_ops, &scope)
+                                .map_err(driver_to_runtime_err)?
+                        }
+                    }
+                } else {
+                    invocation
+                        .vm_ops
+                        .iter()
+                        .map(|i| decode_op(i, &scope))
+                        .collect::<std::result::Result<Vec<_>, IrDriverError>>()
+                        .map_err(driver_to_runtime_err)?
+                };
             let result = qctx
                 .query::<ResultModeGather>(&ops, None, &INITIAL_COST_MODEL)
                 .map_err(|e| {
@@ -466,8 +496,9 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
                         invocation.adt, invocation.operation
                     )))
                 })?;
-            contract_state.data = result.context.state;
+            qctx = result.context;
         }
+        contract_state.data = qctx.state;
         Ok(())
     }
 
@@ -711,23 +742,27 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             .ok_or_else(|| IrDriverError::UnknownCircuit(circuit_name.to_string()))?;
 
         let args_map = bind_args(&circuit.arguments, args, &circuit.name)?;
-        let contract_label = self
-            .contract_name
-            .clone()
-            .unwrap_or_else(|| crate::trace::short_address(&ctx.contract_address));
-        let active_trace = if trace_level.is_enabled() {
+        let tracing_active = trace_level.is_enabled() && trace.is_some();
+        let (contract_label, circuit_label, active_trace) = if tracing_active {
+            let contract_label = self
+                .contract_name
+                .clone()
+                .unwrap_or_else(|| crate::trace::short_address(&ctx.contract_address));
+            let circuit_label = circuit.name.clone();
             if let Some(t) = trace.as_deref_mut() {
                 t.push(crate::trace::TraceEvent::CircuitEnter {
                     contract: contract_label.clone(),
-                    circuit: circuit.name.clone(),
+                    circuit: circuit_label.clone(),
                     args: args.clone(),
                     depth: 0,
                 });
             }
-            trace
+            (contract_label, circuit_label, trace)
         } else {
-            None
+            (String::new(), String::new(), None)
         };
+
+        let effects = moonproof_ledger::onchain_runtime::context::Effects::default();
 
         let mut state = InterpState {
             ir: &self.ir,
@@ -749,9 +784,10 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             tblock: ctx.tblock,
             caller: None,
             call_tree,
-            effects: moonproof_ledger::onchain_runtime::context::Effects::default(),
-            contract_label: contract_label.clone(),
-            circuit_name: circuit.name.clone(),
+            effects,
+            query_context: None,
+            contract_label,
+            circuit_name: circuit_label,
             trace: active_trace,
             trace_level,
             trace_depth: 0,
@@ -762,18 +798,20 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             cov.record_circuit(circuit);
         }
         let result_value = run_statement(&mut state, &circuit.body)?;
+        state.sync_from_query_context();
 
         if let Some(t) = state.trace.as_deref_mut() {
             t.push(crate::trace::TraceEvent::CircuitExit {
-                contract: contract_label,
-                circuit: circuit.name.clone(),
+                contract: std::mem::take(&mut state.contract_label),
+                circuit: std::mem::take(&mut state.circuit_name),
                 result: result_value.clone(),
                 depth: 0,
             });
         }
 
-        let input_av = encode_input(circuit, &state.args)?;
-        let output_av = encode_output(&circuit.result_type, &result_value)?;
+        let input_av = encode_input_with_index(&self.ir, Some(&self.index), circuit, &state.args)?;
+        let output_av =
+            encode_output_with_index(&self.ir, Some(&self.index), circuit, &result_value)?;
 
         Ok(ExecuteCircuitResult {
             next_contract_state: state.contract_state,
