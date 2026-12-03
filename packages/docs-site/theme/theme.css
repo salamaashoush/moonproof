@@ -320,90 +320,307 @@ pre {
 }
 
 /* ==========================================================================
-   Mermaid Diagrams (Light & Dark Mode Polish)
+   Moonproof Custom Mermaid Diagrams (Neo Look · Light & Dark Mode)
    ========================================================================== */
 
-.rspress-mermaid,
-.mermaid,
-.rp-doc div:has(> svg[aria-roledescription]),
-.rspress-doc div:has(> svg[aria-roledescription]) {
-  background: var(--mp-surface);
+.mp-diagram-card {
+  margin: 28px 0;
+  border-radius: 14px;
   border: 1px solid var(--mp-border);
-  border-radius: 12px;
-  padding: 20px;
-  margin: 24px 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  background: var(--mp-surface);
   box-shadow: var(--mp-shadow-sm);
-  color: var(--mp-ink);
+  overflow: hidden;
 }
 
-.rspress-mermaid svg,
-.mermaid svg,
-.rp-doc div:has(> svg[aria-roledescription]) > svg,
-.rspress-doc div:has(> svg[aria-roledescription]) > svg {
+.mp-diagram-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--mp-border);
+  background: var(--mp-surface-muted);
+}
+
+.mp-diagram-badge {
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--mp-teal);
+}
+
+.mp-diagram-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--mp-border);
+  background: var(--mp-surface);
+}
+
+.mp-diagram-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mp-ink-muted);
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.mp-diagram-btn:hover {
+  background: var(--mp-indigo-soft);
+  color: var(--mp-indigo);
+}
+
+.mp-diagram-btn-pct {
+  min-width: 44px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-diagram-canvas {
+  padding: 28px 24px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  background-color: var(--mp-surface);
+  background-image: radial-gradient(var(--mp-grid-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.mp-diagram-svg {
+  transition: transform 150ms ease;
+}
+
+.mp-diagram-svg svg {
   display: block;
   margin: 0 auto;
   max-width: 100%;
   height: auto;
-  font-family: var(--rp-font-family-base);
+  font-family: var(--rp-font-family-base) !important;
 }
 
-.rspress-mermaid foreignObject,
-.mermaid foreignObject,
-.rp-doc svg[aria-roledescription] foreignObject,
-.rspress-doc svg[aria-roledescription] foreignObject {
+.mp-diagram-svg foreignObject {
   overflow: visible;
 }
 
-.rspress-mermaid .nodeLabel,
-.mermaid .nodeLabel,
-.rp-doc svg[aria-roledescription] .nodeLabel,
-.rspress-doc svg[aria-roledescription] .nodeLabel {
-  line-height: 1.3 !important;
+.mp-diagram-svg p,
+.mp-diagram-svg .nodeLabel p,
+.mp-diagram-svg .edgeLabel p,
+.mp-diagram-svg .cluster-label p {
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1.38 !important;
+}
+
+.mp-diagram-svg .nodeLabel,
+.mp-diagram-svg .cluster-label {
+  line-height: 1.38 !important;
   font-size: 13px !important;
+  font-weight: 500;
 }
 
-.rspress-mermaid .edgeLabel,
-.mermaid .edgeLabel,
-.rp-doc div:has(> svg[aria-roledescription]) > svg .edgeLabel,
-.rspress-doc div:has(> svg[aria-roledescription]) > svg .edgeLabel {
-  color: var(--mp-ink);
-  background-color: var(--mp-surface);
+.mp-diagram-svg rect.actor {
+  rx: 8px;
+  ry: 8px;
 }
 
-html.rp-dark .rspress-mermaid,
-html.dark .rspress-mermaid,
-html.rp-dark .mermaid,
-html.dark .mermaid,
-html.rp-dark .rp-doc div:has(> svg[aria-roledescription]),
-html.dark .rp-doc div:has(> svg[aria-roledescription]),
-html.rp-dark .rspress-doc div:has(> svg[aria-roledescription]),
-html.dark .rspress-doc div:has(> svg[aria-roledescription]) {
-  background: var(--mp-surface);
+.mp-diagram-svg rect.note {
+  fill: #f0fdfa !important;
+  stroke: #5eead4 !important;
+  stroke-width: 1.25px !important;
+  rx: 8px;
+  ry: 8px;
+}
+
+.mp-diagram-svg text.noteText,
+.mp-diagram-svg text.noteText tspan {
+  fill: #115e59 !important;
+}
+
+.mp-diagram-svg .node rect,
+.mp-diagram-svg .node polygon {
+  rx: 10px;
+  ry: 10px;
+  stroke-width: 1.5px !important;
+}
+
+.mp-diagram-svg .cluster rect {
+  rx: 12px !important;
+  ry: 12px !important;
+  stroke-dasharray: 5 4;
+  stroke-width: 1.25px !important;
+}
+
+.mp-diagram-svg .cluster-label span,
+.mp-diagram-svg .cluster-label p {
+  font-family: var(--rp-font-family-mono) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mp-teal) !important;
+}
+
+.mp-diagram-svg .edgeLabel {
+  font-family: var(--rp-font-family-mono) !important;
+  font-size: 11px !important;
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+
+/* Semantic Node Palettes — Light Mode */
+.mp-diagram-svg .mpIndigo rect,
+.mp-diagram-svg .mpIndigo polygon {
+  fill: #eef2ff !important;
+  stroke: #4f46e5 !important;
+}
+.mp-diagram-svg .mpIndigo .nodeLabel {
+  color: #1e1b4b !important;
+}
+
+.mp-diagram-svg .mpTeal rect,
+.mp-diagram-svg .mpTeal polygon {
+  fill: #f0fdfa !important;
+  stroke: #0d9488 !important;
+}
+.mp-diagram-svg .mpTeal .nodeLabel {
+  color: #134e4a !important;
+}
+
+.mp-diagram-svg .mpViolet rect,
+.mp-diagram-svg .mpViolet polygon {
+  fill: #f5f3ff !important;
+  stroke: #7c3aed !important;
+}
+.mp-diagram-svg .mpViolet .nodeLabel {
+  color: #2e1065 !important;
+}
+
+.mp-diagram-svg .mpSlate rect,
+.mp-diagram-svg .mpSlate polygon {
+  fill: #ffffff !important;
+  stroke: #94a3b8 !important;
+}
+.mp-diagram-svg .mpSlate .nodeLabel {
+  color: #0f172a !important;
+}
+
+/* Dark Mode — Deep Lunar Obsidian & Translucent Glowing Cards */
+html.rp-dark .mp-diagram-card,
+html.dark .mp-diagram-card {
   border-color: var(--mp-border-strong);
-  color: var(--mp-ink);
+  background: #0b0f1a;
+  box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.85);
 }
 
-html.rp-dark .rspress-mermaid .edgeLabel,
-html.dark .rspress-mermaid .edgeLabel,
-html.rp-dark .mermaid .edgeLabel,
-html.dark .mermaid .edgeLabel,
-html.rp-dark .rp-doc div:has(> svg[aria-roledescription]) > svg .edgeLabel,
-html.dark .rp-doc div:has(> svg[aria-roledescription]) > svg .edgeLabel,
-html.rp-dark .rspress-doc div:has(> svg[aria-roledescription]) > svg .edgeLabel,
-html.dark .rspress-doc div:has(> svg[aria-roledescription]) > svg .edgeLabel {
-  color: #e2e8f0;
-  background-color: var(--mp-surface);
+html.rp-dark .mp-diagram-toolbar,
+html.dark .mp-diagram-toolbar {
+  background: #0f1526;
+  border-bottom-color: rgba(148, 163, 184, 0.14);
 }
 
-html.rp-dark .rspress-mermaid .messageText,
-html.dark .rspress-mermaid .messageText,
-html.rp-dark .mermaid .messageText,
-html.dark .mermaid .messageText,
-html.rp-dark .rp-doc div:has(> svg[aria-roledescription]) > svg .messageText,
-html.dark .rp-doc div:has(> svg[aria-roledescription]) > svg .messageText,
-html.rp-dark .rspress-doc div:has(> svg[aria-roledescription]) > svg .messageText,
-html.dark .rspress-doc div:has(> svg[aria-roledescription]) > svg .messageText {
-  fill: #e2e8f0;
+html.rp-dark .mp-diagram-canvas,
+html.dark .mp-diagram-canvas {
+  background-color: #0b0f1a;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+}
+
+html.rp-dark .mp-diagram-svg .cluster rect,
+html.dark .mp-diagram-svg .cluster rect {
+  fill: rgba(99, 102, 241, 0.05) !important;
+  stroke: rgba(129, 140, 248, 0.28) !important;
+}
+
+html.rp-dark .mp-diagram-svg .mpIndigo rect,
+html.dark .mp-diagram-svg .mpIndigo rect,
+html.rp-dark .mp-diagram-svg .mpIndigo polygon,
+html.dark .mp-diagram-svg .mpIndigo polygon {
+  fill: #141c38 !important;
+  stroke: #818cf8 !important;
+}
+html.rp-dark .mp-diagram-svg .mpIndigo .nodeLabel,
+html.dark .mp-diagram-svg .mpIndigo .nodeLabel {
+  color: #eef2ff !important;
+}
+
+html.rp-dark .mp-diagram-svg .mpTeal rect,
+html.dark .mp-diagram-svg .mpTeal rect,
+html.rp-dark .mp-diagram-svg .mpTeal polygon,
+html.dark .mp-diagram-svg .mpTeal polygon {
+  fill: #0d252b !important;
+  stroke: #2dd4bf !important;
+}
+html.rp-dark .mp-diagram-svg .mpTeal .nodeLabel,
+html.dark .mp-diagram-svg .mpTeal .nodeLabel {
+  color: #ccfbf1 !important;
+}
+
+html.rp-dark .mp-diagram-svg .mpViolet rect,
+html.dark .mp-diagram-svg .mpViolet rect,
+html.rp-dark .mp-diagram-svg .mpViolet polygon,
+html.dark .mp-diagram-svg .mpViolet polygon {
+  fill: #1d1536 !important;
+  stroke: #a78bfa !important;
+}
+html.rp-dark .mp-diagram-svg .mpViolet .nodeLabel,
+html.dark .mp-diagram-svg .mpViolet .nodeLabel {
+  color: #ede9fe !important;
+}
+
+html.rp-dark .mp-diagram-svg .mpSlate rect,
+html.dark .mp-diagram-svg .mpSlate rect,
+html.rp-dark .mp-diagram-svg .mpSlate polygon,
+html.dark .mp-diagram-svg .mpSlate polygon {
+  fill: #121826 !important;
+  stroke: rgba(148, 163, 184, 0.36) !important;
+}
+html.rp-dark .mp-diagram-svg .mpSlate .nodeLabel,
+html.dark .mp-diagram-svg .mpSlate .nodeLabel {
+  color: #e2e8f0 !important;
+}
+
+html.rp-dark .mp-diagram-svg .flowchart-link,
+html.dark .mp-diagram-svg .flowchart-link {
+  stroke: #64748b !important;
+}
+
+html.rp-dark .mp-diagram-svg .arrowheadPath,
+html.dark .mp-diagram-svg .arrowheadPath,
+html.rp-dark .mp-diagram-svg marker path,
+html.dark .mp-diagram-svg marker path {
+  fill: #818cf8 !important;
+  stroke: #818cf8 !important;
+}
+
+html.rp-dark .mp-diagram-svg .edgeLabel,
+html.dark .mp-diagram-svg .edgeLabel {
+  color: #cbd5e1 !important;
+  background-color: #0b0f1a !important;
+}
+
+html.rp-dark .mp-diagram-svg .messageText,
+html.dark .mp-diagram-svg .messageText {
+  fill: #e2e8f0 !important;
+}
+
+html.rp-dark .mp-diagram-svg rect.note,
+html.dark .mp-diagram-svg rect.note {
+  fill: rgba(45, 212, 191, 0.12) !important;
+  stroke: rgba(45, 212, 191, 0.45) !important;
+}
+
+html.rp-dark .mp-diagram-svg text.noteText,
+html.dark .mp-diagram-svg text.noteText,
+html.rp-dark .mp-diagram-svg text.noteText tspan,
+html.dark .mp-diagram-svg text.noteText tspan {
+  fill: #ccfbf1 !important;
 }

@@ -444,7 +444,7 @@ sequenceDiagram
   Drv-->>Sess: CheckInvariant(invariant_index)
   Sess-->>Host: HostInvariantStep::CheckInvariant
   Host->>Sess: submit_invariant(None | Some(violation))
-  Note over Drv,Chain: On violation: 3-stage shrinker replays & captures ContractStateDiffs, then restores baseline
+  Note over Drv,Chain: On violation: 3-stage shrinker replays &<br/>captures ContractStateDiffs, then restores baseline
   Sess-->>Host: HostInvariantStep::Finished(ChainInvariantReport)
 ```
 

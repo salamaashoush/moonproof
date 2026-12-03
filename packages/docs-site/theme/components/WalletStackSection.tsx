@@ -32,10 +32,9 @@ export function WalletStackSection() {
             One wallet stack from React Shadow DOM UI to native apps.
           </h2>
           <p className="mp-section-desc">
-            Connect all 9 Midnight wallets with <code>@moonproof/wallet</code>,{' '}
-            <code>@moonproof/wallet-ui</code>, and <code>@moonproof/react</code>
-            ; bridge a zero-key Chrome MV3 extension to the 5-platform app; or
-            run the 14-route HTTP Wallet Server on <code>:6310</code>.
+            Connect 9 Midnight wallets with Shadow DOM React UI, bridge a
+            zero-key Chrome MV3 relay to native apps, or serve JSON routes on{' '}
+            <code>:6310</code>.
           </p>
         </div>
 

@@ -50,6 +50,11 @@ export interface SurfaceCodeTab {
   cliCommand?: string;
 }
 
+export interface WorkflowHighlight {
+  title: string;
+  detail: string;
+}
+
 export interface WorkflowSurface {
   id: string;
   eyebrow: string;
@@ -57,7 +62,7 @@ export interface WorkflowSurface {
   drawerTitle?: string;
   tagline: string;
   description: string;
-  highlights: string[];
+  highlights: readonly WorkflowHighlight[];
   cliCommand: string;
   links: Array<{ label: string; href: string }>;
   filename: string;
@@ -376,12 +381,24 @@ export const WORKFLOW_SURFACES: WorkflowSurface[] = [
     drawerTitle: 'Universal wallet engine, Shadow DOM UI & HTTP server',
     tagline: '9 adapters, Shadow DOM UI & :6310 server.',
     description:
-      'Ship Midnight dApps and backends on one unified wallet stack. Connect 9 wallets via CAIP-372, drop in Shadow DOM React components, run a 5-platform native wallet app, or serve 14 JSON wallet routes over HTTP.',
+      'Build Midnight dApps and backends on one native wallet core, from React UI to HTTP.',
     highlights: [
-      "Rust wallet core: Shielded ZSwap + Unshielded NIGHT + DUST, BIP44 m/44'/2400', Argon2id/AES-256-GCM",
-      '@moonproof/wallet (zero node:*, 9 built-in adapters, Universal QR) + @moonproof/wallet-ui (5 themes) + @moonproof/react',
-      '5-platform Desktop/Mobile Wallet app (:6301 loopback & moonproof:// deep links) + zero-key Chrome MV3 extension',
-      '@moonproof/midnight-js-provider CAIP-372 v4.1.0 shim + 14-route HTTP Wallet Server (moonproof wallet serve)',
+      {
+        title: 'Native Rust core',
+        detail: 'Shielded ZSwap, NIGHT, DUST, and Argon2id keystores.',
+      },
+      {
+        title: 'Drop-in React & Shadow DOM UI',
+        detail: 'Connect 9 Midnight wallets with zero CSS leaks.',
+      },
+      {
+        title: 'Desktop, mobile & MV3 extension',
+        detail: 'Keys stay native; the browser only relays.',
+      },
+      {
+        title: 'HTTP Wallet Server',
+        detail: '14 JSON endpoints on :6310 for backends and bots.',
+      },
     ],
     cliCommand: 'bun add @moonproof/react @moonproof/wallet',
     links: [
@@ -482,15 +499,27 @@ curl -X POST http://127.0.0.1:6310/v1/transfer \\
     id: 'playground-lsp',
     eyebrow: '02 · IDE & LSP',
     title: 'Playground & LSP',
-    drawerTitle: '3-worker Browser Web Playground IDE & native editors',
+    drawerTitle: 'Browser Web Playground IDE & native editors',
     tagline: '3-worker Web IDE, VS Code & Zed.',
     description:
-      'Write, simulate, audit, and preview Midnight Compact dApps directly in the browser with zero local setup—or edit locally in VS Code, Cursor, and Zed backed by the same Rust Compact language server.',
+      'Write, simulate, and audit Compact dApps in-browser, or code locally in VS Code and Zed.',
     highlights: [
-      '3 dedicated Web Workers: Ledger 9 WASM Simulator, WASM Compact LSP, and off-main-thread Live Wallet',
-      'Live esbuild-wasm React dApp preview, 9 built-in workspaces, and 5-tab Contract Inspector',
-      '16-command WASM Console REPL, 9-language in-browser codegen, SARIF/LCOV export, and IndexedDB/ZIP/URL share',
-      'moonproof lsp (20 capabilities) powering VS Code / Cursor (6 commands) and Zed (5 tasks + Tree-sitter)',
+      {
+        title: 'Three isolated Web Workers',
+        detail: 'Ledger 9 simulator, WASM LSP, and live wallet.',
+      },
+      {
+        title: 'Live React dApp preview',
+        detail: 'Instant esbuild-wasm previews across 9 built-in workspaces.',
+      },
+      {
+        title: 'Browser REPL & codegen',
+        detail: '16 console commands, 9-language bindings, and SARIF export.',
+      },
+      {
+        title: 'VS Code, Cursor & Zed',
+        detail: '20-capability Rust LSP with Tree-sitter and inline squiggles.',
+      },
     ],
     cliCommand: 'moonproof lsp',
     links: [
@@ -554,15 +583,27 @@ moonproof> :codegen ts
     id: 'core-zkir-prover',
     eyebrow: '03 · Core & ZKIR',
     title: 'MoonVM & Prover',
-    drawerTitle: 'MoonVM bytecode, direct ZKIR v3.2 & Halo2 ProverEngine',
+    drawerTitle: 'MoonVM bytecode, direct ZKIR v3.2 & Halo2 prover',
     tagline: '19× reads, ZKIR v3.2 & Halo2 LRU.',
     description:
-      'Moonproof compiles contract.mpir (or OXC-lifted stock compactc output) to MoonVM register-slot bytecode and directly to ZKIR v3.2, paired with a native Halo2 ProverEngine that fixes upstream 5-entry key thrashing.',
+      'Compile contracts to fast MoonVM bytecode and ZKIR v3.2, backed by a native Halo2 prover.',
     highlights: [
-      'MoonVM register-slot bytecode: 19× faster read circuits and 7.6× faster constructors vs. AST interpreter',
-      'Direct MoonIr → ZKIR v3.2 compiler: 16/16 fixture parity, -1 full bit of k on ECDSA, native Ed25519',
-      'Halo2 ProverEngine: 32-circuit LRU key cache, 11-route HTTP proof server with /ready 503 backpressure',
-      '4 composable TS proof providers (httpClientProofProvider, localProofProvider, cliProofProvider, appProofProvider) + FallbackProofProvider',
+      {
+        title: 'MoonVM register bytecode',
+        detail: '19× faster reads and 7.6× faster constructors.',
+      },
+      {
+        title: 'Direct ZKIR v3.2 compiler',
+        detail: '16/16 parity, native Ed25519, and -1 bit k.',
+      },
+      {
+        title: 'Native Halo2 ProverEngine',
+        detail: '32-circuit LRU cache with 11 HTTP routes.',
+      },
+      {
+        title: 'Composable TS providers',
+        detail: 'Local, HTTP, CLI, and app proving with fallback.',
+      },
     ],
     cliCommand: 'moonproof prove serve --bind 0.0.0.0:6300',
     links: [
@@ -630,15 +671,27 @@ fail_on = "medium"`,
     id: 'simulator-privacy',
     eyebrow: '04 · Test & Audit',
     title: 'Simulator & Audit',
-    drawerTitle: 'Multi-contract simulator, privacy audit & 9-language SDKs',
+    drawerTitle: 'Multi-contract simulator, privacy audit & 9 SDKs',
     tagline: '7-ADT diffs, MP001–MP005 & 9 SDKs.',
     description:
-      'Execute multi-contract SimWorld suites in milliseconds with live ZKIR v3.2 verification, layered dynamic witnesses, automatic counterexample shrinking, zero-ledger taint auditing, and idiomatic SDKs across 9 languages.',
+      'Test multi-contract systems in milliseconds with live ZKIR checks, taint auditing, and 9 SDKs.',
     highlights: [
-      'Multi-contract SimWorld/Chain with snapshots, warp, deal, prank, layered witnesses, and 7-ADT state diffs',
-      'Stateful invariant fuzzing with delta-debugging shrinking across Rust, TS, Python, Go, Kotlin, Swift, C#, Ruby, Dart',
-      'Zero-ledger MP001–MP005 static taint auditor with 14 cryptographic sanitizers and SARIF 2.1.0 export',
-      '5D circuit & DUST profiler with 85% k-cliff warnings and .moonproof-profile CI regression gates',
+      {
+        title: 'Multi-contract SimWorld',
+        detail: 'Snapshots, warp, layered witnesses, and 7-ADT diffs.',
+      },
+      {
+        title: 'Invariant shrinking',
+        detail: 'Delta-debugging across 9 native language SDKs.',
+      },
+      {
+        title: 'Static privacy auditor',
+        detail: 'MP001–MP005 taint analysis with 14 sanitizers and SARIF.',
+      },
+      {
+        title: '5D circuit profiler',
+        detail: 'Halo2 k-cliff alerts, live DUST, and CI gates.',
+      },
     ],
     cliCommand: 'moonproof test --coverage --privacy-audit=fail',
     links: [
@@ -709,15 +762,27 @@ moonproof test --privacy-audit=fail --coverage`,
     id: 'cli-pkg-devnet',
     eyebrow: '05 · CLI & Devnet',
     title: 'CLI, Pkg & Devnet',
-    drawerTitle: '32-command CLI, Node-free packages, devnet & MCP',
+    drawerTitle: '32-command CLI, offline packages, devnet & MCP',
     tagline: '32 commands, Bollard sandbox & MCP.',
     description:
-      'One deterministic Rust binary replaces brittle scripts and Docker Compose stacks: pin Compact packages offline, launch zero-compose Bollard devnets, stream 9 Indexer v4 WebSockets, deploy contract DAGs, and drive AI coding agents via MCP.',
+      'One Rust binary handles packages, zero-compose devnets, Indexer v4 streams, DAG deploys, and MCP.',
     highlights: [
-      '32 top-level CLI commands (28 wallet + 11 prove subcommands, console, run, watch, deploy DAG + journal)',
-      'Node-free moonproof pkg with offline content-addressed cache and SHA-256 moonproof.lock',
-      'Zero-compose Bollard harness warm-cache sandboxes supporting Midnight Ledger 8 & Ledger 9',
-      'Indexer v4 client (9 WebSocket streams + Blockfrost) + native MCP server (6 tools, 4 resources, 9/9 eval)',
+      {
+        title: '32-command native CLI',
+        detail: 'Interactive console, watch mode, and resumable DAG deploys.',
+      },
+      {
+        title: 'Node-free package manager',
+        detail: 'Offline content-addressed cache pinned by SHA-256 lockfiles.',
+      },
+      {
+        title: 'Zero-compose Bollard devnets',
+        detail: 'Warm-cache local sandboxes for Ledger 8 and 9.',
+      },
+      {
+        title: 'Indexer v4 & MCP',
+        detail: '9 WebSocket streams, Blockfrost, and 6 MCP tools.',
+      },
     ],
     cliCommand: 'moonproof dev start --no-proof-server',
     links: [
@@ -831,7 +896,7 @@ export const App = () => (
     language: 'typescript',
     badge: '@moonproof/wallet · CAIP-372 v4.1.0',
     summary:
-      'Zero node:* browser discovery across 9 built-in adapters, Universal QR, and CAIP-372.',
+      'Browser-native discovery across 9 built-in adapters, Universal QR, and CAIP-372.',
     code: `import {
   MidnightWalletRegistry,
   createUniversalPairingSession,
@@ -892,7 +957,7 @@ curl -X POST http://127.0.0.1:6310/v1/tx/balance \\
     language: 'bash',
     badge: '5 Platforms · Zero-Key Chrome MV3',
     summary:
-      '5-platform Flutter app with local Rust Halo2 proving + strictly zero-key MV3 relay.',
+      '5-platform Flutter app with local Halo2 proving and a zero-key MV3 relay.',
     code: `# Create BIP44 m/44'/2400' keystore (Argon2id + AES-256-GCM)
 moonproof wallet new main
 
@@ -927,7 +992,7 @@ export const PLAYGROUND_SHOWCASE_VIEWS: PlaygroundShowcaseView[] = [
   {
     id: 'ide',
     label: 'Live IDE & dApp Preview',
-    windowTitle: 'playground.moonproof.dev · Counter + Live React dApp',
+    windowTitle: 'playground.moonproof.dev · Counter & Live React dApp',
     statusBadge: '3 Web Workers · Ledger 9 WASM',
     image: '/images/playground-ide.png',
     alt: 'Moonproof Web Playground IDE showing Compact Monaco editor, live React dApp preview, MP001-MP005 audit pass, and Halo2 ZKIR profiler',
@@ -942,7 +1007,7 @@ export const PLAYGROUND_SHOWCASE_VIEWS: PlaygroundShowcaseView[] = [
     image: '/images/playground-audit.png',
     alt: 'Moonproof Web Playground showing live MP001 direct-witness-disclosure and MP005 unconstrained-witness privacy findings with remediation hints',
     caption:
-      'Instant static taint analysis flags direct-witness-disclosure (MP001) and unconstrained-witness (MP005) leaks with remediation hints.',
+      'Instant static taint analysis catches MP001 and MP005 witness leaks with inline remediation hints.',
   },
 ];
 
@@ -952,7 +1017,7 @@ export const EDITOR_TARGETS: EditorTargetItem[] = [
     name: 'Browser Web Playground',
     badge: '3 Workers · WASM',
     description:
-      'Monaco Compact IDE, live esbuild-wasm React preview, 16-command REPL, and 9-language codegen with zero install.',
+      'Monaco Compact IDE, live React preview, 16-command REPL, and 9-language codegen with zero install.',
     href: '/guides/playground',
     linkLabel: 'Web Playground Guide',
   },
@@ -961,16 +1026,16 @@ export const EDITOR_TARGETS: EditorTargetItem[] = [
     name: 'VS Code & Cursor',
     badge: '6 Commands',
     description:
-      'TextMate grammar, inline MP001–MP005 squiggles, and 6 commands: Profile, Test, Audit, Check, Format, and Restart LSP.',
+      'TextMate grammar, inline MP001–MP005 squiggles, and 6 integrated commands for VS Code and Cursor.',
     href: '/guides/editor-and-lsp',
     linkLabel: 'VS Code & Cursor Setup',
   },
   {
     id: 'zed',
-    name: 'Zed + moonproof lsp',
+    name: 'Zed & moonproof lsp',
     badge: '5 Tasks · 20 LSP',
     description:
-      'Tree-sitter Compact queries, 20-capability Rust LSP, and 5 runnable tasks: profile, test, audit, check, and fmt.',
+      'Tree-sitter Compact queries, 20-capability Rust LSP, and 5 runnable tasks out of the box.',
     href: '/guides/editor-and-lsp',
     linkLabel: 'Zed & LSP Reference',
   },
@@ -981,7 +1046,7 @@ export const POLYGLOT_LANGUAGES: PolyglotLangExample[] = [
     id: 'rust',
     name: 'Rust',
     shortTag: 'Native',
-    dslFeature: 'Async Chain::invariants() builder + zero-copy RuntimeValue',
+    dslFeature: 'Async Chain::invariants() builder with zero-copy RuntimeValue.',
     binding: 'moonproof-testkit crate',
     installCmd: 'cargo add --dev moonproof-testkit',
     docHref: '/sdks/rust',
@@ -1030,9 +1095,9 @@ assert!(report.is_ok(), "{report}");`,
   {
     id: 'typescript',
     name: 'TypeScript',
-    shortTag: 'NAPI + WASM',
-    dslFeature: 'Fluent invariants(chain) builder + expect() simulator matchers',
-    binding: '@moonproof/node + @moonproof/test',
+    shortTag: 'NAPI · WASM',
+    dslFeature: 'Fluent invariants(chain) builder with expect() simulator matchers.',
+    binding: '@moonproof/node, @moonproof/test',
     installCmd: 'bun add -d @moonproof/node @moonproof/test',
     docHref: '/sdks/typescript',
     filename: 'tests/vault.invariants.test.ts',
@@ -1069,7 +1134,7 @@ await expect(report).toHoldAllInvariants();`,
     id: 'python',
     name: 'Python',
     shortTag: 'UniFFI',
-    dslFeature: '@suite.action / @suite.invariant decorators + context managers',
+    dslFeature: 'Decorator-driven actions and invariants with scoped context managers.',
     binding: 'moonproof (PyPI wheel, ctypes)',
     installCmd: 'pip install moonproof',
     docHref: '/sdks/ffi-languages#python',
@@ -1108,7 +1173,7 @@ assert report.passed, report.pretty`,
     id: 'go',
     name: 'Go',
     shortTag: 'cgo FFI',
-    dslFeature: 'Fluent Action/Invariant builder + TestingTB RequireInvariants(t, ...)',
+    dslFeature: 'Fluent Action and Invariant builder with TestingTB assertions.',
     binding: 'github.com/salamaashoush/moonproof-go',
     installCmd: 'go get github.com/salamaashoush/moonproof-go',
     docHref: '/sdks/ffi-languages#go',
@@ -1148,8 +1213,8 @@ assert report.passed, report.pretty`,
   {
     id: 'kotlin',
     name: 'Kotlin',
-    shortTag: 'JVM / UniFFI',
-    dslFeature: '@DslMarker suspend chain.invariants { } + vault.withWitness { }',
+    shortTag: 'JVM · UniFFI',
+    dslFeature: 'Coroutines-native @DslMarker blocks with scoped witness helpers.',
     binding: 'io.github.salamaashoush:moonproof (Maven Central)',
     installCmd: 'implementation("io.github.salamaashoush:moonproof:0.1.0")',
     docHref: '/sdks/ffi-languages#kotlin',
@@ -1187,7 +1252,7 @@ simulator().use { chain ->
     id: 'swift',
     name: 'Swift',
     shortTag: 'XCFramework',
-    dslFeature: '@resultBuilder Action/Invariant blocks + async/await withWitness',
+    dslFeature: 'Swift @resultBuilder blocks with async/await scoped witnesses.',
     binding: 'Moonproof Swift Package (macOS & Linux)',
     installCmd:
       '.package(url: "https://github.com/salamaashoush/moonproof-swift.git", from: "0.1.0")',
@@ -1224,7 +1289,7 @@ XCTAssertTrue(report.isOk, report.pretty)`,
     id: 'csharp',
     name: 'C#',
     shortTag: '.NET 8+',
-    dslFeature: 'await using ScopedWitnessAsync + Task-based Invariants() builder',
+    dslFeature: 'Task-based Invariants() builder with await using witness scopes.',
     binding: 'Moonproof NuGet package (cross-RID)',
     installCmd: 'dotnet add package Moonproof',
     docHref: '/sdks/ffi-languages#c-and-net',
@@ -1263,7 +1328,7 @@ report.EnsurePassed();`,
     id: 'ruby',
     name: 'Ruby',
     shortTag: 'RubyGems FFI',
-    dslFeature: 'instance_eval block DSL + vault.with_witness scoped block',
+    dslFeature: 'Idiomatic Ruby block DSL with scoped witness helpers.',
     binding: 'moonproof gem (precompiled platform gems)',
     installCmd: 'gem install moonproof',
     docHref: '/sdks/ffi-languages#ruby',
@@ -1300,8 +1365,8 @@ assert report.passed?, report.pretty`,
   {
     id: 'dart',
     name: 'Dart / Flutter',
-    shortTag: 'FRB Native + Web',
-    dslFeature: 'Dart cascade syntax (..action ..invariant) + expectInvariantsHold',
+    shortTag: 'FRB · Web',
+    dslFeature: 'Dart cascade syntax with typed assertions for Flutter and CLI.',
     binding: 'moonproof_sdk (local path · Flutter Rust Bridge)',
     installCmd: 'dart pub add moonproof_sdk --path crates/flutter-sdk',
     docHref: '/sdks/dart-flutter',
@@ -1441,7 +1506,7 @@ export const CAPABILITIES_MATRIX: CapabilityItem[] = [
     title: 'Universal Wallet & UI',
     badge: '9 Wallets · :6310',
     description:
-      'Rust wallet core, 14-route HTTP Wallet Server, 5-platform Desktop/Mobile app, zero-key Chrome MV3 extension, Shadow DOM UI, and React hooks.',
+      'Rust wallet core, 14-route HTTP server, native apps, and Shadow DOM React UI.',
     href: '/wallet/web-and-react',
     icon: 'wallet',
   },
@@ -1450,7 +1515,7 @@ export const CAPABILITIES_MATRIX: CapabilityItem[] = [
     title: 'Web Playground & LSP',
     badge: '3 Workers · 20 LSP',
     description:
-      'Browser WASM IDE with live esbuild-wasm React previews, 16-command REPL, 9 workspaces, plus native VS Code, Cursor, and Zed extensions.',
+      'Browser WASM IDE with live React previews, plus VS Code and Zed extensions.',
     href: '/guides/playground',
     icon: 'sim',
   },
@@ -1459,7 +1524,7 @@ export const CAPABILITIES_MATRIX: CapabilityItem[] = [
     title: 'MoonVM & Halo2 Prover',
     badge: '19× / 32-LRU',
     description:
-      'Register-slot bytecode VM (19× reads, 7.6× constructors) paired with a 32-circuit LRU Halo2 ProverEngine and 11-route proof server.',
+      '19× faster bytecode VM paired with a 32-circuit LRU Halo2 proof server.',
     href: '/reference/proof-server',
     icon: 'vm',
   },
@@ -1468,7 +1533,7 @@ export const CAPABILITIES_MATRIX: CapabilityItem[] = [
     title: 'Direct ZKIR v3.2',
     badge: '16/16 · -1 bit k',
     description:
-      'Compiles MoonIr directly to ZKIR v3.2 with a Halo2 k-reducing optimizer cutting a full bit of k on ECDSA plus native Ed25519.',
+      'Compiles MoonIr straight to ZKIR v3.2, cutting ECDSA Halo2 k by one bit.',
     href: '/reference/architecture',
     icon: 'zkir',
   },
@@ -1477,7 +1542,7 @@ export const CAPABILITIES_MATRIX: CapabilityItem[] = [
     title: 'Simulator & Invariants',
     badge: '9 Languages',
     description:
-      'Zero-Docker Ledger 8 & 9 simulation with 7-ADT state diffs, layered witnesses, live ZKIR verification, and delta-debugging shrinking.',
+      'Zero-Docker Ledger 9 simulation with 7-ADT diffs, live ZKIR checks, and shrinking.',
     href: '/guides/simulator',
     icon: 'shrink',
   },
@@ -1486,7 +1551,7 @@ export const CAPABILITIES_MATRIX: CapabilityItem[] = [
     title: 'Privacy Auditor',
     badge: 'MP001–MP005',
     description:
-      'Zero-ledger MoonIr taint analysis with 14 cryptographic sanitizers, SARIF 2.1.0 CI gates, and live transcript scanning.',
+      'Zero-ledger MoonIr taint analysis with 14 sanitizers, SARIF export, and transcript scanning.',
     href: '/guides/privacy-auditing',
     icon: 'shield',
   },
@@ -1495,7 +1560,7 @@ export const CAPABILITIES_MATRIX: CapabilityItem[] = [
     title: '5D Circuit Profiler',
     badge: 'k-cliff CI',
     description:
-      'Measures Halo2 k, opcode histograms, 85% k-cliff alerts, 5D block budgets, live DUST pricing, and .moonproof-profile gates.',
+      'Measures Halo2 k, 85% k-cliff warnings, 5D budgets, live DUST, and CI gates.',
     href: '/guides/profiling',
     icon: 'gauge',
   },
@@ -1504,7 +1569,7 @@ export const CAPABILITIES_MATRIX: CapabilityItem[] = [
     title: 'CLI, Pkg & Devnet',
     badge: '32 Cmds · Bollard',
     description:
-      'Node-free Compact package manager, zero-compose Bollard devnets, Indexer v4 + Blockfrost client, DAG deployer, and MCP server.',
+      'Offline Compact package manager, Bollard devnets, Indexer v4 client, and DAG deployer.',
     href: '/guides/package-manager',
     icon: 'pkg',
   },
@@ -1517,33 +1582,33 @@ export const WHY_MOONPROOF_POINTS: Array<{
 }> = [
   {
     num: '01',
-    title: 'Complete Midnight stack under one roof',
+    title: 'One unified Rust stack',
     detail:
-      'Wallets, React UI, Desktop/Mobile apps, Chrome MV3 extension, Browser Playground IDE, Halo2 prover, simulator, and CLI all share one Rust core.',
+      'Wallets, UI, playground, prover, simulator, and CLI share one core.',
   },
   {
     num: '02',
-    title: 'High-throughput proving & smaller circuits',
+    title: 'Faster proving, smaller circuits',
     detail:
-      '32-circuit LRU key caching fixes upstream 5-entry thrashing, while direct ZKIR v3.2 optimization cuts ECDSA Halo2 k by a full bit.',
+      '32-circuit LRU caching and ZKIR optimization cut ECDSA k by 1.',
   },
   {
     num: '03',
-    title: 'One simulator engine across 9 languages',
+    title: 'Nine idiomatic language SDKs',
     detail:
-      'Rust, TypeScript, Python, Go, Kotlin, Swift, C#, Ruby, and Dart all drive the same MoonVM, SimWorld, and InvariantDriver core.',
+      'Every SDK drives the exact same MoonVM and InvariantDriver engine.',
   },
   {
     num: '04',
-    title: 'Zero-ledger privacy & 5D budget gates',
+    title: 'Zero-ledger privacy & budgets',
     detail:
-      'Static MP001–MP005 taint analysis (14 sanitizers, SARIF 2.1.0) and .moonproof-profile checks catch leaks and k-cliffs in milliseconds.',
+      'Static MP001–MP005 taint analysis and 5D profiles run in milliseconds.',
   },
   {
     num: '05',
-    title: 'Built for both browsers and AI coding agents',
+    title: 'Built for browsers & agents',
     detail:
-      '3-worker Web Playground IDE for instant onboarding, plus strict --json CLI, 6 MCP tools, and /llms-full.txt lifting agent secure_pass@1 to 100%.',
+      'Browser Playground for onboarding; MCP and skills lift secure_pass@1 to 100%.',
   },
 ];
 

@@ -19,19 +19,19 @@ const BOTTOM_TARGETS = [
   {
     name: 'Local Simulator & Devnet',
     badge: 'In-Process · Bollard',
-    detail: 'Zero-Docker SimWorld with 7-ADT diffs plus warm-cache Bollard sandboxes.',
+    detail: 'Zero-Docker SimWorld with 7-ADT diffs and warm-cache Bollard sandboxes.',
     primary: true,
   },
   {
     name: 'Proof & Wallet Servers',
-    badge: '11 + 14 Routes',
-    detail: 'Native Halo2 ProverEngine (:6300, 32-LRU) and HTTP Wallet Server (:6310).',
+    badge: '11 & 14 Routes',
+    detail: 'Native Halo2 ProverEngine on :6300 and HTTP Wallet Server on :6310.',
     primary: false,
   },
   {
     name: 'Midnight L8 & L9 Networks',
     badge: 'Preprod · Mainnet',
-    detail: 'Indexer v4 (9 WS streams + Blockfrost), DAG deployer, and crash-safe journals.',
+    detail: 'Indexer v4 WebSockets, Blockfrost client, and crash-safe DAG deploys.',
     primary: false,
   },
   {
@@ -49,13 +49,11 @@ export function ArchitectureDiagram() {
         <div className="mp-section-header">
           <span className="mp-eyebrow">Full-Platform Rust Architecture</span>
           <h2 className="mp-section-title">
-            One Rust core powering wallets, playgrounds, provers, simulation, and
-            every SDK.
+            One Rust core powering every Midnight surface.
           </h2>
           <p className="mp-section-desc">
-            Every surface—from browser WASM playgrounds, React wallet kits, and
-            5-platform apps to high-throughput Halo2 proving, privacy auditing,
-            and 9-language SDKs—runs on the same verified Moonproof Rust core.
+            Wallets, browser playgrounds, Halo2 proving, privacy auditing, and 9
+            language SDKs all run on the same verified Rust core.
           </p>
         </div>
 
@@ -133,8 +131,8 @@ export function ArchitectureDiagram() {
               </h3>
               <p className="mp-arch-core-sub">
                 3-way differential conformance across 16 fixtures guarantees
-                bit-identical Ledger 8 &amp; 9 behavior across native binaries,
-                HTTP daemons, 9 host SDKs, and browser WASM workers.
+                bit-identical Ledger 8 &amp; 9 execution across native binaries,
+                daemons, SDKs, and WASM.
               </p>
             </div>
             <div className="mp-arch-pills">

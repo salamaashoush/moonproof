@@ -876,37 +876,54 @@
   margin: 0;
 }
 
-.mp-check-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
+.mp-highlight-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
-.mp-check-list li {
+.mp-highlight-card {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  font-size: 0.88rem;
-  line-height: 1.5;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--mp-border);
+  background: var(--mp-surface-muted);
+}
+
+html.rp-dark .mp-highlight-card,
+html.dark .mp-highlight-card {
+  background: rgba(129, 140, 248, 0.05);
+}
+
+.mp-highlight-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mp-highlight-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--mp-teal);
+  box-shadow: 0 0 0 3px var(--mp-teal-soft);
+  flex-shrink: 0;
+}
+
+.mp-highlight-title {
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.3;
   color: var(--mp-ink);
 }
 
-.mp-check-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--mp-teal-soft);
-  color: var(--mp-teal);
-  font-size: 0.72rem;
-  font-weight: 700;
-  flex-shrink: 0;
-  margin-top: 2px;
+.mp-highlight-detail {
+  font-size: 0.78rem;
+  line-height: 1.46;
+  color: var(--mp-ink-muted);
+  margin: 0;
 }
 
 .mp-surface-cli {
@@ -2467,6 +2484,25 @@
   color: var(--mp-indigo);
 }
 
+.mp-mcp-tool-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.mp-mcp-tool-chip {
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--mp-indigo-soft);
+  border: 1px solid var(--mp-indigo-border);
+  color: var(--mp-indigo);
+  white-space: nowrap;
+}
+
 .mp-mcp-footer {
   display: flex;
   align-items: center;
@@ -2747,6 +2783,7 @@
   }
 
   .mp-surface-selectors,
+  .mp-highlight-grid,
   .mp-insp-tabs,
   .mp-cap-grid,
   .mp-arch-tier-top,

@@ -1,3 +1,4 @@
+import { withBase } from '@rspress/core/runtime';
 import { Link } from '@rspress/core/theme';
 import { useState } from 'react';
 import { HERO_CODE_TABS, INSTALL_METHODS } from '../data/landingData';
@@ -69,9 +70,15 @@ export function HeroSection() {
               Get started in 60s
               <span aria-hidden="true">→</span>
             </Link>
-            <Link href="/wallet/web-and-react" className="mp-btn mp-btn-secondary">
-              Wallet &amp; dApp Stack
-            </Link>
+            <a
+              href={withBase('/playground/')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mp-btn mp-btn-secondary"
+            >
+              Try Playground
+              <span aria-hidden="true">↗</span>
+            </a>
             <a
               href="https://github.com/salamaashoush/moonproof"
               target="_blank"

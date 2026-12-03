@@ -8,6 +8,15 @@ import { handleTabListKeyDown } from './useTabListKeys';
 
 const MCP_TAB_IDS = MCP_SETUP_TABS.map((t) => t.id);
 
+const MCP_TOOLS = [
+  'compact_check',
+  'compact_test',
+  'compact_inspect',
+  'compact_profile',
+  'compact_docs',
+  'compact_fmt_fixup',
+] as const;
+
 export function AiMcpSection() {
   const [activeTabId, setActiveTabId] = useState(MCP_SETUP_TABS[0]!.id);
   const urlCopy = useCopyToClipboard();
@@ -45,9 +54,8 @@ export function AiMcpSection() {
           </h2>
           <p className="mp-section-desc">
             Give Claude Code, Cursor, or Zed deterministic compiler, simulator,
-            privacy, and circuit-budget feedback via <code>moonproof mcp</code>{' '}
-            and <code>moonproof agent init</code>. Every CLI command emits
-            strict <code>--json</code> on stdout.
+            and audit feedback via <code>moonproof mcp</code> and strict{' '}
+            <code>--json</code> CLI output.
           </p>
         </div>
 
@@ -66,12 +74,16 @@ export function AiMcpSection() {
                 </Link>
               </div>
               <p className="mp-llm-card-desc">
-                Zero-Node stdio MCP server with 6 atomic tools and 4 resources (
-                <code>compact_check</code>, <code>compact_test</code>,{' '}
-                <code>compact_inspect</code>, <code>compact_profile</code>,{' '}
-                <code>compact_docs</code>, <code>compact_fmt_fixup</code>)
-                plus scaffolded <code>AGENTS.md</code> and Compact Skills.
+                Zero-Node stdio MCP server with 6 atomic tools, 4 resources, and
+                scaffolded Compact skills.
               </p>
+              <div className="mp-mcp-tool-chips" aria-label="MCP tools">
+                {MCP_TOOLS.map((tool) => (
+                  <code key={tool} className="mp-mcp-tool-chip">
+                    {tool}
+                  </code>
+                ))}
+              </div>
             </div>
 
             <div className="mp-llm-card">
@@ -101,8 +113,8 @@ export function AiMcpSection() {
                 </div>
               </div>
               <p className="mp-llm-card-desc">
-                Concise llmstxt.org index mapping every guide, SDK page, CLI
-                command, and architecture reference with short summaries.
+                Concise llmstxt.org index mapping every guide, SDK, CLI command,
+                and reference.
               </p>
             </div>
 
@@ -133,8 +145,8 @@ export function AiMcpSection() {
                 </div>
               </div>
               <p className="mp-llm-card-desc">
-                Complete Moonproof developer documentation concatenated into one
-                clean Markdown file validated against the Rust source tree.
+                Complete developer documentation concatenated into one
+                source-verified Markdown file.
               </p>
             </div>
           </div>
@@ -205,7 +217,7 @@ export function AiMcpSection() {
 
               <div className="mp-mcp-footer">
                 <span>
-                  Run <code>moonproof agent init</code> to generate config +
+                  Run <code>moonproof agent init</code> to generate config and
                   Compact skills
                 </span>
                 <Link href="/reference/ai-agents" className="mp-mcp-link">

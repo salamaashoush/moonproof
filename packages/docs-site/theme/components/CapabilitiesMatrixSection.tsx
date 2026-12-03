@@ -76,9 +76,8 @@ export function CapabilitiesMatrixSection() {
             Eight core engines shipped in a single binary.
           </h2>
           <p className="mp-section-desc">
-            Every layer is built natively in Rust for Midnight Ledger 9, with
-            zero Node sidecars required for simulation, auditing, profiling, or
-            package management.
+            Built natively in Rust for Midnight Ledger 9 with zero Node sidecars
+            required.
           </p>
         </div>
 

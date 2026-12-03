@@ -328,9 +328,9 @@ export function InspectorShowcaseSection() {
             See every state delta, k-cliff, leak, and minimal counterexample.
           </h2>
           <p className="mp-section-desc">
-            Inspect contract execution without printf debugging. Moonproof
-            exposes structured state diffs, 5D circuit budgets, static taint
-            reports, and shrunk invariant traces from both CLI and SDKs.
+            Inspect contract execution without printf debugging. Structured
+            state diffs, 5D budgets, taint reports, and shrunk traces work
+            across CLI and SDKs.
           </p>
         </div>
 

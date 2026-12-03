@@ -32,10 +32,9 @@ export function PolyglotTestingSection() {
             One Rust simulator core. Idiomatic testing DSLs in 9 languages.
           </h2>
           <p className="mp-section-desc">
-            Every host SDK shares the exact same <code>SimWorld</code>, scoped
-            witness stack, and <code>InvariantDriver</code> shrinking engine.
-            Switch languages below to compare the same scoped-witness invariant
-            campaign in native syntax.
+            Every SDK shares the same <code>SimWorld</code>, scoped witness
+            stack, and <code>InvariantDriver</code> shrinking engine. Switch
+            languages below to compare native syntax.
           </p>
         </div>
 

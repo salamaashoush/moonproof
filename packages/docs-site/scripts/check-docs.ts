@@ -90,6 +90,8 @@ for (const file of markdownFiles) {
   anchorsByRoute.set(route.replace(/\/$/, '') || '/', slugs);
 }
 
+const STATIC_MOUNT_ROUTES = new Set(['/playground']);
+
 function validateInternalLink(
   file: string,
   line: number,
@@ -102,6 +104,7 @@ function validateInternalLink(
     : path.posix.resolve(fileDirRoute, routeRaw ?? '');
   if (!anchor && resolvedRaw && fs.existsSync(path.join(publicDir, resolvedRaw))) return;
   const route = resolvedRaw.replace(/\.html$/, '').replace(/\/$/, '') || '/';
+  if (!anchor && STATIC_MOUNT_ROUTES.has(route)) return;
   const slugs = anchorsByRoute.get(route);
   if (!slugs) {
     fail(file, line, `broken internal link: ${target}`);

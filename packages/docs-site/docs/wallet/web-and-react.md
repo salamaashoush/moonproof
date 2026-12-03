@@ -44,14 +44,10 @@ flowchart LR
   REG --> T_LOOP --> W_DESK
   REG --> T_QR --> W_MOB
 
-  classDef dapp fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
-  classDef reg fill:#ccfbf1,stroke:#0f766e,color:#042f2e
-  classDef tx fill:#ede9fe,stroke:#6d28d9,color:#2e1065
-  classDef wal fill:#f1f5f9,stroke:#475569,color:#0f172a
-  class DAPP dapp
-  class REG reg
-  class T_INJ,T_LOOP,T_QR tx
-  class W_EXT,W_DESK,W_MOB wal
+  class DAPP mpIndigo
+  class REG mpTeal
+  class T_INJ,T_LOOP,T_QR mpViolet
+  class W_EXT,W_DESK,W_MOB mpSlate
 ```
 
 ### Automatic transport selection (`connectWallet`)

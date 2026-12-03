@@ -5,6 +5,10 @@ description: Prototype, audit, profile, test, and deploy Midnight Compact contra
 
 # Browser Web Playground IDE
 
+:::tip Launch live in your browser
+Open the hosted static WebAssembly IDE directly at <a href="/playground/" target="_blank" rel="noopener noreferrer"><strong>Launch Moonproof Playground ↗</strong></a> (no install or Docker required).
+:::
+
 The Moonproof Web Playground (`playground/` backed by `crates/playground-wasm`) runs the Midnight Compact toolchain directly in the browser via WebAssembly. You can write Compact contracts, inspect Ledger 9 state, run static and dynamic privacy audits, profile Halo2 ZKIR budgets, execute TypeScript test suites, preview live React dApps, and deploy to live Midnight networks with zero Docker or CLI setup.
 
 ![Moonproof Web Playground IDE showing Compact Monaco editor, live dApp preview, privacy audit, and Halo2 ZKIR profile](/images/playground-ide.png)
@@ -35,14 +39,10 @@ flowchart LR
   PRV <-->|"Live Network RPC"| WW
   PAN <-->|"Audit / Trace / REPL"| SW
 
-  classDef ui fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
-  classDef sim fill:#ccfbf1,stroke:#0f766e,color:#042f2e
-  classDef lsp fill:#ede9fe,stroke:#6d28d9,color:#2e1065
-  classDef wallet fill:#f1f5f9,stroke:#475569,color:#0f172a
-  class ED,PRV,PAN ui
-  class SW sim
-  class LW lsp
-  class WW wallet
+  class ED,PRV,PAN mpIndigo
+  class SW mpTeal
+  class LW mpViolet
+  class WW mpSlate
 ```
 
 | Worker | Backing Module | Responsibilities |

@@ -40,14 +40,10 @@ flowchart TB
   IR --> AUD
   IR --> CG
 
-  classDef src fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
-  classDef ingest fill:#ede9fe,stroke:#6d28d9,color:#2e1065
-  classDef core fill:#ccfbf1,stroke:#0f766e,color:#042f2e
-  classDef engine fill:#dbeafe,stroke:#1d4ed8,color:#172554
-  class SRC src
-  class FORK,STOCK ingest
-  class IR core
-  class VM,ZKIR,AUD,CG engine
+  class SRC mpIndigo
+  class FORK,STOCK mpViolet
+  class IR mpTeal
+  class VM,ZKIR,AUD,CG mpSlate
 ```
 
 ### MoonVM register bytecode executor
@@ -93,12 +89,9 @@ flowchart LR
   TK --> UNI
   TK --> FRB
 
-  classDef sim fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
-  classDef tk fill:#ccfbf1,stroke:#0f766e,color:#042f2e
-  classDef bridge fill:#f1f5f9,stroke:#475569,color:#0f172a
-  class SIM sim
-  class TK tk
-  class RS,NAPI,UNI,FRB bridge
+  class SIM mpIndigo
+  class TK mpTeal
+  class RS,NAPI,UNI,FRB mpSlate
 ```
 
 ### Pull-stepper invariant fuzzing (`InvariantDriver`)
@@ -154,10 +147,8 @@ flowchart LR
   MP --> EQ
   LF --> EQ
 
-  classDef ref fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
-  classDef eq fill:#ccfbf1,stroke:#0f766e,color:#042f2e
-  class UP,MP,LF ref
-  class EQ eq
+  class UP,MP,LF mpIndigo
+  class EQ mpTeal
 ```
 
 Across constructors, stateful calls, and revert boundaries, Moonproof asserts byte-for-byte equivalence for:

@@ -18,12 +18,12 @@ export function BenchmarksSection() {
         <div className="mp-section-header">
           <span className="mp-eyebrow">Measured Engineering Results</span>
           <h2 className="mp-section-title">
-            Verified speedups on MoonVM and 9/9 agentic eval pass rates.
+            Measured speedups, verified against source.
           </h2>
           <p className="mp-section-desc">
-            Every number below is measured directly against the Moonproof
-            codebase: MoonVM register bytecode benchmarks, direct ZKIR v3.2
-            optimization, and the 9-task Compact agent evaluation suite.
+            Every number below runs directly against <code>MoonVM</code>,{' '}
+            <code>ZKIR v3.2</code>, and our 9-task Compact agent evaluation
+            suite.
           </p>
         </div>
 

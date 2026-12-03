@@ -388,14 +388,10 @@ flowchart LR
   REG --> T_LOOP --> W_DESK
   REG --> T_QR --> W_MOB
 
-  classDef dapp fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
-  classDef reg fill:#ccfbf1,stroke:#0f766e,color:#042f2e
-  classDef tx fill:#ede9fe,stroke:#6d28d9,color:#2e1065
-  classDef wal fill:#f1f5f9,stroke:#475569,color:#0f172a
-  class DAPP dapp
-  class REG reg
-  class T_INJ,T_LOOP,T_QR tx
-  class W_EXT,W_DESK,W_MOB wal
+  class DAPP mpIndigo
+  class REG mpTeal
+  class T_INJ,T_LOOP,T_QR mpViolet
+  class W_EXT,W_DESK,W_MOB mpSlate
 ```
 
 ### Automatic transport selection (`connectWallet`)
@@ -1300,6 +1296,10 @@ Explore each part of the Moonproof wallet stack in detail:
 
 # Browser Web Playground IDE
 
+:::tip Launch live in your browser
+Open the hosted static WebAssembly IDE directly at <a href="/playground/" target="_blank" rel="noopener noreferrer"><strong>Launch Moonproof Playground ↗</strong></a> (no install or Docker required).
+:::
+
 The Moonproof Web Playground (`playground/` backed by `crates/playground-wasm`) runs the Midnight Compact toolchain directly in the browser via WebAssembly. You can write Compact contracts, inspect Ledger 9 state, run static and dynamic privacy audits, profile Halo2 ZKIR budgets, execute TypeScript test suites, preview live React dApps, and deploy to live Midnight networks with zero Docker or CLI setup.
 
 ![Moonproof Web Playground IDE showing Compact Monaco editor, live dApp preview, privacy audit, and Halo2 ZKIR profile](/images/playground-ide.png)
@@ -1330,14 +1330,10 @@ flowchart LR
   PRV <-->|"Live Network RPC"| WW
   PAN <-->|"Audit / Trace / REPL"| SW
 
-  classDef ui fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
-  classDef sim fill:#ccfbf1,stroke:#0f766e,color:#042f2e
-  classDef lsp fill:#ede9fe,stroke:#6d28d9,color:#2e1065
-  classDef wallet fill:#f1f5f9,stroke:#475569,color:#0f172a
-  class ED,PRV,PAN ui
-  class SW sim
-  class LW lsp
-  class WW wallet
+  class ED,PRV,PAN mpIndigo
+  class SW mpTeal
+  class LW mpViolet
+  class WW mpSlate
 ```
 
 | Worker | Backing Module | Responsibilities |
@@ -1966,7 +1962,7 @@ sequenceDiagram
   Drv-->>Sess: CheckInvariant(invariant_index)
   Sess-->>Host: HostInvariantStep::CheckInvariant
   Host->>Sess: submit_invariant(None | Some(violation))
-  Note over Drv,Chain: On violation: 3-stage shrinker replays & captures ContractStateDiffs, then restores baseline
+  Note over Drv,Chain: On violation: 3-stage shrinker replays &<br/>captures ContractStateDiffs, then restores baseline
   Sess-->>Host: HostInvariantStep::Finished(ChainInvariantReport)
 ```
 
@@ -12353,14 +12349,10 @@ flowchart TB
   IR --> AUD
   IR --> CG
 
-  classDef src fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
-  classDef ingest fill:#ede9fe,stroke:#6d28d9,color:#2e1065
-  classDef core fill:#ccfbf1,stroke:#0f766e,color:#042f2e
-  classDef engine fill:#dbeafe,stroke:#1d4ed8,color:#172554
-  class SRC src
-  class FORK,STOCK ingest
-  class IR core
-  class VM,ZKIR,AUD,CG engine
+  class SRC mpIndigo
+  class FORK,STOCK mpViolet
+  class IR mpTeal
+  class VM,ZKIR,AUD,CG mpSlate
 ```
 
 ### MoonVM register bytecode executor
@@ -12406,12 +12398,9 @@ flowchart LR
   TK --> UNI
   TK --> FRB
 
-  classDef sim fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
-  classDef tk fill:#ccfbf1,stroke:#0f766e,color:#042f2e
-  classDef bridge fill:#f1f5f9,stroke:#475569,color:#0f172a
-  class SIM sim
-  class TK tk
-  class RS,NAPI,UNI,FRB bridge
+  class SIM mpIndigo
+  class TK mpTeal
+  class RS,NAPI,UNI,FRB mpSlate
 ```
 
 ### Pull-stepper invariant fuzzing (`InvariantDriver`)
@@ -12467,10 +12456,8 @@ flowchart LR
   MP --> EQ
   LF --> EQ
 
-  classDef ref fill:#e0e7ff,stroke:#4338ca,color:#1e1b4b
-  classDef eq fill:#ccfbf1,stroke:#0f766e,color:#042f2e
-  class UP,MP,LF ref
-  class EQ eq
+  class UP,MP,LF mpIndigo
+  class EQ mpTeal
 ```
 
 Across constructors, stateful calls, and revert boundaries, Moonproof asserts byte-for-byte equivalence for:

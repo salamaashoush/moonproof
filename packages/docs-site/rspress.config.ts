@@ -1,14 +1,35 @@
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from '@rspress/core';
-import mermaid from 'rspress-plugin-mermaid';
+import { defineConfig, type RspressPlugin } from '@rspress/core';
+import { RemarkCodeBlockToGlobalComponentPluginFactory } from 'rspress-plugin-devkit';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const basePath = process.env.DOCS_BASE_PATH ?? '/';
 
+function moonproofMermaidPlugin(): RspressPlugin {
+  const remarkMermaid = new RemarkCodeBlockToGlobalComponentPluginFactory({
+    components: [
+      {
+        lang: 'mermaid',
+        componentPath: path.join(here, 'theme/components/MoonproofMermaid.tsx'),
+        childrenProvider: () => [],
+        propsProvider: (code: string) => ({ code }),
+      },
+    ],
+  });
+  return {
+    name: 'moonproof-mermaid',
+    markdown: {
+      remarkPlugins: [remarkMermaid.remarkPlugin],
+      globalComponents: remarkMermaid.mdxComponents,
+    },
+    builderConfig: remarkMermaid.builderConfig,
+  };
+}
+
 export default defineConfig({
   root: path.join(here, 'docs'),
-  plugins: [mermaid()],
+  plugins: [moonproofMermaidPlugin()],
   globalStyles: path.join(here, 'theme/theme.css'),
   title: 'Moonproof',
   description:
@@ -86,7 +107,13 @@ export default defineConfig({
     nav: [
       { text: 'Getting Started', link: '/getting-started/overview' },
       { text: 'Wallets & UI', link: '/wallet/web-and-react' },
-      { text: 'Playground', link: '/guides/playground' },
+      {
+        text: 'Playground',
+        items: [
+          { text: 'Launch Playground ↗', link: `${basePath}playground/` },
+          { text: 'Playground Guide', link: '/guides/playground' },
+        ],
+      },
       { text: 'Guides', link: '/guides/simulator' },
       { text: 'SDKs', link: '/sdks/overview' },
       { text: 'Reference', link: '/reference/architecture' },
@@ -128,6 +155,10 @@ export default defineConfig({
         {
           text: 'Developer Platform',
           items: [
+            {
+              text: 'Launch Playground ↗',
+              link: `${basePath}playground/`,
+            },
             {
               text: 'Browser Web Playground IDE',
               link: '/guides/playground',

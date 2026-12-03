@@ -17,7 +17,7 @@ Full concatenated documentation for LLMs: /llms-full.txt
 - [CLI Keystore, Faucet & Networks](/guides/wallets-and-networks): Moonproof provides a native Rust CLI wallet (`moonproof-wallet` + `moonproof-keystore`) alongside dedicated web, HTTP server, desktop/mobile, and browser extension layers. Every la
 ## Developer Platform
 
-- [Browser Web Playground IDE](/guides/playground): The Moonproof Web Playground (`playground/` backed by `crates/playground-wasm`) runs the Midnight Compact toolchain directly in the browser via WebAssembly. You can write Compact c
+- [Browser Web Playground IDE](/guides/playground): :::tip Launch live in your browser
 - [Circuit Simulator & Invariants](/guides/simulator): Moonproof executes Midnight Compact contracts (`contract.mpir` / `MoonIr`) directly in memory on **MoonVM** in microseconds, with no Docker containers, no local node, and no full S
 - [Testing, Tracing & Coverage](/guides/testing-and-coverage): Moonproof separates fast local contract testing from Docker sandbox and testnet integration runs while keeping the **exact same contract API** across every execution layer.
 - [Privacy Auditing](/guides/privacy-auditing): Midnight contracts combine **private off-chain witnesses** with **public on-chain ledger state**. A single misplaced `disclose(...)`, arithmetic derivation, secret-dependent branch

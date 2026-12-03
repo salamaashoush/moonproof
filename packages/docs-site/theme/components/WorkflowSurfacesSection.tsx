@@ -44,13 +44,12 @@ export function WorkflowSurfacesSection() {
         <div className="mp-section-header">
           <span className="mp-eyebrow">Five Platform Pillars</span>
           <h2 className="mp-section-title">
-            Every layer of the Midnight developer &amp; wallet stack, natively integrated.
+            Every layer of Midnight, natively integrated.
           </h2>
           <p className="mp-section-desc">
-            From universal wallets, React UI, and browser playgrounds to{' '}
-            <code>MoonVM</code>, direct <code>ZKIR v3.2</code> proving,
-            in-process simulation, privacy auditing, and zero-compose devnets—one
-            Rust core powers every surface.
+            One Rust core powers wallets, browser playgrounds,{' '}
+            <code>MoonVM</code>, <code>ZKIR v3.2</code> proving, auditing, and
+            devnets.
           </p>
         </div>
 
@@ -107,16 +106,17 @@ export function WorkflowSurfacesSection() {
               </p>
             </div>
 
-            <ul className="mp-check-list">
-              {activeSurface.highlights.map((point) => (
-                <li key={point}>
-                  <span className="mp-check-mark" aria-hidden="true">
-                    ✓
-                  </span>
-                  <span>{point}</span>
-                </li>
+            <div className="mp-highlight-grid">
+              {activeSurface.highlights.map((item) => (
+                <div key={item.title} className="mp-highlight-card">
+                  <div className="mp-highlight-head">
+                    <span className="mp-highlight-dot" aria-hidden="true" />
+                    <span className="mp-highlight-title">{item.title}</span>
+                  </div>
+                  <p className="mp-highlight-detail">{item.detail}</p>
+                </div>
               ))}
-            </ul>
+            </div>
 
             <div className="mp-surface-cli">
               <span className="mp-terminal-prompt" aria-hidden="true">
