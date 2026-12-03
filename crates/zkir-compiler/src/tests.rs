@@ -28,8 +28,8 @@ use moonproof_ledger::zkir_v3::ir_instructions::{
 use moonproof_ledger::zkir_v3::ir_types::{IrType, IrValue};
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_runtime_ir::ir::{
-    AdtOpInvocation, Argument, BindingTarget, CircuitBody, Expression, FieldType, IntLit, Native,
-    MoonIr, Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
+    AdtOpInvocation, Argument, BindingTarget, CircuitBody, Expression, FieldType, IntLit, MoonIr,
+    Native, Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
 };
 use moonproof_runtime_ir::layout::{
     CURVE25519_SCALAR_MODULUS, ChunkOrder, SECP256R1_SCALAR_MODULUS, bytes_to_field_chunks,
@@ -2015,4 +2015,609 @@ fn unit_returning_witness_native_emits_no_private_inputs() {
     let pre = build_preimage(vec![Fr::from(5u64)], &[], vec![], vec![], vec![]);
     pre.check(&ir_source)
         .expect("unit witness native circuit must pass IrSource::check");
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn adder_caller_cross_contract_compiles_and_passes_live_ir_source_check() {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
+    use moonproof_ledger::base_crypto::hash::HashOutput;
+    use moonproof_ledger::base_crypto::time::Timestamp;
+    use moonproof_ledger::coin_structure::contract::ContractAddress;
+    use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+    use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
+    use moonproof_ledger::onchain_runtime::state::ContractState;
+    use moonproof_ledger::transient_crypto::proofs::Zkir;
+    use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
+    use moonproof_runtime::types::{CoinPublicKey, VerifierKey};
+    use moonproof_runtime::{
+        CallTreeOutcome, CalleeContract, CompactZswapLocalState, CrossContractSession,
+        IrExecutable, NoWitnesses,
+    };
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    let fixture = |name: &str| -> PathBuf {
+        let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        p.pop();
+        p.push("test-fixtures/contracts");
+        p.push(name);
+        p
+    };
+
+    let verifier_keys = |name: &str| -> HashMap<String, VerifierKey> {
+        std::fs::read_dir(fixture(name).join("keys"))
+            .unwrap()
+            .filter_map(|entry| {
+                let path = entry.unwrap().path();
+                let circuit = path
+                    .file_name()?
+                    .to_str()?
+                    .strip_suffix(".verifier")?
+                    .to_owned();
+                Some((circuit, VerifierKey::new(std::fs::read(&path).unwrap())))
+            })
+            .collect()
+    };
+
+    let load_exec = |name: &str| -> IrExecutable<NoWitnesses> {
+        IrExecutable::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
+            .unwrap()
+            .with_verifier_keys(verifier_keys(name))
+    };
+
+    let adder_exec = load_exec("adder");
+    let caller_exec = load_exec("adder_caller");
+
+    // 1. Compile both `adder` and `adder_caller` directly to ZKIR v3.2.
+    let adder_compiled = compile_contract_to_zkir(adder_exec.ir()).expect("compile adder");
+    let caller_compiled = compile_contract_to_zkir(caller_exec.ir()).expect("compile adder_caller");
+    assert!(caller_compiled.contains_key("add"));
+    assert!(caller_compiled.contains_key("addVia"));
+    assert!(caller_compiled.contains_key("addTwice"));
+
+    // Verify `add`'s entry-point hash immediates match the reference `adder_caller/zkir/add.zkir`.
+    let add_zkir_str = caller_compiled["add"].zkir_json.to_string();
+    assert!(
+        add_zkir_str.contains("\"0x09\"")
+            && add_zkir_str
+                .contains("\"0x825fb739fa394b48682db8f0add427f5dc4519e7fcd055651170aa35458d69\""),
+        "expected EntryPointBuf(\"add\").ep_hash() limbs in compiled ZKIR: {add_zkir_str}"
+    );
+
+    let mk_addr = |byte: u8| ContractAddress(HashOutput([byte; 32]));
+    let addr_val = |addr: ContractAddress| {
+        let mut obj = BTreeMap::new();
+        obj.insert("bytes".to_owned(), RuntimeValue::Bytes(addr.0.0.to_vec()));
+        RuntimeValue::Object(obj)
+    };
+
+    let deploy = |exec: &IrExecutable<NoWitnesses>, args: RuntimeValue| {
+        let exec_ir = Arc::new(exec.ir().clone());
+        let vks = verifier_keys(if exec_ir.circuits.iter().any(|c| c.name == "addVia") {
+            "adder_caller"
+        } else {
+            "adder"
+        });
+        async move {
+            IrExecutable::new(exec_ir, Arc::new(NoWitnesses))
+                .with_verifier_keys(vks)
+                .initialize(
+                    ConstructorContext {
+                        initial_private_state: RuntimeValue::Null,
+                        initial_zswap_local_state: CompactZswapLocalState::empty(CoinPublicKey(
+                            [0; 32],
+                        )),
+                        coin_public_key: CoinPublicKey([0; 32]),
+                        signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42; 32])
+                            .unwrap(),
+                        time: None,
+                    },
+                    args,
+                )
+                .await
+                .unwrap()
+                .initial_contract_state
+        }
+    };
+
+    let addr_adder = mk_addr(0xad);
+    let addr_caller = mk_addr(0xca);
+    let addr_relay = mk_addr(0x2e);
+
+    let adder_state = deploy(&adder_exec, RuntimeValue::Null).await;
+    let caller_state = deploy(&caller_exec, addr_val(addr_adder)).await;
+    let relay_state = deploy(&caller_exec, addr_val(addr_adder)).await;
+
+    let mut deployed: HashMap<ContractAddress, (&str, ContractState<InMemoryDB>)> = HashMap::new();
+    deployed.insert(addr_adder, ("adder", adder_state));
+    deployed.insert(addr_caller, ("adder_caller", caller_state.clone()));
+    deployed.insert(addr_relay, ("adder_caller", relay_state));
+
+    let make_ctx =
+        |address: ContractAddress, state: ContractState<InMemoryDB>| CircuitCallContext {
+            contract_address: address,
+            contract_state: state,
+            private_state: RuntimeValue::Null,
+            ledger_parameters: INITIAL_PARAMETERS.clone(),
+            coin_public_key: CoinPublicKey([0; 32]),
+            tblock: Timestamp::from_secs(0),
+        };
+
+    let build_transcript_preimage =
+        |input: &AlignedValue,
+         output: &AlignedValue,
+         private_outputs: &[AlignedValue],
+         public_transcript: &[Op<ResultModeGather, InMemoryDB>],
+         popeq_reads: &[AlignedValue],
+         comm_rand: Fr,
+         entry_point: &'static str| {
+            let mut inputs = Vec::new();
+            ValueReprAlignedValue(input.clone()).field_repr(&mut inputs);
+            let mut outputs = Vec::new();
+            ValueReprAlignedValue(output.clone()).field_repr(&mut outputs);
+            let mut private_transcript = Vec::new();
+            for obs in private_outputs {
+                ValueReprAlignedValue(obs.clone()).field_repr(&mut private_transcript);
+            }
+            let mut verify_ops: Vec<Op<ResultModeVerify, InMemoryDB>> = Vec::new();
+            let mut read_iter = popeq_reads.iter();
+            let mut public_transcript_outputs = Vec::new();
+            for op in public_transcript {
+                match op {
+                    Op::Idx { path, .. } if path.is_empty() => {}
+                    Op::Ins { n: 0, .. } => {}
+                    Op::Popeq { cached, .. } => {
+                        let read_val = read_iter.next().expect("popeq read result").clone();
+                        ValueReprAlignedValue(read_val.clone())
+                            .field_repr(&mut public_transcript_outputs);
+                        verify_ops.push(Op::Popeq {
+                            cached: *cached,
+                            result: read_val,
+                        });
+                    }
+                    other => {
+                        verify_ops.push(other.clone().translate(|()| unreachable!("non-popeq op")));
+                    }
+                }
+            }
+            assert!(read_iter.next().is_none(), "all popeq reads consumed");
+            let mut public_transcript_inputs = Vec::new();
+            for op in &verify_ops {
+                op.field_repr(&mut public_transcript_inputs);
+            }
+            let mut comm_elems = inputs.clone();
+            comm_elems.extend_from_slice(&outputs);
+            let comm = transient_commit(&comm_elems[..], comm_rand);
+            let preimage = ProofPreimage {
+                inputs,
+                private_transcript,
+                public_transcript_inputs,
+                public_transcript_outputs,
+                binding_input: Fr::from(999u64),
+                communications_commitment: Some((comm, comm_rand)),
+                key_location: KeyLocation(Cow::Borrowed(entry_point)),
+            };
+            (preimage, verify_ops.len())
+        };
+
+    // Helper: run a call tree to completion against `deployed`.
+    let run_tree = |circuit: &'static str, args: RuntimeValue| {
+        let caller_exec_ref = &caller_exec;
+        let deployed_ref = &deployed;
+        let ctx = make_ctx(addr_caller, caller_state.clone());
+        async move {
+            let mut session = CrossContractSession::new();
+            let mut rng = StdRng::seed_from_u64(7);
+            loop {
+                match caller_exec_ref
+                    .execute_call_tree(&mut rng, circuit, ctx.clone(), args.clone(), &mut session)
+                    .await
+                    .unwrap()
+                {
+                    CallTreeOutcome::Executed(res) => return *res,
+                    CallTreeOutcome::CalleeRequired(addr) => {
+                        let (name, state) = deployed_ref.get(&addr).expect("deployed callee");
+                        let callee_ir = Arc::new(load_exec(name).ir().clone());
+                        session.bind_callee(
+                            addr,
+                            CalleeContract {
+                                ir: callee_ir,
+                                state: state.clone(),
+                                verifier_keys: verifier_keys(name),
+                            },
+                        );
+                    }
+                }
+            }
+        }
+    };
+
+    // 2. Single cross-contract call `adder_caller::add(5)` -> live IrSource::check on caller & callee!
+    let add_tree = run_tree("add", RuntimeValue::Int(5)).await;
+    assert_eq!(add_tree.callees.len(), 1);
+    let (mut add_pre, add_ops) = build_transcript_preimage(
+        &add_tree.root.input,
+        &add_tree.root.output,
+        &add_tree.root.private_transcript_outputs,
+        &add_tree.root.public_transcript,
+        &add_tree.root.popeq_read_results,
+        Fr::from(111u64),
+        "add",
+    );
+    let add_skips = caller_compiled["add"]
+        .ir_source
+        .check(&add_pre)
+        .expect("adder_caller::add must pass live IrSource::check");
+    assert_eq!(add_skips.len(), add_ops);
+    assert!(add_skips.iter().all(Option::is_none));
+
+    // Verify callee `adder::add` also passes live IrSource::check with its shared comm_rand!
+    let callee_call = &add_tree.callees[0];
+    let (callee_pre, callee_ops) = build_transcript_preimage(
+        &callee_call.input,
+        &callee_call.output,
+        &callee_call.private_transcript_outputs,
+        &callee_call.public_transcript,
+        &callee_call.popeq_read_results,
+        callee_call.communication_commitment_rand,
+        "add",
+    );
+    let callee_skips = adder_compiled["add"]
+        .ir_source
+        .check(&callee_pre)
+        .expect("callee adder::add must pass live IrSource::check");
+    assert_eq!(callee_skips.len(), callee_ops);
+    assert!(callee_skips.iter().all(Option::is_none));
+
+    // Negative check: tampering return value or cc_rand in private_transcript must fail IrSource::check!
+    let orig_ret = add_pre.private_transcript[0];
+    add_pre.private_transcript[0] = orig_ret + Fr::from(1u64);
+    assert!(
+        caller_compiled["add"].ir_source.check(&add_pre).is_err(),
+        "tampered callee return value must fail IrSource::check"
+    );
+    add_pre.private_transcript[0] = orig_ret;
+    add_pre.private_transcript[1] = add_pre.private_transcript[1] + Fr::from(1u64);
+    assert!(
+        caller_compiled["add"].ir_source.check(&add_pre).is_err(),
+        "tampered cc_rand must fail IrSource::check"
+    );
+
+    // 3. Two sequential cross-contract calls: `adder_caller::addTwice(3)`.
+    let twice_tree = run_tree("addTwice", RuntimeValue::Int(3)).await;
+    assert_eq!(twice_tree.callees.len(), 2);
+    let (twice_pre, twice_ops) = build_transcript_preimage(
+        &twice_tree.root.input,
+        &twice_tree.root.output,
+        &twice_tree.root.private_transcript_outputs,
+        &twice_tree.root.public_transcript,
+        &twice_tree.root.popeq_read_results,
+        Fr::from(222u64),
+        "addTwice",
+    );
+    let twice_skips = caller_compiled["addTwice"]
+        .ir_source
+        .check(&twice_pre)
+        .expect("adder_caller::addTwice must pass live IrSource::check");
+    assert_eq!(twice_skips.len(), twice_ops);
+    assert!(twice_skips.iter().all(Option::is_none));
+
+    // 4. Nested relay cross-contract call with contract address argument: `adder_caller::addVia(RELAY, 4)`.
+    let via_tree = run_tree(
+        "addVia",
+        RuntimeValue::Array(vec![addr_val(addr_relay), RuntimeValue::Int(4)]),
+    )
+    .await;
+    assert_eq!(via_tree.callees.len(), 2);
+    let (via_pre, via_ops) = build_transcript_preimage(
+        &via_tree.root.input,
+        &via_tree.root.output,
+        &via_tree.root.private_transcript_outputs,
+        &via_tree.root.public_transcript,
+        &via_tree.root.popeq_read_results,
+        Fr::from(333u64),
+        "addVia",
+    );
+    let via_skips = caller_compiled["addVia"]
+        .ir_source
+        .check(&via_pre)
+        .expect("adder_caller::addVia must pass live IrSource::check");
+    assert_eq!(via_skips.len(), via_ops);
+    assert!(via_skips.iter().all(Option::is_none));
+
+    // Relay frame (`adder_caller::add`) must also pass live IrSource::check!
+    let relay_call = &via_tree.callees[1];
+    let (relay_pre, relay_ops) = build_transcript_preimage(
+        &relay_call.input,
+        &relay_call.output,
+        &relay_call.private_transcript_outputs,
+        &relay_call.public_transcript,
+        &relay_call.popeq_read_results,
+        relay_call.communication_commitment_rand,
+        "add",
+    );
+    let relay_skips = caller_compiled["add"]
+        .ir_source
+        .check(&relay_pre)
+        .expect("relay adder_caller::add must pass live IrSource::check");
+    assert_eq!(relay_skips.len(), relay_ops);
+    assert!(relay_skips.iter().all(Option::is_none));
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
+    use std::sync::Arc;
+
+    use moonproof_ledger::base_crypto::hash::HashOutput;
+    use moonproof_ledger::base_crypto::time::Timestamp;
+    use moonproof_ledger::coin_structure::contract::ContractAddress;
+    use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
+    use moonproof_ledger::onchain_runtime::state::ContractState;
+    use moonproof_ledger::transient_crypto::proofs::Zkir;
+    use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
+    use moonproof_runtime::types::CoinPublicKey;
+    use moonproof_runtime::{
+        CallTreeOutcome, CalleeContract, CompactZswapLocalState, CrossContractSession,
+        IrExecutable, NoWitnesses,
+    };
+    use moonproof_runtime_ir::ir::ContractCircuitSig;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    // Build a simple callee contract `Echo` with circuit `inc(x: Field) -> Field { x + 1 }`
+    // and unit-returning 0-arg `ping() -> ()`.
+    let mut echo_ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    echo_ir.add_circuit(CircuitBody {
+        name: "inc".to_owned(),
+        internal_name: "_inc".to_owned(),
+        internal_uniq: None,
+        exported: true,
+        pure: false,
+        proof: true,
+        arguments: vec![Argument {
+            name: "x".to_owned(),
+            arg_type: TypeDescriptor::Field,
+        }],
+        result_type: TypeDescriptor::Field,
+        body: Statement::Expr {
+            value: Expression::Binop {
+                op: "+".to_owned(),
+                bits: None,
+                of_type: Some(TypeDescriptor::Field),
+                left: Box::new(Expression::Var {
+                    name: "x".to_owned(),
+                }),
+                right: Box::new(Expression::Literal {
+                    value: RuntimeValue::Int(1),
+                }),
+            },
+        },
+    });
+    let unit_ty = TypeDescriptor::Tuple { types: vec![] };
+    echo_ir.add_circuit(CircuitBody {
+        name: "ping".to_owned(),
+        internal_name: "_ping".to_owned(),
+        internal_uniq: None,
+        exported: true,
+        pure: false,
+        proof: true,
+        arguments: vec![],
+        result_type: unit_ty.clone(),
+        body: Statement::Expr {
+            value: Expression::Tuple { items: vec![] },
+        },
+    });
+    echo_ir.constructor.register_operations = vec!["inc".to_owned(), "ping".to_owned()];
+
+    let echo_contract_ty = TypeDescriptor::Contract {
+        name: "Echo".to_owned(),
+        circuits: vec![
+            ContractCircuitSig {
+                name: "inc".to_owned(),
+                argument_types: vec![TypeDescriptor::Field],
+                result_type: TypeDescriptor::Field,
+            },
+            ContractCircuitSig {
+                name: "ping".to_owned(),
+                argument_types: vec![],
+                result_type: unit_ty,
+            },
+        ],
+    };
+
+    // Build caller with `maybe_inc(flag: Boolean, target: Contract<Echo>, x: Field) -> Field`:
+    //   if flag { target.ping(); target.inc(x) } else { x }
+    let mut caller_ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    caller_ir.contracts.push(echo_contract_ty.clone());
+    caller_ir.add_circuit(CircuitBody {
+        name: "maybe_inc".to_owned(),
+        internal_name: "_maybe_inc".to_owned(),
+        internal_uniq: None,
+        exported: true,
+        pure: false,
+        proof: true,
+        arguments: vec![
+            Argument {
+                name: "flag".to_owned(),
+                arg_type: TypeDescriptor::Boolean,
+            },
+            Argument {
+                name: "target".to_owned(),
+                arg_type: echo_contract_ty.clone(),
+            },
+            Argument {
+                name: "x".to_owned(),
+                arg_type: TypeDescriptor::Field,
+            },
+        ],
+        result_type: TypeDescriptor::Field,
+        body: Statement::If {
+            cond: Expression::Var {
+                name: "flag".to_owned(),
+            },
+            then: Box::new(Statement::Seq {
+                items: vec![
+                    Statement::Expr {
+                        value: Expression::ContractCall {
+                            circuit: "ping".to_owned(),
+                            address: Box::new(Expression::Var {
+                                name: "target".to_owned(),
+                            }),
+                            address_type: echo_contract_ty.clone(),
+                            arguments: vec![],
+                        },
+                    },
+                    Statement::Expr {
+                        value: Expression::ContractCall {
+                            circuit: "inc".to_owned(),
+                            address: Box::new(Expression::Var {
+                                name: "target".to_owned(),
+                            }),
+                            address_type: echo_contract_ty,
+                            arguments: vec![Expression::Var {
+                                name: "x".to_owned(),
+                            }],
+                        },
+                    },
+                ],
+            }),
+            r#else: Some(Box::new(Statement::Expr {
+                value: Expression::Var {
+                    name: "x".to_owned(),
+                },
+            })),
+        },
+    });
+
+    let maybe_inc_ir =
+        compile_circuit_to_ir_source(&caller_ir, "maybe_inc").expect("compile maybe_inc");
+
+    let echo_addr = ContractAddress(HashOutput([0xee; 32]));
+    let caller_addr = ContractAddress(HashOutput([0xcc; 32]));
+    let mut addr_obj = BTreeMap::new();
+    addr_obj.insert("bytes".to_owned(), RuntimeValue::Bytes(vec![0xee; 32]));
+    let target_val = RuntimeValue::Object(addr_obj);
+
+    let caller_exec = IrExecutable::new(Arc::new(caller_ir), Arc::new(NoWitnesses));
+    let ctx = CircuitCallContext {
+        contract_address: caller_addr,
+        contract_state: ContractState::<InMemoryDB>::default(),
+        private_state: RuntimeValue::Null,
+        ledger_parameters: INITIAL_PARAMETERS.clone(),
+        coin_public_key: CoinPublicKey([0; 32]),
+        tblock: Timestamp::from_secs(0),
+    };
+
+    let build_from_res = |res: &moonproof_runtime::ExecuteCircuitResult| {
+        let mut inputs = Vec::new();
+        ValueReprAlignedValue(res.input.clone()).field_repr(&mut inputs);
+        let mut outputs = Vec::new();
+        ValueReprAlignedValue(res.output.clone()).field_repr(&mut outputs);
+        let mut private_transcript = Vec::new();
+        for obs in &res.private_transcript_outputs {
+            ValueReprAlignedValue(obs.clone()).field_repr(&mut private_transcript);
+        }
+        let mut public_transcript_inputs = Vec::new();
+        for op in &res.public_transcript {
+            let vop: Op<ResultModeVerify, InMemoryDB> =
+                op.clone().translate(|()| unreachable!("no popeq"));
+            vop.field_repr(&mut public_transcript_inputs);
+        }
+        build_preimage(
+            inputs,
+            &outputs,
+            private_transcript,
+            public_transcript_inputs,
+            vec![],
+        )
+    };
+
+    // Taken branch (flag = true): executes both `ping()` (0-arg, unit return) and `inc(10) -> 11`!
+    let echo_ir = Arc::new(echo_ir);
+    let echo_state = IrExecutable::new(Arc::clone(&echo_ir), Arc::new(NoWitnesses))
+        .initialize(
+            ConstructorContext {
+                initial_private_state: RuntimeValue::Null,
+                initial_zswap_local_state: CompactZswapLocalState::empty(CoinPublicKey([0; 32])),
+                coin_public_key: CoinPublicKey([0; 32]),
+                signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42; 32])
+                    .unwrap(),
+                time: None,
+            },
+            RuntimeValue::Null,
+        )
+        .await
+        .expect("initialize Echo callee")
+        .initial_contract_state;
+
+    let mut session = CrossContractSession::new();
+    session.bind_callee(
+        echo_addr,
+        CalleeContract {
+            ir: echo_ir,
+            state: echo_state,
+            verifier_keys: std::collections::HashMap::new(),
+        },
+    );
+    let taken_args = RuntimeValue::Array(vec![
+        RuntimeValue::Bool(true),
+        target_val.clone(),
+        RuntimeValue::Int(10),
+    ]);
+    let CallTreeOutcome::Executed(taken) = caller_exec
+        .execute_call_tree(
+            &mut StdRng::seed_from_u64(1),
+            "maybe_inc",
+            ctx.clone(),
+            taken_args,
+            &mut session,
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("expected executed");
+    };
+    assert_eq!(taken.callees.len(), 2);
+    let taken_pre = build_from_res(&taken.root);
+    // ping: 0 ret + 1 cc_rand; inc: 1 ret + 1 cc_rand -> 3 total private transcript elements!
+    assert_eq!(taken_pre.private_transcript.len(), 3);
+    let taken_skips = maybe_inc_ir
+        .check(&taken_pre)
+        .expect("taken guarded cross-contract branch must pass IrSource::check");
+    assert_eq!(taken_skips.len(), 18); // 9 impact ops per call * 2 calls
+    assert!(taken_skips.iter().all(Option::is_none));
+
+    // Untaken branch (flag = false): 0 callees, empty private & public transcripts, 18 skipped impact ops!
+    let untaken_args = RuntimeValue::Array(vec![
+        RuntimeValue::Bool(false),
+        target_val,
+        RuntimeValue::Int(10),
+    ]);
+    let CallTreeOutcome::Executed(untaken) = caller_exec
+        .execute_call_tree(
+            &mut StdRng::seed_from_u64(2),
+            "maybe_inc",
+            ctx,
+            untaken_args,
+            &mut session,
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("expected executed");
+    };
+    assert!(untaken.callees.is_empty());
+    let untaken_pre = build_from_res(&untaken.root);
+    assert_eq!(untaken_pre.private_transcript.len(), 0);
+    assert_eq!(untaken_pre.public_transcript_inputs.len(), 0);
+    let untaken_skips = maybe_inc_ir
+        .check(&untaken_pre)
+        .expect("untaken guarded cross-contract branch must pass IrSource::check");
+    assert_eq!(untaken_skips.len(), 18);
+    assert!(untaken_skips.iter().all(Option::is_some));
 }

@@ -27,6 +27,7 @@ moonproof-simulator = { workspace = true }
 moonproof-privacy-audit = { workspace = true }
 moonproof-codegen-core = { workspace = true }
 moonproof-codegen = { workspace = true }
+rand = { workspace = true }
 tokio = { workspace = true, features = ["rt", "macros"] }
 
 [lints]

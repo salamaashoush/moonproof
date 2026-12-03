@@ -11,12 +11,12 @@ use std::sync::Arc;
 use moonproof_codegen::{Lang, emit};
 use moonproof_codegen_core::ContentAddressedManifest;
 use moonproof_codegen_core::load::typed_contract_ir;
+use moonproof_ledger::base_crypto::hash::{HashOutput, PersistentHashWriter};
+use moonproof_ledger::base_crypto::repr::BinaryHashRepr;
 use moonproof_ledger::onchain_runtime::ops::Op;
 use moonproof_ledger::onchain_runtime::result_mode::ResultModeVerify;
 use moonproof_ledger::transient_crypto::curve::Fr;
 use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
-use moonproof_ledger::base_crypto::hash::{HashOutput, PersistentHashWriter};
-use moonproof_ledger::base_crypto::repr::BinaryHashRepr;
 use moonproof_ledger::transient_crypto::hash::{transient_commit, transient_hash};
 use moonproof_ledger::transient_crypto::proofs::{KeyLocation, ProofPreimage, Zkir};
 use moonproof_ledger::transient_crypto::repr::FieldRepr;
@@ -28,6 +28,11 @@ use moonproof_zkir_compiler::{compile_contract_to_zkir, emit_contract_artifacts}
 
 const PACT_SECRET_COUNTER_MPIR: &[u8] = include_bytes!("fixtures/pact_secret_counter.mpir");
 const PACT_SHIELDED_VAULT_MPIR: &[u8] = include_bytes!("fixtures/pact_shielded_vault.mpir");
+const PACT_OWLID_TRUST_MPIR: &[u8] = include_bytes!("fixtures/pact_owlid_trust_registry.mpir");
+const PACT_OWLID_IDENTITY_MPIR: &[u8] =
+    include_bytes!("fixtures/pact_owlid_identity_registry.mpir");
+const PACT_OWLID_PREDICATE_MPIR: &[u8] =
+    include_bytes!("fixtures/pact_owlid_predicate_registry.mpir");
 
 fn build_preimage(res: &ExecuteCircuitResult, entry_point: &'static str) -> (ProofPreimage, usize) {
     let mut inputs = Vec::new();
@@ -277,11 +282,113 @@ async fn pact_shielded_vault_constructor_guard_and_enum_e2e() {
     );
     assert!(rust_sdk.source.contains("fn deposit"));
     let ts_sdk = emit(&typed, Lang::Ts).expect("emit TS SDK");
-    assert!(ts_sdk.source.contains("initial_owner"), "TS SDK missing typed constructor arg");
+    assert!(
+        ts_sdk.source.contains("initial_owner"),
+        "TS SDK missing typed constructor arg"
+    );
     assert!(
         ts_sdk.source.contains("VaultMode") || ts_sdk.source.contains("vault_mode"),
         "TS SDK missing vault_mode enum:\n{}",
         ts_sdk.source
     );
     assert!(ts_sdk.source.contains("deposit("));
+}
+
+#[tokio::test]
+async fn pact_owlid_suite_compiles_zkir_executes_and_generates_sdks() {
+    for (name, bytes, expected_min_circuits) in [
+        ("trust_registry", PACT_OWLID_TRUST_MPIR, 19usize),
+        ("identity_registry", PACT_OWLID_IDENTITY_MPIR, 16usize),
+        ("predicate_registry", PACT_OWLID_PREDICATE_MPIR, 14usize),
+    ] {
+        let ir = Arc::new(from_cbor_slice(bytes).unwrap_or_else(|e| panic!("decode {name}: {e}")));
+        assert_eq!(ir.schema_version, 3, "{name} schema_version");
+        assert_eq!(
+            ir.frontend.as_ref().map(|f| &f.language),
+            Some(&FrontendLanguage::Pact5),
+            "{name} frontend"
+        );
+        let compiled = compile_contract_to_zkir(&ir)
+            .unwrap_or_else(|e| panic!("compile {name} to ZKIR v3.2: {e}"));
+        assert!(
+            compiled.len() >= expected_min_circuits,
+            "{name}: expected >= {expected_min_circuits} ZKIR circuits, got {}",
+            compiled.len()
+        );
+        let artifacts = emit_contract_artifacts(&ir)
+            .unwrap_or_else(|e| panic!("emit artifacts for {name}: {e}"));
+        assert_eq!(artifacts.bzkir.len(), compiled.len());
+
+        let typed = typed_contract_ir(name, (*ir).clone(), ContentAddressedManifest::default())
+            .unwrap_or_else(|e| panic!("typed_contract_ir {name}: {e}"));
+        let rust_sdk =
+            emit(&typed, Lang::Rust).unwrap_or_else(|e| panic!("Rust SDK for {name}: {e}"));
+        assert_ne!(rust_sdk.source, "");
+        let ts_sdk = emit(&typed, Lang::Ts).unwrap_or_else(|e| panic!("TS SDK for {name}: {e}"));
+        assert_ne!(ts_sdk.source, "");
+    }
+
+    // Live execution + ZKIR v3.2 IrSource::check on OwlID `trust_registry`!
+    let trust_ir = Arc::new(from_cbor_slice(PACT_OWLID_TRUST_MPIR).expect("decode trust_registry"));
+    let trust_compiled = compile_contract_to_zkir(&trust_ir).expect("compile trust_registry ZKIR");
+
+    let owner_sk = [0x24u8; 32];
+    let mut hasher = PersistentHashWriter::default();
+    owner_sk.binary_repr(&mut hasher);
+    let HashOutput(owner_id) = hasher.finalize();
+
+    let witnesses = Arc::new(ScriptedWitnesses::new().with_const(
+        "wit_guard_sk",
+        RuntimeValue::Bytes(owner_sk.to_vec()),
+        RuntimeValue::Null,
+    ));
+    let exec = Arc::new(IrExecutable::new(Arc::clone(&trust_ir), witnesses));
+    let mut sim = CircuitSimulator::deploy(exec, RuntimeValue::Bytes(owner_id.to_vec()))
+        .await
+        .expect("deploy Pact OwlID trust_registry on Ledger 9");
+
+    // Register an issuer on-chain and verify live ZKIR v3.2 IrSource::check!
+    let issuer_pk = [0x11u8; 32];
+    let issuer_name = [0x55u8; 32];
+    let reg_res = sim
+        .call(
+            "register_issuer",
+            RuntimeValue::Array(vec![
+                RuntimeValue::Bytes(issuer_pk.to_vec()),
+                RuntimeValue::Bytes(issuer_name.to_vec()),
+            ]),
+        )
+        .await
+        .expect("execute OwlID trust_registry::register_issuer");
+
+    let (preimage, op_count) = build_preimage(&reg_res, "register_issuer");
+    let reg_circuit = trust_compiled
+        .get("register_issuer")
+        .expect("register_issuer ZKIR");
+    let skips = reg_circuit
+        .ir_source
+        .check(&preimage)
+        .expect("LIVE midnight-zkir 3.2.1 IrSource::check FAILED on OwlID register_issuer!");
+    assert_eq!(
+        skips.iter().filter(|s| s.is_none()).count(),
+        op_count,
+        "executed impact count mismatch (skips={skips:?})"
+    );
+
+    // Query `is_trusted(issuer_pk)` -> true + ZKIR v3.2 check!
+    let trusted_res = sim
+        .call("is_trusted", RuntimeValue::Bytes(issuer_pk.to_vec()))
+        .await
+        .expect("execute OwlID trust_registry::is_trusted");
+    assert_eq!(trusted_res.result, RuntimeValue::Bool(true));
+
+    let (t_preimage, t_ops) = build_preimage(&trusted_res, "is_trusted");
+    let t_skips = trust_compiled
+        .get("is_trusted")
+        .expect("is_trusted ZKIR")
+        .ir_source
+        .check(&t_preimage)
+        .expect("LIVE midnight-zkir 3.2.1 IrSource::check FAILED on OwlID is_trusted!");
+    assert_eq!(t_skips.len(), t_ops);
+    assert!(t_skips.iter().all(Option::is_none));
 }

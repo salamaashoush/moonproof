@@ -12,15 +12,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
 use ethnum::{I256, U256};
+use moonproof_ledger::onchain_runtime::state::EntryPointBuf;
 use moonproof_runtime_ir::ir::{
-    AdtOpInvocation, Argument, CircuitBody, Expression, FieldType, IntLit, Native, MoonIr,
-    Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
+    AdtOpInvocation, Argument, CircuitBody, ContractCircuitSig, Expression, FieldType, IntLit,
+    MoonIr, Native, Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
 };
-use moonproof_runtime_ir::{RuntimeValue, canonical_intrinsic_name};
 use moonproof_runtime_ir::layout::{
     AtomLayout, ChunkOrder, FR_BYTES_STORED, FieldLayout, bytes_field_slots, bytes_to_field_chunks,
     reorder_chunks, split_foreign_limbs, uint_byte_width,
 };
+use moonproof_runtime_ir::{RuntimeValue, canonical_intrinsic_name};
 use serde_json::Value as JsonValue;
 
 use crate::error::CompileError;
@@ -215,10 +216,7 @@ struct Lowerer<'a> {
     impact_public_inputs: usize,
 }
 
-fn lower_circuit(
-    ir: &MoonIr,
-    circuit: &CircuitBody,
-) -> Result<(ZkirProgram, usize), CompileError> {
+fn lower_circuit(ir: &MoonIr, circuit: &CircuitBody) -> Result<(ZkirProgram, usize), CompileError> {
     let do_communications_commitment = true;
     let mut lowerer = Lowerer {
         ir,
@@ -1581,9 +1579,12 @@ impl<'a> Lowerer<'a> {
                     .to_owned(),
             )),
 
-            Expression::ContractCall { circuit, .. } => Err(CompileError::Unsupported(format!(
-                "cross-contract call `{circuit}` requires transcript-level lowering"
-            ))),
+            Expression::ContractCall {
+                circuit,
+                address,
+                address_type,
+                arguments,
+            } => self.lower_contract_call(circuit, address, address_type, arguments),
 
             Expression::Unimplemented => Err(CompileError::Unsupported(
                 "Expression::Unimplemented sentinel in MoonIr".to_owned(),
@@ -2881,6 +2882,117 @@ impl<'a> Lowerer<'a> {
         Ok(val)
     }
 
+    /// Lower a cross-contract call (`Expression::ContractCall`) into the ZKIR
+    /// sequence matching `kernel.claimContractCall`:
+    /// 1. Lower the callee address (`Bytes<32>`, 2 FAB MSB-first field atoms) and arguments.
+    /// 2. Read the callee's return value (with type/range constraints) and commitment
+    ///    randomness (`cc_rand`) from the private transcript under the active path guard.
+    /// 3. Compute `comm = transient_hash([cc_rand, arg_atoms..., return_atoms...])`.
+    /// 4. Emit the 9 guarded `impact` instructions inserting
+    ///    `(seq, address, ep_hash, comm)` into kernel `claimedContractCalls` (field 3).
+    fn lower_contract_call(
+        &mut self,
+        circuit: &str,
+        address: &Expression,
+        address_type: &TypeDescriptor,
+        arguments: &[Expression],
+    ) -> Result<LoweredValue, CompileError> {
+        let sig = find_contract_circuit(self.ir, address_type, circuit)?;
+        if arguments.len() != sig.argument_types.len() {
+            return Err(CompileError::InvalidIr(format!(
+                "contract-call `{circuit}` expects {} argument(s), got {}",
+                sig.argument_types.len(),
+                arguments.len()
+            )));
+        }
+
+        // Lower callee address and extract its 2 FAB MSB-first `Bytes<32>` slots.
+        let addr_val = self.lower_expr(address, Some(address_type))?;
+        let addr_ops = self.value_to_fab_native_operands(&addr_val);
+        if addr_ops.len() != 2 {
+            return Err(CompileError::TypeError(format!(
+                "contract-call `{circuit}` address must lower to 2 Bytes<32> field slots, got {}",
+                addr_ops.len()
+            )));
+        }
+
+        // Lower and coerce each argument to the callee signature's parameter type.
+        let mut eval_args = Vec::with_capacity(arguments.len());
+        for (arg_expr, arg_ty) in arguments.iter().zip(&sig.argument_types) {
+            let lowered = self.lower_expr(arg_expr, Some(arg_ty))?;
+            eval_args.push(self.coerce_value(lowered, arg_ty)?);
+        }
+
+        // Receive return value and commitment randomness from private transcript.
+        let ret_val = self.emit_private_input_value("cc_ret", &sig.result_type)?;
+        let cc_rand_var = self.fresh_named("cc_rand");
+        let guard_copy = self.guard_opt().cloned();
+        self.instructions.push(instr::private_input(
+            guard_copy.as_ref(),
+            ZkirType::Native,
+            &cc_rand_var,
+        ));
+        let cc_rand_op = ZkirOperand::Var(cc_rand_var);
+
+        // Communications commitment: `transient_commit([args..., ret...], cc_rand)`
+        // = `transient_hash([cc_rand, arg_atoms..., return_atoms...])`.
+        let mut comm_inputs = Vec::new();
+        comm_inputs.push(cc_rand_op);
+        for arg_val in &eval_args {
+            comm_inputs.extend(self.value_to_fab_native_operands(arg_val));
+        }
+        comm_inputs.extend(self.value_to_fab_native_operands(&ret_val));
+        let comm_var = self.fresh_named("comm");
+        self.instructions
+            .push(instr::transient_hash(&comm_inputs, &comm_var));
+        let comm_op = ZkirOperand::Var(comm_var);
+
+        // Entry-point hash `EntryPointBuf::from(circuit).ep_hash()` as 2 FAB `Bytes<32>` limbs.
+        let entry_point: EntryPointBuf = circuit.as_bytes().into();
+        let ep_hash_val = bytes_slice_to_fab_value(&entry_point.ep_hash().0, 32);
+        let ep_hash_ops = self.value_to_fab_native_operands(&ep_hash_val);
+        debug_assert_eq!(ep_hash_ops.len(), 2);
+
+        // Emit `kernel.claimContractCall(address, ep_hash, comm)` under current guard:
+        //   Swap(0)
+        //   Idx(cached=true, push_path=true, [Key::Value(3u8)])
+        //   Dup(0)
+        //   Size
+        //   Push(storage=false, Cell([Bytes<32>(addr), Bytes<32>(ep_hash), Field(comm)]))
+        //   Concat(cached=true, n=160)
+        //   Push(storage=false, Null)
+        //   Ins(cached=true, n=2)
+        //   Swap(0)
+        self.emit_impact(&[ZkirOperand::imm_u64(0x40)]);
+        self.emit_impact(&[
+            ZkirOperand::imm_u64(0x80),
+            ZkirOperand::one(),
+            ZkirOperand::one(),
+            ZkirOperand::imm_u64(0x03),
+        ]);
+        self.emit_impact(&[ZkirOperand::imm_u64(0x30)]);
+        self.emit_impact(&[ZkirOperand::imm_u64(0x04)]);
+        self.emit_impact(&[
+            ZkirOperand::imm_u64(0x10),
+            ZkirOperand::one(),
+            ZkirOperand::imm_u64(0x03),
+            ZkirOperand::imm_u64(0x20),
+            ZkirOperand::imm_u64(0x20),
+            ZkirOperand::neg_two(),
+            addr_ops[0].clone(),
+            addr_ops[1].clone(),
+            ep_hash_ops[0].clone(),
+            ep_hash_ops[1].clone(),
+            comm_op,
+        ]);
+        self.emit_impact(&[ZkirOperand::imm_u64(0x17), ZkirOperand::imm_u64(160)]);
+        self.emit_impact(&[ZkirOperand::imm_u64(0x10), ZkirOperand::zero()]);
+        self.emit_impact(&[ZkirOperand::imm_u64(0xa2)]);
+        self.emit_impact(&[ZkirOperand::imm_u64(0x40)]);
+
+        Ok(ret_val)
+    }
+
     #[allow(clippy::too_many_lines)]
     fn lower_native_intrinsic(
         &mut self,
@@ -3323,13 +3435,15 @@ impl<'a> Lowerer<'a> {
                         "ownPublicKey expects 0 arguments".to_owned(),
                     ));
                 }
-                let result_ty = expected_ty.cloned().unwrap_or_else(|| TypeDescriptor::Struct {
-                    name: "ZswapCoinPublicKey".to_owned(),
-                    elements: vec![StructField {
-                        name: "bytes".to_owned(),
-                        field_type: TypeDescriptor::Bytes { length: 32 },
-                    }],
-                });
+                let result_ty = expected_ty
+                    .cloned()
+                    .unwrap_or_else(|| TypeDescriptor::Struct {
+                        name: "ZswapCoinPublicKey".to_owned(),
+                        elements: vec![StructField {
+                            name: "bytes".to_owned(),
+                            field_type: TypeDescriptor::Bytes { length: 32 },
+                        }],
+                    });
                 self.emit_private_input_value("ownPublicKey", &result_ty)
             }
 
@@ -4316,6 +4430,35 @@ fn find_native<'a>(ir: &'a MoonIr, name: &str, uniq: Option<u64>) -> Option<&'a 
         return Some(n);
     }
     ir.natives.iter().find(|n| n.name == name)
+}
+
+fn find_contract_circuit<'a>(
+    ir: &'a MoonIr,
+    address_type: &'a TypeDescriptor,
+    circuit: &str,
+) -> Result<&'a ContractCircuitSig, CompileError> {
+    let TypeDescriptor::Contract { name, circuits } = unwrap_alias(address_type) else {
+        return Err(CompileError::TypeError(format!(
+            "contract-call `{circuit}` through non-contract type {address_type}"
+        )));
+    };
+    if let Some(sig) = circuits.iter().find(|c| c.name == circuit) {
+        return Ok(sig);
+    }
+    for contract in &ir.contracts {
+        if let TypeDescriptor::Contract {
+            name: contract_name,
+            circuits: contract_circuits,
+        } = unwrap_alias(contract)
+            && contract_name == name
+            && let Some(sig) = contract_circuits.iter().find(|c| c.name == circuit)
+        {
+            return Ok(sig);
+        }
+    }
+    Err(CompileError::InvalidIr(format!(
+        "contract type `{name}` declares no circuit `{circuit}`"
+    )))
 }
 
 /// Flatten a [`TypeDescriptor`] into its ordered ZKIR v3.2 slot types.

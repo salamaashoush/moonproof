@@ -159,8 +159,7 @@ async fn pact_deploy_and_call_reaches_in_block() {
     .expect("field index fits in usize");
 
     // Initialize in-process prover engine & compile MoonIr -> ZKIR v3.2 + Halo2 keys.
-    let prover_engine =
-        Arc::new(ProverEngine::from_env().expect("init ProverEngine (SRS params)"));
+    let prover_engine = Arc::new(ProverEngine::from_env().expect("init ProverEngine (SRS params)"));
     let zk_tempdir = tempfile::tempdir().expect("create temp ZkConfig dir");
     let circuit_ks = compile_and_keygen_to_dir(&ir, &prover_engine, zk_tempdir.path()).await;
     eprintln!(
@@ -378,9 +377,8 @@ async fn pact_deploy_and_call_reaches_in_block() {
         .expect("query_contract_state")
         .expect("contract state must be present after deposit");
 
-    let on_chain_total =
-        ledger_read::read_counter(&post_call_state, total_field_index, "total")
-            .expect("read live on-chain `total` counter");
+    let on_chain_total = ledger_read::read_counter(&post_call_state, total_field_index, "total")
+        .expect("read live on-chain `total` counter");
     assert_eq!(
         on_chain_total, 25,
         "live on-chain `total` counter must equal 25 after deposit(25)"
