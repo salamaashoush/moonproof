@@ -2621,3 +2621,752 @@ async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
     assert_eq!(untaken_skips.len(), 18);
     assert!(untaken_skips.iter().all(Option::is_some));
 }
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn ecdsa_uses_load_constant_for_identity_and_generator_and_supports_secp256k1() {
+    use moonproof_ledger::transient_crypto::proofs::Zkir as _;
+    use moonproof_runtime_ir::layout::SECP256K1_SCALAR_MODULUS;
+
+    // 1. P-256 ECDSA must emit only 1 `ec_mul_generator` (for `u1 * G`), using
+    //    `load_constant` for `O` and `G` instead of 2 extra scalar multiplications.
+    let p256_ir = build_p256_ecdsa_ir();
+    let p256_json = compile_circuit_to_zkir_json(&p256_ir, "p256_verify").expect("compile p256");
+    let instrs = p256_json["instructions"].as_array().unwrap();
+    let mul_gen_count = instrs
+        .iter()
+        .filter(|i| i["op"] == "ec_mul_generator")
+        .count();
+    assert_eq!(
+        mul_gen_count, 1,
+        "ECDSA must emit only 1 ec_mul_generator (for u1*G), not 3"
+    );
+    let p256_src = compile_circuit_to_ir_source(&p256_ir, "p256_verify").expect("load p256");
+    let p256_k = p256_src.k();
+    eprintln!("secp256r1 ECDSA: {} instrs, k={p256_k}", instrs.len());
+    assert!(
+        p256_k <= 16,
+        "expected secp256r1 ECDSA k <= 16 (down from k=17 with redundant ec_mul_generator), got {p256_k}"
+    );
+
+    // 2. secp256k1 ECDSA with `load_constant` for `O` and `G` passes live `IrSource::check`.
+    let b32 = TypeDescriptor::Bytes { length: 32 };
+    let sig_ty = TypeDescriptor::Struct {
+        name: "EcdsaSig".to_owned(),
+        elements: vec![
+            StructField {
+                name: "r".to_owned(),
+                field_type: b32.clone(),
+            },
+            StructField {
+                name: "s".to_owned(),
+                field_type: b32.clone(),
+            },
+        ],
+    };
+    let mut k1_ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    k1_ir.add_circuit(CircuitBody {
+        name: "k1_verify".to_owned(),
+        internal_name: "_k1_verify".to_owned(),
+        internal_uniq: Some(1),
+        exported: true,
+        pure: true,
+        proof: true,
+        arguments: vec![
+            Argument {
+                name: "msg".to_owned(),
+                arg_type: b32,
+            },
+            Argument {
+                name: "sig".to_owned(),
+                arg_type: sig_ty,
+            },
+            Argument {
+                name: "pk".to_owned(),
+                arg_type: TypeDescriptor::Secp256k1Point,
+            },
+        ],
+        result_type: TypeDescriptor::Boolean,
+        body: Statement::Expr {
+            value: Expression::Call {
+                function: "secp256k1EcdsaVerify".to_owned(),
+                function_uniq: None,
+                arguments: vec![
+                    Expression::Var {
+                        name: "msg".to_owned(),
+                    },
+                    Expression::Var {
+                        name: "sig".to_owned(),
+                    },
+                    Expression::Var {
+                        name: "pk".to_owned(),
+                    },
+                ],
+            },
+        },
+    });
+    let k1_src = compile_circuit_to_ir_source(&k1_ir, "k1_verify").expect("compile k1_verify");
+    let k1_k = k1_src.k();
+    eprintln!("secp256k1 ECDSA: k={k1_k}");
+    assert!(k1_k <= 16, "expected secp256k1 ECDSA k <= 16, got {k1_k}");
+
+    let gx_be =
+        hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798").unwrap();
+    let gy_be =
+        hex::decode("483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8").unwrap();
+    let mut gx_le = gx_be.clone();
+    gx_le.reverse();
+    let mut gy_le = gy_be;
+    gy_le.reverse();
+    let base_x = from_bytes_offcircuit(&IrType::Secp256k1Base, &gx_le).unwrap();
+    let base_y = from_bytes_offcircuit(&IrType::Secp256k1Base, &gy_le).unwrap();
+    let g_pt = from_coordinates_offcircuit(&base_x, &base_y).unwrap();
+    let g_frs: Vec<Fr> = encode_offcircuit(&g_pt)
+        .into_iter()
+        .map(|v| match v {
+            IrValue::Native(fr) => fr,
+            other => panic!("expected Native, got {other:?}"),
+        })
+        .collect();
+
+    // Valid signature: pk = G, k = 1 -> r = Gx mod n, z = (1 - r) mod n, s = 1.
+    let gx_u256 = U256::from_be_bytes(gx_be.try_into().unwrap());
+    let r_u256 = gx_u256 % SECP256K1_SCALAR_MODULUS;
+    let z_u256 = (SECP256K1_SCALAR_MODULUS + U256::ONE - r_u256) % SECP256K1_SCALAR_MODULUS;
+    let mut inputs = Vec::new();
+    inputs.extend(bytes_to_fab_frs(&z_u256.to_be_bytes()));
+    inputs.extend(bytes_to_fab_frs(&r_u256.to_be_bytes()));
+    inputs.extend(bytes_to_fab_frs(&U256::ONE.to_be_bytes()));
+    inputs.extend_from_slice(&g_frs);
+    let pre = build_preimage(inputs, &[Fr::from(1u64)], vec![], vec![], vec![]);
+    pre.check(&k1_src)
+        .expect("canonical secp256k1 ECDSA signature must verify as true");
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn zkir_optimizations_bounds_casts_cse_or_and_constrain_eq() {
+    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+
+    // 1. CastFromBytes(Bytes<6>) -> Field: 0 from_bytes / bytes_from_natives instructions!
+    // 2. Bounded FieldToBytes(32) on Uint<16>: 0 div_mod_power_of_two / to_bytes instructions!
+    // 3. General FieldToBytes(32) & upgradeFromTransient: div_mod_power_of_two (0 to_bytes)!
+    // 4. Non-power-of-two Uint<0..100>: less_than only (0 constrain_bits)!
+    // 5. Boolean Or: cond_select (0 not)!
+    // 6. Unguarded assert(a == b): constrain_eq (0 test_eq / assert)!
+    // 7. jubjubPointX(p) + jubjubPointY(p): 1 into_coordinates (CSE)!
+    ir.add_circuit(CircuitBody {
+        name: "opt_checks".to_owned(),
+        internal_name: "_opt_checks".to_owned(),
+        internal_uniq: Some(1),
+        exported: true,
+        pure: true,
+        proof: true,
+        arguments: vec![
+            Argument {
+                name: "b6".to_owned(),
+                arg_type: TypeDescriptor::Bytes { length: 6 },
+            },
+            Argument {
+                name: "u16_val".to_owned(),
+                arg_type: uint_ty(65_535),
+            },
+            Argument {
+                name: "u100".to_owned(),
+                arg_type: uint_ty(100),
+            },
+            Argument {
+                name: "f".to_owned(),
+                arg_type: TypeDescriptor::Field,
+            },
+            Argument {
+                name: "ba".to_owned(),
+                arg_type: TypeDescriptor::Boolean,
+            },
+            Argument {
+                name: "bb".to_owned(),
+                arg_type: TypeDescriptor::Boolean,
+            },
+            Argument {
+                name: "pt".to_owned(),
+                arg_type: TypeDescriptor::JubjubPoint,
+            },
+        ],
+        result_type: TypeDescriptor::Tuple {
+            types: vec![
+                TypeDescriptor::Field,
+                TypeDescriptor::Bytes { length: 32 },
+                TypeDescriptor::Bytes { length: 32 },
+                TypeDescriptor::Bytes { length: 32 },
+                TypeDescriptor::Boolean,
+                TypeDescriptor::Field,
+            ],
+        },
+        body: Statement::Seq {
+            items: vec![
+                // Unguarded assert(u100 == u100_copy) -> constrain_eq!
+                Statement::Expr {
+                    value: Expression::Assert {
+                        cond: Box::new(Expression::Eq {
+                            of_type: Some(uint_ty(100)),
+                            left: Box::new(Expression::Var {
+                                name: "u100".to_owned(),
+                            }),
+                            right: Box::new(Expression::Var {
+                                name: "u16_val".to_owned(),
+                            }),
+                        }),
+                        message: "eq".to_owned(),
+                    },
+                },
+                Statement::Expr {
+                    value: Expression::Tuple {
+                        items: vec![
+                            TupleItem {
+                                kind: "single".to_owned(),
+                                length: None,
+                                value: Expression::CastFromBytes {
+                                    to: TypeDescriptor::Field,
+                                    length: 6,
+                                    value: Box::new(Expression::Var {
+                                        name: "b6".to_owned(),
+                                    }),
+                                },
+                            },
+                            TupleItem {
+                                kind: "single".to_owned(),
+                                length: None,
+                                value: Expression::FieldToBytes {
+                                    length: 32,
+                                    field_type: Some(FieldType::Field),
+                                    value: Box::new(Expression::Var {
+                                        name: "u16_val".to_owned(),
+                                    }),
+                                },
+                            },
+                            TupleItem {
+                                kind: "single".to_owned(),
+                                length: None,
+                                value: Expression::FieldToBytes {
+                                    length: 32,
+                                    field_type: Some(FieldType::Field),
+                                    value: Box::new(Expression::Var {
+                                        name: "f".to_owned(),
+                                    }),
+                                },
+                            },
+                            TupleItem {
+                                kind: "single".to_owned(),
+                                length: None,
+                                value: Expression::Call {
+                                    function: "upgradeFromTransient".to_owned(),
+                                    function_uniq: None,
+                                    arguments: vec![Expression::Var {
+                                        name: "f".to_owned(),
+                                    }],
+                                },
+                            },
+                            TupleItem {
+                                kind: "single".to_owned(),
+                                length: None,
+                                value: Expression::Or {
+                                    left: Box::new(Expression::Var {
+                                        name: "ba".to_owned(),
+                                    }),
+                                    right: Box::new(Expression::Var {
+                                        name: "bb".to_owned(),
+                                    }),
+                                },
+                            },
+                            TupleItem {
+                                kind: "single".to_owned(),
+                                length: None,
+                                value: Expression::Binop {
+                                    op: "+".to_owned(),
+                                    bits: None,
+                                    of_type: Some(TypeDescriptor::Field),
+                                    left: Box::new(Expression::Call {
+                                        function: "jubjubPointX".to_owned(),
+                                        function_uniq: None,
+                                        arguments: vec![Expression::Var {
+                                            name: "pt".to_owned(),
+                                        }],
+                                    }),
+                                    right: Box::new(Expression::Call {
+                                        function: "jubjubPointY".to_owned(),
+                                        function_uniq: None,
+                                        arguments: vec![Expression::Var {
+                                            name: "pt".to_owned(),
+                                        }],
+                                    }),
+                                },
+                            },
+                        ],
+                    },
+                },
+            ],
+        },
+    });
+
+    let json = compile_circuit_to_zkir_json(&ir, "opt_checks").expect("compile opt_checks");
+    let instrs = json["instructions"].as_array().unwrap();
+    let count_op = |op: &str| instrs.iter().filter(|i| i["op"] == op).count();
+
+    assert_eq!(
+        count_op("from_bytes"),
+        0,
+        "Bytes<=31 -> Field must be zero-cost"
+    );
+    assert_eq!(
+        count_op("bytes_from_natives"),
+        0,
+        "Bytes<=31 -> Field must be zero-cost"
+    );
+    assert_eq!(
+        count_op("to_bytes"),
+        0,
+        "FieldToBytes(32) & upgradeFromTransient must use div_mod_power_of_two"
+    );
+    assert_eq!(
+        count_op("div_mod_power_of_two"),
+        2,
+        "only unbounded Field->Bytes<32> and upgradeFromTransient emit div_mod_power_of_two"
+    );
+    assert_eq!(
+        count_op("into_coordinates"),
+        1,
+        "jubjubPointX + jubjubPointY must be CSE'd to 1 into_coordinates"
+    );
+    assert_eq!(
+        count_op("constrain_eq"),
+        1,
+        "unguarded assert(a == b) must emit constrain_eq"
+    );
+    assert_eq!(
+        count_op("test_eq"),
+        0,
+        "unguarded assert(a == b) must not emit test_eq"
+    );
+    assert_eq!(
+        count_op("not"),
+        0,
+        "emit_or must use cond_select without not"
+    );
+    // Only b6 (48 bits) and u16_val (16 bits) emit constrain_bits; u100 uses less_than only!
+    assert_eq!(
+        count_op("constrain_bits"),
+        2,
+        "u100 must skip redundant constrain_bits"
+    );
+    assert_eq!(
+        count_op("less_than"),
+        1,
+        "u100 non-power-of-two bound uses less_than"
+    );
+
+    // Verify the compiled circuit passes live `IrSource::check`!
+    let src = compile_circuit_to_ir_source(&ir, "opt_checks").expect("load opt_checks");
+    let f_val = Fr::from(0x1234_5678u64);
+    let b6_val = Fr::from(0x0102_0304_0506u64);
+    let u_val = Fr::from(42u64);
+    // Jubjub identity (0, 1) -> x + y = 1.
+    let pre = build_preimage(
+        vec![
+            b6_val,
+            u_val,
+            u_val,
+            f_val,
+            Fr::from(0u64),
+            Fr::from(1u64),
+            Fr::from(0u64),
+            Fr::from(1u64),
+        ],
+        &[
+            b6_val,
+            Fr::from(0u64),
+            u_val,
+            Fr::from(0u64),
+            f_val,
+            Fr::from(0u64),
+            f_val,
+            Fr::from(1u64),
+            Fr::from(1u64),
+        ],
+        vec![],
+        vec![],
+        vec![],
+    );
+    pre.check(&src)
+        .expect("optimized circuit must pass live IrSource::check");
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn construct_foreign_curve_points_and_coin_intrinsics_pass_ir_source_check() {
+    use moonproof_ledger::base_crypto::hash::HashOutput;
+    use moonproof_ledger::coin_structure::coin::{
+        Info as CoinInfo, PublicKey as CoinPublicKey, ShieldedTokenType,
+    };
+    use moonproof_ledger::coin_structure::contract::ContractAddress;
+    use moonproof_ledger::coin_structure::transfer::{Recipient, SenderEvidence};
+
+    // 1. `constructSecp256k1Point`, `constructSecp256r1Point`, `constructCurve25519Point`
+    let mut curve_ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    for (cname, intrinsic, base_ty, pt_ty) in [
+        (
+            "mk_k1",
+            "constructSecp256k1Point",
+            TypeDescriptor::Secp256k1Base,
+            TypeDescriptor::Secp256k1Point,
+        ),
+        (
+            "mk_r1",
+            "constructSecp256r1Point",
+            TypeDescriptor::Secp256r1Base,
+            TypeDescriptor::Secp256r1Point,
+        ),
+        (
+            "mk_ed",
+            "constructCurve25519Point",
+            TypeDescriptor::Curve25519Base,
+            TypeDescriptor::Curve25519Point,
+        ),
+    ] {
+        curve_ir.add_circuit(CircuitBody {
+            name: cname.to_owned(),
+            internal_name: format!("_{cname}"),
+            internal_uniq: None,
+            exported: true,
+            pure: true,
+            proof: true,
+            arguments: vec![
+                Argument {
+                    name: "x".to_owned(),
+                    arg_type: base_ty.clone(),
+                },
+                Argument {
+                    name: "y".to_owned(),
+                    arg_type: base_ty,
+                },
+            ],
+            result_type: pt_ty,
+            body: Statement::Expr {
+                value: Expression::Call {
+                    function: intrinsic.to_owned(),
+                    function_uniq: None,
+                    arguments: vec![
+                        Expression::Var {
+                            name: "x".to_owned(),
+                        },
+                        Expression::Var {
+                            name: "y".to_owned(),
+                        },
+                    ],
+                },
+            },
+        });
+    }
+    let compiled_curves = compile_contract_to_zkir(&curve_ir).expect("compile curve constructors");
+    assert_eq!(compiled_curves.len(), 3);
+
+    // Check `mk_r1` on P-256 generator coordinates!
+    let mut gx_le =
+        hex::decode("6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296").unwrap();
+    gx_le.reverse();
+    let mut gy_le =
+        hex::decode("4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5").unwrap();
+    gy_le.reverse();
+    let bx = from_bytes_offcircuit(&IrType::Secp256r1Base, &gx_le).unwrap();
+    let by = from_bytes_offcircuit(&IrType::Secp256r1Base, &gy_le).unwrap();
+    let g_pt = from_coordinates_offcircuit(&bx, &by).unwrap();
+    let to_frs = |v: &IrValue| -> Vec<Fr> {
+        encode_offcircuit(v)
+            .into_iter()
+            .map(|x| match x {
+                IrValue::Native(fr) => fr,
+                other => panic!("expected Native, got {other:?}"),
+            })
+            .collect()
+    };
+    let mut mk_r1_in = to_frs(&bx);
+    mk_r1_in.extend(to_frs(&by));
+    let mk_r1_out = to_frs(&g_pt);
+    let mk_r1_pre = build_preimage(mk_r1_in, &mk_r1_out, vec![], vec![], vec![]);
+    mk_r1_pre
+        .check(&compiled_curves["mk_r1"].ir_source)
+        .expect("constructSecp256r1Point must pass IrSource::check");
+
+    // 2. `coinCommitment` & `coinNullifier` match `midnight-coin-structure` byte-for-byte!
+    let b32 = TypeDescriptor::Bytes { length: 32 };
+    let coin_ty = TypeDescriptor::Struct {
+        name: "ShieldedCoinInfo".to_owned(),
+        elements: vec![
+            StructField {
+                name: "nonce".to_owned(),
+                field_type: b32.clone(),
+            },
+            StructField {
+                name: "color".to_owned(),
+                field_type: b32.clone(),
+            },
+            StructField {
+                name: "value".to_owned(),
+                field_type: uint_ty(u128::MAX),
+            },
+        ],
+    };
+    let either_ty = TypeDescriptor::Struct {
+        name: "Either".to_owned(),
+        elements: vec![
+            StructField {
+                name: "is_left".to_owned(),
+                field_type: TypeDescriptor::Boolean,
+            },
+            StructField {
+                name: "left".to_owned(),
+                field_type: b32.clone(),
+            },
+            StructField {
+                name: "right".to_owned(),
+                field_type: b32.clone(),
+            },
+        ],
+    };
+    let mut coin_ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    for (cname, intrinsic) in [("cm", "coinCommitment"), ("cn", "coinNullifier")] {
+        coin_ir.add_circuit(CircuitBody {
+            name: cname.to_owned(),
+            internal_name: format!("_{cname}"),
+            internal_uniq: None,
+            exported: true,
+            pure: true,
+            proof: true,
+            arguments: vec![
+                Argument {
+                    name: "coin".to_owned(),
+                    arg_type: coin_ty.clone(),
+                },
+                Argument {
+                    name: "party".to_owned(),
+                    arg_type: either_ty.clone(),
+                },
+            ],
+            result_type: b32.clone(),
+            body: Statement::Expr {
+                value: Expression::Call {
+                    function: intrinsic.to_owned(),
+                    function_uniq: None,
+                    arguments: vec![
+                        Expression::Var {
+                            name: "coin".to_owned(),
+                        },
+                        Expression::Var {
+                            name: "party".to_owned(),
+                        },
+                    ],
+                },
+            },
+        });
+    }
+    let compiled_coins = compile_contract_to_zkir(&coin_ir).expect("compile coin intrinsics");
+
+    let nonce = [0x11u8; 32];
+    let color = [0x22u8; 32];
+    let value: u128 = 500_000;
+    let user_bytes = [0x33u8; 32];
+    let contract_bytes = [0x44u8; 32];
+    let info = CoinInfo {
+        nonce: moonproof_ledger::coin_structure::coin::Nonce(HashOutput(nonce)),
+        type_: ShieldedTokenType(HashOutput(color)),
+        value,
+    };
+    let expected_cm = info
+        .commitment(&Recipient::User(CoinPublicKey(HashOutput(user_bytes))))
+        .0
+        .0;
+    let expected_cn = info
+        .nullifier(&SenderEvidence::Contract(ContractAddress(HashOutput(
+            contract_bytes,
+        ))))
+        .0
+        .0;
+
+    let mut cm_in = Vec::new();
+    cm_in.extend(bytes_to_fab_frs(&nonce));
+    cm_in.extend(bytes_to_fab_frs(&color));
+    cm_in.push(Fr::from(value));
+    cm_in.push(Fr::from(1u64)); // is_left = true -> User
+    cm_in.extend(bytes_to_fab_frs(&user_bytes));
+    cm_in.extend(bytes_to_fab_frs(&contract_bytes));
+    let cm_pre = build_preimage(
+        cm_in,
+        &bytes_to_fab_frs(&expected_cm),
+        vec![],
+        vec![],
+        vec![],
+    );
+    cm_pre
+        .check(&compiled_coins["cm"].ir_source)
+        .expect("coinCommitment must match midnight-coin-structure");
+
+    let mut cn_in = Vec::new();
+    cn_in.extend(bytes_to_fab_frs(&nonce));
+    cn_in.extend(bytes_to_fab_frs(&color));
+    cn_in.push(Fr::from(value));
+    cn_in.push(Fr::from(0u64)); // is_left = false -> Contract
+    cn_in.extend(bytes_to_fab_frs(&user_bytes));
+    cn_in.extend(bytes_to_fab_frs(&contract_bytes));
+    let cn_pre = build_preimage(
+        cn_in,
+        &bytes_to_fab_frs(&expected_cn),
+        vec![],
+        vec![],
+        vec![],
+    );
+    cn_pre
+        .check(&compiled_coins["cn"].ir_source)
+        .expect("coinNullifier must match midnight-coin-structure");
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn map_expression_unrolls_lambda_and_fref_and_passes_ir_source_check() {
+    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let u16_ty = uint_ty(65_535);
+    let vec3_ty = TypeDescriptor::Vector {
+        length: 3,
+        elt_type: Box::new(u16_ty.clone()),
+    };
+
+    // Helper circuit: add_one(x: Uint<16>) -> Uint<16> { x + 1 }
+    ir.add_circuit(CircuitBody {
+        name: "add_one".to_owned(),
+        internal_name: "_add_one".to_owned(),
+        internal_uniq: Some(10),
+        exported: false,
+        pure: true,
+        proof: false,
+        arguments: vec![Argument {
+            name: "x".to_owned(),
+            arg_type: u16_ty.clone(),
+        }],
+        result_type: u16_ty.clone(),
+        body: Statement::Expr {
+            value: Expression::Binop {
+                op: "+".to_owned(),
+                bits: None,
+                of_type: Some(u16_ty.clone()),
+                left: Box::new(Expression::Var {
+                    name: "x".to_owned(),
+                }),
+                right: Box::new(Expression::Literal {
+                    value: RuntimeValue::Int(1),
+                }),
+            },
+        },
+    });
+
+    // Exported circuit using Map with lambda (adds 10) then Map with fref (add_one).
+    let lambda_fn = rv_obj(vec![
+        ("kind", RuntimeValue::String("lambda".to_owned())),
+        (
+            "arguments",
+            RuntimeValue::Array(vec![rv_obj(vec![(
+                "name",
+                RuntimeValue::String("v".to_owned()),
+            )])]),
+        ),
+        (
+            "body",
+            rv_obj(vec![
+                ("stmt", RuntimeValue::String("expr".to_owned())),
+                (
+                    "value",
+                    rv_obj(vec![
+                        ("expr", RuntimeValue::String("binop".to_owned())),
+                        ("op", RuntimeValue::String("+".to_owned())),
+                        (
+                            "left",
+                            rv_obj(vec![
+                                ("expr", RuntimeValue::String("var".to_owned())),
+                                ("name", RuntimeValue::String("v".to_owned())),
+                            ]),
+                        ),
+                        (
+                            "right",
+                            rv_obj(vec![
+                                ("expr", RuntimeValue::String("literal".to_owned())),
+                                ("value", RuntimeValue::Int(10)),
+                            ]),
+                        ),
+                    ]),
+                ),
+            ]),
+        ),
+    ]);
+    let fref_fn = rv_obj(vec![
+        ("kind", RuntimeValue::String("fref".to_owned())),
+        ("name", RuntimeValue::String("add_one".to_owned())),
+    ]);
+    let map_arg_xs = rv_obj(vec![(
+        "value",
+        rv_obj(vec![
+            ("expr", RuntimeValue::String("var".to_owned())),
+            ("name", RuntimeValue::String("xs".to_owned())),
+        ]),
+    )]);
+    let map_arg_mid = rv_obj(vec![(
+        "value",
+        rv_obj(vec![
+            ("expr", RuntimeValue::String("var".to_owned())),
+            ("name", RuntimeValue::String("mid".to_owned())),
+        ]),
+    )]);
+
+    ir.add_circuit(CircuitBody {
+        name: "map_both".to_owned(),
+        internal_name: "_map_both".to_owned(),
+        internal_uniq: Some(11),
+        exported: true,
+        pure: true,
+        proof: true,
+        arguments: vec![Argument {
+            name: "xs".to_owned(),
+            arg_type: vec3_ty.clone(),
+        }],
+        result_type: vec3_ty.clone(),
+        body: Statement::Seq {
+            items: vec![
+                Statement::Const {
+                    binding: BindingTarget {
+                        name: "mid".to_owned(),
+                        binding_type: vec3_ty.clone(),
+                    },
+                    value: Expression::Map {
+                        length: IntLit::from_u128(3),
+                        function: lambda_fn,
+                        arguments: vec![map_arg_xs],
+                    },
+                },
+                Statement::Expr {
+                    value: Expression::Map {
+                        length: IntLit::from_u128(3),
+                        function: fref_fn,
+                        arguments: vec![map_arg_mid],
+                    },
+                },
+            ],
+        },
+    });
+
+    let src = compile_circuit_to_ir_source(&ir, "map_both").expect("compile map_both");
+    let pre = build_preimage(
+        vec![Fr::from(1u64), Fr::from(2u64), Fr::from(3u64)],
+        &[Fr::from(12u64), Fr::from(13u64), Fr::from(14u64)],
+        vec![],
+        vec![],
+        vec![],
+    );
+    pre.check(&src)
+        .expect("unrolled Map (lambda + fref) must pass IrSource::check");
+}

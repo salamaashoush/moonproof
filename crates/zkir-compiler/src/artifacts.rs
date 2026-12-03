@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use moonproof_runtime_ir::MoonIr;
+use rayon::prelude::*;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -91,24 +92,46 @@ pub fn emit_contract_artifacts_from_compiled(
 ) -> Result<ContractArtifacts, CompileError> {
     let runtime_ir_cbor = moonproof_runtime_ir::to_cbor_vec(ir);
 
-    let mut zkir_json = BTreeMap::new();
-    #[cfg_attr(feature = "ledger8", allow(unused_mut))]
-    let mut bzkir = BTreeMap::new();
-
-    for (name, circuit) in compiled {
-        let json_str = serde_json::to_string_pretty(&circuit.zkir_json).map_err(|e| {
-            CompileError::ZkirCodec(format!("failed to format ZKIR JSON for `{name}`: {e}"))
-        })?;
-        zkir_json.insert(name.clone(), json_str);
-
-        #[cfg(not(feature = "ledger8"))]
-        {
+    let entries: Vec<(&String, &CompiledCircuit)> = compiled.iter().collect();
+    #[cfg(not(feature = "ledger8"))]
+    let formatted: Vec<(String, String, Vec<u8>)> = entries
+        .par_iter()
+        .map(|(name, circuit)| {
+            let json_str = serde_json::to_string_pretty(&circuit.zkir_json).map_err(|e| {
+                CompileError::ZkirCodec(format!("failed to format ZKIR JSON for `{name}`: {e}"))
+            })?;
             let mut bin = Vec::new();
             moonproof_ledger::serialize::tagged_serialize(&circuit.ir_source, &mut bin).map_err(
                 |e| CompileError::Serialize(format!("failed to serialize bzkir for `{name}`: {e}")),
             )?;
-            bzkir.insert(name.clone(), bin);
-        }
+            Ok(((*name).clone(), json_str, bin))
+        })
+        .collect::<Result<Vec<_>, CompileError>>()?;
+
+    #[cfg(feature = "ledger8")]
+    let formatted: Vec<(String, String)> = entries
+        .par_iter()
+        .map(|(name, circuit)| {
+            let json_str = serde_json::to_string_pretty(&circuit.zkir_json).map_err(|e| {
+                CompileError::ZkirCodec(format!("failed to format ZKIR JSON for `{name}`: {e}"))
+            })?;
+            Ok(((*name).clone(), json_str))
+        })
+        .collect::<Result<Vec<_>, CompileError>>()?;
+
+    let mut zkir_json = BTreeMap::new();
+    #[cfg_attr(feature = "ledger8", allow(unused_mut))]
+    let mut bzkir = BTreeMap::new();
+
+    #[cfg(not(feature = "ledger8"))]
+    for (name, json_str, bin) in formatted {
+        zkir_json.insert(name.clone(), json_str);
+        bzkir.insert(name, bin);
+    }
+
+    #[cfg(feature = "ledger8")]
+    for (name, json_str) in formatted {
+        zkir_json.insert(name, json_str);
     }
 
     let manifest_json = build_manifest_json(ir, &runtime_ir_cbor, &zkir_json, &bzkir, extra_keys)?;

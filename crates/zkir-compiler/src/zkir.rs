@@ -169,6 +169,12 @@ impl ZkirOperand {
         matches!(self, Self::Imm(s) if s == "0x01")
     }
 
+    /// Returns `true` if this operand is a constant immediate (`Imm`).
+    #[must_use]
+    pub const fn is_imm(&self) -> bool {
+        matches!(self, Self::Imm(_))
+    }
+
     /// Raw string representation used in JSON serialization.
     #[must_use]
     pub fn as_str(&self) -> &str {
@@ -544,6 +550,21 @@ pub mod instr {
             "op": "concat",
             "inputs": inputs.iter().map(ZkirOperand::to_json).collect::<Vec<_>>(),
             "output": output
+        })
+    }
+
+    #[must_use]
+    pub fn div_mod_power_of_two(
+        val: &ZkirOperand,
+        bits: u32,
+        out_div: &str,
+        out_mod: &str,
+    ) -> Value {
+        json!({
+            "op": "div_mod_power_of_two",
+            "val": val.to_json(),
+            "bits": bits,
+            "outputs": [out_div, out_mod]
         })
     }
 

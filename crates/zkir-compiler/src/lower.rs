@@ -7,12 +7,13 @@
 
 #![allow(clippy::similar_names)]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 #[cfg(not(feature = "ledger8"))]
 use std::io::Cursor;
 
 use ethnum::{I256, U256};
 use moonproof_ledger::onchain_runtime::state::EntryPointBuf;
+use moonproof_ledger::transient_crypto::curve::Fr;
 use moonproof_runtime_ir::ir::{
     AdtOpInvocation, Argument, CircuitBody, ContractCircuitSig, Expression, FieldType, IntLit,
     MoonIr, Native, Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
@@ -22,6 +23,7 @@ use moonproof_runtime_ir::layout::{
     reorder_chunks, split_foreign_limbs, uint_byte_width,
 };
 use moonproof_runtime_ir::{RuntimeValue, canonical_intrinsic_name};
+use rayon::prelude::*;
 use serde_json::Value as JsonValue;
 
 use crate::error::CompileError;
@@ -39,6 +41,26 @@ const FR_BITS: u32 = 255;
 const FR_MODULUS: U256 = U256::from_words(
     0x73ED_A753_299D_7D48_3339_D808_09A1_D805,
     0x53BD_A402_FFFE_5BFE_FFFF_FFFF_0000_0001,
+);
+
+/// secp256k1 standard generator affine coordinates `(Gx, Gy)`.
+const SECP256K1_GENERATOR_X: U256 = U256::from_words(
+    0x79BE_667E_F9DC_BBAC_55A0_6295_CE87_0B07,
+    0x029B_FCDB_2DCE_28D9_59F2_815B_16F8_1798,
+);
+const SECP256K1_GENERATOR_Y: U256 = U256::from_words(
+    0x483A_DA77_26A3_C465_5DA4_FBFC_0E11_08A8,
+    0xFD17_B448_A685_5419_9C47_D08F_FB10_D4B8,
+);
+
+/// secp256r1 (NIST P-256) standard generator affine coordinates `(Gx, Gy)`.
+const SECP256R1_GENERATOR_X: U256 = U256::from_words(
+    0x6B17_D1F2_E12C_4247_F8BC_E6E5_63A4_40F2,
+    0x7703_7D81_2DEB_33A0_F4A1_3945_D898_C296,
+);
+const SECP256R1_GENERATOR_Y: U256 = U256::from_words(
+    0x4FE3_42E2_FE1A_7F9B_8EE7_EB4A_7C0F_9E16,
+    0x2BCE_3357_6B31_5ECE_CBB6_4068_37BF_51F5,
 );
 
 /// Canonical Ed25519 compressed encoding of the Curve25519 basepoint `B`
@@ -62,14 +84,168 @@ pub struct CompiledCircuit {
     pub ir_source: moonproof_ledger::zkir_v3::IrSource,
 }
 
+/// Read-only O(1) lookup tables over a contract's [`MoonIr`], built once per
+/// contract compilation and shared across parallel per-circuit lowering threads.
+struct IrLookup<'a> {
+    circuits_by_uniq: HashMap<u64, &'a CircuitBody>,
+    exported_circuits_by_name: HashMap<&'a str, &'a CircuitBody>,
+    non_exported_circuits_by_name: HashMap<&'a str, &'a CircuitBody>,
+    circuits_by_name: HashMap<&'a str, &'a CircuitBody>,
+    witnesses_by_name: HashMap<&'a str, &'a Witness>,
+    natives_by_uniq: HashMap<u64, &'a Native>,
+    natives_by_name: HashMap<&'a str, &'a Native>,
+    contract_circuits: HashMap<(&'a str, &'a str), &'a ContractCircuitSig>,
+}
+
+impl<'a> IrLookup<'a> {
+    fn new(ir: &'a MoonIr) -> Self {
+        let mut circuits_by_uniq = HashMap::with_capacity(ir.circuits.len());
+        let mut exported_circuits_by_name = HashMap::with_capacity(ir.circuits.len());
+        let mut non_exported_circuits_by_name = HashMap::with_capacity(ir.circuits.len());
+        let mut circuits_by_name = HashMap::with_capacity(ir.circuits.len() * 2);
+        for c in &ir.circuits {
+            if let Some(u) = c.internal_uniq {
+                circuits_by_uniq.entry(u).or_insert(c);
+            }
+            if c.exported && c.proof {
+                exported_circuits_by_name
+                    .entry(c.name.as_str())
+                    .or_insert(c);
+                exported_circuits_by_name
+                    .entry(c.internal_name.as_str())
+                    .or_insert(c);
+            } else {
+                non_exported_circuits_by_name
+                    .entry(c.name.as_str())
+                    .or_insert(c);
+                non_exported_circuits_by_name
+                    .entry(c.internal_name.as_str())
+                    .or_insert(c);
+            }
+            circuits_by_name.entry(c.name.as_str()).or_insert(c);
+            circuits_by_name
+                .entry(c.internal_name.as_str())
+                .or_insert(c);
+        }
+
+        let mut witnesses_by_name = HashMap::with_capacity(ir.witnesses.len());
+        for w in &ir.witnesses {
+            witnesses_by_name.entry(w.name.as_str()).or_insert(w);
+        }
+
+        let mut natives_by_uniq = HashMap::with_capacity(ir.natives.len());
+        let mut natives_by_name = HashMap::with_capacity(ir.natives.len());
+        for n in &ir.natives {
+            if let Some(u) = n.internal_uniq {
+                natives_by_uniq.entry(u).or_insert(n);
+            }
+            natives_by_name.entry(n.name.as_str()).or_insert(n);
+        }
+
+        let mut contract_circuits = HashMap::new();
+        for contract in &ir.contracts {
+            if let TypeDescriptor::Contract { name, circuits } = unwrap_alias(contract) {
+                for sig in circuits {
+                    contract_circuits
+                        .entry((name.as_str(), sig.name.as_str()))
+                        .or_insert(sig);
+                }
+            }
+        }
+
+        Self {
+            circuits_by_uniq,
+            exported_circuits_by_name,
+            non_exported_circuits_by_name,
+            circuits_by_name,
+            witnesses_by_name,
+            natives_by_uniq,
+            natives_by_name,
+            contract_circuits,
+        }
+    }
+
+    fn find_circuit(&self, name: &str, uniq: Option<u64>) -> Option<&'a CircuitBody> {
+        if let Some(u) = uniq
+            && let Some(&c) = self.circuits_by_uniq.get(&u)
+            && (c.name == name || c.internal_name == name)
+        {
+            return Some(c);
+        }
+        self.exported_circuits_by_name
+            .get(name)
+            .copied()
+            .or_else(|| self.circuits_by_name.get(name).copied())
+    }
+
+    fn find_callee_circuit(
+        &self,
+        name: &str,
+        uniq: Option<u64>,
+        call_stack: &BTreeSet<(String, Option<u64>)>,
+    ) -> Option<&'a CircuitBody> {
+        if uniq.is_some() {
+            return self.find_circuit(name, uniq);
+        }
+        if let Some(&exp) = self.exported_circuits_by_name.get(name) {
+            let key = (exp.internal_name.clone(), exp.internal_uniq);
+            if !call_stack.contains(&key) {
+                return Some(exp);
+            }
+            if let Some(&helper) = self.non_exported_circuits_by_name.get(name) {
+                return Some(helper);
+            }
+            return Some(exp);
+        }
+        self.circuits_by_name.get(name).copied()
+    }
+
+    fn find_witness(&self, name: &str) -> Option<&'a Witness> {
+        self.witnesses_by_name.get(name).copied()
+    }
+
+    fn find_native(&self, name: &str, uniq: Option<u64>) -> Option<&'a Native> {
+        if let Some(u) = uniq
+            && let Some(&n) = self.natives_by_uniq.get(&u)
+            && n.name == name
+        {
+            return Some(n);
+        }
+        self.natives_by_name.get(name).copied()
+    }
+
+    fn find_contract_circuit(
+        &self,
+        address_type: &'a TypeDescriptor,
+        circuit: &str,
+    ) -> Result<&'a ContractCircuitSig, CompileError> {
+        let TypeDescriptor::Contract { name, circuits } = unwrap_alias(address_type) else {
+            return Err(CompileError::TypeError(format!(
+                "contract-call `{circuit}` through non-contract type {address_type}"
+            )));
+        };
+        if let Some(sig) = circuits.iter().find(|c| c.name == circuit) {
+            return Ok(sig);
+        }
+        if let Some(&sig) = self.contract_circuits.get(&(name.as_str(), circuit)) {
+            return Ok(sig);
+        }
+        Err(CompileError::InvalidIr(format!(
+            "contract type `{name}` declares no circuit `{circuit}`"
+        )))
+    }
+}
+
 /// Compile a single named circuit from [`MoonIr`] into canonical ZKIR v3.2 JSON.
 pub fn compile_circuit_to_zkir_json(
     ir: &MoonIr,
     circuit_name: &str,
 ) -> Result<JsonValue, CompileError> {
-    let circuit = find_circuit(ir, circuit_name, None)
+    let lookup = IrLookup::new(ir);
+    let circuit = lookup
+        .find_circuit(circuit_name, None)
         .ok_or_else(|| CompileError::CircuitNotFound(circuit_name.to_owned()))?;
-    let (program, public_inputs) = lower_circuit(ir, circuit)?;
+    let (program, public_inputs) = lower_circuit(&lookup, circuit)?;
     if public_inputs > MAX_CALL_PUBLIC_INPUTS {
         return Err(CompileError::TooManyPublicInputs {
             circuit: circuit.name.clone(),
@@ -106,32 +282,43 @@ pub fn zkir_json_to_ir_source(
 pub fn compile_contract_to_zkir(
     ir: &MoonIr,
 ) -> Result<BTreeMap<String, CompiledCircuit>, CompileError> {
+    let lookup = IrLookup::new(ir);
+    let proof_circuits: Vec<&CircuitBody> = ir
+        .circuits
+        .iter()
+        .filter(|c| c.exported && c.proof)
+        .collect();
+
+    let results: Vec<(String, CompiledCircuit)> = proof_circuits
+        .par_iter()
+        .map(|circuit| {
+            let (program, public_inputs) = lower_circuit(&lookup, circuit)?;
+            if public_inputs > MAX_CALL_PUBLIC_INPUTS {
+                return Err(CompileError::TooManyPublicInputs {
+                    circuit: circuit.name.clone(),
+                    count: public_inputs,
+                    limit: MAX_CALL_PUBLIC_INPUTS,
+                });
+            }
+            let zkir_json = program.to_json();
+            #[cfg(not(feature = "ledger8"))]
+            let ir_source = zkir_json_to_ir_source(&zkir_json)?;
+            Ok((
+                circuit.name.clone(),
+                CompiledCircuit {
+                    name: circuit.name.clone(),
+                    zkir_json,
+                    public_inputs,
+                    #[cfg(not(feature = "ledger8"))]
+                    ir_source,
+                },
+            ))
+        })
+        .collect::<Result<Vec<_>, CompileError>>()?;
+
     let mut compiled = BTreeMap::new();
-    for circuit in &ir.circuits {
-        if !circuit.exported || !circuit.proof {
-            continue;
-        }
-        let (program, public_inputs) = lower_circuit(ir, circuit)?;
-        if public_inputs > MAX_CALL_PUBLIC_INPUTS {
-            return Err(CompileError::TooManyPublicInputs {
-                circuit: circuit.name.clone(),
-                count: public_inputs,
-                limit: MAX_CALL_PUBLIC_INPUTS,
-            });
-        }
-        let zkir_json = program.to_json();
-        #[cfg(not(feature = "ledger8"))]
-        let ir_source = zkir_json_to_ir_source(&zkir_json)?;
-        compiled.insert(
-            circuit.name.clone(),
-            CompiledCircuit {
-                name: circuit.name.clone(),
-                zkir_json,
-                public_inputs,
-                #[cfg(not(feature = "ledger8"))]
-                ir_source,
-            },
-        );
+    for (name, cc) in results {
+        compiled.insert(name, cc);
     }
     Ok(compiled)
 }
@@ -206,7 +393,7 @@ impl LoweredValue {
 
 /// Stateful SSA lowering context for one top-level circuit.
 struct Lowerer<'a> {
-    ir: &'a MoonIr,
+    lookup: &'a IrLookup<'a>,
     next_id: usize,
     inputs: Vec<ZkirInput>,
     instructions: Vec<JsonValue>,
@@ -214,12 +401,25 @@ struct Lowerer<'a> {
     guard: ZkirOperand,
     call_stack: BTreeSet<(String, Option<u64>)>,
     impact_public_inputs: usize,
+    /// Unconditional upper bound `0 <= %v <= max` proven for native SSA wires.
+    known_max: HashMap<String, U256>,
+    /// Native SSA wires unconditionally proven to lie in `{0, 1}`.
+    known_bool: HashSet<String>,
+    /// Tracks `%out = not(%src)` for double-negation elimination (`not(not(x)) -> x`).
+    not_of: HashMap<String, ZkirOperand>,
+    /// CSE cache for pure `into_coordinates(point) -> (x, y)`.
+    coords_cache: HashMap<ZkirOperand, (ZkirOperand, ZkirOperand)>,
+    /// CSE cache for pure `load_constant(type, encoding) -> %out`.
+    const_cache: HashMap<(ZkirType, Vec<ZkirOperand>), ZkirOperand>,
 }
 
-fn lower_circuit(ir: &MoonIr, circuit: &CircuitBody) -> Result<(ZkirProgram, usize), CompileError> {
+fn lower_circuit(
+    lookup: &IrLookup<'_>,
+    circuit: &CircuitBody,
+) -> Result<(ZkirProgram, usize), CompileError> {
     let do_communications_commitment = true;
     let mut lowerer = Lowerer {
-        ir,
+        lookup,
         next_id: 0,
         inputs: Vec::new(),
         instructions: Vec::new(),
@@ -227,6 +427,11 @@ fn lower_circuit(ir: &MoonIr, circuit: &CircuitBody) -> Result<(ZkirProgram, usi
         guard: ZkirOperand::one(),
         call_stack: BTreeSet::new(),
         impact_public_inputs: 0,
+        known_max: HashMap::new(),
+        known_bool: HashSet::new(),
+        not_of: HashMap::new(),
+        coords_cache: HashMap::new(),
+        const_cache: HashMap::new(),
     };
 
     lowerer
@@ -325,7 +530,40 @@ impl<'a> Lowerer<'a> {
     }
 
     // -----------------------------------------------------------------------
-    // Primitive gate emitters (with constant folding for guards)
+    // SSA wire-bound & boolean tracking
+    // -----------------------------------------------------------------------
+
+    fn record_known_max(&mut self, op: &ZkirOperand, max: U256) {
+        if let ZkirOperand::Var(name) = op {
+            self.known_max
+                .entry(name.clone())
+                .and_modify(|m| *m = (*m).min(max))
+                .or_insert(max);
+            if max <= U256::ONE {
+                self.known_bool.insert(name.clone());
+            }
+        }
+    }
+
+    fn record_known_bool(&mut self, op: &ZkirOperand) {
+        self.record_known_max(op, U256::ONE);
+    }
+
+    fn operand_known_max(&self, op: &ZkirOperand) -> Option<U256> {
+        match op {
+            ZkirOperand::Var(name) => self.known_max.get(name).copied(),
+            ZkirOperand::Imm(_) => imm_as_fr_u256(op),
+        }
+    }
+
+    fn operand_is_bool(&self, op: &ZkirOperand) -> bool {
+        op.is_zero()
+            || op.is_one()
+            || matches!(op, ZkirOperand::Var(name) if self.known_bool.contains(name))
+    }
+
+    // -----------------------------------------------------------------------
+    // Primitive gate emitters (with constant folding, CSE & bound tracking)
     // -----------------------------------------------------------------------
 
     fn emit_not(&mut self, a: &ZkirOperand) -> ZkirOperand {
@@ -335,9 +573,17 @@ impl<'a> Lowerer<'a> {
         if a.is_one() {
             return ZkirOperand::zero();
         }
+        if let ZkirOperand::Var(name) = a
+            && let Some(orig) = self.not_of.get(name)
+        {
+            return orig.clone();
+        }
         let out = self.fresh_var();
         self.instructions.push(instr::not(a, &out));
-        ZkirOperand::Var(out)
+        self.not_of.insert(out.clone(), a.clone());
+        let res = ZkirOperand::Var(out);
+        self.record_known_bool(&res);
+        res
     }
 
     fn emit_and(&mut self, a: &ZkirOperand, b: &ZkirOperand) -> ZkirOperand {
@@ -347,12 +593,14 @@ impl<'a> Lowerer<'a> {
         if a.is_one() {
             return b.clone();
         }
-        if b.is_one() {
+        if b.is_one() || a == b {
             return a.clone();
         }
         let out = self.fresh_var();
         self.instructions.push(instr::mul(a, b, &out));
-        ZkirOperand::Var(out)
+        let res = ZkirOperand::Var(out);
+        self.record_known_bool(&res);
+        res
     }
 
     fn emit_or(&mut self, a: &ZkirOperand, b: &ZkirOperand) -> ZkirOperand {
@@ -362,31 +610,112 @@ impl<'a> Lowerer<'a> {
         if a.is_zero() {
             return b.clone();
         }
-        if b.is_zero() {
+        if b.is_zero() || a == b {
             return a.clone();
         }
-        let na = self.emit_not(a);
-        let nb = self.emit_not(b);
-        let nab = self.emit_and(&na, &nb);
-        self.emit_not(&nab)
+        let one = ZkirOperand::one();
+        let res = self.emit_cond_select_operand(a, &one, b);
+        self.record_known_bool(&res);
+        res
     }
 
     fn emit_add(&mut self, a: &ZkirOperand, b: &ZkirOperand) -> ZkirOperand {
+        if a.is_zero() {
+            return b.clone();
+        }
+        if b.is_zero() {
+            return a.clone();
+        }
+        if let (Some(fa), Some(fb)) = (imm_as_fr(a), imm_as_fr(b)) {
+            return fr_to_imm(fa + fb);
+        }
         let out = self.fresh_var();
         self.instructions.push(instr::add(a, b, &out));
-        ZkirOperand::Var(out)
+        let res = ZkirOperand::Var(out);
+        if let (Some(ma), Some(mb)) = (self.operand_known_max(a), self.operand_known_max(b))
+            && let Some(sum) = ma.checked_add(mb)
+            && sum < FR_MODULUS
+        {
+            self.record_known_max(&res, sum);
+        }
+        res
     }
 
     fn emit_mul(&mut self, a: &ZkirOperand, b: &ZkirOperand) -> ZkirOperand {
+        if a.is_zero() || b.is_zero() {
+            return ZkirOperand::zero();
+        }
+        if a.is_one() {
+            return b.clone();
+        }
+        if b.is_one() {
+            return a.clone();
+        }
+        if let (Some(fa), Some(fb)) = (imm_as_fr(a), imm_as_fr(b)) {
+            return fr_to_imm(fa * fb);
+        }
         let out = self.fresh_var();
         self.instructions.push(instr::mul(a, b, &out));
-        ZkirOperand::Var(out)
+        let res = ZkirOperand::Var(out);
+        if let (Some(ma), Some(mb)) = (self.operand_known_max(a), self.operand_known_max(b))
+            && let Some(prod) = ma.checked_mul(mb)
+            && prod < FR_MODULUS
+        {
+            self.record_known_max(&res, prod);
+        }
+        res
     }
 
     fn emit_neg(&mut self, a: &ZkirOperand) -> ZkirOperand {
+        if a.is_zero() {
+            return ZkirOperand::zero();
+        }
+        if let Some(fa) = imm_as_fr(a) {
+            return fr_to_imm(-fa);
+        }
         let out = self.fresh_var();
         self.instructions.push(instr::neg(a, &out));
         ZkirOperand::Var(out)
+    }
+
+    fn emit_test_eq(&mut self, a: &ZkirOperand, b: &ZkirOperand) -> ZkirOperand {
+        if a == b {
+            return ZkirOperand::one();
+        }
+        if let (Some(fa), Some(fb)) = (imm_as_fr(a), imm_as_fr(b)) {
+            return if fa == fb {
+                ZkirOperand::one()
+            } else {
+                ZkirOperand::zero()
+            };
+        }
+        let out = self.fresh_var();
+        self.instructions.push(instr::test_eq(a, b, &out));
+        let res = ZkirOperand::Var(out);
+        self.record_known_bool(&res);
+        res
+    }
+
+    fn emit_less_than(&mut self, a: &ZkirOperand, b: &ZkirOperand, bits: u32) -> ZkirOperand {
+        let max_for_bits = (U256::ONE << bits) - U256::ONE;
+        if a == b && self.operand_known_max(a).is_some_and(|m| m <= max_for_bits) {
+            return ZkirOperand::zero();
+        }
+        if let (Some(va), Some(vb)) = (imm_as_fr_u256(a), imm_as_fr_u256(b))
+            && va <= max_for_bits
+            && vb <= max_for_bits
+        {
+            return if va < vb {
+                ZkirOperand::one()
+            } else {
+                ZkirOperand::zero()
+            };
+        }
+        let out = self.fresh_var();
+        self.instructions.push(instr::less_than(a, b, bits, &out));
+        let res = ZkirOperand::Var(out);
+        self.record_known_bool(&res);
+        res
     }
 
     fn emit_cond_select_operand(
@@ -401,9 +730,19 @@ impl<'a> Lowerer<'a> {
         if bit.is_zero() {
             return b.clone();
         }
+        if a.is_one() && b.is_zero() {
+            return bit.clone();
+        }
+        if a.is_zero() && b.is_one() {
+            return self.emit_not(bit);
+        }
         let out = self.fresh_var();
         self.instructions.push(instr::cond_select(bit, a, b, &out));
-        ZkirOperand::Var(out)
+        let res = ZkirOperand::Var(out);
+        if let (Some(ma), Some(mb)) = (self.operand_known_max(a), self.operand_known_max(b)) {
+            self.record_known_max(&res, ma.max(mb));
+        }
+        res
     }
 
     fn emit_cond_select_value(
@@ -442,10 +781,191 @@ impl<'a> Lowerer<'a> {
     }
 
     fn emit_guarded_assert(&mut self, cond: &ZkirOperand) {
+        if cond.is_one() || self.guard.is_zero() {
+            return;
+        }
         let one = ZkirOperand::one();
         let guard = self.guard.clone();
         let guarded = self.emit_cond_select_operand(&guard, cond, &one);
+        if guarded.is_one() {
+            return;
+        }
         self.instructions.push(instr::assert(&guarded));
+    }
+
+    fn emit_constrain_to_boolean(&mut self, val: &ZkirOperand) {
+        if self.operand_is_bool(val) {
+            return;
+        }
+        self.instructions.push(instr::constrain_to_boolean(val));
+        self.record_known_bool(val);
+    }
+
+    fn emit_constrain_bits(&mut self, val: &ZkirOperand, bits: u32) {
+        if bits == 0 {
+            if self.operand_known_max(val) == Some(U256::ZERO) {
+                return;
+            }
+            self.instructions
+                .push(instr::constrain_eq(val, &ZkirOperand::zero()));
+            self.record_known_max(val, U256::ZERO);
+            return;
+        }
+        if bits == 1 {
+            self.emit_constrain_to_boolean(val);
+            return;
+        }
+        let bound = (U256::ONE << bits) - U256::ONE;
+        if self.operand_known_max(val).is_some_and(|m| m <= bound) {
+            return;
+        }
+        self.instructions.push(instr::constrain_bits(val, bits));
+        self.record_known_max(val, bound);
+    }
+
+    fn emit_load_constant(&mut self, val_t: ZkirType, encoding: Vec<ZkirOperand>) -> ZkirOperand {
+        let key = (val_t, encoding);
+        if let Some(cached) = self.const_cache.get(&key) {
+            return cached.clone();
+        }
+        let out = self.fresh_var();
+        self.instructions
+            .push(instr::load_constant(key.0, &key.1, &out));
+        let op = ZkirOperand::Var(out);
+        self.const_cache.insert(key, op.clone());
+        op
+    }
+
+    fn emit_into_coordinates(&mut self, point: &ZkirOperand) -> (ZkirOperand, ZkirOperand) {
+        if let Some(cached) = self.coords_cache.get(point) {
+            return cached.clone();
+        }
+        let x = self.fresh_var();
+        let y = self.fresh_var();
+        self.instructions
+            .push(instr::into_coordinates(point, &x, &y));
+        let pair = (ZkirOperand::Var(x), ZkirOperand::Var(y));
+        self.coords_cache.insert(point.clone(), pair.clone());
+        pair
+    }
+
+    fn emit_div_mod_power_of_two(
+        &mut self,
+        val: &ZkirOperand,
+        bits: u32,
+    ) -> (ZkirOperand, ZkirOperand) {
+        let mask = (U256::ONE << bits) - U256::ONE;
+        if let Some(v) = imm_as_fr_u256(val) {
+            return (
+                ZkirOperand::imm_u256(v >> bits),
+                ZkirOperand::imm_u256(v & mask),
+            );
+        }
+        if self.operand_known_max(val).is_some_and(|m| m <= mask) {
+            return (ZkirOperand::zero(), val.clone());
+        }
+        let hi = self.fresh_var();
+        let lo = self.fresh_var();
+        self.instructions
+            .push(instr::div_mod_power_of_two(val, bits, &hi, &lo));
+        let hi_op = ZkirOperand::Var(hi);
+        let lo_op = ZkirOperand::Var(lo);
+        let hi_max = (FR_MODULUS - U256::ONE) >> bits;
+        self.record_known_max(&hi_op, hi_max);
+        self.record_known_max(&lo_op, mask);
+        (hi_op, lo_op)
+    }
+
+    fn load_curve_identity_point(
+        &mut self,
+        point_t: ZkirType,
+    ) -> Result<ZkirOperand, CompileError> {
+        match point_t {
+            ZkirType::JubjubPoint => Ok(self.emit_load_constant(
+                ZkirType::JubjubPoint,
+                vec![ZkirOperand::zero(), ZkirOperand::one()],
+            )),
+            ZkirType::Secp256k1Point | ZkirType::Secp256r1Point => {
+                let base_ft = if point_t == ZkirType::Secp256k1Point {
+                    FieldType::Secp256k1Base
+                } else {
+                    FieldType::Secp256r1Base
+                };
+                let (lo, hi) = split_foreign_limbs(base_ft, U256::ZERO).ok_or_else(|| {
+                    CompileError::InvalidIr("failed to encode Weierstrass zero".to_owned())
+                })?;
+                let lo_op = ZkirOperand::imm_le_bytes(&lo);
+                let hi_op = ZkirOperand::imm_le_bytes(&hi);
+                Ok(self.emit_load_constant(
+                    point_t,
+                    vec![
+                        lo_op.clone(),
+                        hi_op.clone(),
+                        lo_op,
+                        hi_op,
+                        ZkirOperand::one(),
+                    ],
+                ))
+            }
+            ZkirType::Curve25519Point => {
+                let (x_lo, x_hi) = split_foreign_limbs(FieldType::Curve25519Base, U256::ZERO)
+                    .ok_or_else(|| {
+                        CompileError::InvalidIr("failed to encode Curve25519 0".to_owned())
+                    })?;
+                let (y_lo, y_hi) = split_foreign_limbs(FieldType::Curve25519Base, U256::ONE)
+                    .ok_or_else(|| {
+                        CompileError::InvalidIr("failed to encode Curve25519 1".to_owned())
+                    })?;
+                Ok(self.emit_load_constant(
+                    ZkirType::Curve25519Point,
+                    vec![
+                        ZkirOperand::imm_le_bytes(&x_lo),
+                        ZkirOperand::imm_le_bytes(&x_hi),
+                        ZkirOperand::imm_le_bytes(&y_lo),
+                        ZkirOperand::imm_le_bytes(&y_hi),
+                    ],
+                ))
+            }
+            other => Err(CompileError::TypeError(format!(
+                "cannot load identity point for non-point type {other:?}"
+            ))),
+        }
+    }
+
+    fn load_weierstrass_generator_point(
+        &mut self,
+        curve: EcdsaCurve,
+    ) -> Result<ZkirOperand, CompileError> {
+        let (point_t, base_ft, gx, gy) = match curve {
+            EcdsaCurve::Secp256k1 => (
+                ZkirType::Secp256k1Point,
+                FieldType::Secp256k1Base,
+                SECP256K1_GENERATOR_X,
+                SECP256K1_GENERATOR_Y,
+            ),
+            EcdsaCurve::Secp256r1 => (
+                ZkirType::Secp256r1Point,
+                FieldType::Secp256r1Base,
+                SECP256R1_GENERATOR_X,
+                SECP256R1_GENERATOR_Y,
+            ),
+        };
+        let (gx_lo, gx_hi) = split_foreign_limbs(base_ft, gx).ok_or_else(|| {
+            CompileError::InvalidIr("failed to encode Weierstrass generator x".to_owned())
+        })?;
+        let (gy_lo, gy_hi) = split_foreign_limbs(base_ft, gy).ok_or_else(|| {
+            CompileError::InvalidIr("failed to encode Weierstrass generator y".to_owned())
+        })?;
+        Ok(self.emit_load_constant(
+            point_t,
+            vec![
+                ZkirOperand::imm_le_bytes(&gx_lo),
+                ZkirOperand::imm_le_bytes(&gx_hi),
+                ZkirOperand::imm_le_bytes(&gy_lo),
+                ZkirOperand::imm_le_bytes(&gy_hi),
+                ZkirOperand::zero(),
+            ],
+        ))
     }
 
     fn emit_guarded_inv(&mut self, slot: &TypedSlot) -> Result<TypedSlot, CompileError> {
@@ -476,13 +996,7 @@ impl<'a> Lowerer<'a> {
         match ir_type {
             ZkirType::Native => Ok(ZkirOperand::imm_u256(value)),
             ZkirType::JubjubScalar => {
-                let out = self.fresh_var();
-                self.instructions.push(instr::load_constant(
-                    ir_type,
-                    &[ZkirOperand::imm_u256(value)],
-                    &out,
-                ));
-                Ok(ZkirOperand::Var(out))
+                Ok(self.emit_load_constant(ir_type, vec![ZkirOperand::imm_u256(value)]))
             }
             ZkirType::Secp256k1Base
             | ZkirType::Secp256k1Scalar
@@ -498,16 +1012,13 @@ impl<'a> Lowerer<'a> {
                         "constant {value} out of range for field {ft:?}"
                     ))
                 })?;
-                let out = self.fresh_var();
-                self.instructions.push(instr::load_constant(
+                Ok(self.emit_load_constant(
                     ir_type,
-                    &[
+                    vec![
                         ZkirOperand::imm_le_bytes(&lo),
                         ZkirOperand::imm_le_bytes(&hi),
                     ],
-                    &out,
-                ));
-                Ok(ZkirOperand::Var(out))
+                ))
             }
             other => Err(CompileError::TypeError(format!(
                 "cannot load field constant for non-field type {other:?}"
@@ -544,8 +1055,7 @@ impl<'a> Lowerer<'a> {
             TypeDescriptor::Boolean => {
                 let slot = &slots[*cursor];
                 *cursor += 1;
-                self.instructions
-                    .push(instr::constrain_to_boolean(&slot.operand));
+                self.emit_constrain_to_boolean(&slot.operand);
             }
             TypeDescriptor::Field
             | TypeDescriptor::JubjubScalar
@@ -587,16 +1097,14 @@ impl<'a> Lowerer<'a> {
                 for bits in bytes_chunk_bit_widths_msb(*length) {
                     let slot = &slots[*cursor];
                     *cursor += 1;
-                    self.instructions
-                        .push(instr::constrain_bits(&slot.operand, bits));
+                    self.emit_constrain_bits(&slot.operand, bits);
                 }
             }
             TypeDescriptor::Contract { .. } => {
                 for bits in bytes_chunk_bit_widths_msb(32) {
                     let slot = &slots[*cursor];
                     *cursor += 1;
-                    self.instructions
-                        .push(instr::constrain_bits(&slot.operand, bits));
+                    self.emit_constrain_bits(&slot.operand, bits);
                 }
             }
             TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => {
@@ -633,7 +1141,21 @@ impl<'a> Lowerer<'a> {
         guarded: bool,
     ) -> Result<(), CompileError> {
         let max_u256 = int_lit_to_u256(maxval)?;
-        let checked_val = if guarded && !self.guard.is_one() {
+        if self.operand_known_max(val).is_some_and(|m| m <= max_u256) {
+            return Ok(());
+        }
+        if val.is_imm() {
+            // Immediate constant strictly exceeds `maxval`: fail assertion under active guard.
+            if guarded {
+                self.emit_guarded_assert(&ZkirOperand::zero());
+            } else {
+                self.instructions.push(instr::assert(&ZkirOperand::zero()));
+            }
+            return Ok(());
+        }
+
+        let is_guarded = guarded && !self.guard.is_one();
+        let checked_val = if is_guarded {
             let guard = self.guard.clone();
             let zero = ZkirOperand::zero();
             self.emit_cond_select_operand(&guard, val, &zero)
@@ -642,15 +1164,19 @@ impl<'a> Lowerer<'a> {
         };
 
         if max_u256 == U256::ZERO {
-            if guarded && !self.guard.is_one() {
-                let eq = self.fresh_var();
-                self.instructions
-                    .push(instr::test_eq(&checked_val, &ZkirOperand::zero(), &eq));
-                self.emit_guarded_assert(&ZkirOperand::Var(eq));
+            if is_guarded {
+                let eq = self.emit_test_eq(&checked_val, &ZkirOperand::zero());
+                self.emit_guarded_assert(&eq);
             } else {
                 self.instructions
                     .push(instr::constrain_eq(&checked_val, &ZkirOperand::zero()));
             }
+            self.record_known_max(&checked_val, U256::ZERO);
+            return Ok(());
+        }
+
+        if max_u256 == U256::ONE {
+            self.emit_constrain_to_boolean(&checked_val);
             return Ok(());
         }
 
@@ -661,21 +1187,20 @@ impl<'a> Lowerer<'a> {
             )));
         }
 
-        self.instructions
-            .push(instr::constrain_bits(&checked_val, bits));
-
         let pow2_minus_1 = (U256::ONE << bits) - U256::ONE;
-        if max_u256 < pow2_minus_1 {
-            // Non-power-of-two upper bound: enforce `val < maxval + 1`.
+        if max_u256 == pow2_minus_1 {
+            self.emit_constrain_bits(&checked_val, bits);
+        } else {
+            // Non-power-of-two upper bound: `less_than(val, maxval + 1, bits)` already
+            // enforces `val < 2^bits` in-circuit, so no separate `constrain_bits` is needed.
             let limit = ZkirOperand::imm_u256(max_u256 + U256::ONE);
-            let ok = self.fresh_var();
-            self.instructions
-                .push(instr::less_than(&checked_val, &limit, bits, &ok));
-            if guarded && !self.guard.is_one() {
-                self.emit_guarded_assert(&ZkirOperand::Var(ok));
+            let ok = self.emit_less_than(&checked_val, &limit, bits);
+            if is_guarded {
+                self.emit_guarded_assert(&ok);
             } else {
-                self.instructions.push(instr::assert(&ZkirOperand::Var(ok)));
+                self.instructions.push(instr::assert(&ok));
             }
+            self.record_known_max(&checked_val, max_u256);
         }
         Ok(())
     }
@@ -758,11 +1283,17 @@ impl<'a> Lowerer<'a> {
             .push(instr::bytes_into_natives(bytes_op, &lsb_names));
         let lsb_ops: Vec<ZkirOperand> = lsb_names.into_iter().map(ZkirOperand::Var).collect();
         let msb_ops = reorder_chunks(&lsb_ops, ChunkOrder::LsbFirst, ChunkOrder::MsbFirst);
+        let bit_widths = bytes_chunk_bit_widths_msb(length);
         let slots = msb_ops
             .into_iter()
-            .map(|operand| TypedSlot {
-                operand,
-                ir_type: ZkirType::Native,
+            .zip(bit_widths)
+            .map(|(operand, bits)| {
+                let bound = (U256::ONE << bits) - U256::ONE;
+                self.record_known_max(&operand, bound);
+                TypedSlot {
+                    operand,
+                    ir_type: ZkirType::Native,
+                }
             })
             .collect();
         LoweredValue {
@@ -820,6 +1351,7 @@ impl<'a> Lowerer<'a> {
     // Statement lowering
     // -----------------------------------------------------------------------
 
+    #[allow(clippy::too_many_lines)]
     fn lower_stmt(
         &mut self,
         stmt: &Statement,
@@ -857,26 +1389,47 @@ impl<'a> Lowerer<'a> {
                 let cond_val = self.lower_expr(cond, Some(&TypeDescriptor::Boolean))?;
                 let c = cond_val.expect_single_native("if condition")?.clone();
 
-                let old_guard = self.guard.clone();
-                let g_then = self.emit_and(&old_guard, &c);
-                let not_c = self.emit_not(&c);
-                let g_else = self.emit_and(&old_guard, &not_c);
+                // Constant condition: skip the dead branch entirely.
+                if c.is_one() {
+                    let res = self.lower_stmt(then, expected_ty)?;
+                    return if r#else.is_some() {
+                        Ok(res)
+                    } else {
+                        Ok(LoweredValue::unit())
+                    };
+                }
+                if c.is_zero() {
+                    return if let Some(else_stmt) = r#else {
+                        self.lower_stmt(else_stmt, expected_ty)
+                    } else {
+                        Ok(LoweredValue::unit())
+                    };
+                }
 
+                let old_guard = self.guard.clone();
                 let env_before = self.env.clone();
 
-                // Lower `then` branch.
-                self.guard = g_then;
+                // Lower `then` branch (skip updating guard if branch never reads `self.guard`).
+                if !stmt_is_guard_independent(then) {
+                    self.guard = self.emit_and(&old_guard, &c);
+                }
                 let res_then = self.lower_stmt(then, expected_ty)?;
                 let env_then = std::mem::replace(&mut self.env, env_before.clone());
 
-                // Lower `else` branch (if present).
-                self.guard = g_else;
-                let res_else = if let Some(else_stmt) = r#else {
-                    self.lower_stmt(else_stmt, expected_ty)?
+                // Lower `else` branch only when present (avoids dead `not`/`and` for `g_else`).
+                let (res_else, env_else) = if let Some(else_stmt) = r#else {
+                    if stmt_is_guard_independent(else_stmt) {
+                        self.guard = old_guard.clone();
+                    } else {
+                        let not_c = self.emit_not(&c);
+                        self.guard = self.emit_and(&old_guard, &not_c);
+                    }
+                    let res = self.lower_stmt(else_stmt, expected_ty)?;
+                    let env_e = std::mem::replace(&mut self.env, env_before);
+                    (res, env_e)
                 } else {
-                    LoweredValue::unit()
+                    (LoweredValue::unit(), env_before)
                 };
-                let env_else = std::mem::replace(&mut self.env, env_before);
 
                 self.guard = old_guard;
 
@@ -980,18 +1533,29 @@ impl<'a> Lowerer<'a> {
                 let cond_val = self.lower_expr(cond, Some(&TypeDescriptor::Boolean))?;
                 let c = cond_val.expect_single_native("if expr condition")?.clone();
 
-                let old_guard = self.guard.clone();
-                let g_then = self.emit_and(&old_guard, &c);
-                let not_c = self.emit_not(&c);
-                let g_else = self.emit_and(&old_guard, &not_c);
+                // Constant condition: skip the dead branch entirely.
+                if c.is_one() {
+                    return self.lower_expr(then, expected_ty);
+                }
+                if c.is_zero() {
+                    return self.lower_expr(r#else, expected_ty);
+                }
 
+                let old_guard = self.guard.clone();
                 let env_before = self.env.clone();
 
-                self.guard = g_then;
+                if !expr_is_guard_independent(then) {
+                    self.guard = self.emit_and(&old_guard, &c);
+                }
                 let res_then = self.lower_expr(then, expected_ty)?;
                 let env_then = std::mem::replace(&mut self.env, env_before.clone());
 
-                self.guard = g_else;
+                if expr_is_guard_independent(r#else) {
+                    self.guard = old_guard.clone();
+                } else {
+                    let not_c = self.emit_not(&c);
+                    self.guard = self.emit_and(&old_guard, &not_c);
+                }
                 let res_else = self.lower_expr(r#else, expected_ty.or(Some(&res_then.ty)))?;
                 let env_else = std::mem::replace(&mut self.env, env_before);
 
@@ -1017,6 +1581,40 @@ impl<'a> Lowerer<'a> {
             }
 
             Expression::Assert { cond, .. } => {
+                // Under an unconditional guard, `assert(a == b)` lowers directly to
+                // zero-row Halo2 copy constraints (`constrain_eq`) per slot.
+                if self.guard.is_one()
+                    && let Expression::Eq {
+                        of_type,
+                        left,
+                        right,
+                    } = cond.as_ref()
+                {
+                    let l = self.lower_expr(left, of_type.as_ref())?;
+                    let r = self.lower_expr(right, of_type.as_ref().or(Some(&l.ty)))?;
+                    if l.slots.len() != r.slots.len() {
+                        return Err(CompileError::TypeError(format!(
+                            "equality operand slot mismatch: {} ({}) vs {} ({})",
+                            l.ty,
+                            l.slots.len(),
+                            r.ty,
+                            r.slots.len()
+                        )));
+                    }
+                    for (sl, sr) in l.slots.iter().zip(&r.slots) {
+                        if sl.operand != sr.operand {
+                            self.instructions
+                                .push(instr::constrain_eq(&sl.operand, &sr.operand));
+                            if let Some(ml) = self.operand_known_max(&sl.operand) {
+                                self.record_known_max(&sr.operand, ml);
+                            }
+                            if let Some(mr) = self.operand_known_max(&sr.operand) {
+                                self.record_known_max(&sl.operand, mr);
+                            }
+                        }
+                    }
+                    return Ok(LoweredValue::unit());
+                }
                 let cond_val = self.lower_expr(cond, Some(&TypeDescriptor::Boolean))?;
                 let c = cond_val.expect_single_native("assert condition")?.clone();
                 self.emit_guarded_assert(&c);
@@ -1033,9 +1631,18 @@ impl<'a> Lowerer<'a> {
             Expression::And { left, right } => {
                 let l = self.lower_expr(left, Some(&TypeDescriptor::Boolean))?;
                 let lb = l.expect_single_native("and lhs")?.clone();
-                // Short-circuit side effects on `right` by threading `guard && lb`.
+                if lb.is_zero() {
+                    return Ok(LoweredValue::single_native(
+                        TypeDescriptor::Boolean,
+                        ZkirOperand::zero(),
+                    ));
+                }
+                // Short-circuit side effects on `right` by threading `guard && lb`
+                // only when `right` may depend on the active guard.
                 let old_guard = self.guard.clone();
-                self.guard = self.emit_and(&old_guard, &lb);
+                if !expr_is_guard_independent(right) {
+                    self.guard = self.emit_and(&old_guard, &lb);
+                }
                 let r = self.lower_expr(right, Some(&TypeDescriptor::Boolean))?;
                 self.guard = old_guard;
                 let rb = r.expect_single_native("and rhs")?.clone();
@@ -1046,9 +1653,17 @@ impl<'a> Lowerer<'a> {
             Expression::Or { left, right } => {
                 let l = self.lower_expr(left, Some(&TypeDescriptor::Boolean))?;
                 let lb = l.expect_single_native("or lhs")?.clone();
-                let not_lb = self.emit_not(&lb);
+                if lb.is_one() {
+                    return Ok(LoweredValue::single_native(
+                        TypeDescriptor::Boolean,
+                        ZkirOperand::one(),
+                    ));
+                }
                 let old_guard = self.guard.clone();
-                self.guard = self.emit_and(&old_guard, &not_lb);
+                if !expr_is_guard_independent(right) {
+                    let not_lb = self.emit_not(&lb);
+                    self.guard = self.emit_and(&old_guard, &not_lb);
+                }
                 let r = self.lower_expr(right, Some(&TypeDescriptor::Boolean))?;
                 self.guard = old_guard;
                 let rb = r.expect_single_native("or rhs")?.clone();
@@ -1202,16 +1817,12 @@ impl<'a> Lowerer<'a> {
                     self.emit_cond_select_operand(&g, &idx_op, &z)
                 };
                 let len_bits = u256_bit_width(U256::from(*length)).max(1);
-                self.instructions
-                    .push(instr::constrain_bits(&safe_idx, len_bits));
-                let in_bounds = self.fresh_var();
-                self.instructions.push(instr::less_than(
+                let in_bounds = self.emit_less_than(
                     &safe_idx,
                     &ZkirOperand::imm_u64(u64::from(*length)),
                     len_bits,
-                    &in_bounds,
-                ));
-                self.emit_guarded_assert(&ZkirOperand::Var(in_bounds));
+                );
+                self.emit_guarded_assert(&in_bounds);
 
                 let elt_w = descriptor_zkir_slots(elt_type)?.len();
                 let mut acc = LoweredValue {
@@ -1219,17 +1830,12 @@ impl<'a> Lowerer<'a> {
                     slots: base.slots[0..elt_w].to_vec(),
                 };
                 for i in 1..(*length as usize) {
-                    let eq = self.fresh_var();
-                    self.instructions.push(instr::test_eq(
-                        &safe_idx,
-                        &ZkirOperand::imm_u64(i as u64),
-                        &eq,
-                    ));
+                    let eq = self.emit_test_eq(&safe_idx, &ZkirOperand::imm_u64(i as u64));
                     let cand = LoweredValue {
                         ty: result_type.clone(),
                         slots: base.slots[i * elt_w..(i + 1) * elt_w].to_vec(),
                     };
-                    acc = self.emit_cond_select_value(&ZkirOperand::Var(eq), &cand, &acc)?;
+                    acc = self.emit_cond_select_value(&eq, &cand, &acc)?;
                 }
                 Ok(acc)
             }
@@ -1276,10 +1882,9 @@ impl<'a> Lowerer<'a> {
                     &ZkirOperand::Var(byte_var),
                     std::slice::from_ref(&out_var),
                 ));
-                Ok(LoweredValue::single_native(
-                    result_type.clone(),
-                    ZkirOperand::Var(out_var),
-                ))
+                let out_op = ZkirOperand::Var(out_var);
+                self.record_known_max(&out_op, U256::from(255u64));
+                Ok(LoweredValue::single_native(result_type.clone(), out_op))
             }
 
             Expression::BytesSlice {
@@ -1352,12 +1957,51 @@ impl<'a> Lowerer<'a> {
             } => {
                 let expected = field_type.map(FieldType::descriptor);
                 let v = self.lower_expr(value, expected.as_ref())?;
-                let slot = v.expect_single_slot("field->bytes")?;
+                let slot = v.expect_single_slot("field->bytes")?.clone();
+                if *length == 0 {
+                    return Ok(LoweredValue {
+                        ty: TypeDescriptor::Bytes { length: 0 },
+                        slots: Vec::new(),
+                    });
+                }
+                if *length > 32 {
+                    return Err(CompileError::Unsupported(format!(
+                        "field->bytes length {length} > 32"
+                    )));
+                }
+                if slot.ir_type == ZkirType::Native {
+                    if *length == 32 {
+                        let (hi, lo) = self.emit_div_mod_power_of_two(&slot.operand, 248);
+                        return Ok(LoweredValue {
+                            ty: TypeDescriptor::Bytes { length: 32 },
+                            slots: vec![
+                                TypedSlot {
+                                    operand: hi,
+                                    ir_type: ZkirType::Native,
+                                },
+                                TypedSlot {
+                                    operand: lo,
+                                    ir_type: ZkirType::Native,
+                                },
+                            ],
+                        });
+                    }
+                    // 1..=31 bytes: single FAB native slot, range-checked to `length * 8` bits
+                    // (0 instructions when already statically bounded, e.g. `Uint<8..248>`).
+                    let bits = *length * 8;
+                    let max_n = (U256::ONE << bits) - U256::ONE;
+                    let maxlit = u256_to_int_lit(max_n)?;
+                    self.emit_uint_range_check(&slot.operand, &maxlit, true)?;
+                    return Ok(LoweredValue::single_native(
+                        TypeDescriptor::Bytes { length: *length },
+                        slot.operand,
+                    ));
+                }
                 let b32 = self.fresh_var();
                 self.instructions.push(instr::to_bytes(&slot.operand, &b32));
                 let target_op = if *length == 32 {
                     ZkirOperand::Var(b32)
-                } else if *length > 0 && *length < 32 {
+                } else {
                     let sliced = self.fresh_var();
                     self.instructions.push(instr::slice(
                         &ZkirOperand::Var(b32),
@@ -1366,15 +2010,6 @@ impl<'a> Lowerer<'a> {
                         &sliced,
                     ));
                     ZkirOperand::Var(sliced)
-                } else if *length == 0 {
-                    return Ok(LoweredValue {
-                        ty: TypeDescriptor::Bytes { length: 0 },
-                        slots: Vec::new(),
-                    });
-                } else {
-                    return Err(CompileError::Unsupported(format!(
-                        "field->bytes length {length} > 32"
-                    )));
                 };
                 Ok(self.zkir_bytes_to_fab_value(&target_op, *length))
             }
@@ -1388,6 +2023,16 @@ impl<'a> Lowerer<'a> {
                 let target_ty = field_type.descriptor();
                 let target_zkir = field_type_to_zkir_type(*field_type);
                 match unwrap_alias(from) {
+                    TypeDescriptor::Bytes { length }
+                        if *field_type == FieldType::Field && *length <= FR_BYTES_STORED =>
+                    {
+                        let op = if *length == 0 {
+                            ZkirOperand::zero()
+                        } else {
+                            v.expect_single_native("cast-to-field bytes<=31")?.clone()
+                        };
+                        Ok(LoweredValue::single_native(TypeDescriptor::Field, op))
+                    }
                     TypeDescriptor::Bytes { length } => {
                         let bytes_op = self.fab_bytes_to_zkir_bytes(&v, *length)?;
                         let out = self.fresh_var();
@@ -1533,8 +2178,10 @@ impl<'a> Lowerer<'a> {
                         &ZkirOperand::Var(byte_var),
                         std::slice::from_ref(&nat_var),
                     ));
+                    let nat_op = ZkirOperand::Var(nat_var);
+                    self.record_known_max(&nat_op, U256::from(255u64));
                     slots.push(TypedSlot {
-                        operand: ZkirOperand::Var(nat_var),
+                        operand: nat_op,
                         ir_type: ZkirType::Native,
                     });
                 }
@@ -1574,10 +2221,18 @@ impl<'a> Lowerer<'a> {
                 Ok(LoweredValue::unit())
             }
 
-            Expression::Map { .. } | Expression::Fold { .. } => Err(CompileError::Unsupported(
-                "higher-order Map/Fold expressions must be unrolled prior to ZKIR lowering"
-                    .to_owned(),
-            )),
+            Expression::Map {
+                length,
+                function,
+                arguments,
+            } => self.lower_map(length, function, arguments, expected_ty),
+
+            Expression::Fold {
+                length,
+                function,
+                initial,
+                arguments,
+            } => self.lower_fold(length, function, initial, arguments, expected_ty),
 
             Expression::ContractCall {
                 circuit,
@@ -1609,65 +2264,10 @@ impl<'a> Lowerer<'a> {
                 | ZkirType::Secp256r1Scalar
                 | ZkirType::Curve25519Base
                 | ZkirType::Curve25519Scalar => self.load_field_zero(ir_type)?,
-                ZkirType::JubjubPoint => {
-                    // Jubjub identity is (0, 1).
-                    let out = self.fresh_var();
-                    self.instructions.push(instr::load_constant(
-                        ZkirType::JubjubPoint,
-                        &[ZkirOperand::zero(), ZkirOperand::one()],
-                        &out,
-                    ));
-                    ZkirOperand::Var(out)
-                }
-                ZkirType::Secp256k1Point | ZkirType::Secp256r1Point => {
-                    // Weierstrass identity: x=0, y=0 (rotated), is_identity=1.
-                    let base_ft = if ir_type == ZkirType::Secp256k1Point {
-                        FieldType::Secp256k1Base
-                    } else {
-                        FieldType::Secp256r1Base
-                    };
-                    let (lo, hi) = split_foreign_limbs(base_ft, U256::ZERO).ok_or_else(|| {
-                        CompileError::InvalidIr("failed to encode Weierstrass zero".to_owned())
-                    })?;
-                    let lo_op = ZkirOperand::imm_le_bytes(&lo);
-                    let hi_op = ZkirOperand::imm_le_bytes(&hi);
-                    let out = self.fresh_var();
-                    self.instructions.push(instr::load_constant(
-                        ir_type,
-                        &[
-                            lo_op.clone(),
-                            hi_op.clone(),
-                            lo_op,
-                            hi_op,
-                            ZkirOperand::one(),
-                        ],
-                        &out,
-                    ));
-                    ZkirOperand::Var(out)
-                }
-                ZkirType::Curve25519Point => {
-                    // Edwards identity: (0, 1).
-                    let (x_lo, x_hi) = split_foreign_limbs(FieldType::Curve25519Base, U256::ZERO)
-                        .ok_or_else(|| {
-                        CompileError::InvalidIr("failed to encode Curve25519 0".to_owned())
-                    })?;
-                    let (y_lo, y_hi) = split_foreign_limbs(FieldType::Curve25519Base, U256::ONE)
-                        .ok_or_else(|| {
-                            CompileError::InvalidIr("failed to encode Curve25519 1".to_owned())
-                        })?;
-                    let out = self.fresh_var();
-                    self.instructions.push(instr::load_constant(
-                        ZkirType::Curve25519Point,
-                        &[
-                            ZkirOperand::imm_le_bytes(&x_lo),
-                            ZkirOperand::imm_le_bytes(&x_hi),
-                            ZkirOperand::imm_le_bytes(&y_lo),
-                            ZkirOperand::imm_le_bytes(&y_hi),
-                        ],
-                        &out,
-                    ));
-                    ZkirOperand::Var(out)
-                }
+                ZkirType::JubjubPoint
+                | ZkirType::Secp256k1Point
+                | ZkirType::Secp256r1Point
+                | ZkirType::Curve25519Point => self.load_curve_identity_point(ir_type)?,
                 ZkirType::Bool | ZkirType::Byte | ZkirType::Bytes(_) => {
                     return Err(CompileError::TypeError(format!(
                         "unexpected non-canonical slot type {ir_type:?}"
@@ -1791,7 +2391,20 @@ impl<'a> Lowerer<'a> {
             TypeDescriptor::Bytes { length } => {
                 let raw = match value {
                     RuntimeValue::Bytes(b) => b.clone(),
-                    RuntimeValue::String(s) => s.as_bytes().to_vec(),
+                    RuntimeValue::String(s) => {
+                        let trimmed = s
+                            .strip_prefix("0x")
+                            .or_else(|| s.strip_prefix("0X"))
+                            .unwrap_or(s);
+                        if trimmed.len() == (*length as usize) * 2
+                            && trimmed.bytes().all(|b| b.is_ascii_hexdigit())
+                            && let Ok(decoded) = hex::decode(trimmed)
+                        {
+                            decoded
+                        } else {
+                            s.as_bytes().to_vec()
+                        }
+                    }
                     RuntimeValue::Array(arr) => arr
                         .iter()
                         .map(|v| match v {
@@ -1954,10 +2567,7 @@ impl<'a> Lowerer<'a> {
         }
         let mut acc: Option<ZkirOperand> = None;
         for (sl, sr) in l.slots.iter().zip(&r.slots) {
-            let eq = self.fresh_var();
-            self.instructions
-                .push(instr::test_eq(&sl.operand, &sr.operand, &eq));
-            let eq_op = ZkirOperand::Var(eq);
+            let eq_op = self.emit_test_eq(&sl.operand, &sr.operand);
             acc = Some(match acc {
                 None => eq_op,
                 Some(prev) => self.emit_and(&prev, &eq_op),
@@ -2021,29 +2631,15 @@ impl<'a> Lowerer<'a> {
                     )
                 };
                 let res = match op {
-                    "<" => {
-                        let out = self.fresh_var();
-                        self.instructions
-                            .push(instr::less_than(&safe_l, &safe_r, cmp_bits, &out));
-                        ZkirOperand::Var(out)
-                    }
-                    ">" => {
-                        let out = self.fresh_var();
-                        self.instructions
-                            .push(instr::less_than(&safe_r, &safe_l, cmp_bits, &out));
-                        ZkirOperand::Var(out)
-                    }
+                    "<" => self.emit_less_than(&safe_l, &safe_r, cmp_bits),
+                    ">" => self.emit_less_than(&safe_r, &safe_l, cmp_bits),
                     "<=" => {
-                        let gt = self.fresh_var();
-                        self.instructions
-                            .push(instr::less_than(&safe_r, &safe_l, cmp_bits, &gt));
-                        self.emit_not(&ZkirOperand::Var(gt))
+                        let gt = self.emit_less_than(&safe_r, &safe_l, cmp_bits);
+                        self.emit_not(&gt)
                     }
                     ">=" => {
-                        let lt = self.fresh_var();
-                        self.instructions
-                            .push(instr::less_than(&safe_l, &safe_r, cmp_bits, &lt));
-                        self.emit_not(&ZkirOperand::Var(lt))
+                        let lt = self.emit_less_than(&safe_l, &safe_r, cmp_bits);
+                        self.emit_not(&lt)
                     }
                     _ => unreachable!(),
                 };
@@ -2149,14 +2745,19 @@ impl<'a> Lowerer<'a> {
                                 self.emit_cond_select_operand(&g, &rs.operand, &z),
                             )
                         };
-                        let underflow = self.fresh_var();
-                        self.instructions
-                            .push(instr::less_than(&safe_l, &safe_r, cmp_bits, &underflow));
-                        let ok = self.emit_not(&ZkirOperand::Var(underflow));
+                        let underflow = self.emit_less_than(&safe_l, &safe_r, cmp_bits);
+                        let ok = self.emit_not(&underflow);
                         self.emit_guarded_assert(&ok);
 
                         let neg_r = self.emit_neg(&safe_r);
                         let diff = self.emit_add(&safe_l, &neg_r);
+                        // Since `safe_l >= safe_r >= 0` is enforced (and both are `0` when
+                        // inactive), `0 <= diff <= eff_l_max` holds unconditionally.
+                        let eff_l_max = self
+                            .operand_known_max(&safe_l)
+                            .map_or(l_max, |m| m.min(l_max));
+                        let max_for_cmp = (U256::ONE << cmp_bits) - U256::ONE;
+                        self.record_known_max(&diff, eff_l_max.min(max_for_cmp));
                         if let TypeDescriptor::Uint { maxval, .. } = unwrap_alias(&res_ty) {
                             self.emit_uint_range_check(&diff, maxval, true)?;
                         }
@@ -2238,9 +2839,14 @@ impl<'a> Lowerer<'a> {
         r_max: U256,
         maxval: &IntLit,
     ) -> Result<ZkirOperand, CompileError> {
+        let eff_l_max = self.operand_known_max(a).map_or(l_max, |m| m.min(l_max));
+        let eff_r_max = self.operand_known_max(b).map_or(r_max, |m| m.min(r_max));
         // Fast path: operands cannot sum to >= Fr::MODULUS, so native `add` is exact over Z.
-        if l_max.checked_add(r_max).is_some_and(|s| s < FR_MODULUS) {
+        if let Some(max_sum) = eff_l_max.checked_add(eff_r_max)
+            && max_sum < FR_MODULUS
+        {
             let sum = self.emit_add(a, b);
+            self.record_known_max(&sum, max_sum);
             self.emit_uint_range_check(&sum, maxval, true)?;
             return Ok(sum);
         }
@@ -2272,14 +2878,14 @@ impl<'a> Lowerer<'a> {
         if max_u256 > U256::ZERO {
             let neg_a = self.emit_neg(&safe_a);
             let rem = self.emit_add(&ZkirOperand::imm_u256(max_u256), &neg_a);
-            let overflow = self.fresh_var();
-            self.instructions
-                .push(instr::less_than(&rem, &safe_b, res_bits, &overflow));
-            let ok = self.emit_not(&ZkirOperand::Var(overflow));
+            let overflow = self.emit_less_than(&rem, &safe_b, res_bits);
+            let ok = self.emit_not(&overflow);
             self.emit_guarded_assert(&ok);
         }
 
-        Ok(self.emit_add(&safe_a, &safe_b))
+        let sum = self.emit_add(&safe_a, &safe_b);
+        self.record_known_max(&sum, max_u256);
+        Ok(sum)
     }
 
     /// Overflow-sound unsigned multiplication `a * b <= maxval` that prevents
@@ -2294,9 +2900,14 @@ impl<'a> Lowerer<'a> {
         r_max: U256,
         maxval: &IntLit,
     ) -> Result<ZkirOperand, CompileError> {
+        let eff_l_max = self.operand_known_max(a).map_or(l_max, |m| m.min(l_max));
+        let eff_r_max = self.operand_known_max(b).map_or(r_max, |m| m.min(r_max));
         // Fast path: `l_max * r_max < Fr::MODULUS`, so native `mul` cannot wrap mod `r`.
-        if l_max.checked_mul(r_max).is_some_and(|p| p < FR_MODULUS) {
+        if let Some(max_prod) = eff_l_max.checked_mul(eff_r_max)
+            && max_prod < FR_MODULUS
+        {
             let prod = self.emit_mul(a, b);
+            self.record_known_max(&prod, max_prod);
             self.emit_uint_range_check(&prod, maxval, true)?;
             return Ok(prod);
         }
@@ -2351,7 +2962,7 @@ impl<'a> Lowerer<'a> {
             let cross1 = self.emit_mul(a_lo, b_hi);
             let cross2 = self.emit_mul(a_hi, b_lo);
             let mid = self.emit_add(&cross1, &cross2);
-            self.instructions.push(instr::constrain_bits(&mid, 64));
+            self.emit_constrain_bits(&mid, 64);
 
             // Reconstruct `prod = a_lo * b_lo + 2^64 * mid < 2^129 << r` and check <= maxval.
             let p_lo = self.emit_mul(a_lo, b_lo);
@@ -2417,8 +3028,7 @@ impl<'a> Lowerer<'a> {
             let d2_sh = self.emit_mul(&d2, &pow128);
             self.emit_add(&low128, &d2_sh)
         } else {
-            self.instructions
-                .push(instr::constrain_bits(&c3, res_bits - 192));
+            self.emit_constrain_bits(&c3, res_bits - 192);
             let pow128 = ZkirOperand::imm_u256(U256::ONE << 128);
             let pow192 = ZkirOperand::imm_u256(U256::ONE << 192);
             let d2_sh = self.emit_mul(&d2, &pow128);
@@ -2691,6 +3301,15 @@ impl<'a> Lowerer<'a> {
             });
         }
         if let Some(ft) = FieldType::of_descriptor(unwrap_alias(to)) {
+            if ft == FieldType::Field && length <= FR_BYTES_STORED {
+                let op = if length == 0 {
+                    ZkirOperand::zero()
+                } else {
+                    val.expect_single_native("cast-from-bytes<=31 to Field")?
+                        .clone()
+                };
+                return Ok(LoweredValue::single_native(to.clone(), op));
+            }
             let bytes_op = self.fab_bytes_to_zkir_bytes(val, length)?;
             let target_zkir = field_type_to_zkir_type(ft);
             let out = self.fresh_var();
@@ -2737,6 +3356,335 @@ impl<'a> Lowerer<'a> {
     }
 
     // -----------------------------------------------------------------------
+    // Higher-order Map / Fold static unrolling
+    // -----------------------------------------------------------------------
+
+    fn lower_sequence_elements(
+        &mut self,
+        arg: &RuntimeValue,
+        expected_len: usize,
+    ) -> Result<Vec<LoweredValue>, CompileError> {
+        let obj = arg.as_object().ok_or_else(|| {
+            CompileError::InvalidIr(format!("map/fold argument not an object: {arg:?}"))
+        })?;
+        let value_v = obj.get("value").ok_or_else(|| {
+            CompileError::InvalidIr("map/fold argument missing `value`".to_owned())
+        })?;
+        let expr: Expression = decode_runtime_value_as(value_v)?;
+        let arg_ty = obj
+            .get("type")
+            .map(decode_runtime_value_as::<TypeDescriptor>)
+            .transpose()?;
+        let val = self.lower_expr(&expr, arg_ty.as_ref())?;
+        if expected_len == 0 {
+            return Ok(Vec::new());
+        }
+        match unwrap_alias(&val.ty) {
+            TypeDescriptor::Vector { length, .. } => {
+                if (*length as usize) < expected_len {
+                    return Err(CompileError::TypeError(format!(
+                        "map/fold input vector length {length} < {expected_len}"
+                    )));
+                }
+                (0..expected_len)
+                    .map(|i| Self::project_sequence_index(&val, i))
+                    .collect()
+            }
+            TypeDescriptor::Tuple { types } => {
+                if types.len() < expected_len {
+                    return Err(CompileError::TypeError(format!(
+                        "map/fold input tuple length {} < {expected_len}",
+                        types.len()
+                    )));
+                }
+                (0..expected_len)
+                    .map(|i| Self::project_sequence_index(&val, i))
+                    .collect()
+            }
+            TypeDescriptor::Bytes { length } => {
+                if (*length as usize) < expected_len {
+                    return Err(CompileError::TypeError(format!(
+                        "map/fold input Bytes<{length}> shorter than {expected_len}"
+                    )));
+                }
+                let bytes_op = self.fab_bytes_to_zkir_bytes(&val, *length)?;
+                let byte_ty = TypeDescriptor::Uint {
+                    maxval: IntLit::from_u128(255),
+                    alignment_bytes: Some(1),
+                };
+                let mut out = Vec::with_capacity(expected_len);
+                for i in 0..expected_len {
+                    let byte_var = self.fresh_var();
+                    let idx = u32::try_from(i).map_err(|_| {
+                        CompileError::InvalidIr("map/fold byte index exceeds u32".to_owned())
+                    })?;
+                    self.instructions
+                        .push(instr::nth(&bytes_op, idx, &byte_var));
+                    let nat_var = self.fresh_var();
+                    self.instructions.push(instr::encode(
+                        &ZkirOperand::Var(byte_var),
+                        std::slice::from_ref(&nat_var),
+                    ));
+                    let nat_op = ZkirOperand::Var(nat_var);
+                    self.record_known_max(&nat_op, U256::from(255u64));
+                    out.push(LoweredValue::single_native(byte_ty.clone(), nat_op));
+                }
+                Ok(out)
+            }
+            other => Err(CompileError::TypeError(format!(
+                "map/fold argument must be Vector, Tuple, or Bytes, got {other}"
+            ))),
+        }
+    }
+
+    fn lower_fold(
+        &mut self,
+        length: &IntLit,
+        function: &RuntimeValue,
+        initial: &RuntimeValue,
+        arguments: &[RuntimeValue],
+        expected_ty: Option<&TypeDescriptor>,
+    ) -> Result<LoweredValue, CompileError> {
+        let len = length
+            .as_u32()
+            .ok_or_else(|| CompileError::InvalidIr(format!("fold length not u32: {length}")))?
+            as usize;
+        let init_obj = initial.as_object().ok_or_else(|| {
+            CompileError::InvalidIr(format!("fold.initial not an object: {initial:?}"))
+        })?;
+        let init_value_v = init_obj
+            .get("value")
+            .ok_or_else(|| CompileError::InvalidIr("fold.initial missing `value`".to_owned()))?;
+        let init_expr: Expression = decode_runtime_value_as(init_value_v)?;
+        let init_ty = init_obj
+            .get("cast-to")
+            .or_else(|| init_obj.get("type"))
+            .map(decode_runtime_value_as::<TypeDescriptor>)
+            .transpose()?;
+        let mut acc = self.lower_expr(&init_expr, init_ty.as_ref().or(expected_ty))?;
+        if let Some(ref ty) = init_ty {
+            acc = self.coerce_value(acc, ty)?;
+        }
+
+        let mut arg_vecs = Vec::with_capacity(arguments.len());
+        for arg in arguments {
+            arg_vecs.push(self.lower_sequence_elements(arg, len)?);
+        }
+        if len == 0 {
+            return Ok(acc);
+        }
+
+        let fn_obj = function.as_object().ok_or_else(|| {
+            CompileError::InvalidIr(format!("fold.function not an object: {function:?}"))
+        })?;
+        let kind = fn_obj
+            .get("kind")
+            .and_then(RuntimeValue::as_str)
+            .ok_or_else(|| CompileError::InvalidIr("fold.function missing `kind`".to_owned()))?;
+
+        match kind {
+            "fref" => {
+                let name = fn_obj
+                    .get("name")
+                    .and_then(RuntimeValue::as_str)
+                    .ok_or_else(|| CompileError::InvalidIr("fref missing `name`".to_owned()))?;
+                let uniq = fn_obj
+                    .get("uniq")
+                    .or_else(|| fn_obj.get("internal-uniq"))
+                    .and_then(RuntimeValue::as_u64);
+                let callee = self
+                    .lookup
+                    .find_callee_circuit(name, uniq, &self.call_stack)
+                    .ok_or_else(|| CompileError::CircuitNotFound(format!("fold fref `{name}`")))?;
+                for i in 0..len {
+                    let mut iter_args = Vec::with_capacity(1 + arg_vecs.len());
+                    iter_args.push(acc);
+                    for vec in &arg_vecs {
+                        iter_args.push(vec[i].clone());
+                    }
+                    acc = self.inline_circuit_call_values(callee, iter_args)?;
+                }
+                Ok(acc)
+            }
+            "lambda" => {
+                let (params, res_ty, body) = parse_lambda_def(fn_obj)?;
+                let expected_arity = 1 + arg_vecs.len();
+                if params.len() != expected_arity {
+                    return Err(CompileError::InvalidIr(format!(
+                        "fold lambda expects {} args, got {expected_arity}",
+                        params.len()
+                    )));
+                }
+                for i in 0..len {
+                    let mut iter_args = Vec::with_capacity(expected_arity);
+                    iter_args.push(acc);
+                    for vec in &arg_vecs {
+                        iter_args.push(vec[i].clone());
+                    }
+                    acc = self.lower_lambda_invocation(
+                        &params,
+                        &body,
+                        res_ty.as_ref().or(expected_ty),
+                        iter_args,
+                    )?;
+                }
+                Ok(acc)
+            }
+            other => Err(CompileError::Unsupported(format!(
+                "fold function kind `{other}`"
+            ))),
+        }
+    }
+
+    fn lower_map(
+        &mut self,
+        length: &IntLit,
+        function: &RuntimeValue,
+        arguments: &[RuntimeValue],
+        expected_ty: Option<&TypeDescriptor>,
+    ) -> Result<LoweredValue, CompileError> {
+        let len_u32 = length
+            .as_u32()
+            .ok_or_else(|| CompileError::InvalidIr(format!("map length not u32: {length}")))?;
+        let len = len_u32 as usize;
+
+        let mut arg_vecs = Vec::with_capacity(arguments.len());
+        for arg in arguments {
+            arg_vecs.push(self.lower_sequence_elements(arg, len)?);
+        }
+
+        let expected_elt_ty = expected_ty.and_then(|ty| match unwrap_alias(ty) {
+            TypeDescriptor::Vector { elt_type, .. } => Some(elt_type.as_ref()),
+            _ => None,
+        });
+
+        if len == 0 {
+            let ty = expected_ty
+                .cloned()
+                .unwrap_or_else(|| TypeDescriptor::Vector {
+                    length: 0,
+                    elt_type: Box::new(TypeDescriptor::Unknown),
+                });
+            return Ok(LoweredValue {
+                ty,
+                slots: Vec::new(),
+            });
+        }
+
+        let fn_obj = function.as_object().ok_or_else(|| {
+            CompileError::InvalidIr(format!("map.function not an object: {function:?}"))
+        })?;
+        let kind = fn_obj
+            .get("kind")
+            .and_then(RuntimeValue::as_str)
+            .ok_or_else(|| CompileError::InvalidIr("map.function missing `kind`".to_owned()))?;
+
+        let mut results = Vec::with_capacity(len);
+        match kind {
+            "fref" => {
+                let name = fn_obj
+                    .get("name")
+                    .and_then(RuntimeValue::as_str)
+                    .ok_or_else(|| CompileError::InvalidIr("fref missing `name`".to_owned()))?;
+                let uniq = fn_obj
+                    .get("uniq")
+                    .or_else(|| fn_obj.get("internal-uniq"))
+                    .and_then(RuntimeValue::as_u64);
+                let callee = self
+                    .lookup
+                    .find_callee_circuit(name, uniq, &self.call_stack)
+                    .ok_or_else(|| CompileError::CircuitNotFound(format!("map fref `{name}`")))?;
+                for i in 0..len {
+                    let mut iter_args = Vec::with_capacity(arg_vecs.len());
+                    for vec in &arg_vecs {
+                        iter_args.push(vec[i].clone());
+                    }
+                    results.push(self.inline_circuit_call_values(callee, iter_args)?);
+                }
+            }
+            "lambda" => {
+                let (params, res_ty, body) = parse_lambda_def(fn_obj)?;
+                let expected_arity = arg_vecs.len();
+                if params.len() != expected_arity {
+                    return Err(CompileError::InvalidIr(format!(
+                        "map lambda expects {} args, got {expected_arity}",
+                        params.len()
+                    )));
+                }
+                for i in 0..len {
+                    let mut iter_args = Vec::with_capacity(expected_arity);
+                    for vec in &arg_vecs {
+                        iter_args.push(vec[i].clone());
+                    }
+                    let elem = self.lower_lambda_invocation(
+                        &params,
+                        &body,
+                        res_ty.as_ref().or(expected_elt_ty),
+                        iter_args,
+                    )?;
+                    results.push(elem);
+                }
+            }
+            other => {
+                return Err(CompileError::Unsupported(format!(
+                    "map function kind `{other}`"
+                )));
+            }
+        }
+
+        let elt_ty = expected_elt_ty
+            .cloned()
+            .unwrap_or_else(|| results[0].ty.clone());
+        let mut slots = Vec::new();
+        for elem in results {
+            let coerced = self.coerce_value(elem, &elt_ty)?;
+            slots.extend(coerced.slots);
+        }
+        let vec_ty = TypeDescriptor::Vector {
+            length: len_u32,
+            elt_type: Box::new(elt_ty),
+        };
+        Ok(LoweredValue {
+            ty: expected_ty.cloned().unwrap_or(vec_ty),
+            slots,
+        })
+    }
+
+    fn lower_lambda_invocation(
+        &mut self,
+        params: &[(String, Option<TypeDescriptor>)],
+        body: &Statement,
+        expected_ty: Option<&TypeDescriptor>,
+        arg_vals: Vec<LoweredValue>,
+    ) -> Result<LoweredValue, CompileError> {
+        let outer_env = self.env.clone();
+        let param_names: HashSet<&str> = params.iter().map(|(n, _)| n.as_str()).collect();
+        for ((name, ty_opt), val) in params.iter().zip(arg_vals) {
+            let bound = if let Some(ty) = ty_opt {
+                self.coerce_value(val, ty)?
+            } else {
+                val
+            };
+            self.env.insert(name.clone(), bound);
+        }
+        let result = self.lower_stmt(body, expected_ty);
+        // Restore outer scope: keep mutations to non-shadowed outer variables,
+        // restore shadowed parameter bindings, and drop lambda-local bindings.
+        let post_env = std::mem::replace(&mut self.env, outer_env);
+        for (k, v) in post_env {
+            if !param_names.contains(k.as_str()) && self.env.contains_key(&k) {
+                self.env.insert(k, v);
+            }
+        }
+        let val = result?;
+        if let Some(ty) = expected_ty {
+            self.coerce_value(val, ty)
+        } else {
+            Ok(val)
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // Calls: internal circuit inlining, witnesses, native crypto intrinsics
     // -----------------------------------------------------------------------
 
@@ -2753,19 +3701,22 @@ impl<'a> Lowerer<'a> {
         }
 
         // 1. Internal helper circuit -> inline with cycle detection.
-        if let Some(callee) = find_circuit(self.ir, function, function_uniq) {
+        if let Some(callee) =
+            self.lookup
+                .find_callee_circuit(function, function_uniq, &self.call_stack)
+        {
             return self.inline_circuit_call(callee, arguments);
         }
 
         // 2. Declared witness -> `private_input` + type range constraints.
-        if let Some(witness) = find_witness(self.ir, function) {
+        if let Some(witness) = self.lookup.find_witness(function) {
             return self.lower_witness_call(witness, arguments);
         }
 
         // 3. Declared native -> witness-class natives (and kernel witnesses such as
         //    `ownPublicKey`, `createZswapOutput`, `createZswapInput`) emit `private_input`;
         //    all other natives resolve via `Native::resolve_intrinsic()`.
-        if let Some(native) = find_native(self.ir, function, function_uniq) {
+        if let Some(native) = self.lookup.find_native(function, function_uniq) {
             let intrinsic = native.resolve_intrinsic().to_owned();
             if native.class == "witness"
                 || matches!(
@@ -2793,10 +3744,6 @@ impl<'a> Lowerer<'a> {
         callee: &'a CircuitBody,
         arguments: &[Expression],
     ) -> Result<LoweredValue, CompileError> {
-        let key = (callee.internal_name.clone(), callee.internal_uniq);
-        if self.call_stack.contains(&key) {
-            return Err(CompileError::CyclicCall(callee.name.clone()));
-        }
         if arguments.len() != callee.arguments.len() {
             return Err(CompileError::InvalidIr(format!(
                 "call to `{}`: expected {} args, got {}",
@@ -2806,10 +3753,34 @@ impl<'a> Lowerer<'a> {
             )));
         }
 
-        let mut arg_env = BTreeMap::new();
+        let mut arg_vals = Vec::with_capacity(arguments.len());
         for (expr, param) in arguments.iter().zip(&callee.arguments) {
-            let v = self.lower_expr(expr, Some(&param.arg_type))?;
-            let coerced = self.coerce_value(v, &param.arg_type)?;
+            arg_vals.push(self.lower_expr(expr, Some(&param.arg_type))?);
+        }
+        self.inline_circuit_call_values(callee, arg_vals)
+    }
+
+    fn inline_circuit_call_values(
+        &mut self,
+        callee: &'a CircuitBody,
+        arg_vals: Vec<LoweredValue>,
+    ) -> Result<LoweredValue, CompileError> {
+        let key = (callee.internal_name.clone(), callee.internal_uniq);
+        if self.call_stack.contains(&key) {
+            return Err(CompileError::CyclicCall(callee.name.clone()));
+        }
+        if arg_vals.len() != callee.arguments.len() {
+            return Err(CompileError::InvalidIr(format!(
+                "call to `{}`: expected {} args, got {}",
+                callee.name,
+                callee.arguments.len(),
+                arg_vals.len()
+            )));
+        }
+
+        let mut arg_env = BTreeMap::new();
+        for (val, param) in arg_vals.into_iter().zip(&callee.arguments) {
+            let coerced = self.coerce_value(val, &param.arg_type)?;
             arg_env.insert(param.name.clone(), coerced);
         }
 
@@ -2848,10 +3819,12 @@ impl<'a> Lowerer<'a> {
         result_type: &TypeDescriptor,
         arguments: &[Expression],
     ) -> Result<LoweredValue, CompileError> {
-        // Evaluate arguments under current guard for any side effects.
+        // Evaluate non-pure arguments under current guard for any side effects.
         for (i, arg_expr) in arguments.iter().enumerate() {
-            let exp = arg_defs.get(i).map(|a| &a.arg_type);
-            let _ = self.lower_expr(arg_expr, exp)?;
+            if !is_pure_discardable_expr(arg_expr) {
+                let exp = arg_defs.get(i).map(|a| &a.arg_type);
+                let _ = self.lower_expr(arg_expr, exp)?;
+            }
         }
 
         self.emit_private_input_value(name, result_type)
@@ -2897,7 +3870,7 @@ impl<'a> Lowerer<'a> {
         address_type: &TypeDescriptor,
         arguments: &[Expression],
     ) -> Result<LoweredValue, CompileError> {
-        let sig = find_contract_circuit(self.ir, address_type, circuit)?;
+        let sig = self.lookup.find_contract_circuit(address_type, circuit)?;
         if arguments.len() != sig.argument_types.len() {
             return Err(CompileError::InvalidIr(format!(
                 "contract-call `{circuit}` expects {} argument(s), got {}",
@@ -3117,16 +4090,7 @@ impl<'a> Lowerer<'a> {
                     ));
                 };
                 let op = val.expect_single_native("upgradeFromTransient")?.clone();
-                let b32 = self.fresh_var();
-                self.instructions.push(instr::to_bytes(&op, &b32));
-                let b31 = self.fresh_var();
-                self.instructions
-                    .push(instr::slice(&ZkirOperand::Var(b32), 0, 31, &b31));
-                let low = self.fresh_var();
-                self.instructions.push(instr::bytes_into_natives(
-                    &ZkirOperand::Var(b31),
-                    std::slice::from_ref(&low),
-                ));
+                let (_hi, lo) = self.emit_div_mod_power_of_two(&op, 248);
                 Ok(LoweredValue {
                     ty: TypeDescriptor::Bytes { length: 32 },
                     slots: vec![
@@ -3135,7 +4099,7 @@ impl<'a> Lowerer<'a> {
                             ir_type: ZkirType::Native,
                         },
                         TypedSlot {
-                            operand: ZkirOperand::Var(low),
+                            operand: lo,
                             ir_type: ZkirType::Native,
                         },
                     ],
@@ -3188,6 +4152,76 @@ impl<'a> Lowerer<'a> {
                     ZkirType::JubjubPoint,
                     ZkirOperand::Var(out),
                 ))
+            }
+
+            "coinCommitment" | "coinNullifier" => {
+                let [coin, party] = eval_args.as_slice() else {
+                    return Err(CompileError::InvalidIr(format!(
+                        "{intrinsic} expects 2 arguments (coin, party)"
+                    )));
+                };
+                let domain: &[u8] = if intrinsic == "coinCommitment" {
+                    b"midnight:zswap-cc[v1]"
+                } else {
+                    b"midnight:zswap-cn[v1]"
+                };
+                let coin_ops = self.value_to_fab_native_operands(coin);
+                if coin_ops.len() < 5 {
+                    return Err(CompileError::TypeError(format!(
+                        "{intrinsic} coin expects at least 5 FAB slots (nonce, color, value), got {}",
+                        coin_ops.len()
+                    )));
+                }
+                let party_ops = self.value_to_fab_native_operands(party);
+                let (is_user, addr_hi, addr_lo) = if party_ops.len() == 5 {
+                    // `Either<ZswapCoinPublicKey / ZswapCoinSecretKey, ContractAddress>`:
+                    // slots = [is_left, left_hi, left_lo, right_hi, right_lo].
+                    let is_left = party_ops[0].clone();
+                    let hi = self.emit_cond_select_operand(&is_left, &party_ops[1], &party_ops[3]);
+                    let lo = self.emit_cond_select_operand(&is_left, &party_ops[2], &party_ops[4]);
+                    (is_left, hi, lo)
+                } else if party_ops.len() == 2 {
+                    let is_contract =
+                        matches!(
+                            unwrap_alias(&party.ty),
+                            TypeDescriptor::Struct { name, .. } if name == "ContractAddress"
+                        ) || matches!(unwrap_alias(&party.ty), TypeDescriptor::Contract { .. });
+                    let flag = if is_contract {
+                        ZkirOperand::zero()
+                    } else {
+                        ZkirOperand::one()
+                    };
+                    (flag, party_ops[0].clone(), party_ops[1].clone())
+                } else {
+                    return Err(CompileError::TypeError(format!(
+                        "{intrinsic} party expects Either (5 slots) or Bytes<32>/Address (2 slots), got {} slots",
+                        party_ops.len()
+                    )));
+                };
+                let tag_val = bytes_slice_to_fab_value(domain, 21);
+                let layout = FieldLayout {
+                    atoms: vec![
+                        AtomLayout::Bytes { length: 21 },
+                        AtomLayout::Bytes { length: 32 },
+                        AtomLayout::Bytes { length: 32 },
+                        AtomLayout::Bytes { length: 16 },
+                        AtomLayout::Bytes { length: 1 },
+                        AtomLayout::Bytes { length: 32 },
+                    ],
+                };
+                let mut inputs = self.value_to_fab_native_operands(&tag_val);
+                inputs.extend_from_slice(&coin_ops[..5]);
+                inputs.push(is_user);
+                inputs.push(addr_hi);
+                inputs.push(addr_lo);
+                let out = self.fresh_named(if intrinsic == "coinCommitment" {
+                    "cm"
+                } else {
+                    "cn"
+                });
+                self.instructions
+                    .push(instr::persistent_hash(&layout, &inputs, &out));
+                Ok(self.zkir_bytes_to_fab_value(&ZkirOperand::Var(out), 32))
             }
 
             "tokenType" => {
@@ -3358,15 +4392,8 @@ impl<'a> Lowerer<'a> {
                 };
                 let s = pt.expect_single_slot(intrinsic)?;
                 let (base_ty, base_zkir) = point_base_type(s.ir_type)?;
-                let x = self.fresh_var();
-                let y = self.fresh_var();
-                self.instructions
-                    .push(instr::into_coordinates(&s.operand, &x, &y));
-                Ok(LoweredValue::single_typed(
-                    base_ty,
-                    base_zkir,
-                    ZkirOperand::Var(x),
-                ))
+                let (x, _y) = self.emit_into_coordinates(&s.operand);
+                Ok(LoweredValue::single_typed(base_ty, base_zkir, x))
             }
 
             "jubjubPointY" | "secp256k1PointY" | "secp256r1PointY" | "curve25519PointY" => {
@@ -3377,31 +4404,40 @@ impl<'a> Lowerer<'a> {
                 };
                 let s = pt.expect_single_slot(intrinsic)?;
                 let (base_ty, base_zkir) = point_base_type(s.ir_type)?;
-                let x = self.fresh_var();
-                let y = self.fresh_var();
-                self.instructions
-                    .push(instr::into_coordinates(&s.operand, &x, &y));
-                Ok(LoweredValue::single_typed(
-                    base_ty,
-                    base_zkir,
-                    ZkirOperand::Var(y),
-                ))
+                let (_x, y) = self.emit_into_coordinates(&s.operand);
+                Ok(LoweredValue::single_typed(base_ty, base_zkir, y))
             }
 
-            "constructJubjubPoint" => {
+            "constructJubjubPoint"
+            | "constructSecp256k1Point"
+            | "constructSecp256r1Point"
+            | "constructCurve25519Point" => {
                 let [x, y] = eval_args.as_slice() else {
-                    return Err(CompileError::InvalidIr(
-                        "constructJubjubPoint expects 2 arguments".to_owned(),
-                    ));
+                    return Err(CompileError::InvalidIr(format!(
+                        "{intrinsic} expects 2 arguments"
+                    )));
                 };
                 let sx = x.expect_single_slot(intrinsic)?;
                 let sy = y.expect_single_slot(intrinsic)?;
+                let (point_ty, point_zkir) = match intrinsic {
+                    "constructJubjubPoint" => (TypeDescriptor::JubjubPoint, ZkirType::JubjubPoint),
+                    "constructSecp256k1Point" => {
+                        (TypeDescriptor::Secp256k1Point, ZkirType::Secp256k1Point)
+                    }
+                    "constructSecp256r1Point" => {
+                        (TypeDescriptor::Secp256r1Point, ZkirType::Secp256r1Point)
+                    }
+                    "constructCurve25519Point" => {
+                        (TypeDescriptor::Curve25519Point, ZkirType::Curve25519Point)
+                    }
+                    _ => unreachable!(),
+                };
                 let out = self.fresh_var();
                 self.instructions
                     .push(instr::from_coordinates(&sx.operand, &sy.operand, &out));
                 Ok(LoweredValue::single_typed(
-                    TypeDescriptor::JubjubPoint,
-                    ZkirType::JubjubPoint,
+                    point_ty,
+                    point_zkir,
                     ZkirOperand::Var(out),
                 ))
             }
@@ -3719,34 +4755,22 @@ impl<'a> Lowerer<'a> {
 
         let pt = self.emit_add(&ZkirOperand::Var(p1), &ZkirOperand::Var(p2));
 
-        // Guard `into_coordinates` against the identity point `O = 0 * G`: check
-        // `pt == O`, select generator `G` when inactive or `pt == O`, and require `!pt_is_id`.
-        let identity_pt = self.fresh_var();
-        self.instructions
-            .push(instr::ec_mul_generator(&zero_sc, &identity_pt));
-        let pt_is_id = self.fresh_var();
-        self.instructions.push(instr::test_eq(
-            &pt,
-            &ZkirOperand::Var(identity_pt),
-            &pt_is_id,
-        ));
-        let pt_not_id = self.emit_not(&ZkirOperand::Var(pt_is_id));
+        // Guard `into_coordinates` against the identity point `O`: load `O` and
+        // generator `G` via `load_constant` (zero scalar multiplications!), check
+        // `pt == O`, select `G` when inactive or `pt == O`, and require `!pt_is_id`.
+        let identity_pt = self.load_curve_identity_point(point_t)?;
+        let pt_is_id = self.emit_test_eq(&pt, &identity_pt);
+        let pt_not_id = self.emit_not(&pt_is_id);
         let use_pt = self.emit_and(&can_inv, &pt_not_id);
 
-        let generator_pt = self.fresh_var();
-        self.instructions
-            .push(instr::ec_mul_generator(&one_sc, &generator_pt));
-        let safe_pt = self.emit_cond_select_operand(&use_pt, &pt, &ZkirOperand::Var(generator_pt));
+        let generator_pt = self.load_weierstrass_generator_point(curve)?;
+        let safe_pt = self.emit_cond_select_operand(&use_pt, &pt, &generator_pt);
 
-        let x_base = self.fresh_var();
-        let y_base = self.fresh_var();
-        self.instructions
-            .push(instr::into_coordinates(&safe_pt, &x_base, &y_base));
+        let (x_base, _y_base) = self.emit_into_coordinates(&safe_pt);
 
         // Reduce x coordinate modulo scalar order via `to_bytes` -> `from_bytes`.
         let x_bytes = self.fresh_var();
-        self.instructions
-            .push(instr::to_bytes(&ZkirOperand::Var(x_base), &x_bytes));
+        self.instructions.push(instr::to_bytes(&x_base, &x_bytes));
         let x_sc = self.fresh_var();
         self.instructions.push(instr::from_bytes(
             &ZkirOperand::Var(x_bytes),
@@ -3754,12 +4778,10 @@ impl<'a> Lowerer<'a> {
             &x_sc,
         ));
 
-        let x_eq_r = self.fresh_var();
-        self.instructions
-            .push(instr::test_eq(&ZkirOperand::Var(x_sc), &r_sc, &x_eq_r));
+        let x_eq_r = self.emit_test_eq(&ZkirOperand::Var(x_sc), &r_sc);
 
         let valid_pt = self.emit_and(&rs_valid, &pt_not_id);
-        let ok = self.emit_and(&valid_pt, &ZkirOperand::Var(x_eq_r));
+        let ok = self.emit_and(&valid_pt, &x_eq_r);
         Ok(LoweredValue::single_native(TypeDescriptor::Boolean, ok))
     }
 
@@ -3862,10 +4884,13 @@ impl<'a> Lowerer<'a> {
     // -----------------------------------------------------------------------
 
     fn lower_adt_op(&mut self, inv: &AdtOpInvocation) -> Result<LoweredValue, CompileError> {
-        // Evaluate ADT-op arguments for any side effects (expressions referenced via
-        // `vm: ref` inside `vm_ops` are resolved against `self.env`).
+        // Evaluate only non-pure ADT-op arguments for side effects; pure
+        // `Var`/`Literal`/`Default`/`EnumRef` arguments are referenced directly
+        // by `vm: ref` inside `vm_ops` without emitting dead instructions.
         for arg in &inv.arguments {
-            let _ = self.lower_expr(arg, None)?;
+            if !is_pure_discardable_expr(arg) {
+                let _ = self.lower_expr(arg, None)?;
+            }
         }
         self.lower_vm_ops(&inv.vm_ops, &inv.result_type)
     }
@@ -4402,63 +5427,150 @@ fn unwrap_alias(ty: &TypeDescriptor) -> &TypeDescriptor {
     }
 }
 
-fn find_circuit<'a>(ir: &'a MoonIr, name: &str, uniq: Option<u64>) -> Option<&'a CircuitBody> {
-    if let Some(u) = uniq
-        && let Some(c) = ir
-            .circuits
-            .iter()
-            .find(|c| (c.name == name || c.internal_name == name) && c.internal_uniq == Some(u))
-    {
-        return Some(c);
-    }
-    ir.circuits
-        .iter()
-        .find(|c| c.name == name || c.internal_name == name)
-}
-
-fn find_witness<'a>(ir: &'a MoonIr, name: &str) -> Option<&'a Witness> {
-    ir.witnesses.iter().find(|w| w.name == name)
-}
-
-fn find_native<'a>(ir: &'a MoonIr, name: &str, uniq: Option<u64>) -> Option<&'a Native> {
-    if let Some(u) = uniq
-        && let Some(n) = ir
-            .natives
-            .iter()
-            .find(|n| n.name == name && n.internal_uniq == Some(u))
-    {
-        return Some(n);
-    }
-    ir.natives.iter().find(|n| n.name == name)
-}
-
-fn find_contract_circuit<'a>(
-    ir: &'a MoonIr,
-    address_type: &'a TypeDescriptor,
-    circuit: &str,
-) -> Result<&'a ContractCircuitSig, CompileError> {
-    let TypeDescriptor::Contract { name, circuits } = unwrap_alias(address_type) else {
-        return Err(CompileError::TypeError(format!(
-            "contract-call `{circuit}` through non-contract type {address_type}"
-        )));
-    };
-    if let Some(sig) = circuits.iter().find(|c| c.name == circuit) {
-        return Ok(sig);
-    }
-    for contract in &ir.contracts {
-        if let TypeDescriptor::Contract {
-            name: contract_name,
-            circuits: contract_circuits,
-        } = unwrap_alias(contract)
-            && contract_name == name
-            && let Some(sig) = contract_circuits.iter().find(|c| c.name == circuit)
-        {
-            return Ok(sig);
+/// Returns `true` for expressions guaranteed to have zero side effects,
+/// constraints, or state mutations when their result would be discarded.
+fn is_pure_discardable_expr(expr: &Expression) -> bool {
+    match expr {
+        Expression::Var { .. }
+        | Expression::Literal { .. }
+        | Expression::Default { .. }
+        | Expression::EnumRef { .. } => true,
+        Expression::Call {
+            function,
+            arguments,
+            ..
+        } if function == "disclose" && arguments.len() == 1 => {
+            is_pure_discardable_expr(&arguments[0])
         }
+        _ => false,
     }
-    Err(CompileError::InvalidIr(format!(
-        "contract type `{name}` declares no circuit `{circuit}`"
-    )))
+}
+
+/// Conservatively returns `true` when lowering `expr` never reads `self.guard`
+/// (no assertions, witnesses, impacts, guarded casts, or arithmetic underflow checks).
+fn expr_is_guard_independent(expr: &Expression) -> bool {
+    match expr {
+        Expression::Var { .. }
+        | Expression::Literal { .. }
+        | Expression::Default { .. }
+        | Expression::EnumRef { .. } => true,
+        Expression::Not { value }
+        | Expression::EltRef { value, .. }
+        | Expression::TupleRef { value, .. }
+        | Expression::TupleSlice { value, .. } => expr_is_guard_independent(value),
+        Expression::And { left, right }
+        | Expression::Or { left, right }
+        | Expression::Eq { left, right, .. }
+        | Expression::Neq { left, right, .. } => {
+            expr_is_guard_independent(left) && expr_is_guard_independent(right)
+        }
+        Expression::Tuple { items } | Expression::Vector { items } => {
+            items.iter().all(|it| expr_is_guard_independent(&it.value))
+        }
+        Expression::New { arguments, .. } => arguments.iter().all(expr_is_guard_independent),
+        Expression::Seq { items } => items.iter().all(expr_is_guard_independent),
+        Expression::If { cond, then, r#else } => {
+            expr_is_guard_independent(cond)
+                && expr_is_guard_independent(then)
+                && expr_is_guard_independent(r#else)
+        }
+        Expression::Call {
+            function,
+            arguments,
+            ..
+        } if function == "disclose" => arguments.iter().all(expr_is_guard_independent),
+        _ => false,
+    }
+}
+
+/// Conservatively returns `true` when lowering `stmt` never reads `self.guard`.
+fn stmt_is_guard_independent(stmt: &Statement) -> bool {
+    match stmt {
+        Statement::Noop => true,
+        Statement::Expr { value } | Statement::Const { value, .. } => {
+            expr_is_guard_independent(value)
+        }
+        Statement::Seq { items } => items.iter().all(stmt_is_guard_independent),
+        Statement::If { cond, then, r#else } => {
+            expr_is_guard_independent(cond)
+                && stmt_is_guard_independent(then)
+                && r#else.as_deref().is_none_or(stmt_is_guard_independent)
+        }
+        _ => false,
+    }
+}
+
+/// Parse a `lambda` function object from `Expression::Fold` or `Expression::Map`
+/// into `(parameter (name, optional type), optional result type, body statement)`.
+type ParsedLambda = (
+    Vec<(String, Option<TypeDescriptor>)>,
+    Option<TypeDescriptor>,
+    Statement,
+);
+
+fn parse_lambda_def(fn_obj: &BTreeMap<String, RuntimeValue>) -> Result<ParsedLambda, CompileError> {
+    let arg_defs = fn_obj
+        .get("arguments")
+        .and_then(RuntimeValue::as_array)
+        .ok_or_else(|| CompileError::InvalidIr("lambda missing `arguments`".to_owned()))?;
+    let mut params = Vec::with_capacity(arg_defs.len());
+    for def in arg_defs {
+        let def_obj = def.as_object().ok_or_else(|| {
+            CompileError::InvalidIr(format!("lambda arg definition not an object: {def:?}"))
+        })?;
+        let name = def_obj
+            .get("name")
+            .and_then(RuntimeValue::as_str)
+            .ok_or_else(|| CompileError::InvalidIr("lambda arg missing `name`".to_owned()))?
+            .to_owned();
+        let ty = def_obj
+            .get("type")
+            .map(decode_runtime_value_as::<TypeDescriptor>)
+            .transpose()?;
+        params.push((name, ty));
+    }
+    let res_ty = fn_obj
+        .get("result-type")
+        .map(decode_runtime_value_as::<TypeDescriptor>)
+        .transpose()?;
+    let body_v = fn_obj
+        .get("body")
+        .ok_or_else(|| CompileError::InvalidIr("lambda missing `body`".to_owned()))?;
+    let body: Statement = decode_runtime_value_as(body_v)?;
+    Ok((params, res_ty, body))
+}
+
+/// Parse a ZKIR native immediate (`"0x..."` or `"-0x..."`) as a canonical `Fr`.
+fn imm_as_fr(op: &ZkirOperand) -> Option<Fr> {
+    let ZkirOperand::Imm(s) = op else {
+        return None;
+    };
+    let (neg, hex_part) = if let Some(rest) = s.strip_prefix("-0x") {
+        (true, rest)
+    } else {
+        (false, s.strip_prefix("0x")?)
+    };
+    let bytes = hex::decode(hex_part).ok()?;
+    if bytes.len() > 32 {
+        return None;
+    }
+    let mut buf = [0u8; 32];
+    buf[..bytes.len()].copy_from_slice(&bytes);
+    let fr = Fr::from_le_bytes(&buf)?;
+    Some(if neg { -fr } else { fr })
+}
+
+/// Parse a ZKIR native immediate as its canonical `U256` integer in `[0, FR_MODULUS - 1]`.
+fn imm_as_fr_u256(op: &ZkirOperand) -> Option<U256> {
+    let fr = imm_as_fr(op)?;
+    let le = fr.as_le_bytes();
+    let arr: [u8; 32] = le.as_slice().try_into().ok()?;
+    Some(U256::from_le_bytes(arr))
+}
+
+/// Encode a canonical `Fr` as a ZKIR little-endian hex immediate.
+fn fr_to_imm(fr: Fr) -> ZkirOperand {
+    ZkirOperand::imm_le_bytes(&fr.as_le_bytes())
 }
 
 /// Flatten a [`TypeDescriptor`] into its ordered ZKIR v3.2 slot types.
@@ -4849,9 +5961,7 @@ fn eval_static_vm_int_arg(value: &RuntimeValue) -> Result<u64, CompileError> {
 fn decode_runtime_value_as<T: serde::de::DeserializeOwned>(
     val: &RuntimeValue,
 ) -> Result<T, CompileError> {
-    let json = serde_json::to_value(val)
-        .map_err(|e| CompileError::InvalidIr(format!("failed to convert RuntimeValue: {e}")))?;
-    serde_json::from_value(json)
+    moonproof_runtime_ir::from_runtime_value(val)
         .map_err(|e| CompileError::InvalidIr(format!("failed to decode IR node: {e}")))
 }
 
