@@ -6451,6 +6451,7 @@ dependencies = [
  "moonproof-test-fixtures",
  "moonproof-utils",
  "moonproof-wallet",
+ "moonproof-zkir-compiler",
  "parking_lot 0.13.0",
  "pbkdf2 0.13.0",
  "rand 0.8.8",
