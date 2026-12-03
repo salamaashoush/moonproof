@@ -33,12 +33,12 @@
     "build": "node build.mjs"
   },
   "peerDependencies": {
-    "@barqjs/arc": ">=0.2.0-next.3",
-    "@barqjs/aria": ">=0.2.0-next.3",
-    "@barqjs/core": ">=0.2.0-next.3",
-    "@barqjs/css": ">=0.2.0-next.3",
-    "@barqjs/lucide": ">=0.2.0-next.3",
-    "@barqjs/web": ">=0.2.0-next.3",
+    "@barqjs/arc": ">=0.2.0-next.4",
+    "@barqjs/aria": ">=0.2.0-next.4",
+    "@barqjs/core": ">=0.2.0-next.4",
+    "@barqjs/css": ">=0.2.0-next.4",
+    "@barqjs/lucide": ">=0.2.0-next.4",
+    "@barqjs/web": ">=0.2.0-next.4",
     "@moonproof/wallet": "^0.1.0"
   },
   "peerDependenciesMeta": {

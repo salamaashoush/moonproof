@@ -273,6 +273,7 @@ That single tag push fans out to every release workflow:
                                          Homebrew formula, VS Code .vsix)
   npm packages:  publish-native.yml     (@moonproof/node, @moonproof/runtime,
                                          @moonproof/wasm, @moonproof/wallet,
+                                         @moonproof/wallet-ui, @moonproof/react,
                                          @moonproof/test, @moonproof/sdk,
                                          @moonproof/midnight-js-provider)
   crates.io:     publish-crates.yml     (workspace Rust crates)

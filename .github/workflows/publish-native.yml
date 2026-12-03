@@ -5,6 +5,8 @@ name: Publish npm packages
 #   - @moonproof/runtime, the contract runtime generated code imports;
 #   - @moonproof/wasm, the pure browser / Web Worker / Deno WASM SDK;
 #   - @moonproof/wallet, headless CAIP-372 wallet discovery & registry;
+#   - @moonproof/wallet-ui, Shadow DOM wallet connect modal & account picker;
+#   - @moonproof/react, React hooks, provider, and drop-in ConnectButton;
 #   - @moonproof/test, Bun & Node Compact test harness;
 #   - @moonproof/sdk, midnight-js 5 proof provider over @moonproof/node;
 #   - @moonproof/midnight-js-provider, WalletConnectedAPI bridge over @moonproof/sdk.
@@ -59,11 +61,13 @@ jobs:
           SDK_VER=$(bun -e "console.log(require('./packages/sdk/package.json').version)")
           PROV_VER=$(bun -e "console.log(require('./packages/midnight-js-provider/package.json').version)")
           WALLET_VER=$(bun -e "console.log(require('./packages/wallet/package.json').version)")
+          WALLET_UI_VER=$(bun -e "console.log(require('./packages/wallet-ui/package.json').version)")
+          REACT_VER=$(bun -e "console.log(require('./packages/react/package.json').version)")
           WASM_VER=$(bun -e "console.log(require('./packages/wasm/package.json').version)")
           TEST_VER=$(bun -e "console.log(require('./packages/test/package.json').version)")
 
-          if [ "$NODE_VER" != "$RUNTIME_VER" ] || [ "$NODE_VER" != "$SDK_VER" ] || [ "$NODE_VER" != "$PROV_VER" ] || [ "$NODE_VER" != "$WALLET_VER" ] || [ "$NODE_VER" != "$WASM_VER" ] || [ "$NODE_VER" != "$TEST_VER" ]; then
-            echo "::error::npm package versions are out of sync: node=$NODE_VER runtime=$RUNTIME_VER sdk=$SDK_VER provider=$PROV_VER wallet=$WALLET_VER wasm=$WASM_VER test=$TEST_VER"
+          if [ "$NODE_VER" != "$RUNTIME_VER" ] || [ "$NODE_VER" != "$SDK_VER" ] || [ "$NODE_VER" != "$PROV_VER" ] || [ "$NODE_VER" != "$WALLET_VER" ] || [ "$NODE_VER" != "$WALLET_UI_VER" ] || [ "$NODE_VER" != "$REACT_VER" ] || [ "$NODE_VER" != "$WASM_VER" ] || [ "$NODE_VER" != "$TEST_VER" ]; then
+            echo "::error::npm package versions are out of sync: node=$NODE_VER runtime=$RUNTIME_VER sdk=$SDK_VER provider=$PROV_VER wallet=$WALLET_VER wallet-ui=$WALLET_UI_VER react=$REACT_VER wasm=$WASM_VER test=$TEST_VER"
             exit 1
           fi
 
@@ -238,7 +242,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   publish-ts-packages:
-    name: Publish @moonproof/{wallet,wasm,test,sdk,midnight-js-provider}
+    name: Publish @moonproof/{wallet,wallet-ui,react,wasm,test,sdk,midnight-js-provider}
     runs-on: ubuntu-latest
     needs: [verify-version, build-wasm, publish-addons]
 
@@ -253,10 +257,13 @@ jobs:
           name: node-bindings-wasm
           path: packages/node/wasm
 
-      - name: Install workspace dependencies & build TS/WASM packages locally
+      - name: Install workspace + Barq deps & build TS/UI/WASM packages locally
         run: |
           bun install --frozen-lockfile
+          (cd playground && bun install --frozen-lockfile)
           (cd packages/wallet && bun run build && bun test)
+          (cd packages/wallet-ui && bun run build)
+          (cd packages/react && bun run build)
           (cd packages/wasm && bun run build)
           (cd packages/sdk && bun run build)
           (cd packages/midnight-js-provider && bun run build)
@@ -269,6 +276,7 @@ jobs:
             const fs = require("fs");
             const ver = "^" + process.env.VERSION;
             for (const p of [
+              "packages/react/package.json",
               "packages/sdk/package.json",
               "packages/midnight-js-provider/package.json",
               "packages/test/package.json",
@@ -284,6 +292,8 @@ jobs:
       - name: Dry-run pack check
         run: |
           (cd packages/wallet && npm pack --dry-run)
+          (cd packages/wallet-ui && npm pack --dry-run)
+          (cd packages/react && npm pack --dry-run)
           (cd packages/wasm && npm pack --dry-run)
           (cd packages/test && npm pack --dry-run)
           (cd packages/sdk && npm pack --dry-run)
@@ -293,10 +303,12 @@ jobs:
         if: github.event_name == 'push'
         run: echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > ~/.npmrc
 
-      - name: Publish TS/WASM packages (tag push only)
+      - name: Publish TS/UI/WASM packages (tag push only)
         if: github.event_name == 'push'
         run: |
           (cd packages/wallet && npm publish --access public --provenance --ignore-scripts)
+          (cd packages/wallet-ui && npm publish --access public --provenance --ignore-scripts)
+          (cd packages/react && npm publish --access public --provenance --ignore-scripts)
           (cd packages/wasm && npm publish --access public --provenance --ignore-scripts)
           (cd packages/test && npm publish --access public --provenance --ignore-scripts)
           (cd packages/sdk && npm publish --access public --provenance --ignore-scripts)

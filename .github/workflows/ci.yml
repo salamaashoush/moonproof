@@ -156,12 +156,16 @@ jobs:
         with:
           targets: wasm32-wasip2
 
-      - name: Install workspace dependencies
-        run: bun install --frozen-lockfile
+      - name: Install workspace and playground dependencies
+        run: |
+          bun install --frozen-lockfile
+          (cd playground && bun install --frozen-lockfile)
 
-      - name: Build and test TypeScript & wallet packages
+      - name: Build and test TypeScript, wallet & React packages
         run: |
           (cd packages/wallet && bun run build && bun test)
+          (cd packages/wallet-ui && bun run build)
+          (cd packages/react && bun run build)
           (cd packages/extension && bun test)
           (cd packages/sdk && bun run build)
           (cd packages/midnight-js-provider && bun run build)

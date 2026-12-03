@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'packages/docs-site/**'
+      - 'playground/**'
+      - 'crates/playground-wasm/**'
       - 'crates/cli/src/cli.rs'
       - 'crates/config/src/schema.rs'
       - 'crates/contracts/src/audit.rs'
@@ -13,6 +15,8 @@ on:
   pull_request:
     paths:
       - 'packages/docs-site/**'
+      - 'playground/**'
+      - 'crates/playground-wasm/**'
       - 'crates/cli/src/cli.rs'
       - 'crates/config/src/schema.rs'
       - 'crates/contracts/src/audit.rs'
@@ -29,6 +33,11 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  RUSTUP_MAX_RETRIES: 10
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -41,22 +50,51 @@ jobs:
         with:
           bun-version: latest
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Install Rust toolchain (wasm32 + llvm-tools)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: llvm-tools
+
+      - name: Cache cargo registry + target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: docs-playground-wasm
+
+      - name: Install wasm-pack
+        run: bun install -g wasm-pack
+
+      - name: Install workspace and playground dependencies
+        run: |
+          bun install --frozen-lockfile
+          (cd playground && bun install --frozen-lockfile)
 
       - name: Validate documentation integrity
         run: bun run docs:check
+
+      - name: Build WASM and wallet packages for static Playground
+        run: |
+          bun run playground:wasm
+          (cd packages/node && bun run build:wasm)
+          bun run build:wasm
+          bun run build:wallet
+          bun run build:wallet-ui
+          bun run build:react
 
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'
         id: pages
         uses: actions/configure-pages@v6
 
-      - name: Build Rspress documentation site
+      - name: Build Rspress documentation site + co-deployed Playground
         env:
-          # Uses custom domain root `/` when CNAME exists, otherwise `/<repo>/`
+          # Uses root `/` on PR previews and `/<repo>/` on GitHub Pages
           DOCS_BASE_PATH: ${{ github.event_name == 'pull_request' && '/' || format('/{0}/', github.event.repository.name) }}
-        run: bun run docs:build
+        run: |
+          bun run docs:build
+          cd playground
+          PLAYGROUND_BASE_PATH="${DOCS_BASE_PATH}playground/" \
+            bun run build -- --outDir ../packages/docs-site/doc_build/playground --emptyOutDir
 
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'

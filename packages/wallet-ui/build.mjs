@@ -26,6 +26,7 @@ const playgroundImporter = join(repoRoot, "playground", "src", "main.tsx");
 function resolveFromPlayground() {
   return {
     name: "moonproof-wallet-ui:resolve-from-playground",
+    enforce: "pre",
     async resolveId(source, importer, opts) {
       if (!importer || source.startsWith(".") || source.startsWith("/") || source.startsWith("\0")) {
         return null;
@@ -33,8 +34,11 @@ function resolveFromPlayground() {
       if (source === "@moonproof/wallet" || source === "@moonproof/sdk" || source === "@moonproof/sdk/wallet") {
         return null;
       }
+      if (source.startsWith("@barqjs/")) {
+        return this.resolve(source, playgroundImporter, { ...opts, skipSelf: true });
+      }
       const direct = await this.resolve(source, importer, { ...opts, skipSelf: true });
-      if (direct) return direct;
+      if (direct && !direct.id.includes("__vite-optional-peer-dep:")) return direct;
       return this.resolve(source, playgroundImporter, { ...opts, skipSelf: true });
     },
   };

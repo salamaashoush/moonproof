@@ -6,7 +6,6 @@ import barq from "@barqjs/vite";
 import { defineConfig, type PluginOption } from "vite";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const BARQ_ROOT = fileURLToPath(new URL("../../barq", import.meta.url));
 const FIXTURES_ROOT = path.join(REPO_ROOT, "crates", "test-fixtures", "contracts");
 
 const ARTIFACT_MIME: Record<string, string> = {
@@ -75,37 +74,26 @@ function serveContractArtifacts(): PluginOption {
   };
 }
 
-/**
- * Fallback resolver while `../../barq/packages/arc-code` shares dependencies
- * installed under `../../barq/packages/arc/node_modules`.
- */
-function resolveBarqArcCodeDeps(): PluginOption {
-  const arcNodeModules = path.join(BARQ_ROOT, "packages", "arc", "node_modules");
-  return {
-    name: "moonproof:barq-arc-code-fallback",
-    resolveId(source, importer) {
-      if (!importer?.includes("/packages/arc-code/src/")) return null;
-      if (!source.startsWith("@codemirror/") && !source.startsWith("@lezer/")) return null;
-      const pkgName = source.split("/").slice(0, 2).join("/");
-      const candidate = path.join(arcNodeModules, pkgName);
-      if (!existsSync(candidate)) return null;
-      return this.resolve(source, path.join(BARQ_ROOT, "packages", "arc", "src", "index.ts"), {
-        skipSelf: true,
-      });
-    },
-  };
-}
-
 function resolveWorkspacePeerDeps(): PluginOption {
   const playgroundImporter = path.join(REPO_ROOT, "playground", "src", "main.tsx");
   const packagesRoot = path.join(REPO_ROOT, "packages");
   return {
     name: "moonproof:workspace-peer-deps",
+    enforce: "pre",
     async resolveId(source, importer, opts) {
       if (!importer || !importer.startsWith(packagesRoot)) return null;
       if (source.startsWith(".") || source.startsWith("/") || source.startsWith("\0")) return null;
+      if (
+        source.startsWith("@barqjs/") ||
+        source === "react" ||
+        source.startsWith("react/") ||
+        source === "react-dom" ||
+        source.startsWith("react-dom/")
+      ) {
+        return this.resolve(source, playgroundImporter, { ...opts, skipSelf: true });
+      }
       const direct = await this.resolve(source, importer, { ...opts, skipSelf: true });
-      if (direct) return direct;
+      if (direct && !direct.id.includes("__vite-optional-peer-dep:")) return direct;
       return this.resolve(source, playgroundImporter, { ...opts, skipSelf: true });
     },
   };
@@ -115,14 +103,13 @@ export default defineConfig({
   base: process.env.PLAYGROUND_BASE_PATH ?? "/",
   plugins: [
     barq() as unknown as PluginOption,
-    resolveBarqArcCodeDeps(),
     resolveWorkspacePeerDeps(),
     serveContractArtifacts(),
   ],
   server: {
     fs: {
-      // Allow serving linked local packages (`../../barq`) and repo fixtures.
-      allow: [REPO_ROOT, BARQ_ROOT],
+      // Allow serving workspace packages and repo fixtures.
+      allow: [REPO_ROOT],
     },
   },
   optimizeDeps: {
@@ -153,6 +140,8 @@ export default defineConfig({
       "@barqjs/ui",
       "@barqjs/web",
       "monaco-editor",
+      "react",
+      "react-dom",
     ],
   },
   worker: { format: "es" },
