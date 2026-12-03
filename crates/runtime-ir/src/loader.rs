@@ -12,11 +12,15 @@ use crate::ir::RuntimeIr;
 
 /// The newest schema version this consumer understands.
 ///
-/// 2 added the curve-typed fields and points, the operand type on the
-/// arithmetic binops, the `cast-to-field` / `cast-from-field` / `emit`
-/// expressions, and the `contracts` section — all of it additive, so a
-/// schema-1 file still reads cleanly.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 2;
+/// - 2 added the curve-typed fields and points, the operand type on the
+///   arithmetic binops, the `cast-to-field` / `cast-from-field` / `emit`
+///   expressions, and the `contracts` section.
+/// - 3 added optional language-agnostic contract metadata (`frontend`,
+///   `debug-info`, `capabilities`, `workflows`, `privacy`, `type-roles`)
+///   and `Native.intrinsic`. All schema-3 additions are omitted on the
+///   wire when absent/empty, so schema-1 and schema-2 files stay readable
+///   and round-trip byte-for-byte identically.
+pub const SUPPORTED_SCHEMA_VERSION: u32 = 3;
 
 /// The oldest schema version this consumer understands. Contracts
 /// compiled by a pre-0.33 toolchain stay readable.

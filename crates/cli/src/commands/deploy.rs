@@ -1077,6 +1077,12 @@ mod tests {
             },
             external_contracts: Vec::new(),
             pure_circuits: Vec::new(),
+            frontend: None,
+            debug_info: None,
+            capabilities: None,
+            workflows: Vec::new(),
+            privacy: None,
+            type_roles: indexmap::IndexMap::new(),
         };
         TypedContractIR {
             contract_name: name.to_owned(),

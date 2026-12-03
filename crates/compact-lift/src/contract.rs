@@ -204,7 +204,7 @@ pub fn assemble(
 
     Ok(RuntimeIr {
         contracts: info.contract_types(),
-        schema_version: moonproof_runtime_ir::loader::SUPPORTED_SCHEMA_VERSION,
+        schema_version: 2,
         compiler_version: info.compiler_version.clone(),
         language_version: info.language_version.clone(),
         runtime_version: info.runtime_version.clone(),
@@ -216,6 +216,12 @@ pub fn assemble(
         constructor,
         external_contracts: Vec::new(),
         pure_circuits: Vec::new(),
+        frontend: None,
+        debug_info: None,
+        capabilities: None,
+        workflows: Vec::new(),
+        privacy: None,
+        type_roles: indexmap::IndexMap::new(),
     })
 }
 
@@ -628,6 +634,7 @@ fn lift_native_from_call(
         name: src.to_owned(),
         internal_uniq: Some(uniq),
         host_symbol: format!("__compactRuntime.{host}"),
+        intrinsic: None,
         class: spec.class.to_owned(),
         arguments: crate::natives::arguments(&spec, poly_type),
         result_type: (spec.result)(),

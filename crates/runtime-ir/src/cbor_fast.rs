@@ -24,9 +24,12 @@ use indexmap::IndexMap;
 
 use crate::error::{IrError, Result};
 use crate::ir::{
-    AdtOpInvocation, Argument, BindingTarget, CircuitBody, Constructor, ContractCircuitSig,
-    Expression, FieldType, IntLit, LedgerField, MapEntry, Native, PathElement, RuntimeIr,
-    StateValue, Statement, Storage, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
+    AdtOpInvocation, Argument, BindingTarget, CapabilitiesMeta, CapabilityDef, CapabilityKind,
+    CircuitBody, CircuitBoundsMeta, CircuitCapUsage, Constructor, ContractCircuitSig, DebugInfo,
+    Expression, FieldRole, FieldType, FrontendLanguage, FrontendMeta, GovernanceSpec, IntLit,
+    LedgerField, MapEntry, Native, PathElement, PrivacyClass, PrivacyMeta, RuntimeIr,
+    SemanticTypeRole, SourceSpan, StateValue, Statement, Storage, StructField, TupleItem,
+    TypeDescriptor, VmInstr, Witness, WorkflowMeta, WorkflowStepMeta,
 };
 use crate::value::RuntimeValue;
 
@@ -169,8 +172,69 @@ impl<'a> CborSlice<'a> {
     }
 
     #[inline]
+    fn read_u16(&mut self) -> Result<u16> {
+        let v = self.read_u64()?;
+        u16::try_from(v).map_err(|_| self.err(format!("integer {v} exceeds u16")))
+    }
+
+    #[inline]
+    fn read_u8(&mut self) -> Result<u8> {
+        let v = self.read_u64()?;
+        u8::try_from(v).map_err(|_| self.err(format!("integer {v} exceeds u8")))
+    }
+
+    /// Skip any leading CBOR semantic tags (major type 6), stopping when a
+    /// bignum tag is encountered (tag 2 = positive, tag 3 = negative).
+    /// Returns `Ok(Some(false))` for tag 2, `Ok(Some(true))` for tag 3, or
+    /// `Ok(None)` when the next item is not a bignum tag.
+    #[inline]
+    fn consume_bignum_tag(&mut self) -> Result<Option<bool>> {
+        while let Ok(b) = self.peek_byte() {
+            if (b >> 5) != 6 {
+                break;
+            }
+            self.pos += 1;
+            let tag = self.read_arg_u64(b & 0x1f)?;
+            match tag {
+                2 => return Ok(Some(false)),
+                3 => return Ok(Some(true)),
+                _ => {}
+            }
+        }
+        Ok(None)
+    }
+
+    /// Decode the big-endian byte string payload of a CBOR bignum tag
+    /// (tag 2 when `negative == false`, tag 3 `-1 - n` when `negative == true`)
+    /// into a checked `i128`.
+    fn read_bignum_i128(&mut self, negative: bool) -> Result<i128> {
+        let raw = self.read_bytes()?;
+        let first_nz = raw.iter().position(|&b| b != 0).unwrap_or(raw.len());
+        let trimmed = &raw[first_nz..];
+        if trimmed.len() > 16 {
+            return Err(self.err(format!(
+                "CBOR {} bignum ({} bytes) exceeds i128 range",
+                if negative { "negative" } else { "positive" },
+                trimmed.len()
+            )));
+        }
+        let mut buf = [0u8; 16];
+        buf[16 - trimmed.len()..].copy_from_slice(trimmed);
+        let mag = u128::from_be_bytes(buf);
+        let signed = i128::try_from(mag).map_err(|_| {
+            self.err(format!(
+                "CBOR {} bignum {mag} exceeds i128 range",
+                if negative { "negative" } else { "positive" }
+            ))
+        })?;
+        Ok(if negative { -1 - signed } else { signed })
+    }
+
+    #[inline]
     fn read_i128(&mut self) -> Result<i128> {
-        self.skip_tags()?;
+        if let Some(negative) = self.consume_bignum_tag()? {
+            return self.read_bignum_i128(negative);
+        }
         let b = self.read_byte()?;
         let major = b >> 5;
         let ai = b & 0x1f;
@@ -501,7 +565,9 @@ impl<'a> CborSlice<'a> {
     }
 
     fn read_runtime_value(&mut self) -> Result<RuntimeValue> {
-        self.skip_tags()?;
+        if let Some(negative) = self.consume_bignum_tag()? {
+            return Ok(RuntimeValue::Int(self.read_bignum_i128(negative)?));
+        }
         let b = self.peek_byte()?;
         let major = b >> 5;
         let ai = b & 0x1f;
@@ -599,6 +665,12 @@ fn decode_runtime_ir(d: &mut CborSlice<'_>) -> Result<RuntimeIr> {
     let mut constructor = None;
     let mut external_contracts = Vec::new();
     let mut pure_circuits = Vec::new();
+    let mut frontend = None;
+    let mut debug_info = None;
+    let mut capabilities = None;
+    let mut workflows = Vec::new();
+    let mut privacy = None;
+    let mut type_roles = IndexMap::new();
 
     d.visit_map(|k, d| {
         match k {
@@ -627,6 +699,18 @@ fn decode_runtime_ir(d: &mut CborSlice<'_>) -> Result<RuntimeIr> {
                 external_contracts = d.read_vec(CborSlice::read_runtime_value)?;
             }
             "pure-circuits" => pure_circuits = d.read_vec(CborSlice::read_runtime_value)?,
+            "frontend" => frontend = d.read_opt(decode_frontend_meta)?,
+            "debug-info" => debug_info = d.read_opt(decode_debug_info)?,
+            "capabilities" => capabilities = d.read_opt(decode_capabilities_meta)?,
+            "workflows" => {
+                workflows = d
+                    .read_opt(|d| d.read_vec(decode_workflow_meta))?
+                    .unwrap_or_default();
+            }
+            "privacy" => privacy = d.read_opt(decode_privacy_meta)?,
+            "type-roles" => {
+                type_roles = d.read_opt(decode_type_roles_map)?.unwrap_or_default();
+            }
             _ => d.skip_value()?,
         }
         Ok(())
@@ -650,7 +734,499 @@ fn decode_runtime_ir(d: &mut CborSlice<'_>) -> Result<RuntimeIr> {
         constructor: constructor.map_or_else(|| missing("RuntimeIr", "constructor"), Ok)?,
         external_contracts,
         pure_circuits,
+        frontend,
+        debug_info,
+        capabilities,
+        workflows,
+        privacy,
+        type_roles,
     })
+}
+
+fn decode_type_roles_map(d: &mut CborSlice<'_>) -> Result<IndexMap<String, SemanticTypeRole>> {
+    let mut map = IndexMap::new();
+    let len = d.read_map_len()?;
+    if let Len::Definite(n) = len {
+        map.reserve(n.min(4096));
+    }
+    d.visit_map_entries(len, |rk, d| {
+        let role = decode_semantic_type_role(d)?;
+        map.insert(rk.to_owned(), role);
+        Ok(())
+    })?;
+    Ok(map)
+}
+
+fn decode_string_map(d: &mut CborSlice<'_>) -> Result<IndexMap<String, String>> {
+    let mut map = IndexMap::new();
+    let len = d.read_map_len()?;
+    if let Len::Definite(n) = len {
+        map.reserve(n.min(4096));
+    }
+    d.visit_map_entries(len, |k, d| {
+        let v = d.read_string()?;
+        map.insert(k.to_owned(), v);
+        Ok(())
+    })?;
+    Ok(map)
+}
+
+fn decode_frontend_language(d: &mut CborSlice<'_>) -> Result<FrontendLanguage> {
+    d.skip_tags()?;
+    let major = d.peek_byte()? >> 5;
+    match major {
+        3 => {
+            let s = d.read_str()?;
+            match s.as_ref() {
+                "compact" => Ok(FrontendLanguage::Compact),
+                "pact5" => Ok(FrontendLanguage::Pact5),
+                other => Err(d.err(format!("unknown FrontendLanguage '{other}'"))),
+            }
+        }
+        5 => {
+            let mut custom = None;
+            d.visit_map(|k, d| {
+                if k == "custom" {
+                    custom = Some(d.read_string()?);
+                } else {
+                    d.skip_value()?;
+                }
+                Ok(())
+            })?;
+            Ok(FrontendLanguage::Custom(custom.map_or_else(
+                || missing("FrontendLanguage::Custom", "custom"),
+                Ok,
+            )?))
+        }
+        other => Err(d.err(format!(
+            "expected FrontendLanguage (string or map), got major {other}"
+        ))),
+    }
+}
+
+fn decode_frontend_meta(d: &mut CborSlice<'_>) -> Result<FrontendMeta> {
+    let mut language = None;
+    let mut frontend_version = None;
+    let mut source_module = None;
+    let mut source_hash = None;
+    let mut metadata = IndexMap::new();
+    d.visit_map(|k, d| {
+        match k {
+            "language" => language = Some(decode_frontend_language(d)?),
+            "frontend-version" => frontend_version = Some(d.read_string()?),
+            "source-module" => source_module = d.read_opt(CborSlice::read_string)?,
+            "source-hash" => source_hash = d.read_opt(CborSlice::read_string)?,
+            "metadata" => metadata = decode_string_map(d)?,
+            _ => d.skip_value()?,
+        }
+        Ok(())
+    })?;
+    Ok(FrontendMeta {
+        language: language.map_or_else(|| missing("FrontendMeta", "language"), Ok)?,
+        frontend_version: frontend_version
+            .map_or_else(|| missing("FrontendMeta", "frontend-version"), Ok)?,
+        source_module,
+        source_hash,
+        metadata,
+    })
+}
+
+fn decode_source_span(d: &mut CborSlice<'_>) -> Result<SourceSpan> {
+    let mut file = None;
+    let mut start_line = None;
+    let mut start_col = None;
+    let mut end_line = None;
+    let mut end_col = None;
+    d.visit_map(|k, d| {
+        match k {
+            "file" => file = d.read_opt(CborSlice::read_string)?,
+            "start-line" => start_line = Some(d.read_u32()?),
+            "start-col" => start_col = Some(d.read_u32()?),
+            "end-line" => end_line = Some(d.read_u32()?),
+            "end-col" => end_col = Some(d.read_u32()?),
+            _ => d.skip_value()?,
+        }
+        Ok(())
+    })?;
+    Ok(SourceSpan {
+        file,
+        start_line: start_line.map_or_else(|| missing("SourceSpan", "start-line"), Ok)?,
+        start_col: start_col.map_or_else(|| missing("SourceSpan", "start-col"), Ok)?,
+        end_line: end_line.map_or_else(|| missing("SourceSpan", "end-line"), Ok)?,
+        end_col: end_col.map_or_else(|| missing("SourceSpan", "end-col"), Ok)?,
+    })
+}
+
+fn decode_span_map(d: &mut CborSlice<'_>) -> Result<IndexMap<String, SourceSpan>> {
+    let mut map = IndexMap::new();
+    let len = d.read_map_len()?;
+    if let Len::Definite(n) = len {
+        map.reserve(n.min(4096));
+    }
+    d.visit_map_entries(len, |k, d| {
+        let span = decode_source_span(d)?;
+        map.insert(k.to_owned(), span);
+        Ok(())
+    })?;
+    Ok(map)
+}
+
+fn decode_debug_info(d: &mut CborSlice<'_>) -> Result<DebugInfo> {
+    let mut sources = Vec::new();
+    let mut circuit_spans = IndexMap::new();
+    let mut field_spans = IndexMap::new();
+    d.visit_map(|k, d| {
+        match k {
+            "sources" => sources = d.read_vec(CborSlice::read_string)?,
+            "circuit-spans" => circuit_spans = decode_span_map(d)?,
+            "field-spans" => field_spans = decode_span_map(d)?,
+            _ => d.skip_value()?,
+        }
+        Ok(())
+    })?;
+    Ok(DebugInfo {
+        sources,
+        circuit_spans,
+        field_spans,
+    })
+}
+
+fn decode_governance_spec(d: &mut CborSlice<'_>) -> Result<GovernanceSpec> {
+    let (len, tag) = d.begin_tagged_map("kind")?;
+    match tag.as_ref() {
+        "keyset" => {
+            let mut name = None;
+            d.visit_map_entries(len, |k, d| {
+                if k == "name" {
+                    name = Some(d.read_string()?);
+                } else {
+                    d.skip_value()?;
+                }
+                Ok(())
+            })?;
+            Ok(GovernanceSpec::Keyset {
+                name: name.map_or_else(|| missing("GovernanceSpec::Keyset", "name"), Ok)?,
+            })
+        }
+        "capability" => {
+            let mut name = None;
+            d.visit_map_entries(len, |k, d| {
+                if k == "name" {
+                    name = Some(d.read_string()?);
+                } else {
+                    d.skip_value()?;
+                }
+                Ok(())
+            })?;
+            Ok(GovernanceSpec::Capability {
+                name: name.map_or_else(|| missing("GovernanceSpec::Capability", "name"), Ok)?,
+            })
+        }
+        "custom" => {
+            let mut description = None;
+            d.visit_map_entries(len, |k, d| {
+                if k == "description" {
+                    description = Some(d.read_string()?);
+                } else {
+                    d.skip_value()?;
+                }
+                Ok(())
+            })?;
+            Ok(GovernanceSpec::Custom {
+                description: description
+                    .map_or_else(|| missing("GovernanceSpec::Custom", "description"), Ok)?,
+            })
+        }
+        other => Err(d.err(format!("unknown GovernanceSpec '{other}'"))),
+    }
+}
+
+fn decode_capability_kind(d: &mut CborSlice<'_>) -> Result<CapabilityKind> {
+    let s = d.read_str()?;
+    match s.as_ref() {
+        "basic" => Ok(CapabilityKind::Basic),
+        "managed" => Ok(CapabilityKind::Managed),
+        "event" => Ok(CapabilityKind::Event),
+        other => Err(d.err(format!("unknown CapabilityKind '{other}'"))),
+    }
+}
+
+fn decode_capability_def(d: &mut CborSlice<'_>) -> Result<CapabilityDef> {
+    let mut name = None;
+    let mut kind = None;
+    let mut arguments = Vec::new();
+    let mut managed_param = None;
+    let mut manager_circuit = None;
+    let mut composes = Vec::new();
+    d.visit_map(|k, d| {
+        match k {
+            "name" => name = Some(d.read_string()?),
+            "kind" => kind = Some(decode_capability_kind(d)?),
+            "arguments" => arguments = d.read_vec(decode_argument)?,
+            "managed-param" => managed_param = d.read_opt(CborSlice::read_string)?,
+            "manager-circuit" => manager_circuit = d.read_opt(CborSlice::read_string)?,
+            "composes" => composes = d.read_vec(CborSlice::read_string)?,
+            _ => d.skip_value()?,
+        }
+        Ok(())
+    })?;
+    Ok(CapabilityDef {
+        name: name.map_or_else(|| missing("CapabilityDef", "name"), Ok)?,
+        kind: kind.map_or_else(|| missing("CapabilityDef", "kind"), Ok)?,
+        arguments,
+        managed_param,
+        manager_circuit,
+        composes,
+    })
+}
+
+fn decode_circuit_cap_usage(d: &mut CborSlice<'_>) -> Result<CircuitCapUsage> {
+    let mut acquires = Vec::new();
+    let mut requires = Vec::new();
+    let mut emits = Vec::new();
+    d.visit_map(|k, d| {
+        match k {
+            "acquires" => acquires = d.read_vec(CborSlice::read_string)?,
+            "requires" => requires = d.read_vec(CborSlice::read_string)?,
+            "emits" => emits = d.read_vec(CborSlice::read_string)?,
+            _ => d.skip_value()?,
+        }
+        Ok(())
+    })?;
+    Ok(CircuitCapUsage {
+        acquires,
+        requires,
+        emits,
+    })
+}
+
+fn decode_capabilities_meta(d: &mut CborSlice<'_>) -> Result<CapabilitiesMeta> {
+    let mut governance = None;
+    let mut capabilities = Vec::new();
+    let mut circuit_usage = IndexMap::new();
+    d.visit_map(|k, d| {
+        match k {
+            "governance" => governance = d.read_opt(decode_governance_spec)?,
+            "capabilities" => capabilities = d.read_vec(decode_capability_def)?,
+            "circuit-usage" => {
+                let len = d.read_map_len()?;
+                if let Len::Definite(n) = len {
+                    circuit_usage.reserve(n.min(4096));
+                }
+                d.visit_map_entries(len, |ck, d| {
+                    let usage = decode_circuit_cap_usage(d)?;
+                    circuit_usage.insert(ck.to_owned(), usage);
+                    Ok(())
+                })?;
+            }
+            _ => d.skip_value()?,
+        }
+        Ok(())
+    })?;
+    Ok(CapabilitiesMeta {
+        governance,
+        capabilities,
+        circuit_usage,
+    })
+}
+
+fn decode_workflow_step_meta(d: &mut CborSlice<'_>) -> Result<WorkflowStepMeta> {
+    let mut index = None;
+    let mut circuit = None;
+    let mut rollback_circuit = None;
+    let mut entity = None;
+    let mut yields = Vec::new();
+    d.visit_map(|k, d| {
+        match k {
+            "index" => index = Some(d.read_u32()?),
+            "circuit" => circuit = Some(d.read_string()?),
+            "rollback-circuit" => rollback_circuit = d.read_opt(CborSlice::read_string)?,
+            "entity" => entity = d.read_opt(CborSlice::read_string)?,
+            "yields" => yields = d.read_vec(CborSlice::read_string)?,
+            _ => d.skip_value()?,
+        }
+        Ok(())
+    })?;
+    Ok(WorkflowStepMeta {
+        index: index.map_or_else(|| missing("WorkflowStepMeta", "index"), Ok)?,
+        circuit: circuit.map_or_else(|| missing("WorkflowStepMeta", "circuit"), Ok)?,
+        rollback_circuit,
+        entity,
+        yields,
+    })
+}
+
+fn decode_workflow_meta(d: &mut CborSlice<'_>) -> Result<WorkflowMeta> {
+    let mut name = None;
+    let mut steps = Vec::new();
+    d.visit_map(|k, d| {
+        match k {
+            "name" => name = Some(d.read_string()?),
+            "steps" => steps = d.read_vec(decode_workflow_step_meta)?,
+            _ => d.skip_value()?,
+        }
+        Ok(())
+    })?;
+    Ok(WorkflowMeta {
+        name: name.map_or_else(|| missing("WorkflowMeta", "name"), Ok)?,
+        steps,
+    })
+}
+
+fn decode_privacy_class(d: &mut CborSlice<'_>) -> Result<PrivacyClass> {
+    let s = d.read_str()?;
+    match s.as_ref() {
+        "public" => Ok(PrivacyClass::Public),
+        "private" => Ok(PrivacyClass::Private),
+        "shielded" => Ok(PrivacyClass::Shielded),
+        "disclosed" => Ok(PrivacyClass::Disclosed),
+        other => Err(d.err(format!("unknown PrivacyClass '{other}'"))),
+    }
+}
+
+fn decode_field_role(d: &mut CborSlice<'_>) -> Result<FieldRole> {
+    let s = d.read_str()?;
+    match s.as_ref() {
+        "state" => Ok(FieldRole::State),
+        "commitment" => Ok(FieldRole::Commitment),
+        "nullifier" => Ok(FieldRole::Nullifier),
+        "ciphertext" => Ok(FieldRole::Ciphertext),
+        "authority" => Ok(FieldRole::Authority),
+        "balance" => Ok(FieldRole::Balance),
+        other => Err(d.err(format!("unknown FieldRole '{other}'"))),
+    }
+}
+
+fn decode_circuit_bounds_meta(d: &mut CborSlice<'_>) -> Result<CircuitBoundsMeta> {
+    let mut max_constraints = None;
+    let mut max_public_inputs = None;
+    let mut max_witness_elements = None;
+    d.visit_map(|k, d| {
+        match k {
+            "max-constraints" => max_constraints = d.read_opt(CborSlice::read_u64)?,
+            "max-public-inputs" => max_public_inputs = d.read_opt(CborSlice::read_u32)?,
+            "max-witness-elements" => max_witness_elements = d.read_opt(CborSlice::read_u32)?,
+            _ => d.skip_value()?,
+        }
+        Ok(())
+    })?;
+    Ok(CircuitBoundsMeta {
+        max_constraints,
+        max_public_inputs,
+        max_witness_elements,
+    })
+}
+
+fn decode_privacy_meta(d: &mut CborSlice<'_>) -> Result<PrivacyMeta> {
+    let mut field_classes = IndexMap::new();
+    let mut field_roles = IndexMap::new();
+    let mut circuit_bounds = IndexMap::new();
+    d.visit_map(|k, d| {
+        match k {
+            "field-classes" => {
+                let len = d.read_map_len()?;
+                if let Len::Definite(n) = len {
+                    field_classes.reserve(n.min(4096));
+                }
+                d.visit_map_entries(len, |fk, d| {
+                    let cls = decode_privacy_class(d)?;
+                    field_classes.insert(fk.to_owned(), cls);
+                    Ok(())
+                })?;
+            }
+            "field-roles" => {
+                let len = d.read_map_len()?;
+                if let Len::Definite(n) = len {
+                    field_roles.reserve(n.min(4096));
+                }
+                d.visit_map_entries(len, |fk, d| {
+                    let role = decode_field_role(d)?;
+                    field_roles.insert(fk.to_owned(), role);
+                    Ok(())
+                })?;
+            }
+            "circuit-bounds" => {
+                let len = d.read_map_len()?;
+                if let Len::Definite(n) = len {
+                    circuit_bounds.reserve(n.min(4096));
+                }
+                d.visit_map_entries(len, |ck, d| {
+                    let bounds = decode_circuit_bounds_meta(d)?;
+                    circuit_bounds.insert(ck.to_owned(), bounds);
+                    Ok(())
+                })?;
+            }
+            _ => d.skip_value()?,
+        }
+        Ok(())
+    })?;
+    Ok(PrivacyMeta {
+        field_classes,
+        field_roles,
+        circuit_bounds,
+    })
+}
+
+fn decode_semantic_type_role(d: &mut CborSlice<'_>) -> Result<SemanticTypeRole> {
+    let (len, tag) = d.begin_tagged_map("role")?;
+    match tag.as_ref() {
+        "fixed-decimal" => {
+            let mut scale = None;
+            let mut signed = None;
+            d.visit_map_entries(len, |k, d| {
+                match k {
+                    "scale" => scale = Some(d.read_u8()?),
+                    "signed" => signed = Some(d.read_bool()?),
+                    _ => d.skip_value()?,
+                }
+                Ok(())
+            })?;
+            Ok(SemanticTypeRole::FixedDecimal {
+                scale: scale
+                    .map_or_else(|| missing("SemanticTypeRole::FixedDecimal", "scale"), Ok)?,
+                signed: signed
+                    .map_or_else(|| missing("SemanticTypeRole::FixedDecimal", "signed"), Ok)?,
+            })
+        }
+        "signed-int" => {
+            let mut bits = None;
+            d.visit_map_entries(len, |k, d| {
+                if k == "bits" {
+                    bits = Some(d.read_u16()?);
+                } else {
+                    d.skip_value()?;
+                }
+                Ok(())
+            })?;
+            Ok(SemanticTypeRole::SignedInt {
+                bits: bits.map_or_else(|| missing("SemanticTypeRole::SignedInt", "bits"), Ok)?,
+            })
+        }
+        "bounded-list" => {
+            let mut max_len = None;
+            d.visit_map_entries(len, |k, d| {
+                if k == "max-len" {
+                    max_len = Some(d.read_u32()?);
+                } else {
+                    d.skip_value()?;
+                }
+                Ok(())
+            })?;
+            Ok(SemanticTypeRole::BoundedList {
+                max_len: max_len
+                    .map_or_else(|| missing("SemanticTypeRole::BoundedList", "max-len"), Ok)?,
+            })
+        }
+        "guard" => {
+            d.visit_map_entries(len, |_, d| d.skip_value())?;
+            Ok(SemanticTypeRole::Guard)
+        }
+        "timestamp" => {
+            d.visit_map_entries(len, |_, d| d.skip_value())?;
+            Ok(SemanticTypeRole::Timestamp)
+        }
+        other => Err(d.err(format!("unknown SemanticTypeRole '{other}'"))),
+    }
 }
 
 fn decode_field_type(d: &mut CborSlice<'_>) -> Result<FieldType> {
@@ -1044,6 +1620,7 @@ fn decode_native(d: &mut CborSlice<'_>) -> Result<Native> {
     let mut name = None;
     let mut internal_uniq = None;
     let mut host_symbol = None;
+    let mut intrinsic = None;
     let mut class = None;
     let mut arguments = Vec::new();
     let mut result_type = None;
@@ -1052,6 +1629,7 @@ fn decode_native(d: &mut CborSlice<'_>) -> Result<Native> {
             "name" => name = Some(d.read_string()?),
             "internal-uniq" => internal_uniq = d.read_opt(CborSlice::read_u64)?,
             "host-symbol" => host_symbol = Some(d.read_string()?),
+            "intrinsic" => intrinsic = d.read_opt(CborSlice::read_string)?,
             "class" => class = Some(d.read_string()?),
             "arguments" => arguments = d.read_vec(decode_argument)?,
             "result-type" => result_type = Some(decode_type_descriptor(d)?),
@@ -1063,6 +1641,7 @@ fn decode_native(d: &mut CborSlice<'_>) -> Result<Native> {
         name: name.map_or_else(|| missing("Native", "name"), Ok)?,
         internal_uniq,
         host_symbol: host_symbol.map_or_else(|| missing("Native", "host-symbol"), Ok)?,
+        intrinsic,
         class: class.map_or_else(|| missing("Native", "class"), Ok)?,
         arguments,
         result_type: result_type.map_or_else(|| missing("Native", "result-type"), Ok)?,
@@ -2142,10 +2721,30 @@ pub fn encode_runtime_value_vec(v: &RuntimeValue) -> Vec<u8> {
     out
 }
 
-/// Decode a standalone [`RuntimeValue`] directly from RFC 8949 CBOR bytes.
+/// Decode a standalone [`RuntimeValue`] directly from CBOR bytes.
 pub fn decode_runtime_value_slice(bytes: &[u8]) -> Result<RuntimeValue> {
     let mut dec = CborSlice::new(bytes);
     dec.read_runtime_value()
+}
+
+/// Decode a standalone [`Expression`] from an in-memory [`RuntimeValue`] tree
+/// via the hand-written single-pass decoder (bypassing Serde's internally-tagged
+/// `Content` buffer so full-range `i128` literals and raw byte strings decode
+/// without loss).
+pub fn decode_expression_value(v: &RuntimeValue) -> Result<Expression> {
+    let bytes = encode_runtime_value_vec(v);
+    let mut dec = CborSlice::new(&bytes);
+    decode_expression(&mut dec)
+}
+
+/// Decode a standalone [`Statement`] from an in-memory [`RuntimeValue`] tree
+/// via the hand-written single-pass decoder (bypassing Serde's internally-tagged
+/// `Content` buffer so full-range `i128` literals and raw byte strings decode
+/// without loss).
+pub fn decode_statement_value(v: &RuntimeValue) -> Result<Statement> {
+    let bytes = encode_runtime_value_vec(v);
+    let mut dec = CborSlice::new(&bytes);
+    decode_statement(&mut dec)
 }
 
 struct CborEncoder<'a> {
@@ -2181,6 +2780,16 @@ impl CborEncoder<'_> {
 
     #[inline]
     fn write_u32(&mut self, v: u32) {
+        self.write_type_and_arg(0, u64::from(v));
+    }
+
+    #[inline]
+    fn write_u16(&mut self, v: u16) {
+        self.write_type_and_arg(0, u64::from(v));
+    }
+
+    #[inline]
+    fn write_u8(&mut self, v: u8) {
         self.write_type_and_arg(0, u64::from(v));
     }
 
@@ -2307,7 +2916,13 @@ impl CborEncoder<'_> {
     }
 
     fn write_runtime_ir(&mut self, ir: &RuntimeIr) {
-        self.write_map_len(13);
+        let extra = usize::from(ir.frontend.is_some())
+            + usize::from(ir.debug_info.is_some())
+            + usize::from(ir.capabilities.is_some())
+            + usize::from(!ir.workflows.is_empty())
+            + usize::from(ir.privacy.is_some())
+            + usize::from(!ir.type_roles.is_empty());
+        self.write_map_len(13 + extra);
         self.write_str("schema-version");
         self.write_u32(ir.schema_version);
         self.write_str("compiler-version");
@@ -2338,6 +2953,369 @@ impl CborEncoder<'_> {
         self.write_slice(&ir.external_contracts, Self::write_runtime_value);
         self.write_str("pure-circuits");
         self.write_slice(&ir.pure_circuits, Self::write_runtime_value);
+        if let Some(ref frontend) = ir.frontend {
+            self.write_str("frontend");
+            self.write_frontend_meta(frontend);
+        }
+        if let Some(ref debug_info) = ir.debug_info {
+            self.write_str("debug-info");
+            self.write_debug_info(debug_info);
+        }
+        if let Some(ref capabilities) = ir.capabilities {
+            self.write_str("capabilities");
+            self.write_capabilities_meta(capabilities);
+        }
+        if !ir.workflows.is_empty() {
+            self.write_str("workflows");
+            self.write_slice(&ir.workflows, Self::write_workflow_meta);
+        }
+        if let Some(ref privacy) = ir.privacy {
+            self.write_str("privacy");
+            self.write_privacy_meta(privacy);
+        }
+        if !ir.type_roles.is_empty() {
+            self.write_str("type-roles");
+            self.write_map_len(ir.type_roles.len());
+            for (k, role) in &ir.type_roles {
+                self.write_str(k);
+                self.write_semantic_type_role(*role);
+            }
+        }
+    }
+
+    fn write_frontend_language(&mut self, lang: &FrontendLanguage) {
+        match lang {
+            FrontendLanguage::Compact => self.write_str("compact"),
+            FrontendLanguage::Pact5 => self.write_str("pact5"),
+            FrontendLanguage::Custom(name) => {
+                self.write_map_len(1);
+                self.write_str("custom");
+                self.write_str(name);
+            }
+        }
+    }
+
+    fn write_frontend_meta(&mut self, fm: &FrontendMeta) {
+        let len = 2
+            + usize::from(fm.source_module.is_some())
+            + usize::from(fm.source_hash.is_some())
+            + usize::from(!fm.metadata.is_empty());
+        self.write_map_len(len);
+        self.write_str("language");
+        self.write_frontend_language(&fm.language);
+        self.write_str("frontend-version");
+        self.write_str(&fm.frontend_version);
+        if let Some(ref module) = fm.source_module {
+            self.write_str("source-module");
+            self.write_str(module);
+        }
+        if let Some(ref hash) = fm.source_hash {
+            self.write_str("source-hash");
+            self.write_str(hash);
+        }
+        if !fm.metadata.is_empty() {
+            self.write_str("metadata");
+            self.write_map_len(fm.metadata.len());
+            for (k, v) in &fm.metadata {
+                self.write_str(k);
+                self.write_str(v);
+            }
+        }
+    }
+
+    fn write_source_span(&mut self, span: &SourceSpan) {
+        let len = 4 + usize::from(span.file.is_some());
+        self.write_map_len(len);
+        if let Some(ref file) = span.file {
+            self.write_str("file");
+            self.write_str(file);
+        }
+        self.write_str("start-line");
+        self.write_u32(span.start_line);
+        self.write_str("start-col");
+        self.write_u32(span.start_col);
+        self.write_str("end-line");
+        self.write_u32(span.end_line);
+        self.write_str("end-col");
+        self.write_u32(span.end_col);
+    }
+
+    fn write_debug_info(&mut self, di: &DebugInfo) {
+        let len = usize::from(!di.sources.is_empty())
+            + usize::from(!di.circuit_spans.is_empty())
+            + usize::from(!di.field_spans.is_empty());
+        self.write_map_len(len);
+        if !di.sources.is_empty() {
+            self.write_str("sources");
+            self.write_slice(&di.sources, |e, s| e.write_str(s));
+        }
+        if !di.circuit_spans.is_empty() {
+            self.write_str("circuit-spans");
+            self.write_map_len(di.circuit_spans.len());
+            for (k, span) in &di.circuit_spans {
+                self.write_str(k);
+                self.write_source_span(span);
+            }
+        }
+        if !di.field_spans.is_empty() {
+            self.write_str("field-spans");
+            self.write_map_len(di.field_spans.len());
+            for (k, span) in &di.field_spans {
+                self.write_str(k);
+                self.write_source_span(span);
+            }
+        }
+    }
+
+    fn write_governance_spec(&mut self, gov: &GovernanceSpec) {
+        match gov {
+            GovernanceSpec::Keyset { name } => {
+                self.write_map_len(2);
+                self.write_str("kind");
+                self.write_str("keyset");
+                self.write_str("name");
+                self.write_str(name);
+            }
+            GovernanceSpec::Capability { name } => {
+                self.write_map_len(2);
+                self.write_str("kind");
+                self.write_str("capability");
+                self.write_str("name");
+                self.write_str(name);
+            }
+            GovernanceSpec::Custom { description } => {
+                self.write_map_len(2);
+                self.write_str("kind");
+                self.write_str("custom");
+                self.write_str("description");
+                self.write_str(description);
+            }
+        }
+    }
+
+    fn write_capability_kind(&mut self, kind: CapabilityKind) {
+        let s = match kind {
+            CapabilityKind::Basic => "basic",
+            CapabilityKind::Managed => "managed",
+            CapabilityKind::Event => "event",
+        };
+        self.write_str(s);
+    }
+
+    fn write_capability_def(&mut self, cap: &CapabilityDef) {
+        let len = 2
+            + usize::from(!cap.arguments.is_empty())
+            + usize::from(cap.managed_param.is_some())
+            + usize::from(cap.manager_circuit.is_some())
+            + usize::from(!cap.composes.is_empty());
+        self.write_map_len(len);
+        self.write_str("name");
+        self.write_str(&cap.name);
+        self.write_str("kind");
+        self.write_capability_kind(cap.kind);
+        if !cap.arguments.is_empty() {
+            self.write_str("arguments");
+            self.write_slice(&cap.arguments, Self::write_argument);
+        }
+        if let Some(ref param) = cap.managed_param {
+            self.write_str("managed-param");
+            self.write_str(param);
+        }
+        if let Some(ref manager) = cap.manager_circuit {
+            self.write_str("manager-circuit");
+            self.write_str(manager);
+        }
+        if !cap.composes.is_empty() {
+            self.write_str("composes");
+            self.write_slice(&cap.composes, |e, s| e.write_str(s));
+        }
+    }
+
+    fn write_circuit_cap_usage(&mut self, usage: &CircuitCapUsage) {
+        let len = usize::from(!usage.acquires.is_empty())
+            + usize::from(!usage.requires.is_empty())
+            + usize::from(!usage.emits.is_empty());
+        self.write_map_len(len);
+        if !usage.acquires.is_empty() {
+            self.write_str("acquires");
+            self.write_slice(&usage.acquires, |e, s| e.write_str(s));
+        }
+        if !usage.requires.is_empty() {
+            self.write_str("requires");
+            self.write_slice(&usage.requires, |e, s| e.write_str(s));
+        }
+        if !usage.emits.is_empty() {
+            self.write_str("emits");
+            self.write_slice(&usage.emits, |e, s| e.write_str(s));
+        }
+    }
+
+    fn write_capabilities_meta(&mut self, caps: &CapabilitiesMeta) {
+        let len = usize::from(caps.governance.is_some())
+            + usize::from(!caps.capabilities.is_empty())
+            + usize::from(!caps.circuit_usage.is_empty());
+        self.write_map_len(len);
+        if let Some(ref gov) = caps.governance {
+            self.write_str("governance");
+            self.write_governance_spec(gov);
+        }
+        if !caps.capabilities.is_empty() {
+            self.write_str("capabilities");
+            self.write_slice(&caps.capabilities, Self::write_capability_def);
+        }
+        if !caps.circuit_usage.is_empty() {
+            self.write_str("circuit-usage");
+            self.write_map_len(caps.circuit_usage.len());
+            for (k, usage) in &caps.circuit_usage {
+                self.write_str(k);
+                self.write_circuit_cap_usage(usage);
+            }
+        }
+    }
+
+    fn write_workflow_step_meta(&mut self, step: &WorkflowStepMeta) {
+        let len = 2
+            + usize::from(step.rollback_circuit.is_some())
+            + usize::from(step.entity.is_some())
+            + usize::from(!step.yields.is_empty());
+        self.write_map_len(len);
+        self.write_str("index");
+        self.write_u32(step.index);
+        self.write_str("circuit");
+        self.write_str(&step.circuit);
+        if let Some(ref rollback) = step.rollback_circuit {
+            self.write_str("rollback-circuit");
+            self.write_str(rollback);
+        }
+        if let Some(ref entity) = step.entity {
+            self.write_str("entity");
+            self.write_str(entity);
+        }
+        if !step.yields.is_empty() {
+            self.write_str("yields");
+            self.write_slice(&step.yields, |e, s| e.write_str(s));
+        }
+    }
+
+    fn write_workflow_meta(&mut self, wf: &WorkflowMeta) {
+        let len = 1 + usize::from(!wf.steps.is_empty());
+        self.write_map_len(len);
+        self.write_str("name");
+        self.write_str(&wf.name);
+        if !wf.steps.is_empty() {
+            self.write_str("steps");
+            self.write_slice(&wf.steps, Self::write_workflow_step_meta);
+        }
+    }
+
+    fn write_privacy_class(&mut self, cls: PrivacyClass) {
+        let s = match cls {
+            PrivacyClass::Public => "public",
+            PrivacyClass::Private => "private",
+            PrivacyClass::Shielded => "shielded",
+            PrivacyClass::Disclosed => "disclosed",
+        };
+        self.write_str(s);
+    }
+
+    fn write_field_role(&mut self, role: FieldRole) {
+        let s = match role {
+            FieldRole::State => "state",
+            FieldRole::Commitment => "commitment",
+            FieldRole::Nullifier => "nullifier",
+            FieldRole::Ciphertext => "ciphertext",
+            FieldRole::Authority => "authority",
+            FieldRole::Balance => "balance",
+        };
+        self.write_str(s);
+    }
+
+    fn write_circuit_bounds_meta(&mut self, bounds: &CircuitBoundsMeta) {
+        let len = usize::from(bounds.max_constraints.is_some())
+            + usize::from(bounds.max_public_inputs.is_some())
+            + usize::from(bounds.max_witness_elements.is_some());
+        self.write_map_len(len);
+        if let Some(v) = bounds.max_constraints {
+            self.write_str("max-constraints");
+            self.write_u64(v);
+        }
+        if let Some(v) = bounds.max_public_inputs {
+            self.write_str("max-public-inputs");
+            self.write_u32(v);
+        }
+        if let Some(v) = bounds.max_witness_elements {
+            self.write_str("max-witness-elements");
+            self.write_u32(v);
+        }
+    }
+
+    fn write_privacy_meta(&mut self, priv_meta: &PrivacyMeta) {
+        let len = usize::from(!priv_meta.field_classes.is_empty())
+            + usize::from(!priv_meta.field_roles.is_empty())
+            + usize::from(!priv_meta.circuit_bounds.is_empty());
+        self.write_map_len(len);
+        if !priv_meta.field_classes.is_empty() {
+            self.write_str("field-classes");
+            self.write_map_len(priv_meta.field_classes.len());
+            for (k, cls) in &priv_meta.field_classes {
+                self.write_str(k);
+                self.write_privacy_class(*cls);
+            }
+        }
+        if !priv_meta.field_roles.is_empty() {
+            self.write_str("field-roles");
+            self.write_map_len(priv_meta.field_roles.len());
+            for (k, role) in &priv_meta.field_roles {
+                self.write_str(k);
+                self.write_field_role(*role);
+            }
+        }
+        if !priv_meta.circuit_bounds.is_empty() {
+            self.write_str("circuit-bounds");
+            self.write_map_len(priv_meta.circuit_bounds.len());
+            for (k, bounds) in &priv_meta.circuit_bounds {
+                self.write_str(k);
+                self.write_circuit_bounds_meta(bounds);
+            }
+        }
+    }
+
+    fn write_semantic_type_role(&mut self, role: SemanticTypeRole) {
+        match role {
+            SemanticTypeRole::FixedDecimal { scale, signed } => {
+                self.write_map_len(3);
+                self.write_str("role");
+                self.write_str("fixed-decimal");
+                self.write_str("scale");
+                self.write_u8(scale);
+                self.write_str("signed");
+                self.write_bool(signed);
+            }
+            SemanticTypeRole::SignedInt { bits } => {
+                self.write_map_len(2);
+                self.write_str("role");
+                self.write_str("signed-int");
+                self.write_str("bits");
+                self.write_u16(bits);
+            }
+            SemanticTypeRole::BoundedList { max_len } => {
+                self.write_map_len(2);
+                self.write_str("role");
+                self.write_str("bounded-list");
+                self.write_str("max-len");
+                self.write_u32(max_len);
+            }
+            SemanticTypeRole::Guard => {
+                self.write_map_len(1);
+                self.write_str("role");
+                self.write_str("guard");
+            }
+            SemanticTypeRole::Timestamp => {
+                self.write_map_len(1);
+                self.write_str("role");
+                self.write_str("timestamp");
+            }
+        }
     }
 
     fn write_field_type(&mut self, ft: FieldType) {
@@ -2596,13 +3574,18 @@ impl CborEncoder<'_> {
     }
 
     fn write_native(&mut self, n: &Native) {
-        self.write_map_len(6);
+        let extra = usize::from(n.intrinsic.is_some());
+        self.write_map_len(6 + extra);
         self.write_str("name");
         self.write_str(&n.name);
         self.write_str("internal-uniq");
         self.write_opt(n.internal_uniq.as_ref(), |e, &v| e.write_u64(v));
         self.write_str("host-symbol");
         self.write_str(&n.host_symbol);
+        if let Some(ref intrinsic) = n.intrinsic {
+            self.write_str("intrinsic");
+            self.write_str(intrinsic);
+        }
         self.write_str("class");
         self.write_str(&n.class);
         self.write_str("arguments");
@@ -3338,5 +4321,86 @@ impl CborEncoder<'_> {
         self.write_state_value(&me.key);
         self.write_str("value");
         self.write_state_value(&me.value);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cbor_bignum_tag2_and_tag3_round_trip_i128_and_runtime_value() {
+        let cases = [
+            i128::MIN,
+            -(1i128 << 64) - 1,
+            -i128::from(u64::MAX) - 1,
+            -1,
+            0,
+            i128::from(u64::MAX),
+            i128::from(u64::MAX) + 1,
+            i128::MAX,
+        ];
+
+        for &val in &cases {
+            let mut buf = Vec::new();
+            let mut enc = CborEncoder { out: &mut buf };
+            enc.write_i128(val);
+
+            let mut dec_i128 = CborSlice::new(&buf);
+            assert_eq!(dec_i128.read_i128().unwrap(), val, "read_i128 for {val}");
+
+            let mut dec_rv = CborSlice::new(&buf);
+            assert_eq!(
+                dec_rv.read_runtime_value().unwrap(),
+                RuntimeValue::Int(val),
+                "read_runtime_value for {val}"
+            );
+        }
+    }
+
+    #[test]
+    fn cbor_bignum_tag2_and_tag3_reject_overflow() {
+        // Tag 2 with 2^127 (0x80 followed by 15 zero bytes) exceeds i128::MAX.
+        let mut pos_overflow = vec![0xc2, 0x50, 0x80];
+        pos_overflow.extend_from_slice(&[0u8; 15]);
+        assert!(CborSlice::new(&pos_overflow).read_i128().is_err());
+        assert!(CborSlice::new(&pos_overflow).read_runtime_value().is_err());
+
+        // Tag 3 with 2^127 (-1 - 2^127) is less than i128::MIN.
+        let mut neg_overflow = vec![0xc3, 0x50, 0x80];
+        neg_overflow.extend_from_slice(&[0u8; 15]);
+        assert!(CborSlice::new(&neg_overflow).read_i128().is_err());
+        assert!(CborSlice::new(&neg_overflow).read_runtime_value().is_err());
+
+        // Tag 2 with 17 non-zero bytes exceeds 128 bits.
+        let mut too_wide = vec![0xc2, 0x51, 0x01];
+        too_wide.extend_from_slice(&[0u8; 16]);
+        assert!(CborSlice::new(&too_wide).read_i128().is_err());
+        assert!(CborSlice::new(&too_wide).read_runtime_value().is_err());
+    }
+
+    #[test]
+    fn explicit_null_on_workflows_and_type_roles_decodes_to_empty() {
+        let mut buf = Vec::new();
+        let mut enc = CborEncoder { out: &mut buf };
+        enc.write_map_len(7);
+        enc.write_str("schema-version");
+        enc.write_u32(3);
+        enc.write_str("compiler-version");
+        enc.write_str("0.1.0");
+        enc.write_str("language-version");
+        enc.write_str("0.1.0");
+        enc.write_str("runtime-version");
+        enc.write_str("0.1.0");
+        enc.write_str("constructor");
+        enc.write_constructor(&Constructor::default());
+        enc.write_str("workflows");
+        enc.write_null();
+        enc.write_str("type-roles");
+        enc.write_null();
+
+        let decoded = decode_runtime_ir_slice(&buf).expect("explicit null fields must decode");
+        assert_eq!(decoded.workflows, Vec::new());
+        assert!(decoded.type_roles.is_empty());
     }
 }

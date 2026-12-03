@@ -9,6 +9,10 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["present"]
+present = []
+
 [dependencies]
 serde      = { workspace = true }
 # Dynamic JSON Value is still used internally for the schema's

@@ -214,6 +214,402 @@ pub struct RuntimeIr {
     pub external_contracts: Vec<RuntimeValue>,
     #[serde(rename = "pure-circuits", default)]
     pub pure_circuits: Vec<RuntimeValue>,
+
+    /// Source frontend identification (schema v3, optional).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frontend: Option<FrontendMeta>,
+    /// Source file & span mapping for diagnostics and debugging (schema v3, optional).
+    #[serde(
+        rename = "debug-info",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub debug_info: Option<DebugInfo>,
+    /// Governance and capability-model declarations (schema v3, optional).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<CapabilitiesMeta>,
+    /// Multi-step workflow declarations such as Pact `defpact` (schema v3, optional).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub workflows: Vec<WorkflowMeta>,
+    /// Static privacy classification and circuit resource bounds (schema v3, optional).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub privacy: Option<PrivacyMeta>,
+    /// Semantic roles attached to descriptor keys for frontend-rich types
+    /// lowered onto core IR primitives (schema v3, optional).
+    #[serde(
+        rename = "type-roles",
+        default,
+        skip_serializing_if = "IndexMap::is_empty"
+    )]
+    pub type_roles: IndexMap<String, SemanticTypeRole>,
+}
+
+impl RuntimeIr {
+    /// Construct an empty schema-v3 [`RuntimeIr`] with default constructor
+    /// and no optional metadata populated.
+    #[must_use]
+    pub fn new_v3(
+        compiler_version: impl Into<String>,
+        language_version: impl Into<String>,
+        runtime_version: impl Into<String>,
+    ) -> Self {
+        Self {
+            schema_version: crate::loader::SUPPORTED_SCHEMA_VERSION,
+            compiler_version: compiler_version.into(),
+            language_version: language_version.into(),
+            runtime_version: runtime_version.into(),
+            contracts: Vec::new(),
+            ledger: Vec::new(),
+            witnesses: Vec::new(),
+            natives: Vec::new(),
+            circuits: Vec::new(),
+            descriptors: IndexMap::new(),
+            constructor: Constructor::default(),
+            external_contracts: Vec::new(),
+            pure_circuits: Vec::new(),
+            frontend: None,
+            debug_info: None,
+            capabilities: None,
+            workflows: Vec::new(),
+            privacy: None,
+            type_roles: IndexMap::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_frontend(mut self, frontend: FrontendMeta) -> Self {
+        self.frontend = Some(frontend);
+        self
+    }
+
+    #[must_use]
+    pub fn with_debug_info(mut self, debug_info: DebugInfo) -> Self {
+        self.debug_info = Some(debug_info);
+        self
+    }
+
+    #[must_use]
+    pub fn with_capabilities(mut self, capabilities: CapabilitiesMeta) -> Self {
+        self.capabilities = Some(capabilities);
+        self
+    }
+
+    #[must_use]
+    pub fn with_workflows(mut self, workflows: Vec<WorkflowMeta>) -> Self {
+        self.workflows = workflows;
+        self
+    }
+
+    #[must_use]
+    pub fn with_privacy(mut self, privacy: PrivacyMeta) -> Self {
+        self.privacy = Some(privacy);
+        self
+    }
+
+    #[must_use]
+    pub fn with_type_roles(mut self, type_roles: IndexMap<String, SemanticTypeRole>) -> Self {
+        self.type_roles = type_roles;
+        self
+    }
+
+    #[must_use]
+    pub fn with_type_role(
+        mut self,
+        descriptor_key: impl Into<String>,
+        role: SemanticTypeRole,
+    ) -> Self {
+        self.type_roles.insert(descriptor_key.into(), role);
+        self
+    }
+
+    #[must_use]
+    pub fn with_constructor(mut self, constructor: Constructor) -> Self {
+        self.constructor = constructor;
+        self
+    }
+
+    pub fn add_ledger_field(&mut self, field: LedgerField) -> &mut Self {
+        self.ledger.push(field);
+        self
+    }
+
+    pub fn add_witness(&mut self, witness: Witness) -> &mut Self {
+        self.witnesses.push(witness);
+        self
+    }
+
+    pub fn add_native(&mut self, native: Native) -> &mut Self {
+        self.natives.push(native);
+        self
+    }
+
+    pub fn add_circuit(&mut self, circuit: CircuitBody) -> &mut Self {
+        self.circuits.push(circuit);
+        self
+    }
+
+    pub fn add_descriptor(
+        &mut self,
+        key: impl Into<String>,
+        descriptor: TypeDescriptor,
+    ) -> &mut Self {
+        self.descriptors.insert(key.into(), descriptor);
+        self
+    }
+
+    pub fn add_workflow(&mut self, workflow: WorkflowMeta) -> &mut Self {
+        self.workflows.push(workflow);
+        self
+    }
+}
+
+// ===========================================================================
+// Schema v3 language-agnostic contract metadata
+// ===========================================================================
+
+/// Source frontend language that produced a [`RuntimeIr`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FrontendLanguage {
+    Compact,
+    Pact5,
+    Custom(String),
+}
+
+/// Identifying metadata for the compiler frontend that emitted the IR.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FrontendMeta {
+    pub language: FrontendLanguage,
+    #[serde(rename = "frontend-version")]
+    pub frontend_version: String,
+    #[serde(
+        rename = "source-module",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub source_module: Option<String>,
+    #[serde(
+        rename = "source-hash",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub source_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub metadata: IndexMap<String, String>,
+}
+
+/// Source-code span for diagnostics, coverage, and debugging.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceSpan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    #[serde(rename = "start-line")]
+    pub start_line: u32,
+    #[serde(rename = "start-col")]
+    pub start_col: u32,
+    #[serde(rename = "end-line")]
+    pub end_line: u32,
+    #[serde(rename = "end-col")]
+    pub end_col: u32,
+}
+
+/// Source file list and symbol-to-span maps.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct DebugInfo {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<String>,
+    #[serde(
+        rename = "circuit-spans",
+        default,
+        skip_serializing_if = "IndexMap::is_empty"
+    )]
+    pub circuit_spans: IndexMap<String, SourceSpan>,
+    #[serde(
+        rename = "field-spans",
+        default,
+        skip_serializing_if = "IndexMap::is_empty"
+    )]
+    pub field_spans: IndexMap<String, SourceSpan>,
+}
+
+/// Contract upgrade / administration governance declaration.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum GovernanceSpec {
+    Keyset { name: String },
+    Capability { name: String },
+    Custom { description: String },
+}
+
+/// Classification of a declared contract capability.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CapabilityKind {
+    Basic,
+    Managed,
+    Event,
+}
+
+/// Declaration of a contract capability (e.g. Pact `defcap`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CapabilityDef {
+    pub name: String,
+    pub kind: CapabilityKind,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arguments: Vec<Argument>,
+    #[serde(
+        rename = "managed-param",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub managed_param: Option<String>,
+    #[serde(
+        rename = "manager-circuit",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub manager_circuit: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub composes: Vec<String>,
+}
+
+/// Per-circuit summary of capabilities acquired, required, or emitted.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct CircuitCapUsage {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub acquires: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub emits: Vec<String>,
+}
+
+/// Contract-wide governance and capability metadata.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct CapabilitiesMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub governance: Option<GovernanceSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<CapabilityDef>,
+    #[serde(
+        rename = "circuit-usage",
+        default,
+        skip_serializing_if = "IndexMap::is_empty"
+    )]
+    pub circuit_usage: IndexMap<String, CircuitCapUsage>,
+}
+
+/// One step in a multi-step workflow (e.g. a Pact `defpact` step).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkflowStepMeta {
+    pub index: u32,
+    pub circuit: String,
+    #[serde(
+        rename = "rollback-circuit",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rollback_circuit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub yields: Vec<String>,
+}
+
+/// Multi-step workflow definition grouping ordered step circuits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkflowMeta {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<WorkflowStepMeta>,
+}
+
+/// Privacy classification for a contract field or value flow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PrivacyClass {
+    Public,
+    Private,
+    Shielded,
+    Disclosed,
+}
+
+/// Architectural role of a ledger field for auditing and tooling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FieldRole {
+    State,
+    Commitment,
+    Nullifier,
+    Ciphertext,
+    Authority,
+    Balance,
+}
+
+/// Static resource bounds for a single circuit.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct CircuitBoundsMeta {
+    #[serde(
+        rename = "max-constraints",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub max_constraints: Option<u64>,
+    #[serde(
+        rename = "max-public-inputs",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub max_public_inputs: Option<u32>,
+    #[serde(
+        rename = "max-witness-elements",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub max_witness_elements: Option<u32>,
+}
+
+/// Contract-wide privacy annotations and circuit bounds.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct PrivacyMeta {
+    #[serde(
+        rename = "field-classes",
+        default,
+        skip_serializing_if = "IndexMap::is_empty"
+    )]
+    pub field_classes: IndexMap<String, PrivacyClass>,
+    #[serde(
+        rename = "field-roles",
+        default,
+        skip_serializing_if = "IndexMap::is_empty"
+    )]
+    pub field_roles: IndexMap<String, FieldRole>,
+    #[serde(
+        rename = "circuit-bounds",
+        default,
+        skip_serializing_if = "IndexMap::is_empty"
+    )]
+    pub circuit_bounds: IndexMap<String, CircuitBoundsMeta>,
+}
+
+/// Higher-level semantic role attached to a descriptor entry so codegen
+/// and host tooling can recover frontend types lowered onto core IR primitives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "role", rename_all = "kebab-case")]
+pub enum SemanticTypeRole {
+    FixedDecimal {
+        scale: u8,
+        signed: bool,
+    },
+    SignedInt {
+        bits: u16,
+    },
+    BoundedList {
+        #[serde(rename = "max-len")]
+        max_len: u32,
+    },
+    Guard,
+    Timestamp,
 }
 
 // ===========================================================================
@@ -595,6 +991,11 @@ pub struct Native {
     pub internal_uniq: Option<u64>,
     #[serde(rename = "host-symbol")]
     pub host_symbol: String,
+    /// Language-agnostic intrinsic name (schema v3, optional). When
+    /// absent, [`Self::resolve_intrinsic`] falls back to stripping any
+    /// `"__compactRuntime."` prefix from [`Self::host_symbol`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intrinsic: Option<String>,
     pub class: String,
     #[serde(default)]
     pub arguments: Vec<Argument>,
@@ -602,7 +1003,122 @@ pub struct Native {
     pub result_type: TypeDescriptor,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+impl Native {
+    /// Construct a language-agnostic native entry carrying an explicit
+    /// `intrinsic` identifier.
+    #[must_use]
+    pub fn new_intrinsic(
+        name: impl Into<String>,
+        intrinsic: impl Into<String>,
+        class: impl Into<String>,
+        arguments: Vec<Argument>,
+        result_type: TypeDescriptor,
+    ) -> Self {
+        let intr = intrinsic.into();
+        Self {
+            name: name.into(),
+            internal_uniq: None,
+            host_symbol: intr.clone(),
+            intrinsic: Some(intr),
+            class: class.into(),
+            arguments,
+            result_type,
+        }
+    }
+
+    /// Resolve the canonical intrinsic name for this native declaration.
+    ///
+    /// Uses [`Self::intrinsic`] when present; otherwise strips a leading
+    /// `"__compactRuntime."` prefix from [`Self::host_symbol`], returning
+    /// the raw `host_symbol` if no such prefix exists.
+    #[must_use]
+    pub fn resolve_intrinsic(&self) -> &str {
+        if let Some(ref intrinsic) = self.intrinsic {
+            intrinsic.as_str()
+        } else {
+            self.host_symbol
+                .strip_prefix("__compactRuntime.")
+                .unwrap_or(&self.host_symbol)
+        }
+    }
+}
+
+/// Normalize a Compact bare native name, `"__compactRuntime.*"` host symbol,
+/// or language-agnostic `"mp:*"` intrinsic URI to the single canonical
+/// intrinsic identifier shared across the runtime, privacy auditor, ZKIR
+/// compiler, and multi-language frontends.
+#[must_use]
+pub fn canonical_intrinsic_name(raw: &str) -> &str {
+    let trimmed = raw.strip_prefix("__compactRuntime.").unwrap_or(raw);
+    match trimmed {
+        // Hashing & field/byte conversions
+        "mp:hash/persistent" => "persistentHash",
+        "mp:hash/transient" | "mp:hash/poseidon" => "transientHash",
+        "mp:commit/persistent" | "mp:hash/persistent-commit" => "persistentCommit",
+        "mp:commit/transient" | "mp:hash/transient-commit" => "transientCommit",
+        "mp:hash/degrade-to-transient" => "degradeToTransient",
+        "mp:hash/upgrade-from-transient" => "upgradeFromTransient",
+        "mp:hash/keccak256" => "keccak256",
+        "mp:hash/sha512" => "sha512",
+        "mp:hash/to-curve" | "mp:curve/hash-to-curve" => "hashToCurve",
+
+        // Coin / zswap / execution context
+        "mp:coin/commitment" | "mp:zswap/coin-commitment" => "coinCommitment",
+        "mp:coin/token-type" | "mp:zswap/token-type" => "tokenType",
+        "mp:context/own-public-key"
+        | "mp:zswap/own-public-key"
+        | "mp:auth/own-public-key"
+        | "mp:ledger/own-public-key" => "ownPublicKey",
+        "mp:zswap/create-output" => "createZswapOutput",
+        "mp:zswap/create-input" => "createZswapInput",
+
+        // Embedded Jubjub & foreign elliptic-curve primitives
+        "mp:curve/jubjub-point-x" | "mp:ec/jubjub-point-x" => "jubjubPointX",
+        "mp:curve/jubjub-point-y" | "mp:ec/jubjub-point-y" => "jubjubPointY",
+        "mp:curve/jubjub-construct" | "mp:ec/jubjub-construct" => "constructJubjubPoint",
+        "mp:curve/jubjub-add" | "mp:ec/add" | "mp:ec/jubjub-add" => "ecAdd",
+        "mp:curve/jubjub-mul" | "mp:ec/mul" | "mp:ec/jubjub-mul" => "ecMul",
+        "mp:curve/jubjub-mul-generator" | "mp:ec/mul-generator" | "mp:ec/jubjub-mul-generator" => {
+            "ecMulGenerator"
+        }
+        "mp:curve/jubjub-neg" | "mp:ec/neg" | "mp:ec/jubjub-neg" => "ecNeg",
+        "mp:curve/jubjub-scalar-from-native"
+        | "mp:ec/jubjub-scalar-from-native"
+        | "reduceModJubjubOrder" => "jubjubScalarFromNative",
+        "mp:curve/secp256k1-add" | "mp:ec/secp256k1-add" => "secp256k1Add",
+        "mp:curve/secp256r1-add" | "mp:ec/secp256r1-add" => "secp256r1Add",
+        "mp:curve/curve25519-add" | "mp:ec/curve25519-add" => "curve25519Add",
+        "mp:curve/secp256k1-mul" | "mp:ec/secp256k1-mul" => "secp256k1Mul",
+        "mp:curve/secp256r1-mul" | "mp:ec/secp256r1-mul" => "secp256r1Mul",
+        "mp:curve/curve25519-mul" | "mp:ec/curve25519-mul" => "curve25519Mul",
+        "mp:curve/secp256k1-mul-generator" | "mp:ec/secp256k1-mul-generator" => {
+            "secp256k1MulGenerator"
+        }
+        "mp:curve/secp256r1-mul-generator" | "mp:ec/secp256r1-mul-generator" => {
+            "secp256r1MulGenerator"
+        }
+        "mp:curve/curve25519-mul-generator" | "mp:ec/curve25519-mul-generator" => {
+            "curve25519MulGenerator"
+        }
+
+        // Merkle tree path root verification
+        "mp:merkle/path-root" => "merkleTreePathRoot",
+        "mp:merkle/path-root-no-leaf-hash" => "merkleTreePathRootNoLeafHash",
+
+        // Signature verification
+        "mp:crypto/ed25519-verify" | "mp:sig/ed25519-verify" => "ed25519Verify",
+        "mp:crypto/secp256r1-ecdsa-verify"
+        | "mp:sig/secp256r1-ecdsa-verify"
+        | "mp:crypto/ecdsa-p256-verify" => "secp256r1EcdsaVerify",
+        "mp:crypto/secp256k1-ecdsa-verify"
+        | "mp:sig/secp256k1-ecdsa-verify"
+        | "mp:crypto/ecdsa-secp256k1-verify" => "secp256k1EcdsaVerify",
+
+        other => other,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Argument {
     pub name: String,
     #[serde(rename = "type")]
@@ -624,6 +1140,18 @@ pub struct Constructor {
     #[serde(rename = "register-operations", default)]
     pub register_operations: Vec<String>,
     pub body: Statement,
+}
+
+impl Default for Constructor {
+    fn default() -> Self {
+        Self {
+            arguments: Vec::new(),
+            initial_state: StateValue::Null,
+            init_ops: Vec::new(),
+            register_operations: Vec::new(),
+            body: Statement::Noop,
+        }
+    }
 }
 
 // ===========================================================================
