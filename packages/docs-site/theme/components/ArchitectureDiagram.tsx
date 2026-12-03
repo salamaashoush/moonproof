@@ -1,43 +1,43 @@
 import { Link } from '@rspress/core/theme';
 
 const TOP_INPUTS = [
-  { label: 'Compact Contracts', sub: '.compact · contract.mpir · index.js' },
+  { label: 'Compact & MoonIr', sub: '.compact · contract.mpir · OXC lifter' },
+  { label: 'Wallet Stack & Apps', sub: 'React · Shadow DOM · Flutter · MV3' },
+  { label: 'Playground & Editors', sub: '3-Worker IDE · 20-cap LSP · VS Code · Zed' },
   { label: '9 Language SDKs', sub: 'Rust · TS · Py · Go · Kt · Swift · C# · Rb · Dart' },
-  { label: 'moonproof CLI & LSP', sub: '32 commands · VS Code · Zed' },
-  { label: 'AI Agents & MCP', sub: '6 atomic MCP tools · Compact Skills' },
 ];
 
 const CORE_PILLS = [
-  'MoonIr (.mpir v3)',
-  'MoonVM Register Bytecode',
-  'Direct ZKIR v3.2 Compiler',
-  'SimWorld & InvariantDriver',
-  'MP001–MP005 Privacy Auditor',
+  'MoonVM',
+  'ZKIR v3.2',
+  'ProverEngine',
+  'Wallet & Keystore',
+  'Simulator & Auditor',
 ];
 
 const BOTTOM_TARGETS = [
   {
-    name: 'Local Ledger 9 Simulator',
-    badge: 'In-Process',
-    detail: 'Zero-Docker SimWorld with snapshots, cheatcodes, and state diffs.',
+    name: 'Local Simulator & Devnet',
+    badge: 'In-Process · Bollard',
+    detail: 'Zero-Docker SimWorld with 7-ADT diffs plus warm-cache Bollard sandboxes.',
     primary: true,
   },
   {
-    name: 'Halo2 Proof Server',
-    badge: '11 Routes',
-    detail: 'Native HTTP proof server and local proving backend with k-reduction.',
+    name: 'Proof & Wallet Servers',
+    badge: '11 + 14 Routes',
+    detail: 'Native Halo2 ProverEngine (:6300, 32-LRU) and HTTP Wallet Server (:6310).',
     primary: false,
   },
   {
-    name: 'Live Midnight Networks',
+    name: 'Midnight L8 & L9 Networks',
     badge: 'Preprod · Mainnet',
-    detail: 'Sans-I/O DAG deployer, incremental VK passes, and crash-safe journals.',
+    detail: 'Indexer v4 (9 WS streams + Blockfrost), DAG deployer, and crash-safe journals.',
     primary: false,
   },
   {
-    name: 'Playground & Wallet',
-    badge: 'WASM + Keystore',
-    detail: 'Browser WASM runtime, web playground, and universal wallet CLI.',
+    name: 'Browser WASM & MV3 Extension',
+    badge: 'CAIP-372 · WASM',
+    detail: '3-worker Playground runtime, zero-key Chrome MV3 relay, and Universal QR.',
     primary: false,
   },
 ];
@@ -47,16 +47,15 @@ export function ArchitectureDiagram() {
     <section className="mp-section mp-section-alt" id="architecture">
       <div className="mp-container">
         <div className="mp-section-header">
-          <span className="mp-eyebrow">Unified Rust Architecture</span>
+          <span className="mp-eyebrow">Full-Platform Rust Architecture</span>
           <h2 className="mp-section-title">
-            One MoonIr core powering simulation, ZKIR, audits, and every SDK.
+            One Rust core powering wallets, playgrounds, provers, simulation, and
+            every SDK.
           </h2>
           <p className="mp-section-desc">
-            Every Compact contract loads into <code>MoonIr</code> from either
-            direct <code>contract.mpir</code> artifacts or lifted stock{' '}
-            <code>contract/index.js</code>. From there, one Rust core executes
-            bytecode, compiles ZKIR v3.2, audits privacy, and serves all 9 host
-            languages.
+            Every surface—from browser WASM playgrounds, React wallet kits, and
+            5-platform apps to high-throughput Halo2 proving, privacy auditing,
+            and 9-language SDKs—runs on the same verified Moonproof Rust core.
           </p>
         </div>
 
@@ -126,15 +125,16 @@ export function ArchitectureDiagram() {
 
           <div className="mp-arch-core">
             <div>
-              <span className="mp-arch-core-tag">MOONPROOF RUST CORE</span>
+              <span className="mp-arch-core-tag">MOONPROOF CORE</span>
               <h3 className="mp-arch-core-title">
-                <code>MoonIr</code> Engine · Bytecode VM · Direct ZKIR v3.2 ·
-                Simulator &amp; Privacy
+                <code>MoonVM</code> · Direct <code>ZKIR v3.2</code> ·{' '}
+                <code>ProverEngine</code> · Wallet &amp; Keystore · Simulator &amp;
+                Auditor
               </h3>
               <p className="mp-arch-core-sub">
-                3-way differential conformance across 16 compiled fixtures
-                ensures identical Ledger 9 state transitions between MoonVM,
-                direct artifacts, and lifted stock output.
+                3-way differential conformance across 16 fixtures guarantees
+                bit-identical Ledger 8 &amp; 9 behavior across native binaries,
+                HTTP daemons, 9 host SDKs, and browser WASM workers.
               </p>
             </div>
             <div className="mp-arch-pills">
@@ -223,6 +223,10 @@ export function ArchitectureDiagram() {
           </Link>
           <Link href="/reference/proof-server" className="mp-inline-link">
             HTTP Proof Server API (11 routes)
+            <span aria-hidden="true">→</span>
+          </Link>
+          <Link href="/wallet/wallet-server" className="mp-inline-link">
+            HTTP Wallet Server API (14 routes)
             <span aria-hidden="true">→</span>
           </Link>
         </div>

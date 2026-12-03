@@ -17,7 +17,7 @@ cd my-counter
 ```
 
 Each scaffolded project includes:
-- **`moonproof.toml`:** Declarative manifest using built-in Midnight network presets (`localdev`, `preview`, `preprod`, `mainnet`).
+- **`moonproof.toml`:** Declarative manifest using the 5 built-in Midnight network presets (`localdev`, `localdev-emulator` targeting Android `10.0.2.2`, `preview`, `preprod`, and `mainnet`). When targeting `preprod` or `mainnet` with Blockfrost-backed endpoints, set `BLOCKFROST_PROJECT_ID_PREPROD`, `BLOCKFROST_PROJECT_ID_MAINNET`, or `BLOCKFROST_PROJECT_ID`.
 - **`contracts/counter.compact`:** Starter Compact contract with ledger state and exported circuits.
 - **Simulator and sandbox tests:** Wired directly to your language's native test runner.
 - **`README.md` & `AGENTS.md`:** Workflow reference and structured `--json` verification loop for AI coding agents.
@@ -31,7 +31,13 @@ moonproof build
 `moonproof build` runs three stages in order:
 1. Compiles every contract under `[contracts.*]` with your pinned `compactc` (injecting `COMPACT_PATH` for `[dependencies]`), producing `contract.mpir` (or stock `contract/index.js` lifted into `MoonIr`).
 2. Emits strongly typed contract bindings for every entry in `[[codegen.targets]]`.
-3. Builds your host project (pass `--no-cargo` to skip `cargo build` while iterating on Compact code).
+3. For **Rust** projects, runs a trailing `cargo build` (pass `--no-cargo` to skip it while iterating on Compact code). Other host languages build with their native tool (`bun`, `pytest`, `go build`, `gradle`, `swift build`, `dotnet build`, etc.).
+
+To rebuild and re-test automatically on every file edit, start watch mode:
+
+```bash title="Shell"
+moonproof watch
+```
 
 ## 3. Run in-process simulator tests
 
@@ -81,14 +87,27 @@ moonproof dev start
 moonproof wallet new dev
 moonproof faucet --wallet dev
 
-# Preview the topological deployment plan, then deploy
+# Preview the topological deployment plan as a human table (--dry-run) or CI JSON (--plan)
+moonproof deploy --dry-run
 moonproof deploy --plan
-moonproof deploy
+
+# Compile stale contracts if needed and deploy
+moonproof deploy --build
 
 # Invoke exported circuits and read on-chain ledger state
 moonproof contract call counter increment --wallet dev
 moonproof contract read counter round
 moonproof inspect contract counter
+```
+
+For interactive contract exploration or automation scripts across all 9 host languages, launch the REPL or script runner:
+
+```bash title="Shell"
+# Interactive REPL wired to your active network, wallet, and deployed contracts
+moonproof console --network localdev --wallet dev
+
+# Run a script file (.ts, .js, .py, .go, .rs, .rb, .swift, .cs, .kt) or [scripts.<name>] entry
+moonproof run scripts/seed.ts --network localdev --wallet dev
 ```
 
 ## 6. Inspect status & shut down

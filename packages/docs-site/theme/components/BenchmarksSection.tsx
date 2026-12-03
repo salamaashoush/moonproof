@@ -13,7 +13,7 @@ export function BenchmarksSection() {
   const panelId = 'mp-bench-panel';
 
   return (
-    <section className="mp-section mp-section-alt" id="benchmarks">
+    <section className="mp-section" id="benchmarks">
       <div className="mp-container">
         <div className="mp-section-header">
           <span className="mp-eyebrow">Measured Engineering Results</span>

@@ -463,6 +463,22 @@ end
 
 ---
 
+## Full Runtime, Wallet, Prover & Indexer Surface
+
+Beyond the simulator and invariant testing DSL shown above, every UniFFI language package (Python, Go, Kotlin, Swift, C#, and Ruby) binds the full `moonproof-ffi` production lifecycle surface from the same native binary:
+
+| Capability | Exported Surface | What It Provides |
+| --- | --- | --- |
+| **Local Halo2 Prover** | `Prover` | In-process Halo2/ZKIR proving (`prove_preimage`), circuit `k` inspection, and SRS parameter fetching (`fetch_srs`) without a separate proof server. |
+| **HD Wallet & Sub-Wallets** | `Wallet` | BIP39/HD derivation, Bech32m addresses, shielded / unshielded / DUST sub-wallet state folding, transfer recipe building, and fee balancing. |
+| **Indexer Queries & Streams** | `IndexerClient` | Read-only GraphQL v4 HTTP queries and resumable GraphQL WebSocket subscriptions for blocks, contract actions, shielded/unshielded transactions, and DUST events. |
+| **Node RPC Client** | `NodeClient` | Direct Substrate/Polkadot Midnight node submission and transaction lifecycle event streaming. |
+| **Keystore & Custom Signers** | `Keystore` (`SecretBytes`, `SigningProvider`) | Encrypted key management with opaque `SecretBytes` handles (secrets never cross FFI as plain records or raw byte fields) and host-implemented `SigningProvider` callbacks. |
+| **Atomic Batches & Maintenance** | `Batch`, `Maintenance` | Multi-call atomic transaction batching (`begin_batch` / `call_in` / `commit_batch` / `abort_batch`) and contract verifier-key rotation / authority replacement. |
+| **Off-Chain Crypto & Coverage** | `CompactCrypto`, `flush_coverage` | Compact-compatible hashing, commitments, and Merkle proof helpers off-chain, plus explicit `flush_coverage` for multi-process deep IR coverage aggregation. |
+
+---
+
 ## Developing Against a Local Moonproof Checkout
 
 To build and test against unreleased local FFI bindings from a Moonproof repository checkout:

@@ -276,6 +276,10 @@
   align-items: center;
 }
 
+.mp-hero-copy {
+  min-width: 0;
+}
+
 .mp-status-pill {
   display: inline-flex;
   align-items: center;
@@ -286,8 +290,10 @@
   background: var(--mp-surface);
   color: var(--mp-ink-muted);
   font-family: var(--rp-font-family-mono);
-  font-size: 0.73rem;
+  font-size: 0.72rem;
   font-weight: 500;
+  white-space: nowrap;
+  max-width: 100%;
   text-decoration: none;
   margin-bottom: 22px;
   box-shadow: var(--mp-shadow-sm);
@@ -419,8 +425,7 @@
   align-items: center;
   gap: 10px;
   padding: 13px 14px;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  min-width: 0;
 }
 
 .mp-install-prompt {
@@ -433,8 +438,13 @@
 }
 
 .mp-install-cmd {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
   font-family: var(--rp-font-family-mono);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--mp-ink);
   white-space: nowrap;
 }
@@ -753,13 +763,13 @@
 }
 
 /* ==========================================================================
-   3. Workflow Surfaces Section (4-card selector + split drawer)
+   3. Workflow Surfaces Section (5-card pillar selector + split drawer)
    ========================================================================== */
 
 .mp-surface-selectors {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
   margin-bottom: 20px;
 }
 
@@ -769,7 +779,7 @@
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
-  padding: 20px;
+  padding: 16px 15px;
   border-radius: 12px;
   border: 1px solid var(--mp-border);
   background: var(--mp-surface);
@@ -819,15 +829,16 @@
 
 .mp-surface-title {
   font-family: var(--mp-font-display);
-  font-size: 1.04rem;
+  font-size: 0.96rem;
   font-weight: 700;
+  line-height: 1.28;
   color: var(--mp-ink);
   margin-bottom: 6px;
 }
 
 .mp-surface-tagline {
-  font-size: 0.82rem;
-  line-height: 1.48;
+  font-size: 0.78rem;
+  line-height: 1.46;
   color: var(--mp-ink-muted);
 }
 
@@ -846,6 +857,7 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
 }
 
 .mp-surface-drawer-title {
@@ -909,6 +921,8 @@
   font-size: 0.78rem;
   color: #eef1f8;
   overflow-x: auto;
+  scrollbar-width: thin;
+  max-width: 100%;
 }
 
 .mp-surface-cli code {
@@ -969,6 +983,255 @@
   padding: 18px 0;
   overflow-x: auto;
   flex: 1;
+}
+
+/* ==========================================================================
+   3b. Universal Wallet Stack Section
+   ========================================================================== */
+
+.mp-wallet-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+  gap: 22px;
+  align-items: stretch;
+}
+
+.mp-wallet-summary {
+  padding: 11px 16px;
+  font-size: 0.82rem;
+  line-height: 1.52;
+  color: #b7c4dc;
+  background: rgba(129, 140, 248, 0.06);
+  border-bottom: 1px solid var(--mp-term-border-soft);
+}
+
+.mp-wallet-showcase {
+  margin: 0;
+  align-self: start;
+  border-radius: 14px;
+  background: var(--mp-term-bg);
+  border: 1px solid rgba(129, 140, 248, 0.26);
+  box-shadow:
+    var(--mp-shadow-terminal),
+    0 0 42px -16px rgba(99, 102, 241, 0.28);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mp-showcase-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  background: var(--mp-term-header);
+  border-bottom: 1px solid var(--mp-term-border);
+}
+
+.mp-showcase-title,
+.mp-showcase-url {
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.74rem;
+  color: #b4c0d8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-showcase-pill {
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.67rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(45, 212, 191, 0.12);
+  border: 1px solid rgba(45, 212, 191, 0.3);
+  color: #5eead4;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mp-wallet-showcase-media {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a0c14;
+  overflow: hidden;
+}
+
+.mp-showcase-img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.mp-wallet-screenshot {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.mp-showcase-caption {
+  padding: 12px 16px;
+  background: var(--mp-term-footer);
+  border-top: 1px solid var(--mp-term-border-soft);
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--mp-term-muted);
+  text-align: center;
+}
+
+/* ==========================================================================
+   3c. Browser Web Playground IDE & Native Editors Section
+   ========================================================================== */
+
+.mp-pg-header-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: 28px;
+}
+
+.mp-pg-header-copy {
+  margin-bottom: 0;
+  max-width: 640px;
+}
+
+.mp-pg-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--mp-surface-muted);
+  border: 1px solid var(--mp-border-strong);
+  flex-shrink: 0;
+}
+
+.mp-pg-switch-pill {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mp-ink-muted);
+  font-family: var(--rp-font-family-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 8px 15px;
+  border-radius: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.mp-pg-switch-pill:hover {
+  color: var(--mp-ink);
+}
+
+.mp-pg-switch-pill.is-active {
+  background: var(--mp-surface);
+  color: var(--mp-indigo);
+  border-color: var(--mp-indigo-border);
+  box-shadow: var(--mp-shadow-sm);
+}
+
+.mp-pg-showcase {
+  margin: 0 0 24px;
+  border-radius: 16px;
+  background: var(--mp-term-bg);
+  border: 1px solid rgba(129, 140, 248, 0.28);
+  box-shadow:
+    0 32px 72px -24px rgba(7, 9, 16, 0.65),
+    0 0 0 1px rgba(129, 140, 248, 0.16),
+    0 0 56px -16px rgba(99, 102, 241, 0.3);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.mp-pg-showcase-media {
+  background: #0a0c14;
+  overflow: hidden;
+}
+
+.mp-pg-screenshot {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.mp-pg-showcase-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 13px 18px;
+  background: var(--mp-term-footer);
+  border-top: 1px solid var(--mp-term-border-soft);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--mp-term-muted);
+}
+
+.mp-pg-editors-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.mp-editor-card {
+  padding: 22px 24px;
+  border-radius: 14px;
+  border: 1px solid var(--mp-border);
+  background: var(--mp-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--mp-shadow-sm);
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.mp-editor-card:hover {
+  border-color: var(--mp-indigo-border);
+  box-shadow: var(--mp-shadow-md);
+}
+
+.mp-editor-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mp-editor-title {
+  font-family: var(--mp-font-display);
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: var(--mp-ink);
+  margin: 0;
+}
+
+.mp-editor-desc {
+  font-size: 0.86rem;
+  line-height: 1.54;
+  color: var(--mp-ink-muted);
+  margin: 0;
+}
+
+.mp-editor-link {
+  margin-top: auto;
+  padding-top: 4px;
 }
 
 /* ==========================================================================
@@ -2359,11 +2622,16 @@
 @media (max-width: 1100px) {
   .mp-hero-inner,
   .mp-surface-drawer,
+  .mp-wallet-split,
   .mp-polyglot-shell,
   .mp-insp-split,
   .mp-bench-grid,
   .mp-llm-split {
     grid-template-columns: 1fr;
+  }
+
+  .mp-surface-selectors {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .mp-surface-code {
@@ -2415,6 +2683,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .mp-pg-editors-strip {
+    grid-template-columns: 1fr;
+  }
+
   .mp-arch-connectors {
     display: none;
   }
@@ -2457,6 +2729,21 @@
 @media (max-width: 560px) {
   .mp-container {
     padding: 0 16px;
+  }
+
+  .mp-status-pill {
+    white-space: normal;
+  }
+
+  .mp-pg-switcher {
+    width: 100%;
+  }
+
+  .mp-pg-switch-pill {
+    flex: 1;
+    text-align: center;
+    padding: 8px 10px;
+    font-size: 0.72rem;
   }
 
   .mp-surface-selectors,

@@ -36,7 +36,7 @@ export function AiMcpSection() {
   const panelId = 'mp-mcp-panel';
 
   return (
-    <section className="mp-section" id="ai-and-mcp">
+    <section className="mp-section mp-section-alt" id="ai-and-mcp">
       <div className="mp-container">
         <div className="mp-section-header">
           <span className="mp-eyebrow">AI-Native Tooling &amp; Docs</span>
@@ -66,7 +66,7 @@ export function AiMcpSection() {
                 </Link>
               </div>
               <p className="mp-llm-card-desc">
-                Zero-Node stdio MCP server with 6 atomic tools (
+                Zero-Node stdio MCP server with 6 atomic tools and 4 resources (
                 <code>compact_check</code>, <code>compact_test</code>,{' '}
                 <code>compact_inspect</code>, <code>compact_profile</code>,{' '}
                 <code>compact_docs</code>, <code>compact_fmt_fixup</code>)

@@ -1,13 +1,13 @@
 ---
 title: Circuit & DUST Profiling
-description: Measure exact Halo2 k domains, 85% k-cliff headroom, 5D per-transaction block budgets, DUST fees, CI .moonproof-profile regressions, and live in-simulator SimProfiler telemetry.
+description: Measure exact Halo2 k domains, 85% k-cliff headroom, per-opcode ZKIR histograms, 5D per-transaction block budgets, DUST fees, CI .moonproof-profile regressions, and live in-simulator SimProfiler telemetry.
 ---
 
 # Circuit & DUST Profiling
 
-On Midnight, ZK circuits scale in discrete power-of-two Halo2 domains (`2^k`), and deployment transactions must fit inside **five independent per-transaction block budget dimensions** (`compute_time`, `read_time`, `block_usage`, `bytes_written`, and `bytes_churned`) plus the serialized `tx_bytes` size cap. Crossing a `k` cliff by one row doubles proving time and proving key size; exceeding `bytes_written` by one byte forces a multi-transaction deployment.
+On Midnight, ZK circuits scale in power-of-two Halo2 domains (`2^k`). Every deployment transaction must also fit inside **five independent per-transaction block budget dimensions** (`compute_time`, `read_time`, `block_usage`, `bytes_written`, and `bytes_churned`) plus the serialized `tx_bytes` cap. Crossing a `k` cliff by one row doubles proving time and proving key size. Exceeding `bytes_written` by one byte forces a multi-transaction deployment.
 
-Moonproof provides both offline static profiling (`moonproof profile`) and live in-simulator execution profiling (`SimProfiler`) backed directly by compiled ZKIR and Midnight `LedgerParameters`, with zero Docker containers required.
+Moonproof ships both offline static profiling (`moonproof profile`) and live in-simulator telemetry (`SimProfiler`), backed directly by compiled ZKIR and Midnight `LedgerParameters`. Neither requires Docker.
 
 ## Running the CLI profiler
 
@@ -15,8 +15,22 @@ Moonproof provides both offline static profiling (`moonproof profile`) and live 
 # Profile every contract in moonproof.toml and write `.moonproof-profile`
 moonproof profile
 
-# Profile specific contract(s)
+# Profile specific contract(s) or a standalone compiled output directory
 moonproof profile -c predicate_registry -c trust_registry
+moonproof profile --dir managed/vault
+
+# Include per-opcode ZKIR instruction histograms from .zkir files
+moonproof profile --opcodes
+
+# Price deploy budgets & DUST fees against live on-chain LedgerParameters
+moonproof profile --network preprod
+
+# Enforce a tighter per-transaction byte cap for incremental-deploy planning
+moonproof profile --max-tx-bytes 28000
+
+# Compare against a baseline without overwriting it (--diff) or use a custom baseline path (--file)
+moonproof profile --diff
+moonproof profile --file ci/baseline.profile --check
 
 # Machine-readable JSON output
 moonproof profile --json
@@ -54,21 +68,24 @@ Wrote profile to .moonproof-profile
 
 ### Key metrics explained
 
-- **`k` and `rows / 2^k`:** Exact Halo2 domain exponent and constraint row count extracted directly from ZKIR.
+- **`k` and `rows / 2^k`:** Exact Halo2 domain exponent and constraint row count extracted directly from ZKIR. Pass `--opcodes` to break each circuit down by ZKIR opcode frequency so you can spot expensive operations (hashing, range checks, or curve multiplications).
 - **`util` and `headroom` (`!` marker):** Flags any circuit at **85% or higher utilization** of its `2^k` domain. Above, `attestAgeGte` sits at **99.8% (28 rows left)**, so adding a single extra assertion pushes it from `k=14` (21.5 MB proving key) to `k=15` (43.0 MB proving key, roughly 2x slower proving).
-- **Deploy Budget (`Fits single tx`):** Evaluates the exact deploy transaction against Midnight's `LedgerParameters` limits across all 5 dimensions. When a contract exceeds `bytes_written` (or any other cap), the report identifies the bottleneck and exact maintenance pass count used by `moonproof deploy` when `incremental = true`.
+- **Deploy Budget (`Fits single tx`):** Evaluates the exact deploy transaction against offline `INITIAL_PARAMETERS` (or live on-chain `LedgerParameters` when `--network <name>` is passed) across all 5 dimensions and any `--max-tx-bytes` cap. When a contract exceeds `bytes_written` (or any other cap), the report identifies the bottleneck and exact maintenance pass count used by `moonproof deploy` when `incremental = true`.
 - **Deploy DUST:** Exact Speck and DUST fees at 0-block margin and with a 5-block fee-escalation safety buffer.
 
 ## Snapshot regression gating in CI
 
-Commit the generated `.moonproof-profile` baseline and enforce regression checks on every pull request:
+Commit the generated `.moonproof-profile` baseline (or a custom path via `--file`) and enforce regression checks on every pull request:
 
 ```bash title="Shell"
 # 1. Record and commit your baseline
 moonproof profile
 git add .moonproof-profile
 
-# 2. Enforce in CI
+# 2. Preview deltas locally without touching the baseline file
+moonproof profile --diff
+
+# 3. Enforce in CI
 moonproof profile --check
 ```
 
@@ -92,7 +109,7 @@ Use the four profiler methods on `Chain` / `ContractChain` (projected uniformly 
 | `profiler_summary()` | `Vec<CircuitProfile>` | Structured per-`(contract, circuit)` aggregates (call counts, min/avg/max timing, transcript ops, `RunningCost`, optional `zkir_instructions` and `halo2_k`). |
 | `profiler_table()` | `String` | Aligned Markdown/ASCII table ready to print in test logs or CI job summaries. |
 | `profiler_json()` | `String` | Deterministic JSON report for custom assertions or benchmark tracking. |
-| `reset_profiler()` | `()` | Clears accumulated samples between test phases (for example, after setup/fixtures and before measuring hot paths). |
+| `reset_profiler()` | `()` | Clears accumulated samples between test stages (for example, after setup/fixtures and before measuring hot paths). |
 
 ```rust title="tests/profile_hot_path.rs"
 // Discard fixture setup calls before measuring the hot path

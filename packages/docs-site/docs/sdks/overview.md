@@ -39,7 +39,7 @@ For an architectural deep dive into all six simulator capabilities and how to de
 | Language | Codegen Target | Published Runtime Package | Backing Transport |
 | --- | --- | --- | --- |
 | **Rust** | `lang = "rust"` | `moonproof`, `moonproof-test`, `moonproof-testkit` | Direct Rust crates |
-| **TypeScript / JS** | `lang = "typescript"` | `@moonproof/node`, `@moonproof/test`, `@moonproof/wasm`, `@moonproof/runtime`, `@moonproof/sdk`, `@moonproof/wallet`, `@moonproof/react` | NAPI-RS native addon (Bun/Node) + Browser WASM (<800 KB gzip) |
+| **TypeScript / JS** | `lang = "ts"` or `"typescript"` | `@moonproof/node`, `@moonproof/test`, `@moonproof/wasm`, `@moonproof/runtime`, `@moonproof/sdk`, `@moonproof/midnight-js-provider`, `@moonproof/wallet`, `@moonproof/wallet-ui`, `@moonproof/react` | NAPI-RS native addon (Bun/Node) + Browser WASM (<800 KiB gzip) |
 | **Python** | `lang = "python"` | `moonproof` (PyPI platform wheels) | UniFFI native cdylib |
 | **Go** | `lang = "go"` | `github.com/salamaashoush/moonproof-go` | UniFFI + cgo |
 | **Kotlin / JVM** | `lang = "kotlin"` | `io.github.salamaashoush:moonproof` (Maven Central multi-platform JAR) | UniFFI + JNA |
@@ -70,17 +70,27 @@ lang = "dart"
 out = "apps/flutter/lib/contracts"
 ```
 
-Or invoke codegen ad-hoc for any target language:
+Or invoke codegen ad-hoc for any target language, or verify structural IR drift in CI:
 
 ```bash title="Terminal"
+moonproof codegen --lang ts --out apps/web/src/contracts
 moonproof codegen --lang python --out managed/counter/contract
 moonproof codegen --lang dart --out apps/flutter/lib/contracts
 moonproof codegen --watch
+moonproof codegen --check
 ```
 
-## Cross-Language Identifier Safety
+:::info CLI Language Flag Naming
+- **`moonproof codegen --lang`** accepts **`ts`** alongside `rust`, `python`, `go`, `kotlin`, `swift`, `csharp`, `ruby`, and `dart` (all **9** languages).
+- **`moonproof.toml` `[[codegen.targets]]`** accepts either `lang = "ts"` or `lang = "typescript"`.
+- **`moonproof init --language`** scaffolds **8** host languages using `typescript` (not `ts`); for Dart/Flutter projects, generate bindings into your Flutter workspace with `moonproof codegen --lang dart`.
+:::
 
-Moonproof's `codegen-core` validates every Compact circuit name, ledger field, witness name, struct field, and enum variant against reserved keywords and case-normalization collisions across all 9 target languages (`validate_binding_names`), surfacing actionable diagnostics at build time instead of emitting broken bindings.
+## Structural IR Drift Verification & Smart Helpers
+
+- **IR lockfile verification (`moonproof codegen --check`):** Every codegen run writes a structural lockfile (`<name>.ir.lock.json`) capturing circuit, witness, and ledger shapes. Running `moonproof codegen --check` in CI compares your compiled `MoonIr` against `<name>.ir.lock.json` and fails if generated bindings are stale or out of sync.
+- **Auto-generated `Either` recipient helpers:** Whenever a contract uses the standard `Either<ZswapCoinPublicKey, ContractAddress>` shape, emitters automatically attach ergonomic `.coinPublicKey(...)` and `.contract(...)` constructors alongside raw tagged fields so callers do not hand-build zero-padded opposite branches.
+- **Cross-language identifier safety:** Moonproof's `codegen-core` validates every Compact circuit name, ledger field, witness name, struct field, and enum variant against reserved keywords and case-normalization collisions across all 9 target languages (`validate_binding_names`), surfacing actionable diagnostics at build time instead of emitting broken bindings.
 
 ## Shared Chain Abstraction
 

@@ -1,6 +1,6 @@
 ---
 title: Testing, Tracing & Deep IR Coverage
-description: Run Midnight contract tests across simulator, localdev sandbox, and live testnets with IR execution traces, deep circuit coverage, watch mode, and CI reporting across all 9 SDK languages.
+description: Run Midnight contract tests across simulator, zero-compose Bollard sandboxes, and live testnets with IR execution traces, deep circuit and host-language coverage, watch mode, and CI reporting across all 9 SDK languages.
 ---
 
 # Testing, Tracing & Deep IR Coverage
@@ -14,10 +14,10 @@ Moonproof separates fast local contract testing from Docker sandbox and testnet 
 | Layer | Flag | Speed | Backing engine |
 | --- | --- | --- | --- |
 | **Simulator (default)** | `--chain simulator` | ~microseconds–milliseconds | In-process Rust `MoonIr` interpreter (`moonproof-simulator` / MoonVM). Zero Docker, zero proving, full snapshots, live ZKIR v3.2 checks, dynamic witnesses, cheatcodes, and invariant fuzzing. |
-| **Local Sandbox** | `--integration` or `--chain localdev` | seconds | Real Docker stack (`midnight-node` + `midnight-indexer` + `moonproof-server`) with real ZK proofs and DUST fees. |
+| **Local Sandbox** | `--integration` (external runners) or `--chain localdev` (TS/JS) | seconds | Zero-compose Bollard Docker stack (`crates/harness`: `midnight-node` + `midnight-indexer` + `moonproof-server`) with real ZK proofs and DUST fees. |
 | **Live Network** | `--chain preview` / `--chain preprod` | seconds | Real Midnight testnet using your configured keystore (`--wallet <name>`). |
 
-`moonproof test` automatically dispatches to your project's native test runner across **all 9 supported languages** (Cargo `cargo test`, Bun `bun test` / Vitest, Pytest / `unittest`, `go test`, Gradle, `swift test`, `dotnet test`, RSpec / Minitest, and `dart test` / `flutter test`) or a custom `scripts.test` key inside `[scripts]` in `moonproof.toml`:
+`moonproof test` automatically dispatches to your project's native test runner across **all 9 supported languages** (Cargo `cargo test`, Bun `bun test` / Vitest, Pytest / `unittest`, `go test`, Gradle, `swift test`, `dotnet test`, RSpec / Minitest, and `dart test` / `flutter test`) or a custom `[scripts] test` override in `moonproof.toml`:
 
 ```bash title="Running tests across layers"
 # Compile fresh contracts (`contract.mpir` + bindings) and run tests on the simulator
@@ -30,16 +30,25 @@ moonproof test --no-build
 moonproof test increment
 moonproof test -- -p my-contracts --nocapture
 
-# Run tests against a live localdev stack without editing test code
+# Run TypeScript/JS tests against a live localdev stack or select JS runtime explicitly
 moonproof test --chain localdev --wallet dev
+moonproof test --runtime bun
+moonproof test --runtime node
 
-# Spin up an ephemeral Docker sandbox for Rust/FFI integration tests
+# Spin up an ephemeral Docker sandbox for Rust / Python / Go / FFI integration tests
 moonproof test --integration
 ```
 
+### Zero-compose Bollard sandboxes & warm-cache snapshots
+
+`moonproof test --integration` targets external test runners such as Rust (`cargo test -- --ignored`), Python, Go, and other FFI suites. TypeScript and JavaScript suites switch chains via `--chain` or `[test] chain` instead. Under the hood, `crates/harness` orchestrates containers directly over the Docker API (Bollard) with zero `docker-compose.yml` files required.
+
+- **Automatic endpoint export:** `moonproof test --integration` boots the ephemeral sandbox, waits for health readiness, exports `MOONPROOF_NODE_URL`, `MOONPROOF_INDEXER_URL`, and `MOONPROOF_PROOF_SERVER_URL` to the test process, runs the suite, and tears the containers down cleanly.
+- **Warm-cache snapshots (`moonproof-warm/<svc>:<key>`):** `crates/harness` snapshots warmed container state via `docker commit` into local `moonproof-warm/<svc>:<key>` images so repeated integration runs skip cold genesis sync and SRS downloads.
+
 ## Watch Mode, Fuzz Scaling & CI Reporting
 
-Iterate continuously on `.compact` contracts, `contract.mpir` artifacts, `moonproof.toml`, and host test files, or scale suites in CI with built-in sharding, retries, and structured reporters:
+Iterate continuously on `.compact` contracts, `contract.mpir` artifacts, `moonproof.toml`, and host test files, or scale suites in CI with built-in sharding, retries, snapshot updates, and structured reporters:
 
 ```bash title="Watch mode, fuzz runs, and CI flags"
 # Re-run automatically on contract or test edits (300ms debounce)
@@ -48,8 +57,13 @@ moonproof test --watch
 # Scale property / fuzz iterations via MOONPROOF_FUZZ_RUNS
 moonproof test --fuzz 256
 
-# Parallel workers, retries, and CI sharding (TypeScript / JS runner)
-moonproof test --workers 4 --retries 2 --shard 1/4
+# Parallel workers (-j / --workers), retries, snapshot updates (-u / --update-snapshots), and sharding (TS/JS)
+moonproof test -j 4 --retries 2 --shard 1/4
+moonproof test --workers 4 --update-snapshots
+moonproof test -u
+
+# Select JavaScript runtime explicitly (bun | node; defaults to MOONPROOF_JS_RUNTIME)
+moonproof test --runtime bun
 
 # Emit JUnit XML or JSON test reports
 moonproof test --reporter junit -- --reporter-outfile=test-results/junit.xml
@@ -75,9 +89,13 @@ moonproof test -vvv -- --nocapture
 moonproof test --trace
 ```
 
-## Deep Compact IR Coverage (`--coverage`)
+## Deep Compact IR Coverage & Host-Language Coverage (`--coverage`)
 
-Moonproof instruments the `MoonIr` interpreter directly, giving you **identical deep circuit coverage across all 9 host languages**:
+Moonproof instruments the `MoonIr` interpreter directly, giving you **identical deep circuit coverage across all 9 host languages**, while automatically activating host-language line coverage alongside Compact IR coverage when supported:
+
+- **Rust:** Dispatches to `cargo llvm-cov` automatically (when `cargo-llvm-cov` is installed on `PATH`).
+- **Python:** Wires `pytest-cov` automatically for host Python line coverage.
+- **Go:** Runs `go test -coverprofile=cover.out` automatically alongside Compact IR coverage.
 
 ```bash title="Collecting and gating deep IR coverage"
 # Run tests, print the deep IR coverage table, and write test-results/coverage.json

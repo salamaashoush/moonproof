@@ -42,22 +42,22 @@ export function WorkflowSurfacesSection() {
     <section className="mp-section" id="workflows">
       <div className="mp-container">
         <div className="mp-section-header">
-          <span className="mp-eyebrow">One Binary · Every Stage</span>
+          <span className="mp-eyebrow">Five Platform Pillars</span>
           <h2 className="mp-section-title">
-            Simulate, compile, audit, and deploy without leaving Moonproof.
+            Every layer of the Midnight developer &amp; wallet stack, natively integrated.
           </h2>
           <p className="mp-section-desc">
-            Every workflow operates directly on <code>MoonIr</code> (
-            <code>contract.mpir</code> or lifted stock <code>contract/index.js</code>
-            ), keeping local simulation, privacy checks, circuit profiling, and
-            deployment aligned.
+            From universal wallets, React UI, and browser playgrounds to{' '}
+            <code>MoonVM</code>, direct <code>ZKIR v3.2</code> proving,
+            in-process simulation, privacy auditing, and zero-compose devnets—one
+            Rust core powers every surface.
           </p>
         </div>
 
         <div
           className="mp-surface-selectors"
           role="tablist"
-          aria-label="Moonproof core workflows"
+          aria-label="Moonproof platform pillars"
         >
           {WORKFLOW_SURFACES.map((item) => {
             const isActive = item.id === activeSurface.id;
@@ -99,7 +99,9 @@ export function WorkflowSurfacesSection() {
           <div className="mp-surface-info">
             <div>
               <span className="mp-eyebrow">{activeSurface.eyebrow}</span>
-              <h3 className="mp-surface-drawer-title">{activeSurface.title}</h3>
+              <h3 className="mp-surface-drawer-title">
+                {activeSurface.drawerTitle ?? activeSurface.title}
+              </h3>
               <p className="mp-surface-drawer-desc">
                 {activeSurface.description}
               </p>

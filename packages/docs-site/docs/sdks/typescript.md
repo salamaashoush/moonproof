@@ -14,12 +14,12 @@ Moonproof ships a modular npm ecosystem covering native Bun/Node execution, decl
 | **`@moonproof/node`** | Bun / Node.js | Native NAPI-RS addon exposing `simulator()`, `connect()`, `load()`, `Artifact`, `Chain`, `Contract`, dynamic witnesses, state diffs, privacy audit, 5D profiler, and `beginInvariants`. |
 | **`@moonproof/test`** *(also `moonproof/test`)* | Bun Test / Vitest | Typed test fixtures (`chain`, `deploy`, `alice`..`eve`), scoped helpers (`withSnapshot`, `withWitness`, `scopedWitness`, `withPrank`), fluent `invariants(chain)`, and custom matchers. |
 | **`@moonproof/wasm`** | Browsers, Web Workers, Deno | Zero-native-addon WebAssembly bindings for contracts, in-browser simulator, indexer client, and HD wallet. |
-| **`@moonproof/runtime`** | Browser & Node | Lightweight Compact runtime imported by generated TypeScript bindings — strictly isolated from toolchain crates and kept under an **800 KB gzipped** WASM budget. |
-| **`@moonproof/sdk`** | Node / Bun / Browser | Drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` plus local native proving, CLI proving, `FallbackProofProvider`, and `connectWallet`. |
-| **`@moonproof/midnight-js-provider`** | Node / Browser | Bridges Moonproof's local/remote prover and wallet providers into `@midnightntwrk/midnight-js` 5 contract call pipelines. |
-| **`@moonproof/wallet`** | Universal (zero `node:*`) | Headless CAIP-372 `window.midnight` discovery, `MidnightWalletRegistry`, and `InjectedTransport` / `LoopbackTransport` / `DeepLinkTransport`. |
-| **`@moonproof/wallet-ui`** | Browser | Framework-agnostic Shadow DOM `ConnectDialog`, `AccountPicker`, and theme presets. |
-| **`@moonproof/react`** | React 18/19 | `MoonproofProvider`, `useWallet`, `useWallets`, `useBalances`, `ConnectButton`, and `ConnectModal`. |
+| **`@moonproof/runtime`** | Browser & Node | Lightweight Compact runtime imported by generated TypeScript bindings (dual NAPI-RS + `./wasm` exports: `IrExecutable`, `ContractStateHandle`, `ContractRuntimeState`, `Witnesses`) — strictly isolated from toolchain crates and kept under an **800 KiB gzipped** WASM budget. |
+| **`@moonproof/sdk`** | Node / Bun / Browser | Drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` (`httpClientProofProvider`, `httpClientProvingProvider`, `localProofProvider`, `localProvingProvider`, `cliProofProvider`, `appProofProvider`, `FallbackProofProvider`, `LocalProofProvider`) plus `connectWallet`. |
+| **`@moonproof/midnight-js-provider`** | Browser / Node | CAIP-372 / `@midnight-ntwrk/dapp-connector-api` **v4.1.0** wallet shim (`API_VERSION`, `moonproofMidnightProvider()`, `connectedAPI()`, `installWindowMidnight()`) adapting Moonproof Wallet transports for existing Midnight.js apps. |
+| **`@moonproof/wallet`** | Universal (zero `node:*`) | Headless CAIP-372 `window.midnight` discovery, `MidnightWalletRegistry` (9 built-in adapters by default), and `InjectedTransport` / `LoopbackTransport` / `DeepLinkTransport`. |
+| **`@moonproof/wallet-ui`** | Browser | Framework-agnostic Shadow DOM `ConnectDialog`, `AccountPicker`, `mountConnectDialog`, `mountAccountPicker`, and theme presets. |
+| **`@moonproof/react`** | React 18/19 | `MoonproofProvider`, `useMoonproof`, `useWallet`, `useWallets`, `useBalances`, `ConnectButton`, and `ConnectModal`. |
 
 ## Simulator Testing with `@moonproof/test`
 
@@ -194,17 +194,35 @@ All matchers work on both Bun Test and Vitest with `.not` negation support:
 | `toExpose(secret)` | `Contract` or `Receipt` | `secret` bytes/string/integer appeared in public ledger state or on-chain transcript. |
 | `toEmit(kindOrTag)` | `Receipt` | Call emitted an event of the given standard-library kind or numeric tag. |
 
-## Drop-In Midnight Proof Provider (`@moonproof/sdk`)
+## Drop-In Proving Providers (`@moonproof/sdk`) & Wallet Connector Shim (`@moonproof/midnight-js-provider`)
 
-Swap a single import to use Moonproof's HTTP proof server, local native Rust prover, or resilient fallback composition:
+### Proving Factories (`@moonproof/sdk`)
+
+`@moonproof/sdk` provides drop-in proving factories covering remote HTTP proof servers, native in-process Rust Halo2 proving, CLI subprocess proving, deep-link app proving, and resilient fallback composition.
+
+- **HTTP proof server:** `httpClientProofProvider(url, zkConfigProvider)` and `httpClientProvingProvider(url, zkConfigProvider)`.
+- **Local native Rust Halo2 prover:** `localProofProvider(zkConfigProvider)`, `localProvingProvider(zkConfigProvider)`, and `LocalProofProvider` (with `fetchSrs(k)`, `getCircuitInfo(zkirJson)`, and `getCircuitK(zkirJson)` for SRS pre-fetching and circuit inspection).
+- **CLI subprocess & desktop app provers:** `cliProofProvider(...)` shells out to `moonproof` with no NAPI link required, and `appProofProvider(...)` launches Moonproof Wallet via deep link.
+- **Fallback composition:** `FallbackProofProvider` chains any ordered list of `ProvingProvider` instances (for example, local native prover first, remote proof server second).
 
 ```ts title="src/prover.ts"
 import {
   FallbackProofProvider,
-  httpClientProvingProvider,
-  localProvingProvider,
+  LocalProofProvider,
+  appProofProvider,
+  cliProofProvider,
   createProofProvider,
+  httpClientProofProvider,
+  httpClientProvingProvider,
+  localProofProvider,
+  localProvingProvider,
 } from "@moonproof/sdk";
+
+// Pre-fetch SRS parameters or inspect circuit k before proving locally.
+const local = new LocalProofProvider({ zkConfigProvider });
+await local.fetchSrs(14);
+const k = local.getCircuitK(zkirJson);
+const info = local.getCircuitInfo(zkirJson);
 
 // Local native Rust Halo2 prover first, automatic fallback to remote HTTP proof server.
 const provingProvider = new FallbackProofProvider(
@@ -212,59 +230,135 @@ const provingProvider = new FallbackProofProvider(
   httpClientProvingProvider("http://127.0.0.1:6300", zkConfigProvider),
 );
 const proofProvider = createProofProvider(provingProvider);
+
+// Standalone transaction-level factories are also one-liners:
+const httpOnly = httpClientProofProvider("http://127.0.0.1:6300", zkConfigProvider);
+const localOnly = localProofProvider(zkConfigProvider);
+const cliOnly = cliProofProvider({ zkConfigProvider });
+const appOnly = appProofProvider({ zkConfigProvider });
+```
+
+### CAIP-372 / `@midnight-ntwrk/dapp-connector-api` v4.1.0 Wallet Shim (`@moonproof/midnight-js-provider`)
+
+`@moonproof/midnight-js-provider` adapts any Moonproof `WalletTransport` into the standard `@midnight-ntwrk/dapp-connector-api` **v4.1.0** (`API_VERSION === "4.1.0"`) `InitialAPI` + `ConnectedAPI` surface (`moonproofMidnightProvider()`, `connectedAPI()`, and `installWindowMidnight()`), letting existing Midnight.js dApps plug in Moonproof Wallet with no contract-layer rewrite:
+
+```ts title="src/midnight-js-wallet.ts"
+import {
+  API_VERSION,
+  connectedAPI,
+  installWindowMidnight,
+  moonproofMidnightProvider,
+} from "@moonproof/midnight-js-provider";
+
+// Option 1: Replace `window.midnight["lace-mn"]` directly in an existing Midnight.js app.
+const initial = await moonproofMidnightProvider({
+  networkId: "preview",
+  deepLinkCallback: "https://my-dapp.example/wallet-callback",
+});
+console.log(initial.apiVersion === API_VERSION); // "4.1.0"
+
+const api = await initial.connect("preview");
+const { unshieldedAddress } = await api.getUnshieldedAddress();
+
+// Option 2: Register on `window.midnight["moonproof"]` per CAIP-372,
+// or wrap an already-open `WalletTransport` with `connectedAPI(transport, "preview")`.
+await installWindowMidnight({ networkId: "preview" });
 ```
 
 ## Browser, Web Worker, Deno & React Ecosystem
 
-### In-Browser Simulator & Contracts (`@moonproof/wasm` & `@moonproof/runtime`)
+### In-Browser Simulator, Indexer Streams & HD Wallet (`@moonproof/wasm`)
 
-`@moonproof/wasm` runs the Midnight simulator, contract execution, indexer client, and HD wallet directly in browsers, Web Workers, and Deno with zero native Node addons:
+`@moonproof/wasm` compiles Moonproof's core to WebAssembly for browsers, Web Workers, and Deno with zero native Node addons:
 
-```ts title="src/browser-sim.ts"
-import { load, simulator } from "@moonproof/wasm";
+- **Initialization & Artifacts:** Await `ready` before synchronous calls if needed, load contracts from HTTP with `load(url)`, or construct in-memory artifacts directly with `Artifact.fromBytes(name, mpirBytes, verifierKeys)`.
+- **Live Wallet Connection:** `connect(wallet, options)` connects any CAIP-372 wallet connector (or `ConnectedWallet`) to a live Midnight network with configurable `privateState` persistence (`"memory"`, `"localStorage"`, `"sessionStorage"`, or a custom Web Storage adapter).
+- **Indexer Queries & 9 WebSocket Subscription Streams:** `IndexerClient` plus async-iterable (`for await`) streams covering `BlockStream`, `ContractActionStream`, `DustGenerationsStream`, `DustLedgerEventStream`, `DustNullifierStream`, `ShieldedNullifierStream`, `ShieldedTxStream`, `UnshieldedTxStream`, and `ZswapLedgerEventStream`.
+- **In-Browser HD Wallet & Network Helpers:** Full client-side `HdWallet`, `Wallet`, `ConnectedWallet`, `MidnightBech32m`, and `networkPreset(...)` utilities.
 
+```ts title="src/browser-app.ts"
+import {
+  Artifact,
+  ConnectedWallet,
+  HdWallet,
+  IndexerClient,
+  MidnightBech32m,
+  Wallet,
+  connect,
+  load,
+  networkPreset,
+  openBlockSubscription,
+  ready,
+  simulator,
+} from "@moonproof/wasm";
+
+await ready;
+
+// 1. In-page simulator (load over HTTP or construct from bytes).
 const sim = simulator();
 const artifact = await load("/contracts/counter");
 const counter = await sim.deploy(artifact);
 await counter.tx.increment();
 console.log(await counter.ledger.round()); // 1n
+
+// 2. Connect a browser wallet with `localStorage` private-state persistence.
+const liveChain = await connect(walletConnector, {
+  privateState: "localStorage",
+  proofServerUrl: "http://127.0.0.1:6300",
+});
+
+// 3. Query or stream live Midnight indexer events over WebSocket.
+const preset = networkPreset("preview");
+const indexer = new IndexerClient(preset.indexerHttp);
+const blocks = await openBlockSubscription(preset.indexerHttp);
+for await (const tick of blocks) {
+  console.log("block", tick.height, tick.hash);
+  break;
+}
 ```
 
-Generated TypeScript contract bindings import `@moonproof/runtime`, compiled under `[profile.wasm]` + `wasm-opt -Oz` with CI-enforced NAPI/WASM parity and an **800 KB gzipped** bundle ceiling.
+:::info Simulator Feature Parity Note (`@moonproof/node` vs `@moonproof/wasm`)
+`@moonproof/wasm` supports core in-browser contract execution (`deploy`, `join`, `call`, `tx`, `ledger`, `batch`, `fund`, `balance`, `now`, `advance`, `snapshot`, `revert`). Advanced simulator testing extensions (`setZkirCheck`, `warp`, `deal`, `prank`, `diffSince`, `profiler*`, `beginInvariants`, dynamic witnesses, and `staticAudit`) are currently exposed on `@moonproof/node` (NAPI-RS).
+:::
 
-### Headless Wallet Discovery (`@moonproof/wallet`)
+### Compact Runtime Package (`@moonproof/runtime`)
 
-`@moonproof/wallet` has zero `node:*` imports and implements CAIP-372 `window.midnight` provider discovery, `MidnightWalletRegistry`, and automatic transport selection (`InjectedTransport` -> `LoopbackTransport` -> `DeepLinkTransport`):
+Generated TypeScript contract bindings import `@moonproof/runtime`, which provides dual NAPI-RS (Node/Bun) and `./wasm` (browser) exports for `IrExecutable`, `ContractStateHandle`, `ContractRuntimeState`, and `Witnesses`. It is built under `[profile.wasm]` + `wasm-opt -Oz` with CI-enforced NAPI/WASM parity and an **`800 KiB` gzipped** WASM bundle ceiling (`819,200` bytes).
 
-```ts title="src/wallet.ts"
-import { connectWallet, MidnightWalletRegistry, builtinMidnightWallets } from "@moonproof/wallet";
+### Wallet Discovery, Shadow DOM UI & React Hooks (`@moonproof/wallet`, `@moonproof/wallet-ui`, `@moonproof/react`)
 
-// One-liner auto-transport connection (Moonproof Extension, Lace Midnight, or Desktop loopback).
-const transport = await connectWallet();
-
-// Or manage multiple discovered wallets reactively.
-const registry = new MidnightWalletRegistry(builtinMidnightWallets());
-const detected = await registry.detect();
-```
-
-### Prebuilt Wallet UI (`@moonproof/wallet-ui`) & React Hooks (`@moonproof/react`)
-
-`@moonproof/wallet-ui` renders Shadow DOM–isolated `ConnectDialog` and `AccountPicker` components with theme presets (`createWalletTheme`, `WALLET_THEME_PRESETS`). `@moonproof/react` exposes `MoonproofProvider`, `ConnectButton`, `useWallet`, and `useBalances` on top of `@moonproof/wallet` and `@moonproof/wallet-ui`:
+- **`@moonproof/wallet`** has zero `node:*` imports and implements CAIP-372 `window.midnight` discovery, `MidnightWalletRegistry` (all **9** built-in wallet adapters are registered by default via `new MidnightWalletRegistry()`), and automatic transport selection (`InjectedTransport` -> `LoopbackTransport` -> `DeepLinkTransport`).
+- **`@moonproof/wallet-ui`** ships Shadow DOM–isolated `ConnectDialog` and `AccountPicker` components alongside imperative mounts (`mountConnectDialog`, `mountAccountPicker`) and theme presets (`createWalletTheme`, `WALLET_THEME_PRESETS`).
+- **`@moonproof/react`** wraps both packages with `MoonproofProvider`, `useMoonproof`, `useWallet`, `useWallets`, `useBalances`, `ConnectButton`, and `ConnectModal`.
 
 ```tsx title="src/App.tsx"
+import { connectWallet, MidnightWalletRegistry } from "@moonproof/wallet";
 import {
-  MoonproofProvider,
   ConnectButton,
-  useWallet,
+  ConnectModal,
+  MoonproofProvider,
   useBalances,
+  useMoonproof,
+  useWallet,
+  useWallets,
 } from "@moonproof/react";
 
+// Headless discovery registers all 9 built-in Midnight wallet adapters by default.
+const registry = new MidnightWalletRegistry();
+const detected = await registry.detect();
+
 function WalletStatus() {
+  const { networkId } = useMoonproof();
   const { isConnected, address, openConnectModal, disconnect } = useWallet();
+  const { wallets } = useWallets();
   const { formattedNight, formattedDust } = useBalances();
 
   if (!isConnected) {
-    return <button onClick={openConnectModal}>Connect Midnight Wallet</button>;
+    return (
+      <button onClick={openConnectModal}>
+        Connect Midnight Wallet ({wallets.length} available on {networkId})
+      </button>
+    );
   }
   return (
     <div>
@@ -277,12 +371,13 @@ function WalletStatus() {
 
 export function App() {
   return (
-    <MoonproofProvider networkId="preprod" autoReconnect theme="midnight">
+    <MoonproofProvider networkId="preview" autoReconnect theme="midnight">
       <ConnectButton />
+      <ConnectModal />
       <WalletStatus />
     </MoonproofProvider>
   );
 }
 ```
 
-See [Wallets, Faucet & Networks](/guides/wallets-and-networks) for CLI keystore commands, faucet funding, and Chrome MV3 extension transport details.
+For full wallet discovery, Shadow DOM mounting (`mountConnectDialog` / `mountAccountPicker`), theme customization, and React hook documentation, see the [Web & React Wallet Guide](/wallet/web-and-react). See [Wallets, Faucet & Networks](/guides/wallets-and-networks) for CLI keystore commands and network configuration.

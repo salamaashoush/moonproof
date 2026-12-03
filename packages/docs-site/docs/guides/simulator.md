@@ -9,7 +9,7 @@ Moonproof executes Midnight Compact contracts (`contract.mpir` / `MoonIr`) direc
 
 Built natively for **Midnight's ZK architecture**, the simulator pairs fast state-testing primitives (atomic snapshots, time travel, caller impersonation, balance overrides, structured state diffs, and stateful invariant fuzzing) with live ZKIR v3.2 constraint verification, layered private witness overrides, full decoding across all 7 ledger ADTs, programmatic `MP001`–`MP005` privacy audits, and 5D Halo2 `k` profiling.
 
-**Jump to:** [1. `SimWorld` & `Chain`](#1-multi-contract-simworld--chain) · [2. Live ZKIR v3.2 Check](#2-live-zkir-v32-constraint-verification-set_zkir_check) · [3. Dynamic Witnesses](#3-layered-dynamic-witnesses-dynamicwitnesses) · [4. 7-ADT State Diffs](#4-structured-7-adt-state-diffs--ledger-inspection) · [5. Cheatcodes](#5-cheatcodes) · [6. Privacy Audits](#6-programmatic-static-privacy-audits-mp001mp005) · [7. 5D `SimProfiler`](#7-in-simulator-5d-simprofiler) · [8. Invariant Fuzzing](#8-stateful-invariant-fuzzing--delta-debugging-shrinking)
+**Jump to:** [1. `SimWorld`, `Chain` & Layer 1 `Simulator`](#1-multi-contract-simworld--chain) · [2. Live ZKIR v3.2 Check](#2-live-zkir-v32-constraint-verification-set_zkir_check) · [3. Dynamic Witnesses](#3-layered-dynamic-witnesses-dynamicwitnesses) · [4. 7-ADT State Diffs](#4-structured-7-adt-state-diffs--ledger-inspection) · [5. Cheatcodes](#5-cheatcodes) · [6. Privacy Audits](#6-programmatic-static-privacy-audits-mp001mp005) · [7. 5D `SimProfiler`](#7-in-simulator-5d-simprofiler) · [8. Invariant Fuzzing](#8-stateful-invariant-fuzzing--delta-debugging-shrinking) · [9. Batches, Maintenance & `ProviderChain`](#9-atomic-batches-maintenance--providerchain)
 
 ## Capability Overview
 
@@ -28,10 +28,11 @@ Built natively for **Midnight's ZK architecture**, the simulator pairs fast stat
 
 ## 1. Multi-Contract `SimWorld` & `Chain`
 
-Moonproof exposes the simulator at two complementary layers:
+Moonproof exposes simulation across three complementary layers:
 
 - **`moonproof_testkit::Chain` (and `ContractChain`)** is the async multi-contract chain abstraction backing Rust tests and all 9 SDK languages (`Chain::simulator()` / `simulator()`). Tests written against `ContractChain` run unchanged on the in-process simulator or against `localdev`, `preview`, and `preprod`.
-- **`moonproof_simulator::SimWorld`** is the synchronous low-level Rust world operating directly on `Arc<MoonIr>` and `ContractAddress` (`deploy`, `deploy_named`, `deploy_with_witnesses`, `call`, `call_named`, `call_with_diff`, `snapshot`, `revert_to`, `expect_revert`).
+- **`moonproof_simulator::SimWorld` (and single-contract `CircuitSimulator`)** is the synchronous Layer 2 circuit world operating directly on `Arc<MoonIr>` and `ContractAddress` (`deploy`, `deploy_named`, `deploy_with_witnesses`, `call`, `call_named`, `call_with_diff`, `snapshot`, `revert_to`, `expect_revert`). `CircuitSimulator` also provides property-based single-contract fuzzing via `CircuitSimulator::fuzz`.
+- **Layer 1 `moonproof_simulator::Simulator`** holds a full in-memory Midnight `LedgerState`, mempool, and block history for transaction-level ledger replay without a node or proof server. Use `GenesisMint` to pre-fund shielded/unshielded balances, `BlockProductionRequest` to produce blocks over pending transactions, and `StrictnessConfig` to control ledger verification strictness.
 
 ### Atomic Snapshots & Cross-Contract Call Trees
 
@@ -97,7 +98,7 @@ Every verified root and callee frame appends a `ZkirCheckReport` to `CallOutcome
 | `guarded_skipped_ops: usize` | `guardedSkippedOps: number` | Number of branch-guarded `impact` ops skipped on untaken branches. |
 | `private_transcript_atoms: usize` | `privateTranscriptAtoms: number` | Number of field-element atoms supplied in the private transcript. |
 
-*(Rust and UniFFI bindings expose `halo2_k` / `halo2K` / `Halo2K`, while TypeScript NAPI-RS and Dart FRB expose `k`. The TypeScript NAPI object also exposes `passed: boolean`, `publicInputCount: number`, and `error?: string`.)*
+*(Rust and UniFFI bindings expose `halo2_k` / `halo2K` / `Halo2K`, while TypeScript NAPI-RS and Dart FRB (`ZkirCheckReportDto`) expose `k`. Both the TypeScript NAPI object and Dart FRB `ZkirCheckReportDto` also expose `passed`, `publicInputCount` (mapping `verified_public_ops` into `publicInputCount`), and `error`.)*
 
 ```ts title="test/zkir-check.test.ts"
 import { load, simulator } from "@moonproof/node";
@@ -323,13 +324,22 @@ Because static auditing inspects the contract's `MoonIr` artifact directly, **`s
 
 | Rule | Severity | What it catches |
 | --- | --- | --- |
-| **`MP001`** | `High` | **Direct witness disclosure:** raw witness bytes flow to `disclose(...)`, public ledger state, or a public circuit return. |
+| **`MP001`** | `High` | **Direct witness disclosure:** raw witness bytes flow to `disclose(...)`, public ledger state, `EventEmit`, `CrossContractCall` arguments, or an exported circuit return without one-way sanitization. |
 | **`MP002`** | `High` | **Derived witness disclosure:** values derived from a witness without one-way sanitization flow to a public sink. |
-| **`MP003`** | `Medium` | **Implicit control-flow leak:** a witness-dependent branch triggers observable public state writes or branch-dependent returns. |
-| **`MP004`** | `High` | **Weak / constant commitment randomness:** `persistentCommit(secret, opening)` uses a constant or public opening instead of private witness randomness. |
+| **`MP003`** | `Medium` | **Implicit control-flow leak:** a witness-dependent branch triggers observable public side effects (mutating ledger ADT ops, event emits, cross-contract calls, or helper circuits with public effects). Pure branch-dependent return values are caught by `MP001`/`MP002`. |
+| **`MP004`** | `High` | **Weak / constant commitment randomness:** `persistentCommit` or `transientCommit` is called with a compile-time constant or default opening (`is_constant`) instead of secret/witness randomness. |
 | **`MP005`** | `Low` | **Unconstrained witness:** a witness value is read without being constrained by an `assert(...)`. |
 
-`assert_privacy_clean()` fails with formatted diagnostics whenever any finding has severity **`Medium` or higher** (`High` / `Medium`). For full CLI options, SARIF export, dynamic transcript auditing, and allowlist syntax, see [Privacy Auditing](/guides/privacy-auditing).
+`assert_privacy_clean()` fails with formatted diagnostics whenever any finding has severity **`Medium` or higher** (`High` / `Medium`).
+
+### Runtime Transcript `PrivacyAudit` & Execution Tracing
+
+Alongside static `MoonIr` checks, `Chain` supports runtime transcript auditing and execution tracing:
+
+- **`Chain::with_privacy_audit_mode(mode)`** enables dynamic `PrivacyAudit` scanning across emitted transcripts and public state using `PrivacyAuditMode::{Off, Report, Fail}`.
+- **`Chain::with_trace_level(level)`** attaches `TraceLevel` instrumentation to MoonVM calls (transparently routing traced executions through the instrumented AST walker).
+
+For full CLI options, SARIF export, dynamic transcript auditing, and allowlist syntax, see [Privacy Auditing](/guides/privacy-auditing).
 
 ```rust title="tests/privacy_audit.rs"
 // Audit an Artifact before deployment.
@@ -414,18 +424,28 @@ Running stateful fuzzers across 9 host languages traditionally breaks down when 
 
 Moonproof solves this with a **zero-callback pull-stepper**:
 
-```text title="Pull-stepper control flow"
-InvariantDriver (pure Rust state machine: PRNG + weighted sampling + 3-stage shrinker)
-       │
-       ▼
-ChainInvariantSession (handles SnapshotInitial / RevertInitial / SnapshotStep / RevertStep / CaptureFailureDiffs)
-       │
-       ▼  emits only 3 host steps:
-  1. HostInvariantStep::RunAction { action_index, action_name, step_seed, step_index }
-       └─ host runs action -> session.submit_action(ok, detail)
-  2. HostInvariantStep::CheckInvariant { invariant_index, invariant_name }
-       └─ host checks property -> session.submit_invariant(None | Some(violation))
-  3. HostInvariantStep::Finished(ChainInvariantReport)
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Host as Host SDK Loop (9 Languages)
+  participant Sess as ChainInvariantSession (testkit)
+  participant Drv as InvariantDriver (Rust PRNG + Shrinker)
+  participant Chain as Chain / SimWorld
+
+  Host->>Sess: next_step()
+  Sess->>Drv: next_directive()
+  Drv-->>Sess: SnapshotInitial / SnapshotStep
+  Sess->>Chain: snapshot() / revert()
+  Drv-->>Sess: RunAction(action_index, step_seed)
+  Sess-->>Host: HostInvariantStep::RunAction
+  Host->>Chain: execute typed contract call
+  Host->>Sess: submit_action(ok, detail)
+  Host->>Sess: next_step()
+  Drv-->>Sess: CheckInvariant(invariant_index)
+  Sess-->>Host: HostInvariantStep::CheckInvariant
+  Host->>Sess: submit_invariant(None | Some(violation))
+  Note over Drv,Chain: On violation: 3-stage shrinker replays & captures ContractStateDiffs, then restores baseline
+  Sess-->>Host: HostInvariantStep::Finished(ChainInvariantReport)
 ```
 
 Because `InvariantDriver` owns 100% of the PRNG, action weighting, revert accounting, and shrinking logic while the host language pulls steps on its own native event loop, **all 9 languages produce bit-identical PRNG sequences, identical shrunk counterexamples, and zero FFI callback traps.**
@@ -546,6 +566,17 @@ Every language SDK wraps the same `ChainInvariantSession` pull-stepper with nati
 | **C# / .NET** | `chain.Invariants().Action(...).Invariant(...).RunAsync(...)` | `WithWitnessAsync`, `WithPrankAsync`, `WithSnapshotAsync` | [FFI Languages](/sdks/ffi-languages) |
 | **Ruby** | `chain.invariants { action(...); invariant(...) }` | `with_witness`, `with_prank`, `with_snapshot` | [FFI Languages](/sdks/ffi-languages) |
 | **Dart / Flutter** | `(chain.invariants()..action(...)..invariant(...)).run(...)` | `contract.withWitness(...)`, `chain.withPrank(...)`, `chain.withSnapshot(...)` | [Dart & Flutter SDK](/sdks/dart-flutter) |
+
+---
+
+## 9. Atomic Batches, Maintenance & `ProviderChain`
+
+Beyond single-circuit simulation, `moonproof-testkit` and `moonproof-simulator` cover transaction batching, contract maintenance governance, and custom provider pipelines:
+
+- **Atomic `Batch` transactions:** Group multiple circuit calls across one or more contracts with `chain.begin_batch().await`, `chain.call_in(&mut batch, id, circuit, args, &account).await`, `chain.commit_batch(batch).await`, and `chain.abort_batch(batch).await`. On the simulator all mutations land atomically or roll back on abort; on live networks the batch submits as a single transaction.
+- **Contract maintenance operations:** Exercise on-chain maintenance authority changes and verifier-key lifecycle directly in tests via `chain.remove_verifier_key(id, circuit)`, `chain.insert_verifier_key(id, circuit, vk_bytes)`, and `chain.replace_authority(id, signing_key)`. Calls to a circuit whose verifier key has been removed fail until a replacement key is inserted.
+- **Custom providers with `ProviderChain`:** Implement `ProviderFactory` and `PrivateStatePersistence` to run the same `ContractChain` test suite against custom proving providers, indexers, or external private-state stores.
+- **Single-contract property fuzzing (`CircuitSimulator::fuzz`):** For focused single-contract tests without a full `Chain`, `CircuitSimulator::fuzz` drives randomized input generators against a single `IrExecutable` with automatic snapshot rollback and failure reporting.
 
 ---
 

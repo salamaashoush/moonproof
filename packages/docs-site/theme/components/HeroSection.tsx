@@ -43,28 +43,25 @@ export function HeroSection() {
       </div>
 
       <div className="mp-container mp-hero-inner">
-        <div>
+        <div className="mp-hero-copy">
           <Link href="/reference/architecture" className="mp-status-pill">
             <span className="mp-status-dot" aria-hidden="true" />
-            <span>
-              Ledger 9 · MoonVM · Direct ZKIR v3.2 · 9-Language SDKs
-            </span>
+            <span>Ledger 8 &amp; 9 · CLI · Wallets · Playground · 9 SDKs</span>
             <span className="mp-status-arrow" aria-hidden="true">
               →
             </span>
           </Link>
 
           <h1 className="mp-hero-title">
-            Midnight contracts,
+            The native platform
             <br />
-            <span className="mp-hero-title-accent">tested at native speed.</span>
+            <span className="mp-hero-title-accent">for Midnight.</span>
           </h1>
 
           <p className="mp-hero-lead">
-            One Rust binary for the full Compact lifecycle. Run millisecond
-            stateful invariant tests on MoonVM, verify direct ZKIR v3.2 circuits,
-            catch privacy leaks with MP001–MP005, profile Halo2 k and DUST, and
-            ship typed SDKs across 9 languages.
+            One Rust platform for Midnight: universal wallets, Web Playground
+            IDE, MoonVM &amp; Halo2 proving, privacy auditing, and 9-language
+            SDKs.
           </p>
 
           <div className="mp-hero-actions">
@@ -72,8 +69,8 @@ export function HeroSection() {
               Get started in 60s
               <span aria-hidden="true">→</span>
             </Link>
-            <Link href="/guides/simulator" className="mp-btn mp-btn-secondary">
-              Circuit Simulator
+            <Link href="/wallet/web-and-react" className="mp-btn mp-btn-secondary">
+              Wallet &amp; dApp Stack
             </Link>
             <a
               href="https://github.com/salamaashoush/moonproof"

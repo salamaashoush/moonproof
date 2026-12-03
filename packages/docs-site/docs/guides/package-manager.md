@@ -24,13 +24,19 @@ moonproof pkg add openzeppelin \
 
 ### npm registry package (pure HTTPS + gzip + tar)
 
-Fetches tarballs directly over HTTPS with zero Node.js or npm binary dependency:
+Fetches unscoped or scoped (`@scope/name`) tarballs directly over HTTPS with zero Node.js or npm binary dependency. Pass `--registry <url>` to target a private or mirror registry:
 
 ```bash title="Shell"
 moonproof pkg add openzeppelin \
   --npm @openzeppelin/compact-contracts \
   --version 0.4.0 \
   --subdir contracts/src
+
+# Target a private or custom npm registry
+moonproof pkg add acme_utils \
+  --npm @acme/compact-utils \
+  --version 1.2.0 \
+  --registry https://npm.pkg.github.com
 ```
 
 ### Local workspace path
@@ -44,6 +50,7 @@ Each `pkg add` writes the entry into `moonproof.toml`, materializes the files un
 ```toml title="moonproof.toml"
 [dependencies]
 openzeppelin = { git = "https://github.com/OpenZeppelin/compact-contracts", rev = "d6c2e0f00783845eb9ca07d1ae9cebc4bf9623f6", subdir = "contracts/src" }
+acme_utils = { npm = "@acme/compact-utils", version = "1.2.0", registry = "https://npm.pkg.github.com" }
 ```
 
 ```toml title="moonproof.lock"
@@ -77,16 +84,18 @@ import "openzeppelin/security/Initializable" prefix Initializable_;
 
 | Command | Description |
 | --- | --- |
-| `moonproof pkg install` | Resolve and materialize all `[dependencies]`, updating `moonproof.lock`. |
-| `moonproof pkg install --locked` | CI mode: fail if resolution differs from `moonproof.lock` or fails SHA-256 verification. |
+| `moonproof pkg install` | Resolve and materialize all `[dependencies]`, prune stale entries in `.moonproof/deps/`, and update `moonproof.lock`. |
+| `moonproof pkg install --locked` | CI and offline mode: fail if resolution differs from `moonproof.lock` or fails SHA-256 verification; restores directly from the local content-addressed cache when offline. |
 | `moonproof pkg verify` | Verify materialized `.moonproof/deps/` matches `moonproof.lock` (detects tampering or missing files). |
 | `moonproof pkg list` | List declared and locked dependencies with revisions, `.compact` file counts, and pragma floors. |
 | `moonproof pkg path` | Print the resolved `COMPACT_PATH` value for external scripts or editors. |
 | `moonproof pkg remove <name>` | Remove a dependency from `moonproof.toml`, `moonproof.lock`, and `.moonproof/deps/`. |
 
-## Security & integrity guarantees
+## Caching, security & integrity guarantees
 
+- **Offline content-addressed cache:** Materialized package trees are cached under `<cache_dir>/moonproof/pkg/<sha256>`, allowing `moonproof pkg install --locked` to restore exact locked trees completely offline once populated.
 - **Canonical tree SHA-256:** Every relative file path and byte inside a materialized package is hashed deterministically into `moonproof.lock`.
-- **Tarball path-traversal and symlink protection:** Path traversal (`../`) and symlink entries inside npm tarballs are rejected prior to extraction.
+- **Automatic stale pruning:** Running `moonproof pkg install` removes orphaned directories under `.moonproof/deps/` that are no longer declared in `moonproof.toml`.
+- **Tarball path-traversal, symlink, and hardlink protection:** Path traversal (`../`), symlink, and hardlink entries inside npm tarballs are rejected prior to extraction.
 - **Pragma compatibility checks:** Flags any dependency whose `pragma language_version` conflicts with your active `compactc` release.
 - **Repository hygiene:** Commit `moonproof.lock` to version control and keep `.moonproof/` gitignored.

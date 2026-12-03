@@ -242,11 +242,29 @@ const ORDERED_SECTIONS: Array<{
     ],
   },
   {
-    section: 'Core Workflows',
+    section: 'Wallet & dApp Stack',
     pages: [
-      { title: 'Configuration (moonproof.toml)', route: '/guides/configuration' },
       {
-        title: 'Simulator & Invariants',
+        title: 'Wallet SDK, Shadow DOM UI & React',
+        route: '/wallet/web-and-react',
+      },
+      { title: 'HTTP Wallet Server', route: '/wallet/wallet-server' },
+      {
+        title: 'Desktop/Mobile App & Extension',
+        route: '/wallet/desktop-mobile-and-extension',
+      },
+      {
+        title: 'CLI Keystore, Faucet & Networks',
+        route: '/guides/wallets-and-networks',
+      },
+    ],
+  },
+  {
+    section: 'Developer Platform',
+    pages: [
+      { title: 'Browser Web Playground IDE', route: '/guides/playground' },
+      {
+        title: 'Circuit Simulator & Invariants',
         route: '/guides/simulator',
       },
       {
@@ -255,19 +273,16 @@ const ORDERED_SECTIONS: Array<{
       },
       { title: 'Privacy Auditing', route: '/guides/privacy-auditing' },
       { title: 'Circuit & DUST Profiling', route: '/guides/profiling' },
-      { title: 'Compact Package Manager', route: '/guides/package-manager' },
       {
-        title: 'Editor Setup, Formatting & LSP',
+        title: 'VS Code, Zed, Formatter & LSP',
         route: '/guides/editor-and-lsp',
       },
+      { title: 'Compact Package Manager', route: '/guides/package-manager' },
       {
         title: 'Deployment & Contracts',
         route: '/guides/deployment-and-contracts',
       },
-      {
-        title: 'Wallets, Faucet & Networks',
-        route: '/guides/wallets-and-networks',
-      },
+      { title: 'Configuration (moonproof.toml)', route: '/guides/configuration' },
     ],
   },
   {
@@ -348,7 +363,7 @@ function generateLlmsFiles(): void {
   const llmsLines: string[] = [
     '# Moonproof',
     '',
-    '> Single-binary Rust developer framework for Midnight: MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compiler, in-process circuit simulator with invariant shrinking, MP001–MP005 privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, sans-I/O incremental deployer, and 9-language SDKs.',
+    '> Complete native platform for Midnight: universal wallet & React UI stack, 5-platform desktop/mobile wallet app, zero-key Chrome MV3 extension, 14-route HTTP wallet server, 3-worker Web Playground IDE, MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compiler, native Halo2 proof server, circuit simulator with invariant shrinking, MP001–MP005 privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, and 9-language SDKs.',
     '',
     'Full concatenated documentation for LLMs: /llms-full.txt',
     '',

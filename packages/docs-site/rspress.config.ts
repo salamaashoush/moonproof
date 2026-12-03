@@ -1,16 +1,18 @@
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@rspress/core';
+import mermaid from 'rspress-plugin-mermaid';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const basePath = process.env.DOCS_BASE_PATH ?? '/';
 
 export default defineConfig({
   root: path.join(here, 'docs'),
+  plugins: [mermaid()],
   globalStyles: path.join(here, 'theme/theme.css'),
   title: 'Moonproof',
   description:
-    'Native Rust developer framework for Midnight: MoonVM bytecode, direct ZKIR v3.2 compiler, circuit simulator, privacy auditing, 5D profiling, and 9-language SDKs.',
+    'The complete native platform for Midnight: universal wallet & React UI stack, browser Web Playground IDE, MoonVM & direct ZKIR v3.2 compiler, native Halo2 proof server, circuit simulator, privacy auditor, and 9-language SDKs.',
   logo: '/logo.svg',
   logoText: 'Moonproof',
   icon: '/favicon.svg',
@@ -39,7 +41,7 @@ export default defineConfig({
       'meta',
       {
         property: 'og:title',
-        content: 'Moonproof — Native Midnight Developer Framework',
+        content: 'Moonproof — Complete Native Platform for Midnight',
       },
     ],
     [
@@ -47,7 +49,7 @@ export default defineConfig({
       {
         property: 'og:description',
         content:
-          'Single-binary Rust toolchain for Midnight: MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compilation, in-process invariant simulator, MP001–MP005 privacy auditing, 5D circuit/DUST profiling, and 9-language SDKs.',
+          'Single-binary Rust toolchain, universal Midnight wallet & React UI stack, 3-worker Web Playground IDE, MoonVM, direct ZKIR v3.2 compiler, native Halo2 prover, circuit simulator, privacy auditing, and 9-language SDKs.',
       },
     ],
     ['meta', { name: 'twitter:card', content: 'summary' }],
@@ -55,7 +57,7 @@ export default defineConfig({
       'meta',
       {
         name: 'twitter:title',
-        content: 'Moonproof — Native Midnight Developer Framework',
+        content: 'Moonproof — Complete Native Platform for Midnight',
       },
     ],
     [
@@ -63,7 +65,7 @@ export default defineConfig({
       {
         name: 'twitter:description',
         content:
-          'Build, simulate, audit, profile, and deploy Midnight Compact contracts with one Rust binary and 9 typed language SDKs.',
+          'Wallets, React UI, Web Playground, MoonVM, direct ZKIR v3.2, Halo2 prover, circuit simulator, privacy auditing, and 9-language SDKs for Midnight.',
       },
     ],
   ],
@@ -83,11 +85,11 @@ export default defineConfig({
     ],
     nav: [
       { text: 'Getting Started', link: '/getting-started/overview' },
-      { text: 'Guides', link: '/guides/configuration' },
-      { text: 'Simulator', link: '/guides/simulator' },
+      { text: 'Wallets & UI', link: '/wallet/web-and-react' },
+      { text: 'Playground', link: '/guides/playground' },
+      { text: 'Guides', link: '/guides/simulator' },
       { text: 'SDKs', link: '/sdks/overview' },
-      { text: 'CLI', link: '/reference/cli' },
-      { text: 'Architecture', link: '/reference/architecture' },
+      { text: 'Reference', link: '/reference/architecture' },
     ],
     sidebar: {
       '/': [
@@ -103,14 +105,35 @@ export default defineConfig({
           ],
         },
         {
-          text: 'Core Workflows',
+          text: 'Wallet & dApp Stack',
           items: [
             {
-              text: 'Configuration (moonproof.toml)',
-              link: '/guides/configuration',
+              text: 'Wallet SDK, Shadow DOM UI & React',
+              link: '/wallet/web-and-react',
             },
             {
-              text: 'Simulator & Invariants',
+              text: 'HTTP Wallet Server',
+              link: '/wallet/wallet-server',
+            },
+            {
+              text: 'Desktop/Mobile App & Extension',
+              link: '/wallet/desktop-mobile-and-extension',
+            },
+            {
+              text: 'CLI Keystore, Faucet & Networks',
+              link: '/guides/wallets-and-networks',
+            },
+          ],
+        },
+        {
+          text: 'Developer Platform',
+          items: [
+            {
+              text: 'Browser Web Playground IDE',
+              link: '/guides/playground',
+            },
+            {
+              text: 'Circuit Simulator & Invariants',
               link: '/guides/simulator',
             },
             {
@@ -120,20 +143,20 @@ export default defineConfig({
             { text: 'Privacy Auditing', link: '/guides/privacy-auditing' },
             { text: 'Circuit & DUST Profiling', link: '/guides/profiling' },
             {
-              text: 'Compact Package Manager',
-              link: '/guides/package-manager',
+              text: 'VS Code, Zed, Formatter & LSP',
+              link: '/guides/editor-and-lsp',
             },
             {
-              text: 'Editor Setup, Formatting & LSP',
-              link: '/guides/editor-and-lsp',
+              text: 'Compact Package Manager',
+              link: '/guides/package-manager',
             },
             {
               text: 'Deployment & Contracts',
               link: '/guides/deployment-and-contracts',
             },
             {
-              text: 'Wallets, Faucet & Networks',
-              link: '/guides/wallets-and-networks',
+              text: 'Configuration (moonproof.toml)',
+              link: '/guides/configuration',
             },
           ],
         },
@@ -166,7 +189,7 @@ export default defineConfig({
     },
     footer: {
       message:
-        'Independent community toolkit for the Midnight blockchain · MIT / Apache-2.0',
+        'Independent community platform for the Midnight blockchain · MIT / Apache-2.0',
     },
     enableContentAnimation: true,
   },

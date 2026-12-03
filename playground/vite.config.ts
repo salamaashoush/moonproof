@@ -10,6 +10,7 @@ const BARQ_ROOT = fileURLToPath(new URL("../../barq", import.meta.url));
 const FIXTURES_ROOT = path.join(REPO_ROOT, "crates", "test-fixtures", "contracts");
 
 const ARTIFACT_MIME: Record<string, string> = {
+  ".mpir": "application/octet-stream",
   ".cbor": "application/octet-stream",
   ".verifier": "application/octet-stream",
   ".prover": "application/octet-stream",
@@ -63,7 +64,7 @@ function serveContractArtifacts(): PluginOption {
         if (!existsSync(src)) continue;
         const dst = path.join(outDir, "contracts", name);
         mkdirSync(dst, { recursive: true });
-        for (const sub of ["runtime-ir.cbor", "keys", "zkir"]) {
+        for (const sub of ["contract.mpir", "runtime-ir.cbor", "keys", "zkir"]) {
           const from = path.join(src, sub);
           if (existsSync(from)) {
             cpSync(from, path.join(dst, sub), { recursive: true });
@@ -111,6 +112,7 @@ function resolveWorkspacePeerDeps(): PluginOption {
 }
 
 export default defineConfig({
+  base: process.env.PLAYGROUND_BASE_PATH ?? "/",
   plugins: [
     barq() as unknown as PluginOption,
     resolveBarqArcCodeDeps(),

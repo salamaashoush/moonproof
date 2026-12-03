@@ -5,18 +5,18 @@ description: Native stdio JSON-RPC 2.0 MCP server (moonproof mcp), Compact Agent
 
 # AI Agents & MCP
 
-Moonproof ships first-class tooling for AI coding agents inside the same native binary: a zero-Node Model Context Protocol server (`moonproof mcp`), progressive-disclosure Compact Agent Skills (`moonproof agent init`), strict `--json` output across every CLI subcommand, and `/llms.txt` documentation endpoints.
+Moonproof builds AI coding-agent tooling directly into its native binary. Zero Node.js runtime is required. The CLI bundles a stdio JSON-RPC 2.0 Model Context Protocol server (`moonproof mcp`), progressive-disclosure Compact Agent Skills (`moonproof agent init`), strict `--json` output across all 32 subcommands, and `/llms.txt` documentation endpoints.
 
 ## Native MCP server (`moonproof mcp`)
 
-`moonproof mcp` serves stdio JSON-RPC 2.0 (MCP `2025-03-26` / `2024-11-05`) with zero Node.js dependencies, working directly with Claude Code, Cursor, Codex, Zed, Windsurf, and Antigravity:
+`moonproof mcp` speaks MCP `2025-03-26` and `2024-11-05` over stdio. It works out of the box with Claude Code, Cursor, Codex, Zed, Windsurf, and Antigravity. Pass `--workspace <dir>` when launching from outside the project root:
 
 ```json title=".mcp.json"
 {
   "mcpServers": {
     "moonproof": {
       "command": "moonproof",
-      "args": ["mcp"]
+      "args": ["mcp", "--workspace", "."]
     }
   }
 }
@@ -29,7 +29,7 @@ Moonproof ships first-class tooling for AI coding agents inside the same native 
 | `compact_check` | Compiles with `compactc --skip-zk --vscode` (auto-wiring `COMPACT_PATH`), attaches deterministic remediation hints, runs `MP001`–`MP005` static privacy auditing over `MoonIr`, and computes per-circuit `k`, rows, and cliff headroom. |
 | `compact_inspect` | Tree-sitter CST and workspace inspection returning circuits, witnesses, ledger ADTs, structs, enums, external contracts, prefixed imports, and installed `moonproof pkg` modules. |
 | `compact_docs` | Offline version-matched lookup for Compact syntax, stdlib builtins, ledger ADTs, and `MP001`–`MP005` privacy remediation patterns. |
-| `compact_fmt_fixup` | Deterministic formatting (`format-compact`) or syntax migration (`fixup-compact --update-uint-ranges`). |
+| `compact_fmt_fixup` | Deterministic formatting (`format-compact`) or syntax migration (`fixup-compact`). Accepts `path` or inline `source`, `mode` (`"fmt"` default or `"fixup"`), `update_uint_ranges` (boolean; forwards `--update-Uint-ranges` when `mode` is `"fixup"`), and `apply` (boolean; writes changes back to `path` in place, default `false`). Equivalent CLI flag: `moonproof fixup --update-uint-ranges`. |
 | `compact_test` | Fast in-process MoonVM simulation via `moonproof test` with optional `filter`, `--trace` (`-vv`), `--coverage`, `--no-build` (auto-enabled for zero-install TS projects), and `--privacy-audit`. |
 | `compact_profile` | Returns cached `.moonproof-profile` or fresh `moonproof profile --json` circuit constraint and 5D block-budget metrics. |
 
@@ -42,14 +42,22 @@ Moonproof ships first-class tooling for AI coding agents inside the same native 
 
 ## Project scaffolding (`moonproof agent init`)
 
-Generate `AGENTS.md`, `.mcp.json` (merging safely with existing servers), and progressive-disclosure Compact Agent Skills (`.agents/skills/*/SKILL.md`) in any Midnight repository:
+Generate `AGENTS.md`, `.mcp.json` (merging safely with existing servers), and three progressive-disclosure Compact Agent Skill bundles in any Midnight repository:
+
+- `.agents/skills/compact-authoring/SKILL.md`
+- `.agents/skills/compact-privacy-audit/SKILL.md`
+- `.agents/skills/compact-testing-and-profiling/SKILL.md`
 
 ```bash title="Shell"
-# Default: AGENTS.md + .mcp.json + Compact SKILL.md bundles
+# Default: AGENTS.md + .mcp.json + all 3 Compact SKILL.md bundles
 moonproof agent init
 
 # Also emit CLAUDE.md and Cursor rules (.cursor/rules/compact.mdc)
 moonproof agent init --claude --cursor
+
+# Target a specific directory, overwrite existing files, or skip optional outputs
+moonproof agent init --dir ./my-dapp --force
+moonproof agent init --no-mcp --no-skills
 ```
 
 ## Benchmark results
@@ -82,6 +90,10 @@ moonproof profile --json
 # Static privacy findings in JSON or SARIF 2.1.0
 moonproof audit --json
 moonproof audit --format sarif
+
+# Format or migrate legacy Compact syntax from the CLI
+moonproof fmt --check
+moonproof fixup --update-uint-ranges --diff
 
 # Inspect exact typed circuit signatures before invoking calls
 moonproof contract call my_contract my_circuit --show-signature --json

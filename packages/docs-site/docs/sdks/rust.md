@@ -5,18 +5,27 @@ description: Build and test Midnight contracts natively in Rust with codegen-typ
 
 # Rust SDK
 
-Moonproof exposes a single top-level application crate (`moonproof`) alongside dedicated testing crates (`moonproof-test`, `moonproof-testkit`, and `moonproof-simulator`) so your project gets both zero-boilerplate generated contract clients and full circuit simulator control.
+Moonproof exposes a single top-level application crate (`moonproof`), a single-import dApp facade (`moonproof-dapp`), and dedicated testing crates (`moonproof-test`, `moonproof-testkit`, and `moonproof-simulator`) so your project gets both zero-boilerplate generated contract clients and full circuit simulator control.
 
 ## Adding the Dependencies
 
 ```toml title="Cargo.toml"
 [dependencies]
 moonproof = "0.1"
+# Or depend on the single-import dApp facade directly:
+# moonproof-dapp = "0.1"
 
 [dev-dependencies]
 moonproof-test = { version = "0.1", features = ["sandbox"] }
-moonproof-testkit = { version = "0.1", features = ["zkir-check"] }
+# `zkir-check` is enabled by default in both `moonproof-testkit` and `moonproof-simulator`.
+moonproof-testkit = "0.1"
 ```
+
+### Crate Feature Flags
+
+- **`zkir-check` (default on in `moonproof-testkit` and `moonproof-simulator`):** Compiles contracts to ZKIR v3.2 and verifies live circuit transcripts via `set_zkir_check(true)`.
+- **`network` (opt-in on `moonproof-testkit`):** Enables `NetworkChain` (proving, wallet signing, and submission against `localdev`, `preview`, `preprod`, or `mainnet`).
+- **`ledger8` (opt-in on `moonproof-testkit` and `moonproof-simulator`):** Switches the isolated `moonproof-ledger` dependency from Ledger 9 (default) to Ledger 8 compatibility builds.
 
 Import the prelude in application code:
 
@@ -65,6 +74,28 @@ async fn increment_advances_round_in_sandbox(mut ctx: moonproof_test::TestContex
 ```
 
 Run simulator tests with `moonproof test` and sandbox integration tests with `moonproof test --integration`.
+
+## Single-Import dApp Facade (`moonproof-dapp`)
+
+Native Rust dApps and backend services do not need to depend on internal workspace crates (`moonproof-runtime`, `moonproof-contracts`, `moonproof-wallet`, `moonproof-ledger`, or `moonproof-prover`) individually. Depend on `moonproof-dapp` and start from `use moonproof_dapp::prelude::*;`:
+
+- **Unified `Client` & `ContractHandle`:** One API across the in-process simulator and live Midnight networks (read-only indexer or signing wallet, local prover or HTTP proof server, state snapshots, and live `ContractStateStream` subscriptions).
+- **Off-chain Compact crypto & Merkle proofs:** Built-in helpers for `persistent_hash`, `transient_hash`, `build_merkle_path`, and `historic_merkle_path_from_state` so circuits receiving Merkle proofs stay in lockstep with ledger state.
+- **Transaction inspection:** Decode and inspect `ProvenTx` payloads (`decode_proven_tx_bytes`, `inspect_proven_tx`) without pulling in `moonproof-ledger`.
+- **Declarative witnesses & project context:** Use `WitnessMap`, `NoWitnesses`, `Project`, and `Session` to wire `moonproof.toml` networks and CLI keystores cleanly.
+
+```rust title="src/dapp_service.rs"
+use moonproof_dapp::prelude::*;
+use moonproof_dapp::{
+    build_merkle_path, historic_merkle_path_from_state, persistent_hash, transient_hash,
+    Client, ContractHandle, ProvenTx,
+};
+
+// Build a unified client (simulator or live network), compute Compact-compatible
+// hashes/Merkle paths off-chain, and inspect `ProvenTx` instances through one crate.
+let digest = persistent_hash(&my_leaf_bytes);
+let transient = transient_hash(&[digest]);
+```
 
 ## Declarative Testing with `moonproof_testkit::Chain`
 
@@ -311,9 +342,18 @@ assert!(report.is_ok(), "{}", report.pretty());
 
 For lower-level or custom language-bridge integration, `ChainInvariantSession` exposes the same pull-stepper (`next_step()`, `submit_action()`, `submit_invariant()`) over `Arc<dyn ContractChain>`.
 
-## Synchronous Multi-Contract Testing with `SimWorld`
+### 7. Atomic Batches, Maintenance, Runtime Audit, Coverage & Network Chains
 
-If you prefer synchronous unit tests without an async runtime, `moonproof_simulator::SimWorld` provides the same capabilities directly over decoded `MoonIr` (`from_cbor_slice` on `contract.mpir`):
+`moonproof-testkit` includes additional production testing primitives on `Chain` and its sibling chain adapters:
+
+- **Atomic `Batch` transactions:** Combine multiple circuit calls into a single atomic unit with `chain.begin_batch().await`, `chain.call_in(&mut batch, id, circuit, args, &alice).await`, `chain.commit_batch(batch).await`, or `chain.abort_batch(batch).await`.
+- **Contract maintenance operations:** Test verifier-key rotation and authority handoff directly via `chain.remove_verifier_key(id, "increment").await`, `chain.insert_verifier_key(id, "increment", vk_bytes).await`, and `chain.replace_authority(id, new_signing_key).await`.
+- **Runtime transcript auditing & LCOV export:** Enable dynamic transcript scanning with `Chain::simulator().with_privacy_audit_mode(PrivacyAuditMode::Fail)` (or `Off` / `Report`), attach execution traces with `.with_trace_level(...)`, and export collected `Coverage` metrics to standard LCOV format via `coverage.to_lcov()`.
+- **`ProviderChain` & `NetworkChain`:** Run `ContractChain` suites against custom proving/storage adapters via `ProviderChain` (`ProviderFactory`, `PrivateStatePersistence`), or against live Midnight endpoints with `NetworkChain` when the `network` feature is enabled.
+
+## Synchronous Multi-Contract Testing (`SimWorld`) & Layer 1 `Simulator`
+
+If you prefer synchronous unit tests without an async runtime, `moonproof_simulator::SimWorld` provides the same Layer 2 circuit capabilities directly over decoded `MoonIr` (`from_cbor_slice` on `contract.mpir`):
 
 ```rust title="tests/simworld_test.rs"
 use std::sync::Arc;
@@ -339,4 +379,14 @@ world.assert_privacy_clean(&adder)?;
 println!("{}", world.profiler().pretty_table());
 ```
 
-`SimWorld` also pairs directly with `moonproof_simulator::InvariantSuite` (`add_action`, `add_invariant`, `suite.run(&mut world, cfg)`), and single-contract tests can use `CircuitSimulator` with `.with_zkir_check(true)`, `skip`, `prank_once`, `read_ledger`, `inspect_ledger`, `audit`, `assert_privacy_clean`, and `profiler()`.
+`SimWorld` also pairs directly with `moonproof_simulator::InvariantSuite` (`add_action`, `add_invariant`, `suite.run(&mut world, cfg)`), and single-contract tests can use `CircuitSimulator` with `.with_zkir_check(true)`, `fuzz`, `skip`, `prank_once`, `read_ledger`, `inspect_ledger`, `audit`, `assert_privacy_clean`, and `profiler()`.
+
+For **Layer 1 ledger-state replay** (applying pre-built `Transaction` objects against an in-memory Midnight `LedgerState` with mempool draining and block history, without running a node or proof server), use `moonproof_simulator::Simulator` alongside `GenesisMint`, `BlockProductionRequest`, and `StrictnessConfig`:
+
+```rust title="tests/ledger_replay_test.rs"
+use moonproof_simulator::{BlockProductionRequest, GenesisMint, Simulator, StrictnessConfig};
+
+let mut sim = Simulator::new("undeployed");
+// Pre-fund accounts with `GenesisMint`, submit transactions, and produce blocks
+// via `BlockProductionRequest` under configurable `StrictnessConfig` checks.
+```

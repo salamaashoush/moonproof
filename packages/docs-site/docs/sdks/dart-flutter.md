@@ -5,11 +5,11 @@ description: Build and test Midnight contracts in Dart and Flutter with moonproo
 
 # Dart & Flutter SDK
 
-`moonproof_sdk` (`crates/flutter-sdk`) brings Moonproof's full Rust runtime — in-process simulator, live ZKIR v3.2 verification, layered witnesses, state diffs, static privacy auditing, 5D profiling, stateful invariant fuzzing, local Halo2 proving, BIP39/HD wallet derivation, encrypted keystore, and live GraphQL indexer streams — to Dart and Flutter apps via **`flutter_rust_bridge` v2**.
+`moonproof_sdk` (`crates/flutter-sdk`) brings Moonproof's full Rust runtime to Dart and Flutter via **`flutter_rust_bridge` v2**. One package covers the whole stack. You get the in-process simulator, live ZKIR v3.2 verification, layered witnesses, state diffs, static privacy auditing, 5D profiling, stateful invariant fuzzing, local Halo2 proving, BIP39/HD wallet derivation, encrypted keystores, and live GraphQL indexer streams.
 
 ## Setup & Codegen
 
-Generate strongly typed Dart contract clients (extending `MoonproofContractHandle`) from your compiled `contract.mpir` (`MoonIr`):
+`moonproof init --language` scaffolds the 8 CLI project templates (`rust`, `typescript`, `python`, `go`, `kotlin`, `swift`, `csharp`, `ruby`). For Dart and Flutter apps, run `moonproof codegen --lang dart` directly against compiled `contract.mpir` (`MoonIr`) artifacts to emit strongly typed contract clients extending `MoonproofContractHandle`:
 
 ```bash title="Terminal"
 moonproof codegen --lang dart --out apps/flutter/lib/contracts
@@ -36,9 +36,9 @@ Future<void> main() async {
 
 ## Simulator Testing in Pure Dart
 
-Use `MoonproofSdk.simulatorStandalone()` to run fast in-process contract tests in pure Dart (`dart test`) without requiring a `moonproof.toml` file on disk, or `MoonproofSdk.simulator()` inside a Moonproof workspace.
+Use `MoonproofSdk.simulatorStandalone()` to run in-process contract tests in pure Dart (`dart test`) without a `moonproof.toml` file on disk. Inside a Moonproof workspace, call `MoonproofSdk.simulator()`.
 
-Every codegen-emitted `<Contract>Handle extends MoonproofContractHandle` automatically exposes `setWitness`, `withWitness`, `txWithDiff`, `audit`, `assertPrivacyClean`, and the rest of the simulator testing surface when importing `package:moonproof_sdk/moonproof_sdk.dart`.
+Generated `<Contract>Handle` classes extend `MoonproofContractHandle`. Importing `package:moonproof_sdk/moonproof_sdk.dart` exposes `setWitness`, `withWitness`, `txWithDiff`, `audit`, `assertPrivacyClean`, and the rest of the simulator API automatically.
 
 ### Live ZKIR v3.2 Verification, Witnesses, Diffs, Audit & Cheatcodes
 
@@ -169,13 +169,13 @@ All assertion helpers ship inside `package:moonproof_sdk/moonproof_sdk.dart` wit
 | Helper | Accepted Targets | Assertion |
 | --- | --- | --- |
 | `expectPrivacyClean(target)` | `MoonproofContract`, `MoonproofContractHandle`, `MoonproofArtifact`, `Artifact`, `StaticAuditReportDto` | Static `MP001`–`MP005` audit passed with zero medium/high findings. |
-| `expectZkirPassed(target, {minReports = 1})` | `MoonproofReceipt`, `MoonproofCallWithDiff`, `Receipt`, `CallWithDiffDto`, `List<ZkirCheckReportDto>` | At least `minReports` ZKIR v3.2 verification frames ran and passed with positive `k` and `instructionCount`. |
+| `expectZkirPassed(target, {minReports = 1})` | `MoonproofReceipt`, `MoonproofCallWithDiff`, `Receipt`, `CallWithDiffDto`, `List<ZkirCheckReportDto>` | At least `minReports` ZKIR v3.2 verification frames ran and passed with positive `k` and `instructionCount`. Each `ZkirCheckReportDto` also exposes `passed`, `publicInputCount` (mapping Rust's `verified_public_ops`), and `error`. |
 | `expectInvariantsHold(report)` | `InvariantReportDto` | Campaign passed with zero invariant violations (otherwise prints shrunk counterexample + `stateDiffs`). |
 | `expectStateChanged(target, {field})` | `MoonproofCallWithDiff`, `MoonproofReceipt`, `CallWithDiffDto`, `Receipt`, `List<ContractStateDiffDto>` | At least one non-empty state diff was produced, optionally verifying a specific ledger `field`. |
 
 ## Flutter Mobile Wallet & Live Network Integration
 
-On iOS, Android, macOS, Linux, and Windows, Flutter apps connect directly to Midnight endpoints without needing `moonproof.toml` or CLI keystores on disk.
+Flutter apps on iOS, Android, macOS, Linux, and Windows connect directly to Midnight endpoints. No `moonproof.toml` or CLI keystore is required on disk. See the [Desktop, Mobile & Extension Wallet Guide](/wallet/desktop-mobile-and-extension) for the 5-platform Moonproof Flutter wallet app (`apps/moonproof_wallet`), desktop loopback/deep-link flows, and browser extension integration.
 
 ### BIP39 Key Management & Endpoint Connection
 
@@ -190,15 +190,18 @@ Future<void> connectMobileWallet() async {
   assert(MoonproofSdk.validateMnemonic(mnemonic));
 
   // Derive unshielded NIGHT, shielded, and DUST addresses.
-  final addresses = await MoonproofSdk.deriveAddresses(mnemonic, network: 'preprod');
+  final addresses = await MoonproofSdk.deriveAddresses(mnemonic, network: 'preview');
   print('Unshielded: ${addresses.unshieldedAddress}');
   print('Shielded:   ${addresses.shieldedAddress}');
 
-  // Connect directly to Midnight indexer + node + optional proof server.
+  // Connect to Midnight Preview (hosted, no API key required).
+  // For Preprod, use the Blockfrost endpoints with your project_id:
+  //   indexerUri: 'https://midnight-preprod.blockfrost.io/api/v0?project_id=YOUR_PROJECT_ID'
+  //   nodeWsUrl:  'wss://rpc.midnight-preprod.blockfrost.io?project_id=YOUR_PROJECT_ID'
   final chain = await MoonproofSdk.connectEndpoint(
-    indexerUri: 'https://indexer.preprod.midnight.network/api/v4/graphql',
-    nodeWsUrl: 'wss://rpc.preprod.midnight.network',
-    networkId: 'preprod',
+    indexerUri: 'https://indexer.preview.midnight.network/api/v4/graphql',
+    nodeWsUrl: 'wss://rpc.preview.midnight.network',
+    networkId: 'preview',
     proofServerUrl: 'http://127.0.0.1:6300',
     walletMnemonic: mnemonic,
   );

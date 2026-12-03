@@ -318,3 +318,92 @@ pre {
 .rspress-doc table tr:hover td {
   background: var(--rp-c-bg-soft);
 }
+
+/* ==========================================================================
+   Mermaid Diagrams (Light & Dark Mode Polish)
+   ========================================================================== */
+
+.rspress-mermaid,
+.mermaid,
+.rp-doc div:has(> svg[aria-roledescription]),
+.rspress-doc div:has(> svg[aria-roledescription]) {
+  background: var(--mp-surface);
+  border: 1px solid var(--mp-border);
+  border-radius: 12px;
+  padding: 20px;
+  margin: 24px 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  box-shadow: var(--mp-shadow-sm);
+  color: var(--mp-ink);
+}
+
+.rspress-mermaid svg,
+.mermaid svg,
+.rp-doc div:has(> svg[aria-roledescription]) > svg,
+.rspress-doc div:has(> svg[aria-roledescription]) > svg {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--rp-font-family-base);
+}
+
+.rspress-mermaid foreignObject,
+.mermaid foreignObject,
+.rp-doc svg[aria-roledescription] foreignObject,
+.rspress-doc svg[aria-roledescription] foreignObject {
+  overflow: visible;
+}
+
+.rspress-mermaid .nodeLabel,
+.mermaid .nodeLabel,
+.rp-doc svg[aria-roledescription] .nodeLabel,
+.rspress-doc svg[aria-roledescription] .nodeLabel {
+  line-height: 1.3 !important;
+  font-size: 13px !important;
+}
+
+.rspress-mermaid .edgeLabel,
+.mermaid .edgeLabel,
+.rp-doc div:has(> svg[aria-roledescription]) > svg .edgeLabel,
+.rspress-doc div:has(> svg[aria-roledescription]) > svg .edgeLabel {
+  color: var(--mp-ink);
+  background-color: var(--mp-surface);
+}
+
+html.rp-dark .rspress-mermaid,
+html.dark .rspress-mermaid,
+html.rp-dark .mermaid,
+html.dark .mermaid,
+html.rp-dark .rp-doc div:has(> svg[aria-roledescription]),
+html.dark .rp-doc div:has(> svg[aria-roledescription]),
+html.rp-dark .rspress-doc div:has(> svg[aria-roledescription]),
+html.dark .rspress-doc div:has(> svg[aria-roledescription]) {
+  background: var(--mp-surface);
+  border-color: var(--mp-border-strong);
+  color: var(--mp-ink);
+}
+
+html.rp-dark .rspress-mermaid .edgeLabel,
+html.dark .rspress-mermaid .edgeLabel,
+html.rp-dark .mermaid .edgeLabel,
+html.dark .mermaid .edgeLabel,
+html.rp-dark .rp-doc div:has(> svg[aria-roledescription]) > svg .edgeLabel,
+html.dark .rp-doc div:has(> svg[aria-roledescription]) > svg .edgeLabel,
+html.rp-dark .rspress-doc div:has(> svg[aria-roledescription]) > svg .edgeLabel,
+html.dark .rspress-doc div:has(> svg[aria-roledescription]) > svg .edgeLabel {
+  color: #e2e8f0;
+  background-color: var(--mp-surface);
+}
+
+html.rp-dark .rspress-mermaid .messageText,
+html.dark .rspress-mermaid .messageText,
+html.rp-dark .mermaid .messageText,
+html.dark .mermaid .messageText,
+html.rp-dark .rp-doc div:has(> svg[aria-roledescription]) > svg .messageText,
+html.dark .rp-doc div:has(> svg[aria-roledescription]) > svg .messageText,
+html.rp-dark .rspress-doc div:has(> svg[aria-roledescription]) > svg .messageText,
+html.dark .rspress-doc div:has(> svg[aria-roledescription]) > svg .messageText {
+  fill: #e2e8f0;
+}

@@ -11,14 +11,12 @@ export function FinalCtaFooter() {
         <div className="mp-container">
           <div className="mp-cta-box">
             <div className="mp-cta-copy">
-              <span className="mp-eyebrow">Ready to Build on Midnight</span>
-              <h2 className="mp-cta-title">
-                One binary. Nine languages. Zero Docker required for tests.
-              </h2>
+              <span className="mp-eyebrow">Ready to Ship on Midnight</span>
+              <h2 className="mp-cta-title">One native platform for Midnight.</h2>
               <p className="mp-cta-desc">
-                Install <code>moonproof</code> and run your first stateful
-                invariant test, <code>MP001</code>–<code>MP005</code> privacy
-                audit, and Halo2 profile check in under 60 seconds.
+                Install <code>moonproof</code> or add <code>@moonproof/react</code>{' '}
+                to build, simulate, audit, prove, and connect Midnight dApps in
+                under 60 seconds.
               </p>
             </div>
             <div className="mp-cta-actions">
@@ -29,8 +27,8 @@ export function FinalCtaFooter() {
                 Get started in 60s
                 <span aria-hidden="true">→</span>
               </Link>
-              <Link href="/reference/cli" className="mp-btn mp-btn-secondary">
-                Explore 32 CLI commands
+              <Link href="/wallet/web-and-react" className="mp-btn mp-btn-secondary">
+                Wallet &amp; dApp Stack
               </Link>
             </div>
           </div>
@@ -50,8 +48,7 @@ export function FinalCtaFooter() {
               <span className="mp-footer-name">Moonproof</span>
             </div>
             <p className="mp-footer-copy">
-              MIT / Apache-2.0 · Independent community developer framework for
-              Midnight
+              MIT / Apache-2.0 · Independent community platform for Midnight
             </p>
           </div>
 
@@ -59,17 +56,26 @@ export function FinalCtaFooter() {
             <Link href="/getting-started/overview" className="mp-footer-link">
               Docs
             </Link>
+            <Link href="/wallet/web-and-react" className="mp-footer-link">
+              Wallets &amp; UI
+            </Link>
+            <Link href="/guides/playground" className="mp-footer-link">
+              Playground
+            </Link>
             <Link href="/guides/simulator" className="mp-footer-link">
               Simulator
             </Link>
             <Link href="/sdks/overview" className="mp-footer-link">
               SDKs
             </Link>
-            <Link href="/reference/cli" className="mp-footer-link">
-              CLI
+            <Link href="/reference/proof-server" className="mp-footer-link">
+              Proof Server
             </Link>
             <Link href="/reference/architecture" className="mp-footer-link">
               Architecture
+            </Link>
+            <Link href="/reference/cli" className="mp-footer-link">
+              CLI
             </Link>
             <a
               href={llmsUrl}

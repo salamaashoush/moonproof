@@ -5,7 +5,7 @@ description: Catch witness disclosure leaks, implicit control-flow leaks, weak c
 
 # Privacy Auditing
 
-Midnight contracts combine **private off-chain witnesses** with **public on-chain ledger state**. A single misplaced `disclose(...)`, arithmetic derivation, secret-dependent branch, or hardcoded commitment salt can expose user secrets on-chain permanently.
+Midnight contracts combine **private off-chain witnesses** with **public on-chain ledger state**. A single misplaced `disclose(...)`, arithmetic derivation, secret-dependent branch, or constant commitment salt can expose user secrets on-chain permanently.
 
 Moonproof runs **two complementary privacy layers** backed by the standalone zero-ledger `moonproof-privacy-audit` crate: static `MoonIr` taint analysis (checking every path, including untested branches) and dynamic runtime transcript inspection (verifying concrete witness bytes never appear in public outputs during simulation).
 
@@ -17,38 +17,52 @@ Moonproof runs **two complementary privacy layers** backed by the standalone zer
 # Audit all contracts declared in moonproof.toml
 moonproof audit
 
+# Audit specific contracts or a standalone compiled directory / direct .mpir file
+moonproof audit -c vault -c identity_registry
+moonproof audit --dir managed/vault
+moonproof audit --dir managed/vault/contract.mpir
+
+# Force IR acquisition mode (`auto` | `fork` | `lift`)
+moonproof audit --ir-source lift
+
+# Also treat exported circuit arguments as taint sources (`arg:<name>`)
+moonproof audit --taint-args
+
+# Suppress a reviewed disclosure via repeatable --allow flags
+moonproof audit --allow "MP005::identity_registry.registerIdentity::ownerSecretKey"
+
 # Fail on medium severity or higher (default: high)
 moonproof audit --fail-on medium
 
-# Emit SARIF 2.1.0 for GitHub Code Scanning and IDE problem panels
+# Emit human (default), json, or SARIF 2.1.0 output
+moonproof audit --format human
+moonproof audit --format json
 moonproof audit --format sarif --out audit.sarif
-
-# Machine-readable JSON output
-moonproof audit --json
-
-# Audit a single compiled contract directory or contract.mpir directly
-moonproof audit --dir managed/vault
 ```
 
 ### Static audit rules (`MP001` – `MP005`)
 
 | Rule | Severity | What it detects | How to fix |
 | --- | --- | --- | --- |
-| **`MP001`** | **HIGH** | **Direct witness disclosure:** A raw witness or private input flows directly into `disclose(...)`, a public ledger write, an emitted event, a cross-contract argument, or a public circuit return without cryptographic sanitization. | Hash (`persistentHash`) or commit (`persistentCommit`) with witness randomness before disclosing, or keep the value private. |
-| **`MP002`** | **HIGH** | **Derived witness disclosure:** A value computed from a witness via non-sanitizing operations (arithmetic, casts, slices, field access, tuple/vector packing, curve operations, helper calls) flows into a public sink. | Wrap the derived value in a domain-separated `persistentHash` or `persistentCommit` before disclosing. |
+| **`MP001`** | **HIGH** | **Direct witness disclosure:** A raw witness or private input flows directly into `disclose(...)`, a public ledger write, an emitted event, a cross-contract argument, or a public circuit return without cryptographic sanitization. | Hash (`persistentHash`) or commit (`persistentCommit`) with non-constant randomness before disclosing, or keep the value private. |
+| **`MP002`** | **HIGH** | **Derived witness disclosure:** A value computed from a witness via non-sanitizing operations (arithmetic, casts, slices, field access, tuple/vector packing, curve operations, helper calls) flows into a public sink. | Wrap the derived value in a domain-separated one-way sanitizer or commitment before disclosing. |
 | **`MP003`** | **MEDIUM** | **Implicit control-flow leak:** A conditional branch (`if` / `switch`) depends on a tainted witness value and performs an observable public ledger write, event emission, or cross-contract call. | Remove secret-dependent public side effects, or use oblivious constant-shape updates that hide which branch executed. |
-| **`MP004`** | **HIGH** | **Weak / constant commitment randomness:** `persistentCommit(secret, opening)` or `transientCommit(secret, opening)` uses a constant or public opening instead of fresh private witness randomness, enabling brute-force reversal. | Supply a high-entropy private witness (for example `claimSalt(): Bytes<32>`) as the commitment opening. |
+| **`MP004`** | **HIGH** | **Constant commitment opening:** `persistentCommit(secret, opening)` or `transientCommit(secret, opening)` commits a tainted value with a compile-time constant or default opening (`opening.is_constant == true`), enabling dictionary or brute-force reversal. | Supply a non-constant private witness (for example `claimSalt(): Bytes<32>`) as the commitment opening. |
 | **`MP005`** | **LOW** | **Unconstrained witness:** A witness is read inside a circuit but never constrains any `assert(...)` in the circuit or its callees, allowing a malicious prover to supply arbitrary values. | Constrain the witness (or its hash/Merkle commitment) with `assert(...)`, or suppress intentionally free witnesses in `[audit] allow`. |
 
 ### Sanitizer clearance rules
 
-- **`persistentHash(...)`:** Clears taint on its output via one-way preimage resistance.
-- **`persistentCommit(value, opening)` / `transientCommit(value, opening)`:** Clears taint **only when `opening` is tainted** (private witness randomness). Constant or public openings trigger **`MP004`** instead.
-- **Inter-procedural propagation:** Taint flows across internal helper circuits, `fold`/`map` lambdas, struct fields, and ledger ADT calls until a fixed point is reached.
+Static analysis clears confidentiality taint when a value passes through any of the **14 built-in one-way cryptographic sanitizers** (canonicalized across Compact stdlib names, `__compactRuntime.*` symbols, and `mp:*` URIs).
+
+- **Hashing & commitments:** `persistentHash`, `transientHash`, `keccak256`, `sha512`, `hashToCurve`, `coinCommitment`, `mp:hash/blake2b`, `mp:hash/sha256`.
+- **Merkle tree roots:** `merkleTreePathRoot`, `merkleTreePathRootNoLeafHash`.
+- **Generator scalar multiplications:** `ecMulGenerator`, `secp256k1MulGenerator`, `secp256r1MulGenerator`, `curve25519MulGenerator`.
+- **Blinded commitments:** `persistentCommit(value, opening)` and `transientCommit(value, opening)` clear taint when `opening` is not a compile-time constant (`opening.is_constant == false`). When `opening.is_constant == true`, `MP004` fires instead.
+- **Inter-procedural propagation:** Taint and constancy propagate across internal helper circuits, `fold`/`map` lambdas, struct fields, and ledger ADT calls until a fixed point is reached.
 
 ## Layer 2: Dynamic Runtime Transcript Auditing
 
-Enable dynamic auditing during `moonproof test` to inspect every concrete witness value returned during simulation and assert those bytes never appear in emitted public ledger operations, public transcript payloads, or public circuit return values:
+Enable dynamic auditing during `moonproof test` (or via `MOONPROOF_PRIVACY_AUDIT=fail|report|off` and programmatic `PrivacyAuditMode`) to inspect every concrete witness value returned during simulation and assert those bytes never appear in emitted public ledger operations, public transcript payloads, or public circuit return values:
 
 ```bash title="Shell"
 # Fail immediately if any concrete witness leaks into public transcripts
@@ -63,40 +77,59 @@ Always use `=` when passing a mode (`--privacy-audit=fail` or `--privacy-audit=r
 :::
 
 Dynamic auditing automatically:
-- **Skips expected public Merkle roots:** Ignores public `MerkleTreePath` root fields that intentionally match on-chain state.
+- **Skips `MerkleTreePath` objects and short trivial values:** Ignores entire `MerkleTreePath` `{ leaf, path }` objects (which legitimately reference on-chain Merkle proofs) and values shorter than 4 significant non-trailing-zero bytes (preventing false positives on small counters, booleans, or zero padding).
 - **Aggregates across worker processes:** Merges findings across parallel test binaries into `test-results/privacy-audit.json`.
-- **Honors manifest allowlists:** Applies `[audit] allow` entries from `moonproof.toml`.
+- **Honors manifest and env allowlists:** Applies `[audit] allow` entries from `moonproof.toml` plus `MOONPROOF_AUDIT_ALLOW`.
 
 ## Programmatic auditing inside simulator tests
 
-Because `moonproof-privacy-audit` is wired directly into `SimWorld`, `Chain`, `ContractChain`, and all 9 language bridges, you can assert privacy guarantees directly inside unit and invariant tests via `static_audit()` and `assert_privacy_clean()`:
+`moonproof-privacy-audit` is wired directly into `SimWorld`, `Chain`, `ContractChain`, and all 9 language bridges. Configure `StaticAuditOptions` (`taint_args`, `allow`) for static checks or `PrivacyAuditMode` (`Off`, `Report`, `Fail`) for dynamic simulator enforcement:
 
 ```rust title="tests/vault_privacy.rs"
+use moonproof_privacy_audit::StaticAuditOptions;
+
 // Inspect the structured ContractAuditReport directly
 let report = chain.static_audit(vault_id).await?;
 assert!(report.findings.is_empty());
 
 // Or fail the test with formatted diagnostics on any Medium/High finding
 chain.assert_privacy_clean(vault_id).await?;
+
+// Customize taint_args and allowlists via StaticAuditOptions
+let opts = StaticAuditOptions {
+    taint_args: true,
+    allow: vec!["MP005::vault.register::ownerSecretKey".to_owned()],
+};
 ```
 
 See the [Circuit Simulator & Invariants guide](/guides/simulator) for multi-language examples across Rust, TypeScript, Python, Go, Kotlin, Swift, C#, Ruby, and Dart/Flutter.
 
-## Configuring `[audit]` & allowlists
+## Configuring `[audit]` & namespace-strict allowlists
 
-When a finding is intentional and reviewed (such as a witness bound as a fresh owner key during registration), suppress it explicitly in `moonproof.toml`:
+When a finding is intentional and reviewed (such as a witness bound as a fresh owner key during registration), suppress it explicitly in `moonproof.toml` or via `MOONPROOF_AUDIT_ALLOW`:
 
 ```toml title="moonproof.toml"
 [audit]
-fail_on = "high" # high | medium | low | none
+fail_on = "high"   # high | medium | med | low | none | off
+taint_args = true  # also treat exported circuit arguments as taint sources (`arg:<name>`)
 allow = [
-  # Format: "<RULE>::<contract>.<circuit>::<witness>" (or prefix match)
   "MP005::identity_registry.registerIdentity::ownerSecretKey",
+  "vault.withdraw::witness:secret",
+  "vault.withdraw::arg:publicNote",
+  "vault.withdraw::field:ProofInput.nonce",
 ]
 
 [test]
-privacy_audit = "fail"
+privacy_audit = "fail" # off | report | fail
 ```
+
+Allowlist matching is **exact and namespace-strict** (not arbitrary prefix matching): namespaces `witness:`, `arg:`, and `field:` never collapse across each other, and `field:<Struct>.<field>` never strips down to the bare struct name. Accepted pattern forms:
+
+- `<RULE>::<contract>.<circuit>::witness:<name>` (or shorthand `<RULE>::<contract>.<circuit>::<name>`, witnesses only)
+- `<contract>.<circuit>::witness:<name>` (or `<contract>.<circuit>::<name>`, witnesses only)
+- `witness:<name>` or `<name>` (witnesses only)
+- `<contract>.<circuit>::arg:<name>` or `arg:<name>`
+- `<contract>.<circuit>::field:<Struct>.<field>` or `field:<Struct>.<field>`
 
 ## Single-command CI gate & GitHub Code Scanning
 
@@ -104,6 +137,8 @@ Combine configuration validation, contract dependency DAG checks, and static pri
 
 ```bash title="Shell"
 moonproof check
+moonproof check --fail-on medium --taint-args
+moonproof check --no-audit   # validate config and contract DAG only
 moonproof check --json
 ```
 
