@@ -129,7 +129,7 @@ export function ArchitectureDiagram() {
               <span className="mp-arch-core-tag">MOONPROOF RUST CORE</span>
               <h3 className="mp-arch-core-title">
                 <code>MoonIr</code> Engine · Bytecode VM · Direct ZKIR v3.2 ·
-                Foundry &amp; Privacy
+                Simulator &amp; Privacy
               </h3>
               <p className="mp-arch-core-sub">
                 3-way differential conformance across 16 compiled fixtures

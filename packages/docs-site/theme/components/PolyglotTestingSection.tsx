@@ -24,12 +24,12 @@ export function PolyglotTestingSection() {
   const panelId = 'mp-polyglot-panel';
 
   return (
-    <section className="mp-section mp-section-alt" id="polyglot-foundry">
+    <section className="mp-section mp-section-alt" id="polyglot-testing">
       <div className="mp-container">
         <div className="mp-section-header">
-          <span className="mp-eyebrow">9-Language Foundry Testing</span>
+          <span className="mp-eyebrow">9-Language Declarative Testing</span>
           <h2 className="mp-section-title">
-            One Rust simulator core. Idiomatic Foundry DSLs in 9 languages.
+            One Rust simulator core. Idiomatic testing DSLs in 9 languages.
           </h2>
           <p className="mp-section-desc">
             Every host SDK shares the exact same <code>SimWorld</code>, scoped
@@ -92,7 +92,7 @@ export function PolyglotTestingSection() {
                 type="button"
                 className={`mp-copy-btn mp-copy-btn-dark${copied ? ' is-copied' : ''}`}
                 onClick={() => void copy(activeLang.code)}
-                aria-label={`Copy ${activeLang.name} Foundry snippet`}
+                aria-label={`Copy ${activeLang.name} testing snippet`}
               >
                 {copied ? 'Copied' : 'Copy'}
               </button>

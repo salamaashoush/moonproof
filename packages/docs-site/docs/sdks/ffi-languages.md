@@ -1,6 +1,6 @@
 ---
 title: Python, Go, Kotlin, Swift, C# & Ruby SDKs
-description: UniFFI-backed Moonproof SDKs for Python, Go, Kotlin, Swift, C#/.NET, and Ruby with prebuilt native binaries, idiomatic Foundry testing, live ZKIR v3.2 checks, layered witnesses, state diffs, privacy audits, 5D profiling, and stateful invariant fuzzing.
+description: UniFFI-backed Moonproof SDKs for Python, Go, Kotlin, Swift, C#/.NET, and Ruby with prebuilt native binaries, ergonomic simulator testing, live ZKIR v3.2 checks, layered witnesses, state diffs, privacy audits, 5D profiling, and stateful invariant fuzzing.
 ---
 
 # Python, Go, Kotlin, Swift, C# & Ruby SDKs
@@ -9,7 +9,7 @@ All six UniFFI host languages ship prebuilt native binaries for Linux (`x86_64`,
 
 Every language works identically with `moonproof init --language <lang>`, `moonproof build`, `moonproof test --coverage --privacy-audit=fail`, and `moonproof check`.
 
-## Foundry API Quick Reference
+## Simulator API Quick Reference
 
 | Language | Execution Mode | ZKIR v3.2 Check | Scoped Witness / Prank / Snapshot | Diffs, Audit & Profiler | Invariant Fuzzing |
 | --- | --- | --- | --- | --- | --- |
@@ -28,13 +28,13 @@ Every language works identically with `moonproof init --language <lang>`, `moonp
 - **Scaffold & Codegen:** `moonproof init my-app --language python` · `moonproof codegen --lang python --out managed/counter/contract`
 - **Modes:** Synchronous `Chain` / `Contract` (ideal for `pytest` and `unittest`) and asynchronous `AsyncChain` / `AsyncContract` (`moonproof.async_simulator(...)`) for `asyncio`.
 
-```python title="tests/test_foundry.py"
+```python title="tests/test_simulator.py"
 import unittest
 import moonproof
 
 
-class FoundryTest(unittest.TestCase):
-    def test_foundry_workflow(self) -> None:
+class SimulatorTest(unittest.TestCase):
+    def test_simulator_workflow(self) -> None:
         # 1. Live ZKIR v3.2 verification enabled on simulator construction
         chain = moonproof.simulator(zkir_check=True)
         counter = chain.deploy(moonproof.load("managed/counter"))
@@ -91,7 +91,7 @@ For `asyncio` suites, swap in `moonproof.async_simulator(zkir_check=True)` and u
 - **Scaffold & Codegen:** `moonproof init my-app --language go` · `moonproof codegen --lang go --out contracts`
 - **Modes:** Synchronous `*Chain` and `*Contract` with functional options (`WithZkirCheck`), `defer`-safe scopes, and zero-dependency `TestingTB` assertions (`RequirePrivacyClean`, `RequireZkirPassed`, `RequireInvariants`, `RequireRevert`).
 
-```go title="foundry_test.go"
+```go title="simulator_test.go"
 package contracts_test
 
 import (
@@ -101,7 +101,7 @@ import (
 	moonproof "github.com/salamaashoush/moonproof-go"
 )
 
-func TestFoundryWorkflow(t *testing.T) {
+func TestSimulatorWorkflow(t *testing.T) {
 	// 1. Live ZKIR v3.2 verification via functional option
 	chain, err := moonproof.NewSimulator(moonproof.WithZkirCheck(true))
 	if err != nil {
@@ -189,7 +189,7 @@ func TestFoundryWorkflow(t *testing.T) {
 - **Scaffold & Codegen:** `moonproof init my-app --language kotlin` · `moonproof codegen --lang kotlin --out src/main/kotlin/contracts`
 - **Modes:** Suspend-first `Chain` and `Contract` designed for `kotlinx.coroutines`, `AutoCloseable` (`simulator().use { ... }`), and a `@DslMarker`-scoped `chain.invariants { ... }` DSL.
 
-```kotlin title="src/test/kotlin/FoundryTest.kt"
+```kotlin title="src/test/kotlin/SimulatorTest.kt"
 import io.moonproof.load
 import io.moonproof.simulator
 import kotlinx.coroutines.runBlocking
@@ -197,9 +197,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class FoundryTest {
+class SimulatorTest {
     @Test
-    fun foundryWorkflow() = runBlocking {
+    fun simulatorWorkflow() = runBlocking {
         simulator().use { chain ->
             chain.setZkirCheck(true)
 
@@ -263,12 +263,12 @@ class FoundryTest {
 Swift's cooperative thread pool defaults to a 512 KiB stack on macOS, which is too small for Halo2 / ZKIR v3.2 circuit synthesis. The Swift SDK transparently dispatches circuit calls (`tx`, `txWithDiff`, `callWithDiff`) onto a dedicated 8 MiB stack worker thread (`runOnLargeStack`) so `setZkirCheck(enabled: true)` works out of the box with zero configuration.
 :::
 
-```swift title="Tests/FoundryTests.swift"
+```swift title="Tests/SimulatorTests.swift"
 import XCTest
 import Moonproof
 
-final class FoundryTests: XCTestCase {
-    func testFoundryWorkflow() async throws {
+final class SimulatorTests: XCTestCase {
+    func testSimulatorWorkflow() async throws {
         let chain = try simulator()
         try chain.setZkirCheck(enabled: true)
 
@@ -329,16 +329,16 @@ final class FoundryTests: XCTestCase {
 - **Scaffold & Codegen:** `moonproof init my-app --language csharp` · `moonproof codegen --lang csharp --out src/Contracts`
 - **Modes:** Async `Task` APIs with `IAsyncDisposable` resource scopes (`BeginSnapshotAsync`, `ScopedPrankAsync`, `ScopedWitnessAsync`), `ContractHandleBase` forwarding, and transparent 8 MB `NativeStackGuard` dispatch on macOS for live ZKIR v3.2 checks.
 
-```csharp title="Tests/FoundryTests.cs"
+```csharp title="Tests/SimulatorTests.cs"
 using System;
 using System.Threading.Tasks;
 using Moonproof;
 using uniffi.moonproof;
 using Xunit;
 
-public sealed class FoundryTests {
+public sealed class SimulatorTests {
     [Fact]
-    public async Task FoundryWorkflow() {
+    public async Task SimulatorWorkflow() {
         using var chain = MoonproofSdk.Simulator();
         chain.SetZkirCheck(true);
 
@@ -405,12 +405,12 @@ public sealed class FoundryTests {
 - **Scaffold & Codegen:** `moonproof init my-app --language ruby` · `moonproof codegen --lang ruby --out lib/contracts`
 - **Modes:** Synchronous Ruby facade with `ensure`-backed resource blocks (`with_witness`, `with_prank`, `with_snapshot`), bang privacy assertions (`assert_privacy_clean!`), and both `instance_eval` block and fluent chaining DSLs for `chain.invariants`.
 
-```ruby title="test/foundry_test.rb"
+```ruby title="test/simulator_test.rb"
 require "minitest/autorun"
 require "moonproof"
 
-class FoundryTest < Minitest::Test
-  def test_foundry_workflow
+class SimulatorTest < Minitest::Test
+  def test_simulator_workflow
     chain = Moonproof.simulator
     chain.zkir_check = true
 

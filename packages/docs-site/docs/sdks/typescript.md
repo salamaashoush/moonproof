@@ -5,7 +5,7 @@ description: Test Midnight contracts with @moonproof/node and @moonproof/test (B
 
 # TypeScript, Node & Browser WASM
 
-Moonproof ships a modular npm ecosystem covering native Bun/Node execution, Foundry-grade contract testing, browser WebAssembly, local/remote proving, headless wallet discovery, and React UI bindings.
+Moonproof ships a modular npm ecosystem covering native Bun/Node execution, declarative contract testing, browser WebAssembly, local/remote proving, headless wallet discovery, and React UI bindings.
 
 ## Package Ecosystem
 
@@ -21,7 +21,7 @@ Moonproof ships a modular npm ecosystem covering native Bun/Node execution, Foun
 | **`@moonproof/wallet-ui`** | Browser | Framework-agnostic Shadow DOM `ConnectDialog`, `AccountPicker`, and theme presets. |
 | **`@moonproof/react`** | React 18/19 | `MoonproofProvider`, `useWallet`, `useWallets`, `useBalances`, `ConnectButton`, and `ConnectModal`. |
 
-## Foundry Testing with `@moonproof/test`
+## Simulator Testing with `@moonproof/test`
 
 Scaffolded TypeScript projects (`moonproof init my-app --language typescript`) run Bun Test or Vitest automatically through `moonproof test` with typed fixtures generated from your compiled `contract.mpir` (`MoonIr`). `@moonproof/test` re-exports `@moonproof/node/test` and is auto-injected under the `moonproof/test` specifier when running via `moonproof test`.
 
@@ -107,7 +107,7 @@ test("layered witnesses with closure and await using scopes", async ({ deploy })
 
 ### Structured State Diffs, Privacy Audits, Cheatcodes & 5D Profiling
 
-```ts title="tests/foundry-suite.test.ts"
+```ts title="tests/simulator-suite.test.ts"
 import { test, expect, withPrank, withSnapshot } from "@moonproof/test";
 import { NIGHT } from "@moonproof/node";
 

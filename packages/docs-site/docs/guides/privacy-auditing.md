@@ -80,7 +80,7 @@ assert!(report.findings.is_empty());
 chain.assert_privacy_clean(vault_id).await?;
 ```
 
-See the [Foundry-Grade Simulator guide](/guides/foundry-simulator) for multi-language examples across Rust, TypeScript, Python, Go, Kotlin, Swift, C#, Ruby, and Dart/Flutter.
+See the [Circuit Simulator & Invariants guide](/guides/simulator) for multi-language examples across Rust, TypeScript, Python, Go, Kotlin, Swift, C#, Ruby, and Dart/Flutter.
 
 ## Configuring `[audit]` & allowlists
 

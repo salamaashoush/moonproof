@@ -1,13 +1,13 @@
 ---
 title: Overview
-description: Native Rust developer framework, register bytecode VM, direct ZKIR v3.2 compiler, Foundry-grade simulator, privacy auditor, 5D profiler, and 9-language SDK for Midnight.
+description: Native Rust developer framework, register bytecode VM, direct ZKIR v3.2 compiler, circuit simulator, privacy auditor, 5D profiler, and 9-language SDK for Midnight.
 ---
 
 # Overview
 
 Moonproof is an independent Rust developer framework and zero-knowledge toolchain for the [Midnight](https://midnight.network) blockchain. A single native binary (`moonproof`) and shared Rust runtime engine cover the entire Compact contract lifecycle from scaffolding and millisecond simulation to privacy auditing, circuit profiling, package management, deployment, and local or HTTP proving.
 
-Every layer above the core engine, including the CLI, LSP, MCP server, Foundry-grade simulator, browser playground, and 9-language SDK bindings, delegates to the same Rust execution and verification stack with zero Node.js runtime requirement.
+Every layer above the core engine, including the CLI, LSP, MCP server, circuit simulator, browser playground, and 9-language SDK bindings, delegates to the same Rust execution and verification stack with zero Node.js runtime requirement.
 
 ## Choose your path
 
@@ -16,7 +16,7 @@ Pick the workflow that matches how your team builds on Midnight:
 | If you are... | Start here | What you get |
 | --- | --- | --- |
 | **Writing Compact contracts** | [60-Second Quickstart](/getting-started/quickstart) | Scaffold a project, compile `contract.mpir`, run millisecond simulator tests, audit privacy (`MP001`–`MP005`), and profile Halo2 `k` budgets. |
-| **Testing & fuzzing contract state** | [Foundry-Grade Simulator](/guides/foundry-simulator) | In-process `SimWorld`, live ZKIR constraint checking, cheatcodes, state diffs, snapshots, and stateful invariant fuzzing with delta shrinking. |
+| **Testing & fuzzing contract state** | [Circuit Simulator & Invariants](/guides/simulator) | In-process `SimWorld`, live ZKIR constraint checking, cheatcodes, state diffs, snapshots, and stateful invariant fuzzing with delta shrinking. |
 | **Building a backend or app SDK** | [Multi-Language SDKs](/sdks/overview) | Typed contract bindings and shared simulator/client engines for Rust, TypeScript, Python, Go, Kotlin, Swift, C#, Ruby, and [Dart/Flutter](/sdks/dart-flutter). |
 | **Shipping a web or mobile dApp** | [Wallets, Faucet & Networks](/guides/wallets-and-networks) | Universal CAIP-372 wallet discovery (`@moonproof/wallet`), Shadow DOM connect modal (`@moonproof/wallet-ui`), React hooks (`@moonproof/react`), and Flutter wallet support. |
 | **Running CI security & cost gates** | [Privacy Auditing](/guides/privacy-auditing) & [Profiling](/guides/profiling) | Static + dynamic privacy leak checks (`MP001`–`MP005`, SARIF 2.1.0), 85% `k`-cliff warnings, 5D block-budget checks, and `.moonproof-profile` regression gates. |
@@ -29,7 +29,7 @@ Pick the workflow that matches how your team builds on Midnight:
 | **Native CLI (32 commands)** | `moonproof` (`crates/cli`) | Single binary covering `init`, `pkg`, `build`, `codegen`, `watch`, `test`, `check`, `audit`, `profile`, `fmt`, `fixup`, `lsp`, `mcp`, `agent`, `deploy`, `verify`, `contract`, `wallet`, `faucet`, `network`, `dev`, `console`, `run`, `tx`, `inspect`, `prove`, `toolchain`, `config`, `doctor`, `status`, `completions`, and `version`. |
 | **MoonVM Bytecode Executor** | `moonproof-runtime` (`crates/runtime`) | Lazy flat register-slot bytecode compiler (`bytecode.rs`) over `MoonIr` delivering **19x faster reads** and **7.6x faster constructors** with automatic AST fallback and bit-identical Ledger 9 equivalence. |
 | **Direct `MoonIr` to ZKIR v3.2 Compiler** | `moonproof-zkir-compiler` (`crates/zkir-compiler`) | Compiles `MoonIr` directly to Midnight ZKIR v3.2 with **16/16 Compact fixture parity**, static `Fold`/`Map` unrolling, SSA constant folding/CSE, Rayon parallel compilation, and Halo2 `k`-reducing optimizations. |
-| **Foundry-Grade Simulator** | `moonproof-simulator`, `moonproof-testkit` | In-process `SimWorld` with live ZKIR constraint verification, cheatcodes (`prank`, `warp`, snapshots), ledger state diffs, 5D `SimProfiler`, and stateful invariant fuzzing with automatic counterexample shrinking. See [Foundry-Grade Simulator](/guides/foundry-simulator). |
+| **Circuit Simulator & Invariants** | `moonproof-simulator`, `moonproof-testkit` | In-process `SimWorld` with live ZKIR constraint verification, cheatcodes (`prank`, `warp`, snapshots), ledger state diffs, 5D `SimProfiler`, and stateful invariant fuzzing with automatic counterexample shrinking. See [Circuit Simulator & Invariants](/guides/simulator). |
 | **Privacy Auditor (`MP001`–`MP005`)** | `moonproof-privacy-audit` (`crates/privacy-audit`) | Zero-ledger inter-procedural static taint analyzer (human, JSON, SARIF 2.1.0) plus dynamic runtime transcript leak checking across CLI, LSP, browser playground, and all 9 SDK languages. |
 | **5D Circuit & DUST Profiler** | `moonproof profile` + `SimProfiler` | Exact Halo2 `k`/row analysis, 85% `k`-cliff headroom alerts, 5D per-transaction block budget checks, DUST fee estimates, `.moonproof-profile` CI diffs, and live simulator profiling. |
 | **Compact Package Manager** | `moonproof pkg` | Node-free dependency manager (`path`, `git`, HTTPS `npm` tarballs) with canonical SHA-256 `moonproof.lock`, pragma checks, and automatic `COMPACT_PATH` wiring. |

@@ -11,7 +11,7 @@
  *   5. proof-api   HTTP route table in reference/proof-server.md matches crates/proof-server/src/lib.rs
  *   6. audit-rules every MP00* rule in crates/privacy-audit/src/lib.rs is documented in guides/privacy-auditing.md
  *   7. llms.txt    docs/public/llms.txt and docs/public/llms-full.txt exist and cover all doc pages
- *   8. hygiene     no stale runtime-ir.cbor / RuntimeIr, no off-scope chain terms, and no internal RFC/Phase/Wave tags
+ *   8. hygiene     no stale runtime-ir.cbor / RuntimeIr, no off-scope chain or third-party framework brand terms, and no internal RFC/Phase/Wave tags
  *
  * Run: bun run check (from packages/docs-site) or bun run docs:check (from repo root)
  */
@@ -357,6 +357,10 @@ const HYGIENE_RULES: Array<{ re: RegExp; reason: string; stripUrls?: boolean }> 
     re: /\bpact\b/i,
     reason: 'mentions off-scope language term (Moonproof docs are strictly Compact / Midnight-focused)',
     stripUrls: true,
+  },
+  {
+    re: /\bfoundry\b/i,
+    reason: 'mentions third-party framework brand term (use Moonproof-native simulator / testing terminology)',
   },
   {
     re: /\bRFC-\d+\b/i,

@@ -405,8 +405,8 @@ export function InspectorShowcaseSection() {
         </div>
 
         <div className="mp-arch-footer">
-          <Link href="/guides/foundry-simulator" className="mp-inline-link">
-            Foundry Simulator &amp; Invariants
+          <Link href="/guides/simulator" className="mp-inline-link">
+            Simulator &amp; Invariants
             <span aria-hidden="true">→</span>
           </Link>
           <Link href="/guides/privacy-auditing" className="mp-inline-link">

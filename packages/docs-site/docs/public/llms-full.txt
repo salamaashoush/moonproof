@@ -10,7 +10,7 @@
 
 Moonproof is an independent Rust developer framework and zero-knowledge toolchain for the [Midnight](https://midnight.network) blockchain. A single native binary (`moonproof`) and shared Rust runtime engine cover the entire Compact contract lifecycle from scaffolding and millisecond simulation to privacy auditing, circuit profiling, package management, deployment, and local or HTTP proving.
 
-Every layer above the core engine, including the CLI, LSP, MCP server, Foundry-grade simulator, browser playground, and 9-language SDK bindings, delegates to the same Rust execution and verification stack with zero Node.js runtime requirement.
+Every layer above the core engine, including the CLI, LSP, MCP server, circuit simulator, browser playground, and 9-language SDK bindings, delegates to the same Rust execution and verification stack with zero Node.js runtime requirement.
 
 ## Choose your path
 
@@ -19,7 +19,7 @@ Pick the workflow that matches how your team builds on Midnight:
 | If you are... | Start here | What you get |
 | --- | --- | --- |
 | **Writing Compact contracts** | [60-Second Quickstart](/getting-started/quickstart) | Scaffold a project, compile `contract.mpir`, run millisecond simulator tests, audit privacy (`MP001`–`MP005`), and profile Halo2 `k` budgets. |
-| **Testing & fuzzing contract state** | [Foundry-Grade Simulator](/guides/foundry-simulator) | In-process `SimWorld`, live ZKIR constraint checking, cheatcodes, state diffs, snapshots, and stateful invariant fuzzing with delta shrinking. |
+| **Testing & fuzzing contract state** | [Circuit Simulator & Invariants](/guides/simulator) | In-process `SimWorld`, live ZKIR constraint checking, cheatcodes, state diffs, snapshots, and stateful invariant fuzzing with delta shrinking. |
 | **Building a backend or app SDK** | [Multi-Language SDKs](/sdks/overview) | Typed contract bindings and shared simulator/client engines for Rust, TypeScript, Python, Go, Kotlin, Swift, C#, Ruby, and [Dart/Flutter](/sdks/dart-flutter). |
 | **Shipping a web or mobile dApp** | [Wallets, Faucet & Networks](/guides/wallets-and-networks) | Universal CAIP-372 wallet discovery (`@moonproof/wallet`), Shadow DOM connect modal (`@moonproof/wallet-ui`), React hooks (`@moonproof/react`), and Flutter wallet support. |
 | **Running CI security & cost gates** | [Privacy Auditing](/guides/privacy-auditing) & [Profiling](/guides/profiling) | Static + dynamic privacy leak checks (`MP001`–`MP005`, SARIF 2.1.0), 85% `k`-cliff warnings, 5D block-budget checks, and `.moonproof-profile` regression gates. |
@@ -32,7 +32,7 @@ Pick the workflow that matches how your team builds on Midnight:
 | **Native CLI (32 commands)** | `moonproof` (`crates/cli`) | Single binary covering `init`, `pkg`, `build`, `codegen`, `watch`, `test`, `check`, `audit`, `profile`, `fmt`, `fixup`, `lsp`, `mcp`, `agent`, `deploy`, `verify`, `contract`, `wallet`, `faucet`, `network`, `dev`, `console`, `run`, `tx`, `inspect`, `prove`, `toolchain`, `config`, `doctor`, `status`, `completions`, and `version`. |
 | **MoonVM Bytecode Executor** | `moonproof-runtime` (`crates/runtime`) | Lazy flat register-slot bytecode compiler (`bytecode.rs`) over `MoonIr` delivering **19x faster reads** and **7.6x faster constructors** with automatic AST fallback and bit-identical Ledger 9 equivalence. |
 | **Direct `MoonIr` to ZKIR v3.2 Compiler** | `moonproof-zkir-compiler` (`crates/zkir-compiler`) | Compiles `MoonIr` directly to Midnight ZKIR v3.2 with **16/16 Compact fixture parity**, static `Fold`/`Map` unrolling, SSA constant folding/CSE, Rayon parallel compilation, and Halo2 `k`-reducing optimizations. |
-| **Foundry-Grade Simulator** | `moonproof-simulator`, `moonproof-testkit` | In-process `SimWorld` with live ZKIR constraint verification, cheatcodes (`prank`, `warp`, snapshots), ledger state diffs, 5D `SimProfiler`, and stateful invariant fuzzing with automatic counterexample shrinking. See [Foundry-Grade Simulator](/guides/foundry-simulator). |
+| **Circuit Simulator & Invariants** | `moonproof-simulator`, `moonproof-testkit` | In-process `SimWorld` with live ZKIR constraint verification, cheatcodes (`prank`, `warp`, snapshots), ledger state diffs, 5D `SimProfiler`, and stateful invariant fuzzing with automatic counterexample shrinking. See [Circuit Simulator & Invariants](/guides/simulator). |
 | **Privacy Auditor (`MP001`–`MP005`)** | `moonproof-privacy-audit` (`crates/privacy-audit`) | Zero-ledger inter-procedural static taint analyzer (human, JSON, SARIF 2.1.0) plus dynamic runtime transcript leak checking across CLI, LSP, browser playground, and all 9 SDK languages. |
 | **5D Circuit & DUST Profiler** | `moonproof profile` + `SimProfiler` | Exact Halo2 `k`/row analysis, 85% `k`-cliff headroom alerts, 5D per-transaction block budget checks, DUST fee estimates, `.moonproof-profile` CI diffs, and live simulator profiling. |
 | **Compact Package Manager** | `moonproof pkg` | Node-free dependency manager (`path`, `git`, HTTPS `npm` tarballs) with canonical SHA-256 `moonproof.lock`, pragma checks, and automatic `COMPACT_PATH` wiring. |
@@ -235,7 +235,7 @@ moonproof test -vvv
 ```
 
 :::tip
-Need cheatcodes (`prank`, `warp`, snapshots), ledger state diffs, live ZKIR constraint verification, or stateful invariant fuzzing with automatic counterexample shrinking? See the [Foundry-Grade Simulator guide](/guides/foundry-simulator).
+Need cheatcodes (`prank`, `warp`, snapshots), ledger state diffs, live ZKIR constraint verification, or stateful invariant fuzzing with automatic counterexample shrinking? See the [Circuit Simulator & Invariants guide](/guides/simulator).
 :::
 
 ## 4. Audit privacy & profile circuit budgets
@@ -289,7 +289,7 @@ moonproof dev stop
 
 ## Next steps
 
-- [Foundry-Grade Simulator](/guides/foundry-simulator): add cheatcodes, live ZKIR verification, state diffs, and stateful invariant fuzzing.
+- [Circuit Simulator & Invariants](/guides/simulator): add cheatcodes, live ZKIR verification, state diffs, and stateful invariant fuzzing.
 - [Testing, Tracing & Coverage](/guides/testing-and-coverage): configure deep IR branch/assert coverage and multi-process test aggregation.
 - [Privacy Auditing](/guides/privacy-auditing): enforce `MP001`–`MP005` in CLI, LSP, simulator tests, and GitHub Code Scanning.
 - [Circuit & DUST Profiling](/guides/profiling): track Halo2 `k` cliffs and 5D block budgets in CLI and `SimProfiler`.
@@ -462,13 +462,13 @@ moonproof network use localdev --scope project
 
 ---
 
-<!-- Source: /guides/foundry-simulator -->
+<!-- Source: /guides/simulator -->
 
-# Foundry-Grade Simulator
+# Circuit Simulator & Invariants
 
 Moonproof executes Midnight Compact contracts (`contract.mpir` / `MoonIr`) directly in memory on **MoonVM** in microseconds, with no Docker containers, no local node, and no full SNARK proving required during iteration.
 
-Beyond familiar Foundry ergonomics (atomic snapshots, time travel, caller impersonation, balance overrides, state diffs, and stateful invariant fuzzing), the simulator is built natively for **Midnight's ZK architecture**: live ZKIR v3.2 constraint verification, layered private witness overrides, full decoding across all 7 ledger ADTs, programmatic `MP001`–`MP005` privacy audits, and 5D Halo2 `k` profiling.
+Built natively for **Midnight's ZK architecture**, the simulator pairs fast state-testing primitives (atomic snapshots, time travel, caller impersonation, balance overrides, structured state diffs, and stateful invariant fuzzing) with live ZKIR v3.2 constraint verification, layered private witness overrides, full decoding across all 7 ledger ADTs, programmatic `MP001`–`MP005` privacy audits, and 5D Halo2 `k` profiling.
 
 **Jump to:** [1. `SimWorld` & `Chain`](#1-multi-contract-simworld--chain) · [2. Live ZKIR v3.2 Check](#2-live-zkir-v32-constraint-verification-set_zkir_check) · [3. Dynamic Witnesses](#3-layered-dynamic-witnesses-dynamicwitnesses) · [4. 7-ADT State Diffs](#4-structured-7-adt-state-diffs--ledger-inspection) · [5. Cheatcodes](#5-cheatcodes) · [6. Privacy Audits](#6-programmatic-static-privacy-audits-mp001mp005) · [7. 5D `SimProfiler`](#7-in-simulator-5d-simprofiler) · [8. Invariant Fuzzing](#8-stateful-invariant-fuzzing--delta-debugging-shrinking)
 
@@ -692,7 +692,7 @@ You can also request diffs explicitly or inspect the entire chain:
 
 ### Example Diff Output
 
-`ContractStateDiff::pretty()` formats deterministic Foundry-style `+` (added), `-` (removed), and `~` (modified) lines sorted alphabetically by field name:
+`ContractStateDiff::pretty()` formats deterministic `+` (added), `-` (removed), and `~` (modified) lines sorted alphabetically by field name:
 
 ```text title="ContractStateDiff::pretty() output"
 adder (0x9a4f...c812):
@@ -992,7 +992,7 @@ FAIL: invariant `total_below_40` violated on run 2 (seed=0x00000000deadbef1): ad
       ~ total: 0x00... -> 0x2b...
 ```
 
-### Idiomatic Invariant & Foundry DSL Across All 9 Languages
+### Idiomatic Simulator & Invariant DSL Across All 9 Languages
 
 Every language SDK wraps the same `ChainInvariantSession` pull-stepper with native idioms:
 
@@ -1024,7 +1024,7 @@ Every language SDK wraps the same `ChainInvariantSession` pull-stepper with nati
 
 Moonproof separates fast local contract testing from Docker sandbox and testnet integration runs while keeping the **exact same contract API** across every execution layer.
 
-> **Looking for in-test simulator APIs?** For live ZKIR v3.2 verification (`set_zkir_check`), layered dynamic witnesses, 7-ADT state diffs, cheatcodes (`warp`, `deal`, `prank`), in-test static privacy audits, 5D profiling, and delta-debugged invariant fuzzing, see the [Foundry-Grade Simulator](/guides/foundry-simulator) guide.
+> **Looking for in-test simulator APIs?** For live ZKIR v3.2 verification (`set_zkir_check`), layered dynamic witnesses, 7-ADT state diffs, cheatcodes (`warp`, `deal`, `prank`), in-test static privacy audits, 5D profiling, and delta-debugged invariant fuzzing, see the [Circuit Simulator & Invariants](/guides/simulator) guide.
 
 ## Three Execution Layers
 
@@ -1146,11 +1146,11 @@ coverage_min = 80.0
 privacy_audit = "fail"
 ```
 
-## Foundry-Grade Simulator & 9-Language Declarative Testing
+## Circuit Simulator & 9-Language Declarative Testing
 
 `moonproof test` handles orchestration, traces, coverage, and network switching from the CLI. Inside your test code, the simulator and SDKs provide declarative testing primitives.
 
-- Read [Foundry-Grade Simulator](/guides/foundry-simulator) for multi-contract `SimWorld` and `Chain` snapshots, live ZKIR v3.2 checking (`set_zkir_check`), layered `DynamicWitnesses`, structured 7-ADT state diffs (`call_with_diff` and `diff_since`), `MP001`–`MP005` privacy audits, 5D `SimProfiler`, and delta-debugged invariant fuzzing. Rust `Chain` provides `warp`, `deal`, `prank`, `start_prank`, `stop_prank`, and `with_snapshot`, while the 8 host-language SDKs add scoped `with_prank` / `withPrank` / `prank_scope` guards.
+- Read [Circuit Simulator & Invariants](/guides/simulator) for multi-contract `SimWorld` and `Chain` snapshots, live ZKIR v3.2 checking (`set_zkir_check`), layered `DynamicWitnesses`, structured 7-ADT state diffs (`call_with_diff` and `diff_since`), `MP001`–`MP005` privacy audits, 5D `SimProfiler`, and delta-debugged invariant fuzzing. Rust `Chain` provides `warp`, `deal`, `prank`, `start_prank`, `stop_prank`, and `with_snapshot`, while the 8 host-language SDKs add scoped `with_prank` / `withPrank` / `prank_scope` guards.
 - Read [Multi-Language SDK Overview](/sdks/overview) to see how Rust, TypeScript/Node/WASM, Python, Go, Kotlin, Swift, C#, Ruby, and Dart/Flutter share the same `chain_from_env` / `ChainFromEnv` abstraction, scoped snapshot/witness/prank guards, and zero-callback pull-stepper invariant DSLs.
 
 ---
@@ -1234,7 +1234,7 @@ assert!(report.findings.is_empty());
 chain.assert_privacy_clean(vault_id).await?;
 ```
 
-See the [Foundry-Grade Simulator guide](/guides/foundry-simulator) for multi-language examples across Rust, TypeScript, Python, Go, Kotlin, Swift, C#, Ruby, and Dart/Flutter.
+See the [Circuit Simulator & Invariants guide](/guides/simulator) for multi-language examples across Rust, TypeScript, Python, Go, Kotlin, Swift, C#, Ruby, and Dart/Flutter.
 
 ## Configuring `[audit]` & allowlists
 
@@ -1389,7 +1389,7 @@ if let Some(k) = deposit.halo2_k {
 ```
 
 :::tip
-Enable `zkir_check` on your simulator chain to populate `halo2_k` and `zkir_instructions` automatically alongside live constraint verification. See the [Foundry-Grade Simulator guide](/guides/foundry-simulator) for details.
+Enable `zkir_check` on your simulator chain to populate `halo2_k` and `zkir_instructions` automatically alongside live constraint verification. See the [Circuit Simulator & Invariants guide](/guides/simulator) for details.
 :::
 
 ---
@@ -1875,9 +1875,9 @@ export function App() {
 
 Moonproof generates strongly typed contract bindings for **9 target languages** from a single compiled Midnight contract (`contract.mpir` / `MoonIr`), backed by one shared Rust execution, proving, auditing, and simulator engine.
 
-## 9-Language Capability & Foundry Ergonomics Matrix
+## 9-Language Capability & Simulator Matrix
 
-Every language exposes the same six Foundry testing pillars (live ZKIR v3.2 verification, layered dynamic witnesses, structured per-contract state diffs, static `MP001`–`MP005` privacy auditing, 5D execution profiling, and stateful invariant fuzzing with delta-debugging shrinking) wrapped in each language's native idioms.
+Every language exposes the same six declarative testing pillars (live ZKIR v3.2 verification, layered dynamic witnesses, structured per-contract state diffs, static `MP001`–`MP005` privacy auditing, 5D execution profiling, and stateful invariant fuzzing with delta-debugging shrinking) wrapped in each language's native idioms.
 
 | Language | Bridge | Scoped Resource Idiom | Invariant Fuzzing DSL | Test Runner Integration |
 | --- | --- | --- | --- | --- |
@@ -1889,7 +1889,7 @@ Every language exposes the same six Foundry testing pillars (live ZKIR v3.2 veri
 | [**Swift**](/sdks/ffi-languages#swift) | UniFFI XCFramework | `async` closures (`withWitness`, `withPrank`, `withSnapshot`) | `@resultBuilder` `chain.invariants { Action(...) {}; Invariant(...) {} }` | `swift test` / `XCTest` (`invariantAssert`) |
 | [**C# / .NET**](/sdks/ffi-languages#c-and-net) | UniFFI P/Invoke | `await using (await handle.ScopedWitnessAsync(...))`, `BeginSnapshotAsync()`, `ScopedPrankAsync()` | Fluent `chain.Invariants().Action(...).Invariant(...).RunAsync(...)` | `dotnet test` / xUnit (`EnsurePassed()`) |
 | [**Ruby**](/sdks/ffi-languages#ruby) | UniFFI FFI | `ensure`-backed blocks (`with_witness`, `with_prank`, `with_snapshot`) | `instance_eval` block & fluent `chain.invariants { action(...) {}; invariant(...) {} }` | Minitest / RSpec (`assert_privacy_clean!`) |
-| [**Dart / Flutter**](/sdks/dart-flutter) | `flutter_rust_bridge` (FRB) | `finally`-backed async closures (`withWitness`, `withPrank`, `withSnapshot`) | Cascade `chain.invariants()..action(..)..invariant(..)` & fluent chaining | `dart test` / `flutter test` (`expect*` Foundry helpers) |
+| [**Dart / Flutter**](/sdks/dart-flutter) | `flutter_rust_bridge` (FRB) | `finally`-backed async closures (`withWitness`, `withPrank`, `withSnapshot`) | Cascade `chain.invariants()..action(..)..invariant(..)` & fluent chaining | `dart test` / `flutter test` (`expect*` simulator helpers) |
 
 ## One Core, Zero Foreign Callbacks
 
@@ -1900,7 +1900,7 @@ Moonproof avoids both traps with a two-layer architecture:
 1. **Unified core (`moonproof-testkit`)**: All simulator state, Ledger execution, live ZKIR v3.2 verification (`set_zkir_check(true)`), layered `DynamicWitnesses`, structured `ContractStateDiff` computation, static `MP001`–`MP005` analysis, and 5D profiling live in one Rust crate.
 2. **Pull-stepper invariant engine (`ChainInvariantSession`)**: Instead of invoking foreign language closures from inside Rust, the Rust fuzzer and delta-debugging shrinker expose a pull-based state machine (`next_step` -> `RunAction` | `CheckInvariant` | `Finished` -> `submit_action` / `submit_invariant`). Each host SDK drives this loop natively on its own runtime (Tokio, Bun/Node event loop, Python sync/`asyncio`, Go goroutines, Kotlin coroutines, Swift structured concurrency, .NET `Task`, Ruby VM, or Dart isolates) with zero cross-FFI callback re-entrancy.
 
-For an architectural deep dive into all six Foundry capabilities and how to design multi-contract invariant suites, see the [Foundry Simulator & Verification Guide](/guides/foundry-simulator).
+For an architectural deep dive into all six simulator capabilities and how to design multi-contract invariant suites, see the [Circuit Simulator & Invariants Guide](/guides/simulator).
 
 ## Supported Packages & Transports
 
@@ -1962,8 +1962,8 @@ Every language runtime exposes the same chain switching and instrumentation mode
 
 - [Rust SDK](/sdks/rust): codegen handles, `moonproof_testkit::Chain`, `moonproof_simulator::SimWorld`, async invariant builder
 - [TypeScript, Node & Browser WASM](/sdks/typescript): `@moonproof/node`, `@moonproof/test`, `await using` scopes, `@moonproof/wasm`, `@moonproof/wallet`, `@moonproof/react`
-- [Python, Go, Kotlin, Swift, C# & Ruby SDKs](/sdks/ffi-languages): all six UniFFI languages with native Foundry ergonomics
-- [Dart & Flutter SDK](/sdks/dart-flutter): `moonproof_sdk` via `flutter_rust_bridge`, Dart Foundry testing, and mobile wallet integration
+- [Python, Go, Kotlin, Swift, C# & Ruby SDKs](/sdks/ffi-languages): all six UniFFI languages with ergonomic simulator APIs
+- [Dart & Flutter SDK](/sdks/dart-flutter): `moonproof_sdk` via `flutter_rust_bridge`, pure-Dart simulator testing, and mobile wallet integration
 
 ---
 
@@ -1971,7 +1971,7 @@ Every language runtime exposes the same chain switching and instrumentation mode
 
 # Rust SDK
 
-Moonproof exposes a single top-level application crate (`moonproof`) alongside dedicated testing crates (`moonproof-test`, `moonproof-testkit`, and `moonproof-simulator`) so your project gets both zero-boilerplate generated contract clients and full Foundry-grade simulator control.
+Moonproof exposes a single top-level application crate (`moonproof`) alongside dedicated testing crates (`moonproof-test`, `moonproof-testkit`, and `moonproof-simulator`) so your project gets both zero-boilerplate generated contract clients and full circuit simulator control.
 
 ## Adding the Dependencies
 
@@ -2032,7 +2032,7 @@ async fn increment_advances_round_in_sandbox(mut ctx: moonproof_test::TestContex
 
 Run simulator tests with `moonproof test` and sandbox integration tests with `moonproof test --integration`.
 
-## Foundry-Grade Testing with `moonproof_testkit::Chain`
+## Declarative Testing with `moonproof_testkit::Chain`
 
 For multi-contract test suites, live ZKIR v3.2 verification, dynamic witness injection, state diffs, static privacy audits, 5D profiling, cheatcodes, and invariant fuzzing, work directly with `moonproof_testkit::Chain` (async, also powering all foreign SDKs) or `moonproof_simulator::SimWorld` (sync).
 
@@ -2313,7 +2313,7 @@ println!("{}", world.profiler().pretty_table());
 
 # TypeScript, Node & Browser WASM
 
-Moonproof ships a modular npm ecosystem covering native Bun/Node execution, Foundry-grade contract testing, browser WebAssembly, local/remote proving, headless wallet discovery, and React UI bindings.
+Moonproof ships a modular npm ecosystem covering native Bun/Node execution, declarative contract testing, browser WebAssembly, local/remote proving, headless wallet discovery, and React UI bindings.
 
 ## Package Ecosystem
 
@@ -2329,7 +2329,7 @@ Moonproof ships a modular npm ecosystem covering native Bun/Node execution, Foun
 | **`@moonproof/wallet-ui`** | Browser | Framework-agnostic Shadow DOM `ConnectDialog`, `AccountPicker`, and theme presets. |
 | **`@moonproof/react`** | React 18/19 | `MoonproofProvider`, `useWallet`, `useWallets`, `useBalances`, `ConnectButton`, and `ConnectModal`. |
 
-## Foundry Testing with `@moonproof/test`
+## Simulator Testing with `@moonproof/test`
 
 Scaffolded TypeScript projects (`moonproof init my-app --language typescript`) run Bun Test or Vitest automatically through `moonproof test` with typed fixtures generated from your compiled `contract.mpir` (`MoonIr`). `@moonproof/test` re-exports `@moonproof/node/test` and is auto-injected under the `moonproof/test` specifier when running via `moonproof test`.
 
@@ -2415,7 +2415,7 @@ test("layered witnesses with closure and await using scopes", async ({ deploy })
 
 ### Structured State Diffs, Privacy Audits, Cheatcodes & 5D Profiling
 
-```ts title="tests/foundry-suite.test.ts"
+```ts title="tests/simulator-suite.test.ts"
 import { test, expect, withPrank, withSnapshot } from "@moonproof/test";
 import { NIGHT } from "@moonproof/node";
 
@@ -2605,7 +2605,7 @@ All six UniFFI host languages ship prebuilt native binaries for Linux (`x86_64`,
 
 Every language works identically with `moonproof init --language <lang>`, `moonproof build`, `moonproof test --coverage --privacy-audit=fail`, and `moonproof check`.
 
-## Foundry API Quick Reference
+## Simulator API Quick Reference
 
 | Language | Execution Mode | ZKIR v3.2 Check | Scoped Witness / Prank / Snapshot | Diffs, Audit & Profiler | Invariant Fuzzing |
 | --- | --- | --- | --- | --- | --- |
@@ -2624,13 +2624,13 @@ Every language works identically with `moonproof init --language <lang>`, `moonp
 - **Scaffold & Codegen:** `moonproof init my-app --language python` · `moonproof codegen --lang python --out managed/counter/contract`
 - **Modes:** Synchronous `Chain` / `Contract` (ideal for `pytest` and `unittest`) and asynchronous `AsyncChain` / `AsyncContract` (`moonproof.async_simulator(...)`) for `asyncio`.
 
-```python title="tests/test_foundry.py"
+```python title="tests/test_simulator.py"
 import unittest
 import moonproof
 
 
-class FoundryTest(unittest.TestCase):
-    def test_foundry_workflow(self) -> None:
+class SimulatorTest(unittest.TestCase):
+    def test_simulator_workflow(self) -> None:
         # 1. Live ZKIR v3.2 verification enabled on simulator construction
         chain = moonproof.simulator(zkir_check=True)
         counter = chain.deploy(moonproof.load("managed/counter"))
@@ -2687,7 +2687,7 @@ For `asyncio` suites, swap in `moonproof.async_simulator(zkir_check=True)` and u
 - **Scaffold & Codegen:** `moonproof init my-app --language go` · `moonproof codegen --lang go --out contracts`
 - **Modes:** Synchronous `*Chain` and `*Contract` with functional options (`WithZkirCheck`), `defer`-safe scopes, and zero-dependency `TestingTB` assertions (`RequirePrivacyClean`, `RequireZkirPassed`, `RequireInvariants`, `RequireRevert`).
 
-```go title="foundry_test.go"
+```go title="simulator_test.go"
 package contracts_test
 
 import (
@@ -2697,7 +2697,7 @@ import (
 	moonproof "github.com/salamaashoush/moonproof-go"
 )
 
-func TestFoundryWorkflow(t *testing.T) {
+func TestSimulatorWorkflow(t *testing.T) {
 	// 1. Live ZKIR v3.2 verification via functional option
 	chain, err := moonproof.NewSimulator(moonproof.WithZkirCheck(true))
 	if err != nil {
@@ -2785,7 +2785,7 @@ func TestFoundryWorkflow(t *testing.T) {
 - **Scaffold & Codegen:** `moonproof init my-app --language kotlin` · `moonproof codegen --lang kotlin --out src/main/kotlin/contracts`
 - **Modes:** Suspend-first `Chain` and `Contract` designed for `kotlinx.coroutines`, `AutoCloseable` (`simulator().use { ... }`), and a `@DslMarker`-scoped `chain.invariants { ... }` DSL.
 
-```kotlin title="src/test/kotlin/FoundryTest.kt"
+```kotlin title="src/test/kotlin/SimulatorTest.kt"
 import io.moonproof.load
 import io.moonproof.simulator
 import kotlinx.coroutines.runBlocking
@@ -2793,9 +2793,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class FoundryTest {
+class SimulatorTest {
     @Test
-    fun foundryWorkflow() = runBlocking {
+    fun simulatorWorkflow() = runBlocking {
         simulator().use { chain ->
             chain.setZkirCheck(true)
 
@@ -2859,12 +2859,12 @@ class FoundryTest {
 Swift's cooperative thread pool defaults to a 512 KiB stack on macOS, which is too small for Halo2 / ZKIR v3.2 circuit synthesis. The Swift SDK transparently dispatches circuit calls (`tx`, `txWithDiff`, `callWithDiff`) onto a dedicated 8 MiB stack worker thread (`runOnLargeStack`) so `setZkirCheck(enabled: true)` works out of the box with zero configuration.
 :::
 
-```swift title="Tests/FoundryTests.swift"
+```swift title="Tests/SimulatorTests.swift"
 import XCTest
 import Moonproof
 
-final class FoundryTests: XCTestCase {
-    func testFoundryWorkflow() async throws {
+final class SimulatorTests: XCTestCase {
+    func testSimulatorWorkflow() async throws {
         let chain = try simulator()
         try chain.setZkirCheck(enabled: true)
 
@@ -2925,16 +2925,16 @@ final class FoundryTests: XCTestCase {
 - **Scaffold & Codegen:** `moonproof init my-app --language csharp` · `moonproof codegen --lang csharp --out src/Contracts`
 - **Modes:** Async `Task` APIs with `IAsyncDisposable` resource scopes (`BeginSnapshotAsync`, `ScopedPrankAsync`, `ScopedWitnessAsync`), `ContractHandleBase` forwarding, and transparent 8 MB `NativeStackGuard` dispatch on macOS for live ZKIR v3.2 checks.
 
-```csharp title="Tests/FoundryTests.cs"
+```csharp title="Tests/SimulatorTests.cs"
 using System;
 using System.Threading.Tasks;
 using Moonproof;
 using uniffi.moonproof;
 using Xunit;
 
-public sealed class FoundryTests {
+public sealed class SimulatorTests {
     [Fact]
-    public async Task FoundryWorkflow() {
+    public async Task SimulatorWorkflow() {
         using var chain = MoonproofSdk.Simulator();
         chain.SetZkirCheck(true);
 
@@ -3001,12 +3001,12 @@ public sealed class FoundryTests {
 - **Scaffold & Codegen:** `moonproof init my-app --language ruby` · `moonproof codegen --lang ruby --out lib/contracts`
 - **Modes:** Synchronous Ruby facade with `ensure`-backed resource blocks (`with_witness`, `with_prank`, `with_snapshot`), bang privacy assertions (`assert_privacy_clean!`), and both `instance_eval` block and fluent chaining DSLs for `chain.invariants`.
 
-```ruby title="test/foundry_test.rb"
+```ruby title="test/simulator_test.rb"
 require "minitest/autorun"
 require "moonproof"
 
-class FoundryTest < Minitest::Test
-  def test_foundry_workflow
+class SimulatorTest < Minitest::Test
+  def test_simulator_workflow
     chain = Moonproof.simulator
     chain.zkir_check = true
 
@@ -3104,15 +3104,15 @@ Future<void> main() async {
 }
 ```
 
-## Foundry Testing in Pure Dart
+## Simulator Testing in Pure Dart
 
 Use `MoonproofSdk.simulatorStandalone()` to run fast in-process contract tests in pure Dart (`dart test`) without requiring a `moonproof.toml` file on disk, or `MoonproofSdk.simulator()` inside a Moonproof workspace.
 
-Every codegen-emitted `<Contract>Handle extends MoonproofContractHandle` automatically gains the full Foundry surface via the **`MoonproofContractHandleFoundry`** extension (`setWitness`, `withWitness`, `txWithDiff`, `audit`, `assertPrivacyClean`, and more).
+Every codegen-emitted `<Contract>Handle extends MoonproofContractHandle` automatically exposes `setWitness`, `withWitness`, `txWithDiff`, `audit`, `assertPrivacyClean`, and the rest of the simulator testing surface when importing `package:moonproof_sdk/moonproof_sdk.dart`.
 
 ### Live ZKIR v3.2 Verification, Witnesses, Diffs, Audit & Cheatcodes
 
-```dart title="test/foundry_test.dart"
+```dart title="test/simulator_test.dart"
 import 'package:moonproof_sdk/moonproof_sdk.dart';
 import 'package:test/test.dart';
 
@@ -10757,7 +10757,7 @@ Contracts enter Moonproof either from a `MoonIr`-emitting `compactc` toolchain (
 - **Parallel multi-circuit compilation:** Uses Rayon to lower and optimize independent contract circuits concurrently across available CPU cores.
 - **Halo2 `k`-reducing optimizations:** Constant-folding ECDSA scalar/generator terms into `load_constant` instructions reduces constraint rows enough to cut **1 full bit of Halo2 `k`** (halving proving key size and proving time on cliff-adjacent circuits).
 
-## Foundry simulation & polyglot FFI architecture
+## Circuit simulator & polyglot FFI architecture
 
 Moonproof's simulator and stateful invariant fuzzer run inside Rust once and project uniformly into every supported host language with zero foreign-callback FFI overhead:
 
@@ -10781,7 +10781,7 @@ Traditional cross-language invariant fuzzers pass host-language closures across 
 2. The host executes its typed contract handler against `Chain` and reports success, expected revert, or invariant failure back into Rust.
 3. Rust drives PRNG scheduling, snapshot/rollback, and delta-debugging counterexample shrinking entirely in native code across all 9 languages.
 
-See the [Foundry-Grade Simulator guide](/guides/foundry-simulator) for usage examples.
+See the [Circuit Simulator & Invariants guide](/guides/simulator) for usage examples.
 
 ## Workspace layer map
 

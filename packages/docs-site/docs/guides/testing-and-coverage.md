@@ -7,7 +7,7 @@ description: Run Midnight contract tests across simulator, localdev sandbox, and
 
 Moonproof separates fast local contract testing from Docker sandbox and testnet integration runs while keeping the **exact same contract API** across every execution layer.
 
-> **Looking for in-test simulator APIs?** For live ZKIR v3.2 verification (`set_zkir_check`), layered dynamic witnesses, 7-ADT state diffs, cheatcodes (`warp`, `deal`, `prank`), in-test static privacy audits, 5D profiling, and delta-debugged invariant fuzzing, see the [Foundry-Grade Simulator](/guides/foundry-simulator) guide.
+> **Looking for in-test simulator APIs?** For live ZKIR v3.2 verification (`set_zkir_check`), layered dynamic witnesses, 7-ADT state diffs, cheatcodes (`warp`, `deal`, `prank`), in-test static privacy audits, 5D profiling, and delta-debugged invariant fuzzing, see the [Circuit Simulator & Invariants](/guides/simulator) guide.
 
 ## Three Execution Layers
 
@@ -129,9 +129,9 @@ coverage_min = 80.0
 privacy_audit = "fail"
 ```
 
-## Foundry-Grade Simulator & 9-Language Declarative Testing
+## Circuit Simulator & 9-Language Declarative Testing
 
 `moonproof test` handles orchestration, traces, coverage, and network switching from the CLI. Inside your test code, the simulator and SDKs provide declarative testing primitives.
 
-- Read [Foundry-Grade Simulator](/guides/foundry-simulator) for multi-contract `SimWorld` and `Chain` snapshots, live ZKIR v3.2 checking (`set_zkir_check`), layered `DynamicWitnesses`, structured 7-ADT state diffs (`call_with_diff` and `diff_since`), `MP001`–`MP005` privacy audits, 5D `SimProfiler`, and delta-debugged invariant fuzzing. Rust `Chain` provides `warp`, `deal`, `prank`, `start_prank`, `stop_prank`, and `with_snapshot`, while the 8 host-language SDKs add scoped `with_prank` / `withPrank` / `prank_scope` guards.
+- Read [Circuit Simulator & Invariants](/guides/simulator) for multi-contract `SimWorld` and `Chain` snapshots, live ZKIR v3.2 checking (`set_zkir_check`), layered `DynamicWitnesses`, structured 7-ADT state diffs (`call_with_diff` and `diff_since`), `MP001`–`MP005` privacy audits, 5D `SimProfiler`, and delta-debugged invariant fuzzing. Rust `Chain` provides `warp`, `deal`, `prank`, `start_prank`, `stop_prank`, and `with_snapshot`, while the 8 host-language SDKs add scoped `with_prank` / `withPrank` / `prank_scope` guards.
 - Read [Multi-Language SDK Overview](/sdks/overview) to see how Rust, TypeScript/Node/WASM, Python, Go, Kotlin, Swift, C#, Ruby, and Dart/Flutter share the same `chain_from_env` / `ChainFromEnv` abstraction, scoped snapshot/witness/prank guards, and zero-callback pull-stepper invariant DSLs.

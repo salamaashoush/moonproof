@@ -49,7 +49,7 @@ moonproof test -vvv
 ```
 
 :::tip
-Need cheatcodes (`prank`, `warp`, snapshots), ledger state diffs, live ZKIR constraint verification, or stateful invariant fuzzing with automatic counterexample shrinking? See the [Foundry-Grade Simulator guide](/guides/foundry-simulator).
+Need cheatcodes (`prank`, `warp`, snapshots), ledger state diffs, live ZKIR constraint verification, or stateful invariant fuzzing with automatic counterexample shrinking? See the [Circuit Simulator & Invariants guide](/guides/simulator).
 :::
 
 ## 4. Audit privacy & profile circuit budgets
@@ -103,7 +103,7 @@ moonproof dev stop
 
 ## Next steps
 
-- [Foundry-Grade Simulator](/guides/foundry-simulator): add cheatcodes, live ZKIR verification, state diffs, and stateful invariant fuzzing.
+- [Circuit Simulator & Invariants](/guides/simulator): add cheatcodes, live ZKIR verification, state diffs, and stateful invariant fuzzing.
 - [Testing, Tracing & Coverage](/guides/testing-and-coverage): configure deep IR branch/assert coverage and multi-process test aggregation.
 - [Privacy Auditing](/guides/privacy-auditing): enforce `MP001`–`MP005` in CLI, LSP, simulator tests, and GitHub Code Scanning.
 - [Circuit & DUST Profiling](/guides/profiling): track Halo2 `k` cliffs and 5D block budgets in CLI and `SimProfiler`.

@@ -5,7 +5,7 @@ description: Build and test Midnight contracts natively in Rust with codegen-typ
 
 # Rust SDK
 
-Moonproof exposes a single top-level application crate (`moonproof`) alongside dedicated testing crates (`moonproof-test`, `moonproof-testkit`, and `moonproof-simulator`) so your project gets both zero-boilerplate generated contract clients and full Foundry-grade simulator control.
+Moonproof exposes a single top-level application crate (`moonproof`) alongside dedicated testing crates (`moonproof-test`, `moonproof-testkit`, and `moonproof-simulator`) so your project gets both zero-boilerplate generated contract clients and full circuit simulator control.
 
 ## Adding the Dependencies
 
@@ -66,7 +66,7 @@ async fn increment_advances_round_in_sandbox(mut ctx: moonproof_test::TestContex
 
 Run simulator tests with `moonproof test` and sandbox integration tests with `moonproof test --integration`.
 
-## Foundry-Grade Testing with `moonproof_testkit::Chain`
+## Declarative Testing with `moonproof_testkit::Chain`
 
 For multi-contract test suites, live ZKIR v3.2 verification, dynamic witness injection, state diffs, static privacy audits, 5D profiling, cheatcodes, and invariant fuzzing, work directly with `moonproof_testkit::Chain` (async, also powering all foreign SDKs) or `moonproof_simulator::SimWorld` (sync).
 

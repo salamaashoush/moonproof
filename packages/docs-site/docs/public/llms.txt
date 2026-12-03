@@ -1,6 +1,6 @@
 # Moonproof
 
-> Single-binary Rust developer framework for Midnight: MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compiler, Foundry-style simulator with invariant shrinking, MP001–MP005 privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, sans-I/O incremental deployer, and 9-language SDKs.
+> Single-binary Rust developer framework for Midnight: MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compiler, in-process circuit simulator with invariant shrinking, MP001–MP005 privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, sans-I/O incremental deployer, and 9-language SDKs.
 
 Full concatenated documentation for LLMs: /llms-full.txt
 
@@ -12,7 +12,7 @@ Full concatenated documentation for LLMs: /llms-full.txt
 ## Core Workflows
 
 - [Configuration (moonproof.toml)](/guides/configuration): Moonproof reads project settings from a single schema-validated `moonproof.toml` manifest at the repository root. Unknown keys are rejected (`deny_unknown_fields`), and semantic ru
-- [Foundry Simulator & Invariants](/guides/foundry-simulator): Moonproof executes Midnight Compact contracts (`contract.mpir` / `MoonIr`) directly in memory on **MoonVM** in microseconds, with no Docker containers, no local node, and no full S
+- [Simulator & Invariants](/guides/simulator): Moonproof executes Midnight Compact contracts (`contract.mpir` / `MoonIr`) directly in memory on **MoonVM** in microseconds, with no Docker containers, no local node, and no full S
 - [Testing, Tracing & Coverage](/guides/testing-and-coverage): Moonproof separates fast local contract testing from Docker sandbox and testnet integration runs while keeping the **exact same contract API** across every execution layer.
 - [Privacy Auditing](/guides/privacy-auditing): Midnight contracts combine **private off-chain witnesses** with **public on-chain ledger state**. A single misplaced `disclose(...)`, arithmetic derivation, secret-dependent branch
 - [Circuit & DUST Profiling](/guides/profiling): On Midnight, ZK circuits scale in discrete power-of-two Halo2 domains (`2^k`), and deployment transactions must fit inside **five independent per-transaction block budget dimension
@@ -24,7 +24,7 @@ Full concatenated documentation for LLMs: /llms-full.txt
 
 - [Multi-Language Overview](/sdks/overview): Moonproof generates strongly typed contract bindings for **9 target languages** from a single compiled Midnight contract (`contract.mpir` / `MoonIr`), backed by one shared Rust exe
 - [Rust SDK](/sdks/rust): Moonproof exposes a single top-level application crate (`moonproof`) alongside dedicated testing crates (`moonproof-test`, `moonproof-testkit`, and `moonproof-simulator`) so your p
-- [TypeScript, Node & WASM](/sdks/typescript): Moonproof ships a modular npm ecosystem covering native Bun/Node execution, Foundry-grade contract testing, browser WebAssembly, local/remote proving, headless wallet discovery, an
+- [TypeScript, Node & WASM](/sdks/typescript): Moonproof ships a modular npm ecosystem covering native Bun/Node execution, declarative contract testing, browser WebAssembly, local/remote proving, headless wallet discovery, and 
 - [Python, Go, Kotlin, Swift, C#, Ruby](/sdks/ffi-languages): All six UniFFI host languages ship prebuilt native binaries for Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `arm64`), and Windows (`x86_64`). Every language binds directly to `mo
 - [Dart & Flutter SDK](/sdks/dart-flutter): `moonproof_sdk` (`crates/flutter-sdk`) brings Moonproof's full Rust runtime — in-process simulator, live ZKIR v3.2 verification, layered witnesses, state diffs, static privacy audi
 ## Reference

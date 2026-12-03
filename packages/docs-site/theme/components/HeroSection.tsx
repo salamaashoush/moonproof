@@ -47,7 +47,7 @@ export function HeroSection() {
           <Link href="/reference/architecture" className="mp-status-pill">
             <span className="mp-status-dot" aria-hidden="true" />
             <span>
-              Ledger 9 · MoonVM · Direct ZKIR v3.2 · 9-Language Foundry
+              Ledger 9 · MoonVM · Direct ZKIR v3.2 · 9-Language SDKs
             </span>
             <span className="mp-status-arrow" aria-hidden="true">
               →
@@ -62,7 +62,7 @@ export function HeroSection() {
 
           <p className="mp-hero-lead">
             One Rust binary for the full Compact lifecycle. Run millisecond
-            Foundry invariant tests on MoonVM, verify direct ZKIR v3.2 circuits,
+            stateful invariant tests on MoonVM, verify direct ZKIR v3.2 circuits,
             catch privacy leaks with MP001–MP005, profile Halo2 k and DUST, and
             ship typed SDKs across 9 languages.
           </p>
@@ -72,8 +72,8 @@ export function HeroSection() {
               Get started in 60s
               <span aria-hidden="true">→</span>
             </Link>
-            <Link href="/guides/foundry-simulator" className="mp-btn mp-btn-secondary">
-              Foundry Simulator
+            <Link href="/guides/simulator" className="mp-btn mp-btn-secondary">
+              Circuit Simulator
             </Link>
             <a
               href="https://github.com/salamaashoush/moonproof"

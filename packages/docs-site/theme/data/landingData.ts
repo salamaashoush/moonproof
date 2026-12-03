@@ -130,7 +130,7 @@ export const INSTALL_METHODS: InstallMethod[] = [
     id: 'bun',
     label: 'bun / npm',
     command: 'bun add -d @moonproof/node @moonproof/test',
-    note: 'Install the NAPI simulator addon, typed TypeScript bindings, and Foundry test matchers.',
+    note: 'Install the NAPI simulator addon, typed TypeScript bindings, and simulator test matchers.',
   },
   {
     id: 'brew',
@@ -144,7 +144,7 @@ export const INSTALL_METHODS: InstallMethod[] = [
 export const HERO_CODE_TABS: HeroCodeTab[] = [
   {
     id: 'invariants',
-    label: 'Foundry Invariants',
+    label: 'Stateful Invariants',
     filename: 'tests/vault_invariants.ts',
     language: 'typescript',
     code: `import { simulator } from "@moonproof/node";
@@ -324,7 +324,7 @@ export const PROOF_METRICS: ProofMetric[] = [
   },
   {
     value: '9',
-    label: 'Foundry Languages',
+    label: 'SDK Languages',
     detail:
       'Idiomatic simulator, scoped witnesses, and invariant fuzzing across 9 host ecosystems.',
   },
@@ -338,8 +338,8 @@ export const PROOF_METRICS: ProofMetric[] = [
 
 export const WORKFLOW_SURFACES: WorkflowSurface[] = [
   {
-    id: 'foundry',
-    eyebrow: '01 · Foundry Simulator',
+    id: 'simulator',
+    eyebrow: '01 · Circuit Simulator',
     title: 'In-process Ledger 9 simulation & invariant fuzzing',
     tagline: 'Snapshots, cheatcodes, state diffs, and counterexample shrinking.',
     description:
@@ -352,7 +352,7 @@ export const WORKFLOW_SURFACES: WorkflowSurface[] = [
     ],
     cliCommand: 'moonproof test --coverage --privacy-audit=fail -vv',
     links: [
-      { label: 'Foundry Simulator Guide', href: '/guides/foundry-simulator' },
+      { label: 'Circuit Simulator Guide', href: '/guides/simulator' },
       { label: 'Testing & Coverage', href: '/guides/testing-and-coverage' },
     ],
     filename: 'tests/vault.test.ts',
@@ -375,7 +375,7 @@ await withSnapshot(chain, async () => {
 });`,
     codeTabs: [
       {
-        id: 'foundry-ts',
+        id: 'simulator-ts',
         label: 'TypeScript',
         filename: 'tests/vault.test.ts',
         language: 'typescript',
@@ -398,7 +398,7 @@ await withSnapshot(chain, async () => {
         cliCommand: 'moonproof test --coverage --privacy-audit=fail',
       },
       {
-        id: 'foundry-rs',
+        id: 'simulator-rs',
         label: 'Rust',
         filename: 'tests/vault.rs',
         language: 'rust',
@@ -486,7 +486,7 @@ output_dir = "managed/vault"`,
     code: `# Static MoonIr taint audit with SARIF export for GitHub Security tab
 moonproof audit --fail-on medium --format sarif --out moonproof-audit.sarif
 
-# Dynamic transcript privacy audit during Foundry simulation
+# Dynamic transcript privacy audit during in-process simulation
 moonproof test --privacy-audit=fail --coverage
 
 # Machine-readable JSON output for custom policy checks
@@ -591,7 +591,7 @@ assert!(report.is_ok(), "{report}");`,
     id: 'typescript',
     name: 'TypeScript',
     shortTag: 'NAPI + WASM',
-    dslFeature: 'Fluent invariants(chain) builder + expect() Foundry matchers',
+    dslFeature: 'Fluent invariants(chain) builder + expect() simulator matchers',
     binding: '@moonproof/node + @moonproof/test',
     installCmd: 'bun add -d @moonproof/node @moonproof/test',
     docHref: '/sdks/typescript',
@@ -1020,7 +1020,7 @@ export const CAPABILITIES_MATRIX: CapabilityItem[] = [
     badge: 'Ledger 9',
     description:
       'Zero-Docker in-process simulator with snapshots, warp, deal, prank, scoped witnesses, and cross-contract state diffs.',
-    href: '/guides/foundry-simulator',
+    href: '/guides/simulator',
     icon: 'sim',
   },
   {
@@ -1029,7 +1029,7 @@ export const CAPABILITIES_MATRIX: CapabilityItem[] = [
     badge: '9 Languages',
     description:
       'Stateful invariant fuzzing with deterministic seeds and delta-debugging that reduces failing traces to minimal call sequences.',
-    href: '/guides/foundry-simulator',
+    href: '/guides/simulator',
     icon: 'shrink',
   },
   {

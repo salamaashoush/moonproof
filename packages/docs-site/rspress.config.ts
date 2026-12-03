@@ -10,7 +10,7 @@ export default defineConfig({
   globalStyles: path.join(here, 'theme/theme.css'),
   title: 'Moonproof',
   description:
-    'Native Rust developer framework for Midnight: MoonVM bytecode, direct ZKIR v3.2 compiler, Foundry simulator, privacy auditing, 5D profiling, and 9-language SDKs.',
+    'Native Rust developer framework for Midnight: MoonVM bytecode, direct ZKIR v3.2 compiler, circuit simulator, privacy auditing, 5D profiling, and 9-language SDKs.',
   logo: '/logo.svg',
   logoText: 'Moonproof',
   icon: '/favicon.svg',
@@ -47,7 +47,7 @@ export default defineConfig({
       {
         property: 'og:description',
         content:
-          'Single-binary Rust toolchain for Midnight: MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compilation, Foundry-style invariant simulator, MP001–MP005 privacy auditing, 5D circuit/DUST profiling, and 9-language SDKs.',
+          'Single-binary Rust toolchain for Midnight: MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compilation, in-process invariant simulator, MP001–MP005 privacy auditing, 5D circuit/DUST profiling, and 9-language SDKs.',
       },
     ],
     ['meta', { name: 'twitter:card', content: 'summary' }],
@@ -84,7 +84,7 @@ export default defineConfig({
     nav: [
       { text: 'Getting Started', link: '/getting-started/overview' },
       { text: 'Guides', link: '/guides/configuration' },
-      { text: 'Foundry Simulator', link: '/guides/foundry-simulator' },
+      { text: 'Simulator', link: '/guides/simulator' },
       { text: 'SDKs', link: '/sdks/overview' },
       { text: 'CLI', link: '/reference/cli' },
       { text: 'Architecture', link: '/reference/architecture' },
@@ -110,8 +110,8 @@ export default defineConfig({
               link: '/guides/configuration',
             },
             {
-              text: 'Foundry Simulator & Invariants',
-              link: '/guides/foundry-simulator',
+              text: 'Simulator & Invariants',
+              link: '/guides/simulator',
             },
             {
               text: 'Testing, Tracing & Coverage',

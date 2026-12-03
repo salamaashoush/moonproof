@@ -115,5 +115,5 @@ if let Some(k) = deposit.halo2_k {
 ```
 
 :::tip
-Enable `zkir_check` on your simulator chain to populate `halo2_k` and `zkir_instructions` automatically alongside live constraint verification. See the [Foundry-Grade Simulator guide](/guides/foundry-simulator) for details.
+Enable `zkir_check` on your simulator chain to populate `halo2_k` and `zkir_instructions` automatically alongside live constraint verification. See the [Circuit Simulator & Invariants guide](/guides/simulator) for details.
 :::

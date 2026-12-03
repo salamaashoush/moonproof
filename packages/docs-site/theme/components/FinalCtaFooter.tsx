@@ -16,7 +16,7 @@ export function FinalCtaFooter() {
                 One binary. Nine languages. Zero Docker required for tests.
               </h2>
               <p className="mp-cta-desc">
-                Install <code>moonproof</code> and run your first Foundry
+                Install <code>moonproof</code> and run your first stateful
                 invariant test, <code>MP001</code>–<code>MP005</code> privacy
                 audit, and Halo2 profile check in under 60 seconds.
               </p>
@@ -59,8 +59,8 @@ export function FinalCtaFooter() {
             <Link href="/getting-started/overview" className="mp-footer-link">
               Docs
             </Link>
-            <Link href="/guides/foundry-simulator" className="mp-footer-link">
-              Foundry
+            <Link href="/guides/simulator" className="mp-footer-link">
+              Simulator
             </Link>
             <Link href="/sdks/overview" className="mp-footer-link">
               SDKs

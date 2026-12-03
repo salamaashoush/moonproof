@@ -246,8 +246,8 @@ const ORDERED_SECTIONS: Array<{
     pages: [
       { title: 'Configuration (moonproof.toml)', route: '/guides/configuration' },
       {
-        title: 'Foundry Simulator & Invariants',
-        route: '/guides/foundry-simulator',
+        title: 'Simulator & Invariants',
+        route: '/guides/simulator',
       },
       {
         title: 'Testing, Tracing & Coverage',
@@ -348,7 +348,7 @@ function generateLlmsFiles(): void {
   const llmsLines: string[] = [
     '# Moonproof',
     '',
-    '> Single-binary Rust developer framework for Midnight: MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compiler, Foundry-style simulator with invariant shrinking, MP001–MP005 privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, sans-I/O incremental deployer, and 9-language SDKs.',
+    '> Single-binary Rust developer framework for Midnight: MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compiler, in-process circuit simulator with invariant shrinking, MP001–MP005 privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, sans-I/O incremental deployer, and 9-language SDKs.',
     '',
     'Full concatenated documentation for LLMs: /llms-full.txt',
     '',

@@ -1,6 +1,6 @@
 ---
 title: Architecture & Conformance
-description: End-to-end architecture of Moonproof — MoonIr schema v3, MoonVM register bytecode executor, direct ZKIR v3.2 compiler, Foundry simulation FFI bridges, ledger isolation, and 16-fixture 3-way conformance.
+description: End-to-end architecture of Moonproof — MoonIr schema v3, MoonVM register bytecode executor, direct ZKIR v3.2 compiler, circuit simulator FFI bridges, ledger isolation, and 16-fixture 3-way conformance.
 ---
 
 # Architecture & Conformance
@@ -47,7 +47,7 @@ Contracts enter Moonproof either from a `MoonIr`-emitting `compactc` toolchain (
 - **Parallel multi-circuit compilation:** Uses Rayon to lower and optimize independent contract circuits concurrently across available CPU cores.
 - **Halo2 `k`-reducing optimizations:** Constant-folding ECDSA scalar/generator terms into `load_constant` instructions reduces constraint rows enough to cut **1 full bit of Halo2 `k`** (halving proving key size and proving time on cliff-adjacent circuits).
 
-## Foundry simulation & polyglot FFI architecture
+## Circuit simulator & polyglot FFI architecture
 
 Moonproof's simulator and stateful invariant fuzzer run inside Rust once and project uniformly into every supported host language with zero foreign-callback FFI overhead:
 
@@ -71,7 +71,7 @@ Traditional cross-language invariant fuzzers pass host-language closures across 
 2. The host executes its typed contract handler against `Chain` and reports success, expected revert, or invariant failure back into Rust.
 3. Rust drives PRNG scheduling, snapshot/rollback, and delta-debugging counterexample shrinking entirely in native code across all 9 languages.
 
-See the [Foundry-Grade Simulator guide](/guides/foundry-simulator) for usage examples.
+See the [Circuit Simulator & Invariants guide](/guides/simulator) for usage examples.
 
 ## Workspace layer map
 

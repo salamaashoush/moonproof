@@ -1,13 +1,13 @@
 ---
-title: Foundry-Grade Simulator
+title: Circuit Simulator & Invariants
 description: In-process Midnight simulator with live ZKIR v3.2 constraint verification, layered dynamic witnesses, 7-ADT state diffs, cheatcodes, static privacy audits, 5D profiling, and delta-debugged invariant fuzzing across 9 languages.
 ---
 
-# Foundry-Grade Simulator
+# Circuit Simulator & Invariants
 
 Moonproof executes Midnight Compact contracts (`contract.mpir` / `MoonIr`) directly in memory on **MoonVM** in microseconds, with no Docker containers, no local node, and no full SNARK proving required during iteration.
 
-Beyond familiar Foundry ergonomics (atomic snapshots, time travel, caller impersonation, balance overrides, state diffs, and stateful invariant fuzzing), the simulator is built natively for **Midnight's ZK architecture**: live ZKIR v3.2 constraint verification, layered private witness overrides, full decoding across all 7 ledger ADTs, programmatic `MP001`–`MP005` privacy audits, and 5D Halo2 `k` profiling.
+Built natively for **Midnight's ZK architecture**, the simulator pairs fast state-testing primitives (atomic snapshots, time travel, caller impersonation, balance overrides, structured state diffs, and stateful invariant fuzzing) with live ZKIR v3.2 constraint verification, layered private witness overrides, full decoding across all 7 ledger ADTs, programmatic `MP001`–`MP005` privacy audits, and 5D Halo2 `k` profiling.
 
 **Jump to:** [1. `SimWorld` & `Chain`](#1-multi-contract-simworld--chain) · [2. Live ZKIR v3.2 Check](#2-live-zkir-v32-constraint-verification-set_zkir_check) · [3. Dynamic Witnesses](#3-layered-dynamic-witnesses-dynamicwitnesses) · [4. 7-ADT State Diffs](#4-structured-7-adt-state-diffs--ledger-inspection) · [5. Cheatcodes](#5-cheatcodes) · [6. Privacy Audits](#6-programmatic-static-privacy-audits-mp001mp005) · [7. 5D `SimProfiler`](#7-in-simulator-5d-simprofiler) · [8. Invariant Fuzzing](#8-stateful-invariant-fuzzing--delta-debugging-shrinking)
 
@@ -231,7 +231,7 @@ You can also request diffs explicitly or inspect the entire chain:
 
 ### Example Diff Output
 
-`ContractStateDiff::pretty()` formats deterministic Foundry-style `+` (added), `-` (removed), and `~` (modified) lines sorted alphabetically by field name:
+`ContractStateDiff::pretty()` formats deterministic `+` (added), `-` (removed), and `~` (modified) lines sorted alphabetically by field name:
 
 ```text title="ContractStateDiff::pretty() output"
 adder (0x9a4f...c812):
@@ -531,7 +531,7 @@ FAIL: invariant `total_below_40` violated on run 2 (seed=0x00000000deadbef1): ad
       ~ total: 0x00... -> 0x2b...
 ```
 
-### Idiomatic Invariant & Foundry DSL Across All 9 Languages
+### Idiomatic Simulator & Invariant DSL Across All 9 Languages
 
 Every language SDK wraps the same `ChainInvariantSession` pull-stepper with native idioms:
 

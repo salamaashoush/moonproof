@@ -1,6 +1,6 @@
 ---
 title: Dart & Flutter SDK
-description: Build and test Midnight contracts in Dart and Flutter with moonproof_sdk (powered by flutter_rust_bridge), Foundry testing ergonomics, pure-Dart assertion helpers, invariant fuzzing, and mobile wallet integration.
+description: Build and test Midnight contracts in Dart and Flutter with moonproof_sdk (powered by flutter_rust_bridge), ergonomic simulator testing, pure-Dart assertion helpers, invariant fuzzing, and mobile wallet integration.
 ---
 
 # Dart & Flutter SDK
@@ -34,15 +34,15 @@ Future<void> main() async {
 }
 ```
 
-## Foundry Testing in Pure Dart
+## Simulator Testing in Pure Dart
 
 Use `MoonproofSdk.simulatorStandalone()` to run fast in-process contract tests in pure Dart (`dart test`) without requiring a `moonproof.toml` file on disk, or `MoonproofSdk.simulator()` inside a Moonproof workspace.
 
-Every codegen-emitted `<Contract>Handle extends MoonproofContractHandle` automatically gains the full Foundry surface via the **`MoonproofContractHandleFoundry`** extension (`setWitness`, `withWitness`, `txWithDiff`, `audit`, `assertPrivacyClean`, and more).
+Every codegen-emitted `<Contract>Handle extends MoonproofContractHandle` automatically exposes `setWitness`, `withWitness`, `txWithDiff`, `audit`, `assertPrivacyClean`, and the rest of the simulator testing surface when importing `package:moonproof_sdk/moonproof_sdk.dart`.
 
 ### Live ZKIR v3.2 Verification, Witnesses, Diffs, Audit & Cheatcodes
 
-```dart title="test/foundry_test.dart"
+```dart title="test/simulator_test.dart"
 import 'package:moonproof_sdk/moonproof_sdk.dart';
 import 'package:test/test.dart';
 
