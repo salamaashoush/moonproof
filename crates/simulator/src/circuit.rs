@@ -37,7 +37,9 @@
 //! let next_round = sim.contract_state();   // walk the on-state-value tree
 //! ```
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Instant;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
@@ -55,6 +57,11 @@ use moonproof_runtime::{
 };
 
 use crate::error::{Result, SimulatorError};
+use crate::ledger_inspect::{inspect_ledger, read_ledger_field, LedgerValue};
+use crate::profiler::SimProfiler;
+#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+use crate::verify::ZkirVerifier;
+use crate::verify::{assert_privacy_clean, audit_contract, AuditReport, ZkirCheckReport};
 
 /// Layer-2 simulator: drives a single contract's circuits against
 /// in-memory state. Offline — no ledger, no proving.
@@ -70,8 +77,14 @@ pub struct CircuitSimulator<W: Witnesses + 'static> {
     zswap_local_state: CompactZswapLocalState,
     contract_address: ContractAddress,
     coin_public_key: CoinPublicKey,
+    one_shot_prank: Option<CoinPublicKey>,
     block_time: Timestamp,
     coverage: crate::cheats::Coverage,
+    profiler: SimProfiler,
+    zkir_check_enabled: bool,
+    #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+    zkir_verifier: Option<Arc<ZkirVerifier>>,
+    last_zkir_report: Option<ZkirCheckReport>,
     trace_level: TraceLevel,
     last_trace: Option<ExecutionTrace>,
     ir_coverage_enabled: bool,
@@ -135,8 +148,14 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             zswap_local_state: init.initial_zswap_local_state,
             contract_address: ContractAddress(HashOutput([0xa0u8; 32])),
             coin_public_key,
+            one_shot_prank: None,
             block_time,
             coverage: crate::cheats::Coverage::default(),
+            profiler: SimProfiler::new(),
+            zkir_check_enabled: false,
+            #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+            zkir_verifier: None,
+            last_zkir_report: None,
             trace_level: TraceLevel::Off,
             last_trace: None,
             ir_coverage_enabled: false,
@@ -161,13 +180,39 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             zswap_local_state: CompactZswapLocalState::empty(coin_public_key),
             contract_address,
             coin_public_key,
+            one_shot_prank: None,
             block_time: Timestamp::from_secs(0),
             coverage: crate::cheats::Coverage::default(),
+            profiler: SimProfiler::new(),
+            zkir_check_enabled: false,
+            #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+            zkir_verifier: None,
+            last_zkir_report: None,
             trace_level: TraceLevel::Off,
             last_trace: None,
             ir_coverage_enabled: false,
             last_ir_coverage: None,
         }
+    }
+
+    /// Enable or disable live ZKIR v3.2 verification after every circuit call
+    /// (builder form).
+    #[must_use]
+    pub fn with_zkir_check(mut self, enabled: bool) -> Self {
+        self.zkir_check_enabled = enabled;
+        self
+    }
+
+    /// Enable or disable live ZKIR v3.2 verification for subsequent calls.
+    pub fn set_zkir_check(&mut self, enabled: bool) {
+        self.zkir_check_enabled = enabled;
+    }
+
+    /// Borrow the live ZKIR v3.2 verification report from the most recent
+    /// successful verified call, if any.
+    #[must_use]
+    pub fn last_zkir_report(&self) -> Option<&ZkirCheckReport> {
+        self.last_zkir_report.as_ref()
     }
 
     /// Enable or disable deep IR execution coverage collection for subsequent
@@ -288,6 +333,82 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         &self.contract_address
     }
 
+    /// Read a single named ledger field from the contract's current state.
+    pub fn read_ledger(&self, field: &str) -> Result<LedgerValue> {
+        read_ledger_field(self.executable.ir(), &self.contract_state, field)
+    }
+
+    /// Decode every declared ledger field from the contract's current state.
+    pub fn inspect_ledger(&self) -> Result<BTreeMap<String, LedgerValue>> {
+        inspect_ledger(self.executable.ir(), &self.contract_state)
+    }
+
+    /// Run the static `MP001`–`MP005` privacy auditor over this contract's IR.
+    #[must_use]
+    pub fn audit(&self) -> AuditReport {
+        audit_contract(&self.contract_label(), self.executable.ir())
+    }
+
+    /// Audit this contract's IR and fail if any warning (`Medium`) or error
+    /// (`High`) privacy finding is present.
+    pub fn assert_privacy_clean(&self) -> Result<AuditReport> {
+        assert_privacy_clean(&self.contract_label(), self.executable.ir())
+    }
+
+    /// Borrow the 5D execution profiler accumulating metrics for every call.
+    #[must_use]
+    pub fn profiler(&self) -> &SimProfiler {
+        &self.profiler
+    }
+
+    /// Mutably borrow the 5D execution profiler.
+    pub fn profiler_mut(&mut self) -> &mut SimProfiler {
+        &mut self.profiler
+    }
+
+    fn contract_label(&self) -> String {
+        moonproof_runtime::contract_address_to_hex(&self.contract_address)
+    }
+
+    #[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+    fn maybe_verify_zkir(
+        &mut self,
+        circuit_name: &str,
+        res: &ExecuteCircuitResult,
+    ) -> Result<Option<ZkirCheckReport>> {
+        if !self.zkir_check_enabled {
+            return Ok(None);
+        }
+        let is_provable = self
+            .executable
+            .ir()
+            .circuits
+            .iter()
+            .any(|c| c.exported && c.proof && c.name == circuit_name);
+        if !is_provable {
+            return Ok(None);
+        }
+        let verifier = if let Some(v) = &self.zkir_verifier {
+            Arc::clone(v)
+        } else {
+            let compiled = Arc::new(ZkirVerifier::compile(self.executable.ir())?);
+            self.zkir_verifier = Some(Arc::clone(&compiled));
+            compiled
+        };
+        let report = verifier.verify_call(circuit_name, res)?;
+        Ok(Some(report))
+    }
+
+    #[cfg(not(all(feature = "zkir-check", not(feature = "ledger8"))))]
+    #[allow(clippy::unnecessary_wraps)]
+    fn maybe_verify_zkir(
+        &mut self,
+        _circuit_name: &str,
+        _res: &ExecuteCircuitResult,
+    ) -> Result<Option<ZkirCheckReport>> {
+        Ok(None)
+    }
+
     // --- Circuit invocation --------------------------------------------
 
     /// Execute `circuit_name` with `args`. On success, threads the
@@ -295,18 +416,20 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
     /// and returns the full execution result for assertion
     /// purposes (output value, transcripts, etc.).
     pub async fn call(&mut self, circuit_name: &str, args: Value) -> Result<ExecuteCircuitResult> {
+        let caller_pk = self.one_shot_prank.take().unwrap_or(self.coin_public_key);
         let ctx = CircuitCallContext {
             contract_address: self.contract_address,
             contract_state: self.contract_state.clone(),
             private_state: self.private_state.clone(),
             ledger_parameters: INITIAL_PARAMETERS,
-            coin_public_key: self.coin_public_key,
+            coin_public_key: caller_pk,
             tblock: self.block_time,
         };
         let mut trace = self.trace_level.is_enabled().then(ExecutionTrace::new);
         let mut ir_cov = self
             .ir_coverage_enabled
             .then(|| IrCoverageCollector::new(self.executable.coverage_map()));
+        let started = Instant::now();
         let outcome = self
             .executable
             .execute_circuit_instrumented(
@@ -318,10 +441,38 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
                 ir_cov.as_mut(),
             )
             .await;
+        let elapsed = started.elapsed();
+        let label = self.contract_label();
         self.last_trace.clone_from(&trace);
         self.last_ir_coverage = ir_cov.map(|c| c.snapshot());
-        self.coverage.record(circuit_name, outcome.is_ok());
-        let mut result = outcome.map_err(|e| circuit_error(circuit_name, e))?;
+        let mut result = match outcome {
+            Ok(res) => res,
+            Err(e) => {
+                self.last_zkir_report = None;
+                self.coverage.record(circuit_name, false);
+                self.profiler.record_failure(&label, circuit_name, elapsed);
+                return Err(circuit_error(circuit_name, e));
+            }
+        };
+        let zkir_report = match self.maybe_verify_zkir(circuit_name, &result) {
+            Ok(report) => report,
+            Err(err) => {
+                self.last_zkir_report = None;
+                self.coverage.record(circuit_name, false);
+                self.profiler.record_failure(&label, circuit_name, elapsed);
+                return Err(err);
+            }
+        };
+        self.coverage.record(circuit_name, true);
+        self.profiler.record_result(
+            &label,
+            circuit_name,
+            elapsed,
+            &result,
+            zkir_report.as_ref().map(|r| r.instruction_count),
+            zkir_report.as_ref().map(|r| r.halo2_k),
+        );
+        self.last_zkir_report = zkir_report;
         result.trace = trace;
         self.contract_state = result.next_contract_state.clone();
         self.private_state = result.next_private_state.clone();
@@ -341,12 +492,13 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         resolve: &(dyn Fn(&ContractAddress) -> Option<moonproof_runtime::CalleeContract> + Sync),
     ) -> Result<moonproof_runtime::CallTreeResult> {
         use rand::SeedableRng as _;
+        let caller_pk = self.one_shot_prank.take().unwrap_or(self.coin_public_key);
         let ctx = CircuitCallContext {
             contract_address: self.contract_address,
             contract_state: self.contract_state.clone(),
             private_state: self.private_state.clone(),
             ledger_parameters: INITIAL_PARAMETERS,
-            coin_public_key: self.coin_public_key,
+            coin_public_key: caller_pk,
             tblock: self.block_time,
         };
         // The commitment randomness of each claimed call: seeded by the
@@ -357,6 +509,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         let mut ir_cov = self
             .ir_coverage_enabled
             .then(|| IrCoverageCollector::new(self.executable.coverage_map()));
+        let started = Instant::now();
         let outcome = loop {
             match self
                 .executable
@@ -395,10 +548,38 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
                 Err(e) => break Err(circuit_error(circuit_name, e)),
             }
         };
+        let elapsed = started.elapsed();
+        let label = self.contract_label();
         self.last_trace = trace;
         self.last_ir_coverage = ir_cov.map(|c| c.snapshot());
-        self.coverage.record(circuit_name, outcome.is_ok());
-        let tree = outcome?;
+        let tree = match outcome {
+            Ok(tree) => tree,
+            Err(err) => {
+                self.last_zkir_report = None;
+                self.coverage.record(circuit_name, false);
+                self.profiler.record_failure(&label, circuit_name, elapsed);
+                return Err(err);
+            }
+        };
+        let zkir_report = match self.maybe_verify_zkir(circuit_name, &tree.root) {
+            Ok(report) => report,
+            Err(err) => {
+                self.last_zkir_report = None;
+                self.coverage.record(circuit_name, false);
+                self.profiler.record_failure(&label, circuit_name, elapsed);
+                return Err(err);
+            }
+        };
+        self.coverage.record(circuit_name, true);
+        self.profiler.record_result(
+            &label,
+            circuit_name,
+            elapsed,
+            &tree.root,
+            zkir_report.as_ref().map(|r| r.instruction_count),
+            zkir_report.as_ref().map(|r| r.halo2_k),
+        );
+        self.last_zkir_report = zkir_report;
         self.contract_state = tree.root.next_contract_state.clone();
         self.private_state = tree.root.next_private_state.clone();
         self.zswap_local_state = tree.root.next_zswap_local_state.clone();
@@ -441,11 +622,22 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         self.block_time = ts;
     }
 
+    /// Cheatcode: advance the block clock forward by `secs` seconds.
+    pub fn skip(&mut self, secs: u64) {
+        self.block_time = Timestamp::from_secs(self.block_time.to_secs().saturating_add(secs));
+    }
+
     /// Cheatcode: override the caller's coin public key for
     /// subsequent circuit calls. Mutating equivalent of
     /// [`Self::with_coin_public_key`].
     pub fn prank(&mut self, pk: CoinPublicKey) {
         self.coin_public_key = pk;
+    }
+
+    /// Cheatcode: override the caller's coin public key for the **next**
+    /// circuit call only, reverting to the previous key immediately after.
+    pub fn prank_once(&mut self, pk: CoinPublicKey) {
+        self.one_shot_prank = Some(pk);
     }
 
     /// Cheatcode: capture the full simulator state. Pair with
@@ -459,6 +651,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
             zswap_local_state: self.zswap_local_state.clone(),
             contract_address: self.contract_address,
             coin_public_key: self.coin_public_key,
+            one_shot_prank: self.one_shot_prank,
             block_time: self.block_time,
         }
     }
@@ -471,6 +664,7 @@ impl<W: Witnesses + 'static> CircuitSimulator<W> {
         self.zswap_local_state = snap.zswap_local_state;
         self.contract_address = snap.contract_address;
         self.coin_public_key = snap.coin_public_key;
+        self.one_shot_prank = snap.one_shot_prank;
         self.block_time = snap.block_time;
     }
 

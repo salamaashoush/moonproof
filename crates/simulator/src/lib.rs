@@ -65,25 +65,49 @@ pub mod accessors;
 pub mod block;
 pub mod cheats;
 pub mod circuit;
+pub mod diff;
 pub mod error;
 pub mod genesis;
+pub mod invariant;
+pub mod ledger_inspect;
 pub mod mempool;
+pub mod profiler;
 pub mod simulator;
 pub mod state;
 pub mod strictness;
 pub mod time;
 pub mod transition;
+pub mod verify;
+pub mod witness;
+pub mod world;
 
 pub use cheats::{
     Coverage, CoverageHit, CoverageStats, ExpectedRevert, FuzzConfig, FuzzOutcome, FuzzReport,
     LedgerSnapshot, RosterReport, Snapshot,
 };
 pub use circuit::CircuitSimulator;
+pub use diff::{diff_ledger, event_count, has_event_matching, FieldChange, StateDiff};
 pub use error::{Result, SimulatorError};
 pub use genesis::GenesisMint;
+pub use invariant::{
+    ActionRecord, InvariantConfig, InvariantFailure, InvariantReport, InvariantSuite,
+};
+pub use ledger_inspect::{
+    decode_aligned_value_by_descriptor, inspect_ledger, read_ledger_field, LedgerValue,
+};
+pub use profiler::{CallSample, CircuitProfile, SimProfiler};
 pub use simulator::{default_genesis_pools, Simulator};
 pub use state::{
     Block, BlockInfo, BlockProductionRequest, BlockTransaction, PendingTransaction,
     ReadyTransaction, SimTransaction, SimulatorState,
 };
 pub use strictness::StrictnessConfig;
+#[cfg(all(feature = "zkir-check", not(feature = "ledger8")))]
+pub use verify::ZkirVerifier;
+pub use verify::{
+    assert_privacy_clean, assert_privacy_clean_with_options, audit_contract,
+    audit_contract_with_options, AuditReport, AuditRule, ContractAuditReport, Severity, SinkKind,
+    StaticAuditOptions, StaticFinding, ZkirCheckReport,
+};
+pub use witness::{DynamicWitnesses, WitnessCall, WitnessSnapshot};
+pub use world::{SimWorld, WorldCallResult, WorldSnapshot};

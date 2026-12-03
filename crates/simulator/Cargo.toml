@@ -7,6 +7,15 @@ description = "Pure-Rust offline ledger simulator for Compact dApp testing — a
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["zkir-check"]
+zkir-check = ["dep:moonproof-zkir-compiler"]
+ledger8 = [
+    "moonproof-ledger/ledger8",
+    "moonproof-contracts/ledger8",
+    "moonproof-zkir-compiler?/ledger8",
+]
+
 [dependencies]
 thiserror.workspace = true
 sha2.workspace = true
@@ -25,6 +34,7 @@ rand.workspace = true
 moonproof-runtime.workspace = true
 moonproof-contracts = { workspace = true }
 moonproof-runtime-ir.workspace = true
+moonproof-zkir-compiler = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 

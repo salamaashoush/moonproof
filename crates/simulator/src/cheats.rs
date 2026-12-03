@@ -60,6 +60,7 @@ pub struct Snapshot {
     pub(crate) zswap_local_state: CompactZswapLocalState,
     pub(crate) contract_address: ContractAddress,
     pub(crate) coin_public_key: CoinPublicKey,
+    pub(crate) one_shot_prank: Option<CoinPublicKey>,
     pub(crate) block_time: Timestamp,
 }
 

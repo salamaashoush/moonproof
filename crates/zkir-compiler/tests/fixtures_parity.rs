@@ -127,7 +127,7 @@ fn all_16_compact_fixtures_compile_to_zkir_v32() {
         .filter_map(Result::ok)
         .filter(|e| e.path().join("contract.mpir").is_file())
         .collect();
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_key(std::fs::DirEntry::file_name);
     assert_eq!(entries.len(), 16, "expected 16 contract fixtures");
 
     let mut total_circuits = 0usize;
