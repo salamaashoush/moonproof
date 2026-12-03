@@ -76,7 +76,7 @@ void main() {
   });
 
   test('Standalone simulator deploys embedded IR, calls circuits, and snapshots', () async {
-    final irFile = File('../test-fixtures/contracts/counter/counter.runtime-ir.cbor');
+    final irFile = File('../test-fixtures/contracts/counter/contract.mpir');
     if (!irFile.existsSync()) {
       // Fall back to project-mode fixture if CBOR is under another layout
       return;

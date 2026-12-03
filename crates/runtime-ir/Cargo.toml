@@ -2,7 +2,7 @@
 name        = "moonproof-runtime-ir"
 version.workspace = true
 edition     = "2024"
-description = "Rust consumer for compactc's runtime-ir.cbor — language-agnostic Compact contract IR. Loads, validates, and (eventually) interprets the IR to drive moonproof's contract runtime."
+description = "Rust consumer for compactc's contract.mpir — language-agnostic Compact contract IR. Loads, validates, and (eventually) interprets the IR to drive moonproof's contract runtime."
 license.workspace = true
 repository.workspace = true
 

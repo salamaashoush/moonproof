@@ -1,5 +1,5 @@
 //! Pre-built O(1) lookup tables and pre-compiled VM / FAB caches over a
-//! [`RuntimeIr`].
+//! [`MoonIr`].
 //!
 //! Constructed once in [`IrExecutable::new`](crate::IrExecutable::new) (and
 //! when binding a cross-contract callee) so hot-path circuit execution avoids
@@ -7,7 +7,7 @@
 //! deserialization, and repeated `Alignment` construction on every call.
 
 use moonproof_runtime_ir::ir::{
-    CircuitBody, Expression, Native, PathElement, RuntimeIr, Statement, TypeDescriptor, VmInstr,
+    CircuitBody, Expression, Native, PathElement, MoonIr, Statement, TypeDescriptor, VmInstr,
     Witness,
 };
 use rustc_hash::{FxBuildHasher, FxHashMap};
@@ -29,12 +29,12 @@ pub struct NativeFabPlans {
     pub result: Option<FabPlan>,
 }
 
-/// O(1) indices and pre-compiled query / FAB caches for a [`RuntimeIr`].
+/// O(1) indices and pre-compiled query / FAB caches for a [`MoonIr`].
 ///
-/// All symbol entries store indices into the owning `RuntimeIr` so the index
+/// All symbol entries store indices into the owning `MoonIr` so the index
 /// carries no AST clones and stays cheap to share via `Arc`. Query and
 /// circuit-I/O caches are keyed by stable heap addresses of slices/elements
-/// owned by the `Arc<RuntimeIr>` (zero `unsafe`).
+/// owned by the `Arc<MoonIr>` (zero `unsafe`).
 #[derive(Debug, Default)]
 pub struct IrIndex {
     ir_ptr: usize,
@@ -54,7 +54,7 @@ impl IrIndex {
     /// Build lookup tables, pre-compiled ledger VM queries, and FAB encoding
     /// plans for every witness, native, constructor op, and circuit in `ir`.
     #[must_use]
-    pub fn build(ir: &RuntimeIr) -> Self {
+    pub fn build(ir: &MoonIr) -> Self {
         let ir_ptr = std::ptr::from_ref(ir) as usize;
         let mut witnesses_by_name =
             FxHashMap::with_capacity_and_hasher(ir.witnesses.len(), FxBuildHasher);
@@ -144,18 +144,18 @@ impl IrIndex {
         }
     }
 
-    /// Return `true` when this index was built for the exact `RuntimeIr`
+    /// Return `true` when this index was built for the exact `MoonIr`
     /// allocation at `ir`. Guards every pointer- and index-based lookup
     /// against accidental reuse with a moved or distinct IR instance.
     #[inline]
     #[must_use]
-    pub fn matches_ir(&self, ir: &RuntimeIr) -> bool {
+    pub fn matches_ir(&self, ir: &MoonIr) -> bool {
         self.ir_ptr != 0 && self.ir_ptr == std::ptr::from_ref(ir) as usize
     }
 
     #[inline]
     #[must_use]
-    pub fn witness<'ir>(&self, ir: &'ir RuntimeIr, name: &str) -> Option<&'ir Witness> {
+    pub fn witness<'ir>(&self, ir: &'ir MoonIr, name: &str) -> Option<&'ir Witness> {
         if !self.matches_ir(ir) {
             return None;
         }
@@ -167,7 +167,7 @@ impl IrIndex {
     #[must_use]
     pub fn witness_with_plan<'a, 'ir>(
         &'a self,
-        ir: &'ir RuntimeIr,
+        ir: &'ir MoonIr,
         name: &str,
     ) -> Option<(&'ir Witness, Option<&'a FabPlan>)> {
         if !self.matches_ir(ir) {
@@ -181,7 +181,7 @@ impl IrIndex {
 
     #[inline]
     #[must_use]
-    pub fn native_by_uniq<'ir>(&self, ir: &'ir RuntimeIr, uniq: u64) -> Option<&'ir Native> {
+    pub fn native_by_uniq<'ir>(&self, ir: &'ir MoonIr, uniq: u64) -> Option<&'ir Native> {
         if !self.matches_ir(ir) {
             return None;
         }
@@ -191,7 +191,7 @@ impl IrIndex {
 
     #[inline]
     #[must_use]
-    pub fn native_indices_by_name(&self, ir: &RuntimeIr, name: &str) -> Option<&[usize]> {
+    pub fn native_indices_by_name(&self, ir: &MoonIr, name: &str) -> Option<&[usize]> {
         if !self.matches_ir(ir) {
             return None;
         }
@@ -200,7 +200,7 @@ impl IrIndex {
 
     #[inline]
     #[must_use]
-    pub fn native_plans(&self, ir: &RuntimeIr, native: &Native) -> Option<&NativeFabPlans> {
+    pub fn native_plans(&self, ir: &MoonIr, native: &Native) -> Option<&NativeFabPlans> {
         if !self.matches_ir(ir) {
             return None;
         }
@@ -210,7 +210,7 @@ impl IrIndex {
 
     #[inline]
     #[must_use]
-    pub fn circuit_by_uniq<'ir>(&self, ir: &'ir RuntimeIr, uniq: u64) -> Option<&'ir CircuitBody> {
+    pub fn circuit_by_uniq<'ir>(&self, ir: &'ir MoonIr, uniq: u64) -> Option<&'ir CircuitBody> {
         if !self.matches_ir(ir) {
             return None;
         }
@@ -220,7 +220,7 @@ impl IrIndex {
 
     #[inline]
     #[must_use]
-    pub fn circuit_indices_by_name(&self, ir: &RuntimeIr, name: &str) -> Option<&[usize]> {
+    pub fn circuit_indices_by_name(&self, ir: &MoonIr, name: &str) -> Option<&[usize]> {
         if !self.matches_ir(ir) {
             return None;
         }
@@ -229,7 +229,7 @@ impl IrIndex {
 
     #[inline]
     #[must_use]
-    pub fn first_circuit<'ir>(&self, ir: &'ir RuntimeIr, name: &str) -> Option<&'ir CircuitBody> {
+    pub fn first_circuit<'ir>(&self, ir: &'ir MoonIr, name: &str) -> Option<&'ir CircuitBody> {
         if !self.matches_ir(ir) {
             return None;
         }
@@ -242,7 +242,7 @@ impl IrIndex {
     #[must_use]
     pub fn exported_circuit<'ir>(
         &self,
-        ir: &'ir RuntimeIr,
+        ir: &'ir MoonIr,
         name: &str,
     ) -> Option<&'ir CircuitBody> {
         if !self.matches_ir(ir) {
@@ -256,7 +256,7 @@ impl IrIndex {
     #[must_use]
     pub fn compiled_query(
         &self,
-        ir: &RuntimeIr,
+        ir: &MoonIr,
         vm_ops: &[VmInstr],
     ) -> Option<&CompiledLedgerQuery> {
         if !self.matches_ir(ir) || vm_ops.is_empty() {
@@ -268,7 +268,7 @@ impl IrIndex {
 
     #[inline]
     #[must_use]
-    pub fn circuit_io_plan(&self, ir: &RuntimeIr, circuit: &CircuitBody) -> Option<&CircuitIoPlan> {
+    pub fn circuit_io_plan(&self, ir: &MoonIr, circuit: &CircuitBody) -> Option<&CircuitIoPlan> {
         if !self.matches_ir(ir) {
             return None;
         }

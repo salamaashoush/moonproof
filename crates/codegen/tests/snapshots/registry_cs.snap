@@ -24,18 +24,18 @@ public sealed class Registry {
     public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {
         ["incrementBy"] = "63bb885edc2ee03acde9234df171af113e67245b7920113d84d893321c26e9b1",
     };
-RuntimeIrCborBase64 = "<scrubbed>
+MoonIrCborBase64 = "<scrubbed>
 
     public Witnesses WitnessesCallback { get; }
-    public byte[] RuntimeIrCborBytes { get; }
+    public byte[] MoonIrCborBytes { get; }
     private readonly IrExecutable _executable;
     private readonly LedgerSchemasHandle _ledgerSchemas;
     public RegistryCircuits Circuits { get; }
 
     public Registry(Witnesses witnesses) {
         WitnessesCallback = witnesses;
-        RuntimeIrCborBytes = Convert.FromBase64String(RuntimeIrCborBase64);
-        _executable = IrExecutable.FromCborSlice(RuntimeIrCborBytes, witnesses);
+        MoonIrCborBytes = Convert.FromBase64String(MoonIrCborBase64);
+        _executable = IrExecutable.FromCborSlice(MoonIrCborBytes, witnesses);
         _ledgerSchemas = _executable.LedgerSchemas();
         Circuits = new RegistryCircuits(_executable);
     }

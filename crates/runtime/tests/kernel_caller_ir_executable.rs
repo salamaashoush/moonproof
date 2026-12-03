@@ -46,7 +46,7 @@ fn verifier_keys(name: &str) -> HashMap<String, VerifierKey> {
 }
 
 fn executable(name: &str) -> IrExecutable<NoWitnesses> {
-    IrExecutable::from_path(fixture(name).join("runtime-ir.cbor"), Arc::new(NoWitnesses))
+    IrExecutable::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
         .unwrap()
         .with_verifier_keys(verifier_keys(name))
 }

@@ -84,18 +84,18 @@ public sealed class Vault {
         ["deposit"] = "6326c17e1ec0f08a0f020ce7773ee00b9712ee52982f2bf9a7675a5de5d7c13a",
         ["withdraw"] = "54a49b62cc9dc7a654965d730aef1316995a686e40765b668aaa70443d088220",
     };
-RuntimeIrCborBase64 = "<scrubbed>
+MoonIrCborBase64 = "<scrubbed>
 
     public Witnesses WitnessesCallback { get; }
-    public byte[] RuntimeIrCborBytes { get; }
+    public byte[] MoonIrCborBytes { get; }
     private readonly IrExecutable _executable;
     private readonly LedgerSchemasHandle _ledgerSchemas;
     public VaultCircuits Circuits { get; }
 
     public Vault(Witnesses witnesses) {
         WitnessesCallback = witnesses;
-        RuntimeIrCborBytes = Convert.FromBase64String(RuntimeIrCborBase64);
-        _executable = IrExecutable.FromCborSlice(RuntimeIrCborBytes, witnesses);
+        MoonIrCborBytes = Convert.FromBase64String(MoonIrCborBase64);
+        _executable = IrExecutable.FromCborSlice(MoonIrCborBytes, witnesses);
         _ledgerSchemas = _executable.LedgerSchemas();
         Circuits = new VaultCircuits(_executable);
     }

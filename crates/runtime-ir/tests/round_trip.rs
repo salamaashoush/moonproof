@@ -1,4 +1,4 @@
-//! Round-trip tests: load every fixture's runtime-ir.cbor and assert
+//! Round-trip tests: load every fixture's contract.mpir and assert
 //! the schema parses cleanly into typed structures.  This is the first
 //! validation gate — if the schema-deserialiser refuses any fixture,
 //! the IR has a shape we don't yet model.
@@ -13,7 +13,7 @@ fn fixture(name: &str) -> PathBuf {
     p
 }
 
-fn load(name: &str) -> ir::RuntimeIr {
+fn load(name: &str) -> ir::MoonIr {
     ir::from_path(fixture(name)).unwrap_or_else(|e| panic!("loading {name}.cbor: {e}"))
 }
 
@@ -393,7 +393,7 @@ fn micro_dao_carries_op_class_coin_recipient_indices() {
 
 /// Exhaustive round-trip check: every `.cbor` fixture in `tests/fixtures/`
 /// decodes via our zero-copy single-pass CBOR decoder, re-encodes via our
-/// direct CBOR encoder, decodes back to the exact same `RuntimeIr`, and
+/// direct CBOR encoder, decodes back to the exact same `MoonIr`, and
 /// re-encodes idempotently to identical bytes.
 #[test]
 fn fast_cbor_round_trips_every_fixture_idempotently() {
@@ -420,7 +420,7 @@ fn fast_cbor_round_trips_every_fixture_idempotently() {
         assert_eq!(
             serde_json::to_value(&ir1).expect("json 1"),
             serde_json::to_value(&ir2).expect("json 2"),
-            "CBOR round-trip changed RuntimeIr semantics on {}",
+            "CBOR round-trip changed MoonIr semantics on {}",
             path.display()
         );
         checked += 1;
@@ -479,7 +479,7 @@ fn v3_metadata_round_trips_cbor_and_json_identically() {
     use ir::{
         Argument, CapabilitiesMeta, CapabilityDef, CapabilityKind, CircuitBody, CircuitBoundsMeta,
         CircuitCapUsage, DebugInfo, FieldRole, FrontendLanguage, FrontendMeta, GovernanceSpec,
-        Native, PrivacyClass, PrivacyMeta, RuntimeIr, SemanticTypeRole, SourceSpan, Statement,
+        Native, PrivacyClass, PrivacyMeta, MoonIr, SemanticTypeRole, SourceSpan, Statement,
         TypeDescriptor, WorkflowMeta, WorkflowStepMeta,
     };
 
@@ -543,7 +543,7 @@ fn v3_metadata_round_trips_cbor_and_json_identically() {
         },
     );
 
-    let mut ir = RuntimeIr::new_v3("pact5c-0.1.0", "pact-5.0", "0.14.0")
+    let mut ir = MoonIr::new_v3("pact5c-0.1.0", "pact-5.0", "0.14.0")
         .with_frontend(FrontendMeta {
             language: FrontendLanguage::Pact5,
             frontend_version: "0.1.0".to_owned(),
@@ -672,9 +672,9 @@ fn v3_metadata_round_trips_cbor_and_json_identically() {
         "cbor_fast and serde must agree on all v3 shapes"
     );
 
-    // Also test JSON string -> RuntimeIr -> CBOR round-trip (preserving IndexMap order)
+    // Also test JSON string -> MoonIr -> CBOR round-trip (preserving IndexMap order)
     let json_str = serde_json::to_string(&ir).expect("serialize v3 json string");
-    let from_json: RuntimeIr = serde_json::from_str(&json_str).expect("deserialize v3 json");
+    let from_json: MoonIr = serde_json::from_str(&json_str).expect("deserialize v3 json");
     assert_eq!(ir::to_cbor_vec(&from_json), cbor1);
 
     // Also exercise FrontendLanguage::Compact, FrontendLanguage::Custom,
@@ -693,7 +693,7 @@ fn v3_metadata_round_trips_cbor_and_json_identically() {
             },
         ),
     ] {
-        let sample = RuntimeIr::new_v3("c", "l", "r")
+        let sample = MoonIr::new_v3("c", "l", "r")
             .with_frontend(FrontendMeta {
                 language: lang,
                 frontend_version: "1.0".to_owned(),
@@ -767,7 +767,7 @@ fn field_layout_handles_all_flat_fixture_descriptors() {
 
 #[test]
 fn cbor_round_trip_preserves_i128_bignum_literals() {
-    let mut doc = ir::RuntimeIr::new_v3("0.1.0", "0.1.0", "0.1.0");
+    let mut doc = ir::MoonIr::new_v3("0.1.0", "0.1.0", "0.1.0");
     let big_values = [
         i128::MIN,
         -(1i128 << 64) - 1,

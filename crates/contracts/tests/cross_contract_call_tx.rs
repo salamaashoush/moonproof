@@ -55,7 +55,7 @@ fn verifier_keys(name: &str) -> HashMap<String, VerifierKey> {
 }
 
 fn executable(name: &str) -> IrExecutable<NoWitnesses> {
-    IrExecutable::from_path(fixture(name).join("runtime-ir.cbor"), Arc::new(NoWitnesses))
+    IrExecutable::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
         .unwrap()
         .with_verifier_keys(verifier_keys(name))
 }
@@ -479,7 +479,7 @@ async fn ledger_8_refuses_a_cross_contract_call() {
     }
     let mut rng = StdRng::seed_from_u64(0x60);
     let keyless = |name: &str| {
-        IrExecutable::from_path(fixture(name).join("runtime-ir.cbor"), Arc::new(NoWitnesses))
+        IrExecutable::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
             .unwrap()
     };
     let init = keyless("adder_caller")

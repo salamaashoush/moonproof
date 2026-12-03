@@ -8,11 +8,11 @@ use moonproof_compact_lift::contract_info::ContractInfo;
 use moonproof_compact_lift::{Descriptors, parse};
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_runtime_ir::ir::{
-    Expression, FieldType, RuntimeIr, StateValue, Statement, TypeDescriptor,
+    Expression, FieldType, MoonIr, StateValue, Statement, TypeDescriptor,
 };
 use oxc_allocator::Allocator;
 
-fn lift_synthetic(js: &str, info_json: &str) -> RuntimeIr {
+fn lift_synthetic(js: &str, info_json: &str) -> MoonIr {
     let dir = std::env::temp_dir().join(format!(
         "moonproof-emit-shapes-{}",
         std::time::SystemTime::now()

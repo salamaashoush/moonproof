@@ -1,4 +1,4 @@
-//! Typed introspection over a parsed `runtime-ir.cbor`.
+//! Typed introspection over a parsed `contract.mpir`.
 //!
 //! Mirrors `crates/sdk-ffi/src/runtime_ir_introspection.rs`. Every
 //! named entity in the IR (circuits, witnesses, natives, ledger
@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use moonproof_runtime_ir::{
     Argument as RustArgument, CircuitBody as RustCircuitBody, LedgerField as RustLedgerField,
-    RuntimeIr, TypeDescriptor as RustTypeDescriptor, Witness as RustWitness, from_cbor_slice,
+    MoonIr, TypeDescriptor as RustTypeDescriptor, Witness as RustWitness, from_cbor_slice,
     ir::Native as RustNative,
 };
 use napi::bindgen_prelude::*;
@@ -161,12 +161,12 @@ fn ledger_field_to_ffi(f: &RustLedgerField) -> Result<LedgerFieldInfo> {
 
 #[napi]
 pub struct RuntimeIrHandle {
-    inner: Arc<RuntimeIr>,
+    inner: Arc<MoonIr>,
 }
 
 #[napi]
 impl RuntimeIrHandle {
-    /// Load a `runtime-ir.cbor` from a UTF-8 file path.
+    /// Load a `contract.mpir` from a UTF-8 file path.
     #[napi(factory)]
     pub fn from_path(
         #[expect(

@@ -20,7 +20,7 @@ fn main() {
     let el = t.elapsed();
     let cbor = std::fs::metadata(&out).map_or(0, |m| m.len());
     println!(
-        "lift predicate_registry (13 circuits, parse index.js -> runtime-ir.cbor [{cbor} B], incl write): \
+        "lift predicate_registry (13 circuits, parse index.js -> contract.mpir [{cbor} B], incl write): \
          {:.3} ms/iter over {n} iters (total {el:.2?})",
         el.as_secs_f64() * 1000.0 / f64::from(n),
     );

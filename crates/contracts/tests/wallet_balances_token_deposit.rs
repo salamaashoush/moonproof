@@ -104,10 +104,10 @@ async fn executable() -> Arc<IrExecutable<DepositWitnesses>> {
         .expect("token_deposit deposit.verifier loads");
     Arc::new(
         IrExecutable::from_path(
-            fixture_root().join("runtime-ir.cbor"),
+            fixture_root().join("contract.mpir"),
             Arc::new(DepositWitnesses),
         )
-        .expect("token_deposit runtime-ir.cbor loads")
+        .expect("token_deposit contract.mpir loads")
         .with_verifier_key("deposit", vk),
     )
 }

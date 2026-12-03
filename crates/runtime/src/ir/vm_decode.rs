@@ -17,7 +17,7 @@ use moonproof_ledger::onchain_runtime::state::{AlignedValueChecked, StateValue};
 use moonproof_ledger::storage::arena::Sp;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::Array as StorageArray;
-use moonproof_runtime_ir::ir::{RuntimeIr, VmInstr};
+use moonproof_runtime_ir::ir::{MoonIr, VmInstr};
 use moonproof_runtime_ir::RuntimeValue as Value;
 use rustc_hash::FxHashMap;
 
@@ -33,7 +33,7 @@ pub struct EvalScope<'a> {
     /// IR root — for descriptor lookups (used by future expansions
     /// that resolve runtime-typed paths).
     #[allow(dead_code)]
-    pub ir: &'a RuntimeIr,
+    pub ir: &'a MoonIr,
     /// Local variable bindings from `Statement::Const`.
     pub locals: &'a FxHashMap<String, Value>,
     /// Circuit arguments from the caller. Looked up by `resolve_expr`

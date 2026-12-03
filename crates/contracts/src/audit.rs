@@ -11,11 +11,11 @@ pub use moonproof_privacy_audit::*;
 
 use crate::error::{ContractRuntimeError, Result};
 
-/// Load `runtime-ir.cbor` from `ir_path` and run [`audit_ir`].
+/// Load `contract.mpir` from `ir_path` and run [`audit_ir`].
 ///
 /// # Errors
 ///
-/// Returns an error if `ir_path` cannot be read or decoded as a [`RuntimeIr`].
+/// Returns an error if `ir_path` cannot be read or decoded as a [`MoonIr`].
 pub fn audit_ir_path(
     contract_name: &str,
     ir_path: &Path,

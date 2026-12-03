@@ -1,5 +1,5 @@
 //! In-process Rust emitter — turns a [`TypedContractIR`] into a
-//! single Rust source file plus the contract's `runtime-ir.cbor`
+//! single Rust source file plus the contract's `contract.mpir`
 //! carried as an `include_bytes!`-able sibling artifact.
 //!
 //! Output shape per contract — see top-level [`crate`] docs.
@@ -97,12 +97,12 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         source,
         source_filename: format!("{}.rs", typed.contract_name),
         runtime_ir_cbor,
-        runtime_ir_filename: format!("{}.runtime-ir.cbor", typed.contract_name),
+        runtime_ir_filename: format!("{}.mpir", typed.contract_name),
     })
 }
 
 fn emit_runtime_ir_constant(contract_name: &str) -> TokenStream {
-    let filename = format!("{contract_name}.runtime-ir.cbor");
+    let filename = format!("{contract_name}.mpir");
     let doc = format!(
         "Embedded runtime-ir CBOR for the `{contract_name}` contract — \
          loaded by every deploy / join call so generated code is \

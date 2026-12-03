@@ -46,7 +46,7 @@ pub struct ContractMeta {
     pub name: String,
     /// `PascalCase` form (`Counter`).
     pub pascal: String,
-    /// The full `runtime-ir.cbor`, base64-encoded for embedding.
+    /// The full `contract.mpir`, base64-encoded for embedding.
     pub cbor_base64: String,
     /// Raw CBOR bytes (for emitters that ship a side file).
     pub cbor: Vec<u8>,

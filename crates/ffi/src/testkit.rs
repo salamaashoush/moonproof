@@ -1543,7 +1543,7 @@ pub fn chain_from_env_sync() -> Result<Arc<Chain>, TestkitError> {
 }
 
 /// Load a compiled contract artifact from a `.compact` source, its
-/// output directory (`managed/<name>/`), or `runtime-ir.cbor`.
+/// output directory (`managed/<name>/`), or `contract.mpir`.
 #[uniffi::export]
 pub fn load_artifact(
     #[expect(
@@ -1556,7 +1556,7 @@ pub fn load_artifact(
     Ok(Arc::new(Artifact { inner }))
 }
 
-/// Construct an [`Artifact`] directly from raw `runtime-ir.cbor` bytes
+/// Construct an [`Artifact`] directly from raw `contract.mpir` bytes
 /// and per-circuit verifier keys.
 #[uniffi::export]
 #[expect(

@@ -135,8 +135,8 @@ fn curve_points_ts_snapshot() {
 const PY_CBOR: &str = "RUNTIME_IR_CBOR_BASE64 = \"";
 const KT_CBOR: &str = "RUNTIME_IR_CBOR_BASE64: String = \"";
 const SWIFT_CBOR: &str = "RUNTIME_IR_CBOR_BASE64: String = \"";
-const CS_CBOR: &str = "RuntimeIrCborBase64 = \"";
-const GO_CBOR: &str = "RuntimeIrCborBase64 = \"";
+const CS_CBOR: &str = "MoonIrCborBase64 = \"";
+const GO_CBOR: &str = "MoonIrCborBase64 = \"";
 const RB_CBOR: &str = "RUNTIME_IR_CBOR_BASE64 = '";
 const DART_CBOR: &str = "runtimeIrCborBase64 = '";
 

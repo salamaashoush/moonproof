@@ -18,7 +18,7 @@ module CurvePoints
     'swapK1' => '0c775452bc7caf7f1afc9252e5a3cbb6d1b1f994279a2c2c1216afa4f061966b',
     'swapR1' => '276ea82208ba358b40966c63abf3216366b08cf3cd7f0d5d6da7ede0f8ce8e99',
   }.freeze
-  # runtime-ir.cbor bytes, base64-encoded.
+  # contract.mpir bytes, base64-encoded.
 RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
 
   Args = Struct.new(:_unused, keyword_init: true)

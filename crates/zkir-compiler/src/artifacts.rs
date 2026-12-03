@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use moonproof_runtime_ir::RuntimeIr;
+use moonproof_runtime_ir::MoonIr;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -14,10 +14,10 @@ use crate::lower::{CompiledCircuit, compile_contract_to_zkir};
 /// Manifest schema version compatible with `moonproof-contracts` `zk_manifest`.
 pub const MANIFEST_VERSION: &str = "1";
 
-/// Complete set of compiled contract artifacts emitted from a [`RuntimeIr`].
+/// Complete set of compiled contract artifacts emitted from a [`MoonIr`].
 #[derive(Debug, Clone)]
 pub struct ContractArtifacts {
-    /// Canonical CBOR serialization of the contract's `RuntimeIr`.
+    /// Canonical CBOR serialization of the contract's `MoonIr`.
     pub runtime_ir_cbor: Vec<u8>,
     /// Map of circuit name -> canonical pretty-printed ZKIR v3.2 JSON (`zkir/<name>.zkir`).
     pub zkir_json: BTreeMap<String, String>,
@@ -29,7 +29,7 @@ pub struct ContractArtifacts {
 
 impl ContractArtifacts {
     /// Write all emitted artifacts to `out_dir` using Midnight's standard directory layout:
-    /// - `compiler/runtime-ir.cbor`
+    /// - `compiler/contract.mpir`
     /// - `compiler/contract-manifest.json`
     /// - `zkir/<circuit>.zkir`
     /// - `zkir/<circuit>.bzkir`
@@ -40,7 +40,7 @@ impl ContractArtifacts {
         std::fs::create_dir_all(&compiler_dir)?;
         std::fs::create_dir_all(&zkir_dir)?;
 
-        std::fs::write(compiler_dir.join("runtime-ir.cbor"), &self.runtime_ir_cbor)?;
+        std::fs::write(compiler_dir.join("contract.mpir"), &self.runtime_ir_cbor)?;
         std::fs::write(
             compiler_dir.join("contract-manifest.json"),
             self.manifest_json.as_bytes(),
@@ -75,9 +75,9 @@ pub struct GeneratedCircuitKeys {
 }
 
 /// Compile every exported `proof: true` circuit in `ir` and emit canonical
-/// `runtime-ir.cbor`, `zkir/<circuit>.zkir`, `zkir/<circuit>.bzkir`, and
+/// `contract.mpir`, `zkir/<circuit>.zkir`, `zkir/<circuit>.bzkir`, and
 /// `compiler/contract-manifest.json` artifacts.
-pub fn emit_contract_artifacts(ir: &RuntimeIr) -> Result<ContractArtifacts, CompileError> {
+pub fn emit_contract_artifacts(ir: &MoonIr) -> Result<ContractArtifacts, CompileError> {
     let compiled = compile_contract_to_zkir(ir)?;
     emit_contract_artifacts_from_compiled(ir, &compiled, None)
 }
@@ -85,7 +85,7 @@ pub fn emit_contract_artifacts(ir: &RuntimeIr) -> Result<ContractArtifacts, Comp
 /// Build [`ContractArtifacts`] from already-compiled circuits and optional extra
 /// key files (`keys/<circuit>.prover`, `keys/<circuit>.verifier`).
 pub fn emit_contract_artifacts_from_compiled(
-    ir: &RuntimeIr,
+    ir: &MoonIr,
     compiled: &BTreeMap<String, CompiledCircuit>,
     extra_keys: Option<&BTreeMap<String, Vec<u8>>>,
 ) -> Result<ContractArtifacts, CompileError> {
@@ -124,7 +124,7 @@ pub fn emit_contract_artifacts_from_compiled(
 /// Construct a deterministic `compiler/contract-manifest.json` (`manifest-version: "1"`)
 /// certifying every emitted file with exact byte size and lowercase SHA-256 hex digest.
 pub fn build_manifest_json(
-    ir: &RuntimeIr,
+    ir: &MoonIr,
     runtime_ir_cbor: &[u8],
     zkir_json: &BTreeMap<String, String>,
     bzkir: &BTreeMap<String, Vec<u8>>,
@@ -148,10 +148,10 @@ pub fn build_manifest_json(
         Value::String(ir.runtime_version.clone()),
     );
 
-    // `compiler/` directory (runtime-ir.cbor)
+    // `compiler/` directory (contract.mpir)
     let mut compiler_dir = BTreeMap::new();
     compiler_dir.insert(
-        "runtime-ir.cbor".to_owned(),
+        "contract.mpir".to_owned(),
         manifest_file_entry(runtime_ir_cbor),
     );
     root.insert("compiler".to_owned(), manifest_dir_object(compiler_dir));

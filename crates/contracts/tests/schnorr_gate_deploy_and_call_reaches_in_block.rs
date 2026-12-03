@@ -65,7 +65,7 @@ fn schnorr_gate_fixture_root() -> PathBuf {
 
 fn schnorr_gate_ir_path() -> PathBuf {
     let mut p = schnorr_gate_fixture_root();
-    p.push("runtime-ir.cbor");
+    p.push("contract.mpir");
     p
 }
 
@@ -162,7 +162,7 @@ async fn schnorr_gate_deploy_and_call_reaches_in_block() {
         .expect("schnorr_gate fixture gatedBump.verifier must load");
     let executable = Arc::new(
         IrExecutable::from_path(schnorr_gate_ir_path(), Arc::new(NoWitnesses))
-            .expect("schnorr_gate runtime-ir.cbor loads")
+            .expect("schnorr_gate contract.mpir loads")
             .with_verifier_key("gatedBump", gated_vk),
     );
 

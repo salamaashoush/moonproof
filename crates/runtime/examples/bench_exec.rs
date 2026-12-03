@@ -42,7 +42,7 @@ impl Witnesses for PredicateWitnesses {
 
 fn fixture_cbor() -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../test-fixtures/contracts/predicate_registry/runtime-ir.cbor")
+        .join("../test-fixtures/contracts/predicate_registry/contract.mpir")
 }
 
 fn zero_pk() -> moonproof_runtime::types::CoinPublicKey {

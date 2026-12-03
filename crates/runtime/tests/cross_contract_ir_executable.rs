@@ -47,7 +47,7 @@ fn verifier_keys(name: &str) -> HashMap<String, VerifierKey> {
 }
 
 fn executable(name: &str) -> IrExecutable<NoWitnesses> {
-    IrExecutable::from_path(fixture(name).join("runtime-ir.cbor"), Arc::new(NoWitnesses))
+    IrExecutable::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
         .unwrap()
         .with_verifier_keys(verifier_keys(name))
 }
@@ -351,7 +351,7 @@ async fn code_that_does_not_implement_the_contract_type_is_refused() {
     let ctx = context(address(CALLER), deployed[&address(CALLER)].1.clone());
     let mut session = CrossContractSession::new();
     let counter = IrExecutable::from_path(
-        fixture("counter").join("runtime-ir.cbor"),
+        fixture("counter").join("contract.mpir"),
         Arc::new(NoWitnesses),
     )
     .unwrap();
@@ -405,7 +405,7 @@ async fn ledger_8_refuses_a_cross_contract_call() {
         return;
     }
     let state = IrExecutable::from_path(
-        fixture("adder_caller").join("runtime-ir.cbor"),
+        fixture("adder_caller").join("contract.mpir"),
         Arc::new(NoWitnesses),
     )
     .unwrap()
@@ -423,7 +423,7 @@ async fn ledger_8_refuses_a_cross_contract_call() {
     .unwrap()
     .initial_contract_state;
     let err = IrExecutable::from_path(
-        fixture("adder_caller").join("runtime-ir.cbor"),
+        fixture("adder_caller").join("contract.mpir"),
         Arc::new(NoWitnesses),
     )
     .unwrap()

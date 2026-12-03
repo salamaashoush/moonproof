@@ -1,4 +1,4 @@
-//! IR-driver: walks a parsed `runtime-ir.cbor` to execute a contract's
+//! IR-driver: walks a parsed `contract.mpir` to execute a contract's
 //! constructor and circuits without per-contract codegen.
 
 pub mod curve;

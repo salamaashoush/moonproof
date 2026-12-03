@@ -275,7 +275,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         source: s,
         source_filename: format!("{cap}.cs"),
         runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
+        runtime_ir_filename: format!("{name}.mpir"),
     })
 }
 
@@ -391,16 +391,16 @@ fn write_contract_class(
              public static readonly IReadOnlyList<string> ProvableCircuits = new[] {{ {provable_list} }};\n    \
              public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {{\n{vk_lines}    \
              }};\n    \
-             public const string RuntimeIrCborBase64 = \"{cbor_b64}\";\n\n    \
+             public const string MoonIrCborBase64 = \"{cbor_b64}\";\n\n    \
              public Witnesses WitnessesCallback {{ get; }}\n    \
-             public byte[] RuntimeIrCborBytes {{ get; }}\n    \
+             public byte[] MoonIrCborBytes {{ get; }}\n    \
              private readonly IrExecutable _executable;\n    \
              private readonly LedgerSchemasHandle _ledgerSchemas;\n    \
              public {cap}Circuits Circuits {{ get; }}\n\n    \
              public {cap}(Witnesses witnesses) {{\n        \
                  WitnessesCallback = witnesses;\n        \
-                 RuntimeIrCborBytes = Convert.FromBase64String(RuntimeIrCborBase64);\n        \
-                 _executable = IrExecutable.FromCborSlice(RuntimeIrCborBytes, witnesses);\n        \
+                 MoonIrCborBytes = Convert.FromBase64String(MoonIrCborBase64);\n        \
+                 _executable = IrExecutable.FromCborSlice(MoonIrCborBytes, witnesses);\n        \
                  _ledgerSchemas = _executable.LedgerSchemas();\n        \
                  Circuits = new {cap}Circuits(_executable);\n    \
              }}\n\n    \

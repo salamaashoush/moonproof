@@ -400,7 +400,7 @@ pub fn emit_const_block(typed: &TypedContractIR) -> TokenStream {
     }
 
     quote! {
-        #[doc = "Provable circuit names (the `register-operations` list from runtime-ir.cbor)."]
+        #[doc = "Provable circuit names (the `register-operations` list from contract.mpir)."]
         pub const PROVABLE_CIRCUITS: &[&str] = &[ #( #circuits ),* ];
 
         #[doc = "User-facing contract identifier (the `[contracts.<name>]` key)."]

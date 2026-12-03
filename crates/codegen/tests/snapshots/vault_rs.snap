@@ -26,8 +26,8 @@ mod vault_impl {
     };
     use ::moonproof::__codegen::runtime::runtime_ir::value::RuntimeValue;
     ///Embedded runtime-ir CBOR for the `vault` contract — loaded by every deploy / join call so generated code is self-contained at runtime.
-    pub const RUNTIME_IR_CBOR: &[u8] = include_bytes!("vault.runtime-ir.cbor");
-    ///Provable circuit names (the `register-operations` list from runtime-ir.cbor).
+    pub const RUNTIME_IR_CBOR: &[u8] = include_bytes!("vault.mpir");
+    ///Provable circuit names (the `register-operations` list from contract.mpir).
     pub const PROVABLE_CIRCUITS: &[&str] = &["deposit", "withdraw"];
     ///User-facing contract identifier (the `[contracts.<name>]` key).
     pub const CONTRACT_NAME: &str = "vault";

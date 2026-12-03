@@ -1,5 +1,5 @@
 //! Print the first structural difference between the lifted IR and the
-//! fork's `runtime-ir.cbor` for one fixture, so a differential-gate
+//! fork's `contract.mpir` for one fixture, so a differential-gate
 //! failure names a JSON path instead of just a circuit.
 //!
 //! `cargo run -p moonproof-compact-lift --example diff_fork -- <dir> [circuit]`
@@ -19,7 +19,7 @@ fn main() {
     let ir = moonproof_compact_lift::lift_index_js(&dir).expect("lift");
     let lifted = serde_json::to_value(&ir).unwrap();
     let fork =
-        serde_json::to_value(moonproof_runtime_ir::from_path(dir.join("runtime-ir.cbor")).unwrap())
+        serde_json::to_value(moonproof_runtime_ir::from_path(dir.join("contract.mpir")).unwrap())
             .unwrap();
 
     for k in ["descriptors", "natives", "ledger", "witnesses"] {

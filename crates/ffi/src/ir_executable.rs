@@ -85,7 +85,7 @@ pub struct IrExecutable {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl IrExecutable {
-    /// Build from a parsed `runtime-ir.cbor` byte slice + a host
+    /// Build from a parsed `contract.mpir` byte slice + a host
     /// witnesses dispatcher.
     #[uniffi::constructor]
     pub fn from_cbor_slice(

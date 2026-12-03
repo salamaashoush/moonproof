@@ -25,7 +25,7 @@ use moonproof_ledger::onchain_runtime::result_mode::{GatherEvent, ResultModeGath
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime_ir::ir::{
-    AdtOpInvocation, CircuitBody, Expression, FieldType, IntLit, RuntimeIr, Statement, TupleItem,
+    AdtOpInvocation, CircuitBody, Expression, FieldType, IntLit, MoonIr, Statement, TupleItem,
     TypeDescriptor, VmInstr,
 };
 use moonproof_runtime_ir::RuntimeValue as Value;
@@ -46,7 +46,7 @@ pub type VarMap = FxHashMap<String, Value>;
 /// Mutable state the interpreter maintains during a single circuit
 /// execution.
 pub struct InterpState<'a> {
-    pub ir: &'a RuntimeIr,
+    pub ir: &'a MoonIr,
     /// Optional pre-built O(1) lookup index over `ir`. Populated by
     /// `IrExecutable`; falls back to linear scan when `None`.
     pub index: Option<&'a IrIndex>,
@@ -1483,7 +1483,7 @@ enum PreparedFunction<'ir> {
 }
 
 fn prepare_function<'ir>(
-    ir: &'ir RuntimeIr,
+    ir: &'ir MoonIr,
     index: Option<&IrIndex>,
     function: &'ir Value,
 ) -> Result<PreparedFunction<'ir>> {
@@ -1873,7 +1873,7 @@ fn eval_call(
 /// what the JS path does with separate monomorphized helpers
 /// (e.g. `_persistentCommit_0` / `_persistentCommit_1`).
 fn select_native<'ir>(
-    ir: &'ir RuntimeIr,
+    ir: &'ir MoonIr,
     index: Option<&IrIndex>,
     function: &str,
     function_uniq: Option<u64>,
@@ -2053,7 +2053,7 @@ fn eval_native_call(
 /// candidate whose `internal_uniq` matches; otherwise fall back to
 /// the first match by name (older fixtures without uniq).
 fn select_circuit<'ir>(
-    ir: &'ir RuntimeIr,
+    ir: &'ir MoonIr,
     index: Option<&IrIndex>,
     function: &str,
     function_uniq: Option<u64>,
@@ -2281,7 +2281,7 @@ fn eval_contract_call(
 }
 
 fn find_exported_callee_circuit<'ir>(
-    ir: &'ir RuntimeIr,
+    ir: &'ir MoonIr,
     index: Option<&IrIndex>,
     circuit: &str,
 ) -> Result<&'ir CircuitBody> {
@@ -3905,7 +3905,7 @@ pub fn encode_input<S: std::hash::BuildHasher>(
 /// Encode circuit inputs using a pre-compiled [`CircuitInputPlan`](super::descriptor::CircuitInputPlan)
 /// from `index` when available, falling back to [`encode_input`].
 pub(crate) fn encode_input_with_index<S: std::hash::BuildHasher>(
-    ir: &RuntimeIr,
+    ir: &MoonIr,
     index: Option<&IrIndex>,
     circuit: &CircuitBody,
     args: &HashMap<String, Value, S>,
@@ -3930,7 +3930,7 @@ pub fn encode_output(result_type: &TypeDescriptor, result: &Value) -> Result<Ali
 /// Encode a circuit result using a pre-compiled [`FabPlan`] from `index`
 /// when available, falling back to [`encode_output`].
 pub(crate) fn encode_output_with_index(
-    ir: &RuntimeIr,
+    ir: &MoonIr,
     index: Option<&IrIndex>,
     circuit: &CircuitBody,
     result: &Value,
@@ -3971,7 +3971,7 @@ mod tests {
     }
 
     async fn init_empty(
-        ir: RuntimeIr,
+        ir: MoonIr,
         coin_pk: CoinPublicKey,
     ) -> (IrExecutable<NoWitnesses>, ContractState<InMemoryDB>) {
         let exec = IrExecutable::new(Arc::new(ir), Arc::new(NoWitnesses));
@@ -3997,9 +3997,9 @@ mod tests {
         call_args: Vec<Expression>,
         circuit_args: Vec<Argument>,
         result_type: TypeDescriptor,
-    ) -> RuntimeIr {
+    ) -> MoonIr {
         let fn_name = native.name.clone();
-        let mut ir = RuntimeIr::new_v3("test", "0.33", "0.14").with_constructor(Constructor {
+        let mut ir = MoonIr::new_v3("test", "0.33", "0.14").with_constructor(Constructor {
             arguments: Vec::new(),
             initial_state: IrStateValue::Array { items: Vec::new() },
             init_ops: Vec::new(),
@@ -4392,7 +4392,7 @@ mod tests {
         (init_counter, inc_static, write_cell_dynamic, inc_dynamic)
     }
 
-    fn build_multi_op_ir() -> RuntimeIr {
+    fn build_multi_op_ir() -> MoonIr {
         let u64_ty = TypeDescriptor::Uint {
             maxval: IntLit::from_u128(u128::from(u64::MAX)),
             alignment_bytes: None,
@@ -4409,7 +4409,7 @@ mod tests {
                 name: name.to_owned(),
             },
         };
-        let mut ir = RuntimeIr::new_v3("test", "0.33", "0.14").with_constructor(Constructor {
+        let mut ir = MoonIr::new_v3("test", "0.33", "0.14").with_constructor(Constructor {
             arguments: Vec::new(),
             initial_state: IrStateValue::Array {
                 items: vec![IrStateValue::Null, IrStateValue::Null],
@@ -4757,7 +4757,7 @@ mod tests {
 
     #[test]
     fn ir_index_guards_lookups_on_ir_pointer_identity() {
-        let mut ir_a = RuntimeIr::new_v3("0.1.0", "0.1.0", "0.1.0");
+        let mut ir_a = MoonIr::new_v3("0.1.0", "0.1.0", "0.1.0");
         ir_a.add_circuit(CircuitBody {
             name: "foo".to_owned(),
             internal_name: "foo".to_owned(),

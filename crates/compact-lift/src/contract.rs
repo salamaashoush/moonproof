@@ -1,4 +1,4 @@
-//! Assemble a complete [`RuntimeIr`] from a stock-compactc contract
+//! Assemble a complete [`MoonIr`] from a stock-compactc contract
 //! directory (`contract/index.js` + `compiler/contract-info.json`).
 //!
 //! This is the lifter's top-level entry: it wires together the
@@ -10,7 +10,7 @@ use std::path::Path;
 
 use moonproof_runtime_ir::RuntimeValue;
 use moonproof_runtime_ir::ir::{
-    Argument, CircuitBody, Constructor, Expression, Native, PathElement, RuntimeIr, StateValue,
+    Argument, CircuitBody, Constructor, Expression, Native, PathElement, MoonIr, StateValue,
     Statement, TupleItem, TypeDescriptor,
 };
 use oxc_allocator::Allocator;
@@ -52,8 +52,8 @@ fn source_name(method: &str) -> &str {
     }
 }
 
-/// Lift a stock contract directory into a [`RuntimeIr`].
-pub fn lift_index_js(contract_dir: &Path) -> Result<RuntimeIr> {
+/// Lift a stock contract directory into a [`MoonIr`].
+pub fn lift_index_js(contract_dir: &Path) -> Result<MoonIr> {
     let js_path = contract_dir.join("contract/index.js");
     let source = std::fs::read_to_string(&js_path).map_err(|source| LiftError::Io {
         path: js_path.clone(),
@@ -69,7 +69,7 @@ pub fn lift_index_js(contract_dir: &Path) -> Result<RuntimeIr> {
 
 /// Lift stock `compactc` outputs (`contract/index.js` + `contract-info.json`)
 /// directly from in-memory strings (for browser WASM and tests).
-pub fn lift_index_js_from_sources(js_source: &str, contract_info_json: &str) -> Result<RuntimeIr> {
+pub fn lift_index_js_from_sources(js_source: &str, contract_info_json: &str) -> Result<MoonIr> {
     let js_path = Path::new("contract/index.js");
     let info_path = Path::new("compiler/contract-info.json");
     let info = ContractInfo::from_bytes(contract_info_json.as_bytes(), info_path)?;
@@ -88,7 +88,7 @@ pub fn assemble(
     program: &Program<'_>,
     descriptors: &Descriptors,
     info: &ContractInfo,
-) -> Result<RuntimeIr> {
+) -> Result<MoonIr> {
     let class = circuit::find_contract_class(program)
         .ok_or_else(|| LiftError::shape("contract", "no `class Contract`"))?;
     let folders = circuit::folder_lengths(class);
@@ -202,7 +202,7 @@ pub fn assemble(
 
     let constructor = type_constructor(ctor, info, &sigs, ctor_seeds);
 
-    Ok(RuntimeIr {
+    Ok(MoonIr {
         contracts: info.contract_types(),
         schema_version: 2,
         compiler_version: info.compiler_version.clone(),

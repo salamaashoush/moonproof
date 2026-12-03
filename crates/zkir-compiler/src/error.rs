@@ -1,12 +1,12 @@
-//! Error types for the direct `RuntimeIr` to ZKIR v3.2 compiler.
+//! Error types for the direct `MoonIr` to ZKIR v3.2 compiler.
 
 use thiserror::Error;
 
-/// Errors returned while lowering `RuntimeIr` to ZKIR v3.2 or emitting contract artifacts.
+/// Errors returned while lowering `MoonIr` to ZKIR v3.2 or emitting contract artifacts.
 #[derive(Debug, Error)]
 pub enum CompileError {
-    /// Requested circuit does not exist in `RuntimeIr::circuits`.
-    #[error("circuit `{0}` not found in RuntimeIr")]
+    /// Requested circuit does not exist in `MoonIr::circuits`.
+    #[error("circuit `{0}` not found in MoonIr")]
     CircuitNotFound(String),
 
     /// Cyclic call graph detected while inlining internal helper circuits.

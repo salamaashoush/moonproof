@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::{Argument, RuntimeIr, Storage, TypeDescriptor};
+use moonproof_runtime_ir::ir::{Argument, MoonIr, Storage, TypeDescriptor};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as JsonValue, json};
 
@@ -65,9 +65,9 @@ pub struct LedgerFieldSpec {
     pub value_type: Option<String>,
 }
 
-/// Introspect a compiled [`RuntimeIr`] into a UI-ready [`ContractSurface`].
+/// Introspect a compiled [`MoonIr`] into a UI-ready [`ContractSurface`].
 #[must_use]
-pub fn introspect_ir(name: &str, ir: &RuntimeIr) -> ContractSurface {
+pub fn introspect_ir(name: &str, ir: &MoonIr) -> ContractSurface {
     let constructor_args = ir
         .constructor
         .arguments

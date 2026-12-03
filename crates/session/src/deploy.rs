@@ -623,11 +623,11 @@ pub fn resolve_targets(
 }
 
 /// Build a single contract's [`DeployPlan`] by hashing its local compiled
-/// `runtime-ir.cbor`, `keys/` directory, and raw symbolic constructor args.
+/// `contract.mpir`, `keys/` directory, and raw symbolic constructor args.
 ///
 /// # Errors
 ///
-/// Returns an error if the contract output dir, `runtime-ir.cbor`, or `keys/`
+/// Returns an error if the contract output dir, `contract.mpir`, or `keys/`
 /// cannot be read or hashed.
 pub fn build_deploy_plan(
     project_root: &Path,
@@ -748,7 +748,7 @@ mod tests {
             name: name.to_owned(),
             network: "localdev".to_owned(),
             contract_dir: PathBuf::from(format!("managed/{name}")),
-            runtime_ir_path: PathBuf::from(format!("managed/{name}/compiler/runtime-ir.cbor")),
+            runtime_ir_path: PathBuf::from(format!("managed/{name}/compiler/contract.mpir")),
             runtime_ir_hash: ir_hash.to_owned(),
             manifest_hash: mf_hash.to_owned(),
             constructor_args: serde_json::Value::Null,

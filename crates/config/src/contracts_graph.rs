@@ -26,7 +26,7 @@ pub type Result<T> = std::result::Result<T, CodegenError>;
 ///   exists if declared, otherwise the default `managed/<name>`
 ///   directory is checked;
 /// - every set `runtime_ir_sha256` matches the on-disk
-///   `runtime-ir.cbor` bytes.
+///   `contract.mpir` bytes.
 pub fn validate(cfg: &Config, project_root: &Path) -> Result<()> {
     for (name, c) in &cfg.contracts {
         for dep in &c.depends_on {
@@ -45,14 +45,14 @@ pub fn validate(cfg: &Config, project_root: &Path) -> Result<()> {
             });
         }
         if let Some(declared) = &c.runtime_ir_sha256 {
-            let nested = out.join("compiler").join("runtime-ir.cbor");
-            let flat = out.join("runtime-ir.cbor");
+            let nested = out.join("compiler").join("contract.mpir");
+            let flat = out.join("contract.mpir");
             let target = if nested.exists() {
                 nested
             } else if flat.exists() {
                 flat
             } else {
-                return Err(CodegenError::NoRuntimeIr(out));
+                return Err(CodegenError::NoMoonIr(out));
             };
             let computed = hash_file(&target)?;
             if !computed.eq_ignore_ascii_case(declared) {
@@ -132,7 +132,7 @@ pub fn topological_order(cfg: &Config) -> Result<Vec<String>> {
 }
 
 /// Names of contracts that transitively depend on `name`. Useful for
-/// invalidation: if `token`'s `runtime-ir.cbor` changes, every
+/// invalidation: if `token`'s `contract.mpir` changes, every
 /// dependent needs a rehash.
 pub fn dependents_of(cfg: &Config, name: &str) -> Vec<String> {
     let mut out: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
@@ -288,7 +288,7 @@ mod tests {
     #[test]
     fn validate_catches_runtime_ir_digest_mismatch() {
         let tmp = TempDir::new().unwrap();
-        write_bytes(tmp.path(), "managed/token/runtime-ir.cbor", b"real");
+        write_bytes(tmp.path(), "managed/token/contract.mpir", b"real");
         let mut contracts = BTreeMap::new();
         contracts.insert(
             "token".into(),
@@ -308,8 +308,8 @@ mod tests {
     #[test]
     fn validate_passes_when_all_artifacts_present() {
         let tmp = TempDir::new().unwrap();
-        touch(tmp.path(), "managed/token/runtime-ir.cbor");
-        touch(tmp.path(), "managed/market/runtime-ir.cbor");
+        touch(tmp.path(), "managed/token/contract.mpir");
+        touch(tmp.path(), "managed/market/contract.mpir");
         let mut contracts = BTreeMap::new();
         contracts.insert("token".into(), ContractSection::default());
         contracts.insert(

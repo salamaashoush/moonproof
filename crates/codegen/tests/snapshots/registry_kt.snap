@@ -44,7 +44,7 @@ class Registry(witnesses: Witnesses) {
         val VERIFIER_KEY_DIGESTS: Map<String, String> = mapOf(
             "incrementBy" to "63bb885edc2ee03acde9234df171af113e67245b7920113d84d893321c26e9b1",
         )
-        /** runtime-ir.cbor bytes, base64-encoded. */
+        /** contract.mpir bytes, base64-encoded. */
 RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
 
         /** Deploy this contract on [chain] and return a typed handle. */

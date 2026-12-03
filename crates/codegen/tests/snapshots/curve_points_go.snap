@@ -24,8 +24,8 @@ var VerifierKeyDigests = map[string]string{
     "swapR1": "276ea82208ba358b40966c63abf3216366b08cf3cd7f0d5d6da7ede0f8ce8e99",
 }
 
-// runtime-ir.cbor bytes, base64-encoded.
-RuntimeIrCborBase64 = "<scrubbed>
+// contract.mpir bytes, base64-encoded.
+MoonIrCborBase64 = "<scrubbed>
 
 type Ed25519Signature struct {
     R runtimeffi.Curve25519Point
@@ -64,21 +64,21 @@ type CurvePointsLedger struct {
 
 type CurvePoints struct {
     WitnessesCallback   runtimeffi.Witnesses
-    RuntimeIrCborBytes  []byte
+    MoonIrCborBytes  []byte
     executable          *runtimeffi.IrExecutable
     ledgerSchemas       *runtimeffi.LedgerSchemasHandle
     Circuits            *CurvePointsCircuits
 }
 
 func NewCurvePoints(witnesses runtimeffi.Witnesses) (*CurvePoints, error) {
-    bytes, err := base64.StdEncoding.DecodeString(RuntimeIrCborBase64)
+    bytes, err := base64.StdEncoding.DecodeString(MoonIrCborBase64)
     if err != nil { return nil, err }
     exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)
     if err != nil { return nil, err }
     schemas := exec.LedgerSchemas()
     return &CurvePoints{
         WitnessesCallback:  witnesses,
-        RuntimeIrCborBytes: bytes,
+        MoonIrCborBytes: bytes,
         executable:         exec,
         ledgerSchemas:      schemas,
         Circuits:           &CurvePointsCircuits{ executable: exec },

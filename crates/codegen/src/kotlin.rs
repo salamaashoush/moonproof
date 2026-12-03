@@ -303,7 +303,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         source: s,
         source_filename: format!("{name}.kt"),
         runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
+        runtime_ir_filename: format!("{name}.mpir"),
     })
 }
 
@@ -462,7 +462,7 @@ fn write_contract_class(
                  val PROVABLE_CIRCUITS: List<String> = listOf({provable_list})\n        \
                  val VERIFIER_KEY_DIGESTS: Map<String, String> = mapOf(\n{vk_lines}        \
                  )\n        \
-                 /** runtime-ir.cbor bytes, base64-encoded. */\n        \
+                 /** contract.mpir bytes, base64-encoded. */\n        \
                  const val RUNTIME_IR_CBOR_BASE64: String = \"{cbor_b64}\"\n\n        \
                  /** Deploy this contract on [chain] and return a typed handle. */\n        \
                  suspend fun deploy(\n            \

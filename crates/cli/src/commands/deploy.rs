@@ -479,7 +479,7 @@ fn compile_targets(
             Some(name),
             ir_source,
         )
-        .with_context(|| format!("compiling `{name}` before deploy (set `--ir-source fork|lift|auto` to choose how runtime-ir.cbor is produced)"))?;
+        .with_context(|| format!("compiling `{name}` before deploy (set `--ir-source fork|lift|auto` to choose how contract.mpir is produced)"))?;
         if !crate::output::is_json(false) {
             if compiled > 0 {
                 crate::output::success(&format!(
@@ -1056,8 +1056,8 @@ mod tests {
         args: Vec<moonproof_runtime_ir::ir::Argument>,
     ) -> TypedContractIR {
         use moonproof_codegen_core::ContentAddressedManifest;
-        use moonproof_runtime_ir::ir::{Constructor, RuntimeIr, StateValue, Statement};
-        let runtime_ir = RuntimeIr {
+        use moonproof_runtime_ir::ir::{Constructor, MoonIr, StateValue, Statement};
+        let runtime_ir = MoonIr {
             contracts: Vec::new(),
             schema_version: 1,
             compiler_version: "test".into(),

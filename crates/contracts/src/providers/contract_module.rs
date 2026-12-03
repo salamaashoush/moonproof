@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_macros::async_trait;
-use moonproof_runtime_ir::ir::RuntimeIr;
+use moonproof_runtime_ir::ir::MoonIr;
 
 use crate::error::Result;
 use crate::providers::zk_config::ZkConfigProvider;
@@ -15,7 +15,7 @@ use crate::providers::zk_config::ZkConfigProvider;
 /// A compiled contract: its runtime IR and its ZK artifacts.
 #[derive(Debug, Clone)]
 pub struct ContractModule {
-    pub ir: Arc<RuntimeIr>,
+    pub ir: Arc<MoonIr>,
     pub zk_config: Arc<dyn ZkConfigProvider>,
 }
 

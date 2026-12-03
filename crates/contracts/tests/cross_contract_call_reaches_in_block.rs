@@ -58,8 +58,8 @@ async fn executable(
     zk_config: &FileSystemZkConfigProvider,
 ) -> Arc<IrExecutable<NoWitnesses>> {
     let exec =
-        IrExecutable::from_path(fixture(name).join("runtime-ir.cbor"), Arc::new(NoWitnesses))
-            .unwrap_or_else(|e| panic!("{name} runtime-ir.cbor loads: {e}"));
+        IrExecutable::from_path(fixture(name).join("contract.mpir"), Arc::new(NoWitnesses))
+            .unwrap_or_else(|e| panic!("{name} contract.mpir loads: {e}"));
     let mut keys = HashMap::<String, VerifierKey>::new();
     for id in exec.provable_circuit_ids() {
         let vk = zk_config

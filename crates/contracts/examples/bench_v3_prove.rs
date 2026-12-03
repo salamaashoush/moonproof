@@ -96,7 +96,7 @@ async fn async_main() {
     let mut vks = HashMap::<String, VerifierKey>::new();
     vks.insert("increment".to_owned(), vk);
 
-    let executable = IrExecutable::from_path(root.join("runtime-ir.cbor"), Arc::new(NoWitnesses))
+    let executable = IrExecutable::from_path(root.join("contract.mpir"), Arc::new(NoWitnesses))
         .expect("load counter IR")
         .with_verifier_keys(vks);
     let init = executable

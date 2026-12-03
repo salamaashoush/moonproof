@@ -249,7 +249,7 @@ pub struct ContractSection {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub depends_on: Vec<String>,
     /// Optional sha256 hex digest of the contract's
-    /// `runtime-ir.cbor`. When set, build/codegen rehash the file and
+    /// `contract.mpir`. When set, build/codegen rehash the file and
     /// error on mismatch — guards against a silent recompile shifting
     /// bytes out from under callers.
     #[serde(default, skip_serializing_if = "Option::is_none")]

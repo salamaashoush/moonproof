@@ -309,10 +309,10 @@ async fn load_call_executable(
     witnesses: &Arc<CliWitnesses>,
 ) -> Result<Arc<IrExecutable<CliWitnesses>>> {
     let mut exec = IrExecutable::from_path(
-        contract_dir.join("compiler/runtime-ir.cbor"),
+        contract_dir.join("compiler/contract.mpir"),
         witnesses.clone(),
     )
-    .or_else(|_| IrExecutable::from_path(contract_dir.join("runtime-ir.cbor"), witnesses.clone()))
+    .or_else(|_| IrExecutable::from_path(contract_dir.join("contract.mpir"), witnesses.clone()))
     .with_context(|| format!("loading IR executable for `{name}`"))?;
     for circuit in &typed.runtime_ir.constructor.register_operations {
         let id = CircuitId::new(circuit.clone());

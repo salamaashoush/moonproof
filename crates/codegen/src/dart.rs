@@ -205,7 +205,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         source: s,
         source_filename: format!("{name}.dart"),
         runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
+        runtime_ir_filename: format!("{name}.mpir"),
     })
 }
 

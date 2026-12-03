@@ -45,7 +45,7 @@ pub trait Contract: Sized + Send + Sync + 'static {
     const NAME: &'static str;
 
     /// Provable circuit names — the `register-operations` list from
-    /// runtime-ir.cbor.
+    /// contract.mpir.
     const PROVABLE_CIRCUITS: &'static [&'static str];
 
     /// Build the IR executable bundled with the codegen-emitted

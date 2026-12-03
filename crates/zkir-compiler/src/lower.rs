@@ -1,4 +1,4 @@
-//! Direct single-IR lowering from [`moonproof_runtime_ir::RuntimeIr`] to Midnight ZKIR v3.2.
+//! Direct single-IR lowering from [`moonproof_runtime_ir::MoonIr`] to Midnight ZKIR v3.2.
 //!
 //! Lowers statements, expressions, internal helper circuits (with cycle detection),
 //! guarded straight-line SSA control flow, witnesses (`private_input`), ledger VM
@@ -13,7 +13,7 @@ use std::io::Cursor;
 
 use ethnum::{I256, U256};
 use moonproof_runtime_ir::ir::{
-    AdtOpInvocation, Argument, CircuitBody, Expression, FieldType, IntLit, Native, RuntimeIr,
+    AdtOpInvocation, Argument, CircuitBody, Expression, FieldType, IntLit, Native, MoonIr,
     Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
 };
 use moonproof_runtime_ir::{RuntimeValue, canonical_intrinsic_name};
@@ -61,9 +61,9 @@ pub struct CompiledCircuit {
     pub ir_source: moonproof_ledger::zkir_v3::IrSource,
 }
 
-/// Compile a single named circuit from [`RuntimeIr`] into canonical ZKIR v3.2 JSON.
+/// Compile a single named circuit from [`MoonIr`] into canonical ZKIR v3.2 JSON.
 pub fn compile_circuit_to_zkir_json(
-    ir: &RuntimeIr,
+    ir: &MoonIr,
     circuit_name: &str,
 ) -> Result<JsonValue, CompileError> {
     let circuit = find_circuit(ir, circuit_name, None)
@@ -79,10 +79,10 @@ pub fn compile_circuit_to_zkir_json(
     Ok(program.to_json())
 }
 
-/// Compile a single named circuit from [`RuntimeIr`] into a live ZKIR v3 `IrSource`.
+/// Compile a single named circuit from [`MoonIr`] into a live ZKIR v3 `IrSource`.
 #[cfg(not(feature = "ledger8"))]
 pub fn compile_circuit_to_ir_source(
-    ir: &RuntimeIr,
+    ir: &MoonIr,
     circuit_name: &str,
 ) -> Result<moonproof_ledger::zkir_v3::IrSource, CompileError> {
     let json = compile_circuit_to_zkir_json(ir, circuit_name)?;
@@ -103,7 +103,7 @@ pub fn zkir_json_to_ir_source(
 /// Compile all exported `proof: true` circuits in `ir` to ZKIR v3.2, enforcing
 /// [`MAX_CALL_PUBLIC_INPUTS`] on every circuit.
 pub fn compile_contract_to_zkir(
-    ir: &RuntimeIr,
+    ir: &MoonIr,
 ) -> Result<BTreeMap<String, CompiledCircuit>, CompileError> {
     let mut compiled = BTreeMap::new();
     for circuit in &ir.circuits {
@@ -142,7 +142,7 @@ struct TypedSlot {
     ir_type: ZkirType,
 }
 
-/// Lowered SSA representation of a [`RuntimeIr`] value.
+/// Lowered SSA representation of a [`MoonIr`] value.
 ///
 /// Multi-chunk `Bytes<N>` atoms are stored as `ceil(N / 31)` `Native` slots in
 /// FAB MSB-chunk-first order (`[msb_chunk, ..., lsb_chunk]`), matching
@@ -205,7 +205,7 @@ impl LoweredValue {
 
 /// Stateful SSA lowering context for one top-level circuit.
 struct Lowerer<'a> {
-    ir: &'a RuntimeIr,
+    ir: &'a MoonIr,
     next_id: usize,
     inputs: Vec<ZkirInput>,
     instructions: Vec<JsonValue>,
@@ -216,7 +216,7 @@ struct Lowerer<'a> {
 }
 
 fn lower_circuit(
-    ir: &RuntimeIr,
+    ir: &MoonIr,
     circuit: &CircuitBody,
 ) -> Result<(ZkirProgram, usize), CompileError> {
     let do_communications_commitment = true;
@@ -830,7 +830,7 @@ impl<'a> Lowerer<'a> {
         match stmt {
             Statement::Noop => Ok(LoweredValue::unit()),
             Statement::Unimplemented => Err(CompileError::Unsupported(
-                "Statement::Unimplemented sentinel in RuntimeIr".to_owned(),
+                "Statement::Unimplemented sentinel in MoonIr".to_owned(),
             )),
             Statement::Seq { items } => {
                 let mut last = LoweredValue::unit();
@@ -1586,7 +1586,7 @@ impl<'a> Lowerer<'a> {
             ))),
 
             Expression::Unimplemented => Err(CompileError::Unsupported(
-                "Expression::Unimplemented sentinel in RuntimeIr".to_owned(),
+                "Expression::Unimplemented sentinel in MoonIr".to_owned(),
             )),
         }
     }
@@ -4288,7 +4288,7 @@ fn unwrap_alias(ty: &TypeDescriptor) -> &TypeDescriptor {
     }
 }
 
-fn find_circuit<'a>(ir: &'a RuntimeIr, name: &str, uniq: Option<u64>) -> Option<&'a CircuitBody> {
+fn find_circuit<'a>(ir: &'a MoonIr, name: &str, uniq: Option<u64>) -> Option<&'a CircuitBody> {
     if let Some(u) = uniq
         && let Some(c) = ir
             .circuits
@@ -4302,11 +4302,11 @@ fn find_circuit<'a>(ir: &'a RuntimeIr, name: &str, uniq: Option<u64>) -> Option<
         .find(|c| c.name == name || c.internal_name == name)
 }
 
-fn find_witness<'a>(ir: &'a RuntimeIr, name: &str) -> Option<&'a Witness> {
+fn find_witness<'a>(ir: &'a MoonIr, name: &str) -> Option<&'a Witness> {
     ir.witnesses.iter().find(|w| w.name == name)
 }
 
-fn find_native<'a>(ir: &'a RuntimeIr, name: &str, uniq: Option<u64>) -> Option<&'a Native> {
+fn find_native<'a>(ir: &'a MoonIr, name: &str, uniq: Option<u64>) -> Option<&'a Native> {
     if let Some(u) = uniq
         && let Some(n) = ir
             .natives

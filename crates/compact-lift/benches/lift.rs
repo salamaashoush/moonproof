@@ -1,11 +1,11 @@
-//! Criterion bench for the stock-`index.js` → `RuntimeIr` lift. One-
+//! Criterion bench for the stock-`index.js` → `MoonIr` lift. One-
 //! time per contract (cacheable) but on the cold path of every
 //! stock-toolchain deploy.
 //!
 //! `cargo bench -p moonproof-compact-lift --bench lift`
 //!
 //! Splits the work into `parse_and_lift` (read + oxc parse + lift to
-//! `RuntimeIr`) and `lift_and_serialize` (the former + CBOR encode),
+//! `MoonIr`) and `lift_and_serialize` (the former + CBOR encode),
 //! so the report can attribute time to parsing vs. serialization.
 
 use criterion::{Criterion, criterion_group, criterion_main};

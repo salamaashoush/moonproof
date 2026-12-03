@@ -6,12 +6,12 @@
 //!
 //! - **Upstream** (`LFDT-Minokawa/compact`): the official compiler.
 //!   Its stock `contract/index.js` output is lifted into
-//!   `runtime-ir.cbor` by moonproof — no extra tooling required.
+//!   `contract.mpir` by moonproof — no extra tooling required.
 //!   Ships per-platform `.zip` assets. The project moved to the Linux
 //!   Foundation Decentralized Trust org after 0.31.1, which is where
 //!   `midnightntwrk/compact` releases stop.
 //! - **Fork** (`salamaashoush/compact`): the runtime-ir build that
-//!   emits `runtime-ir.cbor` directly. Ships per-platform `.tar.gz`.
+//!   emits `contract.mpir` directly. Ships per-platform `.tar.gz`.
 //!
 //! Assets are discovered through the GitHub releases API (tag
 //! `compactc-v<version>`, asset matched by platform substring), so a

@@ -1,8 +1,8 @@
-//! Parsed `runtime-ir.cbor` handle + typed introspection.
+//! Parsed `contract.mpir` handle + typed introspection.
 //!
-//! Mirrors the napi-side `RuntimeIrHandle` (see
+//! Mirrors the napi-side `MoonIrHandle` (see
 //! `packages/runtime/src/napi/ir.rs`). Hosts construct a handle
-//! via [`RuntimeIrHandle::from_cbor`] / [`RuntimeIrHandle::from_path`]
+//! via [`MoonIrHandle::from_cbor`] / [`MoonIrHandle::from_path`]
 //! and walk the IR via the typed introspection methods.
 //!
 //! The deeply-recursive tail of the IR (`TypeDescriptor` /
@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use moonproof_runtime_ir::{
     from_cbor_slice, from_path, ir::Native as RustNative, Argument as RustArgument,
-    CircuitBody as RustCircuitBody, LedgerField as RustLedgerField, RuntimeIr,
+    CircuitBody as RustCircuitBody, LedgerField as RustLedgerField, MoonIr,
     TypeDescriptor as RustTypeDescriptor, Witness as RustWitness,
 };
 
@@ -23,7 +23,7 @@ use crate::error::RuntimeError;
 use crate::types::CircuitId;
 
 // =============================================================================
-// Records mirroring RuntimeIr's named-entity surface.
+// Records mirroring MoonIr's named-entity surface.
 // =============================================================================
 
 /// Top-level metadata block from the IR header.
@@ -99,17 +99,17 @@ pub struct DescriptorEntry {
 }
 
 // =============================================================================
-// RuntimeIrHandle Object.
+// MoonIrHandle Object.
 // =============================================================================
 
-/// Opaque parsed runtime-ir.cbor handle.
+/// Opaque parsed contract.mpir handle.
 #[derive(uniffi::Object)]
-pub struct RuntimeIrHandle {
-    pub(crate) inner: Arc<RuntimeIr>,
+pub struct MoonIrHandle {
+    pub(crate) inner: Arc<MoonIr>,
 }
 
 #[uniffi::export]
-impl RuntimeIrHandle {
+impl MoonIrHandle {
     /// Parse a runtime-ir CBOR byte buffer.
     #[uniffi::constructor]
     pub fn from_cbor(
@@ -120,13 +120,13 @@ impl RuntimeIrHandle {
         bytes: Vec<u8>,
     ) -> Result<Arc<Self>, RuntimeError> {
         let ir = from_cbor_slice(&bytes)
-            .map_err(|e| RuntimeError::runtime(format!("RuntimeIrHandle.from_cbor: {e:?}")))?;
+            .map_err(|e| RuntimeError::runtime(format!("MoonIrHandle.from_cbor: {e:?}")))?;
         Ok(Arc::new(Self {
             inner: Arc::new(ir),
         }))
     }
 
-    /// Parse a runtime-ir.cbor file from disk.
+    /// Parse a contract.mpir file from disk.
     #[uniffi::constructor]
     pub fn from_path(
         #[expect(
@@ -136,7 +136,7 @@ impl RuntimeIrHandle {
         path: String,
     ) -> Result<Arc<Self>, RuntimeError> {
         let ir = from_path(&path).map_err(|e| {
-            RuntimeError::runtime(format!("RuntimeIrHandle.from_path({path}): {e:?}"))
+            RuntimeError::runtime(format!("MoonIrHandle.from_path({path}): {e:?}"))
         })?;
         Ok(Arc::new(Self {
             inner: Arc::new(ir),
@@ -283,7 +283,7 @@ impl RuntimeIrHandle {
     /// Re-emit the parsed IR back to a JSON string.
     pub fn to_json(&self) -> Result<String, RuntimeError> {
         serde_json::to_string(&*self.inner)
-            .map_err(|e| RuntimeError::runtime(format!("RuntimeIrHandle.to_json: {e}")))
+            .map_err(|e| RuntimeError::runtime(format!("MoonIrHandle.to_json: {e}")))
     }
 }
 

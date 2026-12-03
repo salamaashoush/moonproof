@@ -21,7 +21,7 @@ use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::walker as rt_walker;
 use moonproof_runtime::zswap_local::CompactZswapLocalState;
 use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::RuntimeIr;
+use moonproof_runtime_ir::ir::MoonIr;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use serde::{Deserialize, Serialize};
@@ -43,7 +43,7 @@ use crate::profiler::{ContractProfileReport, profile_contract};
 struct CompiledContract {
     name: String,
     cbor: Vec<u8>,
-    ir: Arc<RuntimeIr>,
+    ir: Arc<MoonIr>,
     surface: ContractSurface,
     zkir_files: BTreeMap<String, Vec<u8>>,
 }
@@ -391,7 +391,7 @@ impl PlaygroundEngine {
         Ok(self.network_info())
     }
 
-    /// Register a compiled `runtime-ir.cbor` contract + optional `.zkir`/`.bzkir` files.
+    /// Register a compiled `contract.mpir` contract + optional `.zkir`/`.bzkir` files.
     pub fn register_cbor(
         &mut self,
         name: &str,
@@ -399,7 +399,7 @@ impl PlaygroundEngine {
         zkir_files: BTreeMap<String, Vec<u8>>,
     ) -> Result<ContractSurface, String> {
         let ir = moonproof_runtime_ir::from_cbor_slice(&cbor)
-            .map_err(|e| format!("decode runtime-ir.cbor for `{name}`: {e}"))?;
+            .map_err(|e| format!("decode contract.mpir for `{name}`: {e}"))?;
         let surface = introspect_ir(name, &ir);
         self.compiled.insert(
             name.to_owned(),
@@ -453,7 +453,7 @@ impl PlaygroundEngine {
     }
 
     /// Run real inter-procedural `MP001`–`MP005` static privacy auditing on a
-    /// registered contract's `RuntimeIr`.
+    /// registered contract's `MoonIr`.
     pub fn audit_contract(&self, name: &str) -> Result<AuditResultBundle, String> {
         let c = self
             .compiled
@@ -820,7 +820,7 @@ impl PlaygroundEngine {
     }
 }
 
-fn build_witness_map(ir: &RuntimeIr, overrides: &BTreeMap<String, JsonValue>) -> ScriptedWitnesses {
+fn build_witness_map(ir: &MoonIr, overrides: &BTreeMap<String, JsonValue>) -> ScriptedWitnesses {
     let mut witness_types: HashMap<String, moonproof_runtime_ir::ir::TypeDescriptor> =
         HashMap::new();
     for w in &ir.witnesses {
@@ -854,7 +854,7 @@ fn build_witness_map(ir: &RuntimeIr, overrides: &BTreeMap<String, JsonValue>) ->
     map
 }
 
-fn encode_constructor_args(ir: &RuntimeIr, args: &[JsonValue]) -> Result<RuntimeValue, String> {
+fn encode_constructor_args(ir: &MoonIr, args: &[JsonValue]) -> Result<RuntimeValue, String> {
     let ctor = &ir.constructor;
     let mut out = Vec::with_capacity(ctor.arguments.len());
     for (idx, param) in ctor.arguments.iter().enumerate() {
@@ -872,7 +872,7 @@ fn encode_constructor_args(ir: &RuntimeIr, args: &[JsonValue]) -> Result<Runtime
 }
 
 fn encode_circuit_args(
-    ir: &RuntimeIr,
+    ir: &MoonIr,
     circuit_name: &str,
     args: &[JsonValue],
 ) -> Result<RuntimeValue, String> {

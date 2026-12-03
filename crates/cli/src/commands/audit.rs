@@ -1,7 +1,7 @@
 //! `moonproof audit` — static IR taint and privacy auditor for Compact
 //! contracts.
 //!
-//! Analyzes compiled [`RuntimeIr`] (either from `runtime-ir.cbor` emitted by
+//! Analyzes compiled [`MoonIr`] (either from `contract.mpir` emitted by
 //! the fork or lifted in-memory from stock `contract/index.js` via
 //! `moonproof-compact-lift`) and emits human, JSON, or SARIF 2.1.0 diagnostics.
 
@@ -15,7 +15,7 @@ use moonproof_contracts::audit::{
     audit_ir, format_human, format_json, format_sarif, ContractAuditReport, Severity,
     StaticAuditOptions,
 };
-use moonproof_runtime_ir::ir::RuntimeIr;
+use moonproof_runtime_ir::ir::MoonIr;
 
 use crate::cli::{AuditArgs, AuditFailOn, AuditFormat};
 use crate::commands::deploy;
@@ -83,7 +83,7 @@ pub fn run(args: &AuditArgs) -> Result<()> {
     emit_and_gate(args, config_fail_on, &reports)
 }
 
-pub(crate) fn load_ir_for_audit(path: &Path, ir_source: Option<IrSource>) -> Result<RuntimeIr> {
+pub(crate) fn load_ir_for_audit(path: &Path, ir_source: Option<IrSource>) -> Result<MoonIr> {
     if path.is_file() {
         return moonproof_runtime_ir::from_path(path)
             .with_context(|| format!("reading {}", path.display()));
@@ -92,12 +92,12 @@ pub(crate) fn load_ir_for_audit(path: &Path, ir_source: Option<IrSource>) -> Res
         return moonproof_compact_lift::lift_index_js(path)
             .with_context(|| format!("lifting stock contract at {}", path.display()));
     }
-    let root_cbor = path.join("runtime-ir.cbor");
+    let root_cbor = path.join("contract.mpir");
     if root_cbor.is_file() {
         return moonproof_runtime_ir::from_path(&root_cbor)
             .with_context(|| format!("reading {}", root_cbor.display()));
     }
-    let compiler_cbor = path.join("compiler").join("runtime-ir.cbor");
+    let compiler_cbor = path.join("compiler").join("contract.mpir");
     if compiler_cbor.is_file() {
         return moonproof_runtime_ir::from_path(&compiler_cbor)
             .with_context(|| format!("reading {}", compiler_cbor.display()));
@@ -109,7 +109,7 @@ pub(crate) fn load_ir_for_audit(path: &Path, ir_source: Option<IrSource>) -> Res
             .with_context(|| format!("lifting stock contract at {}", path.display()));
     }
     bail!(
-        "no `runtime-ir.cbor` or `contract/index.js` found under {}",
+        "no `contract.mpir` or `contract/index.js` found under {}",
         path.display()
     );
 }

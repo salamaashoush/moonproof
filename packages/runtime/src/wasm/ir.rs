@@ -1,14 +1,14 @@
-//! wasm bindings for `RuntimeIrHandle` — parsed runtime-ir.cbor with
+//! wasm bindings for `RuntimeIrHandle` — parsed contract.mpir with
 //! introspection. Mirrors `crate::napi::ir`.
 
 use std::sync::Arc;
 
-use moonproof_runtime_ir::RuntimeIr;
+use moonproof_runtime_ir::MoonIr;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 pub struct RuntimeIrHandle {
-    inner: Arc<RuntimeIr>,
+    inner: Arc<MoonIr>,
 }
 
 #[wasm_bindgen]

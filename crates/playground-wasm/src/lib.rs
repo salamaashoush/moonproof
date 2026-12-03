@@ -156,7 +156,7 @@ impl Playground {
             .map_err(js_err)
     }
 
-    /// Register a compiled contract from base64-encoded `runtime-ir.cbor` and a
+    /// Register a compiled contract from base64-encoded `contract.mpir` and a
     /// JSON map of `{ circuitName: base64OrUtf8Zkir }`.
     #[wasm_bindgen(js_name = "registerCborBase64")]
     pub fn register_cbor_base64(
@@ -422,7 +422,7 @@ mod tests {
     fn simulator_deploys_calls_profiles_audits_and_codegens_counter() {
         let fixture_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../test-fixtures/contracts/counter");
-        let cbor = std::fs::read(fixture_dir.join("runtime-ir.cbor")).expect("counter cbor");
+        let cbor = std::fs::read(fixture_dir.join("contract.mpir")).expect("counter cbor");
         let zkir = std::fs::read(fixture_dir.join("zkir/increment.zkir")).expect("counter zkir");
 
         let mut engine = simulator::PlaygroundEngine::new();

@@ -446,7 +446,7 @@ impl ProviderContractCalls {
 // Lifecycle entry points — free fns
 // =============================================================================
 
-/// Compile a runtime-ir.cbor + witness dispatcher into a reusable
+/// Compile a contract.mpir + witness dispatcher into a reusable
 /// [`ProviderCompiledContract`] handle.
 #[uniffi::export]
 pub fn compile_contract(

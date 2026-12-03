@@ -1,4 +1,4 @@
-//! Load + parse `runtime-ir.cbor` into typed [`crate::ir::RuntimeIr`].
+//! Load + parse `contract.mpir` into typed [`crate::ir::MoonIr`].
 //!
 //! Wire format is RFC 8949 CBOR.  See the patched compactc fork's
 //! `compiler/cbor.ss` and `compiler/runtime-ir-passes.ss` for the
@@ -8,7 +8,11 @@
 use std::path::Path;
 
 use crate::error::{IrError, Result};
-use crate::ir::RuntimeIr;
+use crate::ir::MoonIr;
+
+/// Canonical filename for a compiled Moonproof IR artifact inside a contract
+/// build directory (`<out>/contract.mpir` or `<out>/compiler/contract.mpir`).
+pub const MOON_IR_FILENAME: &str = "contract.mpir";
 
 /// The newest schema version this consumer understands.
 ///
@@ -27,30 +31,30 @@ pub const SUPPORTED_SCHEMA_VERSION: u32 = 3;
 pub const MIN_SCHEMA_VERSION: u32 = 1;
 
 /// Parse a runtime-ir CBOR byte slice using the zero-copy single-pass decoder.
-pub fn from_cbor_slice(bytes: &[u8]) -> Result<RuntimeIr> {
+pub fn from_cbor_slice(bytes: &[u8]) -> Result<MoonIr> {
     let ir = crate::cbor_fast::decode_runtime_ir_slice(bytes)?;
     check_schema_version(&ir)?;
     Ok(ir)
 }
 
-/// Encode a [`RuntimeIr`] into RFC 8949 CBOR bytes using the direct fast encoder.
+/// Encode a [`MoonIr`] into RFC 8949 CBOR bytes using the direct fast encoder.
 #[must_use]
-pub fn to_cbor_vec(ir: &RuntimeIr) -> Vec<u8> {
+pub fn to_cbor_vec(ir: &MoonIr) -> Vec<u8> {
     crate::cbor_fast::encode_runtime_ir_vec(ir)
 }
 
-/// Append a [`RuntimeIr`]'s RFC 8949 CBOR bytes into `out`.
-pub fn write_cbor(ir: &RuntimeIr, out: &mut Vec<u8>) {
+/// Append a [`MoonIr`]'s RFC 8949 CBOR bytes into `out`.
+pub fn write_cbor(ir: &MoonIr, out: &mut Vec<u8>) {
     crate::cbor_fast::encode_runtime_ir_into(ir, out);
 }
 
 /// Read + parse a runtime-ir CBOR file.
-pub fn from_path(path: impl AsRef<Path>) -> Result<RuntimeIr> {
+pub fn from_path(path: impl AsRef<Path>) -> Result<MoonIr> {
     let bytes = std::fs::read(path.as_ref())?;
     from_cbor_slice(&bytes)
 }
 
-fn check_schema_version(ir: &RuntimeIr) -> Result<()> {
+fn check_schema_version(ir: &MoonIr) -> Result<()> {
     if (MIN_SCHEMA_VERSION..=SUPPORTED_SCHEMA_VERSION).contains(&ir.schema_version) {
         Ok(())
     } else {
@@ -65,8 +69,8 @@ fn check_schema_version(ir: &RuntimeIr) -> Result<()> {
 mod tests {
     use super::*;
 
-    fn ir_with_version(v: u32) -> RuntimeIr {
-        let mut ir: RuntimeIr = serde_json::from_str(
+    fn ir_with_version(v: u32) -> MoonIr {
+        let mut ir: MoonIr = serde_json::from_str(
             r#"{"schema-version":1,"compiler-version":"x","language-version":"x",
                 "runtime-version":"x","constructor":{"arguments":[],"initial-state":
                 {"kind":"null"},"init-ops":[],"register-operations":[],

@@ -228,7 +228,7 @@ async fn two_calls_in_one_scoped_transaction_land_together() {
     let indexer_http = endpoints.indexer_graphql_url();
     let (providers, zk_config) = providers(&endpoints, fixture_root("counter")).await;
     let executable =
-        executable_with_keys(&zk_config, fixture_root("counter").join("runtime-ir.cbor")).await;
+        executable_with_keys(&zk_config, fixture_root("counter").join("contract.mpir")).await;
 
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[scoped] rng seed {seed:#x}");
@@ -340,7 +340,7 @@ async fn a_payout_to_a_user_lands_with_its_unshielded_output() {
     let indexer_http = endpoints.indexer_graphql_url();
     let root = fixture_root("unshielded_payout");
     let (providers, zk_config) = providers(&endpoints, root.clone()).await;
-    let executable = executable_with_keys(&zk_config, root.join("runtime-ir.cbor")).await;
+    let executable = executable_with_keys(&zk_config, root.join("contract.mpir")).await;
 
     let seed: u64 = rand::thread_rng().r#gen();
     eprintln!("[payout] rng seed {seed:#x}");

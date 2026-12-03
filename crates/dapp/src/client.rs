@@ -313,7 +313,7 @@ struct SimulatorState {
 }
 
 type CalleeMap =
-    std::sync::RwLock<HashMap<ContractAddress, (String, Arc<moonproof_runtime_ir::ir::RuntimeIr>)>>;
+    std::sync::RwLock<HashMap<ContractAddress, (String, Arc<moonproof_runtime_ir::ir::MoonIr>)>>;
 type CalleeResolution = (
     Option<Arc<dyn ContractModuleProvider>>,
     Vec<Arc<dyn ZkConfigProvider>>,
@@ -473,7 +473,7 @@ impl Client {
         }
     }
 
-    /// Deploy a contract from embedded `runtime-ir.cbor` bytes on the simulator
+    /// Deploy a contract from embedded `contract.mpir` bytes on the simulator
     /// and return a unified [`ContractHandle`].
     ///
     /// If `managed_dir` is configured and contains `<managed_dir>/<contract_name>`,
@@ -1010,7 +1010,7 @@ impl NetworkState {
         let snapshot: Vec<(
             ContractAddress,
             String,
-            Arc<moonproof_runtime_ir::ir::RuntimeIr>,
+            Arc<moonproof_runtime_ir::ir::MoonIr>,
         )> = {
             let guard = self
                 .callees

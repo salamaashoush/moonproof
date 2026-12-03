@@ -255,7 +255,7 @@ impl FuzzConfig {
 
 // ---------------------------------------------------------------------------
 // Coverage tracker — circuit-level for v1. Statement-level coverage
-// over the runtime-ir.cbor body needs runtime interpretation hooks
+// over the contract.mpir body needs runtime interpretation hooks
 // inside [`moonproof_runtime::ir::interp`] which the simulator does
 // not currently expose. Tracked separately from Foundry's
 // `forge coverage` because a Compact circuit either runs end-to-end

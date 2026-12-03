@@ -1,7 +1,7 @@
 //! 3-way differential conformance suite:
 //!
 //!   Upstream `contract/index.js` (`@midnight-ntwrk/compact-runtime` 0.21.0)
-//!     == Moonproof Fork IR (`runtime-ir.cbor` on `IrExecutable`)
+//!     == Moonproof Fork IR (`contract.mpir` on `IrExecutable`)
 //!     == Moonproof Lifted IR (`moonproof_compact_lift::lift_index_js` on `IrExecutable`)
 //!
 //! For every constructor and stateful circuit call (including revert boundary
@@ -662,7 +662,7 @@ impl ConformanceSession {
         let worker = shared_worker()?;
         let dir = fixture_dir(fixture);
         let contract_js = dir.join("contract/index.js");
-        let fork_ir_path = dir.join("runtime-ir.cbor");
+        let fork_ir_path = dir.join("contract.mpir");
 
         let fork_wits = Arc::new(SharedScriptedWitnesses::default());
         let lifted_wits = Arc::new(SharedScriptedWitnesses::default());

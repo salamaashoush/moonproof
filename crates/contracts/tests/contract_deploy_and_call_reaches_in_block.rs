@@ -57,7 +57,7 @@ fn counter_fixture_root() -> PathBuf {
 
 fn counter_ir_path() -> PathBuf {
     let mut p = counter_fixture_root();
-    p.push("runtime-ir.cbor");
+    p.push("contract.mpir");
     p
 }
 
@@ -154,7 +154,7 @@ async fn contract_deploy_and_call_reaches_in_block() {
         .expect("counter fixture increment.verifier must load");
     let counter = Arc::new(
         IrExecutable::from_path(counter_ir_path(), Arc::new(NoWitnesses))
-            .expect("counter runtime-ir.cbor loads")
+            .expect("counter contract.mpir loads")
             .with_verifier_key("increment", counter_vk),
     );
 

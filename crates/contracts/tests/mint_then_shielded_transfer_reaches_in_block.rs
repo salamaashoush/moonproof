@@ -97,7 +97,7 @@ fn mint_fixture_root() -> PathBuf {
 
 fn mint_ir_path() -> PathBuf {
     let mut p = mint_fixture_root();
-    p.push("runtime-ir.cbor");
+    p.push("contract.mpir");
     p
 }
 
@@ -224,7 +224,7 @@ async fn mint_then_genesis_wallet_observes_shielded_coin() {
         .expect("mint fixture mint.verifier must load");
     let mint_exec = Arc::new(
         IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses))
-            .expect("mint runtime-ir.cbor loads")
+            .expect("mint contract.mpir loads")
             .with_verifier_key("mint", mint_vk),
     );
 

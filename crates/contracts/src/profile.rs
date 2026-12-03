@@ -454,11 +454,11 @@ fn parse_zkir_json_stats(
 }
 
 fn locate_runtime_ir(contract_dir: &Path) -> Option<PathBuf> {
-    let nested = contract_dir.join("compiler").join("runtime-ir.cbor");
+    let nested = contract_dir.join("compiler").join("contract.mpir");
     if nested.exists() {
         return Some(nested);
     }
-    let flat = contract_dir.join("runtime-ir.cbor");
+    let flat = contract_dir.join("contract.mpir");
     if flat.exists() {
         return Some(flat);
     }
@@ -483,7 +483,7 @@ fn discover_zkir_circuit_names(contract_dir: &Path) -> BTreeSet<String> {
     names
 }
 
-/// Profile every circuit and (when `runtime-ir.cbor` and constructor
+/// Profile every circuit and (when `contract.mpir` and constructor
 /// arguments are available) the deploy transaction's 5D block-budget
 /// and DUST fee for a compiled contract output directory.
 ///
@@ -539,7 +539,7 @@ pub async fn profile_contract_dir(
         None => (
             None,
             Some(
-                "runtime-ir.cbor not found; run `moonproof build` to enable deploy budget & DUST profiling"
+                "contract.mpir not found; run `moonproof build` to enable deploy budget & DUST profiling"
                     .to_owned(),
             ),
         ),
@@ -1337,7 +1337,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         std::fs::copy(
             fc_root.join("extracted_foreign_curves_provable.cbor"),
-            tmp.path().join("runtime-ir.cbor"),
+            tmp.path().join("contract.mpir"),
         )
         .unwrap();
         #[cfg(unix)]
@@ -1366,7 +1366,7 @@ mod tests {
             assert!(deploy.estimated_dust_with_margin_specks >= deploy.estimated_dust_specks);
         }
 
-        // (2) Graceful circuit-only profiling when `runtime-ir.cbor` is absent.
+        // (2) Graceful circuit-only profiling when `contract.mpir` is absent.
         let fc_no_ir =
             profile_contract_dir("foreign_curves", &fc_assets, &ProfileOptions::default())
                 .await

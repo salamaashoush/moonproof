@@ -2,10 +2,10 @@
 //!
 //! Indexes every circuit, conditional branch (`Statement::If` / `Expression::If`),
 //! assertion (`Expression::Assert`), ledger ADT operation (`Expression::AdtOp`),
-//! and contract event emission (`Expression::Emit`) inside a [`RuntimeIr`] into
+//! and contract event emission (`Expression::Emit`) inside a [`MoonIr`] into
 //! dense `u32` site tables keyed by the stable address of each IR node.
 //!
-//! Because `IrExecutable` owns its `RuntimeIr` inside an `Arc`, node addresses
+//! Because `IrExecutable` owns its `MoonIr` inside an `Arc`, node addresses
 //! stay fixed for the executable's lifetime and require zero `unsafe` code
 //! (`std::ptr::from_ref(node) as usize`). When coverage is disabled, the
 //! interpreter holds `coverage: None` and skips all tracking with a single
@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use moonproof_runtime_ir::ir::{CircuitBody, Expression, PathElement, RuntimeIr, Statement};
+use moonproof_runtime_ir::ir::{CircuitBody, Expression, PathElement, MoonIr, Statement};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
@@ -59,7 +59,7 @@ struct EmitSite {
     event_tag: u32,
 }
 
-/// Pre-indexed map of coverable IR sites for a single [`RuntimeIr`].
+/// Pre-indexed map of coverable IR sites for a single [`MoonIr`].
 ///
 /// Built lazily the first time coverage is requested on an `IrExecutable`.
 #[derive(Debug, Clone)]
@@ -79,7 +79,7 @@ pub struct IrCoverageMap {
 impl IrCoverageMap {
     /// Walk `ir` once in deterministic pre-order and assign dense site IDs.
     #[must_use]
-    pub fn build(ir: &RuntimeIr) -> Self {
+    pub fn build(ir: &MoonIr) -> Self {
         let mut map = Self {
             circuits: Vec::with_capacity(ir.circuits.len()),
             branches: Vec::new(),
@@ -673,7 +673,7 @@ mod tests {
     use moonproof_ledger::coin_structure::contract::ContractAddress;
     use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
     use moonproof_runtime_ir::ir::{
-        Argument, CircuitBody, Constructor, Expression, RuntimeIr, StateValue, Statement,
+        Argument, CircuitBody, Constructor, Expression, MoonIr, StateValue, Statement,
         TypeDescriptor,
     };
     use moonproof_runtime_ir::RuntimeValue;
@@ -681,8 +681,8 @@ mod tests {
     use crate::{CircuitCallContext, ConstructorContext, IrExecutable, NoWitnesses, TraceLevel};
 
     #[allow(clippy::default_trait_access)]
-    fn sample_ir() -> RuntimeIr {
-        RuntimeIr {
+    fn sample_ir() -> MoonIr {
+        MoonIr {
             schema_version: 2,
             compiler_version: "test".to_owned(),
             language_version: "0.28".to_owned(),

@@ -21,8 +21,8 @@ var VerifierKeyDigests = map[string]string{
     "incrementBy": "63bb885edc2ee03acde9234df171af113e67245b7920113d84d893321c26e9b1",
 }
 
-// runtime-ir.cbor bytes, base64-encoded.
-RuntimeIrCborBase64 = "<scrubbed>
+// contract.mpir bytes, base64-encoded.
+MoonIrCborBase64 = "<scrubbed>
 
 type RegistryArgs struct {
 }
@@ -33,21 +33,21 @@ type RegistryLedger struct {
 
 type Registry struct {
     WitnessesCallback   runtimeffi.Witnesses
-    RuntimeIrCborBytes  []byte
+    MoonIrCborBytes  []byte
     executable          *runtimeffi.IrExecutable
     ledgerSchemas       *runtimeffi.LedgerSchemasHandle
     Circuits            *RegistryCircuits
 }
 
 func NewRegistry(witnesses runtimeffi.Witnesses) (*Registry, error) {
-    bytes, err := base64.StdEncoding.DecodeString(RuntimeIrCborBase64)
+    bytes, err := base64.StdEncoding.DecodeString(MoonIrCborBase64)
     if err != nil { return nil, err }
     exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)
     if err != nil { return nil, err }
     schemas := exec.LedgerSchemas()
     return &Registry{
         WitnessesCallback:  witnesses,
-        RuntimeIrCborBytes: bytes,
+        MoonIrCborBytes: bytes,
         executable:         exec,
         ledgerSchemas:      schemas,
         Circuits:           &RegistryCircuits{ executable: exec },

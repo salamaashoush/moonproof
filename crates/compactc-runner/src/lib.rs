@@ -46,23 +46,23 @@ pub enum CompileOutcome {
     NoSource,
 }
 
-/// Where a contract's `runtime-ir.cbor` comes from.
+/// Where a contract's `contract.mpir` comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum IrSource {
-    /// Use a fresh `runtime-ir.cbor` if present; otherwise fork-compile
+    /// Use a fresh `contract.mpir` if present; otherwise fork-compile
     /// when the patched compactc is reachable and a `.compact` source
     /// exists; otherwise lift the stock compactc output (`contract/
     /// index.js` + `compiler/contract-info.json`).
     #[default]
     Auto,
     /// Always compile the `.compact` source with the patched runtime-ir
-    /// fork, which emits `runtime-ir.cbor` directly. Errors if the active
+    /// fork, which emits `contract.mpir` directly. Errors if the active
     /// compactc is the upstream build (use `lift`/`auto` for that).
     Fork,
     /// Always go through the upstream compactc + lifter: compile the
     /// `.compact` source with whatever compactc is reachable, then lift
-    /// its stock `contract/index.js` into `runtime-ir.cbor`. No fork
+    /// its stock `contract/index.js` into `contract.mpir`. No fork
     /// required.
     Lift,
 }
@@ -174,14 +174,14 @@ pub fn compile_if_stale_with_options(
     if !source.exists() {
         return Ok(CompileOutcome::NoSource);
     }
-    let cbor = out_dir.join("runtime-ir.cbor");
+    let cbor = out_dir.join("contract.mpir");
     if up_to_date_with_deps(source, &cbor, &options.compact_paths)? {
         return Ok(CompileOutcome::UpToDate);
     }
     run_compactc(source, out_dir, options)?;
     if !cbor.is_file() {
         bail!(
-            "compactc ran but emitted no runtime-ir.cbor at {} — the active compactc \
+            "compactc ran but emitted no contract.mpir at {} — the active compactc \
              is the upstream build, not the runtime-ir fork. Re-run with \
              `--ir-source lift` (or `auto`) to lift its output, or install the fork \
              via `moonproof toolchain install <version>`",
@@ -193,13 +193,13 @@ pub fn compile_if_stale_with_options(
 
 /// Run the resolved compactc on `source`, emitting into `out_dir`.
 /// Works with either toolchain: the runtime-ir fork writes
-/// `runtime-ir.cbor` directly; the upstream build writes the stock
+/// `contract.mpir` directly; the upstream build writes the stock
 /// `contract/index.js` that [`lift_stock_output`] turns into cbor.
 fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Result<()> {
     let compactc = resolve_compactc().ok_or_else(|| {
         anyhow!(
             "no `compactc` on PATH and no `moonproof toolchain` version active — \
-             install the upstream compactc (its output is lifted into runtime-ir.cbor) \
+             install the upstream compactc (its output is lifted into contract.mpir) \
              or the runtime-ir fork via `moonproof toolchain install <version>`",
         )
     })?;
@@ -222,13 +222,13 @@ fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Resu
     Ok(())
 }
 
-/// Ensure `<out_dir>/runtime-ir.cbor` exists and is current, producing it
+/// Ensure `<out_dir>/contract.mpir` exists and is current, producing it
 /// via the strategy `mode` selects:
 ///
 /// - [`IrSource::Fork`]: fork-compile `source` (the only path that needs
 ///   the patched compactc).
 /// - [`IrSource::Lift`]: lift the stock compactc output under `out_dir`.
-/// - [`IrSource::Auto`]: reuse a fresh `runtime-ir.cbor` if present; else
+/// - [`IrSource::Auto`]: reuse a fresh `contract.mpir` if present; else
 ///   fork-compile when the patched compactc and `source` are both
 ///   available; else lift the stock output.
 ///
@@ -251,8 +251,8 @@ pub fn ensure_runtime_ir_with_options(
         IrSource::Fork => compile_if_stale_with_options(source, out_dir, options),
         IrSource::Lift => lift_stock_output(out_dir, source, options),
         IrSource::Auto => {
-            let cbor = out_dir.join("runtime-ir.cbor");
-            // A `runtime-ir.cbor` that is current (newer than the source and
+            let cbor = out_dir.join("contract.mpir");
+            // A `contract.mpir` that is current (newer than the source and
             // installed deps, or with no source at all) is used as-is.
             if cbor.is_file()
                 && (!source.exists()
@@ -261,11 +261,11 @@ pub fn ensure_runtime_ir_with_options(
                 return Ok(CompileOutcome::UpToDate);
             }
             // Compile from source with whatever compactc is reachable.
-            // The fork emits runtime-ir.cbor directly; the upstream build
+            // The fork emits contract.mpir directly; the upstream build
             // emits stock JS, which we then lift — no fork required.
             if source.exists() && resolve_compactc().is_some() {
                 run_compactc(source, out_dir, options)?;
-                // Only a fork writes runtime-ir.cbor; after an upstream
+                // Only a fork writes contract.mpir; after an upstream
                 // compile the one on disk is still the stale one.
                 if cbor.is_file() && up_to_date_with_deps(source, &cbor, &options.compact_paths)? {
                     return Ok(CompileOutcome::Compiled);
@@ -284,7 +284,7 @@ pub fn ensure_runtime_ir_with_options(
 }
 
 /// Lift the stock compactc output under `out_dir` into
-/// `<out_dir>/runtime-ir.cbor`. When `source` is present and the stock
+/// `<out_dir>/contract.mpir`. When `source` is present and the stock
 /// `contract/index.js` is missing or stale, runs the (upstream) compactc
 /// to produce it first — so `lift` works straight from `.compact` source
 /// without the runtime-ir fork. Skips when already current, or when no
@@ -304,7 +304,7 @@ fn lift_stock_output(
     if !index_js.is_file() {
         return Ok(CompileOutcome::NoSource);
     }
-    let cbor = out_dir.join("runtime-ir.cbor");
+    let cbor = out_dir.join("contract.mpir");
     if up_to_date(&index_js, &cbor)? {
         return Ok(CompileOutcome::UpToDate);
     }
@@ -453,7 +453,7 @@ mod tests {
     fn lift_produces_runtime_ir_from_stock_output() {
         // The predicate_registry fixture ships both stock `contract/
         // index.js` + `compiler/contract-info.json` and the fork's
-        // `runtime-ir.cbor`; `Lift` must regenerate a byte-decodable cbor.
+        // `contract.mpir`; `Lift` must regenerate a byte-decodable cbor.
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../test-fixtures/contracts/predicate_registry");
         if !dir.join("contract/index.js").is_file() {
@@ -473,8 +473,8 @@ mod tests {
         let outcome =
             ensure_runtime_ir(&tmp, &tmp.join("missing.compact"), IrSource::Lift).unwrap();
         assert_eq!(outcome, CompileOutcome::Compiled);
-        let cbor = std::fs::read(tmp.join("runtime-ir.cbor")).unwrap();
-        assert!(!cbor.is_empty(), "lifted runtime-ir.cbor is empty");
+        let cbor = std::fs::read(tmp.join("contract.mpir")).unwrap();
+        assert!(!cbor.is_empty(), "lifted contract.mpir is empty");
         // Second call is a no-op (already current).
         assert_eq!(
             ensure_runtime_ir(&tmp, &tmp.join("missing.compact"), IrSource::Lift).unwrap(),

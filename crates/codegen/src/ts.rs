@@ -26,7 +26,7 @@ use std::fmt::Write as _;
 use moonproof_codegen_core::{
     is_js_ident, to_camel, to_pascal, BindingModel, CircuitModel, PayloadShape, TypedContractIR,
 };
-use moonproof_runtime_ir::ir::{RuntimeIr, Storage, TypeDescriptor};
+use moonproof_runtime_ir::ir::{MoonIr, Storage, TypeDescriptor};
 use moonproof_runtime_ir::present::MAX_SAFE_INTEGER;
 use thiserror::Error;
 
@@ -106,7 +106,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         source: s,
         source_filename: format!("{name}.ts"),
         runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
+        runtime_ir_filename: format!("{name}.mpir"),
     })
 }
 
@@ -340,13 +340,13 @@ fn write_class_fields(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Re
            static readonly VERIFIER_KEY_DIGESTS = {{\n{vk_lines}  \
            }} as const;\n\
            {witness_map_field}  \
-           /** runtime-ir.cbor bytes, base64-encoded. Decoded once per construction. */\n  \
+           /** contract.mpir bytes, base64-encoded. Decoded once per construction. */\n  \
            static readonly RUNTIME_IR_CBOR_BASE64 = \"{cbor_b64}\";\n\n  \
            readonly witnesses: W;\n  \
            readonly circuits: Circuits<PS>;\n  \
            readonly impureCircuits: ImpureCircuits<PS>;\n  \
            readonly provableCircuits: ProvableCircuits<PS>;\n  \
-           /** runtime-ir.cbor bytes, decoded once at construction. */\n  \
+           /** contract.mpir bytes, decoded once at construction. */\n  \
            readonly runtimeIrCborBytes: Uint8Array;\n  \
            /** Dispatcher built from the user's `witnesses` map. */\n  \
            readonly witnessesCallback: WitnessCallback;\n  \
@@ -1155,4 +1155,4 @@ fn render_nominal(d: &TypeDescriptor, out: &mut String) {
 // Suppress unused-warning if the IR-level helper isn't reached on
 // some fixture's emit path.
 #[allow(dead_code)]
-fn _phantom_ir(_: &RuntimeIr) {}
+fn _phantom_ir(_: &MoonIr) {}

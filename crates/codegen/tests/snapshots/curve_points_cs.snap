@@ -55,18 +55,18 @@ public sealed class CurvePoints {
         ["swapK1"] = "0c775452bc7caf7f1afc9252e5a3cbb6d1b1f994279a2c2c1216afa4f061966b",
         ["swapR1"] = "276ea82208ba358b40966c63abf3216366b08cf3cd7f0d5d6da7ede0f8ce8e99",
     };
-RuntimeIrCborBase64 = "<scrubbed>
+MoonIrCborBase64 = "<scrubbed>
 
     public Witnesses WitnessesCallback { get; }
-    public byte[] RuntimeIrCborBytes { get; }
+    public byte[] MoonIrCborBytes { get; }
     private readonly IrExecutable _executable;
     private readonly LedgerSchemasHandle _ledgerSchemas;
     public CurvePointsCircuits Circuits { get; }
 
     public CurvePoints(Witnesses witnesses) {
         WitnessesCallback = witnesses;
-        RuntimeIrCborBytes = Convert.FromBase64String(RuntimeIrCborBase64);
-        _executable = IrExecutable.FromCborSlice(RuntimeIrCborBytes, witnesses);
+        MoonIrCborBytes = Convert.FromBase64String(MoonIrCborBase64);
+        _executable = IrExecutable.FromCborSlice(MoonIrCborBytes, witnesses);
         _ledgerSchemas = _executable.LedgerSchemas();
         Circuits = new CurvePointsCircuits(_executable);
     }

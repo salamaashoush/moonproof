@@ -490,11 +490,11 @@ pub async fn counter_vk_bytes() -> VerifierKey {
         .unwrap()
 }
 
-/// Path to the vendored counter `runtime-ir.cbor`.
+/// Path to the vendored counter `contract.mpir`.
 #[must_use]
 pub fn counter_ir_path() -> std::path::PathBuf {
     let mut p = counter_fixture_root();
-    p.push("runtime-ir.cbor");
+    p.push("contract.mpir");
     p
 }
 
@@ -509,7 +509,7 @@ pub async fn counter_ir_executable(
         counter_ir_path(),
         Arc::new(moonproof_runtime::ir::witnesses::NoWitnesses),
     )
-    .expect("counter runtime-ir.cbor loads")
+    .expect("counter contract.mpir loads")
     .with_verifier_key("increment", vk)
 }
 

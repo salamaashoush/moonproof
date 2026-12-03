@@ -1,4 +1,4 @@
-//! Typed IR mirroring the runtime-ir.cbor schema 1:1.
+//! Typed IR mirroring the contract.mpir schema 1:1.
 //!
 //! The JSON schema is specified at `compact/doc/runtime-ir.md`.  Every
 //! variant here corresponds to exactly one shape produced by the
@@ -183,7 +183,7 @@ impl<'de> Deserialize<'de> for IntLit {
 // ===========================================================================
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RuntimeIr {
+pub struct MoonIr {
     #[serde(rename = "schema-version")]
     pub schema_version: u32,
     #[serde(rename = "compiler-version")]
@@ -244,8 +244,8 @@ pub struct RuntimeIr {
     pub type_roles: IndexMap<String, SemanticTypeRole>,
 }
 
-impl RuntimeIr {
-    /// Construct an empty schema-v3 [`RuntimeIr`] with default constructor
+impl MoonIr {
+    /// Construct an empty schema-v3 [`MoonIr`] with default constructor
     /// and no optional metadata populated.
     #[must_use]
     pub fn new_v3(
@@ -367,7 +367,7 @@ impl RuntimeIr {
 // Schema v3 language-agnostic contract metadata
 // ===========================================================================
 
-/// Source frontend language that produced a [`RuntimeIr`].
+/// Source frontend language that produced a [`MoonIr`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum FrontendLanguage {

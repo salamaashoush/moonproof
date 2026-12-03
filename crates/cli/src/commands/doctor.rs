@@ -172,7 +172,7 @@ fn check_compactc_active() -> CheckResult {
     };
     if !active_path.is_file() {
         // No runtime-ir fork selected is fine: the upstream compactc's
-        // output is lifted into runtime-ir.cbor. Only flag when neither a
+        // output is lifted into contract.mpir. Only flag when neither a
         // fork nor a stock compactc is reachable.
         return if moonproof_compactc_runner::resolve_compactc().is_some() {
             CheckResult {

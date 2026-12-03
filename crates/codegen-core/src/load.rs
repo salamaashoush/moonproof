@@ -1,5 +1,5 @@
 //! [`load_typed_contract_ir`] — single entry point that reads
-//! `runtime-ir.cbor`, type-maps every descriptor, attaches the
+//! `contract.mpir`, type-maps every descriptor, attaches the
 //! content-addressed manifest, and returns the [`TypedContractIR`]
 //! bundle emitters consume.
 
@@ -14,7 +14,7 @@ use crate::types::{Resolver, TypesTable};
 /// Load + type-map a contract directory.
 ///
 /// `contract_dir` is expected to contain:
-/// - `runtime-ir.cbor` (canonical input — the only required artifact)
+/// - `contract.mpir` (canonical input — the only required artifact)
 /// - `keys/<circuit>.{prover,verifier}` (one per provable circuit)
 /// - `zkir/<circuit>.bzkir`
 /// - `manifest.toml` (optional; computed on the fly if absent)
@@ -22,16 +22,16 @@ use crate::types::{Resolver, TypesTable};
 /// `contract_name` is the user-facing identifier (the `[contracts.<name>]`
 /// key) — drives generated module + struct names.
 pub fn load_typed_contract_ir(contract_name: &str, contract_dir: &Path) -> Result<TypedContractIR> {
-    // compactc writes `runtime-ir.cbor` under `<out>/compiler/`; the
+    // compactc writes `contract.mpir` under `<out>/compiler/`; the
     // committed fixtures put it at `<out>/`.  Accept both.
-    let nested = contract_dir.join("compiler").join("runtime-ir.cbor");
-    let flat = contract_dir.join("runtime-ir.cbor");
+    let nested = contract_dir.join("compiler").join("contract.mpir");
+    let flat = contract_dir.join("contract.mpir");
     let ir_path = if nested.exists() {
         nested
     } else if flat.exists() {
         flat
     } else {
-        return Err(CodegenError::NoRuntimeIr(contract_dir.to_path_buf()));
+        return Err(CodegenError::NoMoonIr(contract_dir.to_path_buf()));
     };
     let runtime_ir = moonproof_runtime_ir::from_path(&ir_path)?;
     let table = TypesTable::load();
@@ -74,7 +74,7 @@ pub fn load_typed_contract_ir_from_bytes(
 /// When a type descriptor in the IR does not resolve.
 pub fn typed_contract_ir(
     contract_name: &str,
-    runtime_ir: moonproof_runtime_ir::RuntimeIr,
+    runtime_ir: moonproof_runtime_ir::MoonIr,
     manifest: ContentAddressedManifest,
 ) -> Result<TypedContractIR> {
     let table = TypesTable::load();
@@ -106,7 +106,7 @@ mod tests {
     fn missing_runtime_ir_is_a_typed_error() {
         let tmp = tempfile::TempDir::new().unwrap();
         let err = load_typed_contract_ir("counter", tmp.path()).unwrap_err();
-        assert!(matches!(err, CodegenError::NoRuntimeIr(_)), "{err:?}");
+        assert!(matches!(err, CodegenError::NoMoonIr(_)), "{err:?}");
     }
 
     #[test]

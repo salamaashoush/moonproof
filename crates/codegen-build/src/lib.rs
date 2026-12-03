@@ -11,13 +11,13 @@
 //!
 //! 1. Reads `moonproof.toml` from `CARGO_MANIFEST_DIR`.
 //! 2. For each `[contracts.<name>]`, loads the typed IR from
-//!    `<output_dir>/runtime-ir.cbor` (default `zk/<name>/`).
+//!    `<output_dir>/contract.mpir` (default `zk/<name>/`).
 //! 3. Emits Rust source into `OUT_DIR` so the resulting modules are
 //!    available to user code via `include!`.  When `[codegen] commit
 //!    = true`, also writes the source into `<out_dir>/<name>.rs` in
 //!    the project tree so the result can be checked into git for PR
 //!    review.
-//! 4. Re-runs whenever any `.compact`, `runtime-ir.cbor`,
+//! 4. Re-runs whenever any `.compact`, `contract.mpir`,
 //!    `manifest.toml`, or key file changes.
 //!
 //! Top-of-page example uses `ignore` because doc-tests run outside
@@ -105,7 +105,7 @@ pub fn run_from_paths(manifest_dir: &Path, out_dir: &Path) -> Result<()> {
         );
 
         // Run compactc if the .compact source is newer than the
-        // contract's runtime-ir.cbor (or no output exists yet). Lets
+        // contract's contract.mpir (or no output exists yet). Lets
         // `cargo build` / `cargo run` drive the full compactc →
         // codegen cycle without requiring a prior `moonproof build`.
         let source_rel = section
@@ -301,7 +301,7 @@ mod tests {
         run_from_paths(project, out.path()).unwrap();
 
         let src_path = out.path().join("counter.rs");
-        let ir_path = out.path().join("counter.runtime-ir.cbor");
+        let ir_path = out.path().join("counter.mpir");
         assert!(src_path.exists(), "{}", src_path.display());
         assert!(ir_path.exists(), "{}", ir_path.display());
         let body = std::fs::read_to_string(&src_path).unwrap();

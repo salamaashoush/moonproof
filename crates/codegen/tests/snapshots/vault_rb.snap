@@ -14,7 +14,7 @@ module Vault
     'deposit' => '6326c17e1ec0f08a0f020ce7773ee00b9712ee52982f2bf9a7675a5de5d7c13a',
     'withdraw' => '54a49b62cc9dc7a654965d730aef1316995a686e40765b668aaa70443d088220',
   }.freeze
-  # runtime-ir.cbor bytes, base64-encoded.
+  # contract.mpir bytes, base64-encoded.
 RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
 
   Args = Struct.new(:_unused, keyword_init: true)

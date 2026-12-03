@@ -1,6 +1,6 @@
 //! [`IrExecutable`] — the runtime-ir-driven off-chain executor.
 //!
-//! Loads a parsed `runtime-ir.cbor` ([`RuntimeIr`]) plus a host-supplied
+//! Loads a parsed `contract.mpir` ([`MoonIr`]) plus a host-supplied
 //! [`Witnesses`] callback table, and exposes inherent methods for
 //! `initialize` (run the constructor) and `execute_circuit` (run a
 //! provable circuit body) by walking the IR's Statement / Expression
@@ -24,7 +24,7 @@ use moonproof_ledger::onchain_runtime::state::{
 };
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
-use moonproof_runtime_ir::ir::{Argument, RuntimeIr};
+use moonproof_runtime_ir::ir::{Argument, MoonIr};
 use moonproof_runtime_ir::RuntimeValue as Value;
 
 use rand::rngs::StdRng;
@@ -53,9 +53,9 @@ use crate::zswap_local::CompactZswapLocalState;
 /// resolving without an emitter rebuild.
 pub use moonproof_runtime_ir::ir::Storage as LedgerFieldSchema;
 
-/// Off-chain executor backed by a parsed runtime-ir.cbor.
+/// Off-chain executor backed by a parsed contract.mpir.
 pub struct IrExecutable<W: Witnesses + 'static> {
-    ir: Arc<RuntimeIr>,
+    ir: Arc<MoonIr>,
     index: Arc<IrIndex>,
     witnesses: Arc<W>,
     /// Eagerly-parsed ledger field schemas, indexed parallel to
@@ -114,7 +114,7 @@ impl<W: Witnesses + 'static> Clone for IrExecutable<W> {
 impl<W: Witnesses + 'static> IrExecutable<W> {
     /// Build an executable from a parsed IR + witnesses callback.
     #[must_use]
-    pub fn new(ir: Arc<RuntimeIr>, witnesses: Arc<W>) -> Self {
+    pub fn new(ir: Arc<MoonIr>, witnesses: Arc<W>) -> Self {
         let index = Arc::new(IrIndex::build(&ir));
         let ledger_schemas: Vec<LedgerFieldSchema> =
             ir.ledger.iter().map(|f| f.storage.clone()).collect();
@@ -163,7 +163,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     }
 
     /// Parse an IR CBOR byte slice (typically
-    /// `include_bytes!("runtime-ir.cbor")`) and build the executable.
+    /// `include_bytes!("contract.mpir")`) and build the executable.
     /// Avoids disk IO at runtime.
     pub fn from_cbor_slice(bytes: &[u8], witnesses: Arc<W>) -> Result<Self> {
         let ir = moonproof_runtime_ir::from_cbor_slice(bytes)?;
@@ -173,7 +173,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     /// Read-only access to the underlying IR (useful for callers that
     /// want to introspect circuit signatures, ledger schema, etc.).
     #[must_use]
-    pub fn ir(&self) -> &RuntimeIr {
+    pub fn ir(&self) -> &MoonIr {
         &self.ir
     }
 

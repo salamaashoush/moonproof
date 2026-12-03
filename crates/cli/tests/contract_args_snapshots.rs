@@ -8,13 +8,13 @@ use std::path::PathBuf;
 
 use insta::assert_snapshot;
 use moonproof_cli::contract_args::render_signature;
-use moonproof_runtime_ir::ir::RuntimeIr;
+use moonproof_runtime_ir::ir::MoonIr;
 
-fn fixture_ir(name: &str) -> RuntimeIr {
+fn fixture_ir(name: &str) -> MoonIr {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.push("../test-fixtures/contracts");
     p.push(name);
-    p.push("runtime-ir.cbor");
+    p.push("contract.mpir");
     moonproof_runtime_ir::from_path(&p).unwrap_or_else(|e| panic!("loading {}: {e}", p.display()))
 }
 

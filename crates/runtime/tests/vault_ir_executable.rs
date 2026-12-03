@@ -1,4 +1,4 @@
-//! End-to-end test: drive the vault contract's `runtime-ir.cbor`
+//! End-to-end test: drive the vault contract's `contract.mpir`
 //! through the generic [`IrExecutable`].
 //!
 //! Vault has two provable circuits — `deposit(coin)` and

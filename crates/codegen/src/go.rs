@@ -230,7 +230,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         source: s,
         source_filename: format!("{name}.go"),
         runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
+        runtime_ir_filename: format!("{name}.mpir"),
     })
 }
 
@@ -286,7 +286,7 @@ fn write_metadata(s: &mut String, model: &BindingModel<'_>, name: &str) -> Resul
 
     writeln!(
         s,
-        "// runtime-ir.cbor bytes, base64-encoded.\nconst RuntimeIrCborBase64 = \"{cbor_b64}\"\n"
+        "// contract.mpir bytes, base64-encoded.\nconst MoonIrCborBase64 = \"{cbor_b64}\"\n"
     )
     .map_err(render_err)
 }
@@ -349,20 +349,20 @@ fn write_contract_struct(
         s,
         "type {cap} struct {{\n    \
              WitnessesCallback   runtimeffi.Witnesses\n    \
-             RuntimeIrCborBytes  []byte\n    \
+             MoonIrCborBytes  []byte\n    \
              executable          *runtimeffi.IrExecutable\n    \
              ledgerSchemas       *runtimeffi.LedgerSchemasHandle\n    \
              Circuits            *{cap}Circuits\n\
          }}\n\n\
          func New{cap}(witnesses runtimeffi.Witnesses) (*{cap}, error) {{\n    \
-             bytes, err := base64.StdEncoding.DecodeString(RuntimeIrCborBase64)\n    \
+             bytes, err := base64.StdEncoding.DecodeString(MoonIrCborBase64)\n    \
              if err != nil {{ return nil, err }}\n    \
              exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)\n    \
              if err != nil {{ return nil, err }}\n    \
              schemas := exec.LedgerSchemas()\n    \
              return &{cap}{{\n        \
                  WitnessesCallback:  witnesses,\n        \
-                 RuntimeIrCborBytes: bytes,\n        \
+                 MoonIrCborBytes: bytes,\n        \
                  executable:         exec,\n        \
                  ledgerSchemas:      schemas,\n        \
                  Circuits:           &{cap}Circuits{{ executable: exec }},\n    \

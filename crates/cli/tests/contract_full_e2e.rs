@@ -51,7 +51,7 @@ fn contract_help_lists_every_subcommand() {
 fn contract_call_show_signature_works_against_fixture() {
     // The four shipping fixtures live alongside this crate; the
     // `--show-signature` path is fully offline and only needs the
-    // runtime-ir.cbor on disk.  We point the CLI at the counter
+    // contract.mpir on disk.  We point the CLI at the counter
     // fixture directory through a tempdir-scoped moonproof.toml.
     let tmp = tempfile::tempdir().expect("tempdir");
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));

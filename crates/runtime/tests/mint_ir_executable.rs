@@ -1,4 +1,4 @@
-//! End-to-end test: drive the mint contract's `runtime-ir.cbor`
+//! End-to-end test: drive the mint contract's `contract.mpir`
 //! through the generic [`IrExecutable`].
 //!
 //! Mint exercises the kernel-effects path (`shielded_mints` map

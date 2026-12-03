@@ -20,8 +20,8 @@ var VerifierKeyDigests = map[string]string{
     "increment": "e5e72349fbd569eb276a3945165659fc68daebc58b94a1d66e52b977027924ef",
 }
 
-// runtime-ir.cbor bytes, base64-encoded.
-RuntimeIrCborBase64 = "<scrubbed>
+// contract.mpir bytes, base64-encoded.
+MoonIrCborBase64 = "<scrubbed>
 
 type CounterArgs struct {
 }
@@ -32,21 +32,21 @@ type CounterLedger struct {
 
 type Counter struct {
     WitnessesCallback   runtimeffi.Witnesses
-    RuntimeIrCborBytes  []byte
+    MoonIrCborBytes  []byte
     executable          *runtimeffi.IrExecutable
     ledgerSchemas       *runtimeffi.LedgerSchemasHandle
     Circuits            *CounterCircuits
 }
 
 func NewCounter(witnesses runtimeffi.Witnesses) (*Counter, error) {
-    bytes, err := base64.StdEncoding.DecodeString(RuntimeIrCborBase64)
+    bytes, err := base64.StdEncoding.DecodeString(MoonIrCborBase64)
     if err != nil { return nil, err }
     exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)
     if err != nil { return nil, err }
     schemas := exec.LedgerSchemas()
     return &Counter{
         WitnessesCallback:  witnesses,
-        RuntimeIrCborBytes: bytes,
+        MoonIrCborBytes: bytes,
         executable:         exec,
         ledgerSchemas:      schemas,
         Circuits:           &CounterCircuits{ executable: exec },

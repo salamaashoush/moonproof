@@ -118,7 +118,7 @@ fn is_relevant(ev: &notify::Event, filters: &[String]) -> bool {
                 || s.ends_with(".compact")
                 || s.ends_with("Cargo.toml")
                 || s.ends_with("moonproof.toml")
-                || s.ends_with("runtime-ir.cbor")
+                || s.ends_with("contract.mpir")
                 || s.ends_with("manifest.toml")
         });
     }

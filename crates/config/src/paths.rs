@@ -64,7 +64,7 @@ pub fn scope_path(scope: Scope) -> Result<Option<PathBuf>> {
 // subdirs:
 //
 //   managed/<name>/contract/    codegen-emitted host bindings
-//   managed/<name>/compiler/    contract-info.json + runtime-ir.cbor
+//   managed/<name>/compiler/    contract-info.json + contract.mpir
 //   managed/<name>/zkir/        *.zkir + *.bzkir per circuit
 //   managed/<name>/keys/        *.prover + *.verifier per circuit
 //
@@ -93,16 +93,16 @@ pub fn contract_output_dir(
     managed_dir(project_root, name)
 }
 
-/// Resolve the path to `runtime-ir.cbor` inside `contract_dir`, preferring
-/// compactc's nested `compiler/runtime-ir.cbor` layout and falling back to
-/// the flat `runtime-ir.cbor` layout.
+/// Resolve the path to `contract.mpir` inside `contract_dir`, preferring
+/// compactc's nested `compiler/contract.mpir` layout and falling back to
+/// the flat `contract.mpir` layout.
 #[must_use]
 pub fn locate_runtime_ir(contract_dir: &Path) -> PathBuf {
-    let nested = contract_dir.join("compiler").join("runtime-ir.cbor");
+    let nested = contract_dir.join("compiler").join("contract.mpir");
     if nested.exists() {
         return nested;
     }
-    contract_dir.join("runtime-ir.cbor")
+    contract_dir.join("contract.mpir")
 }
 
 /// Like [`locate_runtime_ir`], returning `None` when neither path exists on disk.
@@ -113,7 +113,7 @@ pub fn find_runtime_ir(contract_dir: &Path) -> Option<PathBuf> {
 }
 
 /// `<project_root>/managed/<contract_name>/compiler/` — compactc
-/// metadata: `contract-info.json`, `runtime-ir.cbor`, `manifest.toml`.
+/// metadata: `contract-info.json`, `contract.mpir`, `manifest.toml`.
 /// Also where the runtime-ir lives that codegen reads.
 pub fn managed_compiler_dir(project_root: &Path, contract_name: &str) -> PathBuf {
     managed_dir(project_root, contract_name).join("compiler")

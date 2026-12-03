@@ -179,7 +179,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         source: s,
         source_filename: format!("{name}.py"),
         runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
+        runtime_ir_filename: format!("{name}.mpir"),
     })
 }
 
@@ -310,7 +310,7 @@ fn write_contract_class(
     writeln!(
         s,
         "class {cap}:\n    \
-             \"\"\"Pure-compute contract surface emitted from runtime-ir.cbor.\n    \
+             \"\"\"Pure-compute contract surface emitted from contract.mpir.\n    \
              \n    \
              Construct with a host-supplied :class:`Witnesses` callback. The\n    \
              ``runtime_ir_cbor_bytes`` + ``witnesses_callback`` attributes are\n    \
@@ -330,7 +330,7 @@ fn write_contract_class(
     writeln!(s, "    }}").map_err(render_err)?;
     writeln!(
         s,
-        "    # runtime-ir.cbor bytes, base64-encoded. Decoded once per\n    \
+        "    # contract.mpir bytes, base64-encoded. Decoded once per\n    \
              # construction so the host doesn't pay the parse on every call.\n    \
              RUNTIME_IR_CBOR_BASE64: str = \"{cbor_b64}\"\n"
     )

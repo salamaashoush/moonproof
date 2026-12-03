@@ -1390,6 +1390,6 @@ mod tests {
         )
         .expect("real compactc compilation via COMPACT_PATH succeeded");
         assert_eq!(outcome, moonproof_compactc_runner::CompileOutcome::Compiled);
-        assert!(out_dir.join("runtime-ir.cbor").is_file());
+        assert!(out_dir.join("contract.mpir").is_file());
     }
 }

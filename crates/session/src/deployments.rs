@@ -291,7 +291,7 @@ mod tests {
         let contract = tempfile::tempdir().unwrap();
         std::fs::create_dir(contract.path().join("keys")).unwrap();
         std::fs::write(contract.path().join("keys/increment.verifier"), b"vk").unwrap();
-        let ir = contract.path().join("runtime-ir.cbor");
+        let ir = contract.path().join("contract.mpir");
         std::fs::write(&ir, b"ir").unwrap();
         record_deployed(
             project.path(),

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use moonproof_codegen_core::TypedContractIR;
 use moonproof_runtime::types::VerifierKey;
-use moonproof_runtime_ir::ir::{CircuitBody, Constructor, LedgerField, RuntimeIr, Witness};
+use moonproof_runtime_ir::ir::{CircuitBody, Constructor, LedgerField, MoonIr, Witness};
 
 use crate::error::{Error, Result};
 
@@ -33,7 +33,7 @@ impl Artifact {
     /// demand into a cache keyed by its contents (lifting stock compactc
     /// output when the compiler is not the runtime-IR fork); a contract's
     /// output directory or its `compiler/` subdirectory; or its
-    /// `runtime-ir.cbor`.
+    /// `contract.mpir`.
     ///
     /// # Errors
     ///
@@ -90,18 +90,18 @@ impl Artifact {
         Self::from_dir(name, dir)
     }
 
-    /// The contract compiled into `dir` (its `runtime-ir.cbor` at the top
+    /// The contract compiled into `dir` (its `contract.mpir` at the top
     /// or under `compiler/`), named `name`.
     ///
     /// # Errors
     ///
     /// When `dir` holds no runtime IR or the IR does not load.
     pub fn from_dir(name: &str, dir: &Path) -> Result<Self> {
-        if !dir.join("runtime-ir.cbor").is_file()
-            && !dir.join("compiler").join("runtime-ir.cbor").is_file()
+        if !dir.join("contract.mpir").is_file()
+            && !dir.join("compiler").join("contract.mpir").is_file()
         {
             return Err(Error::MissingArtifact(
-                dir.join("compiler").join("runtime-ir.cbor"),
+                dir.join("compiler").join("contract.mpir"),
             ));
         }
         let typed =
@@ -132,7 +132,7 @@ impl Artifact {
         })
     }
 
-    /// The contract `name` from its runtime IR (`runtime-ir.cbor`) and
+    /// The contract `name` from its runtime IR (`contract.mpir`) and
     /// the verifier key of each of its circuits, held in memory: what a
     /// browser has after fetching a compiled contract.
     ///
@@ -230,17 +230,17 @@ impl Artifact {
     /// Where the runtime IR lives in [`Self::dir`].
     #[must_use]
     pub fn ir_path(&self) -> PathBuf {
-        let nested = self.dir.join("compiler").join("runtime-ir.cbor");
+        let nested = self.dir.join("compiler").join("contract.mpir");
         if nested.is_file() {
             nested
         } else {
-            self.dir.join("runtime-ir.cbor")
+            self.dir.join("contract.mpir")
         }
     }
 
     /// The contract's runtime IR.
     #[must_use]
-    pub fn ir(&self) -> &Arc<RuntimeIr> {
+    pub fn ir(&self) -> &Arc<MoonIr> {
         &self.typed.runtime_ir
     }
 

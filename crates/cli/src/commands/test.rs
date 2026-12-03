@@ -981,7 +981,7 @@ fn is_relevant(ev: &notify::Event) -> bool {
     const FILES: &[&str] = &[
         "Cargo.toml",
         "moonproof.toml",
-        "runtime-ir.cbor",
+        "contract.mpir",
         "manifest.toml",
     ];
     matches!(

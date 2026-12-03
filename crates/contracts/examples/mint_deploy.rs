@@ -42,7 +42,7 @@
 //! # The IR-driven executor
 //!
 //! Contract execution goes through [`IrExecutable<W>`]: a single
-//! generic executor that interprets the `runtime-ir.cbor` emitted by
+//! generic executor that interprets the `contract.mpir` emitted by
 //! the patched compactc fork. Args are `serde_json::Value` — the IR's
 //! own argument descriptors handle the typing. There is no
 //! per-contract typed-args struct, no `*_circuit_id()` helper, no
@@ -168,7 +168,7 @@ async fn main() -> anyhow::Result<()> {
     // -----------------------------------------------------------------
     // Step 3: Build the IR-driven executable for the mint contract.
     //
-    // Loads `runtime-ir.cbor` from the vendored fixture, attaches the
+    // Loads `contract.mpir` from the vendored fixture, attaches the
     // verifier key compactc emitted alongside it (required for
     // `Transaction::well_formed` to accept the deploy), and binds the
     // mint contract's witness table.
@@ -378,7 +378,7 @@ async fn load_mint(
         .context("load mint.verifier from fixture")?;
     let mint = Arc::new(
         IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses))
-            .context("load mint runtime-ir.cbor")?
+            .context("load mint contract.mpir")?
             .with_verifier_key("mint", mint_vk),
     );
     Ok(mint)
@@ -436,7 +436,7 @@ fn mint_fixture_root() -> PathBuf {
 
 fn mint_ir_path() -> PathBuf {
     let mut p = mint_fixture_root();
-    p.push("runtime-ir.cbor");
+    p.push("contract.mpir");
     p
 }
 

@@ -1,10 +1,10 @@
 //! Lift stock (non-fork) compactc `contract/index.js` emit into
-//! [`moonproof_runtime_ir::RuntimeIr`].
+//! [`moonproof_runtime_ir::MoonIr`].
 //!
 //! The upstream Compact compiler's TypeScript backend and the patched
 //! fork's runtime-ir backend are sibling lowerings of the same post-
 //! analysis IR (`Ltypescript`). Everything the fork serializes to
-//! `runtime-ir.cbor` is already inlined in `index.js`: type descriptors
+//! `contract.mpir` is already inlined in `index.js`: type descriptors
 //! as `new CompactTypeX(...)` constructors, ledger VM-op recipes as the
 //! op-arrays passed to `queryLedgerState`, circuit bodies as flat
 //! methods. Lifting is a structured transpile of machine-generated
@@ -35,7 +35,7 @@ pub use error::{LiftError, Result};
 
 use std::path::Path as StdPath;
 
-/// Lift a stock contract directory and write `runtime-ir.cbor`.
+/// Lift a stock contract directory and write `contract.mpir`.
 pub fn lift_to_cbor(contract_dir: &StdPath, out: &StdPath) -> Result<()> {
     let ir = lift_index_js(contract_dir)?;
     let buf = moonproof_runtime_ir::to_cbor_vec(&ir);

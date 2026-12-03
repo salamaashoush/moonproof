@@ -28,7 +28,7 @@ pub const SUPPORTED_LANGUAGES: &[(&str, &str)] = &[
     ("dart", "Dart / Flutter"),
 ];
 
-/// Emit typed SDK source code for `lang_id` directly from `runtime-ir.cbor` bytes.
+/// Emit typed SDK source code for `lang_id` directly from `contract.mpir` bytes.
 pub fn emit_binding(
     contract_name: &str,
     cbor: &[u8],

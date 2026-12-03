@@ -13,7 +13,7 @@ module Mint
   VERIFIER_KEY_DIGESTS = {
     'mint' => '9646166e5a75da9c050bc2f544332710bf0b13ca02d4f30efec53b15f948c3ac',
   }.freeze
-  # runtime-ir.cbor bytes, base64-encoded.
+  # contract.mpir bytes, base64-encoded.
 RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
 
   Args = Struct.new(:_unused, keyword_init: true)

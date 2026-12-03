@@ -13,7 +13,7 @@ module Registry
   VERIFIER_KEY_DIGESTS = {
     'incrementBy' => '63bb885edc2ee03acde9234df171af113e67245b7920113d84d893321c26e9b1',
   }.freeze
-  # runtime-ir.cbor bytes, base64-encoded.
+  # contract.mpir bytes, base64-encoded.
 RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
 
   Args = Struct.new(:_unused, keyword_init: true)

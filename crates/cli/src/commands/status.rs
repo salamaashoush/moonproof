@@ -210,15 +210,15 @@ fn resolve_contract_ir_bytes(
     let mut candidates = Vec::new();
     if let Some(out) = configured_out {
         let base = project_root.join(out);
-        candidates.push(base.join("runtime-ir.cbor"));
-        candidates.push(base.join(name).join("runtime-ir.cbor"));
+        candidates.push(base.join("contract.mpir"));
+        candidates.push(base.join(name).join("contract.mpir"));
         candidates.push(base.join("compiler/contract-info.json"));
     }
     candidates.push(
         project_root
             .join("managed")
             .join(name)
-            .join("runtime-ir.cbor"),
+            .join("contract.mpir"),
     );
     candidates.push(
         project_root
@@ -230,7 +230,7 @@ fn resolve_contract_ir_bytes(
         project_root
             .join(".moonproof/managed")
             .join(name)
-            .join("runtime-ir.cbor"),
+            .join("contract.mpir"),
     );
     candidates
         .into_iter()

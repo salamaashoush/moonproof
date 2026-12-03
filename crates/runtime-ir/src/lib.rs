@@ -1,4 +1,4 @@
-//! Rust consumer for compactc's `runtime-ir.cbor`.
+//! Rust consumer for compactc's `contract.mpir`.
 //!
 //! The runtime IR is a language-agnostic CBOR (RFC 8949) serialization
 //! of the post-analysis Compact IR (`Ltypescript`).  This crate parses
@@ -30,13 +30,13 @@ pub use ir::{
     AdtOpInvocation, Argument, CapabilitiesMeta, CapabilityDef, CapabilityKind, CircuitBody,
     CircuitBoundsMeta, CircuitCapUsage, Constructor, DebugInfo, Expression, FieldRole, FieldType,
     FrontendLanguage, FrontendMeta, GovernanceSpec, LedgerField, Native, PathElement, PrivacyClass,
-    PrivacyMeta, RuntimeIr, SemanticTypeRole, SourceSpan, Statement, TypeDescriptor, VmInstr, VmOp,
+    PrivacyMeta, MoonIr, SemanticTypeRole, SourceSpan, Statement, TypeDescriptor, VmInstr, VmOp,
     Witness, WorkflowMeta, WorkflowStepMeta, canonical_intrinsic_name,
 };
 pub use layout::{AtomLayout, ChunkOrder, FieldLayout, ForeignFieldSplit};
 pub use loader::{
-    MIN_SCHEMA_VERSION, SUPPORTED_SCHEMA_VERSION, from_cbor_slice, from_path, to_cbor_vec,
-    write_cbor,
+    MIN_SCHEMA_VERSION, MOON_IR_FILENAME, SUPPORTED_SCHEMA_VERSION, from_cbor_slice, from_path,
+    to_cbor_vec, write_cbor,
 };
 pub use ser::{ToValueError, to_runtime_value};
 pub use value::RuntimeValue;

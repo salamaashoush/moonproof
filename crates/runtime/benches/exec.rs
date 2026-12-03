@@ -85,8 +85,8 @@ fn merkle_path_8() -> Value {
 
 fn fixture_cbor() -> Vec<u8> {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../test-fixtures/contracts/predicate_registry/runtime-ir.cbor");
-    std::fs::read(path).expect("predicate_registry runtime-ir.cbor")
+        .join("../test-fixtures/contracts/predicate_registry/contract.mpir");
+    std::fs::read(path).expect("predicate_registry contract.mpir")
 }
 
 fn zero_pk() -> CoinPublicKey {

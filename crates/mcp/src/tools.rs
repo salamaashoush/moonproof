@@ -17,7 +17,7 @@ use moonproof_lsp::cache::WorkspaceCache;
 use moonproof_lsp::line_index::LineIndex;
 use moonproof_lsp::syntax::{extract_imports, extract_symbols, parse_compact, CompactSymbol};
 use moonproof_lsp::workspace::resolve_imported_symbols;
-use moonproof_runtime_ir::RuntimeIr;
+use moonproof_runtime_ir::MoonIr;
 use serde_json::{json, Value};
 
 use crate::knowledge::lookup_compact_docs;
@@ -852,12 +852,12 @@ fn resolve_moonproof_exe() -> PathBuf {
     PathBuf::from("moonproof")
 }
 
-fn load_runtime_ir(out_dir: &Path) -> Option<RuntimeIr> {
-    let root_cbor = out_dir.join("runtime-ir.cbor");
+fn load_runtime_ir(out_dir: &Path) -> Option<MoonIr> {
+    let root_cbor = out_dir.join("contract.mpir");
     if root_cbor.is_file() {
         return moonproof_runtime_ir::from_path(&root_cbor).ok();
     }
-    let compiler_cbor = out_dir.join("compiler").join("runtime-ir.cbor");
+    let compiler_cbor = out_dir.join("compiler").join("contract.mpir");
     if compiler_cbor.is_file() {
         return moonproof_runtime_ir::from_path(&compiler_cbor).ok();
     }

@@ -15,7 +15,7 @@
 //! const _descriptor_6 = new __compactRuntime.CompactTypeVector(8, _descriptor_9);
 //! ```
 //!
-//! The fork's `runtime-ir.cbor` inlines composite descriptors fully
+//! The fork's `contract.mpir` inlines composite descriptors fully
 //! (a `Vector`'s element type, a `Struct`'s field types are expanded in
 //! place, not referenced by id), so resolution stores each descriptor
 //! fully expanded and clones earlier entries when a later one refers to

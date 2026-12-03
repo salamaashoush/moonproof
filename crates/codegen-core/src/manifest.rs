@@ -1,5 +1,5 @@
 //! Content-addressed manifest of the binary key material a contract
-//! ships alongside its `runtime-ir.cbor`.
+//! ships alongside its `contract.mpir`.
 //!
 //! Two paths into a [`ContentAddressedManifest`]:
 //!
@@ -27,7 +27,7 @@ use crate::error::{CodegenError, Result};
 
 /// Per-circuit manifest entry.  Paths are stored relative to the
 /// contract directory (the dir containing `manifest.toml` /
-/// `runtime-ir.cbor`) so the manifest is portable across machines.
+/// `contract.mpir`) so the manifest is portable across machines.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ManifestEntry {
     pub path: PathBuf,

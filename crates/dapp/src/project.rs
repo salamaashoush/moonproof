@@ -101,7 +101,7 @@ impl Project {
 
     /// Path to the per-contract artifacts directory `moonproof build`
     /// emits, e.g. `<root>/managed/counter` for the `counter`
-    /// contract. ZK config (verifier keys), runtime-ir.cbor, and
+    /// contract. ZK config (verifier keys), contract.mpir, and
     /// codegen-emitted source live under this path.
     #[must_use]
     pub fn contract_dir(&self, contract_name: &str) -> PathBuf {
@@ -204,7 +204,7 @@ impl Session {
     /// Assemble the standard [`ErasedProviders`] bundle dapps consume.
     /// `contract_dir` is typically `project.contract_dir(contract_name)`
     /// — points at the per-contract artifacts directory `moonproof
-    /// build` writes (provides verifier keys + runtime-ir.cbor).
+    /// build` writes (provides verifier keys + contract.mpir).
     ///
     /// The bundle wires:
     /// - in-memory private-state provider (suitable for stateless

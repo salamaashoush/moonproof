@@ -210,7 +210,7 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
         source: s,
         source_filename: format!("{name}.rb"),
         runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.runtime-ir.cbor"),
+        runtime_ir_filename: format!("{name}.mpir"),
     })
 }
 
@@ -236,7 +236,7 @@ fn write_metadata(s: &mut String, model: &BindingModel<'_>, name: &str) -> Resul
 
     writeln!(
         s,
-        "  # runtime-ir.cbor bytes, base64-encoded.\n  RUNTIME_IR_CBOR_BASE64 = '{cbor_b64}'\n"
+        "  # contract.mpir bytes, base64-encoded.\n  RUNTIME_IR_CBOR_BASE64 = '{cbor_b64}'\n"
     )
     .map_err(render_err)
 }

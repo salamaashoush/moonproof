@@ -89,7 +89,7 @@ where
 /// implementation check only if it is the one called; artifacts that
 /// fail their integrity check fail the resolution.
 async fn module_verifier_keys(
-    ir: &moonproof_runtime_ir::ir::RuntimeIr,
+    ir: &moonproof_runtime_ir::ir::MoonIr,
     zk_config: &dyn ZkConfigProvider,
 ) -> Result<HashMap<String, VerifierKey>> {
     let mut keys = HashMap::new();

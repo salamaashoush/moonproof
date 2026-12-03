@@ -453,11 +453,11 @@ mod tests {
     use crate::ir::TypedContractIR;
     use crate::manifest::ContentAddressedManifest;
     use indexmap::IndexMap;
-    use moonproof_runtime_ir::ir::{Argument, CircuitBody, RuntimeIr, Statement};
+    use moonproof_runtime_ir::ir::{Argument, CircuitBody, MoonIr, Statement};
     use std::sync::Arc;
 
     fn make_ir(circuits: Vec<CircuitBody>) -> TypedContractIR {
-        let mut ir = RuntimeIr::new_v3("test", "test", "test");
+        let mut ir = MoonIr::new_v3("test", "test", "test");
         ir.schema_version = 1;
         ir.circuits = circuits;
         TypedContractIR {

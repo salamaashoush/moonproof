@@ -22,8 +22,8 @@ var VerifierKeyDigests = map[string]string{
     "withdraw": "54a49b62cc9dc7a654965d730aef1316995a686e40765b668aaa70443d088220",
 }
 
-// runtime-ir.cbor bytes, base64-encoded.
-RuntimeIrCborBase64 = "<scrubbed>
+// contract.mpir bytes, base64-encoded.
+MoonIrCborBase64 = "<scrubbed>
 
 type ShieldedCoinInfo struct {
     Nonce []byte
@@ -98,21 +98,21 @@ type VaultLedger struct {
 
 type Vault struct {
     WitnessesCallback   runtimeffi.Witnesses
-    RuntimeIrCborBytes  []byte
+    MoonIrCborBytes  []byte
     executable          *runtimeffi.IrExecutable
     ledgerSchemas       *runtimeffi.LedgerSchemasHandle
     Circuits            *VaultCircuits
 }
 
 func NewVault(witnesses runtimeffi.Witnesses) (*Vault, error) {
-    bytes, err := base64.StdEncoding.DecodeString(RuntimeIrCborBase64)
+    bytes, err := base64.StdEncoding.DecodeString(MoonIrCborBase64)
     if err != nil { return nil, err }
     exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)
     if err != nil { return nil, err }
     schemas := exec.LedgerSchemas()
     return &Vault{
         WitnessesCallback:  witnesses,
-        RuntimeIrCborBytes: bytes,
+        MoonIrCborBytes: bytes,
         executable:         exec,
         ledgerSchemas:      schemas,
         Circuits:           &VaultCircuits{ executable: exec },

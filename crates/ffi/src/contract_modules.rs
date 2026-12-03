@@ -20,7 +20,7 @@ use moonproof_ledger::coin_structure::contract::ContractAddress;
 
 use crate::error::RuntimeError;
 use crate::providers::ZkConfigProvider;
-use crate::runtime_ir::RuntimeIrHandle;
+use crate::runtime_ir::MoonIrHandle;
 
 fn address_of(bytes: &[u8]) -> Result<ContractAddress, RuntimeError> {
     let raw: [u8; 32] = bytes.try_into().map_err(|_| {
@@ -49,7 +49,7 @@ impl ContractModule {
             clippy::needless_pass_by_value,
             reason = "UniFFI passes exported arguments by value"
         )]
-        ir: Arc<RuntimeIrHandle>,
+        ir: Arc<MoonIrHandle>,
         #[expect(
             clippy::needless_pass_by_value,
             reason = "UniFFI passes exported arguments by value"
@@ -200,7 +200,7 @@ mod tests {
         let mut root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         root.pop();
         root.push("test-fixtures/contracts/counter");
-        let ir = RuntimeIrHandle::from_path(root.join("runtime-ir.cbor").display().to_string())
+        let ir = MoonIrHandle::from_path(root.join("contract.mpir").display().to_string())
             .expect("counter IR loads");
         ContractModule::new(ir, ZkConfigProvider::filesystem(root.display().to_string()))
     }

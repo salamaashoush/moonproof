@@ -70,7 +70,7 @@ pub mod zswap_local;
 
 pub use error::RuntimeError;
 pub use ir_executable::IrExecutable;
-pub use runtime_ir::RuntimeIrHandle;
+pub use runtime_ir::MoonIrHandle;
 pub use runtime_value::{RuntimeValue, RuntimeValueEntry};
 pub use witnesses::{WitnessInvocation, Witnesses};
 

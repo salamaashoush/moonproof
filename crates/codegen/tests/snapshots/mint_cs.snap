@@ -33,18 +33,18 @@ public sealed class Mint {
     public static readonly IReadOnlyDictionary<string, string> VerifierKeyDigests = new Dictionary<string, string>() {
         ["mint"] = "9646166e5a75da9c050bc2f544332710bf0b13ca02d4f30efec53b15f948c3ac",
     };
-RuntimeIrCborBase64 = "<scrubbed>
+MoonIrCborBase64 = "<scrubbed>
 
     public Witnesses WitnessesCallback { get; }
-    public byte[] RuntimeIrCborBytes { get; }
+    public byte[] MoonIrCborBytes { get; }
     private readonly IrExecutable _executable;
     private readonly LedgerSchemasHandle _ledgerSchemas;
     public MintCircuits Circuits { get; }
 
     public Mint(Witnesses witnesses) {
         WitnessesCallback = witnesses;
-        RuntimeIrCborBytes = Convert.FromBase64String(RuntimeIrCborBase64);
-        _executable = IrExecutable.FromCborSlice(RuntimeIrCborBytes, witnesses);
+        MoonIrCborBytes = Convert.FromBase64String(MoonIrCborBase64);
+        _executable = IrExecutable.FromCborSlice(MoonIrCborBytes, witnesses);
         _ledgerSchemas = _executable.LedgerSchemas();
         Circuits = new MintCircuits(_executable);
     }

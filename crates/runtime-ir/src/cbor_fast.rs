@@ -1,7 +1,7 @@
-//! Zero-copy single-pass RFC 8949 CBOR decoder for [`RuntimeIr`].
+//! Zero-copy single-pass RFC 8949 CBOR decoder for [`MoonIr`].
 //!
 //! Why this exists instead of `ciborium::de::from_reader`:
-//! 1. `RuntimeIr` has six internally-tagged Serde enums (`Statement`,
+//! 1. `MoonIr` has six internally-tagged Serde enums (`Statement`,
 //!    `Expression`, `TypeDescriptor`, `PathElement`, `StateValue`, and flattened
 //!    `LedgerField`/`Storage`). Derived `#[serde(tag = "...")]` buffers every
 //!    AST node and all of its descendants into `serde::__private::de::Content`
@@ -27,14 +27,14 @@ use crate::ir::{
     AdtOpInvocation, Argument, BindingTarget, CapabilitiesMeta, CapabilityDef, CapabilityKind,
     CircuitBody, CircuitBoundsMeta, CircuitCapUsage, Constructor, ContractCircuitSig, DebugInfo,
     Expression, FieldRole, FieldType, FrontendLanguage, FrontendMeta, GovernanceSpec, IntLit,
-    LedgerField, MapEntry, Native, PathElement, PrivacyClass, PrivacyMeta, RuntimeIr,
+    LedgerField, MapEntry, Native, PathElement, PrivacyClass, PrivacyMeta, MoonIr,
     SemanticTypeRole, SourceSpan, StateValue, Statement, Storage, StructField, TupleItem,
     TypeDescriptor, VmInstr, Witness, WorkflowMeta, WorkflowStepMeta,
 };
 use crate::value::RuntimeValue;
 
-/// Parse a `RuntimeIr` directly from a CBOR byte slice.
-pub(crate) fn decode_runtime_ir_slice(bytes: &[u8]) -> Result<RuntimeIr> {
+/// Parse a `MoonIr` directly from a CBOR byte slice.
+pub(crate) fn decode_runtime_ir_slice(bytes: &[u8]) -> Result<MoonIr> {
     let mut dec = CborSlice::new(bytes);
     decode_runtime_ir(&mut dec)
 }
@@ -651,7 +651,7 @@ fn missing<T>(ctx: &str, field: &str) -> Result<T> {
 // Typed IR decoders
 // ===========================================================================
 
-fn decode_runtime_ir(d: &mut CborSlice<'_>) -> Result<RuntimeIr> {
+fn decode_runtime_ir(d: &mut CborSlice<'_>) -> Result<MoonIr> {
     let mut schema_version = None;
     let mut compiler_version = None;
     let mut language_version = None;
@@ -716,22 +716,22 @@ fn decode_runtime_ir(d: &mut CborSlice<'_>) -> Result<RuntimeIr> {
         Ok(())
     })?;
 
-    Ok(RuntimeIr {
+    Ok(MoonIr {
         schema_version: schema_version
-            .map_or_else(|| missing("RuntimeIr", "schema-version"), Ok)?,
+            .map_or_else(|| missing("MoonIr", "schema-version"), Ok)?,
         compiler_version: compiler_version
-            .map_or_else(|| missing("RuntimeIr", "compiler-version"), Ok)?,
+            .map_or_else(|| missing("MoonIr", "compiler-version"), Ok)?,
         language_version: language_version
-            .map_or_else(|| missing("RuntimeIr", "language-version"), Ok)?,
+            .map_or_else(|| missing("MoonIr", "language-version"), Ok)?,
         runtime_version: runtime_version
-            .map_or_else(|| missing("RuntimeIr", "runtime-version"), Ok)?,
+            .map_or_else(|| missing("MoonIr", "runtime-version"), Ok)?,
         contracts,
         ledger,
         witnesses,
         natives,
         circuits,
         descriptors,
-        constructor: constructor.map_or_else(|| missing("RuntimeIr", "constructor"), Ok)?,
+        constructor: constructor.map_or_else(|| missing("MoonIr", "constructor"), Ok)?,
         external_contracts,
         pure_circuits,
         frontend,
@@ -2697,17 +2697,17 @@ fn decode_map_entry(d: &mut CborSlice<'_>) -> Result<MapEntry> {
 // Direct zero-overhead RFC 8949 CBOR encoder (byte-compatible with ciborium)
 // ===========================================================================
 
-/// Encode a [`RuntimeIr`] directly to RFC 8949 CBOR bytes without Serde
+/// Encode a [`MoonIr`] directly to RFC 8949 CBOR bytes without Serde
 /// dispatch or `std::io::Write` overhead.
 #[must_use]
-pub fn encode_runtime_ir_vec(ir: &RuntimeIr) -> Vec<u8> {
+pub fn encode_runtime_ir_vec(ir: &MoonIr) -> Vec<u8> {
     let mut out = Vec::with_capacity(4096);
     encode_runtime_ir_into(ir, &mut out);
     out
 }
 
-/// Append a [`RuntimeIr`]'s RFC 8949 CBOR encoding into `out`.
-pub fn encode_runtime_ir_into(ir: &RuntimeIr, out: &mut Vec<u8>) {
+/// Append a [`MoonIr`]'s RFC 8949 CBOR encoding into `out`.
+pub fn encode_runtime_ir_into(ir: &MoonIr, out: &mut Vec<u8>) {
     let mut enc = CborEncoder { out };
     enc.write_runtime_ir(ir);
 }
@@ -2915,7 +2915,7 @@ impl CborEncoder<'_> {
         }
     }
 
-    fn write_runtime_ir(&mut self, ir: &RuntimeIr) {
+    fn write_runtime_ir(&mut self, ir: &MoonIr) {
         let extra = usize::from(ir.frontend.is_some())
             + usize::from(ir.debug_info.is_some())
             + usize::from(ir.capabilities.is_some())

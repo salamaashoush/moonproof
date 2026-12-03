@@ -688,7 +688,7 @@ mod tests {
     )]
     fn emit_rejects_colliding_circuit_names_across_case_normalizing_languages() {
         use moonproof_codegen_core::ContentAddressedManifest;
-        use moonproof_runtime_ir::ir::{CircuitBody, RuntimeIr, Statement, TypeDescriptor};
+        use moonproof_runtime_ir::ir::{CircuitBody, MoonIr, Statement, TypeDescriptor};
         let make_circuit = |name: &str| CircuitBody {
             name: name.into(),
             internal_name: name.into(),
@@ -700,7 +700,7 @@ mod tests {
             result_type: TypeDescriptor::Tuple { types: Vec::new() },
             body: Statement::Noop,
         };
-        let mut ir = RuntimeIr::new_v3("test", "test", "test");
+        let mut ir = MoonIr::new_v3("test", "test", "test");
         ir.schema_version = 1;
         ir.circuits = vec![make_circuit("fooBar"), make_circuit("foo_bar")];
         let typed = TypedContractIR {

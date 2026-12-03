@@ -1,6 +1,6 @@
 //! Static IR taint and privacy analyzer for compiled Compact and Pact 5 contracts.
 //!
-//! Operates directly on [`RuntimeIr`] (produced by the runtime-IR `compactc`
+//! Operates directly on [`MoonIr`] (produced by the runtime-IR `compactc`
 //! fork, lifted from stock `contract/index.js`, or emitted by multi-language
 //! frontends such as Pact 5), performing inter-procedural fixed-point taint
 //! propagation across helper circuits, `fold`/`map` lambdas, struct fields,
@@ -34,7 +34,7 @@ use std::fmt::{self, Write as _};
 
 use moonproof_runtime_ir::ir::{
     AdtOpInvocation, Argument, CircuitBody, Expression, FrontendLanguage, PathElement,
-    PrivacyClass, RuntimeIr, SourceSpan, Statement, TypeDescriptor, VmInstr,
+    PrivacyClass, MoonIr, SourceSpan, Statement, TypeDescriptor, VmInstr,
 };
 use moonproof_runtime_ir::RuntimeValue;
 use serde::{Deserialize, Serialize};
@@ -285,7 +285,7 @@ pub struct StaticAuditOptions {
 #[must_use]
 pub fn audit_ir(
     contract_name: &str,
-    ir: &RuntimeIr,
+    ir: &MoonIr,
     opts: &StaticAuditOptions,
 ) -> ContractAuditReport {
     let ctx = IrCatalog::build(ir);
@@ -524,7 +524,7 @@ struct IrCatalog {
 }
 
 impl IrCatalog {
-    fn build(ir: &RuntimeIr) -> Self {
+    fn build(ir: &MoonIr) -> Self {
         let witness_names = ir.witnesses.iter().map(|w| w.name.clone()).collect();
         let mut native_intrinsic_by_name = BTreeMap::new();
         let mut native_intrinsic_fallback = BTreeMap::new();
@@ -570,7 +570,7 @@ impl IrCatalog {
 
     fn resolve_circuit<'a>(
         &self,
-        ir: &'a RuntimeIr,
+        ir: &'a MoonIr,
         name: &str,
         uniq: Option<u64>,
     ) -> Option<(usize, &'a CircuitBody)> {
@@ -673,7 +673,7 @@ struct CircuitSummary {
     returns_const_from_const: bool,
 }
 
-fn compute_circuit_summaries(ir: &RuntimeIr, ctx: &IrCatalog) -> Vec<CircuitSummary> {
+fn compute_circuit_summaries(ir: &MoonIr, ctx: &IrCatalog) -> Vec<CircuitSummary> {
     let mut summaries = vec![CircuitSummary::default(); ir.circuits.len()];
     // Fixed-point iteration bounded by circuit count + 2 (Compact circuits are acyclic).
     let max_iters = ir.circuits.len().min(16) + 2;
@@ -694,7 +694,7 @@ fn compute_circuit_summaries(ir: &RuntimeIr, ctx: &IrCatalog) -> Vec<CircuitSumm
 }
 
 fn summarize_circuit(
-    ir: &RuntimeIr,
+    ir: &MoonIr,
     ctx: &IrCatalog,
     summaries: &[CircuitSummary],
     circuit: &CircuitBody,
@@ -790,7 +790,7 @@ fn parse_param_tag(tag: &str) -> Option<usize> {
 struct CircuitAnalyzer<'a> {
     contract_name: &'a str,
     circuit_name: String,
-    ir: &'a RuntimeIr,
+    ir: &'a MoonIr,
     ctx: &'a IrCatalog,
     summaries: &'a [CircuitSummary],
     opts: &'a StaticAuditOptions,
@@ -806,7 +806,7 @@ struct CircuitAnalyzer<'a> {
 impl<'a> CircuitAnalyzer<'a> {
     fn new(
         contract_name: &'a str,
-        ir: &'a RuntimeIr,
+        ir: &'a MoonIr,
         ctx: &'a IrCatalog,
         summaries: &'a [CircuitSummary],
         opts: &'a StaticAuditOptions,
@@ -2119,8 +2119,8 @@ mod tests {
         Witness,
     };
 
-    fn empty_ir() -> RuntimeIr {
-        RuntimeIr {
+    fn empty_ir() -> MoonIr {
+        MoonIr {
             schema_version: 2,
             compiler_version: "test".to_owned(),
             language_version: "0.28".to_owned(),
@@ -2450,7 +2450,7 @@ mod tests {
             PrivacyClass::Shielded,
         );
 
-        let mut ir = RuntimeIr::new_v3("pact5c-0.1.0", "pact-5.0", "0.14.0")
+        let mut ir = MoonIr::new_v3("pact5c-0.1.0", "pact-5.0", "0.14.0")
             .with_frontend(FrontendMeta {
                 language: FrontendLanguage::Pact5,
                 frontend_version: "0.1.0".to_owned(),
@@ -2710,7 +2710,7 @@ mod tests {
         let mut field_classes = IndexMap::new();
         field_classes.insert("ShieldedNote.blinding".to_owned(), PrivacyClass::Private);
 
-        let mut ir = RuntimeIr::new_v3("pact5c-0.1.0", "pact-5.0", "0.14.0")
+        let mut ir = MoonIr::new_v3("pact5c-0.1.0", "pact-5.0", "0.14.0")
             .with_frontend(FrontendMeta {
                 language: FrontendLanguage::Pact5,
                 frontend_version: "0.1.0".to_owned(),
@@ -2928,7 +2928,7 @@ mod tests {
         let mut field_classes = IndexMap::new();
         field_classes.insert("ShieldedNote.blinding".to_owned(), PrivacyClass::Private);
 
-        let mut ir = RuntimeIr::new_v3("0.1.0", "0.1.0", "0.1.0").with_privacy(PrivacyMeta {
+        let mut ir = MoonIr::new_v3("0.1.0", "0.1.0", "0.1.0").with_privacy(PrivacyMeta {
             field_classes,
             field_roles: IndexMap::new(),
             circuit_bounds: IndexMap::new(),
@@ -3032,7 +3032,7 @@ mod tests {
         field_classes.insert("other_circuit.amount".to_owned(), PrivacyClass::Private);
         field_classes.insert("OtherStruct.amount".to_owned(), PrivacyClass::Private);
 
-        let mut ir = RuntimeIr::new_v3("0.1.0", "0.1.0", "0.1.0").with_privacy(PrivacyMeta {
+        let mut ir = MoonIr::new_v3("0.1.0", "0.1.0", "0.1.0").with_privacy(PrivacyMeta {
             field_classes,
             field_roles: IndexMap::new(),
             circuit_bounds: IndexMap::new(),

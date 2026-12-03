@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use indexmap::IndexMap;
-use moonproof_runtime_ir::ir::RuntimeIr;
+use moonproof_runtime_ir::ir::MoonIr;
 
 use crate::manifest::ContentAddressedManifest;
 use crate::types::RustBinding;
@@ -33,7 +33,7 @@ pub struct TypedContractIR {
     /// The full parsed IR.  Shared by reference so emitters can walk
     /// circuit bodies + ledger schemas + constructor metadata without
     /// extra allocation.
-    pub runtime_ir: Arc<RuntimeIr>,
+    pub runtime_ir: Arc<MoonIr>,
 
     /// Per-descriptor Rust binding.  Iteration order matches the IR's
     /// `descriptors` table — emitters that walk the table produce
@@ -117,7 +117,7 @@ mod tests {
     use super::*;
 
     fn typed(name: &str) -> TypedContractIR {
-        let mut ir = RuntimeIr::new_v3("0.0.0", "0.0.0", "0.0.0");
+        let mut ir = MoonIr::new_v3("0.0.0", "0.0.0", "0.0.0");
         ir.schema_version = 1;
         TypedContractIR {
             contract_name: name.to_owned(),

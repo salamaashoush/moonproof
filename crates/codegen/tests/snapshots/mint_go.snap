@@ -20,8 +20,8 @@ var VerifierKeyDigests = map[string]string{
     "mint": "9646166e5a75da9c050bc2f544332710bf0b13ca02d4f30efec53b15f948c3ac",
 }
 
-// runtime-ir.cbor bytes, base64-encoded.
-RuntimeIrCborBase64 = "<scrubbed>
+// contract.mpir bytes, base64-encoded.
+MoonIrCborBase64 = "<scrubbed>
 
 type ZswapCoinPublicKey struct {
     Bytes []byte
@@ -42,21 +42,21 @@ type MintLedger struct {
 
 type Mint struct {
     WitnessesCallback   runtimeffi.Witnesses
-    RuntimeIrCborBytes  []byte
+    MoonIrCborBytes  []byte
     executable          *runtimeffi.IrExecutable
     ledgerSchemas       *runtimeffi.LedgerSchemasHandle
     Circuits            *MintCircuits
 }
 
 func NewMint(witnesses runtimeffi.Witnesses) (*Mint, error) {
-    bytes, err := base64.StdEncoding.DecodeString(RuntimeIrCborBase64)
+    bytes, err := base64.StdEncoding.DecodeString(MoonIrCborBase64)
     if err != nil { return nil, err }
     exec, err := runtimeffi.IrExecutableFromCborSlice(bytes, witnesses)
     if err != nil { return nil, err }
     schemas := exec.LedgerSchemas()
     return &Mint{
         WitnessesCallback:  witnesses,
-        RuntimeIrCborBytes: bytes,
+        MoonIrCborBytes: bytes,
         executable:         exec,
         ledgerSchemas:      schemas,
         Circuits:           &MintCircuits{ executable: exec },

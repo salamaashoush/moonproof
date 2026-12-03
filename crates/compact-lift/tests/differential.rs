@@ -1,7 +1,7 @@
 //! Differential gate: lift the descriptor table and a pure-read ledger
 //! op-array from `predicate_registry/contract/index.js` (stock compactc
 //! emit) and assert they are byte-for-byte structurally equal to the
-//! patched fork's `runtime-ir.cbor` for the same contract.
+//! patched fork's `contract.mpir` for the same contract.
 //!
 //! Pure reads (`owner`, here) lower to `dup`/`idx`/`popeq` with `align`
 //! path units and carry no temporaries, so equality is exact. Write/ref
@@ -27,8 +27,8 @@ fn lift_module<'a>(
 }
 
 fn fork_ir_json() -> Value {
-    let ir = moonproof_runtime_ir::from_path(fixture_dir().join("runtime-ir.cbor"))
-        .expect("decode fork runtime-ir.cbor");
+    let ir = moonproof_runtime_ir::from_path(fixture_dir().join("contract.mpir"))
+        .expect("decode fork contract.mpir");
     serde_json::to_value(&ir).expect("fork ir → json")
 }
 
@@ -819,7 +819,7 @@ fn full_assembly_produces_complete_ir() {
         fork["circuits"].as_array().unwrap().len(),
         "circuit count"
     );
-    // Round-trips through CBOR back into a typed RuntimeIr.
+    // Round-trips through CBOR back into a typed MoonIr.
     let buf = moonproof_runtime_ir::to_cbor_vec(&ir);
     let _back = moonproof_runtime_ir::from_cbor_slice(&buf).expect("cbor round-trip");
 }
@@ -966,9 +966,9 @@ fn differential_fixtures() -> Vec<(PathBuf, PathBuf)> {
     let mut dirs: Vec<(PathBuf, PathBuf)> = std::fs::read_dir(&root)
         .expect("read contracts dir")
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.join("contract/index.js").is_file() && p.join("runtime-ir.cbor").is_file())
+        .filter(|p| p.join("contract/index.js").is_file() && p.join("contract.mpir").is_file())
         .map(|p| {
-            let cbor = p.join("runtime-ir.cbor");
+            let cbor = p.join("contract.mpir");
             (p, cbor)
         })
         .collect();
@@ -1145,7 +1145,7 @@ fn contract_divergences(dir: &Path, fork_cbor: &Path) -> Vec<String> {
 }
 
 /// CI differential gate: for every fixture carrying both the stock
-/// `index.js` and the fork's `runtime-ir.cbor`, the lifted IR must equal
+/// `index.js` and the fork's `contract.mpir`, the lifted IR must equal
 /// the fork's (sections + natives + every circuit body + constructor),
 /// modulo gensym uniq and seq const-scope nesting. Turns any future
 /// compactc emit-shape drift into a red test.

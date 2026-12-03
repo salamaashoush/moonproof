@@ -291,7 +291,7 @@ fn is_relevant_event(ev: &notify::Event) -> bool {
     ) && ev.paths.iter().any(|p| {
         let s = p.to_string_lossy();
         s.ends_with(".compact")
-            || s.ends_with("runtime-ir.cbor")
+            || s.ends_with("contract.mpir")
             || s.ends_with("manifest.toml")
             || s.ends_with(".bzkir")
             || s.ends_with(".verifier")

@@ -1,5 +1,5 @@
 //! Per-fixture `Transaction::well_formed` gate. Every committed
-//! `runtime-ir.cbor` fixture has its IR-driven deploy verified against
+//! `contract.mpir` fixture has its IR-driven deploy verified against
 //! a real ledger state.
 //!
 //! Two outcome shapes:

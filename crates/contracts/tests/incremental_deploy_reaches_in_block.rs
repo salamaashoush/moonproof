@@ -64,7 +64,7 @@ fn fixture_root() -> PathBuf {
 }
 
 fn ir_path() -> PathBuf {
-    fixture_root().join("runtime-ir.cbor")
+    fixture_root().join("contract.mpir")
 }
 
 /// The merged registry's `register_operations` — every exported,
@@ -234,7 +234,7 @@ async fn incremental_deploy_lands_all_circuits_across_passes() {
 
     // Executable + planned circuits — every circuit's verifier key.
     let base_exec = IrExecutable::from_path(ir_path(), Arc::new(NoWitnesses))
-        .expect("predicate_registry runtime-ir.cbor loads");
+        .expect("predicate_registry contract.mpir loads");
     let ir_ops: Vec<String> = base_exec.ir().constructor.register_operations.clone();
     assert_eq!(
         ir_ops.len(),

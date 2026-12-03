@@ -1008,7 +1008,7 @@ async fn a_batch_moves_balances_only_when_committed() {
 #[test]
 fn an_artifact_loads_from_its_directory_its_compiler_dir_or_its_ir() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../test-fixtures/contracts/counter");
-    for path in [dir.clone(), dir.join("runtime-ir.cbor")] {
+    for path in [dir.clone(), dir.join("contract.mpir")] {
         let artifact = Artifact::load(&path).unwrap();
         assert_eq!(artifact.name(), "counter", "{}", path.display());
         assert!(artifact.circuits().iter().any(|c| c.name == "increment"));
@@ -1020,7 +1020,7 @@ fn an_artifact_loads_from_its_directory_its_compiler_dir_or_its_ir() {
 #[tokio::test]
 async fn an_artifact_loaded_from_bytes_deploys_and_is_maintained_like_one_on_disk() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../test-fixtures/contracts/counter");
-    let ir = std::fs::read(dir.join("runtime-ir.cbor")).unwrap();
+    let ir = std::fs::read(dir.join("contract.mpir")).unwrap();
     let key = std::fs::read(dir.join("keys/increment.verifier")).unwrap();
     let counter = Artifact::from_bytes(
         "counter",

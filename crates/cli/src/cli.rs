@@ -532,7 +532,7 @@ pub struct BuildArgs {
     /// Skip the trailing `cargo build`.
     #[arg(long = "no-cargo")]
     pub no_cargo: bool,
-    /// Where `runtime-ir.cbor` comes from: `auto` (default), `fork`
+    /// Where `contract.mpir` comes from: `auto` (default), `fork`
     /// (fork-compile the `.compact` source), or `lift` (lift the stock
     /// compactc output). Overrides `[toolchain] ir_source`.
     #[arg(long = "ir-source")]
@@ -600,12 +600,12 @@ pub struct DeployArgs {
     pub max_tx_bytes: Option<usize>,
     /// Compile each target's `.compact` source before deploying (the
     /// `compactc` step of `moonproof build`), refreshing
-    /// `runtime-ir.cbor` + `keys/` when stale. Uses whatever compactc is
-    /// reachable: the runtime-ir fork emits `runtime-ir.cbor` directly,
+    /// `contract.mpir` + `keys/` when stale. Uses whatever compactc is
+    /// reachable: the runtime-ir fork emits `contract.mpir` directly,
     /// the upstream compactc's output is lifted. See `--ir-source`.
     #[arg(long)]
     pub build: bool,
-    /// With `--build`, where `runtime-ir.cbor` comes from: `auto`
+    /// With `--build`, where `contract.mpir` comes from: `auto`
     /// (default), `fork` (fork-compile the `.compact` source), or `lift`
     /// (lift the stock compactc output). Overrides `[toolchain] ir_source`.
     #[arg(long = "ir-source")]
@@ -919,7 +919,7 @@ pub struct TestArgs {
     /// hint when it's missing.
     #[arg(long)]
     pub coverage: bool,
-    /// Re-run on file changes (`.compact`, `runtime-ir.cbor`,
+    /// Re-run on file changes (`.compact`, `contract.mpir`,
     /// `manifest.toml`, `*.rs`, `Cargo.toml`). Same notify-rs
     /// machinery `moonproof codegen --watch` uses; 300ms debounce.
     #[arg(long)]
@@ -1048,7 +1048,7 @@ pub struct CodegenArgs {
     #[arg(long = "check", conflicts_with = "watch")]
     pub check: bool,
 
-    /// Re-run codegen whenever a contract's `runtime-ir.cbor` /
+    /// Re-run codegen whenever a contract's `contract.mpir` /
     /// `manifest.toml` / `.compact` source changes.  Blocks until
     /// interrupted.
     #[arg(long = "watch", conflicts_with = "check")]
@@ -1942,7 +1942,7 @@ pub enum ToolchainCommand {
 pub struct ToolchainInstallArgs {
     /// compactc version to install, or `latest`. Plain semver (e.g.
     /// `0.31.0`) installs the official upstream compiler — moonproof
-    /// lifts its output into runtime-ir.cbor; a `…-runtime-ir.N` tag
+    /// lifts its output into contract.mpir; a `…-runtime-ir.N` tag
     /// installs the runtime-ir fork. Defaults to the latest upstream
     /// release (or the pinned fork version with `--source fork`).
     #[arg(default_value = "")]
@@ -2283,7 +2283,7 @@ pub struct AuditArgs {
     #[arg(long = "contract", short = 'c')]
     pub contracts: Vec<String>,
     /// Audit a standalone compiled contract directory (supports both
-    /// `runtime-ir.cbor` and stock `contract/index.js` via the lifter).
+    /// `contract.mpir` and stock `contract/index.js` via the lifter).
     #[arg(long, conflicts_with = "contracts")]
     pub dir: Option<PathBuf>,
     /// Output format (`human`, `json`, or `sarif`).
@@ -2303,7 +2303,7 @@ pub struct AuditArgs {
     /// merged with `[audit] allow` in `moonproof.toml`).
     #[arg(long = "allow")]
     pub allow: Vec<String>,
-    /// Force lifting from stock `contract/index.js` even if `runtime-ir.cbor` exists.
+    /// Force lifting from stock `contract/index.js` even if `contract.mpir` exists.
     #[arg(long = "ir-source", value_enum)]
     pub ir_source: Option<IrSource>,
 }

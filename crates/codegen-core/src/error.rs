@@ -92,8 +92,8 @@ pub enum CodegenError {
         expected: &'static [&'static str],
     },
 
-    #[error("contract directory {0} has no readable runtime-ir.cbor")]
-    NoRuntimeIr(PathBuf),
+    #[error("contract directory {0} has no readable contract.mpir")]
+    NoMoonIr(PathBuf),
 
     #[error("contract '{from}' depends_on unknown contract '{contract}' (no `[contracts.{contract}]` section in moonproof.toml)")]
     ContractUnknownDependency { from: String, contract: String },

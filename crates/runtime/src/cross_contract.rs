@@ -27,7 +27,7 @@ use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
 use moonproof_ledger::onchain_runtime::state::{ContractState, EntryPointBuf};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::curve::Fr;
-use moonproof_runtime_ir::ir::{ContractCircuitSig, RuntimeIr, TypeDescriptor};
+use moonproof_runtime_ir::ir::{ContractCircuitSig, MoonIr, TypeDescriptor};
 use moonproof_runtime_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use sha2::{Digest, Sha256};
@@ -43,7 +43,7 @@ use crate::zswap_local::CompactZswapLocalState;
 #[derive(Debug, Clone)]
 pub struct CalleeContract {
     /// The callee's runtime IR.
-    pub ir: Arc<RuntimeIr>,
+    pub ir: Arc<MoonIr>,
     /// The callee's state at the block the transaction is built against.
     pub state: ContractState<InMemoryDB>,
     /// The verifier keys the callee's code was compiled to, by circuit
@@ -290,7 +290,7 @@ fn deployed_verifier_key_hash(
 ///
 /// When both the deployed operation and the resolved module carry no
 /// verifier keys (as in an offline simulator running from embedded
-/// `runtime-ir.cbor` without `.verifier` files on disk), the operation's
+/// `contract.mpir` without `.verifier` files on disk), the operation's
 /// presence is still required and [`check_conformance`] still verifies the
 /// circuit signature.
 pub(crate) fn check_implementation(
@@ -357,7 +357,7 @@ pub(crate) fn check_implementation(
 /// (compact-runtime's `checkConformance`).
 pub(crate) fn check_conformance(
     declared: &[ContractCircuitSig],
-    callee: &RuntimeIr,
+    callee: &MoonIr,
     describe: &dyn Fn() -> String,
 ) -> Result<()> {
     for sig in declared {

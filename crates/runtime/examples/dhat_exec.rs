@@ -130,7 +130,7 @@ async fn main() {
         .unwrap_or(100);
     let cbor = std::fs::read(
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../test-fixtures/contracts/predicate_registry/runtime-ir.cbor"),
+            .join("../test-fixtures/contracts/predicate_registry/contract.mpir"),
     )
     .unwrap();
     let exec = IrExecutable::from_cbor_slice(&cbor, Arc::new(RegistryWitnesses)).unwrap();

@@ -93,7 +93,7 @@ fn registry_fixture_root() -> PathBuf {
 
 fn registry_ir_path() -> PathBuf {
     let mut p = registry_fixture_root();
-    p.push("runtime-ir.cbor");
+    p.push("contract.mpir");
     p
 }
 
@@ -183,7 +183,7 @@ async fn registry_two_calls_round_trip_private_state() {
         .expect("registry verifier key");
     let registry = Arc::new(
         IrExecutable::from_path(registry_ir_path(), Arc::new(LocalCountWitnesses))
-            .expect("registry runtime-ir.cbor loads")
+            .expect("registry contract.mpir loads")
             .with_verifier_key("incrementBy", vk),
     );
 
