@@ -21,16 +21,22 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 
+use moonproof_contracts::audit::format_human;
+use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime_ir::RuntimeValue as IrValue;
 use moonproof_testkit::expect::{EventMatch, Secret};
 use moonproof_testkit::{
-    Account as TkAccount, Artifact as TkArtifact, BalanceChange as TkBalanceChange,
-    Batch as TkBatch, CallEffects as TkCallEffects, CallOutcome, CalleeOutcome,
-    ClaimedCall as TkClaimedCall, ContractChain, ContractId, Coverage, Error as TkError,
-    Event as TkEvent, Holder as TkHolder, Project, Snapshot as TkSnapshot, Submitted,
-    Token as TkToken,
+    Account as TkAccount, ActionRecord as TkActionRecord, Artifact as TkArtifact,
+    BalanceChange as TkBalanceChange, Batch as TkBatch, CallEffects as TkCallEffects, CallOutcome,
+    CalleeOutcome, ChainInvariantFailure, ChainInvariantReport, ChainInvariantSession,
+    CircuitProfile as TkCircuitProfile, ClaimedCall as TkClaimedCall, ContractAuditReport,
+    ContractChain, ContractId, ContractStateDiff, Coverage, Error as TkError, Event as TkEvent,
+    FieldChange as TkFieldChange, Holder as TkHolder, HostInvariantStep,
+    InvariantConfig as TkInvariantConfig, Project, Severity, Snapshot as TkSnapshot,
+    StaticFinding as TkStaticFinding, Submitted, Token as TkToken, WitnessCall as TkWitnessCall,
+    WitnessSnapshot, ZkirCheckReport as TkZkirCheckReport,
 };
 
 use crate::rt::block_on;
@@ -265,6 +271,29 @@ impl From<&TkAccount> for Account {
     }
 }
 
+impl TryFrom<Account> for TkAccount {
+    type Error = TestkitError;
+
+    fn try_from(account: Account) -> Result<Self, Self::Error> {
+        let user_address = moonproof_testkit::bytes32(&account.user_address_hex).map_err(|e| {
+            invalid_arg(format!("account `{}` user_address_hex: {e}", account.name))
+        })?;
+        let coin_public_key =
+            moonproof_testkit::bytes32(&account.coin_public_key_hex).map_err(|e| {
+                invalid_arg(format!(
+                    "account `{}` coin_public_key_hex: {e}",
+                    account.name
+                ))
+            })?;
+        Ok(Self::from_public(
+            &account.name,
+            account.address,
+            user_address,
+            CoinPublicKey(coin_public_key),
+        ))
+    }
+}
+
 /// Who holds a balance: a user or a contract, identified by 64-char hex address.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum HolderRef {
@@ -496,6 +525,361 @@ pub struct DeployOptions {
     pub private_state: Option<RuntimeValue>,
 }
 
+/// Summary returned by a live ZKIR v3.2 verification pass on a circuit call.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ZkirCheckReportRecord {
+    pub circuit: String,
+    pub instruction_count: u64,
+    pub halo2_k: u32,
+    pub verified_public_ops: u64,
+    pub guarded_skipped_ops: u64,
+    pub private_transcript_atoms: u64,
+}
+
+impl From<&TkZkirCheckReport> for ZkirCheckReportRecord {
+    fn from(r: &TkZkirCheckReport) -> Self {
+        Self {
+            circuit: r.circuit.clone(),
+            instruction_count: usize_to_u64(r.instruction_count),
+            halo2_k: r.halo2_k,
+            verified_public_ops: usize_to_u64(r.verified_public_ops),
+            guarded_skipped_ops: usize_to_u64(r.guarded_skipped_ops),
+            private_transcript_atoms: usize_to_u64(r.private_transcript_atoms),
+        }
+    }
+}
+
+/// One recorded witness invocation captured during simulated execution.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct WitnessCallRecord {
+    pub name: String,
+    pub args: RuntimeValue,
+    pub observed: RuntimeValue,
+    pub next_private_state: RuntimeValue,
+}
+
+impl From<TkWitnessCall> for WitnessCallRecord {
+    fn from(c: TkWitnessCall) -> Self {
+        Self {
+            name: c.name,
+            args: c.args.into(),
+            observed: c.observed.into(),
+            next_private_state: c.next_private_state.into(),
+        }
+    }
+}
+
+/// Per-field ledger delta between two snapshots (`kind` is `"added"`, `"removed"`, or `"modified"`).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct FieldChangeRecord {
+    pub field: String,
+    pub kind: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+/// Per-contract structured ledger state diff.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ContractStateDiffRecord {
+    pub contract_name: String,
+    pub contract_address: String,
+    pub changes: Vec<FieldChangeRecord>,
+    pub pretty: String,
+    pub is_empty: bool,
+}
+
+impl From<&ContractStateDiff> for ContractStateDiffRecord {
+    fn from(d: &ContractStateDiff) -> Self {
+        let changes = d
+            .diff
+            .changes
+            .iter()
+            .map(|(field, change)| match change {
+                TkFieldChange::Added(val) => FieldChangeRecord {
+                    field: field.clone(),
+                    kind: "added".to_owned(),
+                    before: None,
+                    after: Some(val.pretty()),
+                },
+                TkFieldChange::Removed(val) => FieldChangeRecord {
+                    field: field.clone(),
+                    kind: "removed".to_owned(),
+                    before: Some(val.pretty()),
+                    after: None,
+                },
+                TkFieldChange::Modified { before, after } => FieldChangeRecord {
+                    field: field.clone(),
+                    kind: "modified".to_owned(),
+                    before: Some(before.pretty()),
+                    after: Some(after.pretty()),
+                },
+            })
+            .collect();
+        Self {
+            contract_name: d.contract_name.clone(),
+            contract_address: d.contract_address.clone(),
+            changes,
+            pretty: d.pretty(),
+            is_empty: d.is_empty(),
+        }
+    }
+}
+
+/// One static `MP001`–`MP005` privacy or soundness finding.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct StaticFindingRecord {
+    pub rule: String,
+    pub rule_id: String,
+    pub severity: String,
+    pub contract: String,
+    pub circuit: String,
+    pub source: String,
+    pub sink: String,
+    pub detail: String,
+    pub remediation: String,
+    pub source_file: Option<String>,
+}
+
+impl From<&TkStaticFinding> for StaticFindingRecord {
+    fn from(f: &TkStaticFinding) -> Self {
+        Self {
+            rule: f.rule.slug().to_owned(),
+            rule_id: f.rule_id.clone(),
+            severity: f.severity.as_str().to_owned(),
+            contract: f.contract.clone(),
+            circuit: f.circuit.clone(),
+            source: f.source.clone(),
+            sink: f.sink.describe(),
+            detail: f.message.clone(),
+            remediation: f.remediation.clone(),
+            source_file: f.source_file.clone(),
+        }
+    }
+}
+
+/// Complete static `MP001`–`MP005` privacy audit report for one contract.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct StaticAuditReportRecord {
+    pub contract_name: String,
+    pub circuits_analyzed: u32,
+    pub witnesses_found: Vec<String>,
+    pub clean: bool,
+    pub findings: Vec<StaticFindingRecord>,
+    pub pretty: String,
+}
+
+impl From<&ContractAuditReport> for StaticAuditReportRecord {
+    fn from(report: &ContractAuditReport) -> Self {
+        Self {
+            contract_name: report.contract.clone(),
+            circuits_analyzed: usize_to_u32(report.circuits_analyzed),
+            witnesses_found: report.witnesses_found.clone(),
+            clean: report.count_at_least(Severity::Medium) == 0,
+            findings: report.findings.iter().map(Into::into).collect(),
+            pretty: format_human(std::slice::from_ref(report)),
+        }
+    }
+}
+
+/// Aggregated 5D circuit execution profile statistics for one `(contract, circuit)` pair.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct CircuitProfileRecord {
+    pub contract: String,
+    pub circuit: String,
+    pub calls: u64,
+    pub failures: u64,
+    pub min_us: u64,
+    pub avg_us: u64,
+    pub p95_us: u64,
+    pub max_us: u64,
+    pub avg_public_ops: u64,
+    pub avg_popeq_reads: u64,
+    pub avg_private_outputs: u64,
+    pub avg_emitted_events: u64,
+    /// Ledger modeled single-threaded compute time in picoseconds (decimal `u128` string).
+    pub avg_compute_time: String,
+    /// Ledger modeled storage read time in picoseconds (decimal `u128` string).
+    pub avg_read_time: String,
+    /// Ledger modeled absolute bytes written (decimal `u128` string).
+    pub avg_bytes_written: String,
+    /// Ledger modeled bytes deleted (decimal `u128` string).
+    pub avg_bytes_deleted: String,
+    pub zkir_instructions: Option<u64>,
+    pub halo2_k: Option<u32>,
+}
+
+impl From<&TkCircuitProfile> for CircuitProfileRecord {
+    fn from(p: &TkCircuitProfile) -> Self {
+        Self {
+            contract: p.contract.clone(),
+            circuit: p.circuit.clone(),
+            calls: usize_to_u64(p.calls),
+            failures: usize_to_u64(p.failures),
+            min_us: p.min_us,
+            avg_us: p.avg_us,
+            p95_us: p.p95_us,
+            max_us: p.max_us,
+            avg_public_ops: usize_to_u64(p.avg_public_ops),
+            avg_popeq_reads: usize_to_u64(p.avg_popeq_reads),
+            avg_private_outputs: usize_to_u64(p.avg_private_outputs),
+            avg_emitted_events: usize_to_u64(p.avg_emitted_events),
+            avg_compute_time: p.avg_compute_time.to_string(),
+            avg_read_time: p.avg_read_time.to_string(),
+            avg_bytes_written: p.avg_bytes_written.to_string(),
+            avg_bytes_deleted: p.avg_bytes_deleted.to_string(),
+            zkir_instructions: p.zkir_instructions.map(usize_to_u64),
+            halo2_k: p.halo2_k,
+        }
+    }
+}
+
+/// Receipt and structured per-contract state diffs returned by [`Contract::call_with_diff`].
+#[derive(Clone, uniffi::Record)]
+pub struct CallWithDiffResult {
+    pub receipt: Arc<Receipt>,
+    pub diffs: Vec<ContractStateDiffRecord>,
+}
+
+/// Inspected ledger fields for one deployed contract (`fields` maps field name to pretty value).
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct LedgerContractSnapshotRecord {
+    pub contract_name: String,
+    pub contract_address: String,
+    pub fields: HashMap<String, String>,
+}
+
+/// Weighted action specification passed to [`Chain::begin_invariants`].
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct InvariantActionSpec {
+    pub name: String,
+    pub weight: u32,
+}
+
+/// Configuration for a stateful invariant fuzzing campaign.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct InvariantConfigRecord {
+    pub runs: u32,
+    pub depth: u32,
+    pub seed: u64,
+    pub max_shrink_steps: u32,
+}
+
+/// One recorded action executed during an invariant run or shrunk counterexample.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct ActionRecordDto {
+    pub step_index: u32,
+    pub action_name: String,
+    pub detail: String,
+    pub reverted: bool,
+}
+
+impl From<&TkActionRecord> for ActionRecordDto {
+    fn from(r: &TkActionRecord) -> Self {
+        Self {
+            step_index: usize_to_u32(r.step_index),
+            action_name: r.action_name.clone(),
+            detail: r.detail.clone(),
+            reverted: r.reverted,
+        }
+    }
+}
+
+/// Detailed failure report from a stateful invariant fuzzing campaign.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct InvariantFailureDto {
+    pub seed: u64,
+    pub run_index: u32,
+    pub invariant_name: String,
+    pub detail: String,
+    pub original_sequence: Vec<ActionRecordDto>,
+    pub minimal_sequence: Vec<ActionRecordDto>,
+    pub state_diffs: Vec<ContractStateDiffRecord>,
+}
+
+impl From<&ChainInvariantFailure> for InvariantFailureDto {
+    fn from(f: &ChainInvariantFailure) -> Self {
+        Self {
+            seed: f.seed,
+            run_index: usize_to_u32(f.run_index),
+            invariant_name: f.invariant_name.clone(),
+            detail: f.message.clone(),
+            original_sequence: f.original_sequence.iter().map(Into::into).collect(),
+            minimal_sequence: f.minimal_sequence.iter().map(Into::into).collect(),
+            state_diffs: f.state_diffs.iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// Summary report returned when an [`InvariantSession`] finishes.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct InvariantReportDto {
+    pub runs_executed: u32,
+    pub steps_executed: u32,
+    pub reverts_ignored: u32,
+    pub passed: bool,
+    pub pretty: String,
+    pub failure: Option<InvariantFailureDto>,
+}
+
+impl From<&ChainInvariantReport> for InvariantReportDto {
+    fn from(r: &ChainInvariantReport) -> Self {
+        Self {
+            runs_executed: usize_to_u32(r.runs_executed),
+            steps_executed: usize_to_u32(r.steps_executed),
+            reverts_ignored: usize_to_u32(r.reverts_ignored),
+            passed: r.is_ok(),
+            pretty: r.pretty(),
+            failure: r.failure.as_ref().map(Into::into),
+        }
+    }
+}
+
+/// Next step returned by [`InvariantSession::next_step`].
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum InvariantStep {
+    RunAction {
+        action_index: u32,
+        action_name: String,
+        step_seed: u64,
+        step_index: u32,
+    },
+    CheckInvariant {
+        invariant_index: u32,
+        invariant_name: String,
+    },
+    Finished {
+        report: InvariantReportDto,
+    },
+}
+
+impl From<HostInvariantStep> for InvariantStep {
+    fn from(step: HostInvariantStep) -> Self {
+        match step {
+            HostInvariantStep::RunAction {
+                action_index,
+                action_name,
+                step_seed,
+                step_index,
+            } => Self::RunAction {
+                action_index: usize_to_u32(action_index),
+                action_name,
+                step_seed,
+                step_index: usize_to_u32(step_index),
+            },
+            HostInvariantStep::CheckInvariant {
+                invariant_index,
+                invariant_name,
+            } => Self::CheckInvariant {
+                invariant_index: usize_to_u32(invariant_index),
+                invariant_name,
+            },
+            HostInvariantStep::Finished(report) => Self::Finished {
+                report: (&report).into(),
+            },
+        }
+    }
+}
+
 // =====================================================================
 // Artifact object
 // =====================================================================
@@ -553,6 +937,18 @@ impl Artifact {
             .map(|w| w.name.clone())
             .collect()
     }
+
+    /// Run the static `MP001`–`MP005` privacy auditor over this artifact's runtime IR.
+    pub fn static_audit(&self) -> StaticAuditReportRecord {
+        (&self.inner.static_audit()).into()
+    }
+
+    /// Run the static `MP001`–`MP005` privacy auditor and fail with formatted
+    /// diagnostics if any warning (`medium`) or error (`high`) finding is present.
+    pub fn assert_privacy_clean(&self) -> Result<StaticAuditReportRecord, TestkitError> {
+        let report = self.inner.assert_privacy_clean()?;
+        Ok((&report).into())
+    }
 }
 
 // =====================================================================
@@ -597,6 +993,17 @@ impl Receipt {
 
     pub fn block_height(&self) -> Option<u64> {
         self.inner.submitted.as_ref().map(|s| s.block_height)
+    }
+
+    /// Live ZKIR v3.2 verification reports collected for the root and callee
+    /// frames when ZKIR checking is enabled on the chain.
+    pub fn zkir_reports(&self) -> Vec<ZkirCheckReportRecord> {
+        self.inner.zkir_reports.iter().map(Into::into).collect()
+    }
+
+    /// Per-contract structured ledger state diffs produced by this call.
+    pub fn state_diffs(&self) -> Vec<ContractStateDiffRecord> {
+        self.inner.state_diffs.iter().map(Into::into).collect()
     }
 
     /// Signed balance delta (decimal `i128` string) for `holder` and
@@ -654,14 +1061,93 @@ impl Receipt {
 }
 
 // =====================================================================
+// InvariantSession object — pull-stepper stateful invariant fuzzer
+// =====================================================================
+
+/// Pull-stepper stateful invariant fuzzing session over a [`Chain`].
+///
+/// Snapshot, revert, and failure-diff operations execute internally inside
+/// [`Self::next_step`], leaving callers to dispatch [`InvariantStep::RunAction`],
+/// [`InvariantStep::CheckInvariant`], and [`InvariantStep::Finished`].
+#[derive(uniffi::Object)]
+pub struct InvariantSession {
+    inner: tokio::sync::Mutex<ChainInvariantSession>,
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl InvariantSession {
+    /// Advance the session until the host needs to run an action, check an
+    /// invariant, or read the final report.
+    pub async fn next_step(&self) -> Result<InvariantStep, TestkitError> {
+        let step = self.inner.lock().await.next_step().await?;
+        Ok(step.into())
+    }
+
+    /// Report the outcome of the most recent [`InvariantStep::RunAction`].
+    pub async fn submit_action(&self, ok: bool, detail: String) {
+        self.inner.lock().await.submit_action(ok, detail);
+    }
+
+    /// Report the outcome of the most recent [`InvariantStep::CheckInvariant`].
+    pub async fn submit_invariant(&self, violation: Option<String>) {
+        self.inner.lock().await.submit_invariant(violation);
+    }
+
+    // ---- Synchronous counterparts (Go, Ruby, sync Python) ----
+
+    pub fn next_step_sync(&self) -> Result<InvariantStep, TestkitError> {
+        block_on(self.next_step())
+    }
+
+    pub fn submit_action_sync(&self, ok: bool, detail: String) {
+        block_on(self.submit_action(ok, detail));
+    }
+
+    pub fn submit_invariant_sync(&self, violation: Option<String>) {
+        block_on(self.submit_invariant(violation));
+    }
+}
+
+// =====================================================================
 // Chain object — async-first with sync `*_sync` counterparts
 // =====================================================================
+
+#[derive(Default)]
+struct WitnessSnapshotStore {
+    next_id: u64,
+    snapshots: HashMap<u64, (ContractId, WitnessSnapshot)>,
+}
+
+impl WitnessSnapshotStore {
+    fn insert(&mut self, id: ContractId, snap: WitnessSnapshot) -> u64 {
+        self.next_id += 1;
+        let handle = self.next_id;
+        self.snapshots.insert(handle, (id, snap));
+        handle
+    }
+
+    fn get(&self, id: ContractId, handle: u64) -> Option<WitnessSnapshot> {
+        self.snapshots
+            .get(&handle)
+            .filter(|(owner, _)| *owner == id)
+            .map(|(_, snap)| snap.clone())
+    }
+}
 
 /// An in-process simulator or live network chain.
 #[derive(uniffi::Object)]
 pub struct Chain {
     project: Arc<Project>,
     inner: Arc<dyn ContractChain>,
+    witness_snapshots: Arc<StdMutex<WitnessSnapshotStore>>,
+}
+
+fn new_chain(project: Arc<Project>, inner: Arc<dyn ContractChain>) -> Arc<Chain> {
+    Arc::new(Chain {
+        project,
+        inner,
+        witness_snapshots: Arc::new(StdMutex::new(WitnessSnapshotStore::default())),
+    })
 }
 
 impl Drop for Chain {
@@ -704,6 +1190,7 @@ impl Chain {
             address,
             holder,
             account,
+            witness_snapshots: Arc::clone(&self.witness_snapshots),
         }))
     }
 
@@ -735,6 +1222,7 @@ impl Chain {
             address: addr_str,
             holder,
             account,
+            witness_snapshots: Arc::clone(&self.witness_snapshots),
         }))
     }
 }
@@ -771,6 +1259,39 @@ impl Chain {
         let acc = self.project.account_on(self.inner.as_ref(), &name)?;
         Ok(HolderRef::User {
             address: hex::encode(acc.user_address()),
+        })
+    }
+
+    /// Enable or disable live ZKIR v3.2 verification on subsequent calls. Simulator only.
+    pub fn set_zkir_check(&self, enabled: bool) -> Result<(), TestkitError> {
+        self.inner.set_zkir_check(enabled)?;
+        Ok(())
+    }
+
+    /// Whether live ZKIR v3.2 verification is currently enabled on this chain.
+    pub fn zkir_check_enabled(&self) -> bool {
+        self.inner.zkir_check_enabled()
+    }
+
+    /// Start a pull-stepper stateful invariant fuzzing session over this chain.
+    pub fn begin_invariants(
+        &self,
+        actions: Vec<InvariantActionSpec>,
+        invariant_names: Vec<String>,
+        config: InvariantConfigRecord,
+    ) -> Arc<InvariantSession> {
+        let action_pairs: Vec<(String, u32)> =
+            actions.into_iter().map(|a| (a.name, a.weight)).collect();
+        let cfg = TkInvariantConfig {
+            runs: u32_to_usize(config.runs),
+            depth: u32_to_usize(config.depth),
+            seed: config.seed,
+            max_shrink_steps: u32_to_usize(config.max_shrink_steps),
+        };
+        let session =
+            ChainInvariantSession::new(Arc::clone(&self.inner), action_pairs, invariant_names, cfg);
+        Arc::new(InvariantSession {
+            inner: tokio::sync::Mutex::new(session),
         })
     }
 
@@ -924,6 +1445,97 @@ impl Chain {
         Ok(())
     }
 
+    /// Set the chain's block timestamp to `timestamp_secs` seconds since the Unix epoch. Simulator only.
+    pub async fn warp(&self, timestamp_secs: u64) -> Result<(), TestkitError> {
+        self.inner.warp(timestamp_secs).await?;
+        Ok(())
+    }
+
+    /// Set `holder`'s exact balance of `token` (NIGHT when `None`) to `amount` (decimal `u128`). Simulator only.
+    pub async fn deal(
+        &self,
+        holder: HolderRef,
+        amount: String,
+        token: Option<String>,
+    ) -> Result<(), TestkitError> {
+        let holder: TkHolder = holder.try_into()?;
+        let amount = parse_u128(&amount, "amount")?;
+        let token = parse_token(token.as_deref())?;
+        self.inner.deal(holder, token, amount).await?;
+        Ok(())
+    }
+
+    /// Override the caller account for the next call only. Simulator only.
+    pub async fn prank(&self, account: Account) -> Result<(), TestkitError> {
+        let account: TkAccount = account.try_into()?;
+        self.inner.prank(account).await?;
+        Ok(())
+    }
+
+    /// Override the caller account for all subsequent calls until [`Self::stop_prank`]. Simulator only.
+    pub async fn start_prank(&self, account: Account) -> Result<(), TestkitError> {
+        let account: TkAccount = account.try_into()?;
+        self.inner.start_prank(account).await?;
+        Ok(())
+    }
+
+    /// Clear any active one-shot or persistent caller prank. Simulator only.
+    pub async fn stop_prank(&self) -> Result<(), TestkitError> {
+        self.inner.stop_prank().await?;
+        Ok(())
+    }
+
+    /// Compute structured per-contract ledger state diffs since `snapshot_id`. Simulator only.
+    pub async fn diff_since(
+        &self,
+        snapshot_id: u64,
+    ) -> Result<Vec<ContractStateDiffRecord>, TestkitError> {
+        let diffs = self
+            .inner
+            .diff_since(TkSnapshot::from_id(snapshot_id))
+            .await?;
+        Ok(diffs.iter().map(Into::into).collect())
+    }
+
+    /// Aggregated 5D circuit execution profile rows across all recorded calls. Simulator only.
+    pub async fn profiler_summary(&self) -> Result<Vec<CircuitProfileRecord>, TestkitError> {
+        let rows = self.inner.profiler_summary().await?;
+        Ok(rows.iter().map(Into::into).collect())
+    }
+
+    /// Render the 5D circuit execution profile as a Markdown/ASCII table. Simulator only.
+    pub async fn profiler_table(&self) -> Result<String, TestkitError> {
+        Ok(self.inner.profiler_table().await?)
+    }
+
+    /// Render the 5D circuit execution profile as JSON. Simulator only.
+    pub async fn profiler_json(&self) -> Result<String, TestkitError> {
+        Ok(self.inner.profiler_json().await?)
+    }
+
+    /// Clear all recorded profiler samples. Simulator only.
+    pub async fn reset_profiler(&self) -> Result<(), TestkitError> {
+        self.inner.reset_profiler().await?;
+        Ok(())
+    }
+
+    /// Inspect every declared ledger field across every deployed contract on this chain. Simulator only.
+    pub async fn inspect_all_ledgers(
+        &self,
+    ) -> Result<Vec<LedgerContractSnapshotRecord>, TestkitError> {
+        let rows = self.inner.inspect_all_ledgers().await?;
+        Ok(rows
+            .into_iter()
+            .map(
+                |(contract_name, contract_address, fields)| LedgerContractSnapshotRecord {
+                    contract_name,
+                    contract_address,
+                    fields: fields.into_iter().map(|(k, v)| (k, v.pretty())).collect(),
+                },
+            )
+            .collect())
+    }
+
     // ---- Synchronous counterparts (Go, Ruby, sync Python) ----
 
     pub fn deploy_sync(&self, contract: String) -> Result<Arc<Contract>, TestkitError> {
@@ -1035,6 +1647,60 @@ impl Chain {
     pub fn abort_batch_sync(&self, batch_id: u64) -> Result<(), TestkitError> {
         block_on(self.abort_batch(batch_id))
     }
+
+    pub fn warp_sync(&self, timestamp_secs: u64) -> Result<(), TestkitError> {
+        block_on(self.warp(timestamp_secs))
+    }
+
+    pub fn deal_sync(
+        &self,
+        holder: HolderRef,
+        amount: String,
+        token: Option<String>,
+    ) -> Result<(), TestkitError> {
+        block_on(self.deal(holder, amount, token))
+    }
+
+    pub fn prank_sync(&self, account: Account) -> Result<(), TestkitError> {
+        block_on(self.prank(account))
+    }
+
+    pub fn start_prank_sync(&self, account: Account) -> Result<(), TestkitError> {
+        block_on(self.start_prank(account))
+    }
+
+    pub fn stop_prank_sync(&self) -> Result<(), TestkitError> {
+        block_on(self.stop_prank())
+    }
+
+    pub fn diff_since_sync(
+        &self,
+        snapshot_id: u64,
+    ) -> Result<Vec<ContractStateDiffRecord>, TestkitError> {
+        block_on(self.diff_since(snapshot_id))
+    }
+
+    pub fn profiler_summary_sync(&self) -> Result<Vec<CircuitProfileRecord>, TestkitError> {
+        block_on(self.profiler_summary())
+    }
+
+    pub fn profiler_table_sync(&self) -> Result<String, TestkitError> {
+        block_on(self.profiler_table())
+    }
+
+    pub fn profiler_json_sync(&self) -> Result<String, TestkitError> {
+        block_on(self.profiler_json())
+    }
+
+    pub fn reset_profiler_sync(&self) -> Result<(), TestkitError> {
+        block_on(self.reset_profiler())
+    }
+
+    pub fn inspect_all_ledgers_sync(
+        &self,
+    ) -> Result<Vec<LedgerContractSnapshotRecord>, TestkitError> {
+        block_on(self.inspect_all_ledgers())
+    }
 }
 
 // =====================================================================
@@ -1052,6 +1718,7 @@ pub struct Contract {
     address: String,
     holder: HolderRef,
     account: TkAccount,
+    witness_snapshots: Arc<StdMutex<WitnessSnapshotStore>>,
 }
 
 #[uniffi::export(async_runtime = "tokio")]
@@ -1094,6 +1761,7 @@ impl Contract {
             address: self.address.clone(),
             holder: self.holder.clone(),
             account,
+            witness_snapshots: Arc::clone(&self.witness_snapshots),
         }))
     }
 
@@ -1259,6 +1927,129 @@ impl Contract {
         Ok(landed.map(Into::into))
     }
 
+    /// Call `circuit` with `args` and return both the [`Receipt`] and
+    /// structured per-contract ledger state diffs. Simulator only.
+    pub async fn call_with_diff(
+        &self,
+        circuit: String,
+        args: Vec<RuntimeValue>,
+    ) -> Result<CallWithDiffResult, TestkitError> {
+        let ir_args = pack_args(args)?;
+        let (outcome, diffs) = self
+            .chain
+            .call_with_diff(self.id, &circuit, ir_args, &self.account)
+            .await?;
+        Ok(CallWithDiffResult {
+            receipt: Arc::new(Receipt { inner: outcome }),
+            diffs: diffs.iter().map(Into::into).collect(),
+        })
+    }
+
+    /// Configure a dynamic constant witness override returning `value` while
+    /// preserving private state unchanged. Simulator only.
+    pub async fn set_witness(&self, name: String, value: RuntimeValue) -> Result<(), TestkitError> {
+        let ir_val = into_ir_value(value).map_err(|e| invalid_arg(e.to_string()))?;
+        self.chain.set_witness(self.id, &name, ir_val).await?;
+        Ok(())
+    }
+
+    /// Configure a dynamic constant witness override returning `value` and
+    /// rotating private state to `next_private_state`. Simulator only.
+    pub async fn set_witness_with_state(
+        &self,
+        name: String,
+        value: RuntimeValue,
+        next_private_state: RuntimeValue,
+    ) -> Result<(), TestkitError> {
+        let ir_val = into_ir_value(value).map_err(|e| invalid_arg(e.to_string()))?;
+        let ir_ps = into_ir_value(next_private_state).map_err(|e| invalid_arg(e.to_string()))?;
+        self.chain
+            .set_witness_with_state(self.id, &name, ir_val, ir_ps)
+            .await?;
+        Ok(())
+    }
+
+    /// Configure a scripted witness sequence yielding `values` in order across
+    /// successive invocations. Simulator only.
+    pub async fn set_witness_sequence(
+        &self,
+        name: String,
+        values: Vec<RuntimeValue>,
+    ) -> Result<(), TestkitError> {
+        let mut ir_vals = Vec::with_capacity(values.len());
+        for v in values {
+            ir_vals.push(into_ir_value(v).map_err(|e| invalid_arg(e.to_string()))?);
+        }
+        self.chain
+            .set_witness_sequence(self.id, &name, ir_vals)
+            .await?;
+        Ok(())
+    }
+
+    /// Remove any dynamic witness override for `name`. Simulator only.
+    pub async fn remove_witness(&self, name: String) -> Result<(), TestkitError> {
+        self.chain.remove_witness(self.id, &name).await?;
+        Ok(())
+    }
+
+    /// Remove all dynamic witness overrides on this contract handle. Simulator only.
+    pub async fn clear_witnesses(&self) -> Result<(), TestkitError> {
+        self.chain.clear_witnesses(self.id).await?;
+        Ok(())
+    }
+
+    /// Return all recorded witness invocations on this contract handle in call order. Simulator only.
+    pub async fn witness_calls(&self) -> Result<Vec<WitnessCallRecord>, TestkitError> {
+        let calls = self.chain.witness_calls(self.id).await?;
+        Ok(calls.into_iter().map(Into::into).collect())
+    }
+
+    /// Clear the recorded witness invocation log on this contract handle. Simulator only.
+    pub async fn clear_witness_log(&self) -> Result<(), TestkitError> {
+        self.chain.clear_witness_log(self.id).await?;
+        Ok(())
+    }
+
+    /// Snapshot dynamic witness overrides, sequence cursors, and call log on
+    /// this contract handle, returning an opaque snapshot id. Simulator only.
+    pub async fn snapshot_witnesses(&self) -> Result<u64, TestkitError> {
+        let snap = self.chain.snapshot_witnesses(self.id).await?;
+        let mut store = self
+            .witness_snapshots
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Ok(store.insert(self.id, snap))
+    }
+
+    /// Restore dynamic witness overrides, sequence cursors, and call log on
+    /// this contract handle from `snapshot_id`. Simulator only.
+    pub async fn revert_witnesses(&self, snapshot_id: u64) -> Result<(), TestkitError> {
+        let snap = {
+            let store = self
+                .witness_snapshots
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            store
+                .get(self.id, snapshot_id)
+                .ok_or(TestkitError::UnknownSnapshot { id: snapshot_id })?
+        };
+        self.chain.revert_witnesses(self.id, snap).await?;
+        Ok(())
+    }
+
+    /// Run the static `MP001`–`MP005` privacy auditor over this contract's artifact.
+    pub async fn static_audit(&self) -> Result<StaticAuditReportRecord, TestkitError> {
+        let report = self.chain.static_audit(self.id).await?;
+        Ok((&report).into())
+    }
+
+    /// Run the static `MP001`–`MP005` privacy auditor over this contract and fail
+    /// if any warning (`medium`) or error (`high`) finding is present.
+    pub async fn assert_privacy_clean(&self) -> Result<StaticAuditReportRecord, TestkitError> {
+        let report = self.chain.assert_privacy_clean(self.id).await?;
+        Ok((&report).into())
+    }
+
     // ---- Synchronous counterparts (Go, Ruby, sync Python) ----
 
     pub fn call_sync(
@@ -1356,6 +2147,67 @@ impl Contract {
     ) -> Result<Option<LandedTx>, TestkitError> {
         block_on(self.replace_authority(signing_key))
     }
+
+    pub fn call_with_diff_sync(
+        &self,
+        circuit: String,
+        args: Vec<RuntimeValue>,
+    ) -> Result<CallWithDiffResult, TestkitError> {
+        block_on(self.call_with_diff(circuit, args))
+    }
+
+    pub fn set_witness_sync(&self, name: String, value: RuntimeValue) -> Result<(), TestkitError> {
+        block_on(self.set_witness(name, value))
+    }
+
+    pub fn set_witness_with_state_sync(
+        &self,
+        name: String,
+        value: RuntimeValue,
+        next_private_state: RuntimeValue,
+    ) -> Result<(), TestkitError> {
+        block_on(self.set_witness_with_state(name, value, next_private_state))
+    }
+
+    pub fn set_witness_sequence_sync(
+        &self,
+        name: String,
+        values: Vec<RuntimeValue>,
+    ) -> Result<(), TestkitError> {
+        block_on(self.set_witness_sequence(name, values))
+    }
+
+    pub fn remove_witness_sync(&self, name: String) -> Result<(), TestkitError> {
+        block_on(self.remove_witness(name))
+    }
+
+    pub fn clear_witnesses_sync(&self) -> Result<(), TestkitError> {
+        block_on(self.clear_witnesses())
+    }
+
+    pub fn witness_calls_sync(&self) -> Result<Vec<WitnessCallRecord>, TestkitError> {
+        block_on(self.witness_calls())
+    }
+
+    pub fn clear_witness_log_sync(&self) -> Result<(), TestkitError> {
+        block_on(self.clear_witness_log())
+    }
+
+    pub fn snapshot_witnesses_sync(&self) -> Result<u64, TestkitError> {
+        block_on(self.snapshot_witnesses())
+    }
+
+    pub fn revert_witnesses_sync(&self, snapshot_id: u64) -> Result<(), TestkitError> {
+        block_on(self.revert_witnesses(snapshot_id))
+    }
+
+    pub fn static_audit_sync(&self) -> Result<StaticAuditReportRecord, TestkitError> {
+        block_on(self.static_audit())
+    }
+
+    pub fn assert_privacy_clean_sync(&self) -> Result<StaticAuditReportRecord, TestkitError> {
+        block_on(self.assert_privacy_clean())
+    }
 }
 
 // =====================================================================
@@ -1381,7 +2233,7 @@ fn build_project(dir: Option<&Path>) -> Result<Arc<Project>, TestkitError> {
 pub fn simulator() -> Result<Arc<Chain>, TestkitError> {
     let project = build_project(None)?;
     let inner: Arc<dyn ContractChain> = Arc::new(project.simulator());
-    Ok(Arc::new(Chain { project, inner }))
+    Ok(new_chain(project, inner))
 }
 
 /// A fresh in-process simulator rooted at `project_root`.
@@ -1395,7 +2247,7 @@ pub fn simulator_at(
 ) -> Result<Arc<Chain>, TestkitError> {
     let project = build_project(Some(Path::new(&project_root)))?;
     let inner: Arc<dyn ContractChain> = Arc::new(project.simulator());
-    Ok(Arc::new(Chain { project, inner }))
+    Ok(new_chain(project, inner))
 }
 
 /// Connect asynchronously to a configured network (`MOONPROOF_NETWORK` /
@@ -1409,7 +2261,7 @@ pub async fn connect(
     let inner: Arc<dyn ContractChain> = project
         .connect(network.as_deref(), wallet.as_deref(), None)
         .await?;
-    Ok(Arc::new(Chain { project, inner }))
+    Ok(new_chain(project, inner))
 }
 
 /// Connect asynchronously using the project at `project_root`.
@@ -1423,7 +2275,7 @@ pub async fn connect_at(
     let inner: Arc<dyn ContractChain> = project
         .connect(network.as_deref(), wallet.as_deref(), None)
         .await?;
-    Ok(Arc::new(Chain { project, inner }))
+    Ok(new_chain(project, inner))
 }
 
 /// Explicit Midnight network endpoints for programmatic connection without a
@@ -1494,7 +2346,7 @@ pub async fn connect_endpoint(config: NetworkEndpointConfig) -> Result<Arc<Chain
             &seed,
         )
         .await?;
-    Ok(Arc::new(Chain { project, inner }))
+    Ok(new_chain(project, inner))
 }
 
 /// Synchronous [`connect_endpoint`] for Go, Ruby, and sync Python.
@@ -1639,6 +2491,18 @@ fn parse_u128(text: &str, label: &str) -> Result<u128, TestkitError> {
         .map_err(|e| invalid_arg(format!("{label} `{text}` is not a valid u128: {e}")))
 }
 
+fn usize_to_u64(v: usize) -> u64 {
+    u64::try_from(v).unwrap_or(u64::MAX)
+}
+
+fn usize_to_u32(v: usize) -> u32 {
+    u32::try_from(v).unwrap_or(u32::MAX)
+}
+
+fn u32_to_usize(v: u32) -> usize {
+    usize::try_from(v).unwrap_or(usize::MAX)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1729,5 +2593,313 @@ mod tests {
     #[test]
     fn night_token_is_sixty_four_zeros() {
         assert_eq!(night_token(), "0".repeat(64));
+    }
+
+    #[test]
+    fn simulator_cheatcodes_diffs_profiler_zkir_and_audit() {
+        let ir = std::fs::read(counter_fixture()).expect("read counter.cbor");
+        let artifact = artifact_from_bytes("counter".into(), ir, HashMap::new()).expect("artifact");
+
+        // Static privacy audit on Artifact.
+        let audit = artifact.static_audit();
+        assert_eq!(audit.contract_name, "counter");
+        assert!(audit.clean);
+        assert_eq!(audit.findings.len(), 0);
+        assert_ne!(audit.pretty, "");
+        let clean = artifact.assert_privacy_clean().expect("counter is clean");
+        assert!(clean.clean);
+
+        let chain = simulator().expect("simulator");
+        assert!(!chain.zkir_check_enabled());
+        chain.set_zkir_check(true).expect("enable zkir check");
+        assert!(chain.zkir_check_enabled());
+
+        let counter = chain.deploy_artifact_sync(artifact).expect("deploy");
+
+        // Static audit on Contract.
+        let contract_audit = counter.static_audit_sync().expect("contract static audit");
+        assert!(contract_audit.clean);
+        counter
+            .assert_privacy_clean_sync()
+            .expect("contract privacy clean");
+
+        // Warp and deal.
+        chain.warp_sync(2_000_000_000).expect("warp");
+        assert_eq!(chain.now_sync().expect("now"), 2_000_000_000);
+
+        let alice_holder = chain.holder_for_account("alice".into()).expect("holder");
+        chain
+            .deal_sync(alice_holder.clone(), "12345".into(), None)
+            .expect("deal");
+        assert_eq!(
+            chain
+                .balance_sync(alice_holder.clone(), None)
+                .expect("balance"),
+            "12345"
+        );
+        chain
+            .deal_sync(alice_holder.clone(), "77".into(), None)
+            .expect("deal overwrite");
+        assert_eq!(
+            chain.balance_sync(alice_holder, None).expect("balance"),
+            "77"
+        );
+
+        // Prank / start_prank / stop_prank.
+        let bob = chain.account("bob".into()).expect("bob account");
+        chain.prank_sync(bob.clone()).expect("prank");
+        chain.start_prank_sync(bob).expect("start_prank");
+        chain.stop_prank_sync().expect("stop_prank");
+
+        // Snapshot + call_with_diff + Receipt zkir_reports & state_diffs.
+        let snap = chain.snapshot_sync().expect("snapshot");
+        let call_res = counter
+            .call_with_diff_sync("increment".into(), vec![])
+            .expect("call_with_diff");
+        assert_eq!(call_res.diffs.len(), 1);
+        assert_eq!(call_res.diffs[0].contract_name, "counter");
+        assert!(!call_res.diffs[0].is_empty);
+        assert_eq!(call_res.diffs[0].changes.len(), 1);
+        assert_eq!(call_res.diffs[0].changes[0].field, "round");
+        assert_eq!(call_res.diffs[0].changes[0].kind, "modified");
+        assert_eq!(call_res.diffs[0].changes[0].before.as_deref(), Some("0"));
+        assert_eq!(call_res.diffs[0].changes[0].after.as_deref(), Some("1"));
+        assert_eq!(call_res.receipt.state_diffs(), call_res.diffs);
+        let zkir = call_res.receipt.zkir_reports();
+        assert_eq!(zkir.len(), 1);
+        assert_eq!(zkir[0].circuit, "increment");
+        assert!(zkir[0].instruction_count > 0);
+        assert!(zkir[0].halo2_k > 0);
+
+        // diff_since & inspect_all_ledgers.
+        let since = chain.diff_since_sync(snap).expect("diff_since");
+        assert_eq!(since, call_res.diffs);
+
+        let inspected = chain
+            .inspect_all_ledgers_sync()
+            .expect("inspect_all_ledgers");
+        assert_eq!(inspected.len(), 1);
+        assert_eq!(inspected[0].contract_name, "counter");
+        assert_eq!(
+            inspected[0].fields.get("round").map(String::as_str),
+            Some("1")
+        );
+
+        // Profiler summary / table / json / reset.
+        let summary = chain.profiler_summary_sync().expect("profiler_summary");
+        assert_eq!(summary.len(), 1);
+        assert_eq!(summary[0].contract, "counter");
+        assert_eq!(summary[0].circuit, "increment");
+        assert_eq!(summary[0].calls, 1);
+        assert_eq!(summary[0].failures, 0);
+        let table = chain.profiler_table_sync().expect("profiler_table");
+        assert!(table.contains("increment"));
+        let json = chain.profiler_json_sync().expect("profiler_json");
+        assert!(json.contains("\"increment\""));
+
+        chain.reset_profiler_sync().expect("reset_profiler");
+        assert_eq!(
+            chain.profiler_summary_sync().expect("empty summary").len(),
+            0
+        );
+    }
+
+    fn leaky_witness_artifact() -> Arc<Artifact> {
+        use moonproof_runtime_ir::ir::{
+            CircuitBody, Expression, MoonIr, Statement, TypeDescriptor, Witness,
+        };
+
+        let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        ir.constructor
+            .register_operations
+            .push("read_secret".to_owned());
+        ir.witnesses.push(Witness {
+            name: "secret".to_owned(),
+            arguments: Vec::new(),
+            result_type: TypeDescriptor::Uint {
+                maxval: moonproof_runtime_ir::ir::IntLit::from_u128(1_000),
+                alignment_bytes: None,
+            },
+        });
+        ir.add_circuit(CircuitBody {
+            name: "read_secret".to_owned(),
+            internal_name: "_read_secret".to_owned(),
+            internal_uniq: Some(1),
+            exported: true,
+            pure: false,
+            proof: true,
+            arguments: Vec::new(),
+            result_type: TypeDescriptor::Uint {
+                maxval: moonproof_runtime_ir::ir::IntLit::from_u128(1_000),
+                alignment_bytes: None,
+            },
+            body: Statement::Expr {
+                value: Expression::Call {
+                    function: "secret".to_owned(),
+                    function_uniq: None,
+                    arguments: Vec::new(),
+                },
+            },
+        });
+        let cbor = moonproof_runtime_ir::to_cbor_vec(&ir);
+        artifact_from_bytes("leaky".into(), cbor, HashMap::new()).expect("artifact")
+    }
+
+    #[test]
+    fn dynamic_witnesses_and_snapshots_round_trip() {
+        let artifact = leaky_witness_artifact();
+
+        // Static audit catches MP001 direct witness disclosure.
+        let report = artifact.static_audit();
+        assert!(!report.clean);
+        assert!(report.findings.iter().any(|f| f.rule_id == "MP001"));
+        assert!(artifact.assert_privacy_clean().is_err());
+
+        let chain = simulator().expect("simulator");
+        let contract = chain.deploy_artifact_sync(artifact).expect("deploy");
+
+        // Constant witness override.
+        contract
+            .set_witness_sync("secret".into(), RuntimeValue::Int { value: "42".into() })
+            .expect("set_witness");
+        assert_eq!(
+            contract
+                .call_sync("read_secret".into(), vec![])
+                .expect("call"),
+            RuntimeValue::Int { value: "42".into() }
+        );
+        let calls = contract.witness_calls_sync().expect("witness_calls");
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].name, "secret");
+        assert_eq!(calls[0].observed, RuntimeValue::Int { value: "42".into() });
+
+        // Snapshot witnesses, mutate to sequence & rotated private state, then revert.
+        let wsnap = contract
+            .snapshot_witnesses_sync()
+            .expect("snapshot_witnesses");
+
+        contract
+            .set_witness_with_state_sync(
+                "secret".into(),
+                RuntimeValue::Int { value: "99".into() },
+                RuntimeValue::Str {
+                    value: "rotated".into(),
+                },
+            )
+            .expect("set_witness_with_state");
+        assert_eq!(
+            contract
+                .call_sync("read_secret".into(), vec![])
+                .expect("call with state"),
+            RuntimeValue::Int { value: "99".into() }
+        );
+        assert_eq!(
+            contract.private_state_sync().expect("private_state"),
+            RuntimeValue::Str {
+                value: "rotated".into(),
+            }
+        );
+
+        contract
+            .set_witness_sequence_sync(
+                "secret".into(),
+                vec![
+                    RuntimeValue::Int { value: "10".into() },
+                    RuntimeValue::Int { value: "20".into() },
+                ],
+            )
+            .expect("set_witness_sequence");
+        assert_eq!(
+            contract
+                .call_sync("read_secret".into(), vec![])
+                .expect("seq 0"),
+            RuntimeValue::Int { value: "10".into() }
+        );
+
+        contract
+            .revert_witnesses_sync(wsnap)
+            .expect("revert_witnesses");
+        assert_eq!(
+            contract.witness_calls_sync().expect("restored log").len(),
+            1
+        );
+        assert_eq!(
+            contract
+                .call_sync("read_secret".into(), vec![])
+                .expect("restored const"),
+            RuntimeValue::Int { value: "42".into() }
+        );
+
+        contract.clear_witness_log_sync().expect("clear log");
+        assert_eq!(contract.witness_calls_sync().expect("empty log").len(), 0);
+
+        contract
+            .remove_witness_sync("secret".into())
+            .expect("remove_witness");
+        assert!(contract.call_sync("read_secret".into(), vec![]).is_err());
+
+        contract
+            .set_witness_sync("secret".into(), RuntimeValue::Int { value: "7".into() })
+            .expect("set_witness again");
+        contract.clear_witnesses_sync().expect("clear_witnesses");
+        assert!(contract.call_sync("read_secret".into(), vec![]).is_err());
+    }
+
+    #[test]
+    fn pull_stepper_invariant_session_passes_and_shrinks_failures() {
+        let ir = std::fs::read(counter_fixture()).expect("read counter.cbor");
+        let artifact = artifact_from_bytes("counter".into(), ir, HashMap::new()).expect("artifact");
+        let chain = simulator().expect("simulator");
+        let counter = chain.deploy_artifact_sync(artifact).expect("deploy");
+
+        // Failing invariant: round must stay <= 2; shrinks down to 3 increments with diff.
+        let session = chain.begin_invariants(
+            vec![InvariantActionSpec {
+                name: "inc".into(),
+                weight: 1,
+            }],
+            vec!["round_le_2".into()],
+            InvariantConfigRecord {
+                runs: 4,
+                depth: 6,
+                seed: 42,
+                max_shrink_steps: 32,
+            },
+        );
+        let report = loop {
+            match session.next_step_sync().expect("next_step") {
+                InvariantStep::RunAction { .. } => {
+                    match counter.call_sync("increment".into(), vec![]) {
+                        Ok(_) => session.submit_action_sync(true, "increment()".into()),
+                        Err(e) => session.submit_action_sync(false, e.to_string()),
+                    }
+                }
+                InvariantStep::CheckInvariant { .. } => {
+                    let round = match counter.read_sync("round".into()).expect("read round") {
+                        RuntimeValue::Int { value } => value.parse::<u64>().unwrap_or(0),
+                        other => panic!("unexpected round value: {other:?}"),
+                    };
+                    if round <= 2 {
+                        session.submit_invariant_sync(None);
+                    } else {
+                        session.submit_invariant_sync(Some(format!("round={round} exceeded 2")));
+                    }
+                }
+                InvariantStep::Finished { report } => break report,
+            }
+        };
+
+        assert!(!report.passed);
+        let failure = report.failure.expect("failure present");
+        assert_eq!(failure.invariant_name, "round_le_2");
+        assert_eq!(failure.minimal_sequence.len(), 3);
+        assert_eq!(failure.state_diffs.len(), 1);
+        assert_eq!(failure.state_diffs[0].contract_name, "counter");
+
+        // Chain is always restored to initial snapshot after campaign finishes.
+        assert_eq!(
+            counter.read_sync("round".into()).expect("restored"),
+            RuntimeValue::Int { value: "0".into() }
+        );
     }
 }

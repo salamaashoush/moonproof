@@ -36,5 +36,10 @@ let package = Package(
                 ]),
             ]
         ),
+        .testTarget(
+            name: "MoonproofTests",
+            dependencies: ["Moonproof"],
+            path: "Tests/MoonproofTests"
+        ),
     ]
 )

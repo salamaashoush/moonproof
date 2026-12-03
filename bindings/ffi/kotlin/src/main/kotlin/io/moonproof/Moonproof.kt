@@ -8,22 +8,34 @@
 
 package io.moonproof
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import uniffi.moonproof.Account
 import uniffi.moonproof.Artifact
 import uniffi.moonproof.BlockStream
 import uniffi.moonproof.BlockTickRaw
+import uniffi.moonproof.CallWithDiffResult
+import uniffi.moonproof.CircuitProfileRecord
 import uniffi.moonproof.ContractActionStream
 import uniffi.moonproof.ContractActionTickRaw
+import uniffi.moonproof.ContractStateDiffRecord
 import uniffi.moonproof.DeployOptions
 import uniffi.moonproof.HolderRef
+import uniffi.moonproof.InvariantActionSpec
+import uniffi.moonproof.InvariantConfigRecord
+import uniffi.moonproof.InvariantReportDto
+import uniffi.moonproof.InvariantSession
+import uniffi.moonproof.InvariantStep
 import uniffi.moonproof.LandedTx
+import uniffi.moonproof.LedgerContractSnapshotRecord
 import uniffi.moonproof.Receipt
 import uniffi.moonproof.RuntimeValue
 import uniffi.moonproof.RuntimeValueEntry
+import uniffi.moonproof.StaticAuditReportRecord
 import uniffi.moonproof.SubmissionEvent
 import uniffi.moonproof.SubmissionStream
+import uniffi.moonproof.WitnessCallRecord
 import uniffi.moonproof.Witnesses
 import java.math.BigInteger
 import uniffi.moonproof.Chain as RawChain
@@ -85,14 +97,21 @@ fun artifactFromBytes(
     verifierKeys: Map<String, ByteArray> = emptyMap(),
 ): Artifact = uniffi.moonproof.artifactFromBytes(name, runtimeIr, verifierKeys)
 
+/** Run the static `MP001`–`MP005` privacy auditor over this artifact's runtime IR. */
+fun Artifact.audit(): StaticAuditReportRecord = staticAudit()
+
 /** Convert a native Kotlin value into a Moonproof [RuntimeValue]. */
 fun Any?.toRuntimeValue(): RuntimeValue = when (this) {
     null -> RuntimeValue.Null
     is RuntimeValue -> this
+    is uniffi.moonproof.CompactMerklePathProof -> this.runtimeValue
     is Boolean -> RuntimeValue.Bool(this)
     is Byte -> RuntimeValue.Int(this.toString())
+    is UByte -> RuntimeValue.Int(this.toString())
     is Short -> RuntimeValue.Int(this.toString())
+    is UShort -> RuntimeValue.Int(this.toString())
     is Int -> RuntimeValue.Int(this.toString())
+    is UInt -> RuntimeValue.Int(this.toString())
     is Long -> RuntimeValue.Int(this.toString())
     is ULong -> RuntimeValue.Int(this.toString())
     is BigInteger -> RuntimeValue.Int(this.toString())
@@ -158,6 +177,74 @@ class Contract internal constructor(
             raw.tx(circuit, rvArgs)
         }
     }
+
+    /** Call [circuit] and return both the [Receipt] and structured per-contract ledger diffs. */
+    suspend fun callWithDiff(circuit: String, vararg args: Any?): CallWithDiffResult =
+        raw.callWithDiff(circuit, args.map { it.toRuntimeValue() })
+
+    /** Alias for [callWithDiff] matching [tx] naming. */
+    suspend fun txWithDiff(circuit: String, vararg args: Any?): CallWithDiffResult =
+        callWithDiff(circuit, *args)
+
+    /** Configure a dynamic constant witness override preserving private state unchanged. */
+    suspend fun setWitness(name: String, value: Any?) =
+        raw.setWitness(name, value.toRuntimeValue())
+
+    /** Configure a dynamic constant witness override and rotate private state. */
+    suspend fun setWitnessWithState(name: String, value: Any?, nextPrivateState: Any?) =
+        raw.setWitnessWithState(name, value.toRuntimeValue(), nextPrivateState.toRuntimeValue())
+
+    /** Configure a scripted witness sequence yielding [values] in order across invocations. */
+    suspend fun setWitnessSequence(name: String, values: List<Any?>) =
+        raw.setWitnessSequence(name, values.map { it.toRuntimeValue() })
+
+    /** Configure a scripted witness sequence yielding [values] in order across invocations. */
+    suspend fun setWitnessSequence(name: String, vararg values: Any?) =
+        setWitnessSequence(name, values.asList())
+
+    /** Remove any dynamic witness override for [name]. */
+    suspend fun removeWitness(name: String) = raw.removeWitness(name)
+
+    /** Remove all dynamic witness overrides on this contract handle. */
+    suspend fun clearWitnesses() = raw.clearWitnesses()
+
+    /** Return all recorded witness invocations on this contract handle in call order. */
+    suspend fun witnessCalls(): List<WitnessCallRecord> = raw.witnessCalls()
+
+    /** Clear the recorded witness invocation log on this contract handle. */
+    suspend fun clearWitnessLog() = raw.clearWitnessLog()
+
+    /** Snapshot dynamic witness overrides, sequence cursors, and call log. */
+    suspend fun snapshotWitnesses(): ULong = raw.snapshotWitnesses()
+
+    /** Restore dynamic witness overrides, sequence cursors, and call log from [snapshotId]. */
+    suspend fun revertWitnesses(snapshotId: ULong) = raw.revertWitnesses(snapshotId)
+
+    /** Apply temporary witness [overrides] for [block] and always revert afterwards. */
+    suspend fun <T> withWitness(overrides: Map<String, Any?>, block: suspend () -> T): T {
+        val snap = raw.snapshotWitnesses()
+        return try {
+            for ((name, value) in overrides) {
+                raw.setWitness(name, value.toRuntimeValue())
+            }
+            block()
+        } finally {
+            raw.revertWitnesses(snap)
+        }
+    }
+
+    /** Apply temporary witness [overrides] for [block] and always revert afterwards. */
+    suspend fun <T> withWitness(vararg overrides: Pair<String, Any?>, block: suspend () -> T): T =
+        withWitness(overrides.toMap(), block)
+
+    /** Run the static `MP001`–`MP005` privacy auditor over this contract's artifact. */
+    suspend fun staticAudit(): StaticAuditReportRecord = raw.staticAudit()
+
+    /** Alias for [staticAudit]. */
+    suspend fun audit(): StaticAuditReportRecord = raw.staticAudit()
+
+    /** Run the static `MP001`–`MP005` privacy auditor and throw if any medium/high finding exists. */
+    suspend fun assertPrivacyClean(): StaticAuditReportRecord = raw.assertPrivacyClean()
 
     /** Generate an unbalanced, ZK-proven `ProvenTx` payload without submitting. */
     suspend fun prove(circuit: String, vararg args: Any?): ByteArray =
@@ -280,19 +367,216 @@ class Chain internal constructor(val raw: RawChain) : AutoCloseable {
     suspend fun fund(accountName: String, amount: Long, token: String? = null) =
         raw.fund(raw.holderForAccount(accountName), amount.toString(), token)
 
+    suspend fun fund(account: Account, amount: Long, token: String? = null) =
+        raw.fund(HolderRef.User(account.userAddressHex), amount.toString(), token)
+
+    suspend fun fund(account: Account, amount: BigInteger, token: String? = null) =
+        raw.fund(HolderRef.User(account.userAddressHex), amount.toString(), token)
+
+    suspend fun deal(holder: HolderRef, amount: Long, token: String? = null) =
+        raw.deal(holder, amount.toString(), token)
+
+    suspend fun deal(holder: HolderRef, amount: BigInteger, token: String? = null) =
+        raw.deal(holder, amount.toString(), token)
+
+    suspend fun deal(holder: HolderRef, amount: String, token: String? = null) =
+        raw.deal(holder, amount, token)
+
+    suspend fun deal(accountName: String, amount: Long, token: String? = null) =
+        raw.deal(raw.holderForAccount(accountName), amount.toString(), token)
+
+    suspend fun deal(accountName: String, amount: BigInteger, token: String? = null) =
+        raw.deal(raw.holderForAccount(accountName), amount.toString(), token)
+
+    suspend fun deal(accountName: String, amount: String, token: String? = null) =
+        raw.deal(raw.holderForAccount(accountName), amount, token)
+
+    suspend fun deal(account: Account, amount: Long, token: String? = null) =
+        raw.deal(HolderRef.User(account.userAddressHex), amount.toString(), token)
+
+    suspend fun deal(account: Account, amount: BigInteger, token: String? = null) =
+        raw.deal(HolderRef.User(account.userAddressHex), amount.toString(), token)
+
     suspend fun balance(holder: HolderRef, token: String? = null): BigInteger =
         BigInteger(raw.balance(holder, token))
 
     suspend fun balance(accountName: String, token: String? = null): BigInteger =
         BigInteger(raw.balance(raw.holderForAccount(accountName), token))
 
+    suspend fun balance(account: Account, token: String? = null): BigInteger =
+        BigInteger(raw.balance(HolderRef.User(account.userAddressHex), token))
+
     suspend fun now(): ULong = raw.now()
 
     suspend fun advance(seconds: ULong) = raw.advance(seconds)
 
+    suspend fun advance(seconds: Long) {
+        require(seconds >= 0L) { "seconds must be >= 0, got $seconds" }
+        raw.advance(seconds.toULong())
+    }
+
+    suspend fun warp(timestampSecs: ULong) = raw.warp(timestampSecs)
+
+    suspend fun warp(timestampSecs: Long) {
+        require(timestampSecs >= 0L) { "timestampSecs must be >= 0, got $timestampSecs" }
+        raw.warp(timestampSecs.toULong())
+    }
+
+    /** Enable or disable live ZKIR v3.2 verification on subsequent calls. Simulator only. */
+    fun setZkirCheck(enabled: Boolean) = raw.setZkirCheck(enabled)
+
+    /** Whether live ZKIR v3.2 verification is currently enabled on this chain. */
+    fun zkirCheckEnabled(): Boolean = raw.zkirCheckEnabled()
+
+    /** Override the caller account for the next call only. Simulator only. */
+    suspend fun prank(account: Account) = raw.prank(account)
+
+    /** Override the caller account by name for the next call only. Simulator only. */
+    suspend fun prank(accountName: String) = raw.prank(raw.account(accountName))
+
+    /** Override the caller account for all subsequent calls until [stopPrank]. Simulator only. */
+    suspend fun startPrank(account: Account) = raw.startPrank(account)
+
+    /** Override the caller account by name for all subsequent calls until [stopPrank]. Simulator only. */
+    suspend fun startPrank(accountName: String) = raw.startPrank(raw.account(accountName))
+
+    /** Clear any active one-shot or persistent caller prank. Simulator only. */
+    suspend fun stopPrank() = raw.stopPrank()
+
+    /** Override the caller account for the duration of [block], always calling [stopPrank] afterwards. */
+    suspend fun <T> withPrank(account: Account, block: suspend () -> T): T {
+        raw.startPrank(account)
+        return try {
+            block()
+        } finally {
+            raw.stopPrank()
+        }
+    }
+
+    /** Override the caller account by name for the duration of [block], always calling [stopPrank] afterwards. */
+    suspend fun <T> withPrank(accountName: String, block: suspend () -> T): T =
+        withPrank(raw.account(accountName), block)
+
     suspend fun snapshot(): ULong = raw.snapshot()
 
     suspend fun revert(snapshotId: ULong) = raw.revert(snapshotId)
+
+    /** Compute structured per-contract ledger state diffs since [snapshotId]. Simulator only. */
+    suspend fun diffSince(snapshotId: ULong): List<ContractStateDiffRecord> =
+        raw.diffSince(snapshotId)
+
+    /** Aggregated 5D circuit execution profile rows across all recorded calls. Simulator only. */
+    suspend fun profilerSummary(): List<CircuitProfileRecord> = raw.profilerSummary()
+
+    /** Render the 5D circuit execution profile as a Markdown/ASCII table. Simulator only. */
+    suspend fun profilerTable(): String = raw.profilerTable()
+
+    /** Render the 5D circuit execution profile as JSON. Simulator only. */
+    suspend fun profilerJson(): String = raw.profilerJson()
+
+    /** Clear all recorded profiler samples. Simulator only. */
+    suspend fun resetProfiler() = raw.resetProfiler()
+
+    /** Inspect every declared ledger field across every deployed contract on this chain. Simulator only. */
+    suspend fun inspectAllLedgers(): List<LedgerContractSnapshotRecord> = raw.inspectAllLedgers()
+
+    /** Start a low-level pull-stepper stateful invariant fuzzing session over this chain. */
+    fun beginInvariants(
+        actions: List<InvariantActionSpec>,
+        invariantNames: List<String>,
+        config: InvariantConfigRecord,
+    ): InvariantSession = raw.beginInvariants(actions, invariantNames, config)
+
+    /** Run a stateful invariant fuzzing campaign using an explicit [InvariantConfigRecord]. */
+    suspend fun invariants(
+        config: InvariantConfigRecord,
+        block: InvariantSuiteBuilder.() -> Unit,
+    ): InvariantReportDto {
+        val suite = InvariantSuiteBuilder().apply(block)
+        require(suite.actions.isNotEmpty()) { "invariants suite must register at least one action" }
+        require(suite.invariants.isNotEmpty()) { "invariants suite must register at least one invariant" }
+        val actionSpecs = suite.actions.map { it.spec }
+        val invariantNames = suite.invariants.map { it.name }
+        return raw.beginInvariants(actionSpecs, invariantNames, config).use { session ->
+            while (true) {
+                when (val step = session.nextStep()) {
+                    is InvariantStep.RunAction -> {
+                        val entry = suite.actions[step.actionIndex.toInt()]
+                        try {
+                            val outcome = entry.handler(step.stepSeed)
+                            val detail = when (outcome) {
+                                null, Unit -> ""
+                                is String -> outcome
+                                else -> outcome.toString()
+                            }
+                            session.submitAction(true, detail)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: VirtualMachineError) {
+                            throw e
+                        } catch (t: Throwable) {
+                            session.submitAction(false, t.message ?: t.toString())
+                        }
+                    }
+                    is InvariantStep.CheckInvariant -> {
+                        val entry = suite.invariants[step.invariantIndex.toInt()]
+                        try {
+                            entry.handler()
+                            session.submitInvariant(null)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: VirtualMachineError) {
+                            throw e
+                        } catch (t: Throwable) {
+                            session.submitInvariant(t.message ?: t.toString())
+                        }
+                    }
+                    is InvariantStep.Finished -> return@use step.report
+                }
+            }
+            @Suppress("UNREACHABLE_CODE")
+            error("unreachable")
+        }
+    }
+
+    /** Run a stateful invariant fuzzing campaign with signed [Int]/[Long] parameters. */
+    suspend fun invariants(
+        runs: Int = 32,
+        depth: Int = 16,
+        seed: Long = 0x5EED_0001L,
+        maxShrinkSteps: Int = 64,
+        block: InvariantSuiteBuilder.() -> Unit,
+    ): InvariantReportDto {
+        require(runs >= 0) { "runs must be >= 0, got $runs" }
+        require(depth >= 0) { "depth must be >= 0, got $depth" }
+        require(maxShrinkSteps >= 0) { "maxShrinkSteps must be >= 0, got $maxShrinkSteps" }
+        return invariants(
+            InvariantConfigRecord(
+                runs = runs.toUInt(),
+                depth = depth.toUInt(),
+                seed = seed.toULong(),
+                maxShrinkSteps = maxShrinkSteps.toUInt(),
+            ),
+            block,
+        )
+    }
+
+    /** Run a stateful invariant fuzzing campaign with unsigned [UInt]/[ULong] parameters. */
+    suspend fun invariants(
+        runs: UInt,
+        depth: UInt = 16u,
+        seed: ULong = 0x5EED_0001uL,
+        maxShrinkSteps: UInt = 64u,
+        block: InvariantSuiteBuilder.() -> Unit,
+    ): InvariantReportDto = invariants(
+        InvariantConfigRecord(
+            runs = runs,
+            depth = depth,
+            seed = seed,
+            maxShrinkSteps = maxShrinkSteps,
+        ),
+        block,
+    )
 
     /** Execute [block] inside an atomic batch; commits on normal completion, aborts on exception. */
     suspend fun <T> batch(block: suspend (ULong) -> T): Pair<T, LandedTx?> {
@@ -483,6 +767,44 @@ suspend fun uniffi.moonproof.IrExecutable.runCircuit(
     )
 }
 
+/** DSL scope marker for [Chain.invariants] suites. */
+@DslMarker
+annotation class InvariantDsl
+
+/** Type-safe Kotlin DSL builder for stateful invariant fuzzing campaigns via [Chain.invariants]. */
+@InvariantDsl
+class InvariantSuiteBuilder internal constructor() {
+    internal data class ActionEntry(
+        val spec: InvariantActionSpec,
+        val handler: suspend (ULong) -> Any?,
+    )
+
+    internal data class InvariantEntry(
+        val name: String,
+        val handler: suspend () -> Unit,
+    )
+
+    internal val actions = mutableListOf<ActionEntry>()
+    internal val invariants = mutableListOf<InvariantEntry>()
+
+    /** Register a weighted action invoked with a deterministic per-step [ULong] seed. */
+    fun action(name: String, weight: UInt = 1u, block: suspend (ULong) -> Any?) {
+        require(weight > 0u) { "action `$name` weight must be > 0" }
+        actions += ActionEntry(InvariantActionSpec(name = name, weight = weight), block)
+    }
+
+    /** Register a weighted action using a signed [Int] weight. */
+    fun action(name: String, weight: Int, block: suspend (ULong) -> Any?) {
+        require(weight > 0) { "action `$name` weight must be > 0, got $weight" }
+        action(name, weight.toUInt(), block)
+    }
+
+    /** Register an invariant predicate checked after every non-reverted action step. */
+    fun invariant(name: String, block: suspend () -> Unit) {
+        invariants += InvariantEntry(name, block)
+    }
+}
+
 open class ContractHandle(val contract: Contract) : AutoCloseable {
     val address: String get() = contract.address
     val name: String get() = contract.name
@@ -490,6 +812,47 @@ open class ContractHandle(val contract: Contract) : AutoCloseable {
     suspend fun state(): Map<String, Any?> = contract.state()
     suspend fun privateState(): Any? = contract.privateState()
     suspend fun publicState(): ByteArray = contract.publicState()
+
+    suspend fun callWithDiff(circuit: String, vararg args: Any?): CallWithDiffResult =
+        contract.callWithDiff(circuit, *args)
+
+    suspend fun txWithDiff(circuit: String, vararg args: Any?): CallWithDiffResult =
+        contract.txWithDiff(circuit, *args)
+
+    suspend fun setWitness(name: String, value: Any?) = contract.setWitness(name, value)
+
+    suspend fun setWitnessWithState(name: String, value: Any?, nextPrivateState: Any?) =
+        contract.setWitnessWithState(name, value, nextPrivateState)
+
+    suspend fun setWitnessSequence(name: String, values: List<Any?>) =
+        contract.setWitnessSequence(name, values)
+
+    suspend fun setWitnessSequence(name: String, vararg values: Any?) =
+        contract.setWitnessSequence(name, *values)
+
+    suspend fun removeWitness(name: String) = contract.removeWitness(name)
+
+    suspend fun clearWitnesses() = contract.clearWitnesses()
+
+    suspend fun witnessCalls(): List<WitnessCallRecord> = contract.witnessCalls()
+
+    suspend fun clearWitnessLog() = contract.clearWitnessLog()
+
+    suspend fun snapshotWitnesses(): ULong = contract.snapshotWitnesses()
+
+    suspend fun revertWitnesses(snapshotId: ULong) = contract.revertWitnesses(snapshotId)
+
+    suspend fun <T> withWitness(overrides: Map<String, Any?>, block: suspend () -> T): T =
+        contract.withWitness(overrides, block)
+
+    suspend fun <T> withWitness(vararg overrides: Pair<String, Any?>, block: suspend () -> T): T =
+        contract.withWitness(*overrides, block = block)
+
+    suspend fun staticAudit(): StaticAuditReportRecord = contract.staticAudit()
+
+    suspend fun audit(): StaticAuditReportRecord = contract.audit()
+
+    suspend fun assertPrivacyClean(): StaticAuditReportRecord = contract.assertPrivacyClean()
 
     override fun close() = contract.close()
 }

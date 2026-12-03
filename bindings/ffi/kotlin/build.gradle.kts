@@ -34,6 +34,11 @@ dependencies {
     api("net.java.dev.jna:jna:5.14.0")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     implementation(kotlin("stdlib"))
+    testImplementation(kotlin("test"))
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 java {

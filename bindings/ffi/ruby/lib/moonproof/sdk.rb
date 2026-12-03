@@ -1,8 +1,9 @@
 # Idiomatic Ruby facade layered over the generated UniFFI bindings (`native.rb`).
 #
-# Reopens Moonproof, Moonproof::Chain, and Moonproof::Contract so Ruby users
-# get native Ruby value coercion, block-scoped `batch` / `with_snapshot`, and
-# clean keyword arguments while keeping all generated symbols available.
+# Reopens Moonproof, Moonproof::Artifact, Moonproof::Chain, and Moonproof::Contract
+# so Ruby users get native Ruby value coercion, block-scoped `batch` / `with_snapshot`
+# / `with_prank` / `with_witness`, stateful invariant fuzzing DSL, and clean keyword
+# arguments while keeping all generated symbols available.
 
 module Moonproof
   NIGHT = night_token
@@ -69,20 +70,20 @@ module Moonproof
       when nil
         RuntimeValue::NULL.new
       when TrueClass, FalseClass
-        RuntimeValue::BOOL.new(value)
+        RuntimeValue::BOOL.new(value: value)
       when Integer
-        RuntimeValue::INT.new(value.to_s)
+        RuntimeValue::INT.new(value: value.to_s)
       when String
         if value.encoding == Encoding::ASCII_8BIT
-          RuntimeValue::BYTES.new(value)
+          RuntimeValue::BYTES.new(value: value)
         else
-          RuntimeValue::STR.new(value)
+          RuntimeValue::STR.new(value: value)
         end
       when Array
-        RuntimeValue::ARRAY.new(value.map { |v| to_runtime_value(v) })
+        RuntimeValue::ARRAY.new(items: value.map { |v| to_runtime_value(v) })
       when Hash
         RuntimeValue::OBJECT.new(
-          value.map { |k, v| RuntimeValueEntry.new(key: k.to_s, value: to_runtime_value(v)) }
+          entries: value.map { |k, v| RuntimeValueEntry.new(key: k.to_s, value: to_runtime_value(v)) }
         )
       else
         raise TypeError, "cannot convert #{value.class} to Moonproof::RuntimeValue"
@@ -102,6 +103,140 @@ module Moonproof
         rv.entries.each_with_object({}) { |e, h| h[e.key] = from_runtime_value(e.value) }
       else
         rv
+      end
+    end
+  end
+
+  class Artifact
+    alias audit static_audit
+
+    # Run the static `MP001`–`MP005` privacy audit and raise on any findings.
+    # Returns the `StaticAuditReportRecord` when clean.
+    def assert_privacy_clean!
+      assert_privacy_clean
+    end
+  end
+
+  class StaticAuditReportRecord
+    def clean? = @clean
+  end
+
+  class ContractStateDiffRecord
+    def empty? = @is_empty
+  end
+
+  class InvariantReportDto
+    def passed? = @passed
+    def ok? = @passed
+  end
+
+  class ActionRecordDto
+    def reverted? = @reverted
+  end
+
+  class WitnessCallRecord
+    def args_value = Moonproof.from_runtime_value(@args)
+    def observed_value = Moonproof.from_runtime_value(@observed)
+    def next_private_state_value = Moonproof.from_runtime_value(@next_private_state)
+  end
+
+  # Fluent / block-DSL builder for stateful invariant fuzzing + shrinking.
+  class InvariantSuite
+    DEFAULT_RUNS = 32
+    DEFAULT_DEPTH = 16
+    DEFAULT_SEED = 0x5EED_0001
+    DEFAULT_MAX_SHRINK_STEPS = 64
+
+    def initialize(chain, runs: nil, depth: nil, seed: nil, max_shrink_steps: nil)
+      @chain = chain
+      @runs = runs
+      @depth = depth
+      @seed = seed
+      @max_shrink_steps = max_shrink_steps
+      @actions = []
+      @invariants = []
+    end
+
+    # Register a weighted stateful action. Raising `StandardError` counts as an
+    # expected revert (ignored during fuzzing and stripped during shrinking).
+    def action(name, weight: 1, &block)
+      raise ArgumentError, "action `#{name}` requires a block" unless block
+
+      @actions << { name: name.to_s, weight: weight.to_i, block: block }
+      self
+    end
+
+    # Register an invariant check. Raising an exception or returning `false`
+    # reports a violation and triggers delta-debugging shrinking.
+    def invariant(name, &block)
+      raise ArgumentError, "invariant `#{name}` requires a block" unless block
+
+      @invariants << { name: name.to_s, block: block }
+      self
+    end
+
+    # Execute the invariant fuzzing campaign and return an `InvariantReportDto`.
+    def run(runs: nil, depth: nil, seed: nil, max_shrink_steps: nil)
+      cfg = InvariantConfigRecord.new(
+        runs: (runs.nil? ? (@runs || DEFAULT_RUNS) : runs).to_i,
+        depth: (depth.nil? ? (@depth || DEFAULT_DEPTH) : depth).to_i,
+        seed: (seed.nil? ? (@seed || DEFAULT_SEED) : seed).to_i,
+        max_shrink_steps: (max_shrink_steps.nil? ? (@max_shrink_steps || DEFAULT_MAX_SHRINK_STEPS) : max_shrink_steps).to_i
+      )
+      specs = @actions.map { |a| InvariantActionSpec.new(name: a[:name], weight: a[:weight]) }
+      inv_names = @invariants.map { |i| i[:name] }
+      session = @chain.begin_invariants(specs, inv_names, cfg)
+
+      inv_errors = [StandardError]
+      inv_errors << Minitest::Assertion if defined?(Minitest::Assertion)
+
+      loop do
+        step = session.next_step_sync
+        if step.run_action?
+          action = @actions.fetch(step.action_index)
+          begin
+            res = invoke_action(action[:block], step)
+            session.submit_action_sync(true, format_action_detail(res))
+          rescue StandardError => e
+            session.submit_action_sync(false, e.message.to_s)
+          end
+        elsif step.check_invariant?
+          inv = @invariants.fetch(step.invariant_index)
+          begin
+            res = inv[:block].call
+            if res == false
+              session.submit_invariant_sync("invariant `#{step.invariant_name}` returned false")
+            else
+              session.submit_invariant_sync(nil)
+            end
+          rescue *inv_errors => e
+            msg = e.message.to_s
+            msg = "invariant `#{step.invariant_name}` raised #{e.class}" if msg.empty?
+            session.submit_invariant_sync(msg)
+          end
+        elsif step.finished?
+          return step.report
+        else
+          raise RuntimeError, "unexpected InvariantStep: #{step.inspect}"
+        end
+      end
+    end
+
+    private
+
+    def invoke_action(block, step)
+      case block.arity
+      when 0 then block.call
+      when 1, -1 then block.call(step.step_seed)
+      else block.call(step.step_seed, step.step_index)
+      end
+    end
+
+    def format_action_detail(res)
+      case res
+      when String then res
+      when Symbol, Numeric then res.to_s
+      else ""
       end
     end
   end
@@ -136,6 +271,10 @@ module Moonproof
       fund_sync(resolve_holder(holder), amount.to_s, token)
     end
 
+    def deal(holder, amount, token: nil)
+      deal_sync(resolve_holder(holder), amount.to_s, token)
+    end
+
     def balance(holder, token: nil)
       balance_sync(resolve_holder(holder), token).to_i
     end
@@ -148,12 +287,88 @@ module Moonproof
       advance_sync(seconds)
     end
 
+    def warp(timestamp_secs)
+      warp_sync(timestamp_secs.to_i)
+    end
+
+    def zkir_check=(enabled)
+      set_zkir_check(enabled)
+    end
+
+    def zkir_check?
+      zkir_check_enabled
+    end
+
+    def prank(account)
+      prank_sync(resolve_account(account))
+    end
+
+    def start_prank(account)
+      start_prank_sync(resolve_account(account))
+    end
+
+    def stop_prank
+      stop_prank_sync
+    end
+
+    # Impersonate `account` for the duration of the block, always calling `stop_prank` in `ensure`.
+    def with_prank(account)
+      acc = resolve_account(account)
+      start_prank_sync(acc)
+      begin
+        yield acc
+      ensure
+        stop_prank_sync
+      end
+    end
+
     def snapshot
       snapshot_sync
     end
 
     def revert(snapshot_id)
       revert_sync(snapshot_id)
+    end
+
+    def diff_since(snapshot_id)
+      diff_since_sync(snapshot_id)
+    end
+
+    def profiler_summary
+      profiler_summary_sync
+    end
+
+    def profiler_table
+      profiler_table_sync
+    end
+
+    def profiler_json
+      profiler_json_sync
+    end
+
+    def reset_profiler
+      reset_profiler_sync
+    end
+
+    def inspect_all_ledgers
+      inspect_all_ledgers_sync
+    end
+
+    # Build and optionally execute a stateful invariant fuzzing suite.
+    #
+    # With a block: evaluates the DSL (`block.arity == 1 ? yield(suite) : suite.instance_eval(&block)`)
+    # and runs immediately, returning an `InvariantReportDto`.
+    # Without a block: returns an `InvariantSuite` for fluent `.action(...).invariant(...).run(...)`.
+    def invariants(runs: nil, depth: nil, seed: nil, max_shrink_steps: nil, &block)
+      suite = InvariantSuite.new(self, runs: runs, depth: depth, seed: seed, max_shrink_steps: max_shrink_steps)
+      return suite unless block
+
+      if block.arity == 1
+        yield suite
+      else
+        suite.instance_eval(&block)
+      end
+      suite.run
     end
 
     # Execute a block inside an atomic batch; commits on return, aborts on exception.
@@ -184,9 +399,19 @@ module Moonproof
       case target
       when HolderRef then target
       when Contract then target.holder
-      when Account then HolderRef::USER.new(target.user_address_hex)
+      when ContractHandle then target.contract.holder
+      when Account then HolderRef::USER.new(address: target.user_address_hex)
       when String then holder_for_account(target)
+      when Symbol then holder_for_account(target.to_s)
       else raise TypeError, "unsupported holder: #{target.class}"
+      end
+    end
+
+    def resolve_account(target)
+      case target
+      when Account then target
+      when String, Symbol then account(target.to_s)
+      else raise TypeError, "unsupported account: #{target.class}"
       end
     end
   end
@@ -200,6 +425,92 @@ module Moonproof
     def tx(circuit, *args)
       rv_args = args.map { |a| Moonproof.to_runtime_value(a) }
       tx_sync(circuit.to_s, rv_args)
+    end
+
+    def tx_with_diff(circuit, *args)
+      rv_args = args.map { |a| Moonproof.to_runtime_value(a) }
+      call_with_diff_sync(circuit.to_s, rv_args)
+    end
+
+    def call_with_diff(circuit, args = [])
+      arg_list = args.is_a?(Array) ? args : [args]
+      rv_args = arg_list.map { |a| Moonproof.to_runtime_value(a) }
+      call_with_diff_sync(circuit.to_s, rv_args)
+    end
+
+    def set_witness(name, value)
+      set_witness_sync(name.to_s, Moonproof.to_runtime_value(value))
+    end
+
+    def set_witness_with_state(name, value, next_state)
+      set_witness_with_state_sync(
+        name.to_s,
+        Moonproof.to_runtime_value(value),
+        Moonproof.to_runtime_value(next_state)
+      )
+    end
+
+    def set_witness_sequence(name, values)
+      rv_values = values.map { |v| Moonproof.to_runtime_value(v) }
+      set_witness_sequence_sync(name.to_s, rv_values)
+    end
+
+    def remove_witness(name)
+      remove_witness_sync(name.to_s)
+    end
+
+    def clear_witnesses
+      clear_witnesses_sync
+    end
+
+    def witness_calls
+      witness_calls_sync
+    end
+
+    def clear_witness_log
+      clear_witness_log_sync
+    end
+
+    def snapshot_witnesses
+      snapshot_witnesses_sync
+    end
+
+    def revert_witnesses(snap)
+      revert_witnesses_sync(snap)
+    end
+
+    # Snapshot witnesses, apply temporary overrides (hash and/or keyword args),
+    # yield, and always revert witnesses in `ensure`.
+    def with_witness(overrides = nil, **kw_overrides)
+      merged = {}
+      if overrides.is_a?(Hash)
+        overrides.each { |k, v| merged[k.to_s] = v }
+      elsif !overrides.nil?
+        raise ArgumentError, "with_witness expects a Hash or keyword arguments, got #{overrides.class}"
+      end
+      kw_overrides.each { |k, v| merged[k.to_s] = v }
+
+      snap = snapshot_witnesses_sync
+      begin
+        merged.each { |name, val| set_witness(name, val) }
+        yield self
+      ensure
+        revert_witnesses_sync(snap)
+      end
+    end
+
+    def static_audit
+      static_audit_sync
+    end
+
+    alias audit static_audit
+
+    def assert_privacy_clean
+      assert_privacy_clean_sync
+    end
+
+    def assert_privacy_clean!
+      assert_privacy_clean_sync
     end
 
     def prove(circuit, *args)
@@ -262,7 +573,7 @@ module Moonproof
 
     def invoke(witness_name, args, private_state)
       handler = @handlers[witness_name]
-      raise ContractRuntimeError::Runtime.new("unexpected witness `#{witness_name}`") unless handler
+      raise ContractRuntimeError::Runtime.new(details: "unexpected witness `#{witness_name}`") unless handler
 
       res = if handler.respond_to?(:call)
               case handler.arity
@@ -354,8 +665,32 @@ module Moonproof
 
     def address = @contract.address
     def name = @contract.name
+    def holder = @contract.holder
     def state = @contract.state
     def private_state = @contract.private_state
     def public_state = @contract.public_state
+
+    def set_witness(name, value) = @contract.set_witness(name, value)
+    def set_witness_with_state(name, value, next_state) = @contract.set_witness_with_state(name, value, next_state)
+    def set_witness_sequence(name, values) = @contract.set_witness_sequence(name, values)
+    def remove_witness(name) = @contract.remove_witness(name)
+    def clear_witnesses = @contract.clear_witnesses
+    def witness_calls = @contract.witness_calls
+    def clear_witness_log = @contract.clear_witness_log
+    def snapshot_witnesses = @contract.snapshot_witnesses
+    def revert_witnesses(snap) = @contract.revert_witnesses(snap)
+
+    def with_witness(overrides = nil, **kw_overrides, &block)
+      @contract.with_witness(overrides, **kw_overrides) do
+        yield self if block
+      end
+    end
+
+    def tx_with_diff(circuit, *args) = @contract.tx_with_diff(circuit, *args)
+    def call_with_diff(circuit, args = []) = @contract.call_with_diff(circuit, args)
+    def static_audit = @contract.static_audit
+    def audit = @contract.audit
+    def assert_privacy_clean = @contract.assert_privacy_clean
+    def assert_privacy_clean! = @contract.assert_privacy_clean!
   end
 end

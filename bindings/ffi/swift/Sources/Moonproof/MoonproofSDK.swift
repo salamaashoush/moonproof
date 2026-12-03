@@ -427,15 +427,21 @@ public extension Chain {
 
 public extension Contract {
     func call(_ circuit: String, _ args: RuntimeValue...) async throws -> RuntimeValue {
-        try await call(circuit: circuit, args: args)
+        try await runOnLargeStack {
+            try self.callSync(circuit: circuit, args: args)
+        }
     }
 
     func tx(_ circuit: String, _ args: RuntimeValue...) async throws -> Receipt {
-        try await tx(circuit: circuit, args: args)
+        try await runOnLargeStack {
+            try self.txSync(circuit: circuit, args: args)
+        }
     }
 
     func prove(_ circuit: String, _ args: RuntimeValue...) async throws -> Data {
-        try await prove(circuit: circuit, args: args)
+        try await runOnLargeStack {
+            try self.proveSync(circuit: circuit, args: args)
+        }
     }
 
     func readInt64(_ field: String) async throws -> Int64 {
