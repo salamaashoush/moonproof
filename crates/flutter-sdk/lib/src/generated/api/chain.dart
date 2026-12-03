@@ -8,9 +8,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'chain.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `as_witnesses`, `build_project`, `coverage_dir_from_env`, `deploy_impl`, `into_ir_value`, `join_impl`, `maybe_flush_env_coverage`, `no_witnesses`, `pack_args`, `parse_token`, `parse_u128`, `process_coverage`, `to_tk`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `RejectingWitnesses`, `SharedWitnessMap`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `invoke`, `invoke`
+// These functions are ignored because they are not marked as `pub`: `as_witnesses`, `build_project`, `coverage_dir_from_env`, `deploy_impl`, `format_audit_report`, `get`, `insert`, `into_ir_value`, `join_impl`, `ledger_value_to_runtime_value`, `maybe_flush_env_coverage`, `new`, `no_witnesses`, `pack_args`, `parse_token`, `parse_u128`, `process_coverage`, `to_tk`, `to_tk`, `usize_to_u32`, `usize_to_u64`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `RejectingWitnesses`, `SharedWitnessMap`, `WitnessSnapshotStore`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `invoke`, `invoke`
 
 /// Canonical NIGHT token type string (64 zero hex digits).
 String nightToken() =>
@@ -70,6 +70,8 @@ Future<Chain> chainFromEnv() =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Artifact>>
 abstract class Artifact implements RustOpaqueInterface {
+  StaticAuditReportDto assertPrivacyClean();
+
   List<String> circuits();
 
   List<String> ledgerFields();
@@ -77,6 +79,8 @@ abstract class Artifact implements RustOpaqueInterface {
   String name();
 
   List<String> provableCircuits();
+
+  StaticAuditReportDto staticAudit();
 
   List<String> witnesses();
 }
@@ -93,7 +97,15 @@ abstract class Chain implements RustOpaqueInterface {
 
   Future<BigInt> beginBatch();
 
+  InvariantSession beginInvariants(
+      {required List<InvariantActionSpecDto> actions,
+      required List<String> invariantNames,
+      required InvariantConfigDto config});
+
   Future<LandedTx?> commitBatch({required BigInt batchId});
+
+  Future<void> deal(
+      {required HolderRef holder, required String amount, String? token});
 
   Future<Contract> deploy({required String contract});
 
@@ -115,10 +127,14 @@ abstract class Chain implements RustOpaqueInterface {
       required DeployOptions options,
       required WitnessStore witnesses});
 
+  Future<List<ContractStateDiffDto>> diffSince({required BigInt snapshot});
+
   Future<void> fund(
       {required HolderRef holder, required String amount, String? token});
 
   HolderRef holderForAccount({required String name});
+
+  Future<List<LedgerContractSnapshotDto>> inspectAllLedgers();
 
   Future<Contract> join(
       {required String contract,
@@ -146,9 +162,29 @@ abstract class Chain implements RustOpaqueInterface {
 
   Future<BigInt> now();
 
+  Future<void> prank({required Account account});
+
+  Future<String> profilerJson();
+
+  Future<List<CircuitProfileDto>> profilerSummary();
+
+  Future<String> profilerTable();
+
+  Future<void> resetProfiler();
+
   Future<void> revert({required BigInt snapshotId});
 
+  void setZkirCheck({required bool enabled});
+
   Future<BigInt> snapshot();
+
+  Future<void> startPrank({required Account account});
+
+  Future<void> stopPrank();
+
+  Future<void> warp({required BigInt timestampSecs});
+
+  bool zkirCheckEnabled();
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Contract>>
@@ -159,6 +195,8 @@ abstract class Contract implements RustOpaqueInterface {
 
   Contract asAccount({required String name});
 
+  Future<StaticAuditReportDto> assertPrivacyClean();
+
   Future<RuntimeValue> call(
       {required String circuit, required List<RuntimeValue> args});
 
@@ -166,6 +204,15 @@ abstract class Contract implements RustOpaqueInterface {
       {required BigInt batchId,
       required String circuit,
       required List<RuntimeValue> args});
+
+  Future<CallWithDiffDto> callWithDiff(
+      {required String circuit,
+      required List<RuntimeValue> args,
+      Account? caller});
+
+  Future<void> clearWitnessLog();
+
+  Future<void> clearWitnesses();
 
   Future<bool> exposesBytes({required List<int> secret});
 
@@ -193,10 +240,42 @@ abstract class Contract implements RustOpaqueInterface {
 
   Future<RuntimeValue> read({required String field});
 
+  Future<void> removeWitness({required String name});
+
+  Future<void> revertWitnesses({required BigInt snapshot});
+
+  Future<void> setWitness({required String name, required RuntimeValue value});
+
+  Future<void> setWitnessSequence(
+      {required String name, required List<RuntimeValue> values});
+
+  Future<void> setWitnessWithState(
+      {required String name,
+      required RuntimeValue value,
+      required RuntimeValue nextPrivateState});
+
+  Future<BigInt> snapshotWitnesses();
+
   Future<RuntimeValue> state();
+
+  Future<StaticAuditReportDto> staticAudit();
 
   Future<Receipt> tx(
       {required String circuit, required List<RuntimeValue> args});
+
+  Future<List<WitnessCallDto>> witnessCalls();
+}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<InvariantSession>>
+abstract class InvariantSession implements RustOpaqueInterface {
+  /// Advance the session to the next host action, invariant check, or final report.
+  Future<InvariantStepDto> nextStep();
+
+  /// Report the outcome of the most recent `RunAction` step.
+  Future<void> submitAction({required bool ok, required String detail});
+
+  /// Report the outcome of the most recent `CheckInvariant` step.
+  Future<void> submitInvariant({String? violation});
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Receipt>>
@@ -219,7 +298,11 @@ abstract class Receipt implements RustOpaqueInterface {
 
   RuntimeValue result();
 
+  List<ContractStateDiffDto> stateDiffs();
+
   String? txHash();
+
+  List<ZkirCheckReportDto> zkirReports();
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<WitnessStore>>
@@ -260,6 +343,38 @@ class Account {
           name == other.name &&
           coinPublicKeyHex == other.coinPublicKeyHex &&
           userAddressHex == other.userAddressHex;
+}
+
+/// One executed action recorded during an invariant fuzzing run.
+class ActionRecordDto {
+  final int stepIndex;
+  final String actionName;
+  final String detail;
+  final bool reverted;
+
+  const ActionRecordDto({
+    required this.stepIndex,
+    required this.actionName,
+    required this.detail,
+    required this.reverted,
+  });
+
+  @override
+  int get hashCode =>
+      stepIndex.hashCode ^
+      actionName.hashCode ^
+      detail.hashCode ^
+      reverted.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ActionRecordDto &&
+          runtimeType == other.runtimeType &&
+          stepIndex == other.stepIndex &&
+          actionName == other.actionName &&
+          detail == other.detail &&
+          reverted == other.reverted;
 }
 
 class BalanceChange {
@@ -329,6 +444,116 @@ class CallEffects {
           mintedUnshielded == other.mintedUnshielded;
 }
 
+/// Result of calling a circuit alongside structured per-contract ledger diffs.
+class CallWithDiffDto {
+  final Receipt receipt;
+  final List<ContractStateDiffDto> diffs;
+
+  const CallWithDiffDto({
+    required this.receipt,
+    required this.diffs,
+  });
+
+  @override
+  int get hashCode => receipt.hashCode ^ diffs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CallWithDiffDto &&
+          runtimeType == other.runtimeType &&
+          receipt == other.receipt &&
+          diffs == other.diffs;
+}
+
+/// Aggregated multi-dimensional execution profile for a `(contract, circuit)` pair.
+class CircuitProfileDto {
+  final String contract;
+  final String circuit;
+  final BigInt calls;
+  final BigInt failures;
+  final BigInt minUs;
+  final BigInt avgUs;
+  final BigInt p95Us;
+  final BigInt maxUs;
+  final BigInt avgPublicOps;
+  final BigInt avgPopeqReads;
+  final BigInt avgPrivateOutputs;
+  final BigInt avgEmittedEvents;
+  final BigInt avgComputeTime;
+  final BigInt avgReadTime;
+  final BigInt avgBytesWritten;
+  final BigInt avgBytesDeleted;
+  final BigInt? zkirInstructions;
+  final int? halo2K;
+
+  const CircuitProfileDto({
+    required this.contract,
+    required this.circuit,
+    required this.calls,
+    required this.failures,
+    required this.minUs,
+    required this.avgUs,
+    required this.p95Us,
+    required this.maxUs,
+    required this.avgPublicOps,
+    required this.avgPopeqReads,
+    required this.avgPrivateOutputs,
+    required this.avgEmittedEvents,
+    required this.avgComputeTime,
+    required this.avgReadTime,
+    required this.avgBytesWritten,
+    required this.avgBytesDeleted,
+    this.zkirInstructions,
+    this.halo2K,
+  });
+
+  @override
+  int get hashCode =>
+      contract.hashCode ^
+      circuit.hashCode ^
+      calls.hashCode ^
+      failures.hashCode ^
+      minUs.hashCode ^
+      avgUs.hashCode ^
+      p95Us.hashCode ^
+      maxUs.hashCode ^
+      avgPublicOps.hashCode ^
+      avgPopeqReads.hashCode ^
+      avgPrivateOutputs.hashCode ^
+      avgEmittedEvents.hashCode ^
+      avgComputeTime.hashCode ^
+      avgReadTime.hashCode ^
+      avgBytesWritten.hashCode ^
+      avgBytesDeleted.hashCode ^
+      zkirInstructions.hashCode ^
+      halo2K.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CircuitProfileDto &&
+          runtimeType == other.runtimeType &&
+          contract == other.contract &&
+          circuit == other.circuit &&
+          calls == other.calls &&
+          failures == other.failures &&
+          minUs == other.minUs &&
+          avgUs == other.avgUs &&
+          p95Us == other.p95Us &&
+          maxUs == other.maxUs &&
+          avgPublicOps == other.avgPublicOps &&
+          avgPopeqReads == other.avgPopeqReads &&
+          avgPrivateOutputs == other.avgPrivateOutputs &&
+          avgEmittedEvents == other.avgEmittedEvents &&
+          avgComputeTime == other.avgComputeTime &&
+          avgReadTime == other.avgReadTime &&
+          avgBytesWritten == other.avgBytesWritten &&
+          avgBytesDeleted == other.avgBytesDeleted &&
+          zkirInstructions == other.zkirInstructions &&
+          halo2K == other.halo2K;
+}
+
 class ContractEvent {
   final String contract;
   final int version;
@@ -364,6 +589,42 @@ class ContractEvent {
           data == other.data;
 }
 
+/// Structured per-contract ledger state diff.
+class ContractStateDiffDto {
+  final String contractName;
+  final String contractAddress;
+  final List<FieldChangeDto> changes;
+  final String pretty;
+  final bool isEmpty;
+
+  const ContractStateDiffDto({
+    required this.contractName,
+    required this.contractAddress,
+    required this.changes,
+    required this.pretty,
+    required this.isEmpty,
+  });
+
+  @override
+  int get hashCode =>
+      contractName.hashCode ^
+      contractAddress.hashCode ^
+      changes.hashCode ^
+      pretty.hashCode ^
+      isEmpty.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ContractStateDiffDto &&
+          runtimeType == other.runtimeType &&
+          contractName == other.contractName &&
+          contractAddress == other.contractAddress &&
+          changes == other.changes &&
+          pretty == other.pretty &&
+          isEmpty == other.isEmpty;
+}
+
 class DeployOptions {
   final String? account;
   final RuntimeValue? args;
@@ -391,6 +652,35 @@ class DeployOptions {
           privateState == other.privateState;
 }
 
+/// A single ledger field delta between two chain states.
+class FieldChangeDto {
+  final String field;
+  final String kind;
+  final String? before;
+  final String? after;
+
+  const FieldChangeDto({
+    required this.field,
+    required this.kind,
+    this.before,
+    this.after,
+  });
+
+  @override
+  int get hashCode =>
+      field.hashCode ^ kind.hashCode ^ before.hashCode ^ after.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FieldChangeDto &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          kind == other.kind &&
+          before == other.before &&
+          after == other.after;
+}
+
 @freezed
 sealed class HolderRef with _$HolderRef {
   const HolderRef._();
@@ -401,6 +691,167 @@ sealed class HolderRef with _$HolderRef {
   const factory HolderRef.contract({
     required String address,
   }) = HolderRef_Contract;
+}
+
+/// Weighted action descriptor for stateful invariant fuzzing.
+class InvariantActionSpecDto {
+  final String name;
+  final int weight;
+
+  const InvariantActionSpecDto({
+    required this.name,
+    required this.weight,
+  });
+
+  @override
+  int get hashCode => name.hashCode ^ weight.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InvariantActionSpecDto &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          weight == other.weight;
+}
+
+/// Configuration for a stateful invariant fuzzing campaign.
+class InvariantConfigDto {
+  final int runs;
+  final int depth;
+  final BigInt seed;
+  final int shrinkBudget;
+  final bool failFast;
+
+  const InvariantConfigDto({
+    required this.runs,
+    required this.depth,
+    required this.seed,
+    required this.shrinkBudget,
+    required this.failFast,
+  });
+
+  @override
+  int get hashCode =>
+      runs.hashCode ^
+      depth.hashCode ^
+      seed.hashCode ^
+      shrinkBudget.hashCode ^
+      failFast.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InvariantConfigDto &&
+          runtimeType == other.runtimeType &&
+          runs == other.runs &&
+          depth == other.depth &&
+          seed == other.seed &&
+          shrinkBudget == other.shrinkBudget &&
+          failFast == other.failFast;
+}
+
+/// Detailed failure report from an invariant campaign with shrunk sequence and diffs.
+class InvariantFailureDto {
+  final BigInt seed;
+  final int runIndex;
+  final String invariantName;
+  final String message;
+  final List<ActionRecordDto> originalSequence;
+  final List<ActionRecordDto> minimalSequence;
+  final List<ContractStateDiffDto> stateDiffs;
+
+  const InvariantFailureDto({
+    required this.seed,
+    required this.runIndex,
+    required this.invariantName,
+    required this.message,
+    required this.originalSequence,
+    required this.minimalSequence,
+    required this.stateDiffs,
+  });
+
+  @override
+  int get hashCode =>
+      seed.hashCode ^
+      runIndex.hashCode ^
+      invariantName.hashCode ^
+      message.hashCode ^
+      originalSequence.hashCode ^
+      minimalSequence.hashCode ^
+      stateDiffs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InvariantFailureDto &&
+          runtimeType == other.runtimeType &&
+          seed == other.seed &&
+          runIndex == other.runIndex &&
+          invariantName == other.invariantName &&
+          message == other.message &&
+          originalSequence == other.originalSequence &&
+          minimalSequence == other.minimalSequence &&
+          stateDiffs == other.stateDiffs;
+}
+
+/// Final summary report returned when an [`InvariantSession`] finishes.
+class InvariantReportDto {
+  final int runsExecuted;
+  final int stepsExecuted;
+  final int revertsIgnored;
+  final bool passed;
+  final String pretty;
+  final InvariantFailureDto? failure;
+
+  const InvariantReportDto({
+    required this.runsExecuted,
+    required this.stepsExecuted,
+    required this.revertsIgnored,
+    required this.passed,
+    required this.pretty,
+    this.failure,
+  });
+
+  @override
+  int get hashCode =>
+      runsExecuted.hashCode ^
+      stepsExecuted.hashCode ^
+      revertsIgnored.hashCode ^
+      passed.hashCode ^
+      pretty.hashCode ^
+      failure.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InvariantReportDto &&
+          runtimeType == other.runtimeType &&
+          runsExecuted == other.runsExecuted &&
+          stepsExecuted == other.stepsExecuted &&
+          revertsIgnored == other.revertsIgnored &&
+          passed == other.passed &&
+          pretty == other.pretty &&
+          failure == other.failure;
+}
+
+@freezed
+sealed class InvariantStepDto with _$InvariantStepDto {
+  const InvariantStepDto._();
+
+  const factory InvariantStepDto.runAction({
+    required int actionIndex,
+    required String actionName,
+    required BigInt stepSeed,
+    required int stepIndex,
+  }) = InvariantStepDto_RunAction;
+  const factory InvariantStepDto.checkInvariant({
+    required int invariantIndex,
+    required String invariantName,
+  }) = InvariantStepDto_CheckInvariant;
+  const factory InvariantStepDto.finished({
+    required InvariantReportDto report,
+  }) = InvariantStepDto_Finished;
 }
 
 class LandedTx {
@@ -422,6 +873,32 @@ class LandedTx {
           runtimeType == other.runtimeType &&
           txHash == other.txHash &&
           blockHeight == other.blockHeight;
+}
+
+/// Inspected ledger snapshot for a single deployed contract.
+class LedgerContractSnapshotDto {
+  final String contractName;
+  final String contractAddress;
+  final List<RuntimeValueEntry> fields;
+
+  const LedgerContractSnapshotDto({
+    required this.contractName,
+    required this.contractAddress,
+    required this.fields,
+  });
+
+  @override
+  int get hashCode =>
+      contractName.hashCode ^ contractAddress.hashCode ^ fields.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LedgerContractSnapshotDto &&
+          runtimeType == other.runtimeType &&
+          contractName == other.contractName &&
+          contractAddress == other.contractAddress &&
+          fields == other.fields;
 }
 
 /// Explicit Midnight network endpoints for programmatic connection without a
@@ -511,4 +988,176 @@ class RuntimeValueEntry {
           runtimeType == other.runtimeType &&
           key == other.key &&
           value == other.value;
+}
+
+/// Complete static privacy audit report for a contract.
+class StaticAuditReportDto {
+  final String contractName;
+  final int circuitsAnalyzed;
+  final List<String> witnessesFound;
+  final bool clean;
+  final List<StaticFindingDto> findings;
+  final String pretty;
+
+  const StaticAuditReportDto({
+    required this.contractName,
+    required this.circuitsAnalyzed,
+    required this.witnessesFound,
+    required this.clean,
+    required this.findings,
+    required this.pretty,
+  });
+
+  @override
+  int get hashCode =>
+      contractName.hashCode ^
+      circuitsAnalyzed.hashCode ^
+      witnessesFound.hashCode ^
+      clean.hashCode ^
+      findings.hashCode ^
+      pretty.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StaticAuditReportDto &&
+          runtimeType == other.runtimeType &&
+          contractName == other.contractName &&
+          circuitsAnalyzed == other.circuitsAnalyzed &&
+          witnessesFound == other.witnessesFound &&
+          clean == other.clean &&
+          findings == other.findings &&
+          pretty == other.pretty;
+}
+
+/// A single static privacy or soundness audit finding (`MP001`–`MP005`).
+class StaticFindingDto {
+  final String rule;
+  final String ruleSlug;
+  final String severity;
+  final String contract;
+  final String circuit;
+  final String source;
+  final String sink;
+  final String detail;
+  final String remediation;
+
+  const StaticFindingDto({
+    required this.rule,
+    required this.ruleSlug,
+    required this.severity,
+    required this.contract,
+    required this.circuit,
+    required this.source,
+    required this.sink,
+    required this.detail,
+    required this.remediation,
+  });
+
+  @override
+  int get hashCode =>
+      rule.hashCode ^
+      ruleSlug.hashCode ^
+      severity.hashCode ^
+      contract.hashCode ^
+      circuit.hashCode ^
+      source.hashCode ^
+      sink.hashCode ^
+      detail.hashCode ^
+      remediation.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StaticFindingDto &&
+          runtimeType == other.runtimeType &&
+          rule == other.rule &&
+          ruleSlug == other.ruleSlug &&
+          severity == other.severity &&
+          contract == other.contract &&
+          circuit == other.circuit &&
+          source == other.source &&
+          sink == other.sink &&
+          detail == other.detail &&
+          remediation == other.remediation;
+}
+
+/// A recorded witness invocation observed during contract execution.
+class WitnessCallDto {
+  final String name;
+  final RuntimeValue args;
+  final RuntimeValue observed;
+  final RuntimeValue nextPrivateState;
+
+  const WitnessCallDto({
+    required this.name,
+    required this.args,
+    required this.observed,
+    required this.nextPrivateState,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      args.hashCode ^
+      observed.hashCode ^
+      nextPrivateState.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WitnessCallDto &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          args == other.args &&
+          observed == other.observed &&
+          nextPrivateState == other.nextPrivateState;
+}
+
+/// Summary of a live ZKIR v3.2 circuit transcript verification pass.
+class ZkirCheckReportDto {
+  final String circuit;
+  final bool passed;
+  final int k;
+  final BigInt instructionCount;
+  final BigInt publicInputCount;
+  final BigInt guardedSkippedOps;
+  final BigInt privateTranscriptAtoms;
+  final String? error;
+
+  const ZkirCheckReportDto({
+    required this.circuit,
+    required this.passed,
+    required this.k,
+    required this.instructionCount,
+    required this.publicInputCount,
+    required this.guardedSkippedOps,
+    required this.privateTranscriptAtoms,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      circuit.hashCode ^
+      passed.hashCode ^
+      k.hashCode ^
+      instructionCount.hashCode ^
+      publicInputCount.hashCode ^
+      guardedSkippedOps.hashCode ^
+      privateTranscriptAtoms.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ZkirCheckReportDto &&
+          runtimeType == other.runtimeType &&
+          circuit == other.circuit &&
+          passed == other.passed &&
+          k == other.k &&
+          instructionCount == other.instructionCount &&
+          publicInputCount == other.publicInputCount &&
+          guardedSkippedOps == other.guardedSkippedOps &&
+          privateTranscriptAtoms == other.privateTranscriptAtoms &&
+          error == other.error;
 }

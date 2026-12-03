@@ -379,6 +379,469 @@ class _$HolderRef_ContractCopyWithImpl<$Res>
 }
 
 /// @nodoc
+mixin _$InvariantStepDto {
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType && other is InvariantStepDto);
+  }
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+
+  @override
+  String toString() {
+    return 'InvariantStepDto()';
+  }
+}
+
+/// @nodoc
+class $InvariantStepDtoCopyWith<$Res> {
+  $InvariantStepDtoCopyWith(
+      InvariantStepDto _, $Res Function(InvariantStepDto) __);
+}
+
+/// Adds pattern-matching-related methods to [InvariantStepDto].
+extension InvariantStepDtoPatterns on InvariantStepDto {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>({
+    TResult Function(InvariantStepDto_RunAction value)? runAction,
+    TResult Function(InvariantStepDto_CheckInvariant value)? checkInvariant,
+    TResult Function(InvariantStepDto_Finished value)? finished,
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case InvariantStepDto_RunAction() when runAction != null:
+        return runAction(_that);
+      case InvariantStepDto_CheckInvariant() when checkInvariant != null:
+        return checkInvariant(_that);
+      case InvariantStepDto_Finished() when finished != null:
+        return finished(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>({
+    required TResult Function(InvariantStepDto_RunAction value) runAction,
+    required TResult Function(InvariantStepDto_CheckInvariant value)
+        checkInvariant,
+    required TResult Function(InvariantStepDto_Finished value) finished,
+  }) {
+    final _that = this;
+    switch (_that) {
+      case InvariantStepDto_RunAction():
+        return runAction(_that);
+      case InvariantStepDto_CheckInvariant():
+        return checkInvariant(_that);
+      case InvariantStepDto_Finished():
+        return finished(_that);
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>({
+    TResult? Function(InvariantStepDto_RunAction value)? runAction,
+    TResult? Function(InvariantStepDto_CheckInvariant value)? checkInvariant,
+    TResult? Function(InvariantStepDto_Finished value)? finished,
+  }) {
+    final _that = this;
+    switch (_that) {
+      case InvariantStepDto_RunAction() when runAction != null:
+        return runAction(_that);
+      case InvariantStepDto_CheckInvariant() when checkInvariant != null:
+        return checkInvariant(_that);
+      case InvariantStepDto_Finished() when finished != null:
+        return finished(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>({
+    TResult Function(
+            int actionIndex, String actionName, BigInt stepSeed, int stepIndex)?
+        runAction,
+    TResult Function(int invariantIndex, String invariantName)? checkInvariant,
+    TResult Function(InvariantReportDto report)? finished,
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case InvariantStepDto_RunAction() when runAction != null:
+        return runAction(_that.actionIndex, _that.actionName, _that.stepSeed,
+            _that.stepIndex);
+      case InvariantStepDto_CheckInvariant() when checkInvariant != null:
+        return checkInvariant(_that.invariantIndex, _that.invariantName);
+      case InvariantStepDto_Finished() when finished != null:
+        return finished(_that.report);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>({
+    required TResult Function(
+            int actionIndex, String actionName, BigInt stepSeed, int stepIndex)
+        runAction,
+    required TResult Function(int invariantIndex, String invariantName)
+        checkInvariant,
+    required TResult Function(InvariantReportDto report) finished,
+  }) {
+    final _that = this;
+    switch (_that) {
+      case InvariantStepDto_RunAction():
+        return runAction(_that.actionIndex, _that.actionName, _that.stepSeed,
+            _that.stepIndex);
+      case InvariantStepDto_CheckInvariant():
+        return checkInvariant(_that.invariantIndex, _that.invariantName);
+      case InvariantStepDto_Finished():
+        return finished(_that.report);
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>({
+    TResult? Function(
+            int actionIndex, String actionName, BigInt stepSeed, int stepIndex)?
+        runAction,
+    TResult? Function(int invariantIndex, String invariantName)? checkInvariant,
+    TResult? Function(InvariantReportDto report)? finished,
+  }) {
+    final _that = this;
+    switch (_that) {
+      case InvariantStepDto_RunAction() when runAction != null:
+        return runAction(_that.actionIndex, _that.actionName, _that.stepSeed,
+            _that.stepIndex);
+      case InvariantStepDto_CheckInvariant() when checkInvariant != null:
+        return checkInvariant(_that.invariantIndex, _that.invariantName);
+      case InvariantStepDto_Finished() when finished != null:
+        return finished(_that.report);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+
+class InvariantStepDto_RunAction extends InvariantStepDto {
+  const InvariantStepDto_RunAction(
+      {required this.actionIndex,
+      required this.actionName,
+      required this.stepSeed,
+      required this.stepIndex})
+      : super._();
+
+  final int actionIndex;
+  final String actionName;
+  final BigInt stepSeed;
+  final int stepIndex;
+
+  /// Create a copy of InvariantStepDto
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $InvariantStepDto_RunActionCopyWith<InvariantStepDto_RunAction>
+      get copyWith =>
+          _$InvariantStepDto_RunActionCopyWithImpl<InvariantStepDto_RunAction>(
+              this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is InvariantStepDto_RunAction &&
+            (identical(other.actionIndex, actionIndex) ||
+                other.actionIndex == actionIndex) &&
+            (identical(other.actionName, actionName) ||
+                other.actionName == actionName) &&
+            (identical(other.stepSeed, stepSeed) ||
+                other.stepSeed == stepSeed) &&
+            (identical(other.stepIndex, stepIndex) ||
+                other.stepIndex == stepIndex));
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(runtimeType, actionIndex, actionName, stepSeed, stepIndex);
+
+  @override
+  String toString() {
+    return 'InvariantStepDto.runAction(actionIndex: $actionIndex, actionName: $actionName, stepSeed: $stepSeed, stepIndex: $stepIndex)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $InvariantStepDto_RunActionCopyWith<$Res>
+    implements $InvariantStepDtoCopyWith<$Res> {
+  factory $InvariantStepDto_RunActionCopyWith(InvariantStepDto_RunAction value,
+          $Res Function(InvariantStepDto_RunAction) _then) =
+      _$InvariantStepDto_RunActionCopyWithImpl;
+  @useResult
+  $Res call(
+      {int actionIndex, String actionName, BigInt stepSeed, int stepIndex});
+}
+
+/// @nodoc
+class _$InvariantStepDto_RunActionCopyWithImpl<$Res>
+    implements $InvariantStepDto_RunActionCopyWith<$Res> {
+  _$InvariantStepDto_RunActionCopyWithImpl(this._self, this._then);
+
+  final InvariantStepDto_RunAction _self;
+  final $Res Function(InvariantStepDto_RunAction) _then;
+
+  /// Create a copy of InvariantStepDto
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({
+    Object? actionIndex = null,
+    Object? actionName = null,
+    Object? stepSeed = null,
+    Object? stepIndex = null,
+  }) {
+    return _then(InvariantStepDto_RunAction(
+      actionIndex: null == actionIndex
+          ? _self.actionIndex
+          : actionIndex // ignore: cast_nullable_to_non_nullable
+              as int,
+      actionName: null == actionName
+          ? _self.actionName
+          : actionName // ignore: cast_nullable_to_non_nullable
+              as String,
+      stepSeed: null == stepSeed
+          ? _self.stepSeed
+          : stepSeed // ignore: cast_nullable_to_non_nullable
+              as BigInt,
+      stepIndex: null == stepIndex
+          ? _self.stepIndex
+          : stepIndex // ignore: cast_nullable_to_non_nullable
+              as int,
+    ));
+  }
+}
+
+/// @nodoc
+
+class InvariantStepDto_CheckInvariant extends InvariantStepDto {
+  const InvariantStepDto_CheckInvariant(
+      {required this.invariantIndex, required this.invariantName})
+      : super._();
+
+  final int invariantIndex;
+  final String invariantName;
+
+  /// Create a copy of InvariantStepDto
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $InvariantStepDto_CheckInvariantCopyWith<InvariantStepDto_CheckInvariant>
+      get copyWith => _$InvariantStepDto_CheckInvariantCopyWithImpl<
+          InvariantStepDto_CheckInvariant>(this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is InvariantStepDto_CheckInvariant &&
+            (identical(other.invariantIndex, invariantIndex) ||
+                other.invariantIndex == invariantIndex) &&
+            (identical(other.invariantName, invariantName) ||
+                other.invariantName == invariantName));
+  }
+
+  @override
+  int get hashCode => Object.hash(runtimeType, invariantIndex, invariantName);
+
+  @override
+  String toString() {
+    return 'InvariantStepDto.checkInvariant(invariantIndex: $invariantIndex, invariantName: $invariantName)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $InvariantStepDto_CheckInvariantCopyWith<$Res>
+    implements $InvariantStepDtoCopyWith<$Res> {
+  factory $InvariantStepDto_CheckInvariantCopyWith(
+          InvariantStepDto_CheckInvariant value,
+          $Res Function(InvariantStepDto_CheckInvariant) _then) =
+      _$InvariantStepDto_CheckInvariantCopyWithImpl;
+  @useResult
+  $Res call({int invariantIndex, String invariantName});
+}
+
+/// @nodoc
+class _$InvariantStepDto_CheckInvariantCopyWithImpl<$Res>
+    implements $InvariantStepDto_CheckInvariantCopyWith<$Res> {
+  _$InvariantStepDto_CheckInvariantCopyWithImpl(this._self, this._then);
+
+  final InvariantStepDto_CheckInvariant _self;
+  final $Res Function(InvariantStepDto_CheckInvariant) _then;
+
+  /// Create a copy of InvariantStepDto
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({
+    Object? invariantIndex = null,
+    Object? invariantName = null,
+  }) {
+    return _then(InvariantStepDto_CheckInvariant(
+      invariantIndex: null == invariantIndex
+          ? _self.invariantIndex
+          : invariantIndex // ignore: cast_nullable_to_non_nullable
+              as int,
+      invariantName: null == invariantName
+          ? _self.invariantName
+          : invariantName // ignore: cast_nullable_to_non_nullable
+              as String,
+    ));
+  }
+}
+
+/// @nodoc
+
+class InvariantStepDto_Finished extends InvariantStepDto {
+  const InvariantStepDto_Finished({required this.report}) : super._();
+
+  final InvariantReportDto report;
+
+  /// Create a copy of InvariantStepDto
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $InvariantStepDto_FinishedCopyWith<InvariantStepDto_Finished> get copyWith =>
+      _$InvariantStepDto_FinishedCopyWithImpl<InvariantStepDto_Finished>(
+          this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is InvariantStepDto_Finished &&
+            (identical(other.report, report) || other.report == report));
+  }
+
+  @override
+  int get hashCode => Object.hash(runtimeType, report);
+
+  @override
+  String toString() {
+    return 'InvariantStepDto.finished(report: $report)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $InvariantStepDto_FinishedCopyWith<$Res>
+    implements $InvariantStepDtoCopyWith<$Res> {
+  factory $InvariantStepDto_FinishedCopyWith(InvariantStepDto_Finished value,
+          $Res Function(InvariantStepDto_Finished) _then) =
+      _$InvariantStepDto_FinishedCopyWithImpl;
+  @useResult
+  $Res call({InvariantReportDto report});
+}
+
+/// @nodoc
+class _$InvariantStepDto_FinishedCopyWithImpl<$Res>
+    implements $InvariantStepDto_FinishedCopyWith<$Res> {
+  _$InvariantStepDto_FinishedCopyWithImpl(this._self, this._then);
+
+  final InvariantStepDto_Finished _self;
+  final $Res Function(InvariantStepDto_Finished) _then;
+
+  /// Create a copy of InvariantStepDto
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({
+    Object? report = null,
+  }) {
+    return _then(InvariantStepDto_Finished(
+      report: null == report
+          ? _self.report
+          : report // ignore: cast_nullable_to_non_nullable
+              as InvariantReportDto,
+    ));
+  }
+}
+
+/// @nodoc
 mixin _$RuntimeValue {
   @override
   bool operator ==(Object other) {

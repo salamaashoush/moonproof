@@ -76,7 +76,7 @@ class MoonproofSdkBridge extends BaseEntrypoint<MoonproofSdkBridgeApi,
   String get codegenVersion => '2.12.0';
 
   @override
-  int get rustContentHash => 380522927;
+  int get rustContentHash => -2078156389;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -88,6 +88,9 @@ class MoonproofSdkBridge extends BaseEntrypoint<MoonproofSdkBridgeApi,
 }
 
 abstract class MoonproofSdkBridgeApi extends BaseApi {
+  StaticAuditReportDto crateApiChainArtifactAssertPrivacyClean(
+      {required Artifact that});
+
   List<String> crateApiChainArtifactCircuits({required Artifact that});
 
   List<String> crateApiChainArtifactLedgerFields({required Artifact that});
@@ -95,6 +98,9 @@ abstract class MoonproofSdkBridgeApi extends BaseApi {
   String crateApiChainArtifactName({required Artifact that});
 
   List<String> crateApiChainArtifactProvableCircuits({required Artifact that});
+
+  StaticAuditReportDto crateApiChainArtifactStaticAudit(
+      {required Artifact that});
 
   List<String> crateApiChainArtifactWitnesses({required Artifact that});
 
@@ -115,8 +121,20 @@ abstract class MoonproofSdkBridgeApi extends BaseApi {
 
   Future<BigInt> crateApiChainChainBeginBatch({required Chain that});
 
+  InvariantSession crateApiChainChainBeginInvariants(
+      {required Chain that,
+      required List<InvariantActionSpecDto> actions,
+      required List<String> invariantNames,
+      required InvariantConfigDto config});
+
   Future<LandedTx?> crateApiChainChainCommitBatch(
       {required Chain that, required BigInt batchId});
+
+  Future<void> crateApiChainChainDeal(
+      {required Chain that,
+      required HolderRef holder,
+      required String amount,
+      String? token});
 
   Future<Contract> crateApiChainChainDeploy(
       {required Chain that, required String contract});
@@ -146,6 +164,9 @@ abstract class MoonproofSdkBridgeApi extends BaseApi {
       required DeployOptions options,
       required WitnessStore witnesses});
 
+  Future<List<ContractStateDiffDto>> crateApiChainChainDiffSince(
+      {required Chain that, required BigInt snapshot});
+
   Future<void> crateApiChainChainFund(
       {required Chain that,
       required HolderRef holder,
@@ -154,6 +175,9 @@ abstract class MoonproofSdkBridgeApi extends BaseApi {
 
   HolderRef crateApiChainChainHolderForAccount(
       {required Chain that, required String name});
+
+  Future<List<LedgerContractSnapshotDto>> crateApiChainChainInspectAllLedgers(
+      {required Chain that});
 
   Future<Contract> crateApiChainChainJoin(
       {required Chain that,
@@ -185,10 +209,35 @@ abstract class MoonproofSdkBridgeApi extends BaseApi {
 
   Future<BigInt> crateApiChainChainNow({required Chain that});
 
+  Future<void> crateApiChainChainPrank(
+      {required Chain that, required Account account});
+
+  Future<String> crateApiChainChainProfilerJson({required Chain that});
+
+  Future<List<CircuitProfileDto>> crateApiChainChainProfilerSummary(
+      {required Chain that});
+
+  Future<String> crateApiChainChainProfilerTable({required Chain that});
+
+  Future<void> crateApiChainChainResetProfiler({required Chain that});
+
   Future<void> crateApiChainChainRevert(
       {required Chain that, required BigInt snapshotId});
 
+  void crateApiChainChainSetZkirCheck(
+      {required Chain that, required bool enabled});
+
   Future<BigInt> crateApiChainChainSnapshot({required Chain that});
+
+  Future<void> crateApiChainChainStartPrank(
+      {required Chain that, required Account account});
+
+  Future<void> crateApiChainChainStopPrank({required Chain that});
+
+  Future<void> crateApiChainChainWarp(
+      {required Chain that, required BigInt timestampSecs});
+
+  bool crateApiChainChainZkirCheckEnabled({required Chain that});
 
   Future<ContractActionTick?> crateApiIndexerContractActionStreamNext(
       {required ContractActionStream that});
@@ -200,6 +249,9 @@ abstract class MoonproofSdkBridgeApi extends BaseApi {
   Contract crateApiChainContractAsAccount(
       {required Contract that, required String name});
 
+  Future<StaticAuditReportDto> crateApiChainContractAssertPrivacyClean(
+      {required Contract that});
+
   Future<RuntimeValue> crateApiChainContractCall(
       {required Contract that,
       required String circuit,
@@ -210,6 +262,16 @@ abstract class MoonproofSdkBridgeApi extends BaseApi {
       required BigInt batchId,
       required String circuit,
       required List<RuntimeValue> args});
+
+  Future<CallWithDiffDto> crateApiChainContractCallWithDiff(
+      {required Contract that,
+      required String circuit,
+      required List<RuntimeValue> args,
+      Account? caller});
+
+  Future<void> crateApiChainContractClearWitnessLog({required Contract that});
+
+  Future<void> crateApiChainContractClearWitnesses({required Contract that});
 
   Future<bool> crateApiChainContractExposesBytes(
       {required Contract that, required List<int> secret});
@@ -246,12 +308,43 @@ abstract class MoonproofSdkBridgeApi extends BaseApi {
   Future<RuntimeValue> crateApiChainContractRead(
       {required Contract that, required String field});
 
+  Future<void> crateApiChainContractRemoveWitness(
+      {required Contract that, required String name});
+
+  Future<void> crateApiChainContractRevertWitnesses(
+      {required Contract that, required BigInt snapshot});
+
+  Future<void> crateApiChainContractSetWitness(
+      {required Contract that,
+      required String name,
+      required RuntimeValue value});
+
+  Future<void> crateApiChainContractSetWitnessSequence(
+      {required Contract that,
+      required String name,
+      required List<RuntimeValue> values});
+
+  Future<void> crateApiChainContractSetWitnessWithState(
+      {required Contract that,
+      required String name,
+      required RuntimeValue value,
+      required RuntimeValue nextPrivateState});
+
+  Future<BigInt> crateApiChainContractSnapshotWitnesses(
+      {required Contract that});
+
   Future<RuntimeValue> crateApiChainContractState({required Contract that});
+
+  Future<StaticAuditReportDto> crateApiChainContractStaticAudit(
+      {required Contract that});
 
   Future<Receipt> crateApiChainContractTx(
       {required Contract that,
       required String circuit,
       required List<RuntimeValue> args});
+
+  Future<List<WitnessCallDto>> crateApiChainContractWitnessCalls(
+      {required Contract that});
 
   Future<DustLedgerEventTick?> crateApiIndexerDustLedgerEventStreamNext(
       {required DustLedgerEventStream that});
@@ -288,6 +381,17 @@ abstract class MoonproofSdkBridgeApi extends BaseApi {
       required String address,
       PlatformInt64? startId});
 
+  Future<InvariantStepDto> crateApiChainInvariantSessionNextStep(
+      {required InvariantSession that});
+
+  Future<void> crateApiChainInvariantSessionSubmitAction(
+      {required InvariantSession that,
+      required bool ok,
+      required String detail});
+
+  Future<void> crateApiChainInvariantSessionSubmitInvariant(
+      {required InvariantSession that, String? violation});
+
   Future<void> crateApiProverProverFetchSrs(
       {required Prover that, required int k});
 
@@ -318,7 +422,13 @@ abstract class MoonproofSdkBridgeApi extends BaseApi {
 
   RuntimeValue crateApiChainReceiptResult({required Receipt that});
 
+  List<ContractStateDiffDto> crateApiChainReceiptStateDiffs(
+      {required Receipt that});
+
   String? crateApiChainReceiptTxHash({required Receipt that});
+
+  List<ZkirCheckReportDto> crateApiChainReceiptZkirReports(
+      {required Receipt that});
 
   Future<ShieldedTxTick?> crateApiIndexerShieldedTxStreamNext(
       {required ShieldedTxStream that});
@@ -494,6 +604,15 @@ abstract class MoonproofSdkBridgeApi extends BaseApi {
   CrossPlatformFinalizerArg
       get rust_arc_decrement_strong_count_IndexerClientPtr;
 
+  RustArcIncrementStrongCountFnType
+      get rust_arc_increment_strong_count_InvariantSession;
+
+  RustArcDecrementStrongCountFnType
+      get rust_arc_decrement_strong_count_InvariantSession;
+
+  CrossPlatformFinalizerArg
+      get rust_arc_decrement_strong_count_InvariantSessionPtr;
+
   RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_Prover;
 
   RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_Prover;
@@ -543,13 +662,39 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   });
 
   @override
-  List<String> crateApiChainArtifactCircuits({required Artifact that}) {
+  StaticAuditReportDto crateApiChainArtifactAssertPrivacyClean(
+      {required Artifact that}) {
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArtifact(
             that, serializer);
         return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_static_audit_report_dto,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainArtifactAssertPrivacyCleanConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainArtifactAssertPrivacyCleanConstMeta =>
+      const TaskConstMeta(
+        debugName: "Artifact_assert_privacy_clean",
+        argNames: ["that"],
+      );
+
+  @override
+  List<String> crateApiChainArtifactCircuits({required Artifact that}) {
+    return handler.executeSync(SyncTask(
+      callFfi: () {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArtifact(
+            that, serializer);
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_String,
@@ -574,7 +719,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArtifact(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_String,
@@ -599,7 +744,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArtifact(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -623,7 +768,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArtifact(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_String,
@@ -642,13 +787,39 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  StaticAuditReportDto crateApiChainArtifactStaticAudit(
+      {required Artifact that}) {
+    return handler.executeSync(SyncTask(
+      callFfi: () {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArtifact(
+            that, serializer);
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_static_audit_report_dto,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiChainArtifactStaticAuditConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainArtifactStaticAuditConstMeta =>
+      const TaskConstMeta(
+        debugName: "Artifact_static_audit",
+        argNames: ["that"],
+      );
+
+  @override
   List<String> crateApiChainArtifactWitnesses({required Artifact that}) {
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArtifact(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_String,
@@ -675,7 +846,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBlockStream(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 6, port: port_);
+            funcId: 8, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_box_autoadd_block_tick,
@@ -703,7 +874,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_u_64(batchId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 7, port: port_);
+            funcId: 9, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -730,7 +901,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
             that, serializer);
         sse_encode_String(name, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_account,
@@ -757,7 +928,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_u_64(seconds, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 9, port: port_);
+            funcId: 11, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -785,7 +956,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_box_autoadd_holder_ref(holder, serializer);
         sse_encode_opt_String(token, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 10, port: port_);
+            funcId: 12, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -810,7 +981,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 11, port: port_);
+            funcId: 13, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_u_64,
@@ -829,6 +1000,39 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  InvariantSession crateApiChainChainBeginInvariants(
+      {required Chain that,
+      required List<InvariantActionSpecDto> actions,
+      required List<String> invariantNames,
+      required InvariantConfigDto config}) {
+    return handler.executeSync(SyncTask(
+      callFfi: () {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        sse_encode_list_invariant_action_spec_dto(actions, serializer);
+        sse_encode_list_String(invariantNames, serializer);
+        sse_encode_box_autoadd_invariant_config_dto(config, serializer);
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+      },
+      codec: SseCodec(
+        decodeSuccessData:
+            sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiChainChainBeginInvariantsConstMeta,
+      argValues: [that, actions, invariantNames, config],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainBeginInvariantsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Chain_begin_invariants",
+        argNames: ["that", "actions", "invariantNames", "config"],
+      );
+
+  @override
   Future<LandedTx?> crateApiChainChainCommitBatch(
       {required Chain that, required BigInt batchId}) {
     return handler.executeNormal(NormalTask(
@@ -838,7 +1042,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_u_64(batchId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 12, port: port_);
+            funcId: 15, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_box_autoadd_landed_tx,
@@ -857,6 +1061,38 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  Future<void> crateApiChainChainDeal(
+      {required Chain that,
+      required HolderRef holder,
+      required String amount,
+      String? token}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        sse_encode_box_autoadd_holder_ref(holder, serializer);
+        sse_encode_String(amount, serializer);
+        sse_encode_opt_String(token, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 16, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainChainDealConstMeta,
+      argValues: [that, holder, amount, token],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainDealConstMeta => const TaskConstMeta(
+        debugName: "Chain_deal",
+        argNames: ["that", "holder", "amount", "token"],
+      );
+
+  @override
   Future<Contract> crateApiChainChainDeploy(
       {required Chain that, required String contract}) {
     return handler.executeNormal(NormalTask(
@@ -866,7 +1102,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_String(contract, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 13, port: port_);
+            funcId: 17, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -895,7 +1131,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArtifact(
             artifact, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 14, port: port_);
+            funcId: 18, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -928,7 +1164,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             artifact, serializer);
         sse_encode_box_autoadd_deploy_options(options, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 15, port: port_);
+            funcId: 19, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -964,7 +1200,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWitnessStore(
             witnesses, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 16, port: port_);
+            funcId: 20, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -996,7 +1232,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(contract, serializer);
         sse_encode_box_autoadd_deploy_options(options, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 17, port: port_);
+            funcId: 21, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1031,7 +1267,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWitnessStore(
             witnesses, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 18, port: port_);
+            funcId: 22, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1051,6 +1287,34 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  Future<List<ContractStateDiffDto>> crateApiChainChainDiffSince(
+      {required Chain that, required BigInt snapshot}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        sse_encode_u_64(snapshot, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 23, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_contract_state_diff_dto,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainChainDiffSinceConstMeta,
+      argValues: [that, snapshot],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainDiffSinceConstMeta =>
+      const TaskConstMeta(
+        debugName: "Chain_diff_since",
+        argNames: ["that", "snapshot"],
+      );
+
+  @override
   Future<void> crateApiChainChainFund(
       {required Chain that,
       required HolderRef holder,
@@ -1065,7 +1329,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(amount, serializer);
         sse_encode_opt_String(token, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 19, port: port_);
+            funcId: 24, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -1091,7 +1355,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
             that, serializer);
         sse_encode_String(name, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_holder_ref,
@@ -1110,6 +1374,33 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  Future<List<LedgerContractSnapshotDto>> crateApiChainChainInspectAllLedgers(
+      {required Chain that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 26, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_ledger_contract_snapshot_dto,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainChainInspectAllLedgersConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainInspectAllLedgersConstMeta =>
+      const TaskConstMeta(
+        debugName: "Chain_inspect_all_ledgers",
+        argNames: ["that"],
+      );
+
+  @override
   Future<Contract> crateApiChainChainJoin(
       {required Chain that,
       required String contract,
@@ -1124,7 +1415,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(address, serializer);
         sse_encode_opt_box_autoadd_runtime_value(privateState, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 21, port: port_);
+            funcId: 27, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1158,7 +1449,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(address, serializer);
         sse_encode_opt_box_autoadd_runtime_value(privateState, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 22, port: port_);
+            funcId: 28, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1196,7 +1487,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWitnessStore(
             witnesses, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 23, port: port_);
+            funcId: 29, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1233,7 +1524,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWitnessStore(
             witnesses, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 24, port: port_);
+            funcId: 30, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1259,7 +1550,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1284,7 +1575,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 26, port: port_);
+            funcId: 32, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_u_64,
@@ -1302,6 +1593,138 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  Future<void> crateApiChainChainPrank(
+      {required Chain that, required Account account}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        sse_encode_box_autoadd_account(account, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 33, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainChainPrankConstMeta,
+      argValues: [that, account],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainPrankConstMeta => const TaskConstMeta(
+        debugName: "Chain_prank",
+        argNames: ["that", "account"],
+      );
+
+  @override
+  Future<String> crateApiChainChainProfilerJson({required Chain that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 34, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_String,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainChainProfilerJsonConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainProfilerJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "Chain_profiler_json",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<List<CircuitProfileDto>> crateApiChainChainProfilerSummary(
+      {required Chain that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 35, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_circuit_profile_dto,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainChainProfilerSummaryConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainProfilerSummaryConstMeta =>
+      const TaskConstMeta(
+        debugName: "Chain_profiler_summary",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<String> crateApiChainChainProfilerTable({required Chain that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 36, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_String,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainChainProfilerTableConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainProfilerTableConstMeta =>
+      const TaskConstMeta(
+        debugName: "Chain_profiler_table",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiChainChainResetProfiler({required Chain that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 37, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainChainResetProfilerConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainResetProfilerConstMeta =>
+      const TaskConstMeta(
+        debugName: "Chain_reset_profiler",
+        argNames: ["that"],
+      );
+
+  @override
   Future<void> crateApiChainChainRevert(
       {required Chain that, required BigInt snapshotId}) {
     return handler.executeNormal(NormalTask(
@@ -1311,7 +1734,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_u_64(snapshotId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 27, port: port_);
+            funcId: 38, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -1329,6 +1752,33 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  void crateApiChainChainSetZkirCheck(
+      {required Chain that, required bool enabled}) {
+    return handler.executeSync(SyncTask(
+      callFfi: () {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        sse_encode_bool(enabled, serializer);
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainChainSetZkirCheckConstMeta,
+      argValues: [that, enabled],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainSetZkirCheckConstMeta =>
+      const TaskConstMeta(
+        debugName: "Chain_set_zkir_check",
+        argNames: ["that", "enabled"],
+      );
+
+  @override
   Future<BigInt> crateApiChainChainSnapshot({required Chain that}) {
     return handler.executeNormal(NormalTask(
       callFfi: (port_) {
@@ -1336,7 +1786,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 28, port: port_);
+            funcId: 40, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_u_64,
@@ -1354,6 +1804,112 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  Future<void> crateApiChainChainStartPrank(
+      {required Chain that, required Account account}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        sse_encode_box_autoadd_account(account, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 41, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainChainStartPrankConstMeta,
+      argValues: [that, account],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainStartPrankConstMeta =>
+      const TaskConstMeta(
+        debugName: "Chain_start_prank",
+        argNames: ["that", "account"],
+      );
+
+  @override
+  Future<void> crateApiChainChainStopPrank({required Chain that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 42, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainChainStopPrankConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainStopPrankConstMeta =>
+      const TaskConstMeta(
+        debugName: "Chain_stop_prank",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiChainChainWarp(
+      {required Chain that, required BigInt timestampSecs}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        sse_encode_u_64(timestampSecs, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 43, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainChainWarpConstMeta,
+      argValues: [that, timestampSecs],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainWarpConstMeta => const TaskConstMeta(
+        debugName: "Chain_warp",
+        argNames: ["that", "timestampSecs"],
+      );
+
+  @override
+  bool crateApiChainChainZkirCheckEnabled({required Chain that}) {
+    return handler.executeSync(SyncTask(
+      callFfi: () {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerChain(
+            that, serializer);
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_bool,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiChainChainZkirCheckEnabledConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainChainZkirCheckEnabledConstMeta =>
+      const TaskConstMeta(
+        debugName: "Chain_zkir_check_enabled",
+        argNames: ["that"],
+      );
+
+  @override
   Future<ContractActionTick?> crateApiIndexerContractActionStreamNext(
       {required ContractActionStream that}) {
     return handler.executeNormal(NormalTask(
@@ -1362,7 +1918,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContractActionStream(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 29, port: port_);
+            funcId: 45, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_box_autoadd_contract_action_tick,
@@ -1387,7 +1943,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_account,
@@ -1412,7 +1968,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1439,7 +1995,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
             that, serializer);
         sse_encode_String(name, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1459,6 +2015,33 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  Future<StaticAuditReportDto> crateApiChainContractAssertPrivacyClean(
+      {required Contract that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 49, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_static_audit_report_dto,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainContractAssertPrivacyCleanConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainContractAssertPrivacyCleanConstMeta =>
+      const TaskConstMeta(
+        debugName: "Contract_assert_privacy_clean",
+        argNames: ["that"],
+      );
+
+  @override
   Future<RuntimeValue> crateApiChainContractCall(
       {required Contract that,
       required String circuit,
@@ -1471,7 +2054,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(circuit, serializer);
         sse_encode_list_runtime_value(args, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 33, port: port_);
+            funcId: 50, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_runtime_value,
@@ -1503,7 +2086,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(circuit, serializer);
         sse_encode_list_runtime_value(args, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 34, port: port_);
+            funcId: 51, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1523,6 +2106,91 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  Future<CallWithDiffDto> crateApiChainContractCallWithDiff(
+      {required Contract that,
+      required String circuit,
+      required List<RuntimeValue> args,
+      Account? caller}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
+            that, serializer);
+        sse_encode_String(circuit, serializer);
+        sse_encode_list_runtime_value(args, serializer);
+        sse_encode_opt_box_autoadd_account(caller, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 52, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_call_with_diff_dto,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainContractCallWithDiffConstMeta,
+      argValues: [that, circuit, args, caller],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainContractCallWithDiffConstMeta =>
+      const TaskConstMeta(
+        debugName: "Contract_call_with_diff",
+        argNames: ["that", "circuit", "args", "caller"],
+      );
+
+  @override
+  Future<void> crateApiChainContractClearWitnessLog({required Contract that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 53, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainContractClearWitnessLogConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainContractClearWitnessLogConstMeta =>
+      const TaskConstMeta(
+        debugName: "Contract_clear_witness_log",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiChainContractClearWitnesses({required Contract that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 54, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainContractClearWitnessesConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainContractClearWitnessesConstMeta =>
+      const TaskConstMeta(
+        debugName: "Contract_clear_witnesses",
+        argNames: ["that"],
+      );
+
+  @override
   Future<bool> crateApiChainContractExposesBytes(
       {required Contract that, required List<int> secret}) {
     return handler.executeNormal(NormalTask(
@@ -1532,7 +2200,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_list_prim_u_8_loose(secret, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 35, port: port_);
+            funcId: 55, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -1560,7 +2228,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_String(secret, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 36, port: port_);
+            funcId: 56, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -1588,7 +2256,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_String(secret, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 37, port: port_);
+            funcId: 57, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -1613,7 +2281,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_holder_ref,
@@ -1646,7 +2314,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_box_autoadd_runtime_value(leaf, serializer);
         sse_encode_opt_box_autoadd_u_64(index, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 39, port: port_);
+            funcId: 59, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_box_autoadd_runtime_value,
@@ -1674,7 +2342,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_list_prim_u_8_loose(domainSep, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 40, port: port_);
+            funcId: 60, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1699,7 +2367,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -1725,7 +2393,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 42, port: port_);
+            funcId: 62, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_runtime_value,
@@ -1756,7 +2424,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(circuit, serializer);
         sse_encode_list_runtime_value(args, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 43, port: port_);
+            funcId: 63, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -1781,7 +2449,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 44, port: port_);
+            funcId: 64, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -1809,7 +2477,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_String(field, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 45, port: port_);
+            funcId: 65, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_runtime_value,
@@ -1827,6 +2495,184 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  Future<void> crateApiChainContractRemoveWitness(
+      {required Contract that, required String name}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
+            that, serializer);
+        sse_encode_String(name, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 66, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainContractRemoveWitnessConstMeta,
+      argValues: [that, name],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainContractRemoveWitnessConstMeta =>
+      const TaskConstMeta(
+        debugName: "Contract_remove_witness",
+        argNames: ["that", "name"],
+      );
+
+  @override
+  Future<void> crateApiChainContractRevertWitnesses(
+      {required Contract that, required BigInt snapshot}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
+            that, serializer);
+        sse_encode_u_64(snapshot, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 67, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainContractRevertWitnessesConstMeta,
+      argValues: [that, snapshot],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainContractRevertWitnessesConstMeta =>
+      const TaskConstMeta(
+        debugName: "Contract_revert_witnesses",
+        argNames: ["that", "snapshot"],
+      );
+
+  @override
+  Future<void> crateApiChainContractSetWitness(
+      {required Contract that,
+      required String name,
+      required RuntimeValue value}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
+            that, serializer);
+        sse_encode_String(name, serializer);
+        sse_encode_box_autoadd_runtime_value(value, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 68, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainContractSetWitnessConstMeta,
+      argValues: [that, name, value],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainContractSetWitnessConstMeta =>
+      const TaskConstMeta(
+        debugName: "Contract_set_witness",
+        argNames: ["that", "name", "value"],
+      );
+
+  @override
+  Future<void> crateApiChainContractSetWitnessSequence(
+      {required Contract that,
+      required String name,
+      required List<RuntimeValue> values}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
+            that, serializer);
+        sse_encode_String(name, serializer);
+        sse_encode_list_runtime_value(values, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 69, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainContractSetWitnessSequenceConstMeta,
+      argValues: [that, name, values],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainContractSetWitnessSequenceConstMeta =>
+      const TaskConstMeta(
+        debugName: "Contract_set_witness_sequence",
+        argNames: ["that", "name", "values"],
+      );
+
+  @override
+  Future<void> crateApiChainContractSetWitnessWithState(
+      {required Contract that,
+      required String name,
+      required RuntimeValue value,
+      required RuntimeValue nextPrivateState}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
+            that, serializer);
+        sse_encode_String(name, serializer);
+        sse_encode_box_autoadd_runtime_value(value, serializer);
+        sse_encode_box_autoadd_runtime_value(nextPrivateState, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 70, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainContractSetWitnessWithStateConstMeta,
+      argValues: [that, name, value, nextPrivateState],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainContractSetWitnessWithStateConstMeta =>
+      const TaskConstMeta(
+        debugName: "Contract_set_witness_with_state",
+        argNames: ["that", "name", "value", "nextPrivateState"],
+      );
+
+  @override
+  Future<BigInt> crateApiChainContractSnapshotWitnesses(
+      {required Contract that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 71, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_u_64,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainContractSnapshotWitnessesConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainContractSnapshotWitnessesConstMeta =>
+      const TaskConstMeta(
+        debugName: "Contract_snapshot_witnesses",
+        argNames: ["that"],
+      );
+
+  @override
   Future<RuntimeValue> crateApiChainContractState({required Contract that}) {
     return handler.executeNormal(NormalTask(
       callFfi: (port_) {
@@ -1834,7 +2680,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 46, port: port_);
+            funcId: 72, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_runtime_value,
@@ -1852,6 +2698,33 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  Future<StaticAuditReportDto> crateApiChainContractStaticAudit(
+      {required Contract that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 73, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_static_audit_report_dto,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainContractStaticAuditConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainContractStaticAuditConstMeta =>
+      const TaskConstMeta(
+        debugName: "Contract_static_audit",
+        argNames: ["that"],
+      );
+
+  @override
   Future<Receipt> crateApiChainContractTx(
       {required Contract that,
       required String circuit,
@@ -1864,7 +2737,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(circuit, serializer);
         sse_encode_list_runtime_value(args, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 47, port: port_);
+            funcId: 74, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1883,6 +2756,33 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  Future<List<WitnessCallDto>> crateApiChainContractWitnessCalls(
+      {required Contract that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerContract(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 75, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_witness_call_dto,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainContractWitnessCallsConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainContractWitnessCallsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Contract_witness_calls",
+        argNames: ["that"],
+      );
+
+  @override
   Future<DustLedgerEventTick?> crateApiIndexerDustLedgerEventStreamNext(
       {required DustLedgerEventStream that}) {
     return handler.executeNormal(NormalTask(
@@ -1891,7 +2791,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDustLedgerEventStream(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 48, port: port_);
+            funcId: 76, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_box_autoadd_dust_ledger_event_tick,
@@ -1919,7 +2819,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_opt_box_autoadd_i_64(height, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 49, port: port_);
+            funcId: 77, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_box_autoadd_block,
@@ -1945,7 +2845,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(httpUrl, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 50, port: port_);
+            funcId: 78, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -1974,7 +2874,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_String(address, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 51, port: port_);
+            funcId: 79, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_box_autoadd_contract_action,
@@ -1999,7 +2899,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -2027,7 +2927,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_opt_box_autoadd_i_64(height, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 53, port: port_);
+            funcId: 81, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2057,7 +2957,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_String(address, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 54, port: port_);
+            funcId: 82, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2088,7 +2988,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_opt_box_autoadd_i_64(startId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 55, port: port_);
+            funcId: 83, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2122,7 +3022,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(sessionId, serializer);
         sse_encode_opt_box_autoadd_i_64(startIndex, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 56, port: port_);
+            funcId: 84, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2155,7 +3055,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(address, serializer);
         sse_encode_opt_box_autoadd_i_64(startId, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 57, port: port_);
+            funcId: 85, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2176,6 +3076,92 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
           );
 
   @override
+  Future<InvariantStepDto> crateApiChainInvariantSessionNextStep(
+      {required InvariantSession that}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+            that, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 86, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_invariant_step_dto,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainInvariantSessionNextStepConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainInvariantSessionNextStepConstMeta =>
+      const TaskConstMeta(
+        debugName: "InvariantSession_next_step",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiChainInvariantSessionSubmitAction(
+      {required InvariantSession that,
+      required bool ok,
+      required String detail}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+            that, serializer);
+        sse_encode_bool(ok, serializer);
+        sse_encode_String(detail, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 87, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainInvariantSessionSubmitActionConstMeta,
+      argValues: [that, ok, detail],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainInvariantSessionSubmitActionConstMeta =>
+      const TaskConstMeta(
+        debugName: "InvariantSession_submit_action",
+        argNames: ["that", "ok", "detail"],
+      );
+
+  @override
+  Future<void> crateApiChainInvariantSessionSubmitInvariant(
+      {required InvariantSession that, String? violation}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+            that, serializer);
+        sse_encode_opt_String(violation, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 88, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiChainInvariantSessionSubmitInvariantConstMeta,
+      argValues: [that, violation],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainInvariantSessionSubmitInvariantConstMeta =>
+      const TaskConstMeta(
+        debugName: "InvariantSession_submit_invariant",
+        argNames: ["that", "violation"],
+      );
+
+  @override
   Future<void> crateApiProverProverFetchSrs(
       {required Prover that, required int k}) {
     return handler.executeNormal(NormalTask(
@@ -2185,7 +3171,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_u_8(k, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 58, port: port_);
+            funcId: 89, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -2209,7 +3195,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 59, port: port_);
+            funcId: 90, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2238,7 +3224,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_list_prim_u_8_loose(payload, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 60, port: port_);
+            funcId: 91, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2264,7 +3250,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_balance_change,
@@ -2289,7 +3275,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_box_autoadd_u_64,
@@ -2314,7 +3300,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_call_effects,
@@ -2339,7 +3325,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_contract_event,
@@ -2365,7 +3351,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
             that, serializer);
         sse_encode_list_prim_u_8_loose(secret, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -2392,7 +3378,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
             that, serializer);
         sse_encode_String(secret, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -2419,7 +3405,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
             that, serializer);
         sse_encode_String(secret, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -2444,7 +3430,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2469,7 +3455,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 100)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_runtime_value,
@@ -2487,13 +3473,39 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  List<ContractStateDiffDto> crateApiChainReceiptStateDiffs(
+      {required Receipt that}) {
+    return handler.executeSync(SyncTask(
+      callFfi: () {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
+            that, serializer);
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 101)!;
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_contract_state_diff_dto,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiChainReceiptStateDiffsConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainReceiptStateDiffsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Receipt_state_diffs",
+        argNames: ["that"],
+      );
+
+  @override
   String? crateApiChainReceiptTxHash({required Receipt that}) {
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 102)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_String,
@@ -2511,6 +3523,32 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       );
 
   @override
+  List<ZkirCheckReportDto> crateApiChainReceiptZkirReports(
+      {required Receipt that}) {
+    return handler.executeSync(SyncTask(
+      callFfi: () {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
+            that, serializer);
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 103)!;
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_list_zkir_check_report_dto,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiChainReceiptZkirReportsConstMeta,
+      argValues: [that],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiChainReceiptZkirReportsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Receipt_zkir_reports",
+        argNames: ["that"],
+      );
+
+  @override
   Future<ShieldedTxTick?> crateApiIndexerShieldedTxStreamNext(
       {required ShieldedTxStream that}) {
     return handler.executeNormal(NormalTask(
@@ -2519,7 +3557,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShieldedTxStream(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 71, port: port_);
+            funcId: 104, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_box_autoadd_shielded_tx_tick,
@@ -2546,7 +3584,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerUnshieldedTxStream(
             that, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 72, port: port_);
+            funcId: 105, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_box_autoadd_unshielded_tx_tick,
@@ -2571,7 +3609,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWitnessStore(
             that, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 106)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -2598,7 +3636,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWitnessStore(
             that, serializer);
         sse_encode_String(name, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 107)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -2628,7 +3666,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
             that, serializer);
         sse_encode_String(name, serializer);
         sse_encode_box_autoadd_runtime_value(value, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 108)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -2655,7 +3693,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWitnessStore(
             that, serializer);
         sse_encode_list_runtime_value_entry(entries, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 109)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -2685,7 +3723,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_list_prim_u_8_loose(runtimeIr, serializer);
         sse_encode_Map_String_list_prim_u_8_strict_None(
             verifierKeys, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 110)!;
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2710,7 +3748,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 78, port: port_);
+            funcId: 111, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2735,7 +3773,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_list_prim_u_8_loose(bytes32, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 112)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2759,7 +3797,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_u_64(value, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 113)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2783,7 +3821,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_list_prim_u_8_loose(leaf, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 81)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 114)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2812,7 +3850,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_u_8(depth, serializer);
         sse_encode_list_list_prim_u_8_strict(leaves, serializer);
         sse_encode_u_32(leafIndex, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 115)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_compact_merkle_path_dto,
@@ -2836,7 +3874,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(label, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 116)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2860,7 +3898,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_list_list_prim_u_8_strict(chunks, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 117)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2885,7 +3923,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_list_list_prim_u_8_strict(fields, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 85)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 118)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2911,7 +3949,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_opt_String(network, serializer);
         sse_encode_opt_String(wallet, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 86, port: port_);
+            funcId: 119, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2939,7 +3977,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_opt_String(network, serializer);
         sse_encode_opt_String(wallet, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 87, port: port_);
+            funcId: 120, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2965,7 +4003,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_box_autoadd_network_endpoint_config(config, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 88, port: port_);
+            funcId: 121, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -2989,7 +4027,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 122)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_opt_String,
@@ -3013,7 +4051,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 90, port: port_);
+            funcId: 123, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_deploy_options,
@@ -3040,7 +4078,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(mnemonic, serializer);
         sse_encode_String(network, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 91, port: port_);
+            funcId: 124, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_derived_addresses,
@@ -3064,7 +4102,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_opt_String(dir, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 125)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -3088,7 +4126,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_u_8(words, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 93, port: port_);
+            funcId: 126, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -3112,7 +4150,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: (port_) {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 94, port: port_);
+            funcId: 127, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -3135,7 +4173,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(hexStr, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 128)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_tx_inspection_dto,
@@ -3167,7 +4205,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(newPassword, serializer);
         sse_encode_opt_String(dataDir, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 96, port: port_);
+            funcId: 129, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_keystore_summary,
@@ -3201,7 +4239,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(network, serializer);
         sse_encode_opt_String(dataDir, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 97, port: port_);
+            funcId: 130, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_keystore_summary,
@@ -3228,7 +4266,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(name, serializer);
         sse_encode_opt_String(dataDir, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 98, port: port_);
+            funcId: 131, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -3256,7 +4294,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(password, serializer);
         sse_encode_opt_String(dataDir, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 99, port: port_);
+            funcId: 132, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -3282,7 +4320,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_opt_String(dataDir, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 100, port: port_);
+            funcId: 133, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_keystore_summary,
@@ -3309,7 +4347,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(name, serializer);
         sse_encode_opt_String(dataDir, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 101, port: port_);
+            funcId: 134, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_keystore_summary,
@@ -3337,7 +4375,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         sse_encode_String(password, serializer);
         sse_encode_opt_String(dataDir, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 102, port: port_);
+            funcId: 135, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -3361,7 +4399,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(path, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 103)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 136)!;
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -3384,7 +4422,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 104)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 137)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_list_String,
@@ -3407,7 +4445,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 105)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 138)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_String,
@@ -3432,7 +4470,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(location, serializer);
         pdeCallFfi(generalizedFrbRustBinding, serializer,
-            funcId: 106, port: port_);
+            funcId: 139, port: port_);
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_unit,
@@ -3455,7 +4493,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 107)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 140)!;
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -3479,7 +4517,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(projectRoot, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 108)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 141)!;
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -3502,7 +4540,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 109)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 142)!;
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -3527,7 +4565,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(phrase, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 110)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 143)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_bool,
@@ -3550,7 +4588,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 111)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 144)!;
       },
       codec: SseCodec(
         decodeSuccessData:
@@ -3575,7 +4613,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(json, serializer);
-        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 112)!;
+        return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 145)!;
       },
       codec: SseCodec(
         decodeSuccessData: sse_decode_u_8,
@@ -3645,6 +4683,14 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   RustArcDecrementStrongCountFnType
       get rust_arc_decrement_strong_count_IndexerClient => wire
           .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient;
+
+  RustArcIncrementStrongCountFnType
+      get rust_arc_increment_strong_count_InvariantSession => wire
+          .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession;
+
+  RustArcDecrementStrongCountFnType
+      get rust_arc_decrement_strong_count_InvariantSession => wire
+          .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession;
 
   RustArcIncrementStrongCountFnType
       get rust_arc_increment_strong_count_Prover => wire
@@ -3749,6 +4795,14 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  InvariantSession
+      dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return InvariantSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   Prover
       dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProver(
           dynamic raw) {
@@ -3842,6 +4896,14 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
           dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return IndexerClientImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  InvariantSession
+      dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return InvariantSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -3950,6 +5012,14 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  InvariantSession
+      dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return InvariantSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   Prover
       dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProver(
           dynamic raw) {
@@ -3996,6 +5066,12 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  BigInt dco_decode_U128(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BigInt.parse(raw);
+  }
+
+  @protected
   Account dco_decode_account(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -4005,6 +5081,20 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       name: dco_decode_String(arr[0]),
       coinPublicKeyHex: dco_decode_String(arr[1]),
       userAddressHex: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  ActionRecordDto dco_decode_action_record_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return ActionRecordDto(
+      stepIndex: dco_decode_u_32(arr[0]),
+      actionName: dco_decode_String(arr[1]),
+      detail: dco_decode_String(arr[2]),
+      reverted: dco_decode_bool(arr[3]),
     );
   }
 
@@ -4073,6 +5163,12 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  Account dco_decode_box_autoadd_account(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_account(raw);
+  }
+
+  @protected
   Block dco_decode_box_autoadd_block(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_block(raw);
@@ -4128,6 +5224,25 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  InvariantConfigDto dco_decode_box_autoadd_invariant_config_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_invariant_config_dto(raw);
+  }
+
+  @protected
+  InvariantFailureDto dco_decode_box_autoadd_invariant_failure_dto(
+      dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_invariant_failure_dto(raw);
+  }
+
+  @protected
+  InvariantReportDto dco_decode_box_autoadd_invariant_report_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_invariant_report_dto(raw);
+  }
+
+  @protected
   LandedTx dco_decode_box_autoadd_landed_tx(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_landed_tx(raw);
@@ -4150,6 +5265,12 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   ShieldedTxTick dco_decode_box_autoadd_shielded_tx_tick(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_shielded_tx_tick(raw);
+  }
+
+  @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -4178,6 +5299,48 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       claimedUnshieldedSpends: dco_decode_usize(arr[4]),
       mintedShielded: dco_decode_usize(arr[5]),
       mintedUnshielded: dco_decode_usize(arr[6]),
+    );
+  }
+
+  @protected
+  CallWithDiffDto dco_decode_call_with_diff_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return CallWithDiffDto(
+      receipt:
+          dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
+              arr[0]),
+      diffs: dco_decode_list_contract_state_diff_dto(arr[1]),
+    );
+  }
+
+  @protected
+  CircuitProfileDto dco_decode_circuit_profile_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 18)
+      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
+    return CircuitProfileDto(
+      contract: dco_decode_String(arr[0]),
+      circuit: dco_decode_String(arr[1]),
+      calls: dco_decode_u_64(arr[2]),
+      failures: dco_decode_u_64(arr[3]),
+      minUs: dco_decode_u_64(arr[4]),
+      avgUs: dco_decode_u_64(arr[5]),
+      p95Us: dco_decode_u_64(arr[6]),
+      maxUs: dco_decode_u_64(arr[7]),
+      avgPublicOps: dco_decode_u_64(arr[8]),
+      avgPopeqReads: dco_decode_u_64(arr[9]),
+      avgPrivateOutputs: dco_decode_u_64(arr[10]),
+      avgEmittedEvents: dco_decode_u_64(arr[11]),
+      avgComputeTime: dco_decode_U128(arr[12]),
+      avgReadTime: dco_decode_U128(arr[13]),
+      avgBytesWritten: dco_decode_U128(arr[14]),
+      avgBytesDeleted: dco_decode_U128(arr[15]),
+      zkirInstructions: dco_decode_opt_box_autoadd_u_64(arr[16]),
+      halo2K: dco_decode_opt_box_autoadd_u_32(arr[17]),
     );
   }
 
@@ -4271,6 +5434,21 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  ContractStateDiffDto dco_decode_contract_state_diff_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return ContractStateDiffDto(
+      contractName: dco_decode_String(arr[0]),
+      contractAddress: dco_decode_String(arr[1]),
+      changes: dco_decode_list_field_change_dto(arr[2]),
+      pretty: dco_decode_String(arr[3]),
+      isEmpty: dco_decode_bool(arr[4]),
+    );
+  }
+
+  @protected
   DeployOptions dco_decode_deploy_options(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -4314,6 +5492,20 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  FieldChangeDto dco_decode_field_change_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return FieldChangeDto(
+      field: dco_decode_String(arr[0]),
+      kind: dco_decode_String(arr[1]),
+      before: dco_decode_opt_String(arr[2]),
+      after: dco_decode_opt_String(arr[3]),
+    );
+  }
+
+  @protected
   HolderRef dco_decode_holder_ref(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     switch (raw[0]) {
@@ -4334,6 +5526,91 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   PlatformInt64 dco_decode_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dcoDecodeI64(raw);
+  }
+
+  @protected
+  InvariantActionSpecDto dco_decode_invariant_action_spec_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return InvariantActionSpecDto(
+      name: dco_decode_String(arr[0]),
+      weight: dco_decode_u_32(arr[1]),
+    );
+  }
+
+  @protected
+  InvariantConfigDto dco_decode_invariant_config_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return InvariantConfigDto(
+      runs: dco_decode_u_32(arr[0]),
+      depth: dco_decode_u_32(arr[1]),
+      seed: dco_decode_u_64(arr[2]),
+      shrinkBudget: dco_decode_u_32(arr[3]),
+      failFast: dco_decode_bool(arr[4]),
+    );
+  }
+
+  @protected
+  InvariantFailureDto dco_decode_invariant_failure_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return InvariantFailureDto(
+      seed: dco_decode_u_64(arr[0]),
+      runIndex: dco_decode_u_32(arr[1]),
+      invariantName: dco_decode_String(arr[2]),
+      message: dco_decode_String(arr[3]),
+      originalSequence: dco_decode_list_action_record_dto(arr[4]),
+      minimalSequence: dco_decode_list_action_record_dto(arr[5]),
+      stateDiffs: dco_decode_list_contract_state_diff_dto(arr[6]),
+    );
+  }
+
+  @protected
+  InvariantReportDto dco_decode_invariant_report_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return InvariantReportDto(
+      runsExecuted: dco_decode_u_32(arr[0]),
+      stepsExecuted: dco_decode_u_32(arr[1]),
+      revertsIgnored: dco_decode_u_32(arr[2]),
+      passed: dco_decode_bool(arr[3]),
+      pretty: dco_decode_String(arr[4]),
+      failure: dco_decode_opt_box_autoadd_invariant_failure_dto(arr[5]),
+    );
+  }
+
+  @protected
+  InvariantStepDto dco_decode_invariant_step_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return InvariantStepDto_RunAction(
+          actionIndex: dco_decode_u_32(raw[1]),
+          actionName: dco_decode_String(raw[2]),
+          stepSeed: dco_decode_u_64(raw[3]),
+          stepIndex: dco_decode_u_32(raw[4]),
+        );
+      case 1:
+        return InvariantStepDto_CheckInvariant(
+          invariantIndex: dco_decode_u_32(raw[1]),
+          invariantName: dco_decode_String(raw[2]),
+        );
+      case 2:
+        return InvariantStepDto_Finished(
+          report: dco_decode_box_autoadd_invariant_report_dto(raw[1]),
+        );
+      default:
+        throw Exception("unreachable");
+    }
   }
 
   @protected
@@ -4369,15 +5646,41 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  LedgerContractSnapshotDto dco_decode_ledger_contract_snapshot_dto(
+      dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return LedgerContractSnapshotDto(
+      contractName: dco_decode_String(arr[0]),
+      contractAddress: dco_decode_String(arr[1]),
+      fields: dco_decode_list_runtime_value_entry(arr[2]),
+    );
+  }
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_String).toList();
   }
 
   @protected
+  List<ActionRecordDto> dco_decode_list_action_record_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_action_record_dto).toList();
+  }
+
+  @protected
   List<BalanceChange> dco_decode_list_balance_change(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_balance_change).toList();
+  }
+
+  @protected
+  List<CircuitProfileDto> dco_decode_list_circuit_profile_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_circuit_profile_dto).toList();
   }
 
   @protected
@@ -4402,9 +5705,42 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  List<ContractStateDiffDto> dco_decode_list_contract_state_diff_dto(
+      dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_contract_state_diff_dto)
+        .toList();
+  }
+
+  @protected
+  List<FieldChangeDto> dco_decode_list_field_change_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_field_change_dto).toList();
+  }
+
+  @protected
+  List<InvariantActionSpecDto> dco_decode_list_invariant_action_spec_dto(
+      dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_invariant_action_spec_dto)
+        .toList();
+  }
+
+  @protected
   List<KeystoreSummary> dco_decode_list_keystore_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_keystore_summary).toList();
+  }
+
+  @protected
+  List<LedgerContractSnapshotDto> dco_decode_list_ledger_contract_snapshot_dto(
+      dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_ledger_contract_snapshot_dto)
+        .toList();
   }
 
   @protected
@@ -4447,6 +5783,12 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  List<StaticFindingDto> dco_decode_list_static_finding_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_static_finding_dto).toList();
+  }
+
+  @protected
   List<TxActionDto> dco_decode_list_tx_action_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_tx_action_dto).toList();
@@ -4456,6 +5798,20 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   List<TxIntentDto> dco_decode_list_tx_intent_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_tx_intent_dto).toList();
+  }
+
+  @protected
+  List<WitnessCallDto> dco_decode_list_witness_call_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_witness_call_dto).toList();
+  }
+
+  @protected
+  List<ZkirCheckReportDto> dco_decode_list_zkir_check_report_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_zkir_check_report_dto)
+        .toList();
   }
 
   @protected
@@ -4478,6 +5834,12 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  Account? dco_decode_opt_box_autoadd_account(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_account(raw);
   }
 
   @protected
@@ -4529,6 +5891,15 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  InvariantFailureDto? dco_decode_opt_box_autoadd_invariant_failure_dto(
+      dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_invariant_failure_dto(raw);
+  }
+
+  @protected
   LandedTx? dco_decode_opt_box_autoadd_landed_tx(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_landed_tx(raw);
@@ -4544,6 +5915,12 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   ShieldedTxTick? dco_decode_opt_box_autoadd_shielded_tx_tick(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_shielded_tx_tick(raw);
+  }
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
   }
 
   @protected
@@ -4640,6 +6017,41 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  StaticAuditReportDto dco_decode_static_audit_report_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return StaticAuditReportDto(
+      contractName: dco_decode_String(arr[0]),
+      circuitsAnalyzed: dco_decode_u_32(arr[1]),
+      witnessesFound: dco_decode_list_String(arr[2]),
+      clean: dco_decode_bool(arr[3]),
+      findings: dco_decode_list_static_finding_dto(arr[4]),
+      pretty: dco_decode_String(arr[5]),
+    );
+  }
+
+  @protected
+  StaticFindingDto dco_decode_static_finding_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return StaticFindingDto(
+      rule: dco_decode_String(arr[0]),
+      ruleSlug: dco_decode_String(arr[1]),
+      severity: dco_decode_String(arr[2]),
+      contract: dco_decode_String(arr[3]),
+      circuit: dco_decode_String(arr[4]),
+      source: dco_decode_String(arr[5]),
+      sink: dco_decode_String(arr[6]),
+      detail: dco_decode_String(arr[7]),
+      remediation: dco_decode_String(arr[8]),
+    );
+  }
+
+  @protected
   TxActionDto dco_decode_tx_action_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     switch (raw[0]) {
@@ -4731,6 +6143,38 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  WitnessCallDto dco_decode_witness_call_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return WitnessCallDto(
+      name: dco_decode_String(arr[0]),
+      args: dco_decode_runtime_value(arr[1]),
+      observed: dco_decode_runtime_value(arr[2]),
+      nextPrivateState: dco_decode_runtime_value(arr[3]),
+    );
+  }
+
+  @protected
+  ZkirCheckReportDto dco_decode_zkir_check_report_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return ZkirCheckReportDto(
+      circuit: dco_decode_String(arr[0]),
+      passed: dco_decode_bool(arr[1]),
+      k: dco_decode_u_32(arr[2]),
+      instructionCount: dco_decode_u_64(arr[3]),
+      publicInputCount: dco_decode_u_64(arr[4]),
+      guardedSkippedOps: dco_decode_u_64(arr[5]),
+      privateTranscriptAtoms: dco_decode_u_64(arr[6]),
+      error: dco_decode_opt_String(arr[7]),
+    );
+  }
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_String(deserializer);
@@ -4797,6 +6241,15 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
           SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return IndexerClientImpl.frbInternalSseDecode(
+        sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+  }
+
+  @protected
+  InvariantSession
+      sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return InvariantSessionImpl.frbInternalSseDecode(
         sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
   }
 
@@ -4905,6 +6358,15 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
           SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return IndexerClientImpl.frbInternalSseDecode(
+        sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+  }
+
+  @protected
+  InvariantSession
+      sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return InvariantSessionImpl.frbInternalSseDecode(
         sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
   }
 
@@ -5026,6 +6488,15 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  InvariantSession
+      sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return InvariantSessionImpl.frbInternalSseDecode(
+        sse_decode_usize(deserializer), sse_decode_i_32(deserializer));
+  }
+
+  @protected
   Prover
       sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProver(
           SseDeserializer deserializer) {
@@ -5078,6 +6549,13 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  BigInt sse_decode_U128(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_String(deserializer);
+    return BigInt.parse(inner);
+  }
+
+  @protected
   Account sse_decode_account(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
@@ -5087,6 +6565,20 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         name: var_name,
         coinPublicKeyHex: var_coinPublicKeyHex,
         userAddressHex: var_userAddressHex);
+  }
+
+  @protected
+  ActionRecordDto sse_decode_action_record_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_stepIndex = sse_decode_u_32(deserializer);
+    var var_actionName = sse_decode_String(deserializer);
+    var var_detail = sse_decode_String(deserializer);
+    var var_reverted = sse_decode_bool(deserializer);
+    return ActionRecordDto(
+        stepIndex: var_stepIndex,
+        actionName: var_actionName,
+        detail: var_detail,
+        reverted: var_reverted);
   }
 
   @protected
@@ -5152,6 +6644,12 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  Account sse_decode_box_autoadd_account(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_account(deserializer));
+  }
+
+  @protected
   Block sse_decode_box_autoadd_block(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_block(deserializer));
@@ -5210,6 +6708,27 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  InvariantConfigDto sse_decode_box_autoadd_invariant_config_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_invariant_config_dto(deserializer));
+  }
+
+  @protected
+  InvariantFailureDto sse_decode_box_autoadd_invariant_failure_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_invariant_failure_dto(deserializer));
+  }
+
+  @protected
+  InvariantReportDto sse_decode_box_autoadd_invariant_report_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_invariant_report_dto(deserializer));
+  }
+
+  @protected
   LandedTx sse_decode_box_autoadd_landed_tx(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_landed_tx(deserializer));
@@ -5234,6 +6753,12 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
       SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_shielded_tx_tick(deserializer));
+  }
+
+  @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_32(deserializer));
   }
 
   @protected
@@ -5270,6 +6795,59 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         claimedUnshieldedSpends: var_claimedUnshieldedSpends,
         mintedShielded: var_mintedShielded,
         mintedUnshielded: var_mintedUnshielded);
+  }
+
+  @protected
+  CallWithDiffDto sse_decode_call_with_diff_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_receipt =
+        sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
+            deserializer);
+    var var_diffs = sse_decode_list_contract_state_diff_dto(deserializer);
+    return CallWithDiffDto(receipt: var_receipt, diffs: var_diffs);
+  }
+
+  @protected
+  CircuitProfileDto sse_decode_circuit_profile_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_contract = sse_decode_String(deserializer);
+    var var_circuit = sse_decode_String(deserializer);
+    var var_calls = sse_decode_u_64(deserializer);
+    var var_failures = sse_decode_u_64(deserializer);
+    var var_minUs = sse_decode_u_64(deserializer);
+    var var_avgUs = sse_decode_u_64(deserializer);
+    var var_p95Us = sse_decode_u_64(deserializer);
+    var var_maxUs = sse_decode_u_64(deserializer);
+    var var_avgPublicOps = sse_decode_u_64(deserializer);
+    var var_avgPopeqReads = sse_decode_u_64(deserializer);
+    var var_avgPrivateOutputs = sse_decode_u_64(deserializer);
+    var var_avgEmittedEvents = sse_decode_u_64(deserializer);
+    var var_avgComputeTime = sse_decode_U128(deserializer);
+    var var_avgReadTime = sse_decode_U128(deserializer);
+    var var_avgBytesWritten = sse_decode_U128(deserializer);
+    var var_avgBytesDeleted = sse_decode_U128(deserializer);
+    var var_zkirInstructions = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_halo2K = sse_decode_opt_box_autoadd_u_32(deserializer);
+    return CircuitProfileDto(
+        contract: var_contract,
+        circuit: var_circuit,
+        calls: var_calls,
+        failures: var_failures,
+        minUs: var_minUs,
+        avgUs: var_avgUs,
+        p95Us: var_p95Us,
+        maxUs: var_maxUs,
+        avgPublicOps: var_avgPublicOps,
+        avgPopeqReads: var_avgPopeqReads,
+        avgPrivateOutputs: var_avgPrivateOutputs,
+        avgEmittedEvents: var_avgEmittedEvents,
+        avgComputeTime: var_avgComputeTime,
+        avgReadTime: var_avgReadTime,
+        avgBytesWritten: var_avgBytesWritten,
+        avgBytesDeleted: var_avgBytesDeleted,
+        zkirInstructions: var_zkirInstructions,
+        halo2K: var_halo2K);
   }
 
   @protected
@@ -5367,6 +6945,23 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  ContractStateDiffDto sse_decode_contract_state_diff_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_contractName = sse_decode_String(deserializer);
+    var var_contractAddress = sse_decode_String(deserializer);
+    var var_changes = sse_decode_list_field_change_dto(deserializer);
+    var var_pretty = sse_decode_String(deserializer);
+    var var_isEmpty = sse_decode_bool(deserializer);
+    return ContractStateDiffDto(
+        contractName: var_contractName,
+        contractAddress: var_contractAddress,
+        changes: var_changes,
+        pretty: var_pretty,
+        isEmpty: var_isEmpty);
+  }
+
+  @protected
   DeployOptions sse_decode_deploy_options(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_account = sse_decode_opt_String(deserializer);
@@ -5408,6 +7003,17 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  FieldChangeDto sse_decode_field_change_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field = sse_decode_String(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    var var_before = sse_decode_opt_String(deserializer);
+    var var_after = sse_decode_opt_String(deserializer);
+    return FieldChangeDto(
+        field: var_field, kind: var_kind, before: var_before, after: var_after);
+  }
+
+  @protected
   HolderRef sse_decode_holder_ref(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -5428,6 +7034,104 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getPlatformInt64();
+  }
+
+  @protected
+  InvariantActionSpecDto sse_decode_invariant_action_spec_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_weight = sse_decode_u_32(deserializer);
+    return InvariantActionSpecDto(name: var_name, weight: var_weight);
+  }
+
+  @protected
+  InvariantConfigDto sse_decode_invariant_config_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_runs = sse_decode_u_32(deserializer);
+    var var_depth = sse_decode_u_32(deserializer);
+    var var_seed = sse_decode_u_64(deserializer);
+    var var_shrinkBudget = sse_decode_u_32(deserializer);
+    var var_failFast = sse_decode_bool(deserializer);
+    return InvariantConfigDto(
+        runs: var_runs,
+        depth: var_depth,
+        seed: var_seed,
+        shrinkBudget: var_shrinkBudget,
+        failFast: var_failFast);
+  }
+
+  @protected
+  InvariantFailureDto sse_decode_invariant_failure_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_seed = sse_decode_u_64(deserializer);
+    var var_runIndex = sse_decode_u_32(deserializer);
+    var var_invariantName = sse_decode_String(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    var var_originalSequence = sse_decode_list_action_record_dto(deserializer);
+    var var_minimalSequence = sse_decode_list_action_record_dto(deserializer);
+    var var_stateDiffs = sse_decode_list_contract_state_diff_dto(deserializer);
+    return InvariantFailureDto(
+        seed: var_seed,
+        runIndex: var_runIndex,
+        invariantName: var_invariantName,
+        message: var_message,
+        originalSequence: var_originalSequence,
+        minimalSequence: var_minimalSequence,
+        stateDiffs: var_stateDiffs);
+  }
+
+  @protected
+  InvariantReportDto sse_decode_invariant_report_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_runsExecuted = sse_decode_u_32(deserializer);
+    var var_stepsExecuted = sse_decode_u_32(deserializer);
+    var var_revertsIgnored = sse_decode_u_32(deserializer);
+    var var_passed = sse_decode_bool(deserializer);
+    var var_pretty = sse_decode_String(deserializer);
+    var var_failure =
+        sse_decode_opt_box_autoadd_invariant_failure_dto(deserializer);
+    return InvariantReportDto(
+        runsExecuted: var_runsExecuted,
+        stepsExecuted: var_stepsExecuted,
+        revertsIgnored: var_revertsIgnored,
+        passed: var_passed,
+        pretty: var_pretty,
+        failure: var_failure);
+  }
+
+  @protected
+  InvariantStepDto sse_decode_invariant_step_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_actionIndex = sse_decode_u_32(deserializer);
+        var var_actionName = sse_decode_String(deserializer);
+        var var_stepSeed = sse_decode_u_64(deserializer);
+        var var_stepIndex = sse_decode_u_32(deserializer);
+        return InvariantStepDto_RunAction(
+            actionIndex: var_actionIndex,
+            actionName: var_actionName,
+            stepSeed: var_stepSeed,
+            stepIndex: var_stepIndex);
+      case 1:
+        var var_invariantIndex = sse_decode_u_32(deserializer);
+        var var_invariantName = sse_decode_String(deserializer);
+        return InvariantStepDto_CheckInvariant(
+            invariantIndex: var_invariantIndex,
+            invariantName: var_invariantName);
+      case 2:
+        var var_report =
+            sse_decode_box_autoadd_invariant_report_dto(deserializer);
+        return InvariantStepDto_Finished(report: var_report);
+      default:
+        throw UnimplementedError('');
+    }
   }
 
   @protected
@@ -5465,6 +7169,19 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  LedgerContractSnapshotDto sse_decode_ledger_contract_snapshot_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_contractName = sse_decode_String(deserializer);
+    var var_contractAddress = sse_decode_String(deserializer);
+    var var_fields = sse_decode_list_runtime_value_entry(deserializer);
+    return LedgerContractSnapshotDto(
+        contractName: var_contractName,
+        contractAddress: var_contractAddress,
+        fields: var_fields);
+  }
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -5472,6 +7189,19 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     var ans_ = <String>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<ActionRecordDto> sse_decode_list_action_record_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ActionRecordDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_action_record_dto(deserializer));
     }
     return ans_;
   }
@@ -5485,6 +7215,19 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     var ans_ = <BalanceChange>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_balance_change(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CircuitProfileDto> sse_decode_list_circuit_profile_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CircuitProfileDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_circuit_profile_dto(deserializer));
     }
     return ans_;
   }
@@ -5529,6 +7272,45 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  List<ContractStateDiffDto> sse_decode_list_contract_state_diff_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ContractStateDiffDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_contract_state_diff_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<FieldChangeDto> sse_decode_list_field_change_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <FieldChangeDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_field_change_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<InvariantActionSpecDto> sse_decode_list_invariant_action_spec_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <InvariantActionSpecDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_invariant_action_spec_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<KeystoreSummary> sse_decode_list_keystore_summary(
       SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -5537,6 +7319,19 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     var ans_ = <KeystoreSummary>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_keystore_summary(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<LedgerContractSnapshotDto> sse_decode_list_ledger_contract_snapshot_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <LedgerContractSnapshotDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_ledger_contract_snapshot_dto(deserializer));
     }
     return ans_;
   }
@@ -5608,6 +7403,19 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  List<StaticFindingDto> sse_decode_list_static_finding_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <StaticFindingDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_static_finding_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<TxActionDto> sse_decode_list_tx_action_dto(
       SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -5629,6 +7437,32 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     var ans_ = <TxIntentDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_tx_intent_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<WitnessCallDto> sse_decode_list_witness_call_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <WitnessCallDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_witness_call_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<ZkirCheckReportDto> sse_decode_list_zkir_check_report_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ZkirCheckReportDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_zkir_check_report_dto(deserializer));
     }
     return ans_;
   }
@@ -5658,6 +7492,17 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  Account? sse_decode_opt_box_autoadd_account(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_account(deserializer));
     } else {
       return null;
     }
@@ -5745,6 +7590,18 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  InvariantFailureDto? sse_decode_opt_box_autoadd_invariant_failure_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_invariant_failure_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   LandedTx? sse_decode_opt_box_autoadd_landed_tx(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -5774,6 +7631,17 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_shielded_tx_tick(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_32(deserializer));
     } else {
       return null;
     }
@@ -5881,6 +7749,49 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  StaticAuditReportDto sse_decode_static_audit_report_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_contractName = sse_decode_String(deserializer);
+    var var_circuitsAnalyzed = sse_decode_u_32(deserializer);
+    var var_witnessesFound = sse_decode_list_String(deserializer);
+    var var_clean = sse_decode_bool(deserializer);
+    var var_findings = sse_decode_list_static_finding_dto(deserializer);
+    var var_pretty = sse_decode_String(deserializer);
+    return StaticAuditReportDto(
+        contractName: var_contractName,
+        circuitsAnalyzed: var_circuitsAnalyzed,
+        witnessesFound: var_witnessesFound,
+        clean: var_clean,
+        findings: var_findings,
+        pretty: var_pretty);
+  }
+
+  @protected
+  StaticFindingDto sse_decode_static_finding_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_rule = sse_decode_String(deserializer);
+    var var_ruleSlug = sse_decode_String(deserializer);
+    var var_severity = sse_decode_String(deserializer);
+    var var_contract = sse_decode_String(deserializer);
+    var var_circuit = sse_decode_String(deserializer);
+    var var_source = sse_decode_String(deserializer);
+    var var_sink = sse_decode_String(deserializer);
+    var var_detail = sse_decode_String(deserializer);
+    var var_remediation = sse_decode_String(deserializer);
+    return StaticFindingDto(
+        rule: var_rule,
+        ruleSlug: var_ruleSlug,
+        severity: var_severity,
+        contract: var_contract,
+        circuit: var_circuit,
+        source: var_source,
+        sink: var_sink,
+        detail: var_detail,
+        remediation: var_remediation);
+  }
+
+  @protected
   TxActionDto sse_decode_tx_action_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -5975,6 +7886,43 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  WitnessCallDto sse_decode_witness_call_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_args = sse_decode_runtime_value(deserializer);
+    var var_observed = sse_decode_runtime_value(deserializer);
+    var var_nextPrivateState = sse_decode_runtime_value(deserializer);
+    return WitnessCallDto(
+        name: var_name,
+        args: var_args,
+        observed: var_observed,
+        nextPrivateState: var_nextPrivateState);
+  }
+
+  @protected
+  ZkirCheckReportDto sse_decode_zkir_check_report_dto(
+      SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_circuit = sse_decode_String(deserializer);
+    var var_passed = sse_decode_bool(deserializer);
+    var var_k = sse_decode_u_32(deserializer);
+    var var_instructionCount = sse_decode_u_64(deserializer);
+    var var_publicInputCount = sse_decode_u_64(deserializer);
+    var var_guardedSkippedOps = sse_decode_u_64(deserializer);
+    var var_privateTranscriptAtoms = sse_decode_u_64(deserializer);
+    var var_error = sse_decode_opt_String(deserializer);
+    return ZkirCheckReportDto(
+        circuit: var_circuit,
+        passed: var_passed,
+        k: var_k,
+        instructionCount: var_instructionCount,
+        publicInputCount: var_publicInputCount,
+        guardedSkippedOps: var_guardedSkippedOps,
+        privateTranscriptAtoms: var_privateTranscriptAtoms,
+        error: var_error);
+  }
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
@@ -6050,6 +7998,16 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
         (self as IndexerClientImpl).frbInternalSseEncode(move: true),
+        serializer);
+  }
+
+  @protected
+  void
+      sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          InvariantSession self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+        (self as InvariantSessionImpl).frbInternalSseEncode(move: true),
         serializer);
   }
 
@@ -6165,6 +8123,16 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
         (self as IndexerClientImpl).frbInternalSseEncode(move: false),
+        serializer);
+  }
+
+  @protected
+  void
+      sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          InvariantSession self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+        (self as InvariantSessionImpl).frbInternalSseEncode(move: false),
         serializer);
   }
 
@@ -6292,6 +8260,16 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
 
   @protected
   void
+      sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          InvariantSession self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+        (self as InvariantSessionImpl).frbInternalSseEncode(move: null),
+        serializer);
+  }
+
+  @protected
+  void
       sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProver(
           Prover self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -6345,11 +8323,27 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_U128(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.toString(), serializer);
+  }
+
+  @protected
   void sse_encode_account(Account self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.coinPublicKeyHex, serializer);
     sse_encode_String(self.userAddressHex, serializer);
+  }
+
+  @protected
+  void sse_encode_action_record_dto(
+      ActionRecordDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.stepIndex, serializer);
+    sse_encode_String(self.actionName, serializer);
+    sse_encode_String(self.detail, serializer);
+    sse_encode_bool(self.reverted, serializer);
   }
 
   @protected
@@ -6394,6 +8388,12 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_account(Account self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_account(self, serializer);
   }
 
   @protected
@@ -6459,6 +8459,27 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_invariant_config_dto(
+      InvariantConfigDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_invariant_config_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_invariant_failure_dto(
+      InvariantFailureDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_invariant_failure_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_invariant_report_dto(
+      InvariantReportDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_invariant_report_dto(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_landed_tx(
       LandedTx self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -6487,6 +8508,12 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self, serializer);
@@ -6511,6 +8538,39 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     sse_encode_usize(self.claimedUnshieldedSpends, serializer);
     sse_encode_usize(self.mintedShielded, serializer);
     sse_encode_usize(self.mintedUnshielded, serializer);
+  }
+
+  @protected
+  void sse_encode_call_with_diff_dto(
+      CallWithDiffDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReceipt(
+        self.receipt, serializer);
+    sse_encode_list_contract_state_diff_dto(self.diffs, serializer);
+  }
+
+  @protected
+  void sse_encode_circuit_profile_dto(
+      CircuitProfileDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.contract, serializer);
+    sse_encode_String(self.circuit, serializer);
+    sse_encode_u_64(self.calls, serializer);
+    sse_encode_u_64(self.failures, serializer);
+    sse_encode_u_64(self.minUs, serializer);
+    sse_encode_u_64(self.avgUs, serializer);
+    sse_encode_u_64(self.p95Us, serializer);
+    sse_encode_u_64(self.maxUs, serializer);
+    sse_encode_u_64(self.avgPublicOps, serializer);
+    sse_encode_u_64(self.avgPopeqReads, serializer);
+    sse_encode_u_64(self.avgPrivateOutputs, serializer);
+    sse_encode_u_64(self.avgEmittedEvents, serializer);
+    sse_encode_U128(self.avgComputeTime, serializer);
+    sse_encode_U128(self.avgReadTime, serializer);
+    sse_encode_U128(self.avgBytesWritten, serializer);
+    sse_encode_U128(self.avgBytesDeleted, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.zkirInstructions, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.halo2K, serializer);
   }
 
   @protected
@@ -6578,6 +8638,17 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_contract_state_diff_dto(
+      ContractStateDiffDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.contractName, serializer);
+    sse_encode_String(self.contractAddress, serializer);
+    sse_encode_list_field_change_dto(self.changes, serializer);
+    sse_encode_String(self.pretty, serializer);
+    sse_encode_bool(self.isEmpty, serializer);
+  }
+
+  @protected
   void sse_encode_deploy_options(DeployOptions self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_String(self.account, serializer);
@@ -6608,6 +8679,16 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_field_change_dto(
+      FieldChangeDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.field, serializer);
+    sse_encode_String(self.kind, serializer);
+    sse_encode_opt_String(self.before, serializer);
+    sse_encode_opt_String(self.after, serializer);
+  }
+
+  @protected
   void sse_encode_holder_ref(HolderRef self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
@@ -6624,6 +8705,79 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putPlatformInt64(self);
+  }
+
+  @protected
+  void sse_encode_invariant_action_spec_dto(
+      InvariantActionSpecDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_u_32(self.weight, serializer);
+  }
+
+  @protected
+  void sse_encode_invariant_config_dto(
+      InvariantConfigDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.runs, serializer);
+    sse_encode_u_32(self.depth, serializer);
+    sse_encode_u_64(self.seed, serializer);
+    sse_encode_u_32(self.shrinkBudget, serializer);
+    sse_encode_bool(self.failFast, serializer);
+  }
+
+  @protected
+  void sse_encode_invariant_failure_dto(
+      InvariantFailureDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.seed, serializer);
+    sse_encode_u_32(self.runIndex, serializer);
+    sse_encode_String(self.invariantName, serializer);
+    sse_encode_String(self.message, serializer);
+    sse_encode_list_action_record_dto(self.originalSequence, serializer);
+    sse_encode_list_action_record_dto(self.minimalSequence, serializer);
+    sse_encode_list_contract_state_diff_dto(self.stateDiffs, serializer);
+  }
+
+  @protected
+  void sse_encode_invariant_report_dto(
+      InvariantReportDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.runsExecuted, serializer);
+    sse_encode_u_32(self.stepsExecuted, serializer);
+    sse_encode_u_32(self.revertsIgnored, serializer);
+    sse_encode_bool(self.passed, serializer);
+    sse_encode_String(self.pretty, serializer);
+    sse_encode_opt_box_autoadd_invariant_failure_dto(self.failure, serializer);
+  }
+
+  @protected
+  void sse_encode_invariant_step_dto(
+      InvariantStepDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case InvariantStepDto_RunAction(
+          actionIndex: final actionIndex,
+          actionName: final actionName,
+          stepSeed: final stepSeed,
+          stepIndex: final stepIndex
+        ):
+        sse_encode_i_32(0, serializer);
+        sse_encode_u_32(actionIndex, serializer);
+        sse_encode_String(actionName, serializer);
+        sse_encode_u_64(stepSeed, serializer);
+        sse_encode_u_32(stepIndex, serializer);
+      case InvariantStepDto_CheckInvariant(
+          invariantIndex: final invariantIndex,
+          invariantName: final invariantName
+        ):
+        sse_encode_i_32(1, serializer);
+        sse_encode_u_32(invariantIndex, serializer);
+        sse_encode_String(invariantName, serializer);
+      case InvariantStepDto_Finished(report: final report):
+        sse_encode_i_32(2, serializer);
+        sse_encode_box_autoadd_invariant_report_dto(report, serializer);
+    }
   }
 
   @protected
@@ -6650,11 +8804,30 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_ledger_contract_snapshot_dto(
+      LedgerContractSnapshotDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.contractName, serializer);
+    sse_encode_String(self.contractAddress, serializer);
+    sse_encode_list_runtime_value_entry(self.fields, serializer);
+  }
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_action_record_dto(
+      List<ActionRecordDto> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_action_record_dto(item, serializer);
     }
   }
 
@@ -6665,6 +8838,16 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_balance_change(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_circuit_profile_dto(
+      List<CircuitProfileDto> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_circuit_profile_dto(item, serializer);
     }
   }
 
@@ -6699,12 +8882,52 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_contract_state_diff_dto(
+      List<ContractStateDiffDto> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_contract_state_diff_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_field_change_dto(
+      List<FieldChangeDto> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_field_change_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_invariant_action_spec_dto(
+      List<InvariantActionSpecDto> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_invariant_action_spec_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_keystore_summary(
       List<KeystoreSummary> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_keystore_summary(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_ledger_contract_snapshot_dto(
+      List<LedgerContractSnapshotDto> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_ledger_contract_snapshot_dto(item, serializer);
     }
   }
 
@@ -6766,6 +8989,16 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_static_finding_dto(
+      List<StaticFindingDto> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_static_finding_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_tx_action_dto(
       List<TxActionDto> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -6782,6 +9015,26 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_tx_intent_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_witness_call_dto(
+      List<WitnessCallDto> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_witness_call_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_zkir_check_report_dto(
+      List<ZkirCheckReportDto> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_zkir_check_report_dto(item, serializer);
     }
   }
 
@@ -6804,6 +9057,17 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_account(
+      Account? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_account(self, serializer);
     }
   }
 
@@ -6884,6 +9148,17 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_invariant_failure_dto(
+      InvariantFailureDto? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_invariant_failure_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_landed_tx(
       LandedTx? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -6913,6 +9188,16 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_shielded_tx_tick(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_32(self, serializer);
     }
   }
 
@@ -6999,6 +9284,33 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_static_audit_report_dto(
+      StaticAuditReportDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.contractName, serializer);
+    sse_encode_u_32(self.circuitsAnalyzed, serializer);
+    sse_encode_list_String(self.witnessesFound, serializer);
+    sse_encode_bool(self.clean, serializer);
+    sse_encode_list_static_finding_dto(self.findings, serializer);
+    sse_encode_String(self.pretty, serializer);
+  }
+
+  @protected
+  void sse_encode_static_finding_dto(
+      StaticFindingDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.rule, serializer);
+    sse_encode_String(self.ruleSlug, serializer);
+    sse_encode_String(self.severity, serializer);
+    sse_encode_String(self.contract, serializer);
+    sse_encode_String(self.circuit, serializer);
+    sse_encode_String(self.source, serializer);
+    sse_encode_String(self.sink, serializer);
+    sse_encode_String(self.detail, serializer);
+    sse_encode_String(self.remediation, serializer);
+  }
+
+  @protected
   void sse_encode_tx_action_dto(TxActionDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
@@ -7076,6 +9388,30 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_witness_call_dto(
+      WitnessCallDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_runtime_value(self.args, serializer);
+    sse_encode_runtime_value(self.observed, serializer);
+    sse_encode_runtime_value(self.nextPrivateState, serializer);
+  }
+
+  @protected
+  void sse_encode_zkir_check_report_dto(
+      ZkirCheckReportDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.circuit, serializer);
+    sse_encode_bool(self.passed, serializer);
+    sse_encode_u_32(self.k, serializer);
+    sse_encode_u_64(self.instructionCount, serializer);
+    sse_encode_u_64(self.publicInputCount, serializer);
+    sse_encode_u_64(self.guardedSkippedOps, serializer);
+    sse_encode_u_64(self.privateTranscriptAtoms, serializer);
+    sse_encode_opt_String(self.error, serializer);
+  }
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
@@ -7101,6 +9437,11 @@ class ArtifactImpl extends RustOpaque implements Artifact {
         .instance.api.rust_arc_decrement_strong_count_ArtifactPtr,
   );
 
+  StaticAuditReportDto assertPrivacyClean() =>
+      MoonproofSdkBridge.instance.api.crateApiChainArtifactAssertPrivacyClean(
+        that: this,
+      );
+
   List<String> circuits() =>
       MoonproofSdkBridge.instance.api.crateApiChainArtifactCircuits(
         that: this,
@@ -7117,6 +9458,11 @@ class ArtifactImpl extends RustOpaque implements Artifact {
 
   List<String> provableCircuits() =>
       MoonproofSdkBridge.instance.api.crateApiChainArtifactProvableCircuits(
+        that: this,
+      );
+
+  StaticAuditReportDto staticAudit() =>
+      MoonproofSdkBridge.instance.api.crateApiChainArtifactStaticAudit(
         that: this,
       );
 
@@ -7190,9 +9536,24 @@ class ChainImpl extends RustOpaque implements Chain {
         that: this,
       );
 
+  InvariantSession beginInvariants(
+          {required List<InvariantActionSpecDto> actions,
+          required List<String> invariantNames,
+          required InvariantConfigDto config}) =>
+      MoonproofSdkBridge.instance.api.crateApiChainChainBeginInvariants(
+          that: this,
+          actions: actions,
+          invariantNames: invariantNames,
+          config: config);
+
   Future<LandedTx?> commitBatch({required BigInt batchId}) =>
       MoonproofSdkBridge.instance.api
           .crateApiChainChainCommitBatch(that: this, batchId: batchId);
+
+  Future<void> deal(
+          {required HolderRef holder, required String amount, String? token}) =>
+      MoonproofSdkBridge.instance.api.crateApiChainChainDeal(
+          that: this, holder: holder, amount: amount, token: token);
 
   Future<Contract> deploy({required String contract}) =>
       MoonproofSdkBridge.instance.api
@@ -7233,6 +9594,10 @@ class ChainImpl extends RustOpaque implements Chain {
           options: options,
           witnesses: witnesses);
 
+  Future<List<ContractStateDiffDto>> diffSince({required BigInt snapshot}) =>
+      MoonproofSdkBridge.instance.api
+          .crateApiChainChainDiffSince(that: this, snapshot: snapshot);
+
   Future<void> fund(
           {required HolderRef holder, required String amount, String? token}) =>
       MoonproofSdkBridge.instance.api.crateApiChainChainFund(
@@ -7241,6 +9606,11 @@ class ChainImpl extends RustOpaque implements Chain {
   HolderRef holderForAccount({required String name}) =>
       MoonproofSdkBridge.instance.api
           .crateApiChainChainHolderForAccount(that: this, name: name);
+
+  Future<List<LedgerContractSnapshotDto>> inspectAllLedgers() =>
+      MoonproofSdkBridge.instance.api.crateApiChainChainInspectAllLedgers(
+        that: this,
+      );
 
   Future<Contract> join(
           {required String contract,
@@ -7295,12 +9665,57 @@ class ChainImpl extends RustOpaque implements Chain {
         that: this,
       );
 
+  Future<void> prank({required Account account}) =>
+      MoonproofSdkBridge.instance.api
+          .crateApiChainChainPrank(that: this, account: account);
+
+  Future<String> profilerJson() =>
+      MoonproofSdkBridge.instance.api.crateApiChainChainProfilerJson(
+        that: this,
+      );
+
+  Future<List<CircuitProfileDto>> profilerSummary() =>
+      MoonproofSdkBridge.instance.api.crateApiChainChainProfilerSummary(
+        that: this,
+      );
+
+  Future<String> profilerTable() =>
+      MoonproofSdkBridge.instance.api.crateApiChainChainProfilerTable(
+        that: this,
+      );
+
+  Future<void> resetProfiler() =>
+      MoonproofSdkBridge.instance.api.crateApiChainChainResetProfiler(
+        that: this,
+      );
+
   Future<void> revert({required BigInt snapshotId}) =>
       MoonproofSdkBridge.instance.api
           .crateApiChainChainRevert(that: this, snapshotId: snapshotId);
 
+  void setZkirCheck({required bool enabled}) => MoonproofSdkBridge.instance.api
+      .crateApiChainChainSetZkirCheck(that: this, enabled: enabled);
+
   Future<BigInt> snapshot() =>
       MoonproofSdkBridge.instance.api.crateApiChainChainSnapshot(
+        that: this,
+      );
+
+  Future<void> startPrank({required Account account}) =>
+      MoonproofSdkBridge.instance.api
+          .crateApiChainChainStartPrank(that: this, account: account);
+
+  Future<void> stopPrank() =>
+      MoonproofSdkBridge.instance.api.crateApiChainChainStopPrank(
+        that: this,
+      );
+
+  Future<void> warp({required BigInt timestampSecs}) =>
+      MoonproofSdkBridge.instance.api
+          .crateApiChainChainWarp(that: this, timestampSecs: timestampSecs);
+
+  bool zkirCheckEnabled() =>
+      MoonproofSdkBridge.instance.api.crateApiChainChainZkirCheckEnabled(
         that: this,
       );
 }
@@ -7364,6 +9779,11 @@ class ContractImpl extends RustOpaque implements Contract {
   Contract asAccount({required String name}) => MoonproofSdkBridge.instance.api
       .crateApiChainContractAsAccount(that: this, name: name);
 
+  Future<StaticAuditReportDto> assertPrivacyClean() =>
+      MoonproofSdkBridge.instance.api.crateApiChainContractAssertPrivacyClean(
+        that: this,
+      );
+
   Future<RuntimeValue> call(
           {required String circuit, required List<RuntimeValue> args}) =>
       MoonproofSdkBridge.instance.api
@@ -7375,6 +9795,23 @@ class ContractImpl extends RustOpaque implements Contract {
           required List<RuntimeValue> args}) =>
       MoonproofSdkBridge.instance.api.crateApiChainContractCallInBatch(
           that: this, batchId: batchId, circuit: circuit, args: args);
+
+  Future<CallWithDiffDto> callWithDiff(
+          {required String circuit,
+          required List<RuntimeValue> args,
+          Account? caller}) =>
+      MoonproofSdkBridge.instance.api.crateApiChainContractCallWithDiff(
+          that: this, circuit: circuit, args: args, caller: caller);
+
+  Future<void> clearWitnessLog() =>
+      MoonproofSdkBridge.instance.api.crateApiChainContractClearWitnessLog(
+        that: this,
+      );
+
+  Future<void> clearWitnesses() =>
+      MoonproofSdkBridge.instance.api.crateApiChainContractClearWitnesses(
+        that: this,
+      );
 
   Future<bool> exposesBytes({required List<int> secret}) =>
       MoonproofSdkBridge.instance.api
@@ -7427,8 +9864,46 @@ class ContractImpl extends RustOpaque implements Contract {
       MoonproofSdkBridge.instance.api
           .crateApiChainContractRead(that: this, field: field);
 
+  Future<void> removeWitness({required String name}) =>
+      MoonproofSdkBridge.instance.api
+          .crateApiChainContractRemoveWitness(that: this, name: name);
+
+  Future<void> revertWitnesses({required BigInt snapshot}) =>
+      MoonproofSdkBridge.instance.api
+          .crateApiChainContractRevertWitnesses(that: this, snapshot: snapshot);
+
+  Future<void> setWitness(
+          {required String name, required RuntimeValue value}) =>
+      MoonproofSdkBridge.instance.api.crateApiChainContractSetWitness(
+          that: this, name: name, value: value);
+
+  Future<void> setWitnessSequence(
+          {required String name, required List<RuntimeValue> values}) =>
+      MoonproofSdkBridge.instance.api.crateApiChainContractSetWitnessSequence(
+          that: this, name: name, values: values);
+
+  Future<void> setWitnessWithState(
+          {required String name,
+          required RuntimeValue value,
+          required RuntimeValue nextPrivateState}) =>
+      MoonproofSdkBridge.instance.api.crateApiChainContractSetWitnessWithState(
+          that: this,
+          name: name,
+          value: value,
+          nextPrivateState: nextPrivateState);
+
+  Future<BigInt> snapshotWitnesses() =>
+      MoonproofSdkBridge.instance.api.crateApiChainContractSnapshotWitnesses(
+        that: this,
+      );
+
   Future<RuntimeValue> state() =>
       MoonproofSdkBridge.instance.api.crateApiChainContractState(
+        that: this,
+      );
+
+  Future<StaticAuditReportDto> staticAudit() =>
+      MoonproofSdkBridge.instance.api.crateApiChainContractStaticAudit(
         that: this,
       );
 
@@ -7436,6 +9911,11 @@ class ContractImpl extends RustOpaque implements Contract {
           {required String circuit, required List<RuntimeValue> args}) =>
       MoonproofSdkBridge.instance.api
           .crateApiChainContractTx(that: this, circuit: circuit, args: args);
+
+  Future<List<WitnessCallDto>> witnessCalls() =>
+      MoonproofSdkBridge.instance.api.crateApiChainContractWitnessCalls(
+        that: this,
+      );
 }
 
 @sealed
@@ -7536,6 +10016,44 @@ class IndexerClientImpl extends RustOpaque implements IndexerClient {
 }
 
 @sealed
+class InvariantSessionImpl extends RustOpaque implements InvariantSession {
+  // Not to be used by end users
+  InvariantSessionImpl.frbInternalDcoDecode(List<dynamic> wire)
+      : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  InvariantSessionImpl.frbInternalSseDecode(
+      BigInt ptr, int externalSizeOnNative)
+      : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount: MoonproofSdkBridge
+        .instance.api.rust_arc_increment_strong_count_InvariantSession,
+    rustArcDecrementStrongCount: MoonproofSdkBridge
+        .instance.api.rust_arc_decrement_strong_count_InvariantSession,
+    rustArcDecrementStrongCountPtr: MoonproofSdkBridge
+        .instance.api.rust_arc_decrement_strong_count_InvariantSessionPtr,
+  );
+
+  /// Advance the session to the next host action, invariant check, or final report.
+  Future<InvariantStepDto> nextStep() =>
+      MoonproofSdkBridge.instance.api.crateApiChainInvariantSessionNextStep(
+        that: this,
+      );
+
+  /// Report the outcome of the most recent `RunAction` step.
+  Future<void> submitAction({required bool ok, required String detail}) =>
+      MoonproofSdkBridge.instance.api.crateApiChainInvariantSessionSubmitAction(
+          that: this, ok: ok, detail: detail);
+
+  /// Report the outcome of the most recent `CheckInvariant` step.
+  Future<void> submitInvariant({String? violation}) =>
+      MoonproofSdkBridge.instance.api
+          .crateApiChainInvariantSessionSubmitInvariant(
+              that: this, violation: violation);
+}
+
+@sealed
 class ProverImpl extends RustOpaque implements Prover {
   // Not to be used by end users
   ProverImpl.frbInternalDcoDecode(List<dynamic> wire)
@@ -7624,8 +10142,18 @@ class ReceiptImpl extends RustOpaque implements Receipt {
         that: this,
       );
 
+  List<ContractStateDiffDto> stateDiffs() =>
+      MoonproofSdkBridge.instance.api.crateApiChainReceiptStateDiffs(
+        that: this,
+      );
+
   String? txHash() =>
       MoonproofSdkBridge.instance.api.crateApiChainReceiptTxHash(
+        that: this,
+      );
+
+  List<ZkirCheckReportDto> zkirReports() =>
+      MoonproofSdkBridge.instance.api.crateApiChainReceiptZkirReports(
         that: this,
       );
 }

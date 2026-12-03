@@ -51,6 +51,10 @@ abstract class MoonproofSdkBridgeApiImplPlatform
       get rust_arc_decrement_strong_count_IndexerClientPtr => wire
           .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient;
 
+  CrossPlatformFinalizerArg
+      get rust_arc_decrement_strong_count_InvariantSessionPtr => wire
+          .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession;
+
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_ProverPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProver;
 
@@ -105,6 +109,11 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   @protected
   IndexerClient
       dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+          dynamic raw);
+
+  @protected
+  InvariantSession
+      dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
           dynamic raw);
 
   @protected
@@ -165,6 +174,11 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   @protected
   IndexerClient
       dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+          dynamic raw);
+
+  @protected
+  InvariantSession
+      dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
           dynamic raw);
 
   @protected
@@ -232,6 +246,11 @@ abstract class MoonproofSdkBridgeApiImplPlatform
           dynamic raw);
 
   @protected
+  InvariantSession
+      dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          dynamic raw);
+
+  @protected
   Prover
       dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProver(
           dynamic raw);
@@ -260,7 +279,13 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   String dco_decode_String(dynamic raw);
 
   @protected
+  BigInt dco_decode_U128(dynamic raw);
+
+  @protected
   Account dco_decode_account(dynamic raw);
+
+  @protected
+  ActionRecordDto dco_decode_action_record_dto(dynamic raw);
 
   @protected
   BalanceChange dco_decode_balance_change(dynamic raw);
@@ -276,6 +301,9 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  Account dco_decode_box_autoadd_account(dynamic raw);
 
   @protected
   Block dco_decode_box_autoadd_block(dynamic raw);
@@ -306,6 +334,15 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  InvariantConfigDto dco_decode_box_autoadd_invariant_config_dto(dynamic raw);
+
+  @protected
+  InvariantFailureDto dco_decode_box_autoadd_invariant_failure_dto(dynamic raw);
+
+  @protected
+  InvariantReportDto dco_decode_box_autoadd_invariant_report_dto(dynamic raw);
+
+  @protected
   LandedTx dco_decode_box_autoadd_landed_tx(dynamic raw);
 
   @protected
@@ -319,6 +356,9 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   ShieldedTxTick dco_decode_box_autoadd_shielded_tx_tick(dynamic raw);
 
   @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
   @protected
@@ -326,6 +366,12 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   CallEffects dco_decode_call_effects(dynamic raw);
+
+  @protected
+  CallWithDiffDto dco_decode_call_with_diff_dto(dynamic raw);
+
+  @protected
+  CircuitProfileDto dco_decode_circuit_profile_dto(dynamic raw);
 
   @protected
   CompactMerkleEntryDto dco_decode_compact_merkle_entry_dto(dynamic raw);
@@ -346,6 +392,9 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   ContractEvent dco_decode_contract_event(dynamic raw);
 
   @protected
+  ContractStateDiffDto dco_decode_contract_state_diff_dto(dynamic raw);
+
+  @protected
   DeployOptions dco_decode_deploy_options(dynamic raw);
 
   @protected
@@ -355,10 +404,28 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   DustLedgerEventTick dco_decode_dust_ledger_event_tick(dynamic raw);
 
   @protected
+  FieldChangeDto dco_decode_field_change_dto(dynamic raw);
+
+  @protected
   HolderRef dco_decode_holder_ref(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  InvariantActionSpecDto dco_decode_invariant_action_spec_dto(dynamic raw);
+
+  @protected
+  InvariantConfigDto dco_decode_invariant_config_dto(dynamic raw);
+
+  @protected
+  InvariantFailureDto dco_decode_invariant_failure_dto(dynamic raw);
+
+  @protected
+  InvariantReportDto dco_decode_invariant_report_dto(dynamic raw);
+
+  @protected
+  InvariantStepDto dco_decode_invariant_step_dto(dynamic raw);
 
   @protected
   KeystoreSummary dco_decode_keystore_summary(dynamic raw);
@@ -367,10 +434,20 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   LandedTx dco_decode_landed_tx(dynamic raw);
 
   @protected
+  LedgerContractSnapshotDto dco_decode_ledger_contract_snapshot_dto(
+      dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<ActionRecordDto> dco_decode_list_action_record_dto(dynamic raw);
+
+  @protected
   List<BalanceChange> dco_decode_list_balance_change(dynamic raw);
+
+  @protected
+  List<CircuitProfileDto> dco_decode_list_circuit_profile_dto(dynamic raw);
 
   @protected
   List<CompactMerkleEntryDto> dco_decode_list_compact_merkle_entry_dto(
@@ -383,7 +460,22 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   List<ContractEvent> dco_decode_list_contract_event(dynamic raw);
 
   @protected
+  List<ContractStateDiffDto> dco_decode_list_contract_state_diff_dto(
+      dynamic raw);
+
+  @protected
+  List<FieldChangeDto> dco_decode_list_field_change_dto(dynamic raw);
+
+  @protected
+  List<InvariantActionSpecDto> dco_decode_list_invariant_action_spec_dto(
+      dynamic raw);
+
+  @protected
   List<KeystoreSummary> dco_decode_list_keystore_summary(dynamic raw);
+
+  @protected
+  List<LedgerContractSnapshotDto> dco_decode_list_ledger_contract_snapshot_dto(
+      dynamic raw);
 
   @protected
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
@@ -405,16 +497,28 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   List<RuntimeValueEntry> dco_decode_list_runtime_value_entry(dynamic raw);
 
   @protected
+  List<StaticFindingDto> dco_decode_list_static_finding_dto(dynamic raw);
+
+  @protected
   List<TxActionDto> dco_decode_list_tx_action_dto(dynamic raw);
 
   @protected
   List<TxIntentDto> dco_decode_list_tx_intent_dto(dynamic raw);
 
   @protected
+  List<WitnessCallDto> dco_decode_list_witness_call_dto(dynamic raw);
+
+  @protected
+  List<ZkirCheckReportDto> dco_decode_list_zkir_check_report_dto(dynamic raw);
+
+  @protected
   NetworkEndpointConfig dco_decode_network_endpoint_config(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  Account? dco_decode_opt_box_autoadd_account(dynamic raw);
 
   @protected
   Block? dco_decode_opt_box_autoadd_block(dynamic raw);
@@ -440,6 +544,10 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  InvariantFailureDto? dco_decode_opt_box_autoadd_invariant_failure_dto(
+      dynamic raw);
+
+  @protected
   LandedTx? dco_decode_opt_box_autoadd_landed_tx(dynamic raw);
 
   @protected
@@ -447,6 +555,9 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   ShieldedTxTick? dco_decode_opt_box_autoadd_shielded_tx_tick(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
@@ -466,6 +577,12 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   ShieldedTxTick dco_decode_shielded_tx_tick(dynamic raw);
+
+  @protected
+  StaticAuditReportDto dco_decode_static_audit_report_dto(dynamic raw);
+
+  @protected
+  StaticFindingDto dco_decode_static_finding_dto(dynamic raw);
 
   @protected
   TxActionDto dco_decode_tx_action_dto(dynamic raw);
@@ -493,6 +610,12 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  WitnessCallDto dco_decode_witness_call_dto(dynamic raw);
+
+  @protected
+  ZkirCheckReportDto dco_decode_zkir_check_report_dto(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -530,6 +653,11 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   @protected
   IndexerClient
       sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+          SseDeserializer deserializer);
+
+  @protected
+  InvariantSession
+      sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
           SseDeserializer deserializer);
 
   @protected
@@ -590,6 +718,11 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   @protected
   IndexerClient
       sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+          SseDeserializer deserializer);
+
+  @protected
+  InvariantSession
+      sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
           SseDeserializer deserializer);
 
   @protected
@@ -657,6 +790,11 @@ abstract class MoonproofSdkBridgeApiImplPlatform
           SseDeserializer deserializer);
 
   @protected
+  InvariantSession
+      sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          SseDeserializer deserializer);
+
+  @protected
   Prover
       sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProver(
           SseDeserializer deserializer);
@@ -685,7 +823,13 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  BigInt sse_decode_U128(SseDeserializer deserializer);
+
+  @protected
   Account sse_decode_account(SseDeserializer deserializer);
+
+  @protected
+  ActionRecordDto sse_decode_action_record_dto(SseDeserializer deserializer);
 
   @protected
   BalanceChange sse_decode_balance_change(SseDeserializer deserializer);
@@ -701,6 +845,9 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  Account sse_decode_box_autoadd_account(SseDeserializer deserializer);
 
   @protected
   Block sse_decode_box_autoadd_block(SseDeserializer deserializer);
@@ -734,6 +881,18 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  InvariantConfigDto sse_decode_box_autoadd_invariant_config_dto(
+      SseDeserializer deserializer);
+
+  @protected
+  InvariantFailureDto sse_decode_box_autoadd_invariant_failure_dto(
+      SseDeserializer deserializer);
+
+  @protected
+  InvariantReportDto sse_decode_box_autoadd_invariant_report_dto(
+      SseDeserializer deserializer);
+
+  @protected
   LandedTx sse_decode_box_autoadd_landed_tx(SseDeserializer deserializer);
 
   @protected
@@ -749,6 +908,9 @@ abstract class MoonproofSdkBridgeApiImplPlatform
       SseDeserializer deserializer);
 
   @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
@@ -757,6 +919,13 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   CallEffects sse_decode_call_effects(SseDeserializer deserializer);
+
+  @protected
+  CallWithDiffDto sse_decode_call_with_diff_dto(SseDeserializer deserializer);
+
+  @protected
+  CircuitProfileDto sse_decode_circuit_profile_dto(
+      SseDeserializer deserializer);
 
   @protected
   CompactMerkleEntryDto sse_decode_compact_merkle_entry_dto(
@@ -780,6 +949,10 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   ContractEvent sse_decode_contract_event(SseDeserializer deserializer);
 
   @protected
+  ContractStateDiffDto sse_decode_contract_state_diff_dto(
+      SseDeserializer deserializer);
+
+  @protected
   DeployOptions sse_decode_deploy_options(SseDeserializer deserializer);
 
   @protected
@@ -790,10 +963,32 @@ abstract class MoonproofSdkBridgeApiImplPlatform
       SseDeserializer deserializer);
 
   @protected
+  FieldChangeDto sse_decode_field_change_dto(SseDeserializer deserializer);
+
+  @protected
   HolderRef sse_decode_holder_ref(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  InvariantActionSpecDto sse_decode_invariant_action_spec_dto(
+      SseDeserializer deserializer);
+
+  @protected
+  InvariantConfigDto sse_decode_invariant_config_dto(
+      SseDeserializer deserializer);
+
+  @protected
+  InvariantFailureDto sse_decode_invariant_failure_dto(
+      SseDeserializer deserializer);
+
+  @protected
+  InvariantReportDto sse_decode_invariant_report_dto(
+      SseDeserializer deserializer);
+
+  @protected
+  InvariantStepDto sse_decode_invariant_step_dto(SseDeserializer deserializer);
 
   @protected
   KeystoreSummary sse_decode_keystore_summary(SseDeserializer deserializer);
@@ -802,10 +997,22 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   LandedTx sse_decode_landed_tx(SseDeserializer deserializer);
 
   @protected
+  LedgerContractSnapshotDto sse_decode_ledger_contract_snapshot_dto(
+      SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<ActionRecordDto> sse_decode_list_action_record_dto(
+      SseDeserializer deserializer);
+
+  @protected
   List<BalanceChange> sse_decode_list_balance_change(
+      SseDeserializer deserializer);
+
+  @protected
+  List<CircuitProfileDto> sse_decode_list_circuit_profile_dto(
       SseDeserializer deserializer);
 
   @protected
@@ -821,7 +1028,23 @@ abstract class MoonproofSdkBridgeApiImplPlatform
       SseDeserializer deserializer);
 
   @protected
+  List<ContractStateDiffDto> sse_decode_list_contract_state_diff_dto(
+      SseDeserializer deserializer);
+
+  @protected
+  List<FieldChangeDto> sse_decode_list_field_change_dto(
+      SseDeserializer deserializer);
+
+  @protected
+  List<InvariantActionSpecDto> sse_decode_list_invariant_action_spec_dto(
+      SseDeserializer deserializer);
+
+  @protected
   List<KeystoreSummary> sse_decode_list_keystore_summary(
+      SseDeserializer deserializer);
+
+  @protected
+  List<LedgerContractSnapshotDto> sse_decode_list_ledger_contract_snapshot_dto(
       SseDeserializer deserializer);
 
   @protected
@@ -847,10 +1070,22 @@ abstract class MoonproofSdkBridgeApiImplPlatform
       SseDeserializer deserializer);
 
   @protected
+  List<StaticFindingDto> sse_decode_list_static_finding_dto(
+      SseDeserializer deserializer);
+
+  @protected
   List<TxActionDto> sse_decode_list_tx_action_dto(SseDeserializer deserializer);
 
   @protected
   List<TxIntentDto> sse_decode_list_tx_intent_dto(SseDeserializer deserializer);
+
+  @protected
+  List<WitnessCallDto> sse_decode_list_witness_call_dto(
+      SseDeserializer deserializer);
+
+  @protected
+  List<ZkirCheckReportDto> sse_decode_list_zkir_check_report_dto(
+      SseDeserializer deserializer);
 
   @protected
   NetworkEndpointConfig sse_decode_network_endpoint_config(
@@ -858,6 +1093,9 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  Account? sse_decode_opt_box_autoadd_account(SseDeserializer deserializer);
 
   @protected
   Block? sse_decode_opt_box_autoadd_block(SseDeserializer deserializer);
@@ -885,6 +1123,10 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  InvariantFailureDto? sse_decode_opt_box_autoadd_invariant_failure_dto(
+      SseDeserializer deserializer);
+
+  @protected
   LandedTx? sse_decode_opt_box_autoadd_landed_tx(SseDeserializer deserializer);
 
   @protected
@@ -894,6 +1136,9 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   @protected
   ShieldedTxTick? sse_decode_opt_box_autoadd_shielded_tx_tick(
       SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
@@ -915,6 +1160,13 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   ShieldedTxTick sse_decode_shielded_tx_tick(SseDeserializer deserializer);
+
+  @protected
+  StaticAuditReportDto sse_decode_static_audit_report_dto(
+      SseDeserializer deserializer);
+
+  @protected
+  StaticFindingDto sse_decode_static_finding_dto(SseDeserializer deserializer);
 
   @protected
   TxActionDto sse_decode_tx_action_dto(SseDeserializer deserializer);
@@ -942,6 +1194,13 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  WitnessCallDto sse_decode_witness_call_dto(SseDeserializer deserializer);
+
+  @protected
+  ZkirCheckReportDto sse_decode_zkir_check_report_dto(
+      SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -984,6 +1243,11 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   void
       sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
           IndexerClient self, SseSerializer serializer);
+
+  @protected
+  void
+      sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          InvariantSession self, SseSerializer serializer);
 
   @protected
   void
@@ -1044,6 +1308,11 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   void
       sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
           IndexerClient self, SseSerializer serializer);
+
+  @protected
+  void
+      sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          InvariantSession self, SseSerializer serializer);
 
   @protected
   void
@@ -1111,6 +1380,11 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   void
+      sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          InvariantSession self, SseSerializer serializer);
+
+  @protected
+  void
       sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProver(
           Prover self, SseSerializer serializer);
 
@@ -1138,7 +1412,14 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_U128(BigInt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_account(Account self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_action_record_dto(
+      ActionRecordDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_balance_change(BalanceChange self, SseSerializer serializer);
@@ -1154,6 +1435,9 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_account(Account self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_block(Block self, SseSerializer serializer);
@@ -1191,6 +1475,18 @@ abstract class MoonproofSdkBridgeApiImplPlatform
       PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_invariant_config_dto(
+      InvariantConfigDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_invariant_failure_dto(
+      InvariantFailureDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_invariant_report_dto(
+      InvariantReportDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_landed_tx(
       LandedTx self, SseSerializer serializer);
 
@@ -1207,6 +1503,9 @@ abstract class MoonproofSdkBridgeApiImplPlatform
       ShieldedTxTick self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
 
   @protected
@@ -1215,6 +1514,14 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   void sse_encode_call_effects(CallEffects self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_call_with_diff_dto(
+      CallWithDiffDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_circuit_profile_dto(
+      CircuitProfileDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_compact_merkle_entry_dto(
@@ -1240,6 +1547,10 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   void sse_encode_contract_event(ContractEvent self, SseSerializer serializer);
 
   @protected
+  void sse_encode_contract_state_diff_dto(
+      ContractStateDiffDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_deploy_options(DeployOptions self, SseSerializer serializer);
 
   @protected
@@ -1251,10 +1562,34 @@ abstract class MoonproofSdkBridgeApiImplPlatform
       DustLedgerEventTick self, SseSerializer serializer);
 
   @protected
+  void sse_encode_field_change_dto(
+      FieldChangeDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_holder_ref(HolderRef self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_invariant_action_spec_dto(
+      InvariantActionSpecDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_invariant_config_dto(
+      InvariantConfigDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_invariant_failure_dto(
+      InvariantFailureDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_invariant_report_dto(
+      InvariantReportDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_invariant_step_dto(
+      InvariantStepDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_keystore_summary(
@@ -1264,11 +1599,23 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   void sse_encode_landed_tx(LandedTx self, SseSerializer serializer);
 
   @protected
+  void sse_encode_ledger_contract_snapshot_dto(
+      LedgerContractSnapshotDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_action_record_dto(
+      List<ActionRecordDto> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_balance_change(
       List<BalanceChange> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_circuit_profile_dto(
+      List<CircuitProfileDto> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_compact_merkle_entry_dto(
@@ -1283,8 +1630,24 @@ abstract class MoonproofSdkBridgeApiImplPlatform
       List<ContractEvent> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_contract_state_diff_dto(
+      List<ContractStateDiffDto> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_field_change_dto(
+      List<FieldChangeDto> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_invariant_action_spec_dto(
+      List<InvariantActionSpecDto> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_keystore_summary(
       List<KeystoreSummary> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_ledger_contract_snapshot_dto(
+      List<LedgerContractSnapshotDto> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_list_prim_u_8_strict(
@@ -1310,6 +1673,10 @@ abstract class MoonproofSdkBridgeApiImplPlatform
       List<RuntimeValueEntry> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_static_finding_dto(
+      List<StaticFindingDto> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_tx_action_dto(
       List<TxActionDto> self, SseSerializer serializer);
 
@@ -1318,11 +1685,23 @@ abstract class MoonproofSdkBridgeApiImplPlatform
       List<TxIntentDto> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_witness_call_dto(
+      List<WitnessCallDto> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_zkir_check_report_dto(
+      List<ZkirCheckReportDto> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_network_endpoint_config(
       NetworkEndpointConfig self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_account(
+      Account? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_block(Block? self, SseSerializer serializer);
@@ -1352,6 +1731,10 @@ abstract class MoonproofSdkBridgeApiImplPlatform
       PlatformInt64? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_invariant_failure_dto(
+      InvariantFailureDto? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_landed_tx(
       LandedTx? self, SseSerializer serializer);
 
@@ -1362,6 +1745,9 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   @protected
   void sse_encode_opt_box_autoadd_shielded_tx_tick(
       ShieldedTxTick? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
@@ -1384,6 +1770,14 @@ abstract class MoonproofSdkBridgeApiImplPlatform
   @protected
   void sse_encode_shielded_tx_tick(
       ShieldedTxTick self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_static_audit_report_dto(
+      StaticAuditReportDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_static_finding_dto(
+      StaticFindingDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_tx_action_dto(TxActionDto self, SseSerializer serializer);
@@ -1413,6 +1807,14 @@ abstract class MoonproofSdkBridgeApiImplPlatform
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_witness_call_dto(
+      WitnessCallDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_zkir_check_report_dto(
+      ZkirCheckReportDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -1505,6 +1907,18 @@ class MoonproofSdkBridgeWire implements BaseWire {
           int ptr) =>
       wasmModule
           .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+              ptr);
+
+  void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          int ptr) =>
+      wasmModule
+          .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+              ptr);
+
+  void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          int ptr) =>
+      wasmModule
+          .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
               ptr);
 
   void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerProver(
@@ -1628,6 +2042,14 @@ extension type MoonproofSdkBridgeWasmModule._(JSObject _) implements JSObject {
 
   external void
       rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerIndexerClient(
+          int ptr);
+
+  external void
+      rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
+          int ptr);
+
+  external void
+      rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvariantSession(
           int ptr);
 
   external void

@@ -3,55 +3,28 @@ import 'dart:convert';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'chain.dart';
+import 'compact_types.dart';
 import 'generated/api/chain.dart' as frb;
 import 'generated/api/keystore.dart' as frb_ks;
 import 'generated/api/wallet.dart' as frb_wallet;
 import 'generated/frb_generated.dart';
+import 'invariants.dart';
 import 'library_loader_web.dart'
     if (dart.library.io) 'library_loader_io.dart';
 import 'values.dart';
 
-/// Convert a Dart [MoonproofValue] into the FRB wire [frb.RuntimeValue].
-frb.RuntimeValue toFrbRuntimeValue(MoonproofValue value) {
-  return switch (value) {
-    MoonproofNull() => const frb.RuntimeValue.null_(),
-    MoonproofBool(:final value) => frb.RuntimeValue.bool(value: value),
-    MoonproofInt(:final decimal) => frb.RuntimeValue.int(value: decimal),
-    MoonproofBytes(:final bytes) => frb.RuntimeValue.bytes(value: bytes),
-    MoonproofStr(:final value) => frb.RuntimeValue.str(value: value),
-    MoonproofArray(:final items) => frb.RuntimeValue.array(
-        items: items.map(toFrbRuntimeValue).toList(growable: false),
-      ),
-    MoonproofObject(:final entries) => frb.RuntimeValue.object(
-        entries: entries.entries
-            .map(
-              (e) => frb.RuntimeValueEntry(
-                key: e.key,
-                value: toFrbRuntimeValue(e.value),
-              ),
-            )
-            .toList(growable: false),
-      ),
-  };
+export 'chain.dart' show fromFrbRuntimeValue, toFrbRuntimeValue;
+
+frb.RuntimeValue _toWireValue(Object? value) {
+  if (value is frb.RuntimeValue) return value;
+  if (value is MoonproofEncodable) {
+    return toFrbRuntimeValue(value.toMoonproofValue());
+  }
+  return toFrbRuntimeValue(MoonproofValue.fromDynamic(value));
 }
 
-/// Convert an FRB wire [frb.RuntimeValue] into an idiomatic Dart [MoonproofValue].
-MoonproofValue fromFrbRuntimeValue(frb.RuntimeValue value) {
-  return switch (value) {
-    frb.RuntimeValue_Null() => const MoonproofNull(),
-    frb.RuntimeValue_Bool(:final value) => MoonproofBool(value),
-    frb.RuntimeValue_Int(:final value) => MoonproofInt(value),
-    frb.RuntimeValue_Bytes(:final value) => MoonproofBytes(value),
-    frb.RuntimeValue_Str(:final value) => MoonproofStr(value),
-    frb.RuntimeValue_Array(:final items) => MoonproofArray(
-        items.map(fromFrbRuntimeValue).toList(growable: false),
-      ),
-    frb.RuntimeValue_Object(:final entries) => MoonproofObject({
-        for (final entry in entries)
-          entry.key: fromFrbRuntimeValue(entry.value),
-      }),
-  };
-}
+List<frb.RuntimeValue> _toWireArgs(List<Object?> args) =>
+    args.map(_toWireValue).toList(growable: false);
 
 /// Thread-safe, mutable off-chain witness container passed to contract
 /// `deploy` / `join` calls. Private inputs stay strictly on device and can
@@ -74,7 +47,7 @@ class MoonproofWitnesses {
   void set(String name, Object? value) {
     _inner.set_(
       name: name,
-      value: toFrbRuntimeValue(MoonproofValue.fromDynamic(value)),
+      value: _toWireValue(value),
     );
   }
 
@@ -84,7 +57,7 @@ class MoonproofWitnesses {
         .map(
           (e) => frb.RuntimeValueEntry(
             key: e.key,
-            value: toFrbRuntimeValue(MoonproofValue.fromDynamic(e.value)),
+            value: _toWireValue(e.value),
           ),
         )
         .toList(growable: false);
@@ -133,6 +106,23 @@ abstract final class MoonproofSdk {
     await MoonproofSdkBridge.init(externalLibrary: lib);
     _initialized = true;
   }
+
+  /// Load a compiled contract artifact directory or `.mpir` file from [path].
+  static MoonproofArtifact loadArtifact(String path) =>
+      MoonproofArtifact.load(path);
+
+  /// Build an artifact from raw serialized runtime IR bytes and optional
+  /// per-circuit verifier keys.
+  static MoonproofArtifact artifactFromBytes(
+    String name,
+    List<int> runtimeIr, {
+    Map<String, Uint8List> verifierKeys = const {},
+  }) =>
+      MoonproofArtifact.fromBytes(
+        name,
+        runtimeIr,
+        verifierKeys: verifierKeys,
+      );
 
   /// Open an in-process simulator resolved from CWD or `MOONPROOF_PROJECT_ROOT`.
   static FrbMoonproofChain simulator() =>
@@ -292,17 +282,72 @@ class FrbMoonproofChain implements MoonproofChain {
     if (options == null) return const frb.DeployOptions();
     return frb.DeployOptions(
       account: options.account,
-      args: options.args == null
-          ? null
-          : toFrbRuntimeValue(MoonproofValue.fromDynamic(options.args)),
+      args: options.args == null ? null : _toWireValue(options.args),
       privateState: options.privateState == null
           ? null
-          : toFrbRuntimeValue(MoonproofValue.fromDynamic(options.privateState)),
+          : _toWireValue(options.privateState),
     );
   }
 
+  frb.Artifact _unwrapArtifact(Object artifact) {
+    if (artifact is MoonproofArtifact) return artifact.raw;
+    if (artifact is frb.Artifact) return artifact;
+    throw ArgumentError.value(
+      artifact,
+      'artifact',
+      'expected MoonproofArtifact or Artifact',
+    );
+  }
+
+  /// Deploy a loaded [MoonproofArtifact] (or raw [frb.Artifact]) onto this chain.
+  Future<FrbMoonproofContract> deployArtifact(
+    Object artifact, {
+    DeployOptions? options,
+  }) async {
+    final rawArtifact = _unwrapArtifact(artifact);
+    final frbOpts = _toFrbDeployOptions(options);
+    final w = _resolveWitnesses(options?.witnesses);
+    final handle = w != null
+        ? await _inner.deployArtifactWithWitnesses(
+            artifact: rawArtifact,
+            options: frbOpts,
+            witnesses: w,
+          )
+        : await _inner.deployArtifactWith(
+            artifact: rawArtifact,
+            options: frbOpts,
+          );
+    return FrbMoonproofContract(handle);
+  }
+
+  /// Join an already-deployed contract using a loaded [MoonproofArtifact]
+  /// (or raw [frb.Artifact]).
+  Future<FrbMoonproofContract> joinArtifact(
+    Object artifact,
+    String address, {
+    Object? privateState,
+    Object? witnesses,
+  }) async {
+    final rawArtifact = _unwrapArtifact(artifact);
+    final ps = privateState == null ? null : _toWireValue(privateState);
+    final w = _resolveWitnesses(witnesses);
+    final handle = w != null
+        ? await _inner.joinArtifactWithWitnesses(
+            artifact: rawArtifact,
+            address: address,
+            privateState: ps,
+            witnesses: w,
+          )
+        : await _inner.joinArtifact(
+            artifact: rawArtifact,
+            address: address,
+            privateState: ps,
+          );
+    return FrbMoonproofContract(handle);
+  }
+
   @override
-  Future<MoonproofContract> deploy(
+  Future<FrbMoonproofContract> deploy(
     String contract, {
     DeployOptions? options,
   }) async {
@@ -343,16 +388,14 @@ class FrbMoonproofChain implements MoonproofChain {
   }
 
   @override
-  Future<MoonproofContract> join(
+  Future<FrbMoonproofContract> join(
     String contract,
     String address, {
     Object? privateState,
     Object? witnesses,
     String? runtimeIrCborBase64,
   }) async {
-    final ps = privateState == null
-        ? null
-        : toFrbRuntimeValue(MoonproofValue.fromDynamic(privateState));
+    final ps = privateState == null ? null : _toWireValue(privateState);
     final w = _resolveWitnesses(witnesses);
 
     if (!standalone) {
@@ -415,6 +458,99 @@ class FrbMoonproofChain implements MoonproofChain {
   @override
   Future<void> abortBatch(BigInt batchId) =>
       _inner.abortBatch(batchId: batchId);
+
+  // ---- Foundry verification, cheatcodes, diffs, profiling & invariants ----
+
+  @override
+  void setZkirCheck(bool enabled) => _inner.setZkirCheck(enabled: enabled);
+
+  @override
+  bool get zkirCheckEnabled => _inner.zkirCheckEnabled();
+
+  @override
+  Future<void> warp(Object timestampSecs) {
+    final BigInt ts;
+    if (timestampSecs is int) {
+      if (timestampSecs < 0) {
+        throw ArgumentError.value(
+          timestampSecs,
+          'timestampSecs',
+          'timestampSecs must be non-negative',
+        );
+      }
+      ts = BigInt.from(timestampSecs);
+    } else if (timestampSecs is BigInt) {
+      if (timestampSecs.isNegative) {
+        throw ArgumentError.value(
+          timestampSecs,
+          'timestampSecs',
+          'timestampSecs must be non-negative',
+        );
+      }
+      ts = timestampSecs;
+    } else {
+      throw ArgumentError.value(
+        timestampSecs,
+        'timestampSecs',
+        'expected int or BigInt',
+      );
+    }
+    return _inner.warp(timestampSecs: ts);
+  }
+
+  @override
+  Future<void> deal(
+    frb.HolderRef holder,
+    BigInt amount, {
+    String? token,
+  }) =>
+      _inner.deal(holder: holder, amount: amount.toString(), token: token);
+
+  @override
+  Future<void> prank(frb.Account account) => _inner.prank(account: account);
+
+  @override
+  Future<void> startPrank(frb.Account account) =>
+      _inner.startPrank(account: account);
+
+  @override
+  Future<void> stopPrank() => _inner.stopPrank();
+
+  @override
+  Future<List<frb.ContractStateDiffDto>> diffSince(BigInt snapshot) =>
+      _inner.diffSince(snapshot: snapshot);
+
+  @override
+  Future<List<frb.CircuitProfileDto>> profilerSummary() =>
+      _inner.profilerSummary();
+
+  @override
+  Future<String> profilerTable() => _inner.profilerTable();
+
+  @override
+  Future<String> profilerJson() => _inner.profilerJson();
+
+  @override
+  Future<void> resetProfiler() => _inner.resetProfiler();
+
+  @override
+  Future<List<frb.LedgerContractSnapshotDto>> inspectAllLedgers() =>
+      _inner.inspectAllLedgers();
+
+  /// Low-level pull-stepper invariant session entrypoint.
+  frb.InvariantSession beginInvariants({
+    required List<frb.InvariantActionSpecDto> actions,
+    required List<String> invariantNames,
+    required frb.InvariantConfigDto config,
+  }) =>
+      _inner.beginInvariants(
+        actions: actions,
+        invariantNames: invariantNames,
+        config: config,
+      );
+
+  @override
+  InvariantSuite invariants() => InvariantSuite(_inner);
 }
 
 /// Concrete FRB-backed [MoonproofContract] wrapping a deployed or joined
@@ -433,8 +569,15 @@ class FrbMoonproofContract implements MoonproofContract {
   @override
   String get address => _inner.address();
 
+  /// Contract holder reference for balance queries, [FrbMoonproofChain.fund],
+  /// and [FrbMoonproofChain.deal].
+  frb.HolderRef get holder => _inner.holder();
+
+  /// Account currently bound to this contract handle.
+  frb.Account get account => _inner.account();
+
   @override
-  MoonproofContract asAccount(String name) =>
+  FrbMoonproofContract asAccount(String name) =>
       FrbMoonproofContract(_inner.asAccount(name: name));
 
   @override
@@ -449,16 +592,19 @@ class FrbMoonproofContract implements MoonproofContract {
     return fromFrbRuntimeValue(res);
   }
 
-  /// Invoke [circuit] and return the full [frb.Receipt] (events, effects,
-  /// balance changes, tx hash, and privacy assertions).
-  Future<frb.Receipt> tx(
+  /// Invoke [circuit] and return a wrapped [MoonproofReceipt] (events, effects,
+  /// balance changes, tx hash, live ZKIR reports, state diffs, and privacy checks).
+  @override
+  Future<MoonproofReceipt> tx(
     String circuit, [
-    List<MoonproofValue> args = const [],
-  ]) =>
-      _inner.tx(
-        circuit: circuit,
-        args: args.map(toFrbRuntimeValue).toList(growable: false),
-      );
+    List<Object?> args = const [],
+  ]) async {
+    final rawReceipt = await _inner.tx(
+      circuit: circuit,
+      args: _toWireArgs(args),
+    );
+    return MoonproofReceipt(rawReceipt);
+  }
 
   @override
   Future<Uint8List> prove(
@@ -509,4 +655,77 @@ class FrbMoonproofContract implements MoonproofContract {
 
   Future<bool> exposesInt(BigInt secret) =>
       _inner.exposesInt(secret: secret.toString());
+
+  // ---- Foundry layered witnesses, diffs & static privacy audit ----
+
+  @override
+  Future<void> setWitness(String name, Object? value) =>
+      _inner.setWitness(name: name, value: _toWireValue(value));
+
+  @override
+  Future<void> setWitnessWithState(
+    String name,
+    Object? value,
+    Object? nextPrivateState,
+  ) =>
+      _inner.setWitnessWithState(
+        name: name,
+        value: _toWireValue(value),
+        nextPrivateState: _toWireValue(nextPrivateState),
+      );
+
+  @override
+  Future<void> setWitnessSequence(String name, List<Object?> values) =>
+      _inner.setWitnessSequence(name: name, values: _toWireArgs(values));
+
+  @override
+  Future<void> removeWitness(String name) => _inner.removeWitness(name: name);
+
+  @override
+  Future<void> clearWitnesses() => _inner.clearWitnesses();
+
+  @override
+  Future<List<frb.WitnessCallDto>> witnessCalls() => _inner.witnessCalls();
+
+  @override
+  Future<void> clearWitnessLog() => _inner.clearWitnessLog();
+
+  @override
+  Future<BigInt> snapshotWitnesses() => _inner.snapshotWitnesses();
+
+  @override
+  Future<void> revertWitnesses(BigInt snapshot) =>
+      _inner.revertWitnesses(snapshot: snapshot);
+
+  @override
+  Future<MoonproofCallWithDiff> txWithDiff(
+    String circuit,
+    List<Object?> args, {
+    frb.Account? caller,
+  }) =>
+      callWithDiff(circuit, args, caller: caller);
+
+  @override
+  Future<MoonproofCallWithDiff> callWithDiff(
+    String circuit,
+    List<Object?> args, {
+    frb.Account? caller,
+  }) async {
+    final dto = await _inner.callWithDiff(
+      circuit: circuit,
+      args: _toWireArgs(args),
+      caller: caller,
+    );
+    return MoonproofCallWithDiff(dto);
+  }
+
+  @override
+  Future<frb.StaticAuditReportDto> staticAudit() => _inner.staticAudit();
+
+  @override
+  Future<frb.StaticAuditReportDto> audit() => _inner.staticAudit();
+
+  @override
+  Future<frb.StaticAuditReportDto> assertPrivacyClean() =>
+      _inner.assertPrivacyClean();
 }
