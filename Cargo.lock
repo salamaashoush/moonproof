@@ -7139,12 +7139,18 @@ version = "0.1.0"
 dependencies = [
  "ethnum",
  "hex",
+ "moonproof-codegen",
+ "moonproof-codegen-core",
  "moonproof-ledger",
+ "moonproof-privacy-audit",
+ "moonproof-runtime",
  "moonproof-runtime-ir",
+ "moonproof-simulator",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

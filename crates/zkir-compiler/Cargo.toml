@@ -21,5 +21,13 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 ethnum = { workspace = true }
 
+[dev-dependencies]
+moonproof-runtime = { workspace = true }
+moonproof-simulator = { workspace = true }
+moonproof-privacy-audit = { workspace = true }
+moonproof-codegen-core = { workspace = true }
+moonproof-codegen = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros"] }
+
 [lints]
 workspace = true
