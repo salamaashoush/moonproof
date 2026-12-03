@@ -4,7 +4,18 @@
 // in `Contracts`, which types `deploy` and the handle it returns; until
 // then any name deploys, untyped.
 
-import type { Account } from "./index";
+import type {
+  Account,
+  CircuitProfile,
+  ContractStateDiff,
+  InspectedContractLedger,
+  InvariantActionSpec,
+  InvariantConfig,
+  InvariantSession,
+  StaticAuditReport,
+  WitnessCallRecord,
+  ZkirCheckReport,
+} from "./index";
 
 export * from "./index";
 export type * from "./indexer";
@@ -63,6 +74,10 @@ export interface Receipt<R = unknown> {
   emitted(kindOrTag: string | number): boolean;
   /** Whether `secret` (bytes, UTF-8 text or an integer) shows in what the call put on chain. */
   exposes(secret: Uint8Array | string | bigint | number): boolean;
+  /** Live ZKIR v3.2 verification reports collected for the root and callee frames when ZKIR checking is enabled. */
+  readonly zkirReports: ZkirCheckReport[];
+  /** Per-contract structured ledger state diffs produced by this call. */
+  readonly stateDiffs: ContractStateDiff[];
 }
 
 /**
@@ -120,6 +135,12 @@ type Transactions<S extends ContractShape> = {
     : never;
 };
 
+type TransactionsWithDiff<S extends ContractShape> = {
+  [K in keyof S["circuits"]]: S["circuits"][K] extends (...args: infer A) => infer R
+    ? (...args: A) => Promise<{ receipt: Receipt<R>; diffs: ContractStateDiff[] }>
+    : never;
+};
+
 /** Where a transaction landed. */
 export interface Landed {
   txHash: string;
@@ -133,6 +154,38 @@ type Maintained = Promise<Landed | undefined>;
 export type Contract<S extends ContractShape = UntypedContract, PS = unknown> = Circuits<S> & {
   /** Each circuit, answering the call's receipt rather than its value. */
   readonly tx: Transactions<S>;
+  /** Each circuit, answering both the call's receipt and structured per-contract state diffs. */
+  readonly txWithDiff: TransactionsWithDiff<S>;
+  /** Call a circuit by name and return both its receipt and structured per-contract state diffs. */
+  callWithDiff(
+    circuit: string,
+    args?: unknown,
+    caller?: Account,
+  ): Promise<{ receipt: Receipt; diffs: ContractStateDiff[] }>;
+  /** Configure a dynamic constant witness override on this contract. */
+  setWitness(name: string, value: unknown): Promise<void>;
+  /** Configure a dynamic constant witness override with private state rotation on this contract. */
+  setWitnessWithState(name: string, value: unknown, nextPrivateState: unknown): Promise<void>;
+  /** Configure a scripted witness sequence on this contract. */
+  setWitnessSequence(name: string, values: unknown[]): Promise<void>;
+  /** Remove any dynamic witness override for `name`. */
+  removeWitness(name: string): Promise<void>;
+  /** Remove all dynamic witness overrides on this contract. */
+  clearWitnesses(): Promise<void>;
+  /** Return all recorded witness invocations on this contract. */
+  witnessCalls(): Promise<WitnessCallRecord[]>;
+  /** Clear the recorded witness invocation log on this contract. */
+  clearWitnessLog(): Promise<void>;
+  /** Snapshot dynamic witness overrides, sequence cursors, and call log. */
+  snapshotWitnesses(): Promise<number>;
+  /** Restore dynamic witness overrides, sequence cursors, and call log. */
+  revertWitnesses(snapshotId: number): Promise<void>;
+  /** Run the static `MP001`–`MP005` privacy auditor over this contract. */
+  audit(): Promise<StaticAuditReport>;
+  /** Run the static `MP001`–`MP005` privacy auditor over this contract. */
+  staticAudit(): Promise<StaticAuditReport>;
+  /** Run the static `MP001`–`MP005` privacy auditor and reject if any `medium`/`high` finding is present. */
+  assertPrivacyClean(): Promise<StaticAuditReport>;
   /**
    * The path to `leaf` in Merkle-tree ledger field `field`, as Compact's
    * `MerkleTreePath`, found by value or at `index`; `undefined` when the
@@ -256,6 +309,42 @@ export interface Chain {
   /** Save the chain's state; `revert` returns to it, as often as needed. Simulator only. */
   snapshot(): Promise<number>;
   revert(snapshot: number): Promise<void>;
+  /** Enable or disable live ZKIR v3.2 verification on subsequent calls. */
+  setZkirCheck(enabled: boolean): void;
+  /** Whether live ZKIR v3.2 verification is currently enabled on this chain. */
+  zkirCheckEnabled(): boolean;
+  /** Set the chain's block timestamp to `timestampSecs` seconds since the Unix epoch. Simulator only. */
+  warp(timestampSecs: number | bigint): Promise<void>;
+  /** Set a holder's exact balance of `token` (NIGHT by default) to `amount`, replacing any previous balance. Simulator only. */
+  deal(
+    holder: Account | Contract<any, any> | string,
+    amount: number | bigint | string,
+    token?: Token | Uint8Array,
+  ): Promise<void>;
+  /** Override the caller account for the next call only. Simulator only. */
+  prank(account: Account): Promise<void>;
+  /** Override the caller account persistently until `stopPrank()`. Simulator only. */
+  startPrank(account: Account): Promise<void>;
+  /** Clear any active one-shot or persistent caller prank. Simulator only. */
+  stopPrank(): Promise<void>;
+  /** Compute structured per-contract ledger state diffs since `snapshot`. Simulator only. */
+  diffSince(snapshot: number): Promise<ContractStateDiff[]>;
+  /** Aggregated 5D circuit execution profile rows. Simulator only. */
+  profilerSummary(): Promise<CircuitProfile[]>;
+  /** Render the 5D circuit execution profile as a Markdown/ASCII table. Simulator only. */
+  profilerTable(): Promise<string>;
+  /** Render the 5D circuit execution profile as JSON. Simulator only. */
+  profilerJson(): Promise<string>;
+  /** Clear all recorded profiler samples. Simulator only. */
+  resetProfiler(): Promise<void>;
+  /** Inspect every declared ledger field across every deployed contract. Simulator only. */
+  inspectAllLedgers(): Promise<InspectedContractLedger[]>;
+  /** Begin a stateful invariant fuzzing session over this chain. Simulator only. */
+  beginInvariants(
+    actions: InvariantActionSpec[],
+    invariantNames: string[],
+    config?: InvariantConfig,
+  ): InvariantSession;
 }
 
 /** The class every chain is an instance of; made by `simulator()` or `connect()`, not `new`. */
@@ -298,10 +387,17 @@ export interface CompiledContract<S extends ContractShape = UntypedContract> {
 export interface Artifact<S extends ContractShape = UntypedContract> extends CompiledContract<S> {
   /** The directory its IR and keys were loaded from. */
   readonly contractDir: string;
+  /** Run the static `MP001`–`MP005` privacy auditor over this artifact's runtime IR. */
+  staticAudit(): StaticAuditReport;
+  /** Run the static `MP001`–`MP005` privacy auditor and throw if any `medium`/`high` finding is present. */
+  assertPrivacyClean(): StaticAuditReport;
 }
 
 /** The class `load` answers instances of; not constructible. */
-export const Artifact: abstract new () => Artifact<any>;
+export const Artifact: (abstract new () => Artifact<any>) & {
+  /** Load a compiled contract directly from its `contract.mpir` CBOR bytes. */
+  fromBytes<S extends ContractShape = UntypedContract>(name: string, runtimeIr: Uint8Array): Artifact<S>;
+};
 
 /** Load a compiled contract: a `.compact` source, its output directory, or its `runtime-ir.cbor`. */
 export function load<S extends ContractShape = UntypedContract>(path: string): Artifact<S>;

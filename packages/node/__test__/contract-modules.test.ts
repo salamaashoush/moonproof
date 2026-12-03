@@ -34,7 +34,7 @@ const COUNTER_DIR = join(
 
 const counterModule = () =>
   new ContractModule(
-    new Uint8Array(readFileSync(join(COUNTER_DIR, "runtime-ir.cbor"))),
+    new Uint8Array(readFileSync(join(COUNTER_DIR, "contract.mpir"))),
     ZkConfigProvider.filesystem(COUNTER_DIR),
   );
 

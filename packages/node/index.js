@@ -865,6 +865,7 @@ module.exports.FinalizedTx = nativeBinding.FinalizedTx
 module.exports.HdWallet = nativeBinding.HdWallet
 module.exports.HDWallet = nativeBinding.HDWallet
 module.exports.IndexerClient = nativeBinding.IndexerClient
+module.exports.InvariantSession = nativeBinding.InvariantSession
 module.exports.LoggerProvider = nativeBinding.LoggerProvider
 module.exports.MaintenanceFeeBalancingConfig = nativeBinding.MaintenanceFeeBalancingConfig
 module.exports.MidnightBech32M = nativeBinding.MidnightBech32M

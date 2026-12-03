@@ -107,6 +107,19 @@ export declare class Artifact {
   get witnesses(): Array<string>
   /** The directory its IR and keys were loaded from. */
   get contractDir(): string
+  /** Load a compiled contract directly from its `contract.mpir` CBOR bytes. */
+  static fromBytes(name: string, runtimeIr: Uint8Array): Artifact
+  /**
+   * Run the static `MP001`–`MP005` privacy auditor over this artifact's
+   * runtime IR.
+   */
+  staticAudit(): StaticAuditReport
+  /**
+   * Run the static `MP001`–`MP005` privacy auditor over this artifact and
+   * fail with formatted diagnostics if any warning (`Medium`) or error
+   * (`High`) finding is present.
+   */
+  assertPrivacyClean(): StaticAuditReport
 }
 export type ContractArtifact = Artifact
 
@@ -157,6 +170,46 @@ export declare class Chain {
    * when it throws.
    */
   batch(body: () => Promise<unknown>): Promise<{ txHash: string; blockHeight: number } | undefined>
+  /** Enable or disable live ZKIR v3.2 verification on subsequent calls. */
+  setZkirCheck(enabled: boolean): void
+  /** Whether live ZKIR v3.2 verification is currently enabled on this chain. */
+  zkirCheckEnabled(): boolean
+  /**
+   * Set the chain's block timestamp to `timestampSecs` seconds since the
+   * Unix epoch. Simulator only.
+   */
+  warp(timestampSecs: number | bigint): Promise<void>
+  /**
+   * Set a holder's exact balance of `token` (NIGHT by default) to `amount`,
+   * replacing any previous balance. Simulator only.
+   */
+  deal(who: { userAddress: string } | Contract | string, amount: bigint | number | string, token?: string | Uint8Array): Promise<void>
+  /** Override the caller account for the next call only. Simulator only. */
+  prank(account: { name: string }): Promise<void>
+  /**
+   * Override the caller account persistently until `stopPrank()`. Simulator
+   * only.
+   */
+  startPrank(account: { name: string }): Promise<void>
+  /** Clear any active one-shot or persistent caller prank. Simulator only. */
+  stopPrank(): Promise<void>
+  /**
+   * Compute structured per-contract ledger state diffs between `snapshot`
+   * and current chain state. Simulator only.
+   */
+  diffSince(snapshot: number): Promise<Array<ContractStateDiff>>
+  /** Aggregated 5D circuit execution profile rows. Simulator only. */
+  profilerSummary(): Promise<Array<CircuitProfile>>
+  /** Render the 5D circuit execution profile as a Markdown/ASCII table. */
+  profilerTable(): Promise<string>
+  /** Render the 5D circuit execution profile as JSON. */
+  profilerJson(): Promise<string>
+  /** Clear all recorded profiler samples. */
+  resetProfiler(): Promise<void>
+  /** Inspect every declared ledger field across every deployed contract. */
+  inspectAllLedgers(): Promise<Array<InspectedContractLedger>>
+  /** Begin a stateful invariant fuzzing session over this chain. */
+  beginInvariants(actions: Array<InvariantActionSpec>, invariantNames: Array<string>, config?: InvariantConfig | undefined | null): InvariantSession
 }
 
 export declare class CircuitMaintenanceTx {
@@ -257,6 +310,47 @@ export declare class Contract {
   exposes(secret: Uint8Array | string | bigint | number): Promise<boolean>
   /** The private state its witnesses last left. */
   privateState(): Promise<unknown>
+  /** Configure a dynamic constant witness override on this contract. */
+  setWitness(name: string, value: unknown): Promise<void>
+  /**
+   * Configure a dynamic constant witness override with private state
+   * rotation on this contract.
+   */
+  setWitnessWithState(name: string, value: unknown, nextPrivateState: unknown): Promise<void>
+  /** Configure a scripted witness sequence on this contract. */
+  setWitnessSequence(name: string, values: unknown[]): Promise<void>
+  /** Remove any dynamic witness override for `name` on this contract. */
+  removeWitness(name: string): Promise<void>
+  /** Remove all dynamic witness overrides on this contract. */
+  clearWitnesses(): Promise<void>
+  /** Return all recorded witness invocations on this contract. */
+  witnessCalls(): Promise<Array<WitnessCallRecord>>
+  /** Clear the recorded witness invocation log on this contract. */
+  clearWitnessLog(): Promise<void>
+  /**
+   * Snapshot dynamic witness overrides, sequence cursors, and call log on
+   * this contract; returns an opaque snapshot ID for `revertWitnesses`.
+   */
+  snapshotWitnesses(): Promise<number>
+  /**
+   * Restore dynamic witness overrides, sequence cursors, and call log from
+   * a snapshot previously created by `snapshotWitnesses()`.
+   */
+  revertWitnesses(snapshotId: number): Promise<void>
+  /**
+   * Call `circuit` on this contract and return both its `Receipt` and
+   * structured per-contract `ContractStateDiff`s.
+   */
+  callWithDiff(circuit: string, args?: unknown, caller?: { name: string }): Promise<{ receipt: Receipt; diffs: Array<ContractStateDiff> }>
+  /** Run the static `MP001`–`MP005` privacy auditor over this contract. */
+  audit(): Promise<StaticAuditReport>
+  /** Run the static `MP001`–`MP005` privacy auditor over this contract. */
+  staticAudit(): Promise<StaticAuditReport>
+  /**
+   * Run the static `MP001`–`MP005` privacy auditor over this contract and
+   * fail if any warning (`Medium`) or error (`High`) finding is present.
+   */
+  assertPrivacyClean(): Promise<StaticAuditReport>
 }
 
 /**
@@ -725,6 +819,22 @@ export declare class IndexerClient {
   stakeDistribution(limit?: number | undefined | null, offset?: number | undefined | null, search?: string | undefined | null, orderByStakeDesc?: boolean | undefined | null): Promise<Array<StakeShare>>
 }
 
+/**
+ * Pull-stepper session driving a stateful invariant fuzzing campaign over a
+ * `Chain`.
+ */
+export declare class InvariantSession {
+  /**
+   * Advance the campaign to the next action, invariant check, or final
+   * report.
+   */
+  nextStep(): Promise<InvariantStep>
+  /** Report the outcome of the most recent `"runAction"` step. */
+  submitAction(ok: boolean, detail: string): Promise<void>
+  /** Report the outcome of the most recent `"checkInvariant"` step. */
+  submitInvariant(violation?: string | undefined | null): Promise<void>
+}
+
 /** Optional logger — host-attachable observability sink. */
 export declare class LoggerProvider {
   /**
@@ -955,6 +1065,13 @@ export declare class Receipt {
    * the call put on chain.
    */
   exposes(secret: Uint8Array | string | bigint | number): boolean
+  /**
+   * Live ZKIR v3.2 verification reports collected for the root and callee
+   * frames when ZKIR checking is enabled on the chain.
+   */
+  get zkirReports(): Array<ZkirCheckReport>
+  /** Per-contract structured ledger state diffs produced by this call. */
+  get stateDiffs(): Array<ContractStateDiff>
 }
 
 export declare class ShieldedAddress {
@@ -1219,6 +1336,14 @@ export declare class ZswapSecretKeys {
   static fromSeed(seed: Buffer): ZswapSecretKeys
 }
 
+/** One executed action recorded inside an invariant run or shrunk counterexample. */
+export interface ActionRecord {
+  stepIndex: number
+  actionName: string
+  detail: string
+  reverted: boolean
+}
+
 /** Absolute value. */
 export declare function amountAbs(s: string): string
 
@@ -1342,6 +1467,28 @@ export interface CircuitInfo {
   rows: number
 }
 
+/** Aggregated 5D execution profile statistics for one `(contract, circuit)` pair. */
+export interface CircuitProfile {
+  contract: string
+  circuit: string
+  calls: number
+  failures: number
+  minUs: number
+  avgUs: number
+  p95Us: number
+  maxUs: number
+  avgPublicOps: number
+  avgPopeqReads: number
+  avgPrivateOutputs: number
+  avgEmittedEvents: number
+  avgComputeTime: bigint
+  avgReadTime: bigint
+  avgBytesWritten: bigint
+  avgBytesDeleted: bigint
+  zkirInstructions?: number
+  halo2K?: number
+}
+
 /** Disjoint union for [`build_transfer_recipe`]'s `outputs`. */
 export interface CombinedTokenTransfer {
   /**
@@ -1392,6 +1539,15 @@ export interface ConnectorConfiguration {
  * `ContractAddress`.
  */
 export declare function contractAddressToHex(addressBytes: Buffer): string
+
+/** Structured per-contract ledger state diff. */
+export interface ContractStateDiff {
+  contractName: string
+  contractAddress: string
+  changes: Array<FieldChange>
+  pretty: string
+  isEmpty: boolean
+}
 
 /**
  * Public + private states bundle returned by
@@ -1521,6 +1677,15 @@ export interface FacadeSyncProgress {
 
 /** Fetch chain parameters from the indexer's `block(None)` query. */
 export declare function fetchChainParameters(indexerUrl: string): Promise<ChainParameters>
+
+/** One ledger field delta between two contract states. */
+export interface FieldChange {
+  field: string
+  /** `"added"`, `"removed"`, or `"modified"`. */
+  kind: string
+  before?: string
+  after?: string
+}
 
 /**
  * Output of [`ContractCalls::call`] — the off-chain circuit result
@@ -1656,6 +1821,63 @@ export interface ImportSigningKeyArgs {
 
 /** Initialize tracing/logging. Call once at startup. */
 export declare function initTracing(level?: string | undefined | null): void
+
+/** Inspected ledger snapshot for one deployed contract. */
+export interface InspectedContractLedger {
+  contractName: string
+  contractAddress: string
+  fields: Record<string, string>
+}
+
+/** Weighted action specification passed to `chain.beginInvariants(...)`. */
+export interface InvariantActionSpec {
+  name: string
+  weight: number
+}
+
+/** Configuration for a stateful invariant fuzzing campaign. */
+export interface InvariantConfig {
+  runs?: number
+  depth?: number
+  seed?: bigint | number
+  shrinkBudget?: number
+  maxShrinkSteps?: number
+  failFast?: boolean
+}
+
+/** Detailed failure report from a stateful invariant fuzzing campaign. */
+export interface InvariantFailure {
+  seed: bigint
+  runIndex: number
+  invariantName: string
+  message: string
+  originalSequence: Array<ActionRecord>
+  minimalSequence: Array<ActionRecord>
+  stateDiffs: Array<ContractStateDiff>
+}
+
+/** Summary report returned when a stateful invariant campaign finishes. */
+export interface InvariantReport {
+  runsExecuted: number
+  stepsExecuted: number
+  revertsIgnored: number
+  passed: boolean
+  pretty: string
+  failure?: InvariantFailure
+}
+
+/** Next step returned by `InvariantSession.nextStep()`. */
+export interface InvariantStep {
+  /** `"runAction"`, `"checkInvariant"`, or `"finished"`. */
+  kind: string
+  actionIndex?: number
+  actionName?: string
+  stepSeed?: bigint
+  stepIndex?: number
+  invariantIndex?: number
+  invariantName?: string
+  report?: InvariantReport
+}
 
 /**
  * Every built-in Midnight network preset, in the order surfaced to
@@ -2117,6 +2339,33 @@ export interface SimpleCoin {
  */
 export declare function simulator(): Chain
 
+/** Complete static `MP001`–`MP005` privacy audit report for one contract. */
+export interface StaticAuditReport {
+  contractName: string
+  circuitsAnalyzed: number
+  witnessesFound: Array<string>
+  clean: boolean
+  findings: Array<StaticFinding>
+  pretty: string
+}
+
+/** One static `MP001`–`MP005` privacy or soundness finding. */
+export interface StaticFinding {
+  rule: string
+  ruleId: string
+  ruleSlug: string
+  /** `"high"`, `"medium"`, or `"low"`. */
+  severity: string
+  contract: string
+  circuit: string
+  source: string
+  sink: string
+  detail: string
+  message: string
+  remediation: string
+  sourceFile?: string
+}
+
 export interface SubmissionEventResult {
   stage: string
   txHash: string
@@ -2387,6 +2636,14 @@ export interface WitnessAnswer {
   next?: RuntimeValue
 }
 
+/** One recorded witness invocation captured during contract execution. */
+export interface WitnessCallRecord {
+  name: string
+  args: RuntimeValue
+  observed: RuntimeValue
+  nextPrivateState: RuntimeValue
+}
+
 /**
  * Witness invocation result returned by the JS callback. Mirrors
  * `@moonproof/runtime`'s record shape so the same callback passed to
@@ -2419,6 +2676,19 @@ export interface ZkConfig {
 
 export interface Zkir {
   bytes: Buffer
+}
+
+/** Live ZKIR v3.2 verification report for one executed circuit frame. */
+export interface ZkirCheckReport {
+  circuit: string
+  passed: boolean
+  k: number
+  instructionCount: number
+  publicInputCount: number
+  verifiedPublicOps: number
+  guardedSkippedOps: number
+  privateTranscriptAtoms: number
+  error?: string
 }
 
 /**

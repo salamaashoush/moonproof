@@ -36,7 +36,7 @@ const FIXTURE_DIR = join(
 );
 
 const RUNTIME_IR = new Uint8Array(
-  readFileSync(join(FIXTURE_DIR, "runtime-ir.cbor")),
+  readFileSync(join(FIXTURE_DIR, "contract.mpir")),
 );
 
 describe("contract lifecycle", () => {

@@ -23,6 +23,8 @@ pub mod chain_state;
 pub mod contract;
 #[cfg(feature = "backend-napi")]
 pub mod contract_modules;
+#[cfg(feature = "backend-napi")]
+pub mod foundry;
 pub mod indexer;
 pub mod js;
 #[cfg(feature = "backend-napi")]
