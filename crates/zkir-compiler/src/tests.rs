@@ -1792,3 +1792,227 @@ fn secp256r1_ecdsa_rejects_identity_point_and_non_canonical_scalars() {
         .check(&ir_source)
         .expect("non-canonical P-256 ECDSA scalar s = n + 1 must verify as false");
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn own_public_key_witness_native_compiles_and_passes_ir_source_check_with_runtime() {
+    use std::sync::Arc;
+
+    use moonproof_ledger::base_crypto::time::Timestamp;
+    use moonproof_runtime::{CoinPublicKey, IrExecutable, NoWitnesses};
+    use moonproof_simulator::CircuitSimulator;
+
+    let b32_ty = TypeDescriptor::Bytes { length: 32 };
+    let zswap_pk_ty = TypeDescriptor::Struct {
+        name: "ZswapCoinPublicKey".to_owned(),
+        elements: vec![StructField {
+            name: "bytes".to_owned(),
+            field_type: b32_ty.clone(),
+        }],
+    };
+
+    let mut ir = RuntimeIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut own_pk_native = Native::new_intrinsic(
+        "ownPublicKey",
+        "ownPublicKey",
+        "witness",
+        vec![],
+        zswap_pk_ty.clone(),
+    );
+    own_pk_native.internal_uniq = Some(1);
+    ir.add_native(own_pk_native);
+
+    // Unconditional `ownPublicKey()` returning ZswapCoinPublicKey.
+    ir.add_circuit(CircuitBody {
+        name: "who_am_i".to_owned(),
+        internal_name: "_who_am_i".to_owned(),
+        internal_uniq: Some(10),
+        exported: true,
+        pure: false,
+        proof: true,
+        arguments: vec![],
+        result_type: zswap_pk_ty.clone(),
+        body: Statement::Expr {
+            value: Expression::Call {
+                function: "ownPublicKey".to_owned(),
+                function_uniq: Some(1),
+                arguments: vec![],
+            },
+        },
+    });
+
+    // Guarded `ownPublicKey()` inside an `if` branch, returning Bytes<32>.
+    ir.add_circuit(CircuitBody {
+        name: "guarded_caller".to_owned(),
+        internal_name: "_guarded_caller".to_owned(),
+        internal_uniq: Some(11),
+        exported: true,
+        pure: false,
+        proof: true,
+        arguments: vec![Argument {
+            name: "flag".to_owned(),
+            arg_type: TypeDescriptor::Boolean,
+        }],
+        result_type: b32_ty.clone(),
+        body: Statement::Expr {
+            value: Expression::If {
+                cond: Box::new(Expression::Var {
+                    name: "flag".to_owned(),
+                }),
+                then: Box::new(Expression::EltRef {
+                    value: Box::new(Expression::Call {
+                        function: "ownPublicKey".to_owned(),
+                        function_uniq: Some(1),
+                        arguments: vec![],
+                    }),
+                    field: "bytes".to_owned(),
+                    index: IntLit::from_u128(0),
+                }),
+                r#else: Box::new(Expression::Default { of_type: b32_ty }),
+            },
+        },
+    });
+    ir.constructor.register_operations = vec!["who_am_i".to_owned(), "guarded_caller".to_owned()];
+
+    let who_json = compile_circuit_to_zkir_json(&ir, "who_am_i").expect("compile who_am_i JSON");
+    let instrs = who_json["instructions"]
+        .as_array()
+        .expect("instructions array");
+    let priv_inputs: Vec<_> = instrs
+        .iter()
+        .filter(|i| i["op"] == "private_input")
+        .collect();
+    assert_eq!(
+        priv_inputs.len(),
+        2,
+        "ZswapCoinPublicKey (Bytes<32>) must emit 2 private_input instructions"
+    );
+
+    let who_ir = compile_circuit_to_ir_source(&ir, "who_am_i").expect("compile who_am_i IrSource");
+    let guarded_ir =
+        compile_circuit_to_ir_source(&ir, "guarded_caller").expect("compile guarded_caller");
+
+    let mut caller_bytes = [0u8; 32];
+    for (i, b) in caller_bytes.iter_mut().enumerate() {
+        let idx = u8::try_from(i).expect("32 fits in u8");
+        *b = idx.wrapping_mul(7).wrapping_add(1);
+    }
+    // Set non-zero MSB so both the 8-bit high chunk and 248-bit low chunk are exercised.
+    caller_bytes[31] = 0xFE;
+    let caller_pk = CoinPublicKey(caller_bytes);
+
+    let exec = Arc::new(IrExecutable::new(Arc::new(ir), Arc::new(NoWitnesses)));
+    let mut sim = CircuitSimulator::deploy_as(
+        exec,
+        RuntimeValue::Array(vec![]),
+        caller_pk,
+        RuntimeValue::Null,
+        Timestamp::from_secs(0),
+    )
+    .await
+    .expect("deploy contract");
+
+    let to_preimage = |res: &moonproof_runtime::ExecuteCircuitResult| {
+        let mut inputs = Vec::new();
+        ValueReprAlignedValue(res.input.clone()).field_repr(&mut inputs);
+        let mut outputs = Vec::new();
+        ValueReprAlignedValue(res.output.clone()).field_repr(&mut outputs);
+        let mut private_transcript = Vec::new();
+        for obs in &res.private_transcript_outputs {
+            ValueReprAlignedValue(obs.clone()).field_repr(&mut private_transcript);
+        }
+        build_preimage(inputs, &outputs, private_transcript, vec![], vec![])
+    };
+
+    // 1. Unconditional ownPublicKey: IrExecutable transcript passes live IrSource::check.
+    let who_res = sim
+        .call("who_am_i", RuntimeValue::Array(vec![]))
+        .await
+        .expect("execute who_am_i");
+    let mut who_pre = to_preimage(&who_res);
+    assert_eq!(who_pre.private_transcript.len(), 2);
+    who_pre
+        .check(&who_ir)
+        .expect("ownPublicKey preimage from IrExecutable must pass IrSource::check");
+
+    // Tampering private_transcript must fail IrSource::check.
+    who_pre.private_transcript[0] = who_pre.private_transcript[0] + Fr::from(1u64);
+    assert!(
+        who_pre.check(&who_ir).is_err(),
+        "tampered ownPublicKey private_transcript must fail IrSource::check"
+    );
+
+    // 2. Guarded ownPublicKey (taken branch: flag = true -> 2 private transcript atoms).
+    let taken_res = sim
+        .call("guarded_caller", RuntimeValue::Bool(true))
+        .await
+        .expect("execute guarded_caller(true)");
+    let taken_pre = to_preimage(&taken_res);
+    assert_eq!(taken_pre.private_transcript.len(), 2);
+    taken_pre
+        .check(&guarded_ir)
+        .expect("guarded ownPublicKey (taken branch) must pass IrSource::check");
+
+    // 3. Guarded ownPublicKey (untaken branch: flag = false -> 0 private transcript atoms).
+    let untaken_res = sim
+        .call("guarded_caller", RuntimeValue::Bool(false))
+        .await
+        .expect("execute guarded_caller(false)");
+    let untaken_pre = to_preimage(&untaken_res);
+    assert_eq!(untaken_pre.private_transcript.len(), 0);
+    untaken_pre
+        .check(&guarded_ir)
+        .expect("guarded ownPublicKey (untaken branch) must pass IrSource::check");
+}
+
+#[test]
+fn unit_returning_witness_native_emits_no_private_inputs() {
+    let mut ir = RuntimeIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let unit_ty = TypeDescriptor::Tuple { types: vec![] };
+    ir.add_native(Native::new_intrinsic(
+        "createZswapOutput",
+        "createZswapOutput",
+        "witness",
+        vec![Argument {
+            name: "x".to_owned(),
+            arg_type: TypeDescriptor::Field,
+        }],
+        unit_ty.clone(),
+    ));
+    ir.add_circuit(CircuitBody {
+        name: "emit_out".to_owned(),
+        internal_name: "_emit_out".to_owned(),
+        internal_uniq: None,
+        exported: true,
+        pure: false,
+        proof: true,
+        arguments: vec![Argument {
+            name: "x".to_owned(),
+            arg_type: TypeDescriptor::Field,
+        }],
+        result_type: unit_ty,
+        body: Statement::Expr {
+            value: Expression::Call {
+                function: "createZswapOutput".to_owned(),
+                function_uniq: None,
+                arguments: vec![Expression::Var {
+                    name: "x".to_owned(),
+                }],
+            },
+        },
+    });
+
+    let zkir_json = compile_circuit_to_zkir_json(&ir, "emit_out").expect("compile emit_out");
+    let priv_count = zkir_json["instructions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["op"] == "private_input")
+        .count();
+    assert_eq!(priv_count, 0);
+
+    let ir_source = compile_circuit_to_ir_source(&ir, "emit_out").expect("IrSource");
+    let pre = build_preimage(vec![Fr::from(5u64)], &[], vec![], vec![], vec![]);
+    pre.check(&ir_source)
+        .expect("unit witness native circuit must pass IrSource::check");
+}

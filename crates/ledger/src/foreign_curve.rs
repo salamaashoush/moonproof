@@ -61,6 +61,27 @@ pub fn mul_generator(curve: ForeignCurve, scalar: &[u8; 32]) -> Result<AffinePoi
     imp::mul_generator(curve, scalar)
 }
 
+/// Decode a point from its canonical compressed byte representation:
+/// 33-byte SEC1 compressed for secp256k1 / secp256r1 (33 zero bytes for
+/// identity), or 32-byte RFC 8032 compressed for Curve25519.
+///
+/// # Errors
+///
+/// When `bytes` is not a canonical compressed point encoding on `curve`,
+/// or on ledger 8.
+pub fn from_bytes(curve: ForeignCurve, bytes: &[u8]) -> Result<AffinePoint> {
+    imp::from_bytes(curve, bytes)
+}
+
+/// Encode a point into its canonical compressed byte representation.
+///
+/// # Errors
+///
+/// When `point` is not on `curve`, or on ledger 8.
+pub fn to_bytes(curve: ForeignCurve, point: &AffinePoint) -> Result<Vec<u8>> {
+    imp::to_bytes(curve, point)
+}
+
 #[cfg(not(feature = "ledger8"))]
 mod imp {
     use super::{AffinePoint, ForeignCurve, ForeignCurveError, Result};
@@ -89,6 +110,14 @@ mod imp {
             ForeignCurve::Secp256k1 => IrType::Secp256k1Scalar,
             ForeignCurve::Secp256r1 => IrType::Secp256r1Scalar,
             ForeignCurve::Curve25519 => IrType::Curve25519Scalar,
+        }
+    }
+
+    fn point_type(curve: ForeignCurve) -> IrType {
+        match curve {
+            ForeignCurve::Secp256k1 => IrType::Secp256k1Point,
+            ForeignCurve::Secp256r1 => IrType::Secp256r1Point,
+            ForeignCurve::Curve25519 => IrType::Curve25519Point,
         }
     }
 
@@ -193,6 +222,19 @@ mod imp {
         let product = ec_mul_offcircuit(&generator(curve)?, &s).map_err(err)?;
         from_ir(curve, &product)
     }
+
+    pub(super) fn from_bytes(curve: ForeignCurve, bytes: &[u8]) -> Result<AffinePoint> {
+        let pt = from_bytes_offcircuit(&point_type(curve), bytes).map_err(err)?;
+        from_ir(curve, &pt)
+    }
+
+    pub(super) fn to_bytes(curve: ForeignCurve, point: &AffinePoint) -> Result<Vec<u8>> {
+        let ir = to_ir(curve, point)?;
+        let IrValue::Bytes(bytes) = to_bytes_offcircuit(&ir).map_err(err)? else {
+            return Err(ForeignCurveError("point did not encode to bytes".into()));
+        };
+        Ok(bytes)
+    }
 }
 
 #[cfg(feature = "ledger8")]
@@ -218,6 +260,14 @@ mod imp {
     }
 
     pub(super) fn mul_generator(curve: ForeignCurve, _: &[u8; 32]) -> Result<AffinePoint> {
+        Err(unsupported(curve))
+    }
+
+    pub(super) fn from_bytes(curve: ForeignCurve, _: &[u8]) -> Result<AffinePoint> {
+        Err(unsupported(curve))
+    }
+
+    pub(super) fn to_bytes(curve: ForeignCurve, _: &AffinePoint) -> Result<Vec<u8>> {
         Err(unsupported(curve))
     }
 }

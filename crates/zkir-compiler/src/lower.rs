@@ -12,11 +12,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
 use ethnum::{I256, U256};
-use moonproof_runtime_ir::RuntimeValue;
 use moonproof_runtime_ir::ir::{
-    AdtOpInvocation, CircuitBody, Expression, FieldType, IntLit, Native, RuntimeIr, Statement,
-    StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
+    AdtOpInvocation, Argument, CircuitBody, Expression, FieldType, IntLit, Native, RuntimeIr,
+    Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
 };
+use moonproof_runtime_ir::{RuntimeValue, canonical_intrinsic_name};
 use moonproof_runtime_ir::layout::{
     AtomLayout, ChunkOrder, FR_BYTES_STORED, FieldLayout, bytes_field_slots, bytes_to_field_chunks,
     reorder_chunks, split_foreign_limbs, uint_byte_width,
@@ -2761,14 +2761,30 @@ impl<'a> Lowerer<'a> {
             return self.lower_witness_call(witness, arguments);
         }
 
-        // 3. Declared native -> resolve via `Native::resolve_intrinsic()`.
+        // 3. Declared native -> witness-class natives (and kernel witnesses such as
+        //    `ownPublicKey`, `createZswapOutput`, `createZswapInput`) emit `private_input`;
+        //    all other natives resolve via `Native::resolve_intrinsic()`.
         if let Some(native) = find_native(self.ir, function, function_uniq) {
             let intrinsic = native.resolve_intrinsic().to_owned();
+            if native.class == "witness"
+                || matches!(
+                    intrinsic.as_str(),
+                    "ownPublicKey" | "createZswapOutput" | "createZswapInput"
+                )
+            {
+                return self.lower_private_input_call(
+                    &native.name,
+                    &native.arguments,
+                    &native.result_type,
+                    arguments,
+                );
+            }
             return self.lower_native_intrinsic(&intrinsic, Some(native), arguments, expected_ty);
         }
 
         // 4. Direct intrinsic fallback (for frontends emitting intrinsics directly).
-        self.lower_native_intrinsic(function, None, arguments, expected_ty)
+        let intrinsic = canonical_intrinsic_name(function);
+        self.lower_native_intrinsic(intrinsic, None, arguments, expected_ty)
     }
 
     fn inline_circuit_call(
@@ -2811,17 +2827,45 @@ impl<'a> Lowerer<'a> {
         witness: &'a Witness,
         arguments: &[Expression],
     ) -> Result<LoweredValue, CompileError> {
+        self.lower_private_input_call(
+            &witness.name,
+            &witness.arguments,
+            &witness.result_type,
+            arguments,
+        )
+    }
+
+    /// Lower a witness or witness-class native call (`ownPublicKey`,
+    /// `createZswapOutput`, `createZswapInput`, or custom `class == "witness"`
+    /// natives) by evaluating arguments under the current guard, emitting one
+    /// guarded `private_input` per ZKIR slot of `result_type`, and constraining
+    /// the returned slots to match `result_type`.
+    fn lower_private_input_call(
+        &mut self,
+        name: &str,
+        arg_defs: &[Argument],
+        result_type: &TypeDescriptor,
+        arguments: &[Expression],
+    ) -> Result<LoweredValue, CompileError> {
         // Evaluate arguments under current guard for any side effects.
         for (i, arg_expr) in arguments.iter().enumerate() {
-            let exp = witness.arguments.get(i).map(|a| &a.arg_type);
+            let exp = arg_defs.get(i).map(|a| &a.arg_type);
             let _ = self.lower_expr(arg_expr, exp)?;
         }
 
-        let slot_types = descriptor_zkir_slots(&witness.result_type)?;
+        self.emit_private_input_value(name, result_type)
+    }
+
+    fn emit_private_input_value(
+        &mut self,
+        name: &str,
+        result_type: &TypeDescriptor,
+    ) -> Result<LoweredValue, CompileError> {
+        let slot_types = descriptor_zkir_slots(result_type)?;
         let guard_copy = self.guard_opt().cloned();
         let mut slots = Vec::with_capacity(slot_types.len());
         for ir_type in slot_types {
-            let out = self.fresh_named(&witness.name);
+            let out = self.fresh_named(name);
             self.instructions
                 .push(instr::private_input(guard_copy.as_ref(), ir_type, &out));
             slots.push(TypedSlot {
@@ -2830,7 +2874,7 @@ impl<'a> Lowerer<'a> {
             });
         }
         let val = LoweredValue {
-            ty: witness.result_type.clone(),
+            ty: result_type.clone(),
             slots,
         };
         self.emit_type_constraints(&val, true)?;
@@ -3272,6 +3316,24 @@ impl<'a> Lowerer<'a> {
             "secp256r1EcdsaVerify" => self.lower_ecdsa_verify(&eval_args, EcdsaCurve::Secp256r1),
 
             "secp256k1EcdsaVerify" => self.lower_ecdsa_verify(&eval_args, EcdsaCurve::Secp256k1),
+
+            "ownPublicKey" => {
+                if !eval_args.is_empty() {
+                    return Err(CompileError::InvalidIr(
+                        "ownPublicKey expects 0 arguments".to_owned(),
+                    ));
+                }
+                let result_ty = expected_ty.cloned().unwrap_or_else(|| TypeDescriptor::Struct {
+                    name: "ZswapCoinPublicKey".to_owned(),
+                    elements: vec![StructField {
+                        name: "bytes".to_owned(),
+                        field_type: TypeDescriptor::Bytes { length: 32 },
+                    }],
+                });
+                self.emit_private_input_value("ownPublicKey", &result_ty)
+            }
+
+            "createZswapOutput" | "createZswapInput" => Ok(LoweredValue::unit()),
 
             other => Err(CompileError::Unsupported(format!(
                 "native intrinsic `{other}`"

@@ -1109,6 +1109,19 @@ fn eval_cast_from_bytes(
             Ok(v)
         }
         TypeDescriptor::Alias { of, .. } => eval_cast_from_bytes(state, of, length, value),
+        TypeDescriptor::Secp256k1Point
+        | TypeDescriptor::Secp256r1Point
+        | TypeDescriptor::Curve25519Point => {
+            use moonproof_ledger::foreign_curve::{self as fc, ForeignCurve};
+            let curve = match to {
+                TypeDescriptor::Secp256k1Point => ForeignCurve::Secp256k1,
+                TypeDescriptor::Secp256r1Point => ForeignCurve::Secp256r1,
+                _ => ForeignCurve::Curve25519,
+            };
+            let pt = fc::from_bytes(curve, &bytes)
+                .map_err(|e| IrDriverError::VmOp(format!("cast-from-bytes to {to:?}: {e}")))?;
+            Ok(super::curve::affine_to_value(curve, &pt))
+        }
         // `convertBytesToField`: a byte vector of any length, read
         // little-endian and reduced modulo the field. Only `Field`
         // itself refuses an out-of-range value, above.
@@ -2695,6 +2708,19 @@ fn eval_native_circuit(
         // compact-runtime negates the coordinate without checking the
         // point, and so does this.
         "ecNeg" => native_ec_neg(arg_values),
+        "ed25519Verify" => native_ed25519_verify(arg_values, arg_defs, plans),
+        "secp256r1EcdsaVerify" => native_ecdsa_verify(
+            "secp256r1EcdsaVerify",
+            moonproof_ledger::foreign_curve::ForeignCurve::Secp256r1,
+            arg_values,
+            arg_defs,
+        ),
+        "secp256k1EcdsaVerify" => native_ecdsa_verify(
+            "secp256k1EcdsaVerify",
+            moonproof_ledger::foreign_curve::ForeignCurve::Secp256k1,
+            arg_values,
+            arg_defs,
+        ),
         other => {
             if let Some((field_type, op)) = foreign_field_native(other) {
                 return eval_foreign_field_native(other, field_type, op, arg_values);
@@ -3247,6 +3273,266 @@ fn eval_foreign_curve_native(
         _ => fc::mul_generator(curve, &scalar(&arg_values[0])?).map_err(curve_err)?,
     };
     Ok(affine_to_value(curve, &point))
+}
+
+fn unwrap_alias_descriptor(mut td: &TypeDescriptor) -> &TypeDescriptor {
+    while let TypeDescriptor::Alias { of, .. } = td {
+        td = of;
+    }
+    td
+}
+
+fn exact_bytes32(value: &Value, what: &str) -> Result<[u8; 32]> {
+    let bytes = value.as_bytes().ok_or_else(|| {
+        IrDriverError::TypeMismatch(format!("{what} expects Bytes<32>, got {value}"))
+    })?;
+    bytes.try_into().map_err(|_| {
+        IrDriverError::TypeMismatch(format!(
+            "{what} expects exactly 32 bytes, got {}",
+            bytes.len()
+        ))
+    })
+}
+
+/// Standard Ed25519 verification `ed25519Verify(msg, sig, pk) -> Boolean`:
+/// verifies `[s]B == R + [SHA512(R || A || msg) mod L]A` and rejects
+/// non-canonical scalars (`s >= L`) or invalid compressed point encodings.
+fn native_ed25519_verify(
+    arg_values: &[Value],
+    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    plans: Option<&NativeFabPlans>,
+) -> Result<Value> {
+    use ethnum::U256;
+    use moonproof_ledger::foreign_curve::{self as fc, AffinePoint, ForeignCurve};
+    use sha2::Digest;
+
+    if arg_values.len() != 3 || arg_defs.len() != 3 {
+        return Err(IrDriverError::ArgCount {
+            context: "ed25519Verify".into(),
+            expected: 3,
+            got: arg_values.len(),
+        });
+    }
+
+    let msg_av = encode_native_arg(plans, arg_defs, arg_values, 0)?;
+    let msg_bytes = super::curve::binary_repr(&msg_av)?;
+
+    let (r_pt, s_u256): (AffinePoint, U256) = if let Some(b) = arg_values[1].as_bytes() {
+        if b.len() != 64 {
+            return Err(IrDriverError::TypeMismatch(format!(
+                "ed25519Verify.sig expects Bytes<64>, got {} bytes",
+                b.len()
+            )));
+        }
+        let Ok(r_pt) = fc::from_bytes(ForeignCurve::Curve25519, &b[..32]) else {
+            return Ok(Value::Bool(false));
+        };
+        let s_bytes: [u8; 32] = b[32..64]
+            .try_into()
+            .map_err(|_| IrDriverError::TypeMismatch("ed25519Verify.sig.s slice len".into()))?;
+        (r_pt, U256::from_le_bytes(s_bytes))
+    } else if let Some(obj) = arg_values[1].as_object() {
+        let r_val = obj.get("r").ok_or_else(|| {
+            IrDriverError::TypeMismatch("ed25519Verify.sig missing field 'r'".into())
+        })?;
+        let s_val = obj.get("s").ok_or_else(|| {
+            IrDriverError::TypeMismatch("ed25519Verify.sig missing field 's'".into())
+        })?;
+        if r_val.as_object().is_some() {
+            let r_pt =
+                super::curve::point_to_affine(ForeignCurve::Curve25519, r_val, "ed25519Verify.sig.r")?;
+            let s_u256 = super::curve::value_as_u256(s_val, "ed25519Verify.sig.s")?;
+            (r_pt, s_u256)
+        } else {
+            let r_bytes = exact_bytes32(r_val, "ed25519Verify.sig.r")?;
+            let s_bytes = exact_bytes32(s_val, "ed25519Verify.sig.s")?;
+            let Ok(r_pt) = fc::from_bytes(ForeignCurve::Curve25519, &r_bytes) else {
+                return Ok(Value::Bool(false));
+            };
+            (r_pt, U256::from_le_bytes(s_bytes))
+        }
+    } else {
+        return Err(IrDriverError::TypeMismatch(format!(
+            "ed25519Verify.sig expects Bytes<64> or struct {{ r, s }}, got {}",
+            arg_values[1]
+        )));
+    };
+
+    if s_u256 >= super::curve::CURVE25519_SCALAR_MODULUS {
+        return Ok(Value::Bool(false));
+    }
+
+    let a_pt: AffinePoint = if arg_values[2].as_object().is_some() {
+        super::curve::point_to_affine(ForeignCurve::Curve25519, &arg_values[2], "ed25519Verify.pk")?
+    } else {
+        let pk_bytes = exact_bytes32(&arg_values[2], "ed25519Verify.pk")?;
+        let Ok(a_pt) = fc::from_bytes(ForeignCurve::Curve25519, &pk_bytes) else {
+            return Ok(Value::Bool(false));
+        };
+        a_pt
+    };
+
+    let curve_err = |e: fc::ForeignCurveError| IrDriverError::VmOp(format!("ed25519Verify: {e}"));
+    let r_enc = fc::to_bytes(ForeignCurve::Curve25519, &r_pt).map_err(curve_err)?;
+    let a_enc = fc::to_bytes(ForeignCurve::Curve25519, &a_pt).map_err(curve_err)?;
+
+    let mut hasher = sha2::Sha512::new();
+    hasher.update(&r_enc);
+    hasher.update(&a_enc);
+    hasher.update(&msg_bytes);
+    let digest: [u8; 64] = hasher.finalize().into();
+
+    let l = num_bigint::BigUint::from_bytes_le(
+        &super::curve::CURVE25519_SCALAR_MODULUS.to_le_bytes(),
+    );
+    let mut k_le = (num_bigint::BigUint::from_bytes_le(&digest) % &l).to_bytes_le();
+    k_le.resize(32, 0);
+    let k_bytes: [u8; 32] = k_le.try_into().map_err(|_| {
+        IrDriverError::VmOp("ed25519Verify: reduced challenge exceeded 32 bytes".into())
+    })?;
+
+    let lhs = fc::mul_generator(ForeignCurve::Curve25519, &s_u256.to_le_bytes())
+        .map_err(curve_err)?;
+    let ka = fc::mul(ForeignCurve::Curve25519, &a_pt, &k_bytes).map_err(curve_err)?;
+    let rhs = fc::add(ForeignCurve::Curve25519, &r_pt, &ka).map_err(curve_err)?;
+
+    Ok(Value::Bool(lhs == rhs))
+}
+
+fn decode_ecdsa_sig(
+    host: &str,
+    sig_val: &Value,
+    sig_ty: &TypeDescriptor,
+    scalar_desc: &TypeDescriptor,
+) -> Result<(ethnum::U256, ethnum::U256)> {
+    use ethnum::U256;
+
+    if let Some(bytes) = sig_val.as_bytes() {
+        if bytes.len() != 64 {
+            return Err(IrDriverError::TypeMismatch(format!(
+                "{host}.sig expects Bytes<64>, got {} bytes",
+                bytes.len()
+            )));
+        }
+        let r_be: [u8; 32] = bytes[..32]
+            .try_into()
+            .map_err(|_| IrDriverError::TypeMismatch(format!("{host}.sig.r slice len")))?;
+        let s_be: [u8; 32] = bytes[32..64]
+            .try_into()
+            .map_err(|_| IrDriverError::TypeMismatch(format!("{host}.sig.s slice len")))?;
+        return Ok((U256::from_be_bytes(r_be), U256::from_be_bytes(s_be)));
+    }
+
+    let obj = sig_val.as_object().ok_or_else(|| {
+        IrDriverError::TypeMismatch(format!(
+            "{host}.sig expects Bytes<64> or struct {{ r, s }}, got {sig_val}"
+        ))
+    })?;
+    let r_val = obj
+        .get("r")
+        .ok_or_else(|| IrDriverError::TypeMismatch(format!("{host}.sig missing field 'r'")))?;
+    let s_val = obj
+        .get("s")
+        .ok_or_else(|| IrDriverError::TypeMismatch(format!("{host}.sig missing field 's'")))?;
+    let is_scalar_struct = matches!(
+        unwrap_alias_descriptor(sig_ty),
+        TypeDescriptor::Struct { elements, .. }
+            if elements.len() == 2
+                && unwrap_alias_descriptor(&elements[0].field_type) == scalar_desc
+                && unwrap_alias_descriptor(&elements[1].field_type) == scalar_desc
+    );
+    if is_scalar_struct {
+        Ok((
+            super::curve::value_as_u256(r_val, &format!("{host}.sig.r"))?,
+            super::curve::value_as_u256(s_val, &format!("{host}.sig.s"))?,
+        ))
+    } else {
+        let r_be = exact_bytes32(r_val, &format!("{host}.sig.r"))?;
+        let s_be = exact_bytes32(s_val, &format!("{host}.sig.s"))?;
+        Ok((U256::from_be_bytes(r_be), U256::from_be_bytes(s_be)))
+    }
+}
+
+/// ECDSA verification over secp256r1 (P-256) or secp256k1:
+/// `verify(msg_hash: Bytes<32>, sig, pk) -> Boolean`.
+/// Matches ZKIR lowering semantics: big-endian 32-byte `msg_hash` reduced
+/// mod `n`, canonical non-zero `0 < r, s < n`, identity rejection on `pk`
+/// and `u1*G + u2*pk`, and `(u1*G + u2*pk).x mod n == r`.
+fn native_ecdsa_verify(
+    host: &str,
+    curve: moonproof_ledger::foreign_curve::ForeignCurve,
+    arg_values: &[Value],
+    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+) -> Result<Value> {
+    use ethnum::U256;
+    use moonproof_ledger::foreign_curve::{self as fc, AffinePoint, ForeignCurve};
+
+    if arg_values.len() != 3 || arg_defs.len() != 3 {
+        return Err(IrDriverError::ArgCount {
+            context: host.into(),
+            expected: 3,
+            got: arg_values.len(),
+        });
+    }
+
+    let (scalar_field, scalar_desc, modulus) = match curve {
+        ForeignCurve::Secp256r1 => (
+            FieldType::Secp256r1Scalar,
+            TypeDescriptor::Secp256r1Scalar,
+            super::curve::SECP256R1_SCALAR_MODULUS,
+        ),
+        ForeignCurve::Secp256k1 => (
+            FieldType::Secp256k1Scalar,
+            TypeDescriptor::Secp256k1Scalar,
+            super::curve::SECP256K1_SCALAR_MODULUS,
+        ),
+        ForeignCurve::Curve25519 => {
+            return Err(IrDriverError::TypeMismatch(format!(
+                "{host}: ECDSA is only defined on Weierstrass curves"
+            )));
+        }
+    };
+
+    let h_be = exact_bytes32(&arg_values[0], &format!("{host}.msg_hash"))?;
+    let msg_scalar = U256::from_be_bytes(h_be) % modulus;
+
+    let (sig_r, sig_s) = decode_ecdsa_sig(host, &arg_values[1], &arg_defs[1].arg_type, &scalar_desc)?;
+    if sig_r == U256::ZERO || sig_s == U256::ZERO || sig_r >= modulus || sig_s >= modulus {
+        return Ok(Value::Bool(false));
+    }
+
+    let pk_pt: AffinePoint = if arg_values[2].as_object().is_some() {
+        super::curve::point_to_affine(curve, &arg_values[2], &format!("{host}.pk"))?
+    } else if let Some(bytes) = arg_values[2].as_bytes() {
+        let Ok(pt) = fc::from_bytes(curve, bytes) else {
+            return Ok(Value::Bool(false));
+        };
+        pt
+    } else {
+        return Err(IrDriverError::TypeMismatch(format!(
+            "{host}.pk expects curve point or compressed bytes, got {}",
+            arg_values[2]
+        )));
+    };
+
+    if pk_pt.is_none() {
+        return Ok(Value::Bool(false));
+    }
+
+    let curve_err = |e: fc::ForeignCurveError| IrDriverError::VmOp(format!("{host}: {e}"));
+    let s_inv = super::curve::field_inv(scalar_field, sig_s)?;
+    let u1 = super::curve::modular_binop(modulus, "*", msg_scalar, s_inv)?;
+    let u2 = super::curve::modular_binop(modulus, "*", sig_r, s_inv)?;
+
+    let p1 = fc::mul_generator(curve, &u1.to_le_bytes()).map_err(curve_err)?;
+    let p2 = fc::mul(curve, &pk_pt, &u2.to_le_bytes()).map_err(curve_err)?;
+    let pt = fc::add(curve, &p1, &p2).map_err(curve_err)?;
+
+    let Some((x_le, _y_le)) = pt else {
+        return Ok(Value::Bool(false));
+    };
+    let x_mod_n = U256::from_le_bytes(x_le) % modulus;
+    Ok(Value::Bool(x_mod_n == sig_r))
 }
 
 /// Decode a `RuntimeValue::Bytes` (or numeric form) into a base-field `Fr`.
@@ -4286,6 +4572,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn fast_scalar_equality_matches_aligned_value_encoding_across_edge_cases() {
         let check = |ty: &TypeDescriptor, l: &Value, r: &Value| {
             let fast = values_equal_typed(Some(ty), l, r);
@@ -4496,5 +4783,456 @@ mod tests {
         assert!(idx.first_circuit(&ir_b, "foo").is_none());
         assert!(idx.circuit_io_plan(&ir_a, &ir_a.circuits[0]).is_some());
         assert!(idx.circuit_io_plan(&ir_b, &ir_b.circuits[0]).is_none());
+    }
+
+    #[tokio::test]
+    #[allow(clippy::too_many_lines)]
+    async fn native_ed25519_verify_accepts_valid_and_rejects_tampered_or_non_canonical() {
+        use ethnum::U256;
+        use moonproof_ledger::foreign_curve::{self as fc, ForeignCurve};
+        use sha2::Digest;
+
+        if !moonproof_ledger::HAS_ZKIR_V3 {
+            return;
+        }
+
+        // Keypair: sk = 1 -> pk = B (Curve25519 generator); nonce r = 2 -> R = 2*B.
+        let b_pt = fc::mul_generator(ForeignCurve::Curve25519, &U256::ONE.to_le_bytes()).unwrap();
+        let pk_bytes = fc::to_bytes(ForeignCurve::Curve25519, &b_pt).unwrap();
+        let r_pt =
+            fc::mul_generator(ForeignCurve::Curve25519, &U256::from(2u64).to_le_bytes()).unwrap();
+        let r_bytes = fc::to_bytes(ForeignCurve::Curve25519, &r_pt).unwrap();
+
+        let msg = [0x42u8; 32];
+        let mut h = sha2::Sha512::new();
+        h.update(&r_bytes);
+        h.update(&pk_bytes);
+        h.update(msg);
+        let digest: [u8; 64] = h.finalize().into();
+
+        let l = num_bigint::BigUint::from_bytes_le(
+            &super::super::curve::CURVE25519_SCALAR_MODULUS.to_le_bytes(),
+        );
+        let mut k_le = (num_bigint::BigUint::from_bytes_le(&digest) % &l).to_bytes_le();
+        k_le.resize(32, 0);
+        let k_u256 = U256::from_le_bytes(k_le.try_into().unwrap());
+        let s_u256 =
+            (U256::from(2u64) + k_u256) % super::super::curve::CURVE25519_SCALAR_MODULUS;
+
+        let mut sig_valid = [0u8; 64];
+        sig_valid[..32].copy_from_slice(&r_bytes);
+        sig_valid[32..].copy_from_slice(&s_u256.to_le_bytes());
+
+        let coin_pk = CoinPublicKey([0x11u8; 32]);
+        let b32 = TypeDescriptor::Bytes { length: 32 };
+        let b64 = TypeDescriptor::Bytes { length: 64 };
+        let args = vec![
+            Argument {
+                name: "msg".to_owned(),
+                arg_type: b32.clone(),
+            },
+            Argument {
+                name: "sig".to_owned(),
+                arg_type: b64.clone(),
+            },
+            Argument {
+                name: "pk".to_owned(),
+                arg_type: b32.clone(),
+            },
+        ];
+        let call_args = vec![
+            Expression::Var {
+                name: "msg".to_owned(),
+            },
+            Expression::Var {
+                name: "sig".to_owned(),
+            },
+            Expression::Var {
+                name: "pk".to_owned(),
+            },
+        ];
+        let ir = ir_calling_native(
+            Native::new_intrinsic(
+                "ed25519Verify",
+                "ed25519Verify",
+                "circuit",
+                args.clone(),
+                TypeDescriptor::Boolean,
+            ),
+            call_args,
+            args,
+            TypeDescriptor::Boolean,
+        );
+        let (exec, state) = init_empty(ir, coin_pk).await;
+
+        // 1. Valid signature -> true
+        let ok = exec
+            .execute_circuit(
+                "run",
+                make_ctx(state.clone(), coin_pk),
+                Value::Array(vec![
+                    Value::Bytes(msg.to_vec()),
+                    Value::Bytes(sig_valid.to_vec()),
+                    Value::Bytes(pk_bytes.clone()),
+                ]),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ok.result, Value::Bool(true));
+
+        // 2. Tampered message -> false
+        let mut bad_msg = msg;
+        bad_msg[0] ^= 0x01;
+        let bad_msg_res = exec
+            .execute_circuit(
+                "run",
+                make_ctx(state.clone(), coin_pk),
+                Value::Array(vec![
+                    Value::Bytes(bad_msg.to_vec()),
+                    Value::Bytes(sig_valid.to_vec()),
+                    Value::Bytes(pk_bytes.clone()),
+                ]),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_msg_res.result, Value::Bool(false));
+
+        // 3. Tampered scalar -> false
+        let mut bad_sig = sig_valid;
+        bad_sig[32] ^= 0x01;
+        let bad_sig_res = exec
+            .execute_circuit(
+                "run",
+                make_ctx(state.clone(), coin_pk),
+                Value::Array(vec![
+                    Value::Bytes(msg.to_vec()),
+                    Value::Bytes(bad_sig.to_vec()),
+                    Value::Bytes(pk_bytes.clone()),
+                ]),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_sig_res.result, Value::Bool(false));
+
+        // 4. Non-canonical malleated scalar s + L -> false
+        let s_malleated = s_u256 + super::super::curve::CURVE25519_SCALAR_MODULUS;
+        let mut mal_sig = [0u8; 64];
+        mal_sig[..32].copy_from_slice(&r_bytes);
+        mal_sig[32..].copy_from_slice(&s_malleated.to_le_bytes());
+        let mal_res = exec
+            .execute_circuit(
+                "run",
+                make_ctx(state.clone(), coin_pk),
+                Value::Array(vec![
+                    Value::Bytes(msg.to_vec()),
+                    Value::Bytes(mal_sig.to_vec()),
+                    Value::Bytes(pk_bytes.clone()),
+                ]),
+            )
+            .await
+            .unwrap();
+        assert_eq!(mal_res.result, Value::Bool(false));
+
+        // 5. Struct { r: Bytes<32>, s: Bytes<32> } layout (Pact 5 shape) -> true
+        let sig_struct_ty = TypeDescriptor::Struct {
+            name: "Ed25519Signature".to_owned(),
+            elements: vec![
+                moonproof_runtime_ir::ir::StructField {
+                    name: "r".to_owned(),
+                    field_type: b32.clone(),
+                },
+                moonproof_runtime_ir::ir::StructField {
+                    name: "s".to_owned(),
+                    field_type: b32.clone(),
+                },
+            ],
+        };
+        let struct_args = vec![
+            Argument {
+                name: "msg".to_owned(),
+                arg_type: b32.clone(),
+            },
+            Argument {
+                name: "sig".to_owned(),
+                arg_type: sig_struct_ty,
+            },
+            Argument {
+                name: "pk".to_owned(),
+                arg_type: b32,
+            },
+        ];
+        let mut sig_obj = std::collections::BTreeMap::new();
+        sig_obj.insert("r".to_owned(), Value::Bytes(r_bytes));
+        sig_obj.insert("s".to_owned(), Value::Bytes(s_u256.to_le_bytes().to_vec()));
+        let struct_res = run_native_ir(
+            Native::new_intrinsic(
+                "ed25519Verify",
+                "ed25519Verify",
+                "circuit",
+                struct_args.clone(),
+                TypeDescriptor::Boolean,
+            ),
+            vec![
+                Expression::Var {
+                    name: "msg".to_owned(),
+                },
+                Expression::Var {
+                    name: "sig".to_owned(),
+                },
+                Expression::Var {
+                    name: "pk".to_owned(),
+                },
+            ],
+            struct_args,
+            TypeDescriptor::Boolean,
+            Value::Array(vec![
+                Value::Bytes(msg.to_vec()),
+                Value::Object(sig_obj),
+                Value::Bytes(pk_bytes),
+            ]),
+            coin_pk,
+        )
+        .await;
+        assert_eq!(struct_res.result, Value::Bool(true));
+    }
+
+    #[tokio::test]
+    #[allow(clippy::too_many_lines)]
+    async fn native_secp256r1_and_secp256k1_ecdsa_verify_semantics() {
+        use ethnum::U256;
+        use moonproof_ledger::foreign_curve::{self as fc, ForeignCurve};
+
+        if !moonproof_ledger::HAS_ZKIR_V3 {
+            return;
+        }
+
+        let cases = [
+            (
+                "secp256r1EcdsaVerify",
+                ForeignCurve::Secp256r1,
+                TypeDescriptor::Secp256r1Point,
+                super::super::curve::SECP256R1_SCALAR_MODULUS,
+            ),
+            (
+                "secp256k1EcdsaVerify",
+                ForeignCurve::Secp256k1,
+                TypeDescriptor::Secp256k1Point,
+                super::super::curve::SECP256K1_SCALAR_MODULUS,
+            ),
+        ];
+
+        let coin_pk = CoinPublicKey([0x22u8; 32]);
+        let b32 = TypeDescriptor::Bytes { length: 32 };
+        let b33 = TypeDescriptor::Bytes { length: 33 };
+        let sig_struct_ty = TypeDescriptor::Struct {
+            name: "EcdsaSig".to_owned(),
+            elements: vec![
+                moonproof_runtime_ir::ir::StructField {
+                    name: "r".to_owned(),
+                    field_type: b32.clone(),
+                },
+                moonproof_runtime_ir::ir::StructField {
+                    name: "s".to_owned(),
+                    field_type: b32.clone(),
+                },
+            ],
+        };
+
+        for (intrinsic, curve, point_ty, n) in cases {
+            // Valid signature with pk = G (sk = 1), k = 1 -> R = G, r = gx mod n,
+            // z = (1 - r) mod n, s = 1 -> u1 = 1 - r, u2 = r -> pt = G -> x mod n == r.
+            let g_affine = fc::mul_generator(curve, &U256::ONE.to_le_bytes()).unwrap();
+            let (gx_le, _) = g_affine.unwrap();
+            let gx_u256 = U256::from_le_bytes(gx_le);
+            let r_valid = gx_u256 % n;
+            let z_valid = (n + U256::ONE - r_valid) % n;
+            let s_valid = U256::ONE;
+
+            let pk_val = super::super::curve::affine_to_value(curve, &g_affine);
+            let pk_compressed = fc::to_bytes(curve, &g_affine).unwrap();
+            assert_eq!(pk_compressed.len(), 33);
+
+            let sig_obj = |r_u: U256, s_u: U256| {
+                let mut m = std::collections::BTreeMap::new();
+                m.insert("r".to_owned(), Value::Bytes(r_u.to_be_bytes().to_vec()));
+                m.insert("s".to_owned(), Value::Bytes(s_u.to_be_bytes().to_vec()));
+                Value::Object(m)
+            };
+
+            let native_args = vec![
+                Argument {
+                    name: "msg_hash".to_owned(),
+                    arg_type: b32.clone(),
+                },
+                Argument {
+                    name: "sig".to_owned(),
+                    arg_type: sig_struct_ty.clone(),
+                },
+                Argument {
+                    name: "pk".to_owned(),
+                    arg_type: point_ty.clone(),
+                },
+            ];
+            let ir = ir_calling_native(
+                Native::new_intrinsic(
+                    intrinsic,
+                    intrinsic,
+                    "circuit",
+                    native_args.clone(),
+                    TypeDescriptor::Boolean,
+                ),
+                vec![
+                    Expression::Var {
+                        name: "msg_hash".to_owned(),
+                    },
+                    Expression::Var {
+                        name: "sig".to_owned(),
+                    },
+                    Expression::Var {
+                        name: "pk".to_owned(),
+                    },
+                ],
+                native_args.clone(),
+                TypeDescriptor::Boolean,
+            );
+            let (exec, state) = init_empty(ir, coin_pk).await;
+
+            // 1. Valid signature -> true
+            let ok = exec
+                .execute_circuit(
+                    "run",
+                    make_ctx(state.clone(), coin_pk),
+                    Value::Array(vec![
+                        Value::Bytes(z_valid.to_be_bytes().to_vec()),
+                        sig_obj(r_valid, s_valid),
+                        pk_val.clone(),
+                    ]),
+                )
+                .await
+                .unwrap();
+            assert_eq!(ok.result, Value::Bool(true), "{intrinsic} valid sig");
+
+            // 2. Tampered message hash -> false
+            let bad_z = exec
+                .execute_circuit(
+                    "run",
+                    make_ctx(state.clone(), coin_pk),
+                    Value::Array(vec![
+                        Value::Bytes((z_valid + U256::ONE).to_be_bytes().to_vec()),
+                        sig_obj(r_valid, s_valid),
+                        pk_val.clone(),
+                    ]),
+                )
+                .await
+                .unwrap();
+            assert_eq!(bad_z.result, Value::Bool(false), "{intrinsic} tampered msg");
+
+            // 3. Tampered signature s -> false
+            let bad_s = exec
+                .execute_circuit(
+                    "run",
+                    make_ctx(state.clone(), coin_pk),
+                    Value::Array(vec![
+                        Value::Bytes(z_valid.to_be_bytes().to_vec()),
+                        sig_obj(r_valid, U256::from(2u64)),
+                        pk_val.clone(),
+                    ]),
+                )
+                .await
+                .unwrap();
+            assert_eq!(bad_s.result, Value::Bool(false), "{intrinsic} tampered sig");
+
+            // 4. Non-canonical scalar s = n + 1 -> false
+            let non_canon = exec
+                .execute_circuit(
+                    "run",
+                    make_ctx(state.clone(), coin_pk),
+                    Value::Array(vec![
+                        Value::Bytes(z_valid.to_be_bytes().to_vec()),
+                        sig_obj(r_valid, n + U256::ONE),
+                        pk_val.clone(),
+                    ]),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                non_canon.result,
+                Value::Bool(false),
+                "{intrinsic} non-canonical s"
+            );
+
+            // 5. Identity point pt == O (z = 1, r = n - 1, s = 1 -> G + (-G) = O) -> false
+            let id_pt = exec
+                .execute_circuit(
+                    "run",
+                    make_ctx(state.clone(), coin_pk),
+                    Value::Array(vec![
+                        Value::Bytes(U256::ONE.to_be_bytes().to_vec()),
+                        sig_obj(n - U256::ONE, U256::ONE),
+                        pk_val.clone(),
+                    ]),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                id_pt.result,
+                Value::Bool(false),
+                "{intrinsic} identity pt == O"
+            );
+
+            // 6. CastFromBytes(Bytes<33> -> Point) path (Pact 5 compressed pubkey shape) -> true
+            let compressed_circuit_args = vec![
+                Argument {
+                    name: "msg_hash".to_owned(),
+                    arg_type: b32.clone(),
+                },
+                Argument {
+                    name: "sig".to_owned(),
+                    arg_type: sig_struct_ty.clone(),
+                },
+                Argument {
+                    name: "pk_bytes".to_owned(),
+                    arg_type: b33.clone(),
+                },
+            ];
+            let compressed_res = run_native_ir(
+                Native::new_intrinsic(
+                    intrinsic,
+                    intrinsic,
+                    "circuit",
+                    native_args,
+                    TypeDescriptor::Boolean,
+                ),
+                vec![
+                    Expression::Var {
+                        name: "msg_hash".to_owned(),
+                    },
+                    Expression::Var {
+                        name: "sig".to_owned(),
+                    },
+                    Expression::CastFromBytes {
+                        to: point_ty,
+                        length: 33,
+                        value: Box::new(Expression::Var {
+                            name: "pk_bytes".to_owned(),
+                        }),
+                    },
+                ],
+                compressed_circuit_args,
+                TypeDescriptor::Boolean,
+                Value::Array(vec![
+                    Value::Bytes(z_valid.to_be_bytes().to_vec()),
+                    sig_obj(r_valid, s_valid),
+                    Value::Bytes(pk_compressed),
+                ]),
+                coin_pk,
+            )
+            .await;
+            assert_eq!(
+                compressed_res.result,
+                Value::Bool(true),
+                "{intrinsic} CastFromBytes compressed pk"
+            );
+        }
     }
 }
