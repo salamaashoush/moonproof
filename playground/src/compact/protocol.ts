@@ -1,7 +1,7 @@
 /**
  * Shared TypeScript types for the Moonproof Midnight Playground WASM worker,
  * simulator state, privacy auditor (MP001–MP005), Halo2 ZKIR profiler,
- * 9-language codegen, and persisted transaction history.
+ * and 9-language codegen.
  */
 
 export type Files = Readonly<Record<string, string>>;
@@ -122,10 +122,16 @@ export interface ContractProfileReport {
   readonly cliffWarnings: number;
 }
 
-export interface TraceLine {
-  readonly index: number;
-  readonly kind: "call" | "witness" | "assert" | "ledger" | "revert";
+/** A step of a call's trace, nested under the circuit it ran in. */
+export interface TraceNode {
+  readonly kind: "call" | "return" | "witness" | "ledger" | "emit" | "revert";
   readonly text: string;
+  /** At the step's end: how many VM operations a ledger operation took. */
+  readonly detail?: string;
+  /** What the step carried: a call's arguments, a witness's answer, a return value. */
+  readonly value?: unknown;
+  readonly failed?: boolean;
+  readonly children?: readonly TraceNode[];
 }
 
 export interface CallOutcome {
@@ -144,7 +150,7 @@ export interface CallOutcome {
   readonly ledgerAfter: Record<string, unknown>;
   readonly privateStateAfter: unknown;
   readonly traceText: string;
-  readonly traceEvents: readonly TraceLine[];
+  readonly trace: readonly TraceNode[];
   readonly dynamicLeaks: readonly DynamicLeakFinding[];
   readonly coverage: CoverageSummary;
   readonly circuitProfile?: CircuitProfile;
@@ -204,36 +210,14 @@ export interface SnapshotSummary {
 }
 
 export interface NetworkStateInfo {
-  readonly networkId: string;
+  readonly network: string;
   readonly ledgerEra: string;
   readonly blockHeight: number;
   readonly blockTimeSecs: number;
-  readonly compiledCount: number;
+  readonly accountCount: number;
+  readonly compiledContracts: readonly string[];
   readonly deployedCount: number;
   readonly snapshots: readonly SnapshotSummary[];
-}
-
-export interface TxRecord {
-  readonly id: string;
-  readonly timestamp: number;
-  readonly kind: "deploy" | "call" | "simulate" | "transfer";
-  readonly ok: boolean;
-  readonly contractName: string;
-  readonly address: string;
-  readonly circuit: string;
-  readonly sender: string;
-  readonly args: readonly unknown[];
-  readonly witnesses?: Readonly<Record<string, unknown>>;
-  readonly blockHeight: number;
-  readonly durationMs: number;
-  readonly result?: unknown;
-  readonly error?: string;
-  readonly ledgerBefore?: Record<string, unknown>;
-  readonly ledgerAfter?: Record<string, unknown>;
-  readonly traceText?: string;
-  readonly traceEvents?: readonly TraceLine[];
-  readonly dynamicLeaks?: readonly DynamicLeakFinding[];
-  readonly circuitProfile?: CircuitProfile;
 }
 
 export const CODEGEN_LANGUAGES = [

@@ -447,13 +447,11 @@ const api = {
         ledgerAfter,
         privateStateAfter: null,
         traceText: traceLines.join("\n"),
-        traceEvents: [
+        trace: [
           {
-            index: 0,
             kind: "call",
-            text: `${entry.contractName}.${circuitName}() → ${
-              txHash ? `tx ${txHash.slice(0, 16)}… · block #${blockHeight}` : `block #${blockHeight}`
-            }`,
+            text: `${entry.contractName}.${circuitName}`,
+            detail: txHash ? `tx ${txHash.slice(0, 16)}… · block #${blockHeight}` : `block #${blockHeight}`,
           },
         ],
         dynamicLeaks: [],
@@ -497,11 +495,11 @@ const api = {
         ledgerAfter: ledgerBefore,
         privateStateAfter: null,
         traceText: `[REMOTE ${activeTarget.label}] ${entry.contractName}.${circuitName}() FAILED\n  ${msg}`,
-        traceEvents: [
+        trace: [
           {
-            index: 0,
             kind: "revert",
-            text: `${entry.contractName}.${circuitName}() failed: ${msg}`,
+            text: `${entry.contractName}.${circuitName} failed: ${msg}`,
+            failed: true,
           },
         ],
         dynamicLeaks: [],

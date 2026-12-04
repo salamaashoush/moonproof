@@ -1,19 +1,83 @@
-import { Badge, Button, EmptyState, toast } from "@barqjs/arc";
+import {
+  Badge,
+  Button,
+  DataTable,
+  type DataTableColumn,
+  EmptyState,
+  Grid,
+  Meter,
+  Stack,
+  StatCard,
+  Text,
+  toast,
+} from "@barqjs/arc";
+import { layout, place } from "@barqjs/arc/style";
 import { CheckResults, type CheckResult } from "@barqjs/arc-workbench";
 import { For, Show, createMemo } from "@barqjs/core";
 import { Download } from "@barqjs/lucide/icons/download";
-import { Flame } from "@barqjs/lucide/icons/flame";
 import { RefreshCw } from "@barqjs/lucide/icons/refresh-cw";
 import { Shield } from "@barqjs/lucide/icons/shield";
 
 import type {
   AuditResultBundle,
+  CircuitProfile,
   ContractProfileReport,
   CoverageSummary,
   DynamicLeakFinding,
 } from "../compact/protocol.ts";
 import { downloadBlob } from "../compact/projects.ts";
 import { shell } from "../shell.ts";
+
+function utilisationTone(c: CircuitProfile): "danger" | "warning" | "info" {
+  if (c.nearCliff) return "danger";
+  return c.utilizationPct > 65 ? "warning" : "info";
+}
+
+const PROFILE_COLUMNS: readonly DataTableColumn<CircuitProfile>[] = [
+  { accessorKey: "circuit", header: "Circuit" },
+  { id: "zkir", header: "ZKIR", cell: (ctx) => `v${String(ctx.row.original.zkirMajor)}`, width: "4rem" },
+  { accessorKey: "k", header: "k", align: "end", width: "3rem" },
+  {
+    id: "rows",
+    header: "Rows of 2^k",
+    align: "end",
+    cell: (ctx) =>
+      `${ctx.row.original.rows.toLocaleString()} / ${ctx.row.original.capacity.toLocaleString()} (${ctx.row.original.utilizationPct.toFixed(1)}%)`,
+  },
+  {
+    id: "utilisation",
+    header: "Utilisation",
+    width: "minmax(9rem, 1fr)",
+    cell: (ctx) => (
+      <Meter
+        label={`${ctx.row.original.circuit} utilisation`}
+        labelHidden
+        size="sm"
+        class={layout.fill}
+        value={ctx.row.original.utilizationPct}
+        maxValue={100}
+        tone={utilisationTone(ctx.row.original)}
+        valueLabel={`${ctx.row.original.utilizationPct.toFixed(1)}%${ctx.row.original.nearCliff ? ", near the cliff" : ""}`}
+      />
+    ),
+  },
+  {
+    id: "dust",
+    header: "Est. DUST",
+    align: "end",
+    cell: (ctx) => `${ctx.row.original.budget.estimatedDustSpecks.toLocaleString()} specks`,
+  },
+  {
+    id: "opcodes",
+    header: "Top opcodes",
+    hideBelow: "lg",
+    cell: (ctx) =>
+      ctx.row.original.topOpcodes
+        .slice(0, 3)
+        .map((o) => `${o.opcode}(${String(o.count)})`)
+        .join(", ") || "none",
+  },
+];
 
 export interface AuditProfileViewProps {
   readonly contractName: string | undefined;
@@ -76,16 +140,19 @@ export function AuditProfileView(props: AuditProfileViewProps) {
     toast.success("Downloaded LCOV IR coverage report");
   };
 
-  const pct = (hit: number, total: number) =>
-    total === 0 ? 100 : Math.round((hit / total) * 100);
+  const coverageCards = (cov: CoverageSummary) => [
+    { id: "circuits", label: "Circuits", hit: cov.circuitsHit, total: cov.circuitsTotal },
+    { id: "branches", label: "Branches", hit: cov.branchesHit, total: cov.branchesTotal },
+    { id: "ledger", label: "Ledger operations", hit: cov.ledgerOpsHit, total: cov.ledgerOpsTotal },
+  ];
 
   return (
-    <div style="display:flex;flex-direction:column;height:100%;min-height:0;">
+    <div class={shell.pane}>
       <div class={shell.panelToolbar}>
         <div class={shell.rowWrap}>
-          <span style="font-size:12px;font-weight:600;">
-            {props.contractName ? `Audit & ZKIR Profile — ${props.contractName}` : "Audit & ZKIR Profile"}
-          </span>
+          <Text as="span" size="xs" weight="strong">
+            {props.contractName ? `Audit and profile of ${props.contractName}` : "Audit and profile"}
+          </Text>
           <Show when={props.audit}>
             {(a) => (
               <Badge variant={a().report.findings.length === 0 ? "secondary" : "destructive"}>
@@ -106,21 +173,21 @@ export function AuditProfileView(props: AuditProfileViewProps) {
         <div class={shell.rowWrap}>
           <Show when={props.audit}>
             <Button size="sm" variant="ghost" onPress={exportSarif}>
-              <Download size={12} /> SARIF
+              <Download aria-hidden="true" /> SARIF
             </Button>
           </Show>
           <Show when={props.coverage}>
             <Button size="sm" variant="ghost" onPress={exportLcov}>
-              <Download size={12} /> LCOV
+              <Download aria-hidden="true" /> LCOV
             </Button>
           </Show>
-          <Button size="sm" variant="outline" disabled={props.busy} onPress={props.onRefresh}>
-            <RefreshCw size={12} /> Re-analyze
+          <Button size="sm" variant="outline" isDisabled={props.busy} onPress={props.onRefresh}>
+            <RefreshCw aria-hidden="true" /> Re-analyze
           </Button>
         </div>
       </div>
 
-      <div class={shell.scroll} style="padding:12px;display:flex;flex-direction:column;gap:14px;">
+      <div class={shell.scroll}>
         <Show
           when={props.audit || props.profile}
           fallback={
@@ -132,133 +199,55 @@ export function AuditProfileView(props: AuditProfileViewProps) {
             />
           }
         >
-          {/* Static + Dynamic Privacy Audit */}
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            <span class={shell.sectionHeading}>
-              Privacy Audit (MP001–MP005 Static Taint + Dynamic Witness Leaks)
-            </span>
-            <CheckResults checks={checkItems()} />
-          </div>
+          <Stack gap={4} class={place.padded}>
+            <Stack gap={1.5}>
+              <span class={shell.sectionHeading}>
+                Privacy audit: MP001–MP005 static taint and witness leaks seen at run time
+              </span>
+              <CheckResults checks={checkItems()} />
+            </Stack>
 
-          {/* Halo2 ZKIR Profiler */}
-          <Show when={props.profile && props.profile.circuits.length > 0}>
-            <div style="display:flex;flex-direction:column;gap:8px;">
-              <div class={shell.rowBetween}>
-                <span class={shell.sectionHeading}>
-                  <Flame size={11} style={{ display: "inline", verticalAlign: "-1px", marginRight: "4px" }} />
-                  Halo2 ZKIR Circuit Profile ({props.profile!.ledgerEra})
-                </span>
-                <span style="font-size:11px;color:var(--muted-foreground);">
-                  85% utilization marks the Halo2 2^k proving cliff
-                </span>
-              </div>
-              <div style="overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);">
-                <table style="width:100%;border-collapse:collapse;font-size:12px;font-family:var(--font-mono);">
-                  <thead>
-                    <tr style="background:var(--sunken);border-bottom:1px solid var(--border);text-align:left;">
-                      <th style="padding:7px 10px;">Circuit</th>
-                      <th style="padding:7px 10px;">ZKIR</th>
-                      <th style="padding:7px 10px;">k</th>
-                      <th style="padding:7px 10px;">Rows / 2^k</th>
-                      <th style="padding:7px 10px;min-width:130px;">Utilization</th>
-                      <th style="padding:7px 10px;">Est. DUST</th>
-                      <th style="padding:7px 10px;">Top Opcodes</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={props.profile!.circuits}>
-                      {(c) => (
-                        <tr style="border-bottom:1px solid var(--border);">
-                          <td style="padding:7px 10px;font-weight:600;">{c.circuit}</td>
-                          <td style="padding:7px 10px;">v{c.zkirMajor}</td>
-                          <td style="padding:7px 10px;">k={c.k}</td>
-                          <td style="padding:7px 10px;">
-                            {c.rows.toLocaleString()} / {c.capacity.toLocaleString()}
-                          </td>
-                          <td style="padding:7px 10px;">
-                            <div style="display:flex;align-items:center;gap:8px;">
-                              <div class={shell.barTrack} style="max-width:84px;">
-                                <div
-                                  class={
-                                    c.nearCliff
-                                      ? shell.barFillDanger
-                                      : c.utilizationPct > 65
-                                        ? shell.barFillWarn
-                                        : shell.barFillOk
-                                  }
-                                  style={`width:${Math.min(100, c.utilizationPct)}%;`}
-                                />
-                              </div>
-                              <span>{c.utilizationPct.toFixed(1)}%</span>
-                              <Show when={c.nearCliff}>
-                                <Badge variant="destructive">CLIFF</Badge>
-                              </Show>
-                            </div>
-                          </td>
-                          <td style="padding:7px 10px;">
-                            {c.budget.estimatedDustSpecks.toLocaleString()} specks
-                          </td>
-                          <td style="padding:7px 10px;color:var(--muted-foreground);">
-                            {c.topOpcodes
-                              .slice(0, 3)
-                              .map((o) => `${o.opcode}(${o.count})`)
-                              .join(", ") || "—"}
-                          </td>
-                        </tr>
+            <Show when={props.profile && props.profile.circuits.length > 0 ? props.profile : undefined}>
+              {(profile) => (
+                <Stack gap={1.5}>
+                  <span class={shell.sectionHeading}>
+                    Halo2 ZKIR circuit profile ({profile().ledgerEra}), 85% of 2^k rows is the cliff
+                  </span>
+                  <DataTable
+                    label="Circuit profile"
+                    density="compact"
+                    columns={PROFILE_COLUMNS}
+                    data={profile().circuits}
+                    getRowId={(row) => row.circuit}
+                  />
+                </Stack>
+              )}
+            </Show>
+
+            <Show when={props.coverage}>
+              {(cov) => (
+                <Stack gap={1.5}>
+                  <span class={shell.sectionHeading}>MoonIr coverage</span>
+                  <Grid minItemWidth="10rem" gap={2}>
+                    <For each={coverageCards(cov())}>
+                      {(card) => (
+                        <StatCard
+                          label={card.label}
+                          value={`${String(card.hit)} of ${String(card.total)}`}
+                          meter={{ value: card.hit, max: Math.max(card.total, 1) }}
+                        />
                       )}
                     </For>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </Show>
-
-          {/* IR Coverage */}
-          <Show when={props.coverage}>
-            {(cov) => (
-              <div style="display:flex;flex-direction:column;gap:8px;">
-                <span class={shell.sectionHeading}>Deep MoonIr Coverage</span>
-                <div class={shell.statGrid}>
-                  <div class={shell.statBox}>
-                    <span class={shell.statLabel}>Circuits</span>
-                    <span class={shell.statValue}>
-                      {cov().circuitsHit}/{cov().circuitsTotal} ({pct(cov().circuitsHit, cov().circuitsTotal)}%)
-                    </span>
-                    <div class={shell.barTrack}>
-                      <div
-                        class={shell.barFillOk}
-                        style={`width:${pct(cov().circuitsHit, cov().circuitsTotal)}%;`}
-                      />
-                    </div>
-                  </div>
-                  <div class={shell.statBox}>
-                    <span class={shell.statLabel}>Branches</span>
-                    <span class={shell.statValue}>
-                      {cov().branchesHit}/{cov().branchesTotal} ({pct(cov().branchesHit, cov().branchesTotal)}%)
-                    </span>
-                    <div class={shell.barTrack}>
-                      <div
-                        class={shell.barFillOk}
-                        style={`width:${pct(cov().branchesHit, cov().branchesTotal)}%;`}
-                      />
-                    </div>
-                  </div>
-                  <div class={shell.statBox}>
-                    <span class={shell.statLabel}>Asserts (Pass/Rev)</span>
-                    <span class={shell.statValue}>
-                      {cov().assertsPassed}✓ / {cov().assertsReverted}✗ ({cov().assertsTotal})
-                    </span>
-                  </div>
-                  <div class={shell.statBox}>
-                    <span class={shell.statLabel}>Ledger ADT Ops</span>
-                    <span class={shell.statValue}>
-                      {cov().ledgerOpsHit}/{cov().ledgerOpsTotal}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </Show>
+                    <StatCard
+                      label="Asserts"
+                      value={`${String(cov().assertsPassed)} passed, ${String(cov().assertsReverted)} reverted`}
+                      description={`${String(cov().assertsTotal)} in the contract`}
+                    />
+                  </Grid>
+                </Stack>
+              )}
+            </Show>
+          </Stack>
         </Show>
       </div>
     </div>

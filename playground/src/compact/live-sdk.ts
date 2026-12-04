@@ -765,13 +765,11 @@ export class LiveWalletSession {
         ledgerAfter,
         privateStateAfter: null,
         traceText: traceLines.join("\n"),
-        traceEvents: [
+        trace: [
           {
-            index: 0,
             kind: "call",
-            text: `${inst.contractName}.${circuitName}() → ${
-              txHash ? `tx ${txHash.slice(0, 16)}… · block #${blockHeight}` : `block #${blockHeight}`
-            }`,
+            text: `${inst.contractName}.${circuitName}`,
+            detail: txHash ? `tx ${txHash.slice(0, 16)}… · block #${blockHeight}` : `block #${blockHeight}`,
           },
         ],
         dynamicLeaks: [],
@@ -815,11 +813,11 @@ export class LiveWalletSession {
         ledgerAfter: ledgerBefore,
         privateStateAfter: null,
         traceText: `[REMOTE ${this.target.label}] ${inst.contractName}.${circuitName}() FAILED\n  ${msg}`,
-        traceEvents: [
+        trace: [
           {
-            index: 0,
             kind: "revert",
-            text: `${inst.contractName}.${circuitName}() failed: ${msg}`,
+            text: `${inst.contractName}.${circuitName} failed: ${msg}`,
+            failed: true,
           },
         ],
         dynamicLeaks: [],

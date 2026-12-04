@@ -9,7 +9,9 @@ import {
   type SourceLocation,
   ThemeToggle,
   ToolbarSeparator,
+  confirm,
   defineSettings,
+  quickPick,
   toast,
   useCommands,
 } from "@barqjs/arc";
@@ -17,6 +19,7 @@ import { languageLabel, languageOfPath, portTransport } from "@barqjs/arc-code";
 import {
   MonacoEditor,
   type MonacoInlineAnnotation,
+  defineMonacoLanguage,
   editorCommands,
   monacoLanguageClient,
 } from "@barqjs/arc-monaco";
@@ -30,8 +33,9 @@ import {
   type OpenOptions,
   PaneHeader,
   ProblemsPanel,
+  Repl,
   type ReplHandle,
-  type ReplOutput,
+  RunLog,
   StatusBar,
   StatusBarItem,
   type StatusCursor,
@@ -42,9 +46,11 @@ import {
   type WorkbenchHandle,
   type WorkbenchPanel,
   type WorkbenchView,
+  WorkspaceSearch,
   nameOf,
   openDocuments,
   problemCounts,
+  runLogStore,
   syncDocuments,
   virtualFs,
   workspaceProblems,
@@ -84,7 +90,8 @@ import { readUrlState } from "@barqjs/primitives/url-state";
 import * as monaco from "monaco-editor";
 import { ConnectDialog } from "@moonproof/wallet-ui";
 
-import { registerCompact } from "./compact/language.ts";
+import { CONSOLE_STARTERS, consoleCommands } from "./compact/console.ts";
+import { COMPACT } from "./compact/language.ts";
 import {
   LOCAL_PROOF_SERVER_URL,
   LiveWalletSession,
@@ -104,7 +111,6 @@ import type { MoonproofBridgeHost } from "./compact/moonproof-shim.ts";
 import {
   type AuditResultBundle,
   type CallOutcome,
-  type CodegenLangId,
   type ContractProfileReport,
   type ContractSurface,
   type CoverageSummary,
@@ -113,8 +119,6 @@ import {
   type DynamicLeakFinding,
   type Files as WorkspaceFiles,
   type NetworkStateInfo,
-  type TraceLine,
-  type TxRecord,
 } from "./compact/protocol.ts";
 import {
   type SavedProject,
@@ -133,6 +137,12 @@ import {
 } from "./compact/remote.ts";
 import { startSession } from "./compact/session.ts";
 import { discoverTsTestNode, runTsTestFile } from "./compact/ts-tests.ts";
+import {
+  TRANSACTION_KINDS,
+  type Transaction,
+  callTransaction,
+  deployTransaction,
+} from "./compact/transactions.ts";
 import { createPlaygroundWalletRegistry } from "./compact/wallet-registry.ts";
 import {
   ROOT_URI,
@@ -152,18 +162,15 @@ import { BUNDLED_CONTRACTS } from "./examples/bundled-artifacts.ts";
 import { DEFAULT_EXAMPLE, EXAMPLES, type ExampleWorkspace } from "./examples/index.ts";
 import { shell } from "./shell.ts";
 import { THEME } from "./theme.ts";
-import { AccountSwitcher } from "./views/AccountSwitcher.tsx";
+import { type AccountChoice, AccountPicker, accountGroups, accountOf, accountValue } from "./views/AccountPicker.tsx";
 import { AuditProfileView } from "./views/AuditProfileView.tsx";
 import { ContractPage } from "./views/ContractPage.tsx";
 import { ContractsView } from "./views/ContractsView.tsx";
 import { DeployView } from "./views/DeployView.tsx";
-import { MoonproofConsole, ansi, formatConsoleHelp } from "./views/MoonproofConsole.tsx";
-import { NetworkSwitcher } from "./views/NetworkSwitcher.tsx";
+import { NetworkPicker, networkGroups, networkMeta, networkOf, networkTone } from "./views/NetworkPicker.tsx";
 import { PreviewPane } from "./views/PreviewPane.tsx";
 import { ProjectDialog } from "./views/ProjectDialog.tsx";
-import { SearchView } from "./views/SearchView.tsx";
-import { TracePanel } from "./views/TracePanel.tsx";
-import { TransactionsPanel } from "./views/TransactionsPanel.tsx";
+import { TransactionDetail } from "./views/TransactionDetail.tsx";
 import { WalletView } from "./views/WalletView.tsx";
 
 interface SharedWorkspacePayload {
@@ -207,7 +214,7 @@ function filesOf(fs: ReturnType<typeof virtualFs>): WorkspaceFiles {
 }
 
 function PlaygroundWorkbench() {
-  registerCompact();
+  defineMonacoLanguage(monaco, COMPACT);
 
   const initialExample = DEFAULT_EXAMPLE;
   const initialFiles = initialExample.files;
@@ -274,10 +281,10 @@ function PlaygroundWorkbench() {
     ReadonlyMap<string, MonacoInlineAnnotation[]>
   >(new Map());
 
-  const [traceTitle, setTraceTitle] = createSignal<string | undefined>();
-  const [traceText, setTraceText] = createSignal("");
-  const [traceEvents, setTraceEvents] = createSignal<readonly TraceLine[]>([]);
-  const [transactions, setTransactions] = createSignal<TxRecord[]>([]);
+  const runs = runLogStore<Transaction>({ key: () => `moonproof-playground/${projectId()}` });
+  const [run, setRun] = createSignal<string | undefined>();
+  /** The run log entry each call outcome made, so a page holding the outcome can show its run. */
+  const runOfOutcome = new WeakMap<CallOutcome, string>();
   const [tests, setTests] = createSignal<TestNode[]>([]);
   const [testsRunning, setTestsRunning] = createSignal(false);
   const [outputLog, setOutputLog] = createSignal<LogEntry[]>([]);
@@ -681,6 +688,22 @@ function PlaygroundWorkbench() {
     }
   };
 
+  const recordCall = (
+    outcome: CallOutcome,
+    args: readonly unknown[],
+    witnesses: Readonly<Record<string, unknown>> | undefined,
+    network: string,
+  ) => {
+    const entry = callTransaction(outcome, args, witnesses, network);
+    runOfOutcome.set(outcome, entry.id);
+    runs.record(entry);
+  };
+
+  const showRun = (id: string | undefined) => {
+    setRun(id);
+    layout?.showPanel("transactions");
+  };
+
   const deployRemoteContract = async (
     contractName: string,
     args: readonly unknown[] = [],
@@ -702,24 +725,18 @@ function PlaygroundWorkbench() {
       setRemoteDeployed((prev) => [inst, ...prev]);
       const snap = await sess.snapshot();
       setLiveWallet(snap);
-      setTransactions((prev) => [
-        {
-          id: `rtx-${Date.now()}-${Math.random()}`,
-          timestamp: Date.now(),
-          kind: "deploy",
-          ok: true,
+      runs.record(
+        deployTransaction({
           contractName: inst.contractName,
           address: inst.address,
-          circuit: "constructor",
           sender: sess.name,
+          blockHeight: inst.deployedAtBlock,
+          ledger: inst.ledger,
           args,
           witnesses,
-          blockHeight: inst.deployedAtBlock,
-          durationMs: 1,
-          ledgerAfter: inst.ledger,
-        },
-        ...prev,
-      ]);
+          network: sess.target.label,
+        }),
+      );
       log("info", `[REMOTE ${sess.target.label}] Deployed ${inst.contractName} at 0x${inst.address}`);
       return inst;
     } catch (err) {
@@ -783,31 +800,7 @@ function PlaygroundWorkbench() {
     );
     const snap = await sess.snapshot().catch(() => undefined);
     if (snap) setLiveWallet(snap);
-    setTraceTitle(`${outcome.contractName}.${outcome.circuit}() [${sess.target.label}]`);
-    setTraceText(outcome.traceText);
-    setTraceEvents(outcome.traceEvents);
-    setTransactions((prev) => [
-      {
-        id: `rtx-${Date.now()}-${Math.random()}`,
-        timestamp: Date.now(),
-        kind: "call",
-        ok: outcome.ok,
-        contractName: outcome.contractName,
-        address: outcome.address,
-        circuit: outcome.circuit,
-        sender: outcome.sender,
-        args,
-        blockHeight: outcome.blockHeight,
-        durationMs: outcome.durationMs,
-        result: outcome.result,
-        error: outcome.error,
-        ledgerBefore: outcome.ledgerBefore,
-        ledgerAfter: outcome.ledgerAfter,
-        traceText: outcome.traceText,
-        traceEvents: outcome.traceEvents,
-      },
-      ...prev,
-    ]);
+    recordCall(outcome, args, undefined, sess.target.label);
     log(
       outcome.ok ? "info" : "error",
       `[REMOTE ${sess.target.label}] ${outcome.contractName}.${outcome.circuit}() → ${
@@ -988,10 +981,8 @@ function PlaygroundWorkbench() {
     setProjectName(ex.name);
     setActiveContracts(ex.contracts);
     showWorkspace(ex.entry, Boolean(ex.appEntry));
-    setTransactions([]);
+    setRun(undefined);
     setDynamicLeaks([]);
-    setTraceText("");
-    setTraceEvents([]);
     setInlineAnnotations(new Map());
     replHandle?.clear();
     setRevision((n) => n + 1);
@@ -1006,6 +997,7 @@ function PlaygroundWorkbench() {
     setActiveContracts(proj.contracts);
     const entry = proj.entry && proj.files[proj.entry] ? proj.entry : Object.keys(proj.files)[0];
     showWorkspace(entry, appEntryOf(proj.files) !== undefined);
+    setRun(undefined);
     replHandle?.clear();
     setRevision((n) => n + 1);
     await loadWorkspaceContracts(proj.contracts);
@@ -1073,24 +1065,18 @@ function PlaygroundWorkbench() {
         witnesses,
       ]);
       await syncSimulatorState();
-      setTransactions((prev) => [
-        {
-          id: `tx-${Date.now()}-${Math.random()}`,
-          timestamp: Date.now(),
-          kind: "deploy",
-          ok: true,
+      runs.record(
+        deployTransaction({
           contractName: dep.contractName,
           address: dep.address,
-          circuit: "constructor",
           sender: dep.deployer,
+          blockHeight: dep.deployedAtBlock,
+          ledger: dep.ledger,
           args,
           witnesses,
-          blockHeight: dep.deployedAtBlock,
-          durationMs: 1,
-          ledgerAfter: dep.ledger,
-        },
-        ...prev,
-      ]);
+          network: untrack(target).label,
+        }),
+      );
       log("info", `Deployed ${dep.contractName} at 0x${dep.address.slice(0, 12)}…`);
       void runAnalysisFor(dep.contractName);
       return dep;
@@ -1126,38 +1112,11 @@ function PlaygroundWorkbench() {
       },
     ]);
     await syncSimulatorState();
-    setTraceTitle(`${out.contractName}.${out.circuit}()`);
-    setTraceText(out.traceText);
-    setTraceEvents(out.traceEvents);
     setCoverageSummary(out.coverage);
     if (out.dynamicLeaks.length > 0) {
       setDynamicLeaks((prev) => [...out.dynamicLeaks, ...prev.slice(0, 19)]);
     }
-    setTransactions((prev) => [
-      {
-        id: `tx-${Date.now()}-${Math.random()}`,
-        timestamp: Date.now(),
-        kind: out.simulated ? "simulate" : "call",
-        ok: out.ok,
-        contractName: out.contractName,
-        address: out.address,
-        circuit: out.circuit,
-        sender: out.sender,
-        args,
-        witnesses: options.witnesses,
-        blockHeight: out.blockHeight,
-        durationMs: out.durationMs,
-        result: out.result,
-        error: out.error,
-        ledgerBefore: out.ledgerBefore,
-        ledgerAfter: out.ledgerAfter,
-        traceText: out.traceText,
-        traceEvents: out.traceEvents,
-        dynamicLeaks: out.dynamicLeaks,
-        circuitProfile: out.circuitProfile,
-      },
-      ...prev,
-    ]);
+    recordCall(out, args, options.witnesses, untrack(target).label);
     log(
       out.ok ? "info" : "error",
       `${out.simulated ? "SIM" : "CALL"} ${out.contractName}.${out.circuit}() → ${
@@ -1174,7 +1133,7 @@ function PlaygroundWorkbench() {
     getNetwork: () => untrack(networkInfo),
     getCompiled: () => untrack(compiled),
     getDeployed: () => untrack(deployed),
-    getTransactions: () => untrack(transactions),
+    getTransactions: () => untrack(runs.entries).toReversed(),
     deploy: (contractName, sender, args, privateState, witnesses) =>
       deployContract(contractName, args, privateState, witnesses, sender),
     callCircuit: (address, circuitName, sender, args, options) =>
@@ -1203,10 +1162,10 @@ function PlaygroundWorkbench() {
     },
   };
 
-  const runAllTests = async (paths = testFiles()) => {
+  const runAllTests = async (paths = testFiles()): Promise<readonly TestNode[]> => {
     if (paths.length === 0) {
       toast.info("No *.test.ts files in this workspace.");
-      return;
+      return [];
     }
     setTestsRunning(true);
     try {
@@ -1229,228 +1188,29 @@ function PlaygroundWorkbench() {
       } else {
         toast.error(`${failed} test(s) failed (${passed} passed)`);
       }
+      return updated;
     } finally {
       setTestsRunning(false);
     }
   };
 
-  // Interactive moonproof> REPL Console handler
-  const handleConsoleSubmit = async (raw: string): Promise<ReplOutput[]> => {
-    const trimmed = raw.trim();
-    if (!trimmed) return [];
-    const parts = trimmed.split(/\s+/);
-    const cmd = parts[0]!.toLowerCase();
-    const rest = parts.slice(1);
-    const defaultName =
-      focusedContract() ?? deployed()[0]?.contractName ?? compiled()[0]?.name;
-
-    try {
-      if (cmd === ":help" || cmd === "help") {
-        return [{ kind: "stdout", text: formatConsoleHelp() }];
-      }
-
-      if (cmd === ":accounts") {
-        const accts = await session.call("devAccounts", []);
-        const lines = accts.map(
-          (a) =>
-            `${a.name === activeAccount() ? ansi.green("●") : " "} ${ansi.bold(a.name.padEnd(10))} ${String(a.nightBalance).padStart(10)} NIGHT  ${String(a.dustBalance).padStart(7)} DUST  ${ansi.dim(a.coinPublicKey.slice(0, 18) + "…")}`,
-        );
-        return [{ kind: "stdout", text: lines.join("\n") }];
-      }
-
-      if (cmd === ":faucet") {
-        const acct = rest[0] ?? activeAccount();
-        const res = await session.call("fundAccount", [acct, 100_000, 5_000]);
-        await syncSimulatorState();
-        return [
-          {
-            kind: "result",
-            text: ansi.green(
-              `Funded ${res.name}: ${res.nightBalance.toLocaleString()} NIGHT, ${res.dustBalance.toLocaleString()} DUST`,
-            ),
-          },
-        ];
-      }
-
-      if (cmd === ":deploy") {
-        const targetContract = rest[0] ?? defaultName;
-        if (!targetContract) return [{ kind: "error", text: "No compiled contract available." }];
-        const args = rest[1] ? (JSON.parse(rest.slice(1).join(" ")) as unknown[]) : [];
-        const dep = await deployContract(targetContract, args);
-        return [
-          {
-            kind: "result",
-            text: ansi.green(
-              `Deployed ${dep.contractName} at 0x${dep.address} (block #${dep.deployedAtBlock})`,
-            ),
-          },
-        ];
-      }
-
-      if (cmd === ":call" || cmd === ":simulate") {
-        const circuit = rest[0];
-        if (!circuit) return [{ kind: "error", text: `Usage: ${cmd} <circuit> [argsJson]` }];
-        const inst = deployed().find((d) => d.contractName === defaultName) ?? deployed()[0];
-        if (!inst) return [{ kind: "error", text: "No deployed contract. Run :deploy first." }];
-        const args = rest[1] ? (JSON.parse(rest.slice(1).join(" ")) as unknown[]) : [];
-        const out = await callContractCircuit(inst.address, circuit, args, {
-          simulate: cmd === ":simulate",
-        });
-        if (!out.ok) {
-          return [{ kind: "error", text: `REVERT: ${out.error}` }];
-        }
-        const kTag = out.circuitProfile
-          ? ansi.cyan(` [k=${out.circuitProfile.k}, ${out.circuitProfile.rows} rows]`)
-          : "";
-        return [
-          {
-            kind: "result",
-            text: `${ansi.green("OK")} ${out.contractName}.${out.circuit}()${kTag}\nreturn: ${JSON.stringify(out.result ?? null)}\nledger: ${JSON.stringify(out.ledgerAfter)}`,
-          },
-        ];
-      }
-
-      if (cmd === ":ledger") {
-        const name = rest[0] ?? defaultName;
-        const inst = deployed().find((d) => d.contractName === name) ?? deployed()[0];
-        if (!inst) return [{ kind: "error", text: "No deployed contract found." }];
-        const state = await session.call("readLedger", [inst.address]);
-        return [{ kind: "result", text: JSON.stringify(state, null, 2) }];
-      }
-
-      if (cmd === ":audit") {
-        const name = rest[0] ?? defaultName;
-        if (!name) return [{ kind: "error", text: "No compiled contract found." }];
-        const aud = await session.call("audit", [name]);
-        setAuditBundle(aud);
-        if (aud.report.findings.length === 0) {
-          return [
-            {
-              kind: "result",
-              text: ansi.green(`PASS — 0 MP001–MP005 privacy findings in ${name}`),
-            },
-          ];
-        }
-        const lines = aud.report.findings.map(
-          (f) =>
-            `${ansi.red(`[${f.rule_id ?? f.rule}]`)} ${ansi.bold(f.circuit)}: ${f.message}${f.remediation ? `\n  Fix: ${f.remediation}` : ""}`,
-        );
-        return [{ kind: "stdout", text: lines.join("\n") }];
-      }
-
-      if (cmd === ":profile") {
-        const name = rest[0] ?? defaultName;
-        if (!name) return [{ kind: "error", text: "No compiled contract found." }];
-        const prof = await session.call("profile", [name]);
-        setProfileReport(prof);
-        const header = ansi.bold(
-          `${prof.contract} (${prof.ledgerEra}) — max k=${prof.maxK}, total ${prof.totalRows.toLocaleString()} rows`,
-        );
-        const rows = prof.circuits.map(
-          (c) =>
-            `  ${c.circuit.padEnd(22)} k=${String(c.k).padEnd(3)} ${String(c.rows).padStart(7)} / ${String(c.capacity).padEnd(7)} (${c.utilizationPct.toFixed(1)}%)${c.nearCliff ? ansi.red(" ⚠ CLIFF") : ""}`,
-        );
-        return [{ kind: "stdout", text: [header, ...rows].join("\n") }];
-      }
-
-      if (cmd === ":coverage") {
-        const inst = deployed().find((d) => d.contractName === defaultName) ?? deployed()[0];
-        if (!inst) return [{ kind: "error", text: "No deployed contract found." }];
-        const cov = await session.call("coverage", [inst.address]);
-        setCoverageSummary(cov);
-        return [
-          {
-            kind: "result",
-            text: `circuits: ${cov.circuitsHit}/${cov.circuitsTotal} · branches: ${cov.branchesHit}/${cov.branchesTotal} · asserts: ${cov.assertsPassed}✓/${cov.assertsReverted}✗ (${cov.assertsTotal}) · ledger ops: ${cov.ledgerOpsHit}/${cov.ledgerOpsTotal}`,
-          },
-        ];
-      }
-
-      if (cmd === ":codegen") {
-        const lang = (rest[0] ?? "typescript") as CodegenLangId;
-        const name = rest[1] ?? defaultName;
-        if (!name) return [{ kind: "error", text: "No compiled contract found." }];
-        const gen = await session.call("codegen", [name, lang]);
-        const preview = gen.source.split("\n").slice(0, 28).join("\n");
-        return [
-          {
-            kind: "stdout",
-            text: `${ansi.cyan(`// ${gen.filename} (${gen.source.split("\n").length} lines)`)}\n${preview}\n${ansi.dim("… open the Contract Inspector → 9-Lang SDK tab to view/download the full file.")}`,
-          },
-        ];
-      }
-
-      if (cmd === ":snapshot") {
-        const snap = await session.call("snapshot", [rest.join(" ") || undefined]);
-        await syncSimulatorState();
-        return [{ kind: "result", text: ansi.cyan(`Saved snapshot #${snap.id} (${snap.label})`) }];
-      }
-
-      if (cmd === ":revert") {
-        const id = Number(rest[0]);
-        if (!Number.isFinite(id)) return [{ kind: "error", text: "Usage: :revert <snapshotId>" }];
-        const net = await session.call("revertSnapshot", [id]);
-        await syncSimulatorState();
-        return [
-          { kind: "result", text: ansi.yellow(`Reverted to snapshot #${id} (block #${net.blockHeight})`) },
-        ];
-      }
-
-      if (cmd === ":warp") {
-        const secs = Number(rest[0] ?? 3600);
-        const net = await session.call("warp", [secs]);
-        await syncSimulatorState();
-        return [
-          {
-            kind: "result",
-            text: ansi.cyan(
-              `Warped +${secs}s → block #${net.blockHeight} (${new Date(net.blockTimeSecs * 1000).toISOString()})`,
-            ),
-          },
-        ];
-      }
-
-      if (cmd === ":mine") {
-        const n = Number(rest[0] ?? 1);
-        const net = await session.call("mineBlocks", [n]);
-        await syncSimulatorState();
-        return [{ kind: "result", text: `Mined ${n} block(s) → block #${net.blockHeight}` }];
-      }
-
-      if (cmd === ":test") {
-        await runAllTests();
-        const total = tests().reduce((acc, s) => acc + (s.children?.length ?? 0), 0);
-        const failed = tests().reduce(
-          (acc, s) => acc + (s.children?.filter((c) => c.status === "failed").length ?? 0),
-          0,
-        );
-        return [
-          {
-            kind: failed === 0 ? "result" : "error",
-            text:
-              failed === 0
-                ? ansi.green(`PASS — ${total} test(s) passed`)
-                : ansi.red(`FAIL — ${failed}/${total} test(s) failed`),
-          },
-        ];
-      }
-
-      if (cmd === ":reset") {
-        await session.call("resetNetwork", []);
-        await syncSimulatorState();
-        return [{ kind: "result", text: ansi.yellow("Reset simulator deployments & clock.") }];
-      }
-
-      return [
-        {
-          kind: "error",
-          text: `Unknown command "${cmd}". Type :help for all Moonproof console commands.`,
-        },
-      ];
-    } catch (err) {
-      return [{ kind: "error", text: err instanceof Error ? err.message : String(err) }];
-    }
-  };
+  const commands = consoleCommands({
+    session,
+    activeAccount: () => untrack(activeAccount),
+    accounts: () => untrack(accounts),
+    compiled: () => untrack(compiled),
+    deployed: () => untrack(deployed),
+    network: () => untrack(networkInfo),
+    focusedContract: () => untrack(focusedContract),
+    deploy: (contract, args) => deployContract(contract, args),
+    call: (address, circuit, args, simulate) =>
+      callContractCircuit(address, circuit, args, { simulate }),
+    sync: syncSimulatorState,
+    showAudit: setAuditBundle,
+    showProfile: setProfileReport,
+    showCoverage: setCoverageSummary,
+    runTests: () => runAllTests(),
+  });
 
   const problems = workspaceProblems(lsp, { root: ROOT_URI });
 
@@ -1495,43 +1255,123 @@ function PlaygroundWorkbench() {
         },
         {
           label: "Save workspace",
-          keys: "mod+alt+s",
-          onSelect: () => void persistCurrentWorkspace(),
+          keys: "mod+s",
+          onSelect: () =>
+            void persistCurrentWorkspace().then(() => toast.success(`Saved ${untrack(projectName)}`)),
         },
       ],
     },
+    {
+      heading: "Workspace",
+      actions: [
+        { label: "Choose network…", onSelect: () => void chooseNetwork() },
+        { label: "Choose account…", onSelect: () => void chooseAccount() },
+        { label: "Open example…", onSelect: () => void chooseExample() },
+        { label: "Watch an indexer by its URL…", onSelect: () => void chooseCustomIndexer() },
+      ],
+    },
     { heading: "Settings", actions: settings.commands() },
-    {
-      heading: "Switch Network",
-      actions: NETWORK_PRESETS.map((preset) => ({
-        label: `Network: ${preset.label}`,
-        onSelect: () => selectNetworkTarget(preset),
-      })),
-    },
-    {
-      heading: "Switch Example Workspace",
-      actions: EXAMPLES.map((ex) => ({
-        label: `Example: ${ex.name}`,
-        onSelect: () => void switchToExample(ex),
-      })),
-    },
   ]);
 
   useCommands(commandGroups);
 
-  const statusBarNetworkLabel = () => {
-    const t = target();
-    if (t.kind === "local") {
-      return `Local Simulator · #${networkInfo()?.blockHeight ?? 1} · ${networkInfo()?.ledgerEra ?? "ledger9"}`;
-    }
-    const st = remoteStatus();
-    if (!st || st.state === "connecting") return `${t.label} · connecting…`;
-    if (st.state === "needs-key") return `${t.label} · API key needed`;
-    if (st.state === "connected") {
-      return `${t.label} · #${st.blockHeight?.toLocaleString()} · ${st.latencyMs}ms`;
-    }
-    return `${t.label} · unreachable`;
+  const networkChoices = () => ({
+    target: target(),
+    localInfo: networkInfo(),
+    remoteStatus: remoteStatus(),
+  });
+
+  const accountChoices = () => ({
+    target: target(),
+    accounts: accounts(),
+    activeAccount: activeAccount(),
+    vault: vault(),
+    discoveredWallets: discoveredWallets(),
+    liveWallet: liveWallet(),
+    walletBusy: walletBusy(),
+  });
+
+  const chooseAccountOption = (choice: AccountChoice) => {
+    if (choice.kind === "account") setActiveAccount(choice.name);
+    else if (choice.kind === "vault") void handleConnectInAppWallet(choice.profile).catch(() => {});
+    else void handleConnectExtensionWallet(choice.key).catch(() => {});
   };
+
+  const fundAccount = async (name: string) => {
+    await session.call("fundAccount", [name, 100_000, 5_000]);
+    await syncSimulatorState();
+    toast.success(`Funded ${name} with 100,000 NIGHT and 5,000 DUST`);
+  };
+
+  async function chooseNetwork(): Promise<void> {
+    const id = await quickPick({
+      title: "Choose network",
+      placeholder: "Where to deploy and call",
+      value: target().id,
+      groups: networkGroups(target()),
+    });
+    const next = id === undefined ? undefined : networkOf(id, target());
+    if (next !== undefined) selectNetworkTarget(next);
+  }
+
+  async function chooseAccount(): Promise<void> {
+    const choices = accountChoices();
+    const id = await quickPick({
+      title: choices.target.kind === "local" ? "Choose account" : "Connect a wallet",
+      value: accountValue(choices),
+      groups: accountGroups(choices),
+    });
+    const choice = id === undefined ? undefined : accountOf(id, choices);
+    if (choice !== undefined) chooseAccountOption(choice);
+  }
+
+  async function chooseExample(): Promise<void> {
+    const id = await quickPick({
+      title: "Open example",
+      value: projectId(),
+      groups: [
+        {
+          id: "examples",
+          label: "Examples",
+          options: EXAMPLES.map((ex) => ({ id: ex.id, label: ex.name, description: ex.description })),
+        },
+      ],
+    });
+    const example = EXAMPLES.find((ex) => ex.id === id);
+    if (example !== undefined) void switchToExample(example);
+  }
+
+  async function chooseCustomIndexer(): Promise<void> {
+    const current = target();
+    const answer = await confirm({
+      title: "An indexer by its URL",
+      description: "A Midnight indexer's GraphQL endpoint; its node is the same host over WebSocket.",
+      confirmLabel: "Use this indexer",
+      field: {
+        kind: "text",
+        label: "GraphQL URL",
+        placeholder: "http://127.0.0.1:8088/api/v4/graphql",
+        defaultValue: current.kind === "remote" && current.id === "custom" ? current.indexerUrl : "",
+      },
+    });
+    const url = answer?.value.trim() ?? "";
+    if (url === "") return;
+    let host: string;
+    try {
+      host = new URL(url).host;
+    } catch {
+      toast.error(`Not a URL: ${url}`);
+      return;
+    }
+    selectNetworkTarget({
+      kind: "remote",
+      id: "custom",
+      label: host,
+      networkId: "undeployed",
+      indexerUrl: url,
+      nodeWsUrl: url.replace(/^http/, "ws"),
+    });
+  }
 
   const deployFocused = () => {
     const name = focusedContract() ?? compiled()[0]?.name;
@@ -1615,10 +1455,9 @@ function PlaygroundWorkbench() {
       icon: <Search />,
       keys: "mod+shift+f",
       content: () => (
-        <SearchView
-          files={() => fs.files()}
-          read={(p) => fs.read(p)}
-          onOpen={(path, line) => openFile(path, { at: { line }, focus: true, preview: true })}
+        <WorkspaceSearch
+          fs={fs}
+          onOpen={({ uri, ...at }) => openFile(uri, { at, focus: true, preview: true })}
         />
       ),
     },
@@ -1777,11 +1616,7 @@ function PlaygroundWorkbench() {
             toast.info("Cancelled wallet sync");
           }}
           onSelectAccount={setActiveAccount}
-          onFaucet={async (name) => {
-            await session.call("fundAccount", [name, 100_000, 5_000]);
-            await syncSimulatorState();
-            toast.success(`Funded ${name} with +100,000 NIGHT / +5,000 DUST`);
-          }}
+          onFaucet={fundAccount}
           onTransfer={async (from, to, amt) => {
             await session.call("transferNight", [from, to, amt]);
             await syncSimulatorState();
@@ -1861,12 +1696,28 @@ function PlaygroundWorkbench() {
           </>
         ),
         content: () => (
-          <MoonproofConsole
-            defaultContract={focusedContract()}
-            onSubmit={handleConsoleSubmit}
-            handle={(h) => {
-              replHandle = h;
+          <Repl
+            aria-label="Compact console"
+            toolbar={false}
+            fill
+            flush
+            prompt="moonproof>"
+            storageKey="moonproof-playground-console"
+            placeholder="Run a command against the simulator, or press one below."
+            inputPlaceholder=":help lists the commands"
+            inputHint="Tab completes · Enter runs"
+            commands={commands}
+            starters={CONSOLE_STARTERS}
+            context={`${target().label} · ${
+              target().kind === "local" ? activeAccount() : (liveWallet()?.name ?? "no wallet")
+            } · ${focusedContract() ?? "no contract"}`}
+            handle={(given) => {
+              replHandle = given;
             }}
+            onSubmit={() => ({
+              kind: "error",
+              text: "The console runs :commands. :help lists them.",
+            })}
           />
         ),
       },
@@ -1905,32 +1756,30 @@ function PlaygroundWorkbench() {
       {
         id: "transactions",
         label: "Transactions",
-        count: transactions().length,
+        count: runs.entries().length,
         keys: "g t",
         content: () => (
-          <TransactionsPanel
-            transactions={transactions()}
-            onSelectTrace={(tx) => {
-              setTraceTitle(`${tx.contractName}.${tx.circuit}()`);
-              setTraceText(tx.traceText ?? "");
-              setTraceEvents(tx.traceEvents ?? []);
-              layout?.showPanel("trace");
+          <RunLog
+            flush
+            aria-label="Transactions"
+            entries={runs.entries()}
+            selected={run()}
+            onSelect={setRun}
+            kinds={TRANSACTION_KINDS}
+            detail={(t) => <TransactionDetail transaction={t} />}
+            canRerun={(t) => t.kind !== "deploy" && target().kind === "local"}
+            onRerun={(t) => {
+              void callContractCircuit(t.address, t.circuit, t.args, {
+                witnesses: t.witnesses ? { ...t.witnesses } : undefined,
+                simulate: t.kind === "simulate",
+              }).then((out) => setRun(runOfOutcome.get(out)));
             }}
-            onRerun={(tx) => {
-              void callContractCircuit(tx.address, tx.circuit, tx.args, {
-                witnesses: tx.witnesses ? { ...tx.witnesses } : undefined,
-                simulate: tx.kind === "simulate",
-              });
+            onClear={() => {
+              runs.clear();
+              setRun(undefined);
             }}
-            onClear={() => setTransactions([])}
+            empty="Deploys, calls and simulations are kept here with the workspace, each with its ledger change and trace."
           />
-        ),
-      },
-      {
-        id: "trace",
-        label: "Trace (-vvv)",
-        content: () => (
-          <TracePanel title={traceTitle()} traceText={traceText()} traceEvents={traceEvents()} />
         ),
       },
       {
@@ -2012,12 +1861,7 @@ function PlaygroundWorkbench() {
             onAudit={(name) => session.call("audit", [name])}
             onProfile={(name) => session.call("profile", [name])}
             onCoverage={(addr) => session.call("coverage", [addr])}
-            onOpenTrace={(out) => {
-              setTraceTitle(`${out.contractName}.${out.circuit}()`);
-              setTraceText(out.traceText);
-              setTraceEvents(out.traceEvents);
-              layout?.showPanel("trace");
-            }}
+            onShowRun={(out) => showRun(runOfOutcome.get(out))}
           />
         );
       },
@@ -2143,50 +1987,35 @@ function PlaygroundWorkbench() {
               Deploy
             </Button>
             <ToolbarSeparator />
-            <NetworkSwitcher
-              target={target()}
-              localInfo={networkInfo()}
-              remoteStatus={remoteStatus()}
+            <NetworkPicker
+              {...networkChoices()}
               onSelect={selectNetworkTarget}
-              onRefreshRemote={() => void probeActiveRemote(target())}
-              blockfrostKey={blockfrostKey}
-              onApplyBlockfrostKey={applyBlockfrostKey}
+              onProbe={() => void probeActiveRemote(target())}
+              onCustomIndexer={() => void chooseCustomIndexer()}
+              onBlockfrostKey={() => layout?.showView("deploy")}
               onWarp={(secs) => {
                 void session.call("warp", [secs]).then(async () => {
                   await syncSimulatorState();
-                  toast.success(`Warped clock +${secs}s`);
+                  toast.success(`Warped the clock ${String(secs)}s on`);
                 });
               }}
               onReset={() => {
                 void session.call("resetNetwork", []).then(async () => {
                   await syncSimulatorState();
-                  toast.info("Reset local Midnight simulator");
+                  toast.info("The simulator starts again");
                 });
               }}
             />
-            <AccountSwitcher
-              target={target()}
-              accounts={accounts()}
-              activeAccount={activeAccount()}
-              vault={vault()}
-              discoveredWallets={discoveredWallets()}
-              liveWallet={liveWallet()}
-              walletBusy={walletBusy()}
-              onSelect={(acct) => setActiveAccount(acct)}
-              onFaucet={(acct) => {
-                void session.call("fundAccount", [acct, 100_000, 5_000]).then(async () => {
-                  await syncSimulatorState();
-                  toast.success(`Credited ${acct} +100,000 NIGHT / +5,000 DUST`);
-                });
-              }}
-              onConnectInAppWallet={(profile) => void handleConnectInAppWallet(profile).catch(() => {})}
-              onConnectExtensionWallet={(key) => void handleConnectExtensionWallet(key).catch(() => {})}
-              onSyncLiveWallet={() => void handleSyncLiveWallet()}
-              onDisconnectLiveWallet={() => {
+            <AccountPicker
+              {...accountChoices()}
+              onChoose={chooseAccountOption}
+              onFund={(name) => void fundAccount(name)}
+              onSync={() => void handleSyncLiveWallet()}
+              onDisconnect={() => {
                 disconnectLiveWallet();
                 toast.info("Disconnected wallet");
               }}
-              onOpenWallet={() => layout?.showView("wallet")}
+              onManage={() => layout?.showView("wallet")}
             />
             <ToolbarSeparator />
             <IconButton
@@ -2223,8 +2052,12 @@ function PlaygroundWorkbench() {
           <StatusBar
             start={
               <>
-                <StatusBarItem onPress={() => layout?.showView("deploy")}>
-                  {statusBarNetworkLabel()}
+                <StatusBarItem
+                  tone={networkTone(networkChoices())}
+                  label={`Network ${target().label}, ${networkMeta(networkChoices())}: choose another`}
+                  onPress={() => void chooseNetwork()}
+                >
+                  {target().label} · {networkMeta(networkChoices())}
                 </StatusBarItem>
                 <Show when={profileReport()}>
                   {(p) => (

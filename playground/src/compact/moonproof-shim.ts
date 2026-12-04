@@ -4,8 +4,8 @@ import type {
   DeployedSummary,
   DevAccount,
   NetworkStateInfo,
-  TxRecord,
 } from "./protocol.ts";
+import type { Transaction } from "./transactions.ts";
 
 /** NIGHT, the native Midnight unshielded token (64 zero hex digits). */
 export const NIGHT = "0".repeat(64);
@@ -16,7 +16,7 @@ export interface MoonproofBridgeHost {
   getNetwork(): NetworkStateInfo | undefined;
   getCompiled(): readonly ContractSurface[];
   getDeployed(): readonly DeployedSummary[];
-  getTransactions(): readonly TxRecord[];
+  getTransactions(): readonly Transaction[];
   deploy(
     contractName: string,
     sender: string,
@@ -497,7 +497,7 @@ export function createMoonproofSdkModule(host: MoonproofBridgeHost) {
     return {
       async getConfiguration() {
         return {
-          networkId: host.getNetwork()?.networkId ?? "undeployed",
+          networkId: "undeployed",
           indexerUri: "https://localhost/indexer/graphql",
           indexerWsUri: "wss://localhost/indexer/graphql",
           proverServerUri: "http://127.0.0.1:6300",
@@ -507,7 +507,7 @@ export function createMoonproofSdkModule(host: MoonproofBridgeHost) {
       async getConnectionStatus() {
         return {
           status: "connected" as const,
-          networkId: host.getNetwork()?.networkId ?? "undeployed",
+          networkId: "undeployed",
         };
       },
       async getUnshieldedAddress() {
@@ -543,7 +543,9 @@ export function createMoonproofSdkModule(host: MoonproofBridgeHost) {
             txHash: tx.id,
             txStatus: {
               status: "finalized" as const,
-              executionStatus: { 0: tx.ok ? ("Success" as const) : ("Failure" as const) },
+              executionStatus: {
+                0: tx.status === "passed" ? ("Success" as const) : ("Failure" as const),
+              },
             },
           }));
       },

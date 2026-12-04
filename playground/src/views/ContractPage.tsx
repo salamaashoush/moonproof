@@ -1,4 +1,14 @@
-import { Badge, Button, EmptyState, InlineAlert, Input, ResponsiveTabs, Text, toast } from "@barqjs/arc";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  InlineAlert,
+  Input,
+  ResponsiveTabs,
+  Text,
+  ValueInspector,
+  toast,
+} from "@barqjs/arc";
 import { MonacoEditor } from "@barqjs/arc-monaco";
 import { place } from "@barqjs/arc/style";
 import { For, Show, createEffect, createSignal } from "@barqjs/core";
@@ -7,7 +17,6 @@ import { Code2 } from "@barqjs/lucide/icons/code-2";
 import { Copy } from "@barqjs/lucide/icons/copy";
 import { Download } from "@barqjs/lucide/icons/download";
 import { Play } from "@barqjs/lucide/icons/play";
-import { RefreshCw } from "@barqjs/lucide/icons/refresh-cw";
 import { Rocket } from "@barqjs/lucide/icons/rocket";
 import { ShieldAlert } from "@barqjs/lucide/icons/shield-alert";
 
@@ -23,6 +32,7 @@ import {
   type GeneratedBinding,
 } from "../compact/protocol.ts";
 import { downloadBlob } from "../compact/projects.ts";
+import { inspectCompact, returnsNothing } from "../compact/values.ts";
 import { AuditProfileView } from "./AuditProfileView.tsx";
 import { shell } from "../shell.ts";
 
@@ -48,7 +58,7 @@ export interface ContractPageProps {
   readonly onAudit: (contractName: string) => Promise<AuditResultBundle>;
   readonly onProfile: (contractName: string) => Promise<ContractProfileReport>;
   readonly onCoverage: (address: string) => Promise<CoverageSummary>;
-  readonly onOpenTrace: (outcome: CallOutcome) => void;
+  readonly onShowRun: (outcome: CallOutcome) => void;
 }
 
 export function ContractPage(props: ContractPageProps) {
@@ -201,7 +211,7 @@ export function ContractPage(props: ContractPageProps) {
   };
 
   return (
-    <div style="display:flex;flex-direction:column;height:100%;min-height:0;">
+    <div class={shell.pane}>
       <div class={shell.contractTabHeader}>
         <div class={shell.rowBetween}>
           <div class={shell.rowWrap}>
@@ -409,9 +419,9 @@ export function ContractPage(props: ContractPageProps) {
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  onPress={() => props.onOpenTrace(out())}
+                                  onPress={() => props.onShowRun(out())}
                                 >
-                                  <Activity size={12} /> View -vvv Trace
+                                  <Activity size={12} /> Show run and trace
                                 </Button>
                               </div>
 
@@ -425,28 +435,23 @@ export function ContractPage(props: ContractPageProps) {
                               </Show>
 
                               <Show when={out().error}>
-                                {(err) => (
-                                  <pre class={shell.monoPre} style="color:var(--destructive);">
-                                    {err()}
-                                  </pre>
-                                )}
+                                {(err) => <InlineAlert tone="danger">{err()}</InlineAlert>}
                               </Show>
 
                               <Show when={out().ok}>
-                                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-                                  <div>
-                                    <span class={shell.sectionHeading}>Return Value</span>
-                                    <pre class={shell.monoPre}>
-                                      {JSON.stringify(out().result ?? null, null, 2)}
-                                    </pre>
-                                  </div>
-                                  <div>
-                                    <span class={shell.sectionHeading}>Ledger State After</span>
-                                    <pre class={shell.monoPre}>
-                                      {JSON.stringify(out().ledgerAfter, null, 2)}
-                                    </pre>
-                                  </div>
-                                </div>
+                                <Show when={!returnsNothing(out().result)}>
+                                  <ValueInspector
+                                    aria-label="Return value"
+                                    name="return"
+                                    value={inspectCompact(out().result ?? null)}
+                                  />
+                                </Show>
+                                <ValueInspector
+                                  aria-label="Ledger"
+                                  name="ledger"
+                                  value={inspectCompact(out().ledgerAfter)}
+                                  compare={inspectCompact(out().ledgerBefore)}
+                                />
                               </Show>
                             </div>
                           )}
@@ -476,10 +481,10 @@ export function ContractPage(props: ContractPageProps) {
                   <For each={props.surface?.ledger ?? []}>
                     {(f) => {
                       const val = () => props.deployed?.ledger?.[f.name];
-                      const prev = () => lastOutcome()?.ledgerBefore?.[f.name];
-                      const changed = () =>
-                        lastOutcome() !== undefined &&
-                        JSON.stringify(val()) !== JSON.stringify(prev());
+                      const prev = () => {
+                        const before = lastOutcome()?.ledgerBefore;
+                        return before === undefined ? undefined : inspectCompact(before[f.name] ?? null);
+                      };
                       return (
                         <div class={shell.card}>
                           <div class={shell.rowBetween}>
@@ -488,19 +493,26 @@ export function ContractPage(props: ContractPageProps) {
                                 {f.name}
                               </strong>
                               <Badge variant="secondary">{f.typeLabel}</Badge>
-                              <Show when={changed()}>
-                                <span class={shell.diffBadgeChanged}>Updated</span>
-                              </Show>
                             </div>
                             <span style="font-size:11px;color:var(--muted-foreground);">
                               slot #{f.index}
                             </span>
                           </div>
-                          <pre class={shell.monoPre}>
-                            {props.deployed
-                              ? JSON.stringify(val() ?? null, null, 2)
-                              : "Deploy contract to inspect live ledger ADT state"}
-                          </pre>
+                          <Show
+                            when={props.deployed}
+                            fallback={
+                              <Text size="xs" color="muted">
+                                Deploy the contract to read its ledger.
+                              </Text>
+                            }
+                          >
+                            <ValueInspector
+                              aria-label={f.name}
+                              name={f.name}
+                              value={inspectCompact(val() ?? null)}
+                              compare={prev()}
+                            />
+                          </Show>
                         </div>
                       );
                     }}
@@ -555,7 +567,7 @@ export function ContractPage(props: ContractPageProps) {
 
           if (activeTab === "codegen") {
             return (
-              <div style="display:flex;flex-direction:column;height:100%;min-height:0;">
+              <div class={shell.pane}>
                 <div class={shell.panelToolbar} style="padding:6px 10px;flex-wrap:wrap;">
                   <div class={shell.rowWrap}>
                     <For each={CODEGEN_LANGUAGES}>
