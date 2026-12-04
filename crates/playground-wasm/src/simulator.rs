@@ -18,7 +18,7 @@ use moonproof_vm::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_vm::ir::witnesses::{ScriptedWitnesses, WitnessResult};
 use moonproof_vm::ledger as rt_ledger;
 use moonproof_vm::moon_vm::{LedgerFieldSchema, MoonVm};
-use moonproof_vm::trace::{ExecutionTrace, TraceLevel};
+use moonproof_vm::trace::{ExecutionTrace, TraceEvent, TraceLevel};
 use moonproof_vm::types::CoinPublicKey;
 use moonproof_vm::walker as rt_walker;
 use moonproof_vm::zswap_local::CompactZswapLocalState;
@@ -119,7 +119,7 @@ pub struct CallOutcome {
     pub ledger_after: JsonValue,
     pub private_state_after: JsonValue,
     pub trace_text: String,
-    pub trace_events: Vec<JsonValue>,
+    pub trace: Vec<TraceStep>,
     pub dynamic_leaks: Vec<DynamicLeakFinding>,
     pub coverage: CoverageSummary,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -736,7 +736,7 @@ impl PlaygroundEngine {
             .and_then(|bytes| crate::profiler::profile_circuit_bytes(circuit_name, bytes).ok());
 
         let trace_text = trace.render();
-        let trace_events = trace_events_to_json(&trace);
+        let trace_steps = trace_steps(&trace);
 
         match call_res {
             Ok(outcome) => {
@@ -780,7 +780,7 @@ impl PlaygroundEngine {
                     ledger_after,
                     private_state_after: priv_after,
                     trace_text,
-                    trace_events,
+                    trace: trace_steps,
                     dynamic_leaks,
                     coverage,
                     circuit_profile,
@@ -808,7 +808,7 @@ impl PlaygroundEngine {
                     ledger_after: ledger_before,
                     private_state_after: runtime_value_to_json(&current_priv),
                     trace_text,
-                    trace_events,
+                    trace: trace_steps,
                     dynamic_leaks: Vec::new(),
                     coverage,
                     circuit_profile,
@@ -1019,31 +1019,154 @@ fn nontrivial_secret_token(val: &RuntimeValue) -> Option<String> {
     }
 }
 
-fn trace_events_to_json(trace: &ExecutionTrace) -> Vec<JsonValue> {
-    trace
-        .render()
-        .lines()
-        .enumerate()
-        .map(|(i, line)| {
-            let trimmed = line.trim();
-            let kind = if trimmed.contains("witness") {
-                "witness"
-            } else if trimmed.contains("assert") {
-                "assert"
-            } else if trimmed.contains("ledger") || trimmed.contains("ADT") {
-                "ledger"
-            } else if trimmed.contains("REVERT") || trimmed.contains("error") {
-                "revert"
-            } else {
-                "call"
-            };
-            json!({
-                "index": i,
-                "kind": kind,
-                "text": line,
-            })
-        })
-        .collect()
+/// One step of a call's trace: a circuit entered with what it did inside,
+/// a witness answered, a ledger operation, an event, a return or a revert.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceStep {
+    pub kind: TraceStepKind,
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<JsonValue>,
+    #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+    pub failed: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub children: Vec<TraceStep>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TraceStepKind {
+    Call,
+    Return,
+    Witness,
+    Ledger,
+    Emit,
+    Revert,
+}
+
+impl TraceStep {
+    fn new(kind: TraceStepKind, text: String) -> Self {
+        Self {
+            kind,
+            text,
+            detail: None,
+            value: None,
+            failed: false,
+            children: Vec::new(),
+        }
+    }
+
+    fn with_value(mut self, value: &RuntimeValue) -> Self {
+        self.value = Some(runtime_value_to_json(value));
+        self
+    }
+}
+
+/// A circuit being run: its step, and whether the callee's own enter event
+/// has been folded into the cross-contract call that opened it.
+struct Frame {
+    step: TraceStep,
+    entered: bool,
+}
+
+fn close(frames: &mut Vec<Frame>, roots: &mut Vec<TraceStep>) {
+    if let Some(frame) = frames.pop() {
+        match frames.last_mut() {
+            Some(parent) => parent.step.children.push(frame.step),
+            None => roots.push(frame.step),
+        }
+    }
+}
+
+/// The trace as nested steps. A circuit's events follow its enter event at
+/// its depth until its exit; a cross-contract call is the callee's frame, so
+/// the callee's enter event that follows it opens nothing more.
+fn trace_steps(trace: &ExecutionTrace) -> Vec<TraceStep> {
+    let mut roots = Vec::new();
+    let mut frames: Vec<Frame> = Vec::new();
+    for event in &trace.events {
+        let step = match event {
+            TraceEvent::CircuitEnter {
+                contract,
+                circuit,
+                args,
+                ..
+            } => {
+                match frames.last_mut() {
+                    Some(frame) if !frame.entered => frame.entered = true,
+                    _ => frames.push(Frame {
+                        step: TraceStep::new(TraceStepKind::Call, format!("{contract}.{circuit}"))
+                            .with_value(args),
+                        entered: true,
+                    }),
+                }
+                continue;
+            }
+            TraceEvent::CrossContractCall {
+                callee,
+                circuit,
+                args,
+                ..
+            } => {
+                frames.push(Frame {
+                    step: TraceStep::new(TraceStepKind::Call, format!("{callee}.{circuit}"))
+                        .with_value(args),
+                    entered: false,
+                });
+                continue;
+            }
+            TraceEvent::CircuitExit { result, .. } => {
+                if let Some(frame) = frames.last_mut() {
+                    frame.step.children.push(
+                        TraceStep::new(TraceStepKind::Return, "return".to_owned())
+                            .with_value(result),
+                    );
+                }
+                close(&mut frames, &mut roots);
+                continue;
+            }
+            TraceEvent::WitnessCall {
+                witness, observed, ..
+            } => TraceStep::new(TraceStepKind::Witness, witness.clone()).with_value(observed),
+            TraceEvent::LedgerOp {
+                adt,
+                operation,
+                vm_op_count,
+                result,
+                ..
+            } => {
+                let mut step = TraceStep::new(TraceStepKind::Ledger, format!("{adt}.{operation}"));
+                step.detail = Some(format!("{vm_op_count} vm ops"));
+                match result {
+                    Some(value) => step.with_value(value),
+                    None => step,
+                }
+            }
+            TraceEvent::EmitEvent { version, tag, .. } => {
+                TraceStep::new(TraceStepKind::Emit, format!("event v{version}, tag {tag}"))
+            }
+            TraceEvent::AssertFailed { message, .. } => {
+                for frame in &mut frames {
+                    frame.step.failed = true;
+                }
+                let mut step =
+                    TraceStep::new(TraceStepKind::Revert, format!("assert failed: {message}"));
+                step.failed = true;
+                step
+            }
+        };
+        match frames.last_mut() {
+            Some(frame) => frame.step.children.push(step),
+            None => roots.push(step),
+        }
+    }
+    while !frames.is_empty() {
+        close(&mut frames, &mut roots);
+    }
+    roots
 }
 
 fn summarize_coverage(contract_name: &str, snap: &IrCoverageSnapshot) -> CoverageSummary {

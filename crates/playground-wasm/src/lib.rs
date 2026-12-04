@@ -474,6 +474,20 @@ mod tests {
         assert_eq!(res.ledger_after["round"], json!(1));
         assert!(res.coverage.circuits_hit >= 1);
         assert_ne!(res.trace_text, "");
+        let [call] = res.trace.as_slice() else {
+            panic!("one root step, got {:?}", res.trace);
+        };
+        assert_eq!(call.kind, simulator::TraceStepKind::Call);
+        assert_eq!(call.text, "counter.increment");
+        let kinds: Vec<_> = call.children.iter().map(|step| step.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                simulator::TraceStepKind::Ledger,
+                simulator::TraceStepKind::Return
+            ]
+        );
+        assert_eq!(call.children[0].text, "Counter.increment");
 
         engine.revert_snapshot(snap.id).expect("revert snapshot");
         assert_eq!(
