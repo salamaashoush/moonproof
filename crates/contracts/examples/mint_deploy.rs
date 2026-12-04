@@ -55,7 +55,7 @@
 //! body calls a witness function.
 
 macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+    ($($t:tt)*) => { ::moonproof_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
 }
 
 use std::env;
@@ -69,7 +69,7 @@ use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
 use moonproof_ledger::ledger::dust::DustSecretKey;
 use moonproof_ledger::serialize::Serializable;
 use moonproof_ledger::zswap::keys::SecretKeys as ZswapSecretKeys;
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use url::Url;

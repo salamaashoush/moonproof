@@ -247,11 +247,11 @@ async fn open_synced_session(
 
 fn encode_call_args(
     args: &ContractCallArgs,
-    circuit_def: &moonproof_runtime_ir::ir::CircuitBody,
+    circuit_def: &moonproof_ir::ir::CircuitBody,
     project_root: &Path,
     session: &chain::WalletSession,
     synced: &chain::FacadeState,
-) -> Result<moonproof_runtime_ir::RuntimeValue> {
+) -> Result<moonproof_ir::RuntimeValue> {
     let network_name = &session.network.name;
     let sentinels =
         build_call_sentinels(project_root, network_name, session, synced.chain_tip_ts())?;
@@ -278,7 +278,7 @@ fn encode_call_args(
 fn find_call_circuit<'a>(
     args: &ContractCallArgs,
     typed: &'a moonproof_codegen_core::TypedContractIR,
-) -> Result<&'a moonproof_runtime_ir::ir::CircuitBody> {
+) -> Result<&'a moonproof_ir::ir::CircuitBody> {
     typed
         .runtime_ir
         .circuits
@@ -356,14 +356,14 @@ async fn find_call_contract(
 /// constant table.
 fn initial_private_state(
     args: &ContractCallArgs,
-) -> Result<Option<moonproof_runtime_ir::RuntimeValue>> {
+) -> Result<Option<moonproof_ir::RuntimeValue>> {
     Ok(match args.private_state.as_deref() {
         Some(raw) => Some(
             serde_json::from_str::<serde_json::Value>(raw)
                 .with_context(|| format!("parsing --private-state JSON `{raw}`"))?
                 .into(),
         ),
-        None => Some(moonproof_runtime_ir::RuntimeValue::Null),
+        None => Some(moonproof_ir::RuntimeValue::Null),
     })
 }
 
@@ -371,7 +371,7 @@ async fn run_staged(
     args: &ContractCallArgs,
     found: &Contract<CliWitnesses>,
     target_stage: Stage,
-    args_value: moonproof_runtime_ir::RuntimeValue,
+    args_value: moonproof_ir::RuntimeValue,
     staged_options: CallOptions,
     pre_submit: moonproof_contracts::PreSubmitTxHook,
     address: ContractAddress,
@@ -693,18 +693,18 @@ fn apply_coin_overrides(
         let parsed_value = parse_coin_value(value_str)?;
         let value = i128::try_from(parsed_value)
             .map_err(|_| anyhow!("--coin-value {parsed_value} exceeds i128 range"))?;
-        let fresh = moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
+        let fresh = moonproof_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
             (
                 "nonce".to_owned(),
-                moonproof_runtime_ir::RuntimeValue::String(hex::encode(nonce_bytes)),
+                moonproof_ir::RuntimeValue::String(hex::encode(nonce_bytes)),
             ),
             (
                 "color".to_owned(),
-                moonproof_runtime_ir::RuntimeValue::String(color),
+                moonproof_ir::RuntimeValue::String(color),
             ),
             (
                 "value".to_owned(),
-                moonproof_runtime_ir::RuntimeValue::Int(value),
+                moonproof_ir::RuntimeValue::Int(value),
             ),
         ]));
         options
@@ -721,9 +721,9 @@ fn apply_coin_overrides(
     if let Some(bech32) = &args.recipient {
         let pubkey_bytes = decode_recipient_bech32(bech32, &session.network.network_id)?;
         let recipient_value =
-            moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([(
+            moonproof_ir::RuntimeValue::Object(std::collections::BTreeMap::from([(
                 "bytes".to_owned(),
-                moonproof_runtime_ir::RuntimeValue::String(hex::encode(pubkey_bytes)),
+                moonproof_ir::RuntimeValue::String(hex::encode(pubkey_bytes)),
             )]));
         options
             .struct_overrides
@@ -792,22 +792,22 @@ fn apply_selected_coin(
     }
     let coin_value = i128::try_from(qcoin.value)
         .map_err(|_| anyhow!("--coin {idx} value {} exceeds i128 range", qcoin.value))?;
-    let qualified = moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
+    let qualified = moonproof_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
         (
             "nonce".to_owned(),
-            moonproof_runtime_ir::RuntimeValue::String(hex::encode(qcoin.nonce.0 .0)),
+            moonproof_ir::RuntimeValue::String(hex::encode(qcoin.nonce.0 .0)),
         ),
         (
             "color".to_owned(),
-            moonproof_runtime_ir::RuntimeValue::String(hex::encode(qcoin.type_.0 .0)),
+            moonproof_ir::RuntimeValue::String(hex::encode(qcoin.type_.0 .0)),
         ),
         (
             "value".to_owned(),
-            moonproof_runtime_ir::RuntimeValue::Int(coin_value),
+            moonproof_ir::RuntimeValue::Int(coin_value),
         ),
         (
             "mt_index".to_owned(),
-            moonproof_runtime_ir::RuntimeValue::Int(i128::from(qcoin.mt_index)),
+            moonproof_ir::RuntimeValue::Int(i128::from(qcoin.mt_index)),
         ),
     ]));
     options
@@ -822,18 +822,18 @@ fn apply_selected_coin(
     // withdraw) the encoder ignores this slot.
     let mut fresh_nonce = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut fresh_nonce);
-    let fresh = moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
+    let fresh = moonproof_ir::RuntimeValue::Object(std::collections::BTreeMap::from([
         (
             "nonce".to_owned(),
-            moonproof_runtime_ir::RuntimeValue::String(hex::encode(fresh_nonce)),
+            moonproof_ir::RuntimeValue::String(hex::encode(fresh_nonce)),
         ),
         (
             "color".to_owned(),
-            moonproof_runtime_ir::RuntimeValue::String(hex::encode(qcoin.type_.0 .0)),
+            moonproof_ir::RuntimeValue::String(hex::encode(qcoin.type_.0 .0)),
         ),
         (
             "value".to_owned(),
-            moonproof_runtime_ir::RuntimeValue::Int(coin_value),
+            moonproof_ir::RuntimeValue::Int(coin_value),
         ),
     ]));
     options

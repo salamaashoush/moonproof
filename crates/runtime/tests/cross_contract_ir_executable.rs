@@ -19,7 +19,7 @@ use moonproof_runtime::{
     CallTreeOutcome, CallTreeResult, CalleeContract, CompactZswapLocalState, CrossContractSession,
     IrExecutable, NoWitnesses,
 };
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -176,7 +176,7 @@ async fn deployments() -> HashMap<ContractAddress, (&'static str, ContractState<
 fn total_of(state: &ContractState<InMemoryDB>) -> Value {
     let cell = moonproof_runtime::ledger::field_at(state, 0).unwrap();
     let atoms = moonproof_runtime::ledger::cell_atoms(&cell).unwrap();
-    moonproof_runtime::walker::walk_cell(&moonproof_runtime_ir::ir::TypeDescriptor::Field, &atoms)
+    moonproof_runtime::walker::walk_cell(&moonproof_ir::ir::TypeDescriptor::Field, &atoms)
         .unwrap()
 }
 

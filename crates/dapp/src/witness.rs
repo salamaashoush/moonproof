@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
 use moonproof_runtime::{IrDriverError, IrResult};
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 
 use crate::crypto::CompactMerklePath;
 

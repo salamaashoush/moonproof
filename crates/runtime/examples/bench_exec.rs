@@ -13,7 +13,7 @@ use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 #[derive(Debug)]
 struct PredicateWitnesses;

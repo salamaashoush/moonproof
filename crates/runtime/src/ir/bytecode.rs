@@ -24,11 +24,11 @@ use moonproof_ledger::onchain_runtime::result_mode::{GatherEvent, ResultModeGath
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::curve::Fr;
-use moonproof_runtime_ir::ir::{
+use moonproof_ir::ir::{
     AdtOpInvocation, Argument, CircuitBody, Constructor, Expression, FieldType, MoonIr, Statement,
     TypeDescriptor, VmInstr,
 };
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use super::descriptor::{decode_aligned_value_full, encode_literal, FabPlan};
@@ -1607,7 +1607,7 @@ impl Compiler<'_> {
     fn compile_fold(
         &mut self,
         dst: u16,
-        length: &moonproof_runtime_ir::ir::IntLit,
+        length: &moonproof_ir::ir::IntLit,
         function: &Value,
         initial: &Value,
         arguments: &[Value],
@@ -1733,7 +1733,7 @@ impl Compiler<'_> {
     fn compile_map(
         &mut self,
         dst: u16,
-        length: &moonproof_runtime_ir::ir::IntLit,
+        length: &moonproof_ir::ir::IntLit,
         function: &Value,
         arguments: &[Value],
     ) -> Option<()> {
@@ -1851,14 +1851,14 @@ impl Compiler<'_> {
 }
 
 fn classify_native_kind(
-    native_def: &moonproof_runtime_ir::ir::Native,
+    native_def: &moonproof_ir::ir::Native,
     function: &str,
 ) -> (NativeKind, Arc<str>) {
     let resolved = native_def.resolve_intrinsic();
     let intrinsic = if resolved.is_empty() {
-        moonproof_runtime_ir::canonical_intrinsic_name(function)
+        moonproof_ir::canonical_intrinsic_name(function)
     } else {
-        moonproof_runtime_ir::canonical_intrinsic_name(resolved)
+        moonproof_ir::canonical_intrinsic_name(resolved)
     };
     let kind = if intrinsic == "ownPublicKey" {
         NativeKind::OwnPublicKey
@@ -3691,7 +3691,7 @@ mod tests {
     use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
     use moonproof_ledger::onchain_runtime::state::ContractState;
     use moonproof_ledger::storage::db::InMemoryDB;
-    use moonproof_runtime_ir::RuntimeValue as Value;
+    use moonproof_ir::RuntimeValue as Value;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -3713,7 +3713,7 @@ mod tests {
 
     fn runtime_ir_fixture(file: &str) -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../runtime-ir/tests/fixtures")
+            .join("../ir/tests/fixtures")
             .join(file)
     }
 

@@ -13,14 +13,14 @@ use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, Init
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
 use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 const BLOCK_SECS: u64 = 1_000;
 
 fn block_time_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir/tests/fixtures/extracted_block_time.mpir");
+    p.push("ir/tests/fixtures/extracted_block_time.mpir");
     p
 }
 

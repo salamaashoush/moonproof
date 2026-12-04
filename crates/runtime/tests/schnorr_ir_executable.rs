@@ -16,7 +16,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
@@ -38,8 +38,8 @@ impl Witnesses for NoWit {
     fn invoke(
         &self,
         witness_name: &str,
-        _args: &moonproof_runtime_ir::RuntimeValue,
-        _private_state: &moonproof_runtime_ir::RuntimeValue,
+        _args: &moonproof_ir::RuntimeValue,
+        _private_state: &moonproof_ir::RuntimeValue,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         Err(IrDriverError::Witness(format!(
             "schnorr.compact should not invoke witness '{witness_name}'"
@@ -50,7 +50,7 @@ impl Witnesses for NoWit {
 fn schnorr_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir");
+    p.push("ir");
     p.push("tests/fixtures/schnorr.mpir");
     p
 }
@@ -123,13 +123,13 @@ async fn initialize_executor() -> (
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+                initial_private_state: moonproof_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
                 time: None,
             },
-            moonproof_runtime_ir::RuntimeValue::Null,
+            moonproof_ir::RuntimeValue::Null,
         )
         .await
         .expect("schnorr initialize succeeds (no ledger state to seed)");
@@ -151,13 +151,13 @@ async fn ir_executable_schnorr_loads_and_initializes() {
     let _ = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+                initial_private_state: moonproof_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
                 time: None,
             },
-            moonproof_runtime_ir::RuntimeValue::Null,
+            moonproof_ir::RuntimeValue::Null,
         )
         .await
         .expect("schnorr initialize succeeds");
@@ -185,7 +185,7 @@ async fn ir_executable_schnorr_accepts_valid_signature() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
@@ -226,7 +226,7 @@ async fn ir_executable_schnorr_rejects_tampered_signature() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),

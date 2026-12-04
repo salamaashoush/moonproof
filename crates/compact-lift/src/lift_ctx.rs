@@ -2,7 +2,7 @@
 //! layout, indexed for the `field` / `adt` / `result-type` annotations
 //! the IR attaches to each ledger op.
 
-use moonproof_runtime_ir::ir::{LedgerField, Storage, TypeDescriptor};
+use moonproof_ir::ir::{LedgerField, Storage, TypeDescriptor};
 
 use crate::descriptors::Descriptors;
 
@@ -93,7 +93,7 @@ impl<'a> LiftCtx<'a> {
             // member/size project to Boolean / Uint at the op level; the
             // caller overrides where the op dictates a different result.
             Storage::Counter => TypeDescriptor::Uint {
-                maxval: moonproof_runtime_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
+                maxval: moonproof_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
                 alignment_bytes: None,
             },
             Storage::Map { value, .. } => value.clone(),

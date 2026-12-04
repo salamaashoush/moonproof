@@ -14,7 +14,7 @@ use moonproof_contracts::audit::{
     audit_ir, format_human, format_json, format_sarif, ContractAuditReport, Severity,
     StaticAuditOptions,
 };
-use moonproof_runtime_ir::ir::MoonIr;
+use moonproof_ir::ir::MoonIr;
 
 use crate::cli::{AuditArgs, AuditFailOn, AuditFormat};
 use crate::commands::deploy;
@@ -76,12 +76,12 @@ pub fn run(args: &AuditArgs) -> Result<()> {
 
 pub(crate) fn load_ir_for_audit(path: &Path) -> Result<MoonIr> {
     if path.is_file() {
-        return moonproof_runtime_ir::from_path(path)
+        return moonproof_ir::from_path(path)
             .with_context(|| format!("reading {}", path.display()));
     }
     let mpir = path.join("contract.mpir");
     if mpir.is_file() {
-        return moonproof_runtime_ir::from_path(&mpir)
+        return moonproof_ir::from_path(&mpir)
             .with_context(|| format!("reading {}", mpir.display()));
     }
     if path.join("contract").join("index.js").is_file()

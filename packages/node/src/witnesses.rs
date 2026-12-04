@@ -83,8 +83,8 @@ impl RtWitnesses for WitnessAdapter {
     fn invoke(
         &self,
         witness_name: &str,
-        args: &moonproof_runtime_ir::RuntimeValue,
-        private_state: &moonproof_runtime_ir::RuntimeValue,
+        args: &moonproof_ir::RuntimeValue,
+        private_state: &moonproof_ir::RuntimeValue,
     ) -> IrResult<WitnessResult> {
         let cb = Arc::clone(&self.invoke);
         let payload = WitnessInvokeArgs {

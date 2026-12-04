@@ -7,7 +7,7 @@ use moonproof_codegen_core::{
     is_ascii_ident, to_camel, to_pascal, value_conv, BindingModel, CircuitModel, PayloadShape,
     TypedContractIR, ValueConv,
 };
-use moonproof_runtime_ir::ir::{Argument, Storage, TypeDescriptor};
+use moonproof_ir::ir::{Argument, Storage, TypeDescriptor};
 
 use crate::{EmittedContract, RenderError};
 
@@ -569,7 +569,7 @@ fn emit_circuit_dispatcher(
 }
 
 fn build_swift_ledger_body(
-    ledger: &[(usize, &moonproof_runtime_ir::ir::LedgerField)],
+    ledger: &[(usize, &moonproof_ir::ir::LedgerField)],
     cap: &str,
 ) -> Result<String, RenderError> {
     let mut body = String::new();
@@ -867,7 +867,7 @@ fn descriptor_swift_scoped(d: &TypeDescriptor, scope: Option<&str>) -> String {
 
 fn canonical_swift_struct(
     name: &str,
-    elements: &[moonproof_runtime_ir::ir::StructField],
+    elements: &[moonproof_ir::ir::StructField],
 ) -> Option<&'static str> {
     match (name, elements) {
         ("ZswapCoinPublicKey", [f])

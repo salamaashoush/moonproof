@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime_ir::value::ValueProjectionError;
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::value::ValueProjectionError;
+use moonproof_ir::RuntimeValue;
 
 use crate::compact_types::{CompactList, CompactMap, CompactSet};
 use crate::error::ContractRuntimeError;

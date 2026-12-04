@@ -36,7 +36,7 @@ pub enum CodegenError {
     },
 
     #[error("runtime-ir parse error: {0}")]
-    Ir(#[from] moonproof_runtime_ir::IrError),
+    Ir(#[from] moonproof_ir::IrError),
 
     #[error("types.toml parse error: {0}")]
     TypesToml(#[from] toml::de::Error),

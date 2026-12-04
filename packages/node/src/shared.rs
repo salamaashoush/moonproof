@@ -3,8 +3,8 @@
 //! or a leaf index is read from a script's value. Each binding only
 //! marshals between its JavaScript and these.
 
-use moonproof_runtime_ir::RuntimeValue as IrValue;
-use moonproof_runtime_ir::present::{self, Presented};
+use moonproof_ir::RuntimeValue as IrValue;
+use moonproof_ir::present::{self, Presented};
 use moonproof_testkit::expect::{EventMatch, Secret};
 use moonproof_testkit::{Account, Artifact, CallOutcome, Submitted, Token};
 

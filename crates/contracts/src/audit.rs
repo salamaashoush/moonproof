@@ -22,7 +22,7 @@ pub fn audit_ir_path(
     opts: &StaticAuditOptions,
 ) -> Result<ContractAuditReport> {
     let ir =
-        moonproof_runtime_ir::from_path(ir_path).map_err(|e| ContractRuntimeError::Provider {
+        moonproof_ir::from_path(ir_path).map_err(|e| ContractRuntimeError::Provider {
             provider: "static-audit",
             message: format!("loading {}: {e}", ir_path.display()),
         })?;

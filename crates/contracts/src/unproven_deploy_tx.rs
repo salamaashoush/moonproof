@@ -43,7 +43,7 @@ use crate::utils::ledger_utils::{build_contract_deploy, ttl_one_hour};
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::ir::witnesses::Witnesses;
 use moonproof_runtime::ir_executable::IrExecutable;
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 
 // =====================================================================
 // Options
@@ -320,7 +320,7 @@ mod tests {
     use super::*;
     use crate::providers::fs_zk_config::FileSystemZkConfigProvider;
     use crate::test_helpers::{counter_fixture_root, counter_ir_executable};
-    use moonproof_runtime_ir::RuntimeValue as Value;
+    use moonproof_ir::RuntimeValue as Value;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 

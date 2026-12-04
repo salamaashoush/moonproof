@@ -25,7 +25,7 @@ use moonproof_ledger::ledger::test_utilities::test_intents;
 use moonproof_ledger::ledger::verify::WellFormedStrictness;
 use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -56,7 +56,7 @@ impl Witnesses for NoopWitnesses {
 fn fixture_ir_path(name: &str) -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir");
+    p.push("ir");
     p.push(format!("tests/fixtures/{name}.mpir"));
     p
 }

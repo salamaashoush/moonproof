@@ -36,7 +36,7 @@ private class Reverser : SigningProvider {
 
 private fun counterIrFixturePath(): String =
     System.getenv("MOONPROOF_COUNTER_IR_FIXTURE")
-        ?: "crates/runtime-ir/tests/fixtures/counter.mpir"
+        ?: "crates/ir/tests/fixtures/counter.mpir"
 
 
 private class NoWitnesses : Witnesses {

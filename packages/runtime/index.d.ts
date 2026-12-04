@@ -6,7 +6,7 @@
  * `null` / `boolean` / `bigint` / `string` / `Uint8Array` /
  * `Array<RuntimeValue>` / `{ [k: string]: RuntimeValue }`.
  *
- * Mirrors `moonproof_runtime_ir::RuntimeValue`. Bytes ride as
+ * Mirrors `moonproof_ir::RuntimeValue`. Bytes ride as
  * `Uint8Array` (works on both Node and browsers; `Buffer` is a
  * `Uint8Array` subclass so passing a `Buffer` is also accepted).
  * Int rides as `bigint`, Object rides as plain object, Array rides
@@ -94,7 +94,7 @@ export declare class ContractStateHandle {
    * Read a `Map<K, V>`-storage ledger field at `index`. Returns one
    * `MapEntry` per stored key. An empty value buffer (the on-chain
    * `Set<T>` pattern: `Map<T, Null>`) decodes as
-   * `moonproof_runtime_ir::RuntimeValue::Null`. Requires schemas
+   * `moonproof_ir::RuntimeValue::Null`. Requires schemas
    * bound via `fromBytesWithSchemas`.
    */
   readMapField(index: number): Array<MapEntry>
@@ -504,7 +504,7 @@ export interface HistoricMerkleTreeSnapshot {
 }
 
 /**
- * Project a [`moonproof_runtime_ir::RuntimeValue::Int`] (or numeric string) into a `u128`
+ * Project a [`moonproof_ir::RuntimeValue::Int`] (or numeric string) into a `u128`
  * — used by encoders that need a width-typed integer.
  */
 export declare function jsonAsU128(value: RuntimeValue): bigint
@@ -701,7 +701,7 @@ export declare function walkCell(descriptorJson: string, buf: AtomBuffer): Runti
 
 /**
  * Walk a `Counter` snapshot — always 8-byte unsigned. Returns the
- * projected [`moonproof_runtime_ir::RuntimeValue::Int`].
+ * projected [`moonproof_ir::RuntimeValue::Int`].
  */
 export declare function walkCounter(buf: AtomBuffer): RuntimeValue
 
@@ -714,14 +714,14 @@ export declare function walkList(descriptorJson: string, entries: Array<AtomBuff
 /**
  * Walk a `Map<K, V>` snapshot. Values use the descriptor walker — an
  * empty atom buffer in the value slot decodes as
- * [`moonproof_runtime_ir::RuntimeValue::Null`], matching the on-chain
+ * [`moonproof_ir::RuntimeValue::Null`], matching the on-chain
  * `Set<T>` = `Map<T, Null>` pattern.
  */
 export declare function walkMap(keyDescriptorJson: string, valueDescriptorJson: string, entries: Array<MapEntryAtoms>): Array<MapEntry>
 
 /**
  * Walk a `MerkleTree<depth, T>` snapshot into a typed
- * `moonproof_runtime_ir::RuntimeValue::Object { root: bytes, height: int }`.
+ * `moonproof_ir::RuntimeValue::Object { root: bytes, height: int }`.
  */
 export declare function walkMerkleTree(snap: MerkleTreeSnapshot): RuntimeValue
 

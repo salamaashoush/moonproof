@@ -6,8 +6,8 @@ use std::collections::HashMap;
 
 use moonproof_runtime::IrResult;
 use moonproof_runtime::witnesses::WitnessResult;
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::{Argument, TypeDescriptor};
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::{Argument, TypeDescriptor};
 use serde_json::{Value, json};
 
 /// The zero value of `ty` as moonproof represents it.

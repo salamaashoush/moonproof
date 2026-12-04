@@ -366,7 +366,7 @@ fn diff_witnesses(old: &IrLock, new: &IrLock, changes: &mut Vec<LockChange>) {
 }
 
 fn render_arg_binding(
-    desc: &moonproof_runtime_ir::ir::TypeDescriptor,
+    desc: &moonproof_ir::ir::TypeDescriptor,
     table: &IndexMap<String, RustBinding>,
 ) -> String {
     // Try to find the descriptor by structural-equal lookup against

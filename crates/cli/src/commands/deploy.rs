@@ -354,7 +354,7 @@ async fn execute_deploy_attempt(
 
     let deploy_opts = DeployOptions {
         constructor_args,
-        initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        initial_private_state: moonproof_ir::RuntimeValue::Null,
         signing_key: None,
         additional_coin_enc_public_key_mappings: None,
         current_time: block_ts,
@@ -945,8 +945,8 @@ pub(crate) fn build_constructor_args(
     section: &ContractSection,
     typed: &TypedContractIR,
     sentinels: &dyn crate::contract_args::SentinelContext,
-) -> Result<moonproof_runtime_ir::RuntimeValue> {
-    use moonproof_runtime_ir::RuntimeValue;
+) -> Result<moonproof_ir::RuntimeValue> {
+    use moonproof_ir::RuntimeValue;
     let descriptors = &typed.runtime_ir.constructor.arguments;
     if descriptors.is_empty() {
         if !section.constructor_args.is_empty() {
@@ -1047,10 +1047,10 @@ mod tests {
 
     fn typed_with_args(
         name: &str,
-        args: Vec<moonproof_runtime_ir::ir::Argument>,
+        args: Vec<moonproof_ir::ir::Argument>,
     ) -> TypedContractIR {
         use moonproof_codegen_core::ContentAddressedManifest;
-        use moonproof_runtime_ir::ir::{Constructor, MoonIr, StateValue, Statement};
+        use moonproof_ir::ir::{Constructor, MoonIr, StateValue, Statement};
         let runtime_ir = MoonIr {
             contracts: Vec::new(),
             schema_version: 1,
@@ -1094,13 +1094,13 @@ mod tests {
         let sentinels = crate::contract_args::NoSentinels;
         assert_eq!(
             build_constructor_args(&s, &typed, &sentinels).unwrap(),
-            moonproof_runtime_ir::RuntimeValue::Null
+            moonproof_ir::RuntimeValue::Null
         );
     }
 
     #[test]
     fn build_constructor_args_encodes_via_descriptor() {
-        use moonproof_runtime_ir::ir::{Argument, IntLit, TypeDescriptor};
+        use moonproof_ir::ir::{Argument, IntLit, TypeDescriptor};
         let mut s = ContractSection::default();
         s.constructor_args
             .insert("limit".to_owned(), toml::Value::Integer(1000));
@@ -1116,7 +1116,7 @@ mod tests {
         );
         let sentinels = crate::contract_args::NoSentinels;
         let v = build_constructor_args(&s, &typed, &sentinels).unwrap();
-        assert_eq!(v, moonproof_runtime_ir::RuntimeValue::Int(1000));
+        assert_eq!(v, moonproof_ir::RuntimeValue::Int(1000));
     }
 
     #[test]
@@ -1131,7 +1131,7 @@ mod tests {
 
     #[test]
     fn build_constructor_args_rejects_missing_arg() {
-        use moonproof_runtime_ir::ir::{Argument, TypeDescriptor};
+        use moonproof_ir::ir::{Argument, TypeDescriptor};
         let s = ContractSection::default();
         let typed = typed_with_args(
             "test",

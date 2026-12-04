@@ -8,8 +8,8 @@
 
 use std::path::Path;
 
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::{
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::{
     Argument, CircuitBody, Constructor, Expression, MoonIr, Native, PathElement, StateValue,
     Statement, TupleItem, TypeDescriptor,
 };
@@ -517,7 +517,7 @@ fn rename_expr(expr: &mut Expression, map: &FxHashMap<String, String>) {
 }
 
 fn rename_vm_ops(
-    vm_ops: &mut [moonproof_runtime_ir::ir::VmInstr],
+    vm_ops: &mut [moonproof_ir::ir::VmInstr],
     map: &FxHashMap<String, String>,
 ) {
     for op in vm_ops {
@@ -528,7 +528,7 @@ fn rename_vm_ops(
 }
 
 fn rename_adt_op(
-    inv: &mut moonproof_runtime_ir::ir::AdtOpInvocation,
+    inv: &mut moonproof_ir::ir::AdtOpInvocation,
     map: &FxHashMap<String, String>,
 ) {
     for elt in &mut inv.field_path {
@@ -729,7 +729,7 @@ fn collect_this_method_calls(e: &oxc_ast::ast::Expression<'_>, out: &mut FxHashS
 /// untyped user body.
 struct ConstructorParts {
     params: Vec<String>,
-    init_ops: Vec<moonproof_runtime_ir::ir::Expression>,
+    init_ops: Vec<moonproof_ir::ir::Expression>,
     register_operations: Vec<String>,
     body: Statement,
 }
@@ -746,7 +746,7 @@ fn lift_constructor(
     ctx: &LiftCtx<'_>,
     info: &ContractInfo,
 ) -> Result<ConstructorParts> {
-    use moonproof_runtime_ir::ir::Expression;
+    use moonproof_ir::ir::Expression;
 
     let init = class.body.body.iter().find_map(|el| match el {
         ClassElement::MethodDefinition(m) => {
@@ -870,7 +870,7 @@ fn type_constructor(
 /// Build the nested `StateValue::Array` skeleton of `Null` leaves matching
 /// every `LedgerField.index` path (handles both flat `[i]` and nested module
 /// `[m, i, …]` layouts).
-fn build_initial_state(ledger: &[moonproof_runtime_ir::ir::LedgerField]) -> StateValue {
+fn build_initial_state(ledger: &[moonproof_ir::ir::LedgerField]) -> StateValue {
     fn insert_path(node: &mut StateValue, path: &[u32]) {
         let Some((&head, rest)) = path.split_first() else {
             return;
@@ -898,9 +898,9 @@ fn build_initial_state(ledger: &[moonproof_runtime_ir::ir::LedgerField]) -> Stat
 
 /// Reconstruct a `resetToDefault` ADT-Op from a constructor reset recipe.
 fn adt_op_reset(
-    vm_ops: Vec<moonproof_runtime_ir::ir::VmInstr>,
+    vm_ops: Vec<moonproof_ir::ir::VmInstr>,
     ctx: &LiftCtx<'_>,
-) -> Result<moonproof_runtime_ir::ir::AdtOpInvocation> {
+) -> Result<moonproof_ir::ir::AdtOpInvocation> {
     crate::adt_op::reconstruct_reset(vm_ops, ctx)
 }
 

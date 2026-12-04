@@ -15,7 +15,7 @@ use moonproof_codegen::{emit, CodegenError, Lang};
 use moonproof_codegen_core::{
     ContentAddressedManifest, ManifestEntry, Resolver, TypedContractIR, TypesTable,
 };
-use moonproof_runtime_ir::ir::{
+use moonproof_ir::ir::{
     Argument, CircuitBody, Constructor, IntLit, LedgerField, MoonIr, StateValue, Statement,
     Storage, StructField, TypeDescriptor, Witness,
 };

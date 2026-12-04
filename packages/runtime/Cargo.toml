@@ -17,7 +17,7 @@ backend-wasm = ["dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:js-sys", "d
 
 [dependencies]
 moonproof-runtime = { workspace = true }
-moonproof-runtime-ir = { path = "../../crates/runtime-ir" }
+moonproof-ir = { path = "../../crates/ir" }
 
 moonproof-ledger = { workspace = true }
 serde = { workspace = true }

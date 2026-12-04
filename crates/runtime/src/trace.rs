@@ -9,7 +9,7 @@
 
 use std::fmt::Write as _;
 
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use serde::{Deserialize, Serialize};
 
 /// Verbosity level controlling which interpreter events are recorded.

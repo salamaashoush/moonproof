@@ -6,7 +6,7 @@
 
 use std::marker::PhantomData;
 
-use moonproof_runtime_ir::VmInstr;
+use moonproof_ir::VmInstr;
 use oxc_ast::ast::{
     Argument, CallExpression, Class, ClassElement, Declaration, Function, Program, Statement,
 };

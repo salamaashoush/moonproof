@@ -21,8 +21,8 @@
 
 use std::collections::BTreeMap;
 
-use moonproof_runtime_ir::ir::TypeDescriptor;
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ir::RuntimeValue as Value;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 
@@ -363,7 +363,7 @@ fn wrap_address_for_descriptor(
 /// (`@contract:<name>`), zero-filling the inactive arm.
 fn wrap_either_for_descriptor(
     raw: &str,
-    elements: &[moonproof_runtime_ir::ir::StructField],
+    elements: &[moonproof_ir::ir::StructField],
     is_left: bool,
     bytes: &[u8; 32],
     keys: &WalletKeys,
@@ -400,7 +400,7 @@ fn wrap_either_for_descriptor(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use moonproof_runtime_ir::ir::StructField;
+    use moonproof_ir::ir::StructField;
 
     fn coin_pk() -> [u8; 32] {
         let mut a = [0u8; 32];
@@ -555,7 +555,7 @@ mod tests {
             .resolve(
                 "@now",
                 &TypeDescriptor::Uint {
-                    maxval: moonproof_runtime_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
+                    maxval: moonproof_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
                     alignment_bytes: None,
                 },
             )

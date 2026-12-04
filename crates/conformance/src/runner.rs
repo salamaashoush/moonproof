@@ -15,8 +15,8 @@ use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::{CompactZswapLocalState, IrExecutable, TraceLevel};
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::MoonIr;
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::MoonIr;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -124,7 +124,7 @@ pub fn run_contract(
             return report;
         }
     };
-    if let Err(e) = moonproof_runtime_ir::from_cbor_slice(&moonproof_runtime_ir::to_cbor_vec(&ir)) {
+    if let Err(e) = moonproof_ir::from_cbor_slice(&moonproof_ir::to_cbor_vec(&ir)) {
         report.find("contract", FindingKind::CborRoundTrip, &e.to_string());
     }
     let Some(witness_queue) = witness_queue(&ir, &mut report) else {

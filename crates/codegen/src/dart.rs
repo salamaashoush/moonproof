@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use moonproof_codegen_core::{
     to_camel, to_pascal, value_conv, BindingModel, TypedContractIR, ValueConv,
 };
-use moonproof_runtime_ir::ir::{Argument, Storage, StructField, TypeDescriptor};
+use moonproof_ir::ir::{Argument, Storage, StructField, TypeDescriptor};
 
 use crate::{EmittedContract, RenderError};
 

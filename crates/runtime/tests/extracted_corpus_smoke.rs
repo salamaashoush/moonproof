@@ -1,5 +1,5 @@
 //! End-to-end constructor smoke tests for fixtures extracted from
-//! the compactc example corpus (`crates/runtime-ir/tests/fixtures/extracted_*.json`).
+//! the compactc example corpus (`crates/ir/tests/fixtures/extracted_*.json`).
 //!
 //! Each test loads the IR via [`IrExecutable`], runs `initialize`
 //! against a dummy `ConstructorContext`, and asserts the constructor
@@ -19,12 +19,12 @@ use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, NoWitnesses, Witnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 fn fixture_path(name: &str) -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir");
+    p.push("ir");
     p.push("tests/fixtures");
     p.push(format!("{name}.mpir"));
     p

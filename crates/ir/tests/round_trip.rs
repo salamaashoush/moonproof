@@ -3,7 +3,7 @@
 //! validation gate — if the schema-deserialiser refuses any fixture,
 //! the IR has a shape we don't yet model.
 
-use moonproof_runtime_ir as ir;
+use moonproof_ir as ir;
 use std::path::PathBuf;
 
 fn fixture(name: &str) -> PathBuf {

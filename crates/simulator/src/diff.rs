@@ -198,7 +198,7 @@ mod tests {
     use moonproof_ledger::base_crypto::hash::HashOutput;
     use moonproof_ledger::coin_structure::contract::ContractAddress;
     use moonproof_ledger::storage::arena::Sp;
-    use moonproof_runtime_ir::RuntimeValue;
+    use moonproof_ir::RuntimeValue;
 
     #[test]
     fn diff_ledger_reports_added_removed_and_modified_fields() {

@@ -116,7 +116,7 @@ mod tests {
     use crate::types::{PrivateStateId, TxStatus};
     use moonproof_ledger::base_crypto::time::Timestamp;
     use moonproof_ledger::signatures::SigningKey;
-    use moonproof_runtime_ir::RuntimeValue as Value;
+    use moonproof_ir::RuntimeValue as Value;
     use rand::SeedableRng;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};

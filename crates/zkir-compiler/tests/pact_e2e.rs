@@ -20,7 +20,7 @@ use moonproof_ledger::transient_crypto::proofs::{KeyLocation, ProofPreimage, Zki
 use moonproof_ledger::transient_crypto::repr::FieldRepr;
 use moonproof_privacy_audit::{StaticAuditOptions, audit_ir};
 use moonproof_runtime::{ExecuteCircuitResult, IrExecutable, ScriptedWitnesses};
-use moonproof_runtime_ir::{FrontendLanguage, RuntimeValue, from_cbor_slice};
+use moonproof_ir::{FrontendLanguage, RuntimeValue, from_cbor_slice};
 use moonproof_simulator::CircuitSimulator;
 use moonproof_zkir_compiler::{compile_contract_to_zkir, emit_contract_artifacts};
 

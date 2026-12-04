@@ -10,7 +10,7 @@
 //! the same trait works through every FFI binding (`UniFFI` / NAPI /
 //! `PyO3`).
 
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 use super::error::Result;
 

@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use std::sync::Mutex;
 
 use moonproof_runtime::ExecutionTrace;
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use serde::{Deserialize, Serialize};
 
 use crate::expect::{exposes, Secret};

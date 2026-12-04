@@ -18,8 +18,8 @@
 //! (which reaches the state at `dup n:0`, never the context at `dup n:2`)
 //! collides with one.
 
-use moonproof_runtime_ir::ir::{IntLit, TypeDescriptor};
-use moonproof_runtime_ir::{RuntimeValue, VmInstr};
+use moonproof_ir::ir::{IntLit, TypeDescriptor};
+use moonproof_ir::{RuntimeValue, VmInstr};
 
 use crate::descriptors::Descriptors;
 
@@ -125,7 +125,7 @@ fn contract_address(desc: &Descriptors) -> TypeDescriptor {
         .cloned()
         .unwrap_or_else(|| TypeDescriptor::Struct {
             name: "ContractAddress".to_owned(),
-            elements: vec![moonproof_runtime_ir::ir::StructField {
+            elements: vec![moonproof_ir::ir::StructField {
                 name: "bytes".to_owned(),
                 field_type: TypeDescriptor::Bytes { length: 32 },
             }],
@@ -136,7 +136,7 @@ fn contract_address(desc: &Descriptors) -> TypeDescriptor {
 /// returns. Built field by field: the contract's table can hold other
 /// instantiations of `Maybe` and `Either` under the same names.
 fn maybe_public_address(desc: &Descriptors) -> TypeDescriptor {
-    use moonproof_runtime_ir::ir::StructField;
+    use moonproof_ir::ir::StructField;
     let field = |name: &str, field_type: TypeDescriptor| StructField {
         name: name.to_owned(),
         field_type,

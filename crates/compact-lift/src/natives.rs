@@ -15,7 +15,7 @@
 //! the type-parameter descriptor the wrapper passes as the host call's
 //! first argument.
 
-use moonproof_runtime_ir::ir::{Argument, IntLit, StructField, TypeDescriptor};
+use moonproof_ir::ir::{Argument, IntLit, StructField, TypeDescriptor};
 
 /// One declared argument of a native.
 pub enum NArg {

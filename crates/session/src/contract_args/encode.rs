@@ -22,8 +22,8 @@
 
 use std::collections::BTreeMap;
 
-use moonproof_runtime_ir::ir::{Argument, IntLit, StructField, TypeDescriptor};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::ir::{Argument, IntLit, StructField, TypeDescriptor};
+use moonproof_ir::RuntimeValue as Value;
 
 use super::sentinels::{ResolvedSentinel, SentinelContext, SentinelError};
 

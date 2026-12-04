@@ -27,8 +27,8 @@
 
 use std::collections::BTreeMap;
 
-use moonproof_runtime_ir::ir::{FieldType, TypeDescriptor};
-use moonproof_runtime_ir::{RuntimeValue, VmInstr};
+use moonproof_ir::ir::{FieldType, TypeDescriptor};
+use moonproof_ir::{RuntimeValue, VmInstr};
 use oxc_ast::ast::{
     Argument, ArrayExpression, ArrayExpressionElement, BinaryOperator, Expression,
     ObjectExpression, ObjectPropertyKind,
@@ -752,7 +752,7 @@ fn call_arg<'a, 'b>(
 /// recognize a field-reset write (which materializes the default) and
 /// lower it to a typed `vm:null`.
 fn is_js_default(e: &Expression<'_>, td: &TypeDescriptor) -> bool {
-    use moonproof_runtime_ir::ir::TypeDescriptor as T;
+    use moonproof_ir::ir::TypeDescriptor as T;
     match crate::types::unwrap_alias(td) {
         T::Boolean => matches!(e, Expression::BooleanLiteral(b) if !b.value),
         T::Field

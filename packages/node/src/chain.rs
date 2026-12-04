@@ -18,9 +18,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use moonproof_runtime::ir::witnesses::{WitnessResult, Witnesses as RtWitnesses};
 use moonproof_runtime::{IrDriverError, IrResult};
-use moonproof_runtime_ir::RuntimeValue as IrValue;
-use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
-use moonproof_runtime_ir::present::{self, Presented};
+use moonproof_ir::RuntimeValue as IrValue;
+use moonproof_ir::ir::{Storage, TypeDescriptor};
+use moonproof_ir::present::{self, Presented};
 use moonproof_testkit::{
     Account, Artifact, Batch, CallOutcome, ChainInvariantSession, ContractChain, ContractId,
     Holder, Project, Snapshot, Token, WitnessSnapshot,

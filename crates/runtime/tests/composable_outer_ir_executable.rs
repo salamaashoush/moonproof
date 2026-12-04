@@ -25,15 +25,15 @@ impl Witnesses for ComposableOuterWitnesses {
     fn invoke(
         &self,
         witness_name: &str,
-        _args: &moonproof_runtime_ir::RuntimeValue,
-        private_state: &moonproof_runtime_ir::RuntimeValue,
+        _args: &moonproof_ir::RuntimeValue,
+        private_state: &moonproof_ir::RuntimeValue,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         let observed = match witness_name {
-            "tmpDoCall" => moonproof_runtime_ir::RuntimeValue::String("hello".to_string()),
+            "tmpDoCall" => moonproof_ir::RuntimeValue::String("hello".to_string()),
             "tmpCallRand" => {
                 let mut bytes = vec![0u8; 32];
                 bytes[0] = 42;
-                moonproof_runtime_ir::RuntimeValue::Bytes(bytes)
+                moonproof_ir::RuntimeValue::Bytes(bytes)
             }
             other => {
                 return Err(IrDriverError::Witness(format!(
@@ -51,7 +51,7 @@ impl Witnesses for ComposableOuterWitnesses {
 fn ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir");
+    p.push("ir");
     p.push("tests/fixtures/composable_outer.mpir");
     p
 }
@@ -82,13 +82,13 @@ async fn ir_composable_outer_initialize_succeeds() {
         .expect("composable-outer IR loads");
     exec.initialize(
         ConstructorContext {
-            initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+            initial_private_state: moonproof_ir::RuntimeValue::Null,
             initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
             coin_public_key: dummy_coin_public_key(),
             signing_key: dummy_signing_key(),
             time: None,
         },
-        moonproof_runtime_ir::RuntimeValue::Null,
+        moonproof_ir::RuntimeValue::Null,
     )
     .await
     .expect("composable-outer initialize");
@@ -104,13 +104,13 @@ async fn ir_composable_outer_update_executes() {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+                initial_private_state: moonproof_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
                 time: None,
             },
-            moonproof_runtime_ir::RuntimeValue::Null,
+            moonproof_ir::RuntimeValue::Null,
         )
         .await
         .unwrap();
@@ -122,14 +122,14 @@ async fn ir_composable_outer_update_executes() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
     };
 
     let result = exec
-        .execute_circuit("update", call_ctx, moonproof_runtime_ir::RuntimeValue::Null)
+        .execute_circuit("update", call_ctx, moonproof_ir::RuntimeValue::Null)
         .await
         .expect("update() executes (transientCommit + claimContractCall)");
 

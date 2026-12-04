@@ -11,7 +11,7 @@ description = "Pure-Rust inter-procedural static IR taint and privacy auditor (M
 workspace = true
 
 [dependencies]
-moonproof-runtime-ir.workspace = true
+moonproof-ir.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

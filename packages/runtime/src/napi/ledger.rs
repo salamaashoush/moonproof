@@ -12,7 +12,7 @@ use std::sync::Arc;
 use moonproof_ledger::onchain_runtime::state::StateValue;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ledger as rt_ledger;
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_ir::ir::TypeDescriptor;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
@@ -159,7 +159,7 @@ pub fn project_atoms_as_json(
     let v = rt_ledger::project_atoms_as_json(&buf.into_rust(), &d).map_err(rt_err)?;
     // project_atoms_as_json returns a serde_json::Value — convert to
     // RuntimeValue via the canonical From impl.
-    let rv = moonproof_runtime_ir::RuntimeValue::from(v);
+    let rv = moonproof_ir::RuntimeValue::from(v);
     Ok(RuntimeValue(rv))
 }
 

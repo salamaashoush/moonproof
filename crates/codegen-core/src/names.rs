@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
+use moonproof_ir::ir::{Storage, TypeDescriptor};
 
 use crate::error::{CodegenError, IdentifierClashInfo, Result};
 use crate::model::BindingModel;
@@ -453,7 +453,7 @@ mod tests {
     use crate::ir::TypedContractIR;
     use crate::manifest::ContentAddressedManifest;
     use indexmap::IndexMap;
-    use moonproof_runtime_ir::ir::{Argument, CircuitBody, MoonIr, Statement};
+    use moonproof_ir::ir::{Argument, CircuitBody, MoonIr, Statement};
     use std::sync::Arc;
 
     fn make_ir(circuits: Vec<CircuitBody>) -> TypedContractIR {

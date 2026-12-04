@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
@@ -22,7 +22,7 @@ use moonproof_runtime::{IrExecutable, NoWitnesses};
 fn synthetic_slice_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir");
+    p.push("ir");
     p.push("tests/fixtures/synthetic_slice.mpir");
     p
 }

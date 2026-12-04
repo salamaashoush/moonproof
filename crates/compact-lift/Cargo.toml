@@ -11,7 +11,7 @@ description = "Lift the official compactc's `contract/index.js` output into Moon
 workspace = true
 
 [dependencies]
-moonproof-runtime-ir = { workspace = true }
+moonproof-ir = { workspace = true }
 
 oxc_parser = { workspace = true }
 oxc_ast = { workspace = true }

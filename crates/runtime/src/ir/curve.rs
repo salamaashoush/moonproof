@@ -21,9 +21,9 @@ use moonproof_ledger::base_crypto::fab::{
     AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom,
 };
 use moonproof_ledger::foreign_curve::{AffinePoint, ForeignCurve};
-use moonproof_runtime_ir::ir::FieldType;
+use moonproof_ir::ir::FieldType;
 
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 use super::error::{IrDriverError, Result};
 

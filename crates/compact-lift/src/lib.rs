@@ -1,5 +1,5 @@
 //! Lift stock (non-fork) compactc `contract/index.js` emit into
-//! [`moonproof_runtime_ir::MoonIr`].
+//! [`moonproof_ir::MoonIr`].
 //!
 //! The upstream Compact compiler's TypeScript backend and the patched
 //! fork's runtime-ir backend are sibling lowerings of the same post-
@@ -38,7 +38,7 @@ use std::path::Path as StdPath;
 /// Lift a stock contract directory and write `contract.mpir`.
 pub fn lift_to_cbor(contract_dir: &StdPath, out: &StdPath) -> Result<()> {
     let ir = lift_index_js(contract_dir)?;
-    let buf = moonproof_runtime_ir::to_cbor_vec(&ir);
+    let buf = moonproof_ir::to_cbor_vec(&ir);
     std::fs::write(out, buf).map_err(|source| LiftError::Io {
         path: out.to_path_buf(),
         source,

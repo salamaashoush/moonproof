@@ -1,7 +1,7 @@
 //! Lift a circuit/constructor method body into the IR [`Statement`]
 //! tree.
 
-use moonproof_runtime_ir::ir::{BindingTarget, Expression, Statement, TypeDescriptor};
+use moonproof_ir::ir::{BindingTarget, Expression, Statement, TypeDescriptor};
 use oxc_ast::ast::{BindingPattern, FunctionBody, Statement as JsStmt, VariableDeclaration};
 
 use crate::error::{LiftError, Result};

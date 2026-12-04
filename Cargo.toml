@@ -11,7 +11,7 @@ members = [
     "crates/wallet",
     "crates/ledger",
     "crates/runtime",
-    "crates/runtime-ir",
+    "crates/ir",
     "crates/zkir-compiler",
     "crates/privacy-audit",
     "crates/playground-wasm",
@@ -64,7 +64,7 @@ moonproof-node-client = { version = "0.2.2", path = "crates/node-client" }
 moonproof-wallet = { version = "0.2.2", path = "crates/wallet" }
 moonproof-ledger = { version = "0.2.2", path = "crates/ledger" }
 moonproof-runtime = { version = "0.2.2", path = "crates/runtime" }
-moonproof-runtime-ir = { version = "0.2.2", path = "crates/runtime-ir" }
+moonproof-ir = { version = "0.2.2", path = "crates/ir" }
 moonproof-zkir-compiler = { version = "0.2.2", path = "crates/zkir-compiler" }
 moonproof-privacy-audit = { version = "0.2.2", path = "crates/privacy-audit" }
 moonproof-contracts = { version = "0.2.2", path = "crates/contracts" }
@@ -369,7 +369,7 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.moonproof-runtime]
 opt-level = 3
-[profile.release.package.moonproof-runtime-ir]
+[profile.release.package.moonproof-ir]
 opt-level = 3
 [profile.release.package.moonproof-prover]
 opt-level = 3

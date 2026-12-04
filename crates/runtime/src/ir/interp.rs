@@ -26,11 +26,11 @@ use moonproof_ledger::onchain_runtime::result_mode::{GatherEvent, ResultModeGath
 use moonproof_ledger::onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use moonproof_ledger::onchain_runtime::vm_value::{ValueStrength, VmValue};
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime_ir::ir::{
+use moonproof_ir::ir::{
     AdtOpInvocation, CircuitBody, Expression, FieldType, IntLit, MoonIr, Statement, TupleItem,
     TypeDescriptor, VmInstr,
 };
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use super::descriptor::{decode_aligned_value_full, encode_literal, FabPlan};
@@ -1781,7 +1781,7 @@ fn prepare_function<'ir>(
 /// 4. Return the final accumulator.
 fn eval_fold(
     state: &mut InterpState<'_>,
-    length: &moonproof_runtime_ir::ir::IntLit,
+    length: &moonproof_ir::ir::IntLit,
     function: &Value,
     initial: &Value,
     arguments: &[Value],
@@ -1877,7 +1877,7 @@ fn eval_fold(
 /// vectors, collecting results into a fresh array.
 fn eval_map(
     state: &mut InterpState<'_>,
-    length: &moonproof_runtime_ir::ir::IntLit,
+    length: &moonproof_ir::ir::IntLit,
     function: &Value,
     arguments: &[Value],
 ) -> Result<Value> {
@@ -1958,14 +1958,14 @@ fn eval_map(
 /// target, straight off the in-memory tree.
 ///
 /// Byte-string fidelity is preserved without a CBOR detour: the
-/// [`from_runtime_value`](moonproof_runtime_ir::from_runtime_value)
+/// [`from_runtime_value`](moonproof_ir::from_runtime_value)
 /// deserializer drives `Bytes` through `visit_bytes`, so a
 /// `RuntimeValue::Bytes` reaches the target as bytes (not the
 /// `hex::encode` string the JSON bridge would force). This replaced a
 /// `ciborium` serialize+parse round-trip that ran on every vm-op `ref`
 /// decode, lambda-body decode, and fold/map argument.
 pub(crate) fn decode_value_as<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T> {
-    moonproof_runtime_ir::from_runtime_value(v)
+    moonproof_ir::from_runtime_value(v)
         .map_err(|e| IrDriverError::InvalidIr(format!("RuntimeValue → typed decode: {e}")))
 }
 
@@ -2111,7 +2111,7 @@ fn select_native<'ir>(
     function: &str,
     function_uniq: Option<u64>,
     arg_values: &[Value],
-) -> Result<Option<&'ir moonproof_runtime_ir::ir::Native>> {
+) -> Result<Option<&'ir moonproof_ir::ir::Native>> {
     if let Some(idx) = index.filter(|idx| idx.matches_ir(ir)) {
         if let Some(uniq) = function_uniq {
             if let Some(def) = idx.native_by_uniq(ir, uniq) {
@@ -2148,7 +2148,7 @@ fn select_native<'ir>(
             });
     }
 
-    let native_candidates: Vec<&moonproof_runtime_ir::ir::Native> =
+    let native_candidates: Vec<&moonproof_ir::ir::Native> =
         ir.natives.iter().filter(|n| n.name == function).collect();
     if native_candidates.is_empty() {
         return Ok(None);
@@ -2206,14 +2206,14 @@ fn encode_with_plan(
 fn eval_native_call(
     state: &mut InterpState<'_>,
     function: &str,
-    native_def: &moonproof_runtime_ir::ir::Native,
+    native_def: &moonproof_ir::ir::Native,
     arg_values: &[Value],
 ) -> Result<Value> {
     let resolved = native_def.resolve_intrinsic();
     let intrinsic = if resolved.is_empty() {
-        moonproof_runtime_ir::canonical_intrinsic_name(function)
+        moonproof_ir::canonical_intrinsic_name(function)
     } else {
-        moonproof_runtime_ir::canonical_intrinsic_name(resolved)
+        moonproof_ir::canonical_intrinsic_name(resolved)
     };
     let plans = state
         .index
@@ -2658,7 +2658,7 @@ fn record_cross_contract_enter(
 /// through any aliases.
 fn declared_contract_type(
     address_type: &TypeDescriptor,
-) -> Result<(&str, &[moonproof_runtime_ir::ir::ContractCircuitSig])> {
+) -> Result<(&str, &[moonproof_ir::ir::ContractCircuitSig])> {
     let mut declared_type = address_type;
     while let TypeDescriptor::Alias { of, .. } = declared_type {
         declared_type = of;
@@ -2676,7 +2676,7 @@ fn declared_contract_type(
 }
 
 fn check_contract_call(
-    declared: &[moonproof_runtime_ir::ir::ContractCircuitSig],
+    declared: &[moonproof_ir::ir::ContractCircuitSig],
     circuit: &str,
     callee_address: ContractAddress,
     describe: &dyn Fn() -> String,
@@ -2867,7 +2867,7 @@ fn claim_contract_call_ops(
 #[inline]
 fn encode_native_arg(
     plans: Option<&NativeFabPlans>,
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     arg_values: &[Value],
     idx: usize,
 ) -> Result<AlignedValue> {
@@ -2878,7 +2878,7 @@ fn encode_native_arg(
 pub(crate) fn eval_native_circuit(
     function: &str,
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     plans: Option<&NativeFabPlans>,
     _result_type: &TypeDescriptor,
 ) -> Result<Value> {
@@ -2975,7 +2975,7 @@ pub(crate) fn eval_native_circuit(
 
 fn native_persistent_hash(
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     use moonproof_ledger::base_crypto::hash::PersistentHashWriter;
@@ -2999,7 +2999,7 @@ fn native_persistent_hash(
 
 fn native_transient_hash(
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
@@ -3019,7 +3019,7 @@ fn native_transient_hash(
 
 fn native_transient_commit(
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
@@ -3051,7 +3051,7 @@ fn native_transient_commit(
 
 fn native_degrade_to_transient(
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     if arg_values.len() != 1 || arg_defs.len() != 1 {
@@ -3076,7 +3076,7 @@ fn native_degrade_to_transient(
 
 fn native_upgrade_from_transient(
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
 ) -> Result<Value> {
     if arg_values.len() != 1 || arg_defs.len() != 1 {
         return Err(IrDriverError::ArgCount {
@@ -3101,7 +3101,7 @@ fn native_upgrade_from_transient(
 
 fn native_persistent_commit(
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     use moonproof_ledger::base_crypto::hash::persistent_commit;
@@ -3141,7 +3141,7 @@ fn native_persistent_commit(
 
 fn native_coin_commitment(
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     if arg_values.len() != 2 || arg_defs.len() != 2 {
@@ -3175,7 +3175,7 @@ fn native_coin_commitment(
 
 fn native_token_type(
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     if arg_values.len() != 2 || arg_defs.len() != 2 {
@@ -3302,7 +3302,7 @@ fn native_ec_mul_generator(arg_values: &[Value]) -> Result<Value> {
 
 fn native_hash_to_curve(
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     use moonproof_ledger::transient_crypto::fab::ValueReprAlignedValue;
@@ -3352,7 +3352,7 @@ fn native_reduce_mod_jubjub_order(arg_values: &[Value]) -> Result<Value> {
 fn native_digest(
     function: &str,
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     if arg_values.len() != 1 || arg_defs.len() != 1 {
@@ -3537,7 +3537,7 @@ fn exact_bytes32(value: &Value, what: &str) -> Result<[u8; 32]> {
 /// non-canonical scalars (`s >= L`) or invalid compressed point encodings.
 fn native_ed25519_verify(
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     plans: Option<&NativeFabPlans>,
 ) -> Result<Value> {
     use ethnum::U256;
@@ -3702,7 +3702,7 @@ fn native_ecdsa_verify(
     host: &str,
     curve: moonproof_ledger::foreign_curve::ForeignCurve,
     arg_values: &[Value],
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
 ) -> Result<Value> {
     use ethnum::U256;
     use moonproof_ledger::foreign_curve::{self as fc, AffinePoint, ForeignCurve};
@@ -3872,7 +3872,7 @@ fn encode_jubjub_point(
 fn bridge_zswap_kernel_witness(
     state: &mut InterpState<'_>,
     function: &str,
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     arg_values: &[Value],
 ) -> Result<()> {
     bridge_zswap_kernel_witness_local(
@@ -3886,7 +3886,7 @@ fn bridge_zswap_kernel_witness(
 pub(crate) fn bridge_zswap_kernel_witness_local(
     zswap_local: &mut CompactZswapLocalState,
     function: &str,
-    arg_defs: &[moonproof_runtime_ir::ir::Argument],
+    arg_defs: &[moonproof_ir::ir::Argument],
     arg_values: &[Value],
 ) -> Result<()> {
     use moonproof_ledger::base_crypto::fab::Value as FabValue;
@@ -3982,7 +3982,7 @@ fn run_ops_slice(
 
 fn run_vm_ops(
     state: &mut InterpState<'_>,
-    vm_ops: &[moonproof_runtime_ir::ir::VmInstr],
+    vm_ops: &[moonproof_ir::ir::VmInstr],
 ) -> Result<Vec<GatherEvent<InMemoryDB>>> {
     if let Some(compiled) = state
         .index
@@ -4224,7 +4224,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
-    use moonproof_runtime_ir::ir::{
+    use moonproof_ir::ir::{
         Argument, BindingTarget, Constructor, Native, StateValue as IrStateValue, StructField,
     };
 
@@ -5204,11 +5204,11 @@ mod tests {
         let sig_struct_ty = TypeDescriptor::Struct {
             name: "Ed25519Signature".to_owned(),
             elements: vec![
-                moonproof_runtime_ir::ir::StructField {
+                moonproof_ir::ir::StructField {
                     name: "r".to_owned(),
                     field_type: b32.clone(),
                 },
-                moonproof_runtime_ir::ir::StructField {
+                moonproof_ir::ir::StructField {
                     name: "s".to_owned(),
                     field_type: b32.clone(),
                 },
@@ -5290,11 +5290,11 @@ mod tests {
         let sig_struct_ty = TypeDescriptor::Struct {
             name: "EcdsaSig".to_owned(),
             elements: vec![
-                moonproof_runtime_ir::ir::StructField {
+                moonproof_ir::ir::StructField {
                     name: "r".to_owned(),
                     field_type: b32.clone(),
                 },
-                moonproof_runtime_ir::ir::StructField {
+                moonproof_ir::ir::StructField {
                     name: "s".to_owned(),
                     field_type: b32.clone(),
                 },
@@ -5509,16 +5509,16 @@ mod tests {
             ("bounded_100", 100, u128::from(u64::MAX)),
         ];
 
-        let mut ir = moonproof_runtime_ir::MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        let mut ir = moonproof_ir::MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
         for &(name, maxval, from_max) in cases {
-            ir.add_circuit(moonproof_runtime_ir::ir::CircuitBody {
+            ir.add_circuit(moonproof_ir::ir::CircuitBody {
                 name: name.to_owned(),
                 internal_name: format!("_{name}"),
                 internal_uniq: None,
                 exported: true,
                 pure: true,
                 proof: true,
-                arguments: vec![moonproof_runtime_ir::ir::Argument {
+                arguments: vec![moonproof_ir::ir::Argument {
                     name: "x".to_owned(),
                     arg_type: TypeDescriptor::Uint {
                         maxval: IntLit::from_u128(from_max),

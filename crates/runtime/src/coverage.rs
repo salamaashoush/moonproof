@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use moonproof_runtime_ir::ir::{CircuitBody, Expression, MoonIr, PathElement, Statement};
+use moonproof_ir::ir::{CircuitBody, Expression, MoonIr, PathElement, Statement};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
@@ -672,11 +672,11 @@ mod tests {
     use moonproof_ledger::base_crypto::time::Timestamp;
     use moonproof_ledger::coin_structure::contract::ContractAddress;
     use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
-    use moonproof_runtime_ir::ir::{
+    use moonproof_ir::ir::{
         Argument, CircuitBody, Constructor, Expression, MoonIr, StateValue, Statement,
         TypeDescriptor,
     };
-    use moonproof_runtime_ir::RuntimeValue;
+    use moonproof_ir::RuntimeValue;
 
     use crate::{CircuitCallContext, ConstructorContext, IrExecutable, NoWitnesses, TraceLevel};
 

@@ -51,7 +51,7 @@ pub fn emit_binding(
         }
     };
 
-    let runtime_ir = moonproof_runtime_ir::from_cbor_slice(cbor)
+    let runtime_ir = moonproof_ir::from_cbor_slice(cbor)
         .map_err(|e| format!("decode runtime IR for `{contract_name}`: {e}"))?;
     let typed = typed_contract_ir(
         contract_name,

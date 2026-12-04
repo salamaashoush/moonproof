@@ -1,6 +1,6 @@
 //! Loader and type-mapping pipeline for moonproof's contract codegen.
 //!
-//! Loads `contract.mpir` via [`moonproof_runtime_ir`], runs a
+//! Loads `contract.mpir` via [`moonproof_ir`], runs a
 //! versioned type-mapping table that turns Compact `TypeDescriptor`s
 //! into Rust binding strings, attaches a content-addressed manifest of
 //! the contract's binary key material, and produces a

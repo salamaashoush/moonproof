@@ -10,8 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use moonproof_runtime_ir::value::ValueProjectionError;
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::value::ValueProjectionError;
+use moonproof_ir::RuntimeValue;
 use serde::{Deserialize, Serialize};
 
 // ---------------------------------------------------------------------------

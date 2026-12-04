@@ -9,7 +9,7 @@ description = "Witness backends for the IR-driven runtime: in-process constants 
 
 [dependencies]
 moonproof-runtime = { workspace = true }
-moonproof-runtime-ir = { workspace = true }
+moonproof-ir = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

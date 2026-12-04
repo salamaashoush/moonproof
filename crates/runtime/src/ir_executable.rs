@@ -23,8 +23,8 @@ use moonproof_ledger::onchain_runtime::state::{
 };
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
-use moonproof_runtime_ir::ir::{Argument, MoonIr};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::ir::{Argument, MoonIr};
+use moonproof_ir::RuntimeValue as Value;
 
 use rand::rngs::StdRng;
 use rand::{CryptoRng, Rng, SeedableRng};
@@ -51,12 +51,12 @@ use crate::ir::witnesses::Witnesses;
 use crate::zswap_local::CompactZswapLocalState;
 
 /// Parsed-once schema for one ledger field. Re-export of the IR's
-/// typed [`Storage`](moonproof_runtime_ir::ir::Storage) — kept as a
+/// typed [`Storage`](moonproof_ir::ir::Storage) — kept as a
 /// public alias under the historical `LedgerFieldSchema` name so
 /// generated code referring to
 /// `moonproof_runtime::ir_executable::LedgerFieldSchema` keeps
 /// resolving without an emitter rebuild.
-pub use moonproof_runtime_ir::ir::Storage as LedgerFieldSchema;
+pub use moonproof_ir::ir::Storage as LedgerFieldSchema;
 
 type CachedOperationsMap = StorageHashMap<EntryPointBuf, ContractOperation, InMemoryDB>;
 
@@ -175,7 +175,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
 
     /// Convenience: load an IR file from disk and build the executable.
     pub fn from_path(path: impl AsRef<std::path::Path>, witnesses: Arc<W>) -> Result<Self> {
-        let ir = moonproof_runtime_ir::from_path(path)?;
+        let ir = moonproof_ir::from_path(path)?;
         Ok(Self::new(Arc::new(ir), witnesses))
     }
 
@@ -183,7 +183,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
     /// `include_bytes!("contract.mpir")`) and build the executable.
     /// Avoids disk IO at runtime.
     pub fn from_cbor_slice(bytes: &[u8], witnesses: Arc<W>) -> Result<Self> {
-        let ir = moonproof_runtime_ir::from_cbor_slice(bytes)?;
+        let ir = moonproof_ir::from_cbor_slice(bytes)?;
         Ok(Self::new(Arc::new(ir), witnesses))
     }
 
@@ -376,7 +376,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         };
 
         let body = &self.ir.constructor.body;
-        let body_is_noop = matches!(body, moonproof_runtime_ir::ir::Statement::Noop);
+        let body_is_noop = matches!(body, moonproof_ir::ir::Statement::Noop);
         let compiled_ctor = if use_bytecode && !body_is_noop {
             self.index.compiled_constructor(&self.ir)
         } else {
@@ -453,7 +453,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         args_map: Option<VarMap>,
     ) -> RuntimeResult<(StateValue<InMemoryDB>, Value, CompactZswapLocalState)> {
         let body = &self.ir.constructor.body;
-        if matches!(body, moonproof_runtime_ir::ir::Statement::Noop) {
+        if matches!(body, moonproof_ir::ir::Statement::Noop) {
             return Ok((vm_session.into_state_value(), private_state, zswap_state));
         }
         if let Some((compiled, ctor_args_vm)) = args_vm {
@@ -521,7 +521,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
 
     fn init_ops_need_args(&self) -> bool {
         self.ir.constructor.init_ops.iter().any(|expr| {
-            let moonproof_runtime_ir::ir::Expression::AdtOp(inv) = expr else {
+            let moonproof_ir::ir::Expression::AdtOp(inv) = expr else {
                 return true;
             };
             match self.index.compiled_query(&self.ir, &inv.vm_ops) {
@@ -554,7 +554,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
             .init_ops
             .iter()
             .map(|e| match e {
-                moonproof_runtime_ir::ir::Expression::AdtOp(inv) => inv.vm_ops.len(),
+                moonproof_ir::ir::Expression::AdtOp(inv) => inv.vm_ops.len(),
                 _ => 0,
             })
             .sum();
@@ -563,7 +563,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         let mut has_control_flow = false;
         for invocation in &self.ir.constructor.init_ops {
             let invocation = match invocation {
-                moonproof_runtime_ir::ir::Expression::AdtOp(inv) => inv,
+                moonproof_ir::ir::Expression::AdtOp(inv) => inv,
                 other => {
                     return Err(driver_to_runtime_err(IrDriverError::InvalidIr(format!(
                         "init-ops entry not an adt-op: {other:?}"
@@ -624,7 +624,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         time: Timestamp,
     ) -> RuntimeResult<()> {
         for invocation in &self.ir.constructor.init_ops {
-            let moonproof_runtime_ir::ir::Expression::AdtOp(invocation) = invocation else {
+            let moonproof_ir::ir::Expression::AdtOp(invocation) = invocation else {
                 continue;
             };
             let (ops, flags): (Vec<Op<ResultModeGather, InMemoryDB>>, QueryFlags) =
@@ -1093,7 +1093,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
 
     fn run_circuit_bytecode(
         &self,
-        circuit: &moonproof_runtime_ir::ir::CircuitBody,
+        circuit: &moonproof_ir::ir::CircuitBody,
         compiled: &crate::ir::bytecode::CompiledCircuit,
         ctx: CircuitCallContext,
         args: &Value,
@@ -1136,7 +1136,7 @@ impl<W: Witnesses + 'static> IrExecutable<W> {
         };
         let output_av = if matches!(
             &circuit.result_type,
-            moonproof_runtime_ir::ir::TypeDescriptor::Tuple { types } if types.is_empty()
+            moonproof_ir::ir::TypeDescriptor::Tuple { types } if types.is_empty()
         ) {
             moonproof_ledger::base_crypto::fab::AlignedValue::concat(std::iter::empty::<
                 &moonproof_ledger::base_crypto::fab::AlignedValue,

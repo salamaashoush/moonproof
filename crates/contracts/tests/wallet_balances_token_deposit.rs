@@ -45,7 +45,7 @@ use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::abstractions::NetworkId;
 use moonproof_wallet::session::{ConnectedWallet, ProvingBackend};

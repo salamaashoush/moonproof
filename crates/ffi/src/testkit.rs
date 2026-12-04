@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 
 use moonproof_contracts::audit::format_human;
 use moonproof_runtime::types::CoinPublicKey;
-use moonproof_runtime_ir::RuntimeValue as IrValue;
+use moonproof_ir::RuntimeValue as IrValue;
 use moonproof_testkit::expect::{EventMatch, Secret};
 use moonproof_testkit::{
     Account as TkAccount, ActionRecord as TkActionRecord, Artifact as TkArtifact,
@@ -2553,7 +2553,7 @@ mod tests {
     fn counter_fixture() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
-            .join("runtime-ir")
+            .join("ir")
             .join("tests")
             .join("fixtures")
             .join("counter.mpir")
@@ -2748,7 +2748,7 @@ mod tests {
     }
 
     fn leaky_witness_artifact() -> Arc<Artifact> {
-        use moonproof_runtime_ir::ir::{
+        use moonproof_ir::ir::{
             CircuitBody, Expression, MoonIr, Statement, TypeDescriptor, Witness,
         };
 
@@ -2760,7 +2760,7 @@ mod tests {
             name: "secret".to_owned(),
             arguments: Vec::new(),
             result_type: TypeDescriptor::Uint {
-                maxval: moonproof_runtime_ir::ir::IntLit::from_u128(1_000),
+                maxval: moonproof_ir::ir::IntLit::from_u128(1_000),
                 alignment_bytes: None,
             },
         });
@@ -2773,7 +2773,7 @@ mod tests {
             proof: true,
             arguments: Vec::new(),
             result_type: TypeDescriptor::Uint {
-                maxval: moonproof_runtime_ir::ir::IntLit::from_u128(1_000),
+                maxval: moonproof_ir::ir::IntLit::from_u128(1_000),
                 alignment_bytes: None,
             },
             body: Statement::Expr {
@@ -2784,7 +2784,7 @@ mod tests {
                 },
             },
         });
-        let cbor = moonproof_runtime_ir::to_cbor_vec(&ir);
+        let cbor = moonproof_ir::to_cbor_vec(&ir);
         artifact_from_bytes("leaky".into(), cbor, HashMap::new()).expect("artifact")
     }
 

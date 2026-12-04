@@ -22,8 +22,8 @@
 //! them.
 
 use indexmap::IndexMap;
-use moonproof_runtime_ir::ir::{IntLit, StructField};
-use moonproof_runtime_ir::{RuntimeValue, TypeDescriptor};
+use moonproof_ir::ir::{IntLit, StructField};
+use moonproof_ir::{RuntimeValue, TypeDescriptor};
 use oxc_ast::ast::{ClassElement, Expression, ObjectPropertyKind, Program, PropertyKey, Statement};
 
 use crate::ast_util as ast;

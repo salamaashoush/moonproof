@@ -27,8 +27,8 @@ use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
 use moonproof_ledger::onchain_runtime::state::{ContractState, EntryPointBuf};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::curve::Fr;
-use moonproof_runtime_ir::ir::{ContractCircuitSig, MoonIr, TypeDescriptor};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::ir::{ContractCircuitSig, MoonIr, TypeDescriptor};
+use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use sha2::{Digest, Sha256};
 
@@ -489,7 +489,7 @@ fn sequence_elements(t: &TypeDescriptor) -> Option<Vec<&TypeDescriptor>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use moonproof_runtime_ir::ir::{IntLit, StructField};
+    use moonproof_ir::ir::{IntLit, StructField};
 
     fn uint(max: u128, bytes: Option<u32>) -> TypeDescriptor {
         TypeDescriptor::Uint {

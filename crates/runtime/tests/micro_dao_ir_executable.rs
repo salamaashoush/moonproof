@@ -1,7 +1,7 @@
 //! End-to-end test: drive the **midnight-ledger** `micro-dao` contract
 //! through the IR driver. Source:
 //! `midnight-ledger/3ad9d45/ledger/tests/micro-dao.compact` (committed
-//! under `crates/runtime-ir/tests/fixtures/micro_dao.compact`).
+//! under `crates/ir/tests/fixtures/micro_dao.compact`).
 //!
 //! micro-dao is a DAO voting contract with 7 exported circuits,
 //! witnesses for every private-state operation, and ledger fields of
@@ -21,7 +21,7 @@ use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, Init
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
 use moonproof_runtime::{IrDriverError, IrExecutable, Witnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 #[derive(Debug, Default)]
 struct MicroDaoWitnesses;
@@ -161,7 +161,7 @@ fn shielded_coin_info(nonce: [u8; 32], color: [u8; 32], value: u64) -> Value {
 fn ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir");
+    p.push("ir");
     p.push("tests/fixtures/micro_dao.mpir");
     p
 }

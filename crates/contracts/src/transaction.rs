@@ -94,7 +94,7 @@ pub struct CachedStates {
     >,
     pub zswap_chain_state_bytes: Vec<u8>,
     pub ledger_parameters_bytes: Vec<u8>,
-    pub private_state: Option<moonproof_runtime_ir::RuntimeValue>,
+    pub private_state: Option<moonproof_ir::RuntimeValue>,
 }
 
 // =====================================================================
@@ -524,7 +524,7 @@ mod tests {
     use moonproof_ledger::base_crypto::fab::AlignedValue;
     use moonproof_ledger::onchain_runtime::state::ContractState;
     use moonproof_ledger::storage::db::InMemoryDB;
-    use moonproof_runtime_ir::RuntimeValue;
+    use moonproof_ir::RuntimeValue;
 
     fn dummy_address_with_nonce(
         nonce: u8,
@@ -537,7 +537,7 @@ mod tests {
     async fn fresh_contract_state() -> ContractState<InMemoryDB> {
         let executable = counter_ir_executable().await;
         let ctor = moonproof_runtime::executable::ConstructorContext {
-            initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+            initial_private_state: moonproof_ir::RuntimeValue::Null,
             initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
                 crate::types::CoinPublicKey([0u8; 32]),
             ),
@@ -546,7 +546,7 @@ mod tests {
             time: None,
         };
         executable
-            .initialize(ctor, moonproof_runtime_ir::RuntimeValue::Null)
+            .initialize(ctor, moonproof_ir::RuntimeValue::Null)
             .await
             .unwrap()
             .initial_contract_state

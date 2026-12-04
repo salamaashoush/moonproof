@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use moonproof_codegen_core::TypedContractIR;
 use moonproof_runtime::types::VerifierKey;
-use moonproof_runtime_ir::ir::{CircuitBody, Constructor, LedgerField, MoonIr, Witness};
+use moonproof_ir::ir::{CircuitBody, Constructor, LedgerField, MoonIr, Witness};
 use moonproof_simulator::ContractAuditReport;
 
 use crate::error::{Error, Result};
@@ -141,7 +141,7 @@ impl Artifact {
             message,
         };
         let ir =
-            moonproof_runtime_ir::from_cbor_slice(runtime_ir).map_err(|e| load(e.to_string()))?;
+            moonproof_ir::from_cbor_slice(runtime_ir).map_err(|e| load(e.to_string()))?;
         let manifest =
             moonproof_codegen_core::manifest::ContentAddressedManifest::from_verifier_keys(
                 verifier_keys
@@ -389,7 +389,7 @@ pub struct Signature {
 pub struct FieldSummary {
     pub name: String,
     pub exported: bool,
-    pub storage: moonproof_runtime_ir::ir::Storage,
+    pub storage: moonproof_ir::ir::Storage,
 }
 
 impl Artifact {
@@ -400,8 +400,8 @@ impl Artifact {
         let ir = &self.typed.runtime_ir;
         let signature =
             |name: &str,
-             arguments: &[moonproof_runtime_ir::ir::Argument],
-             result: &moonproof_runtime_ir::ir::TypeDescriptor| Signature {
+             arguments: &[moonproof_ir::ir::Argument],
+             result: &moonproof_ir::ir::TypeDescriptor| Signature {
                 name: name.to_owned(),
                 arguments: arguments
                     .iter()

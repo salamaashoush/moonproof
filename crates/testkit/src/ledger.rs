@@ -4,8 +4,8 @@ use moonproof_ledger::onchain_runtime::state::{ContractState, StateValue};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ledger as cells;
 use moonproof_runtime::walker;
-use moonproof_runtime_ir::ir::{LedgerField, Storage};
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::ir::{LedgerField, Storage};
+use moonproof_ir::RuntimeValue;
 
 /// The cell `field` names: its index path followed through the nested
 /// state arrays a module layout produces.

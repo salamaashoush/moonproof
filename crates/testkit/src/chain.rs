@@ -17,7 +17,7 @@ use moonproof_runtime::witnesses::WitnessResult;
 use moonproof_runtime::{
     CalleeContract, ExecutionTrace, IrCoverageSnapshot, IrExecutable, TraceLevel,
 };
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 #[cfg(feature = "zkir-check")]
 use moonproof_simulator::ZkirVerifier;
 use moonproof_simulator::{

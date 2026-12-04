@@ -32,11 +32,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 
-use moonproof_runtime_ir::ir::{
+use moonproof_ir::ir::{
     AdtOpInvocation, Argument, CircuitBody, Expression, FrontendLanguage, MoonIr, PathElement,
     PrivacyClass, SourceSpan, Statement, TypeDescriptor, VmInstr,
 };
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use serde::{Deserialize, Serialize};
 
 // =====================================================================
@@ -530,7 +530,7 @@ impl IrCatalog {
         let mut native_intrinsic_fallback = BTreeMap::new();
         for n in &ir.natives {
             let intrinsic =
-                moonproof_runtime_ir::canonical_intrinsic_name(n.resolve_intrinsic()).to_owned();
+                moonproof_ir::canonical_intrinsic_name(n.resolve_intrinsic()).to_owned();
             native_intrinsic_by_name.insert((n.name.clone(), n.internal_uniq), intrinsic.clone());
             native_intrinsic_fallback
                 .entry(n.name.clone())
@@ -589,12 +589,12 @@ impl IrCatalog {
 
 /// Cryptographic one-way primitives that clear confidentiality taint on output.
 ///
-/// Normalizes through [`moonproof_runtime_ir::canonical_intrinsic_name`] so
+/// Normalizes through [`moonproof_ir::canonical_intrinsic_name`] so
 /// Compact standard-library names, `"__compactRuntime.*"` symbols, and
 /// language-agnostic `"mp:*"` URIs share one canonical dispatch table.
 fn is_one_way_sanitizer(name: &str) -> bool {
     matches!(
-        moonproof_runtime_ir::canonical_intrinsic_name(name),
+        moonproof_ir::canonical_intrinsic_name(name),
         "persistentHash"
             | "transientHash"
             | "keccak256"
@@ -615,20 +615,20 @@ fn is_one_way_sanitizer(name: &str) -> bool {
 /// Commitment primitives whose second argument is the blinding randomness.
 fn is_commitment_primitive(name: &str) -> bool {
     matches!(
-        moonproof_runtime_ir::canonical_intrinsic_name(name),
+        moonproof_ir::canonical_intrinsic_name(name),
         "persistentCommit" | "transientCommit"
     )
 }
 
 fn is_zswap_constructor(name: &str) -> bool {
     matches!(
-        moonproof_runtime_ir::canonical_intrinsic_name(name),
+        moonproof_ir::canonical_intrinsic_name(name),
         "createZswapOutput" | "createZswapInput"
     )
 }
 
 fn is_own_public_key(name: &str) -> bool {
-    moonproof_runtime_ir::canonical_intrinsic_name(name) == "ownPublicKey"
+    moonproof_ir::canonical_intrinsic_name(name) == "ownPublicKey"
 }
 
 const fn is_confidential_class(class: PrivacyClass) -> bool {
@@ -1261,7 +1261,7 @@ impl<'a> CircuitAnalyzer<'a> {
         }
 
         // 2. Native stdlib call (check both caller-side name and canonicalized intrinsic).
-        let canonical_fn = moonproof_runtime_ir::canonical_intrinsic_name(function);
+        let canonical_fn = moonproof_ir::canonical_intrinsic_name(function);
         let intrinsic = self
             .ctx
             .native_intrinsic(function, function_uniq)
@@ -1577,9 +1577,9 @@ impl<'a> CircuitAnalyzer<'a> {
                             .collect()
                     });
                 let body = obj.get("body").and_then(|v| {
-                    moonproof_runtime_ir::from_runtime_value::<Statement>(v)
+                    moonproof_ir::from_runtime_value::<Statement>(v)
                         .ok()
-                        .or_else(|| moonproof_runtime_ir::cbor_fast::decode_statement_value(v).ok())
+                        .or_else(|| moonproof_ir::cbor_fast::decode_statement_value(v).ok())
                 });
                 let Some(body) = body else {
                     let mut combined = AbstractVal::constant();
@@ -1714,9 +1714,9 @@ fn join_envs(
 
 fn extract_wrapped_expr(val: &RuntimeValue) -> Option<Expression> {
     let inner = val.as_object()?.get("value")?;
-    moonproof_runtime_ir::from_runtime_value(inner)
+    moonproof_ir::from_runtime_value(inner)
         .ok()
-        .or_else(|| moonproof_runtime_ir::cbor_fast::decode_expression_value(inner).ok())
+        .or_else(|| moonproof_ir::cbor_fast::decode_expression_value(inner).ok())
 }
 
 fn collect_vm_refs(vm_ops: &[VmInstr], exprs: &mut Vec<Expression>, names: &mut BTreeSet<String>) {
@@ -1740,10 +1740,10 @@ fn collect_vm_refs_value(
                 }
                 if let Some(inner) = map.get("value") {
                     if let Some(expr) =
-                        moonproof_runtime_ir::from_runtime_value::<Expression>(inner)
+                        moonproof_ir::from_runtime_value::<Expression>(inner)
                             .ok()
                             .or_else(|| {
-                                moonproof_runtime_ir::cbor_fast::decode_expression_value(inner).ok()
+                                moonproof_ir::cbor_fast::decode_expression_value(inner).ok()
                             })
                     {
                         exprs.push(expr);
@@ -2113,7 +2113,7 @@ pub fn format_sarif(reports: &[ContractAuditReport]) -> serde_json::Value {
 mod tests {
     use super::*;
     use indexmap::IndexMap;
-    use moonproof_runtime_ir::ir::{
+    use moonproof_ir::ir::{
         Argument, BindingTarget, Constructor, DebugInfo, FrontendLanguage, FrontendMeta, IntLit,
         Native, PrivacyClass, PrivacyMeta, SourceSpan, StateValue, StructField, TypeDescriptor,
         Witness,
@@ -3538,7 +3538,7 @@ mod tests {
                 value: RuntimeValue::Int(i128::from(u64::MAX) + 1),
             }),
         };
-        let big_expr_rv = moonproof_runtime_ir::to_runtime_value(&big_expr).unwrap();
+        let big_expr_rv = moonproof_ir::to_runtime_value(&big_expr).unwrap();
         let mut ref_obj = BTreeMap::new();
         ref_obj.insert("vm".to_owned(), RuntimeValue::String("ref".to_owned()));
         ref_obj.insert("value".to_owned(), big_expr_rv);

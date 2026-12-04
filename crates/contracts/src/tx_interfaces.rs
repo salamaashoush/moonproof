@@ -40,7 +40,7 @@ use crate::types::{CircuitId, FinalizedTxData, PrivateStateId, TransactionId, Ve
 use crate::unproven_call_tx::{create_unproven_call_tx, BuildCallOptions};
 use moonproof_runtime::ir::witnesses::Witnesses;
 use moonproof_runtime::ir_executable::IrExecutable;
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 
 // =====================================================================
 // ContractCalls — contract-specific call tx factory

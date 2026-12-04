@@ -13,8 +13,8 @@
 
 use rustc_hash::FxHashMap;
 
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::{
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::{
     Expression, FieldType, IntLit, Statement, TupleItem, TypeDescriptor, VmInstr,
 };
 
@@ -83,7 +83,7 @@ impl Sigs {
     /// Register each lifted native's signature under its uniq, from the
     /// catalog entry of the compact-runtime function it calls.
     #[must_use]
-    pub fn with_natives(mut self, natives: &[moonproof_runtime_ir::ir::Native]) -> Self {
+    pub fn with_natives(mut self, natives: &[moonproof_ir::ir::Native]) -> Self {
         self.1.reserve(natives.len());
         for n in natives {
             let host = n.host_symbol.strip_prefix("__compactRuntime.");
@@ -757,7 +757,7 @@ fn seed_env_from_refs(body: &Statement, env: &mut Env) {
                     (map.get("type"), map.get("value"))
                 && val.get("expr").and_then(RuntimeValue::as_str) == Some("var")
                 && let Some(RuntimeValue::String(name)) = val.get("name")
-                && let Ok(td) = moonproof_runtime_ir::from_runtime_value::<TypeDescriptor>(ty)
+                && let Ok(td) = moonproof_ir::from_runtime_value::<TypeDescriptor>(ty)
             {
                 env.entry(name.clone()).or_insert(td);
             }
@@ -1033,7 +1033,7 @@ impl Inferrer<'_> {
                     let elements = elements
                         .iter()
                         .zip(vts)
-                        .map(|(f, vt)| moonproof_runtime_ir::ir::StructField {
+                        .map(|(f, vt)| moonproof_ir::ir::StructField {
                             name: f.name.clone(),
                             field_type: if matches!(f.field_type, TypeDescriptor::Unknown) {
                                 vt
@@ -1620,7 +1620,7 @@ impl Inferrer<'_> {
                 env.insert(binding.name.clone(), ty.clone());
                 (
                     Statement::Const {
-                        binding: moonproof_runtime_ir::ir::BindingTarget {
+                        binding: moonproof_ir::ir::BindingTarget {
                             name: binding.name,
                             binding_type: ty,
                         },

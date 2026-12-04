@@ -33,7 +33,7 @@ use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_runtime::ledger_read;
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey};
 use moonproof_runtime::{IrExecutable, ScriptedWitnesses};
-use moonproof_runtime_ir::{FrontendLanguage, MoonIr, RuntimeValue as Value};
+use moonproof_ir::{FrontendLanguage, MoonIr, RuntimeValue as Value};
 use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{
@@ -137,7 +137,7 @@ async fn pact_deploy_and_call_reaches_in_block() {
     // Load Pact 5 compiled MoonIr v3 fixture.
     let mpir_path = pact_shielded_vault_mpir_path();
     let ir = Arc::new(
-        moonproof_runtime_ir::from_path(&mpir_path)
+        moonproof_ir::from_path(&mpir_path)
             .unwrap_or_else(|e| panic!("load {}: {e}", mpir_path.display())),
     );
     assert_eq!(ir.schema_version, 3);

@@ -11,13 +11,13 @@ use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::CompactZswapLocalState;
 use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use std::collections::BTreeMap;
 
 fn fixture_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.push("..");
-    p.push("runtime-ir");
+    p.push("ir");
     p.push("tests/fixtures/revocation_registry.mpir");
     p
 }

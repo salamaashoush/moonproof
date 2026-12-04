@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use moonproof_runtime_ir::MoonIr;
+use moonproof_ir::MoonIr;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -15,7 +15,7 @@ pub struct RuntimeIrHandle {
 impl RuntimeIrHandle {
     #[wasm_bindgen(js_name = "fromCbor")]
     pub fn from_cbor(bytes: &[u8]) -> Result<RuntimeIrHandle, JsValue> {
-        let ir = moonproof_runtime_ir::from_cbor_slice(bytes)
+        let ir = moonproof_ir::from_cbor_slice(bytes)
             .map_err(|e| JsValue::from_str(&format!("RuntimeIrHandle.fromCbor: {e}")))?;
         Ok(Self {
             inner: Arc::new(ir),

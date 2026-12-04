@@ -10,7 +10,7 @@ use moonproof_codegen_core::{
     is_ascii_ident, to_camel, to_pascal, value_conv, BindingModel, CircuitModel, PayloadShape,
     TypedContractIR, ValueConv,
 };
-use moonproof_runtime_ir::ir::{Argument, Storage, TypeDescriptor};
+use moonproof_ir::ir::{Argument, Storage, TypeDescriptor};
 
 use crate::{pascal_case, snake_case, EmittedContract, RenderError};
 
@@ -542,7 +542,7 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), R
 }
 
 fn build_kt_ledger_body(
-    ledger: &[(usize, &moonproof_runtime_ir::ir::LedgerField)],
+    ledger: &[(usize, &moonproof_ir::ir::LedgerField)],
     cap: &str,
 ) -> Result<String, RenderError> {
     let mut body = String::new();

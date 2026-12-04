@@ -41,7 +41,7 @@ use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 use moonproof_contracts::types::CoinPublicKey;
 use moonproof_contracts::utils::zswap_utils::CompactZswapLocalState;

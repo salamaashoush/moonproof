@@ -24,7 +24,7 @@ use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 

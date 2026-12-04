@@ -153,7 +153,7 @@ fn payload_rb(payload: &PayloadShape<'_>, arg_prefix: &str) -> String {
         }
     }
 }
-use moonproof_runtime_ir::ir::Storage;
+use moonproof_ir::ir::Storage;
 
 use crate::{EmittedContract, RenderError};
 
@@ -323,7 +323,7 @@ fn write_contract_class(s: &mut String, model: &BindingModel<'_>) -> Result<(), 
     Ok(())
 }
 
-fn ledger_field_reader_rb(idx: usize, f: &moonproof_runtime_ir::ir::LedgerField) -> String {
+fn ledger_field_reader_rb(idx: usize, f: &moonproof_ir::ir::LedgerField) -> String {
     let n = rb_ident(&f.name);
     match &f.storage {
         Storage::Counter => format!("        {n}: handle.read_counter_field({idx}).to_i,"),

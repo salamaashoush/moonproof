@@ -6,8 +6,8 @@ use std::path::Path;
 use moonproof_compact_lift::contract::assemble;
 use moonproof_compact_lift::contract_info::ContractInfo;
 use moonproof_compact_lift::{Descriptors, parse};
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::{
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::{
     Expression, FieldType, MoonIr, StateValue, Statement, TypeDescriptor,
 };
 use oxc_allocator::Allocator;

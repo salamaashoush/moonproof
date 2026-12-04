@@ -16,7 +16,7 @@
 //! user's crate only needs to depend on `moonproof`.
 
 use moonproof_codegen_core::TypedContractIR;
-use moonproof_runtime_ir::ir::{CircuitBody, TypeDescriptor};
+use moonproof_ir::ir::{CircuitBody, TypeDescriptor};
 use proc_macro2::{Literal, TokenStream};
 use quote::quote;
 

@@ -1,7 +1,7 @@
 //! End-to-end test: drive the **midnight-ledger** `simple-merkle-tree`
 //! contract through the IR driver. Source:
 //! `midnight-ledger/3ad9d45/ledger/tests/simple-merkle-tree.compact`
-//! (committed under `crates/runtime-ir/tests/fixtures/simple_merkle_tree.compact`).
+//! (committed under `crates/ir/tests/fixtures/simple_merkle_tree.compact`).
 //!
 //! The contract has:
 //! - One `HistoricMerkleTree<10, Uint<32>>` ledger field.
@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
@@ -32,8 +32,8 @@ impl Witnesses for MerkleTreeWitnesses {
     fn invoke(
         &self,
         witness_name: &str,
-        _args: &moonproof_runtime_ir::RuntimeValue,
-        private_state: &moonproof_runtime_ir::RuntimeValue,
+        _args: &moonproof_ir::RuntimeValue,
+        private_state: &moonproof_ir::RuntimeValue,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         if witness_name != "find" {
             return Err(IrDriverError::Witness(format!(
@@ -41,7 +41,7 @@ impl Witnesses for MerkleTreeWitnesses {
             )));
         }
         Ok(moonproof_runtime::witnesses::WitnessResult {
-            observed: moonproof_runtime_ir::RuntimeValue::Object(std::collections::BTreeMap::new()),
+            observed: moonproof_ir::RuntimeValue::Object(std::collections::BTreeMap::new()),
             next_private_state: private_state.clone(),
         })
     }
@@ -50,7 +50,7 @@ impl Witnesses for MerkleTreeWitnesses {
 fn ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir");
+    p.push("ir");
     p.push("tests/fixtures/simple_merkle_tree.mpir");
     p
 }
@@ -83,13 +83,13 @@ async fn ir_simple_merkle_tree_initialize_succeeds() {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+                initial_private_state: moonproof_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
                 time: None,
             },
-            moonproof_runtime_ir::RuntimeValue::Null,
+            moonproof_ir::RuntimeValue::Null,
         )
         .await
         .expect("simple-merkle-tree initialize succeeds");
@@ -108,13 +108,13 @@ async fn ir_simple_merkle_tree_store_executes() {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+                initial_private_state: moonproof_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
                 time: None,
             },
-            moonproof_runtime_ir::RuntimeValue::Null,
+            moonproof_ir::RuntimeValue::Null,
         )
         .await
         .unwrap();
@@ -126,7 +126,7 @@ async fn ir_simple_merkle_tree_store_executes() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),

@@ -18,7 +18,7 @@
 //! Gated `#[ignore]` + `#[serial(harness)]` + `require_local_dev`.
 
 macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+    ($($t:tt)*) => { ::moonproof_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
 }
 
 use std::path::PathBuf;
@@ -27,7 +27,7 @@ use std::time::Duration as StdDuration;
 
 use futures::StreamExt;
 use moonproof_ledger::base_crypto::time::{Duration, Timestamp};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use url::Url;

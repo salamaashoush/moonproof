@@ -6,15 +6,15 @@
 //! names.
 //!
 //! The shapes are the ones every binding hands out: a value read from a
-//! contract is typed as [`moonproof_runtime_ir::present::typed`] shows
+//! contract is typed as [`moonproof_ir::present::typed`] shows
 //! it, a value passed in as the encoders accept it.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
-use moonproof_runtime_ir::present::MAX_SAFE_INTEGER;
+use moonproof_ir::ir::{Storage, TypeDescriptor};
+use moonproof_ir::present::MAX_SAFE_INTEGER;
 use moonproof_testkit::Artifact;
 
 /// The addon's declaration files: its generated bindings, the indexer
@@ -432,11 +432,11 @@ mod tests {
     #[test]
     fn an_integer_read_out_is_a_number_only_when_its_bound_fits_one() {
         let small = TypeDescriptor::Uint {
-            maxval: moonproof_runtime_ir::ir::IntLit::from_u128(MAX_SAFE_INTEGER),
+            maxval: moonproof_ir::ir::IntLit::from_u128(MAX_SAFE_INTEGER),
             alignment_bytes: None,
         };
         let wide = TypeDescriptor::Uint {
-            maxval: moonproof_runtime_ir::ir::IntLit::from_u128(MAX_SAFE_INTEGER + 1),
+            maxval: moonproof_ir::ir::IntLit::from_u128(MAX_SAFE_INTEGER + 1),
             alignment_bytes: None,
         };
         assert_eq!(ts(&small, Flow::Out), "number");

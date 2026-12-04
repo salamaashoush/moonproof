@@ -6,7 +6,7 @@ use proc_macro2::{Literal, TokenStream};
 use quote::quote;
 
 use moonproof_codegen_core::{BindingKind, RustBinding, TypedContractIR};
-use moonproof_runtime_ir::ir::{CircuitBody, LedgerField, Storage, TypeDescriptor};
+use moonproof_ir::ir::{CircuitBody, LedgerField, Storage, TypeDescriptor};
 
 use crate::rust::error::{Result, RustEmitError};
 use crate::rust::naming::{ident, param_ident, to_snake_case, ty_from_str};

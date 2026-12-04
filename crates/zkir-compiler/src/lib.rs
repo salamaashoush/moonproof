@@ -1,4 +1,4 @@
-//! Direct single-IR compiler from `moonproof-runtime-ir` (`MoonIr`) to
+//! Direct single-IR compiler from `moonproof-ir` (`MoonIr`) to
 //! Midnight **ZKIR v3.2** (`moonproof_ledger::zkir_v3::IrSource`), plus
 //! in-process Halo2 key generation and `compiler/contract-manifest.json` emission.
 //!

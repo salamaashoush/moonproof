@@ -183,8 +183,8 @@ pub struct CallResultPrivate {
     pub input: AlignedValue,
     pub output: AlignedValue,
     pub private_transcript_outputs: Vec<AlignedValue>,
-    pub result: moonproof_runtime_ir::RuntimeValue,
-    pub next_private_state: moonproof_runtime_ir::RuntimeValue,
+    pub result: moonproof_ir::RuntimeValue,
+    pub next_private_state: moonproof_ir::RuntimeValue,
     pub next_zswap_local_state: CompactZswapLocalState,
 }
 

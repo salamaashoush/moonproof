@@ -11,14 +11,14 @@
 //! Each `AtomBuffer` is the language-agnostic surface produced by
 //! storage-shape readers; the descriptor walker in
 //! [`crate::ir::descriptor`] turns it into a typed
-//! [`moonproof_runtime_ir::RuntimeValue`].
+//! [`moonproof_ir::RuntimeValue`].
 
 use moonproof_ledger::base_crypto::fab::{AlignedValue, ValueAtom};
 use moonproof_ledger::onchain_runtime::state::{ContractState, StateValue};
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::Storable;
 use moonproof_ledger::transient_crypto::merkle_tree::MerkleTree;
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_ir::ir::TypeDescriptor;
 use serde_json::Value as JsonValue;
 
 use crate::error::{ContractRuntimeError, Result};

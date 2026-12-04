@@ -15,7 +15,7 @@ use std::sync::Arc;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::Transaction;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 

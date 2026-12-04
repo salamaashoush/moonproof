@@ -1,7 +1,7 @@
 //! The secp256k1, secp256r1 and Curve25519 fields and points, executed
 //! through the IR, against the results compact-runtime 0.21 computes
 //! for the same contract. The vectors, and the script that produced
-//! them, sit beside the fixture in `crates/runtime-ir/tests/fixtures`.
+//! them, sit beside the fixture in `crates/ir/tests/fixtures`.
 
 use std::sync::Arc;
 
@@ -13,14 +13,14 @@ use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, Init
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::CompactZswapLocalState;
 use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 const CALLER_KEY: [u8; 32] = [7; 32];
 
 fn fixture(name: &str) -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir/tests/fixtures");
+    p.push("ir/tests/fixtures");
     p.push(name);
     p
 }
@@ -103,7 +103,7 @@ fn every_type_encodes_as_compact_runtime_does() {
 
     for case in vectors("encodings") {
         let type_name = case["type"].as_str().expect("type name");
-        let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+        let descriptor: moonproof_ir::ir::TypeDescriptor =
             serde_json::from_value(serde_json::json!({ "type-name": type_name }))
                 .expect("descriptor");
         let value = value_of(&case["value"]);

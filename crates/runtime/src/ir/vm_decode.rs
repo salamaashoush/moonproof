@@ -18,8 +18,8 @@ use moonproof_ledger::onchain_runtime::state::{AlignedValueChecked, StateValue};
 use moonproof_ledger::storage::arena::Sp;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::storage::storage::Array as StorageArray;
-use moonproof_runtime_ir::ir::{MoonIr, VmInstr};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::ir::{MoonIr, VmInstr};
+use moonproof_ir::RuntimeValue as Value;
 use rustc_hash::FxHashMap;
 
 use super::descriptor::{
@@ -65,7 +65,7 @@ impl EvalScope<'_> {
                 _ => {}
             }
         }
-        let expr: moonproof_runtime_ir::ir::Expression = crate::ir::interp::decode_value_as(inner)
+        let expr: moonproof_ir::ir::Expression = crate::ir::interp::decode_value_as(inner)
             .map_err(|e| IrDriverError::InvalidIr(format!("ref.value not an Expression: {e}")))?;
         self.resolve_expr(&expr).map(Cow::Owned)
     }
@@ -89,9 +89,9 @@ impl EvalScope<'_> {
     /// don't reach this decoder; they live in the `arguments` slot
     /// of an `AdtOpInvocation`, where they're evaluated by the
     /// interpreter before the vm-op is decoded.
-    pub fn resolve_expr(&self, expr: &moonproof_runtime_ir::ir::Expression) -> Result<Value> {
-        use moonproof_runtime_ir::ir::Expression as E;
-        use moonproof_runtime_ir::ir::TypeDescriptor as T;
+    pub fn resolve_expr(&self, expr: &moonproof_ir::ir::Expression) -> Result<Value> {
+        use moonproof_ir::ir::Expression as E;
+        use moonproof_ir::ir::TypeDescriptor as T;
         match expr {
             E::Var { name } => {
                 if let Some(v) = self.args.get(name) {
@@ -348,7 +348,7 @@ pub fn decode_int_arg(value: &Value, scope: &EvalScope<'_>) -> Result<u128> {
                 let type_obj = obj.get("type").ok_or_else(|| {
                     IrDriverError::InvalidIr("vm:max-sizeof missing 'type'".into())
                 })?;
-                let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+                let descriptor: moonproof_ir::ir::TypeDescriptor =
                     crate::ir::interp::decode_value_as(type_obj).map_err(|e| {
                         IrDriverError::InvalidIr(format!(
                             "vm:max-sizeof.type not a TypeDescriptor: {e}"
@@ -403,7 +403,7 @@ fn encode_ref_with_type_value(type_obj: &Value, resolved: &Value) -> Result<Alig
             Some("Uint") => {
                 if let Some(max_v) = obj.get("maxval") {
                     if let Ok(max_u128) = json_as_u128(max_v) {
-                        let max_lit = moonproof_runtime_ir::ir::IntLit::from_u128(max_u128);
+                        let max_lit = moonproof_ir::ir::IntLit::from_u128(max_u128);
                         return encode_uint(&max_lit, resolved);
                     }
                 }
@@ -411,7 +411,7 @@ fn encode_ref_with_type_value(type_obj: &Value, resolved: &Value) -> Result<Alig
             _ => {}
         }
     }
-    let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+    let descriptor: moonproof_ir::ir::TypeDescriptor =
         crate::ir::interp::decode_value_as(type_obj)
             .map_err(|e| IrDriverError::InvalidIr(format!("ref.type not a TypeDescriptor: {e}")))?;
     encode_literal(&descriptor, resolved)
@@ -601,7 +601,7 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
             let type_obj = obj.get("type").ok_or_else(|| {
                 IrDriverError::InvalidIr("aligned-value null missing 'type'".into())
             })?;
-            let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+            let descriptor: moonproof_ir::ir::TypeDescriptor =
                 crate::ir::interp::decode_value_as(type_obj).map_err(|e| {
                     IrDriverError::InvalidIr(format!("null.type not a TypeDescriptor: {e}"))
                 })?;
@@ -1197,7 +1197,7 @@ pub enum CompiledIntArg {
 pub enum CompiledRefExpr {
     Var(String),
     Literal(Value),
-    Expr(Box<moonproof_runtime_ir::ir::Expression>),
+    Expr(Box<moonproof_ir::ir::Expression>),
 }
 
 /// Pre-compile a slice of raw IR `VmInstr` objects into a
@@ -1412,15 +1412,15 @@ fn compile_ref_expr(inner: &Value) -> Result<CompiledRefExpr> {
             _ => {}
         }
     }
-    let expr: moonproof_runtime_ir::ir::Expression = crate::ir::interp::decode_value_as(inner)
+    let expr: moonproof_ir::ir::Expression = crate::ir::interp::decode_value_as(inner)
         .map_err(|e| IrDriverError::InvalidIr(format!("ref.value not an Expression: {e}")))?;
     match expr {
-        moonproof_runtime_ir::ir::Expression::Var { name } => Ok(CompiledRefExpr::Var(name)),
-        moonproof_runtime_ir::ir::Expression::Literal { value } => {
+        moonproof_ir::ir::Expression::Var { name } => Ok(CompiledRefExpr::Var(name)),
+        moonproof_ir::ir::Expression::Literal { value } => {
             Ok(CompiledRefExpr::Literal(value))
         }
-        moonproof_runtime_ir::ir::Expression::EnumRef { of_type, variant } => match of_type {
-            moonproof_runtime_ir::ir::TypeDescriptor::Enum { elements, name } => {
+        moonproof_ir::ir::Expression::EnumRef { of_type, variant } => match of_type {
+            moonproof_ir::ir::TypeDescriptor::Enum { elements, name } => {
                 if !elements.iter().any(|v| v == &variant) {
                     return Err(IrDriverError::TypeMismatch(format!(
                         "enum {name} has no variant '{variant}' (variants: {elements:?})"
@@ -1432,7 +1432,7 @@ fn compile_ref_expr(inner: &Value) -> Result<CompiledRefExpr> {
                 "enum-ref descriptor not an Enum: {other:?}"
             ))),
         },
-        moonproof_runtime_ir::ir::Expression::Default { of_type } => {
+        moonproof_ir::ir::Expression::Default { of_type } => {
             let av = encode_default(&of_type)?;
             let v = super::descriptor::decode_aligned_value_full(&of_type, &av)?;
             Ok(CompiledRefExpr::Literal(v))
@@ -1442,7 +1442,7 @@ fn compile_ref_expr(inner: &Value) -> Result<CompiledRefExpr> {
 }
 
 fn compile_type_plan(type_obj: &Value) -> Result<FabPlan> {
-    let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+    let descriptor: moonproof_ir::ir::TypeDescriptor =
         crate::ir::interp::decode_value_as(type_obj)
             .map_err(|e| IrDriverError::InvalidIr(format!("ref.type not a TypeDescriptor: {e}")))?;
     FabPlan::compile(&descriptor).ok_or_else(|| {
@@ -1507,7 +1507,7 @@ fn compile_int_arg(value: &Value) -> Result<CompiledIntArg> {
             let type_obj = obj
                 .get("type")
                 .ok_or_else(|| IrDriverError::InvalidIr("vm:max-sizeof missing 'type'".into()))?;
-            let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+            let descriptor: moonproof_ir::ir::TypeDescriptor =
                 crate::ir::interp::decode_value_as(type_obj).map_err(|e| {
                     IrDriverError::InvalidIr(format!(
                         "vm:max-sizeof.type not a TypeDescriptor: {e}"
@@ -1746,7 +1746,7 @@ fn compile_aligned_value(value: &Value) -> Result<CompiledAlignedValue> {
             let type_obj = obj.get("type").ok_or_else(|| {
                 IrDriverError::InvalidIr("aligned-value null missing 'type'".into())
             })?;
-            let descriptor: moonproof_runtime_ir::ir::TypeDescriptor =
+            let descriptor: moonproof_ir::ir::TypeDescriptor =
                 crate::ir::interp::decode_value_as(type_obj).map_err(|e| {
                     IrDriverError::InvalidIr(format!("null.type not a TypeDescriptor: {e}"))
                 })?;
@@ -2244,10 +2244,10 @@ fn bind_slot_ref_expr(
 }
 
 fn bind_slot_ir_expr(
-    expr: &moonproof_runtime_ir::ir::Expression,
+    expr: &moonproof_ir::ir::Expression,
     resolve_var: &impl Fn(&str) -> Option<u16>,
 ) -> Option<SlotRefExpr> {
-    use moonproof_runtime_ir::ir::{Expression as E, TypeDescriptor as T};
+    use moonproof_ir::ir::{Expression as E, TypeDescriptor as T};
     match expr {
         E::Var { name } => Some(SlotRefExpr::Slot(resolve_var(name)?)),
         E::Literal { value } => Some(SlotRefExpr::Const(VmVal::from_runtime_value(value))),

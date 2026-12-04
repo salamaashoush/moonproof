@@ -360,7 +360,7 @@ If you prefer synchronous unit tests without an async runtime, `moonproof_simula
 ```rust title="tests/simworld_test.rs"
 use std::sync::Arc;
 use moonproof_ledger::base_crypto::time::Timestamp;
-use moonproof_runtime_ir::{from_cbor_slice, RuntimeValue};
+use moonproof_ir::{from_cbor_slice, RuntimeValue};
 use moonproof_simulator::{DynamicWitnesses, ExpectedRevert, InvariantConfig, InvariantSuite, SimWorld};
 
 let mut world = SimWorld::new().with_zkir_check(true);

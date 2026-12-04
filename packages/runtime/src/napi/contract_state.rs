@@ -24,7 +24,7 @@ use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ir_executable::LedgerFieldSchema;
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_ir::ir::TypeDescriptor;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
@@ -213,7 +213,7 @@ impl ContractStateHandle {
     /// Read a `Map<K, V>`-storage ledger field at `index`. Returns one
     /// `MapEntry` per stored key. An empty value buffer (the on-chain
     /// `Set<T>` pattern: `Map<T, Null>`) decodes as
-    /// `moonproof_runtime_ir::RuntimeValue::Null`. Requires schemas
+    /// `moonproof_ir::RuntimeValue::Null`. Requires schemas
     /// bound via `fromBytesWithSchemas`.
     #[napi]
     pub fn read_map_field(&self, index: u32) -> Result<Vec<MapEntry>> {
@@ -224,7 +224,7 @@ impl ContractStateHandle {
         for (k_buf, v_buf) in &entries {
             let k_v = rt_walker::walk_cell(key_d, k_buf).map_err(walker_err)?;
             let v_v = if v_buf.atoms.is_empty() {
-                moonproof_runtime_ir::RuntimeValue::Null
+                moonproof_ir::RuntimeValue::Null
             } else {
                 rt_walker::walk_cell(value_d, v_buf).map_err(walker_err)?
             };
@@ -261,7 +261,7 @@ impl ContractStateHandle {
         let mut out = Vec::with_capacity(entries.len());
         for buf in &entries {
             let v = if buf.atoms.is_empty() {
-                moonproof_runtime_ir::RuntimeValue::Null
+                moonproof_ir::RuntimeValue::Null
             } else {
                 rt_walker::walk_cell(descriptor, buf).map_err(walker_err)?
             };
@@ -418,11 +418,11 @@ fn walker_err(e: impl std::fmt::Display) -> Error {
 }
 
 fn runtime_int_to_bigint(
-    v: &moonproof_runtime_ir::RuntimeValue,
+    v: &moonproof_ir::RuntimeValue,
     what: &'static str,
 ) -> Result<BigInt> {
     match v {
-        moonproof_runtime_ir::RuntimeValue::Int(i) => Ok(BigInt::from(*i)),
+        moonproof_ir::RuntimeValue::Int(i) => Ok(BigInt::from(*i)),
         other => Err(Error::from_reason(format!(
             "expected {what} to project as Int, got {other:?}"
         ))),

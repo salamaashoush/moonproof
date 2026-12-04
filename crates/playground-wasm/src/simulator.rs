@@ -20,8 +20,8 @@ use moonproof_runtime::trace::{ExecutionTrace, TraceLevel};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::walker as rt_walker;
 use moonproof_runtime::zswap_local::CompactZswapLocalState;
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::MoonIr;
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::MoonIr;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use serde::{Deserialize, Serialize};
@@ -394,7 +394,7 @@ impl PlaygroundEngine {
         cbor: Vec<u8>,
         zkir_files: BTreeMap<String, Vec<u8>>,
     ) -> Result<ContractSurface, String> {
-        let ir = moonproof_runtime_ir::from_cbor_slice(&cbor)
+        let ir = moonproof_ir::from_cbor_slice(&cbor)
             .map_err(|e| format!("decode contract.mpir for `{name}`: {e}"))?;
         let surface = introspect_ir(name, &ir);
         self.compiled.insert(
@@ -421,7 +421,7 @@ impl PlaygroundEngine {
     ) -> Result<ContractSurface, String> {
         let ir = moonproof_compact_lift::lift_index_js_from_sources(index_js, contract_info_json)
             .map_err(|e| format!("lift stock compactc artifact for `{name}`: {e}"))?;
-        let cbor = moonproof_runtime_ir::to_cbor_vec(&ir);
+        let cbor = moonproof_ir::to_cbor_vec(&ir);
         let surface = introspect_ir(name, &ir);
         self.compiled.insert(
             name.to_owned(),
@@ -817,7 +817,7 @@ impl PlaygroundEngine {
 }
 
 fn build_witness_map(ir: &MoonIr, overrides: &BTreeMap<String, JsonValue>) -> ScriptedWitnesses {
-    let mut witness_types: HashMap<String, moonproof_runtime_ir::ir::TypeDescriptor> =
+    let mut witness_types: HashMap<String, moonproof_ir::ir::TypeDescriptor> =
         HashMap::new();
     for w in &ir.witnesses {
         witness_types.insert(w.name.clone(), w.result_type.clone());

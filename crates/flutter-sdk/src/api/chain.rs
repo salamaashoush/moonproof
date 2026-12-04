@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 
 use flutter_rust_bridge::frb;
 use moonproof_runtime::types::CoinPublicKey;
-use moonproof_runtime_ir::RuntimeValue as IrValue;
+use moonproof_ir::RuntimeValue as IrValue;
 use moonproof_testkit::expect::Secret;
 use moonproof_testkit::{
     Account as TkAccount, ActionRecord as TkActionRecord, Artifact as TkArtifact,

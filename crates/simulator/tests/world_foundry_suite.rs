@@ -21,7 +21,7 @@ use moonproof_ledger::base_crypto::hash::{HashOutput, PersistentHashWriter};
 use moonproof_ledger::base_crypto::repr::BinaryHashRepr;
 use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
-use moonproof_runtime_ir::{from_cbor_slice, RuntimeValue};
+use moonproof_ir::{from_cbor_slice, RuntimeValue};
 use moonproof_simulator::{
     DynamicWitnesses, ExpectedRevert, FieldChange, InvariantConfig, InvariantSuite, LedgerValue,
     SimWorld,
@@ -47,7 +47,7 @@ fn contract_ref_value(addr: ContractAddress) -> RuntimeValue {
     RuntimeValue::Object(obj)
 }
 
-fn test_fixture_ir(name: &str) -> Arc<moonproof_runtime_ir::MoonIr> {
+fn test_fixture_ir(name: &str) -> Arc<moonproof_ir::MoonIr> {
     let mut path = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     path.pop();
     path.push("test-fixtures/contracts");

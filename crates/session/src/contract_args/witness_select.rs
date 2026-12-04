@@ -9,7 +9,7 @@
 
 use moonproof_runtime::ir::error::Result as IrResult;
 use moonproof_runtime::ir::witnesses::{NoWitnesses, WitnessResult, Witnesses};
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use moonproof_witness_adapters::{ConstantWitnesses, ScriptWitnesses};
 
 #[derive(Debug)]

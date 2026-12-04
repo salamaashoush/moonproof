@@ -9,8 +9,8 @@ use moonproof_ledger::base_crypto::fab::{AlignedValue, ValueAtom};
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::TypeDescriptor;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -149,7 +149,7 @@ pub fn encode_uint(maxval_decimal: &str, value: JsValue) -> Result<Uint8Array, J
     let n: ethnum::I256 = maxval_decimal
         .parse()
         .map_err(|e| JsValue::from_str(&format!("encodeUint maxval_decimal: {e}")))?;
-    let maxval = moonproof_runtime_ir::ir::IntLit(n);
+    let maxval = moonproof_ir::ir::IntLit(n);
     let v = runtime_value::from_js(value)?;
     let av = rt_walker::encode_uint(&maxval, &v).map_err(walker_err)?;
     ser_aligned(&av)

@@ -47,7 +47,7 @@ pub use invariant::{
 };
 pub use ledger::read as read_ledger_field;
 pub use moonproof_runtime::{ExecutionTrace, TraceEvent, TraceLevel};
-pub use moonproof_runtime_ir::RuntimeValue;
+pub use moonproof_ir::RuntimeValue;
 pub use moonproof_simulator::{
     ActionRecord, AuditRule, CircuitProfile, ContractAuditReport, FieldChange, InvariantConfig,
     InvariantDirective, InvariantDriver, LedgerValue, Severity, SinkKind, StateDiff,

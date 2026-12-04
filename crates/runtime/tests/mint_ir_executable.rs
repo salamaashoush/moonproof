@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::base_crypto::time::Timestamp;
@@ -31,12 +31,12 @@ impl Witnesses for MintWitnesses {
     fn invoke(
         &self,
         witness_name: &str,
-        _args: &moonproof_runtime_ir::RuntimeValue,
-        private_state: &moonproof_runtime_ir::RuntimeValue,
+        _args: &moonproof_ir::RuntimeValue,
+        private_state: &moonproof_ir::RuntimeValue,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         match witness_name {
             "createZswapOutput" => Ok(moonproof_runtime::witnesses::WitnessResult {
-                observed: moonproof_runtime_ir::RuntimeValue::Array(Vec::new()),
+                observed: moonproof_ir::RuntimeValue::Array(Vec::new()),
                 next_private_state: private_state.clone(),
             }),
             other => Err(IrDriverError::Witness(format!(
@@ -49,7 +49,7 @@ impl Witnesses for MintWitnesses {
 fn mint_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir");
+    p.push("ir");
     p.push("tests/fixtures/mint.mpir");
     p
 }
@@ -92,14 +92,14 @@ async fn ir_executable_mint_initialize_registers_mint_operation() {
     let exec =
         IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses)).expect("mint IR loads");
     let ctx = ConstructorContext {
-        initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        initial_private_state: moonproof_ir::RuntimeValue::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
         coin_public_key: dummy_coin_public_key(),
         signing_key: dummy_signing_key(),
         time: None,
     };
     let init = exec
-        .initialize(ctx, moonproof_runtime_ir::RuntimeValue::Null)
+        .initialize(ctx, moonproof_ir::RuntimeValue::Null)
         .await
         .expect("mint initialize succeeds");
     let entry: moonproof_ledger::onchain_runtime::state::EntryPointBuf = b"mint".as_ref().into();
@@ -118,14 +118,14 @@ async fn ir_executable_mint_executes_without_unimplemented() {
     let exec =
         IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses)).expect("mint IR loads");
     let ctor_ctx = ConstructorContext {
-        initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        initial_private_state: moonproof_ir::RuntimeValue::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
         coin_public_key: dummy_coin_public_key(),
         signing_key: dummy_signing_key(),
         time: None,
     };
     let init = exec
-        .initialize(ctor_ctx, moonproof_runtime_ir::RuntimeValue::Null)
+        .initialize(ctor_ctx, moonproof_ir::RuntimeValue::Null)
         .await
         .expect("mint initialize succeeds");
 
@@ -134,7 +134,7 @@ async fn ir_executable_mint_executes_without_unimplemented() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
@@ -156,7 +156,7 @@ async fn ir_executable_mint_executes_without_unimplemented() {
     );
     assert!(
         result.result.is_null()
-            || matches!(&result.result, moonproof_runtime_ir::RuntimeValue::Array(a) if a.is_empty()),
+            || matches!(&result.result, moonproof_ir::RuntimeValue::Array(a) if a.is_empty()),
         "mint returns unit; got {:?}",
         result.result
     );
@@ -171,14 +171,14 @@ async fn ir_executable_mint_bridges_create_zswap_output_into_local_state() {
     let exec =
         IrExecutable::from_path(mint_ir_path(), Arc::new(MintWitnesses)).expect("mint IR loads");
     let ctor_ctx = ConstructorContext {
-        initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        initial_private_state: moonproof_ir::RuntimeValue::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
         coin_public_key: dummy_coin_public_key(),
         signing_key: dummy_signing_key(),
         time: None,
     };
     let init = exec
-        .initialize(ctor_ctx, moonproof_runtime_ir::RuntimeValue::Null)
+        .initialize(ctor_ctx, moonproof_ir::RuntimeValue::Null)
         .await
         .expect("mint initialize");
 
@@ -188,7 +188,7 @@ async fn ir_executable_mint_bridges_create_zswap_output_into_local_state() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),

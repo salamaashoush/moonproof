@@ -19,8 +19,8 @@ use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ir_executable::LedgerFieldSchema;
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::TypeDescriptor;
 use wasm_bindgen::prelude::*;
 
 use crate::wasm::runtime_value;

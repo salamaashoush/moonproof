@@ -27,20 +27,20 @@ impl Witnesses for GenericWitnesses {
     fn invoke(
         &self,
         witness_name: &str,
-        _args: &moonproof_runtime_ir::RuntimeValue,
-        private_state: &moonproof_runtime_ir::RuntimeValue,
+        _args: &moonproof_ir::RuntimeValue,
+        private_state: &moonproof_ir::RuntimeValue,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         let observed = match witness_name {
-            "tmpCallRand" => moonproof_runtime_ir::RuntimeValue::Bytes(vec![0u8; 32]),
+            "tmpCallRand" => moonproof_ir::RuntimeValue::Bytes(vec![0u8; 32]),
             // tmpDoCall declared `(coin): []` returns the empty tuple.
             // createZswapOutput / createZswapInput — host hooks; void.
             "tmpDoCall" | "createZswapOutput" | "createZswapInput" => {
-                moonproof_runtime_ir::RuntimeValue::Array(Vec::new())
+                moonproof_ir::RuntimeValue::Array(Vec::new())
             }
             other if other.starts_with("local") || other.starts_with("get") => {
-                moonproof_runtime_ir::RuntimeValue::Int(0_i128)
+                moonproof_ir::RuntimeValue::Int(0_i128)
             }
-            _ => moonproof_runtime_ir::RuntimeValue::Bytes(vec![0u8; 32]),
+            _ => moonproof_ir::RuntimeValue::Bytes(vec![0u8; 32]),
         };
         Ok(moonproof_runtime::witnesses::WitnessResult {
             observed,
@@ -52,7 +52,7 @@ impl Witnesses for GenericWitnesses {
 fn fixture_path(name: &str) -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir");
+    p.push("ir");
     p.push(format!("tests/fixtures/{name}.mpir"));
     p
 }
@@ -74,13 +74,13 @@ async fn initialize(name: &str) -> InitializeResult {
         .unwrap_or_else(|e| panic!("{name} IR loads: {e}"));
     exec.initialize(
         ConstructorContext {
-            initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+            initial_private_state: moonproof_ir::RuntimeValue::Null,
             initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
             coin_public_key: dummy_coin_public_key(),
             signing_key: dummy_signing_key(),
             time: None,
         },
-        moonproof_runtime_ir::RuntimeValue::Null,
+        moonproof_ir::RuntimeValue::Null,
     )
     .await
     .unwrap_or_else(|e| panic!("{name} initialize: {e}"))
@@ -114,12 +114,12 @@ async fn ir_composable_inner_set_runs_until_authority_assert() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
     };
-    let f = ::moonproof_runtime_ir::RuntimeValue::String("payload".to_string());
+    let f = ::moonproof_ir::RuntimeValue::String("payload".to_string());
     let err = exec
         .execute_circuit("set", call_ctx, f)
         .await
@@ -147,22 +147,22 @@ async fn ir_composable_burn_advances_state() {
         let mut obj = ::std::collections::BTreeMap::new();
         obj.insert(
             "nonce".to_string(),
-            ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0x11u8; 32]),
+            ::moonproof_ir::RuntimeValue::Bytes(vec![0x11u8; 32]),
         );
         obj.insert(
             "color".to_string(),
-            ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0x22u8; 32]),
+            ::moonproof_ir::RuntimeValue::Bytes(vec![0x22u8; 32]),
         );
         obj.insert(
             "value".to_string(),
-            ::moonproof_runtime_ir::RuntimeValue::Int(1_000),
+            ::moonproof_ir::RuntimeValue::Int(1_000),
         );
-        ::moonproof_runtime_ir::RuntimeValue::Object(obj)
+        ::moonproof_ir::RuntimeValue::Object(obj)
     };
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
@@ -265,13 +265,13 @@ async fn ir_composable_inner_set_advances_state_with_matching_authority() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
     };
     // `set(v: Opaque<"string">)` — circuit takes a string arg.
-    let v_arg = ::moonproof_runtime_ir::RuntimeValue::String("post-authority-payload".to_string());
+    let v_arg = ::moonproof_ir::RuntimeValue::String("post-authority-payload".to_string());
     let result = exec
         .execute_circuit("set", call_ctx, v_arg)
         .await
@@ -305,22 +305,22 @@ async fn ir_composable_relay_send_to_burn_advances_state() {
         let mut obj = ::std::collections::BTreeMap::new();
         obj.insert(
             "nonce".to_string(),
-            ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0x11u8; 32]),
+            ::moonproof_ir::RuntimeValue::Bytes(vec![0x11u8; 32]),
         );
         obj.insert(
             "color".to_string(),
-            ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0x22u8; 32]),
+            ::moonproof_ir::RuntimeValue::Bytes(vec![0x22u8; 32]),
         );
         obj.insert(
             "value".to_string(),
-            ::moonproof_runtime_ir::RuntimeValue::Int(1_000),
+            ::moonproof_ir::RuntimeValue::Int(1_000),
         );
-        ::moonproof_runtime_ir::RuntimeValue::Object(obj)
+        ::moonproof_ir::RuntimeValue::Object(obj)
     };
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),

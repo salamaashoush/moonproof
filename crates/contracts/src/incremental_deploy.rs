@@ -881,7 +881,7 @@ mod tests {
     use crate::types::TxStatus;
     use moonproof_ledger::ledger::structure::INITIAL_PARAMETERS;
     use moonproof_runtime::NoWitnesses;
-    use moonproof_runtime_ir::RuntimeValue;
+    use moonproof_ir::RuntimeValue;
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -890,7 +890,7 @@ mod tests {
     fn fixtures_dir() -> std::path::PathBuf {
         let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         p.pop();
-        p.push("runtime-ir/tests/fixtures");
+        p.push("ir/tests/fixtures");
         p
     }
 

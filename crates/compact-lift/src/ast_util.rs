@@ -300,7 +300,7 @@ pub fn arg_as_ident<'b>(arg: &'b Argument<'_>) -> Option<&'b str> {
 /// Base-10 digit string of an `Argument` that is a bigint literal
 /// (`255n`). Kept as a string so values wider than `i128` (e.g. a
 /// `Uint<128>` maxval of `2^128 − 1`) survive into the 256-bit
-/// [`moonproof_runtime_ir::ir::IntLit`].
+/// [`moonproof_ir::ir::IntLit`].
 pub fn arg_as_bigint_str<'b>(arg: &'b Argument<'_>) -> Option<&'b str> {
     match arg {
         Argument::BigIntLiteral(b) => Some(b.value.as_str()),

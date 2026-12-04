@@ -7,8 +7,8 @@
 //! type is known — recognizes a value equal to that type's default and
 //! rewrites it to a `default` node. [`is_default`] performs that match.
 
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::{Expression, StructField, TupleItem, TypeDescriptor};
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::{Expression, StructField, TupleItem, TypeDescriptor};
 
 /// Field list of a struct (after unwrapping aliases).
 #[must_use]

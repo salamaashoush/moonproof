@@ -44,7 +44,7 @@ fn timestamp_secs(secs: u64) -> Timestamp {
 fn lower_value(
     v: RuntimeValue,
     ctx: &'static str,
-) -> Result<moonproof_runtime_ir::RuntimeValue, RuntimeError> {
+) -> Result<moonproof_ir::RuntimeValue, RuntimeError> {
     into_ir_value(v).map_err(|e| RuntimeError::Runtime {
         details: format!("{ctx}: {e}"),
     })
@@ -53,7 +53,7 @@ fn lower_value(
 fn opt_lower_value(
     v: Option<RuntimeValue>,
     ctx: &'static str,
-) -> Result<Option<moonproof_runtime_ir::RuntimeValue>, RuntimeError> {
+) -> Result<Option<moonproof_ir::RuntimeValue>, RuntimeError> {
     v.map(|x| lower_value(x, ctx)).transpose()
 }
 

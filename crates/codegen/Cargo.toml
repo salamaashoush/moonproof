@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 moonproof-codegen-core = { workspace = true }
-moonproof-runtime-ir   = { workspace = true }
+moonproof-ir   = { workspace = true }
 quote                  = { workspace = true }
 proc-macro2            = { workspace = true }
 syn                    = { workspace = true }

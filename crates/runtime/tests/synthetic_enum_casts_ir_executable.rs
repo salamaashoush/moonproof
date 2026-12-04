@@ -6,7 +6,7 @@
 //! and `(u as Color)`. No other committed fixture exercises these.
 
 macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+    ($($t:tt)*) => { ::moonproof_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
 }
 
 use std::sync::Arc;
@@ -24,7 +24,7 @@ use moonproof_runtime::{IrExecutable, NoWitnesses};
 fn synthetic_enum_casts_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir");
+    p.push("ir");
     p.push("tests/fixtures/synthetic_enum_casts.mpir");
     p
 }
@@ -48,13 +48,13 @@ async fn ir_executable_color_to_index_via_cast_from_enum() {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+                initial_private_state: moonproof_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
                 time: None,
             },
-            moonproof_runtime_ir::RuntimeValue::Null,
+            moonproof_ir::RuntimeValue::Null,
         )
         .await
         .expect("synthetic_enum_casts initialize");
@@ -63,7 +63,7 @@ async fn ir_executable_color_to_index_via_cast_from_enum() {
     let ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state.clone(),
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),
@@ -87,13 +87,13 @@ async fn ir_executable_index_to_color_via_cast_to_enum() {
     let init = exec
         .initialize(
             ConstructorContext {
-                initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+                initial_private_state: moonproof_ir::RuntimeValue::Null,
                 initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
                 coin_public_key: dummy_coin_public_key(),
                 signing_key: dummy_signing_key(),
                 time: None,
             },
-            moonproof_runtime_ir::RuntimeValue::Null,
+            moonproof_ir::RuntimeValue::Null,
         )
         .await
         .expect("synthetic_enum_casts initialize");
@@ -101,7 +101,7 @@ async fn ir_executable_index_to_color_via_cast_to_enum() {
     let ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state.clone(),
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),

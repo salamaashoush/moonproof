@@ -9,8 +9,8 @@
 //! are inspection metadata. We reconstruct what is recoverable from the
 //! recipe + the ledger layout.
 
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::{
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::{
     AdtOpInvocation, Expression, PathElement, Storage, TypeDescriptor, VmInstr,
 };
 
@@ -154,7 +154,7 @@ fn target_field<'a>(
     vm_ops: &[VmInstr],
     ctx: &LiftCtx<'a>,
     what: &str,
-) -> Result<&'a moonproof_runtime_ir::ir::LedgerField> {
+) -> Result<&'a moonproof_ir::ir::LedgerField> {
     let aligns = collect_aligns(vm_ops);
     if aligns.is_empty() {
         return Err(LiftError::shape(

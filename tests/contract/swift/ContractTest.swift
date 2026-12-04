@@ -34,7 +34,7 @@ func counterIrFixturePath() -> String {
     if let env = ProcessInfo.processInfo.environment["MOONPROOF_COUNTER_IR_FIXTURE"], !env.isEmpty {
         return env
     }
-    return "crates/runtime-ir/tests/fixtures/counter.mpir"
+    return "crates/ir/tests/fixtures/counter.mpir"
 }
 
 

@@ -29,7 +29,7 @@ fn bench_lift(c: &mut Criterion) {
     c.bench_function("lift_and_serialize", |b| {
         b.iter(|| {
             let ir = moonproof_compact_lift::lift_index_js(black_box(&dir)).expect("lift");
-            let buf = moonproof_runtime_ir::to_cbor_vec(&ir);
+            let buf = moonproof_ir::to_cbor_vec(&ir);
             black_box(buf.len());
         });
     });

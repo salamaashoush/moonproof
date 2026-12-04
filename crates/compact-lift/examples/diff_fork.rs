@@ -19,7 +19,7 @@ fn main() {
     let ir = moonproof_compact_lift::lift_index_js(&dir).expect("lift");
     let lifted = serde_json::to_value(&ir).unwrap();
     let fork =
-        serde_json::to_value(moonproof_runtime_ir::from_path(dir.join("contract.mpir")).unwrap())
+        serde_json::to_value(moonproof_ir::from_path(dir.join("contract.mpir")).unwrap())
             .unwrap();
 
     for k in ["descriptors", "natives", "ledger", "witnesses"] {

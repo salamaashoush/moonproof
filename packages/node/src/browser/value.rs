@@ -3,8 +3,8 @@
 //! argument as the [`IrValue`] a circuit takes.
 
 use js_sys::{Array, BigInt, Object, Reflect, Uint8Array};
-use moonproof_runtime_ir::RuntimeValue as IrValue;
-use moonproof_runtime_ir::present::Presented;
+use moonproof_ir::RuntimeValue as IrValue;
+use moonproof_ir::present::Presented;
 use wasm_bindgen::{JsCast, JsValue};
 
 /// An `Error` with `message`.

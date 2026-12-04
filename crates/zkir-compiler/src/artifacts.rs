@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use moonproof_runtime_ir::MoonIr;
+use moonproof_ir::MoonIr;
 use rayon::prelude::*;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -89,7 +89,7 @@ pub fn emit_contract_artifacts_from_compiled(
     compiled: &BTreeMap<String, CompiledCircuit>,
     extra_keys: Option<&BTreeMap<String, Vec<u8>>>,
 ) -> Result<ContractArtifacts, CompileError> {
-    let runtime_ir_cbor = moonproof_runtime_ir::to_cbor_vec(ir);
+    let runtime_ir_cbor = moonproof_ir::to_cbor_vec(ir);
 
     let entries: Vec<(&String, &CompiledCircuit)> = compiled.iter().collect();
     let formatted: Vec<(String, String, Vec<u8>)> = entries

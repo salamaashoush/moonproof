@@ -199,7 +199,7 @@ private fun testBuilderRejectsEmpty() = runBlocking {
 
 private fun testTestkitChain() = runBlocking {
     val fixture = System.getenv("MOONPROOF_COUNTER_IR_FIXTURE")
-        ?: "crates/runtime-ir/tests/fixtures/counter.mpir"
+        ?: "crates/ir/tests/fixtures/counter.mpir"
     val ir = java.io.File(fixture).readBytes()
     val artifact = io.moonproof.artifactFromBytes("counter", ir)
     assertEquals("artifact.name", artifact.name(), "counter")

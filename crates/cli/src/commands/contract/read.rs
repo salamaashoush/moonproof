@@ -14,7 +14,7 @@ use moonproof_ledger::base_crypto::hash::HashOutput;
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::state::StateValue;
 use moonproof_runtime::ledger;
-use moonproof_runtime_ir::ir::Storage;
+use moonproof_ir::ir::Storage;
 
 use crate::cli::ContractReadArgs;
 use crate::commands::deploy;
@@ -226,9 +226,9 @@ fn project_field(
     })
 }
 
-fn counter_descriptor() -> moonproof_runtime_ir::ir::TypeDescriptor {
-    moonproof_runtime_ir::ir::TypeDescriptor::Uint {
-        maxval: moonproof_runtime_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
+fn counter_descriptor() -> moonproof_ir::ir::TypeDescriptor {
+    moonproof_ir::ir::TypeDescriptor::Uint {
+        maxval: moonproof_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
         alignment_bytes: None,
     }
 }

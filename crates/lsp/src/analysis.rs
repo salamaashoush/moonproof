@@ -11,7 +11,7 @@ use moonproof_compactc_runner::{
 use moonproof_config::paths::deps_dir;
 use moonproof_config::schema::Config;
 use moonproof_contracts::audit::{audit_ir, Severity as AuditSeverity, StaticAuditOptions};
-use moonproof_runtime_ir::MoonIr;
+use moonproof_ir::MoonIr;
 use serde::Deserialize;
 use tower_lsp_server::ls_types::{
     Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, Location, NumberOrString, Uri,
@@ -376,7 +376,7 @@ fn append_privacy_diagnostics(
 fn load_runtime_ir(out_dir: &Path) -> Option<MoonIr> {
     let root_cbor = out_dir.join("contract.mpir");
     if root_cbor.is_file() {
-        return moonproof_runtime_ir::from_path(&root_cbor).ok();
+        return moonproof_ir::from_path(&root_cbor).ok();
     }
     if out_dir.join("contract").join("index.js").is_file()
         || out_dir.join("contract").join("index.cjs").is_file()

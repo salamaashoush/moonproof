@@ -25,12 +25,12 @@ use moonproof_ledger::zkir_v3::ir_instructions::{
     from_coordinates::from_coordinates_offcircuit, to_bytes::to_bytes_offcircuit,
 };
 use moonproof_ledger::zkir_v3::ir_types::{IrType, IrValue};
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::{
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::{
     AdtOpInvocation, Argument, BindingTarget, CircuitBody, Expression, FieldType, IntLit, MoonIr,
     Native, Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
 };
-use moonproof_runtime_ir::layout::{
+use moonproof_ir::layout::{
     CURVE25519_SCALAR_MODULUS, ChunkOrder, SECP256R1_SCALAR_MODULUS, bytes_to_field_chunks,
 };
 use sha2::{Digest, Sha256, Sha512};
@@ -2430,7 +2430,7 @@ async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
         CallTreeOutcome, CalleeContract, CompactZswapLocalState, CrossContractSession,
         IrExecutable, NoWitnesses,
     };
-    use moonproof_runtime_ir::ir::ContractCircuitSig;
+    use moonproof_ir::ir::ContractCircuitSig;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
 
@@ -2691,7 +2691,7 @@ async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
 #[allow(clippy::too_many_lines)]
 fn ecdsa_uses_load_constant_for_identity_and_generator_and_supports_secp256k1() {
     use moonproof_ledger::transient_crypto::proofs::Zkir as _;
-    use moonproof_runtime_ir::layout::SECP256K1_SCALAR_MODULUS;
+    use moonproof_ir::layout::SECP256K1_SCALAR_MODULUS;
 
     // 1. P-256 ECDSA must emit only 1 `ec_mul_generator` (for `u1 * G`), using
     //    `load_constant` for `O` and `G` instead of 2 extra scalar multiplications.

@@ -24,7 +24,7 @@ use moonproof_ledger::transient_crypto::merkle_tree::{MerkleTree, leaf_hash};
 use moonproof_ledger::transient_crypto::proofs::{KeyLocation, ProofPreimage, Zkir as _};
 use moonproof_ledger::transient_crypto::repr::FieldRepr;
 use moonproof_runtime::{ExecuteCircuitResult, IrExecutable, ScriptedWitnesses};
-use moonproof_runtime_ir::{RuntimeValue, from_cbor_slice};
+use moonproof_ir::{RuntimeValue, from_cbor_slice};
 use moonproof_simulator::CircuitSimulator;
 use moonproof_zkir_compiler::{
     compile_circuit_to_zkir_json, compile_contract_to_zkir, emit_contract_artifacts_from_compiled,
@@ -37,7 +37,7 @@ fn fixtures_root() -> PathBuf {
         .join("contracts")
 }
 
-fn load_fixture_ir(name: &str) -> moonproof_runtime_ir::MoonIr {
+fn load_fixture_ir(name: &str) -> moonproof_ir::MoonIr {
     let bytes = std::fs::read(fixtures_root().join(name).join("contract.mpir"))
         .unwrap_or_else(|e| panic!("read {name}/contract.mpir: {e}"));
     from_cbor_slice(&bytes).unwrap_or_else(|e| panic!("decode {name}/contract.mpir: {e}"))

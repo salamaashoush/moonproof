@@ -19,7 +19,7 @@ use moonproof_contracts::tx_phase::{FinalizedTx, ProvenTx};
 use moonproof_contracts::types::{CoinPublicKey, EncPublicKey, TransactionId};
 use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider as _};
 use moonproof_macros::async_trait;
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use moonproof_testkit::{
     Account, Artifact, Error, PrivateStatePersistence, ProviderChain, ProviderFactory, Result,
     Token,

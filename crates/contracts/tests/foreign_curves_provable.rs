@@ -6,7 +6,7 @@
 //! key the contract deploys with.
 //!
 //! The fixture, the vectors and the script producing them sit in
-//! `crates/runtime-ir/tests/fixtures`; the signatures are real ones
+//! `crates/ir/tests/fixtures`; the signatures are real ones
 //! noble-curves made.
 
 use std::collections::{BTreeSet, HashMap};
@@ -31,7 +31,7 @@ use moonproof_prover::ProverEngine;
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, VerifierKey};
 use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 
@@ -42,7 +42,7 @@ const NETWORK_ID: &str = "local-test";
 fn fixtures_dir() -> PathBuf {
     let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir/tests/fixtures");
+    p.push("ir/tests/fixtures");
     p
 }
 

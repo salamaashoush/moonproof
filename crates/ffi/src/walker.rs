@@ -17,8 +17,8 @@ use moonproof_ledger::base_crypto::fab::{AlignedValue, ValueAtom};
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
-use moonproof_runtime_ir::ir::TypeDescriptor;
-use moonproof_runtime_ir::RuntimeValue as IrValue;
+use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ir::RuntimeValue as IrValue;
 
 use crate::contract_state::{HistoricMerkleTreeSnapshot, MapEntry, MerkleTreeSnapshot};
 use crate::error::RuntimeError;
@@ -227,7 +227,7 @@ pub fn encode_uint(
     let n: ethnum::I256 = maxval_decimal
         .parse()
         .map_err(|e| RuntimeError::runtime(format!("encode_uint maxval_decimal: {e}")))?;
-    let maxval = moonproof_runtime_ir::ir::IntLit(n);
+    let maxval = moonproof_ir::ir::IntLit(n);
     let v = crate::runtime_value::into_ir_value(value)
         .map_err(|e| RuntimeError::runtime(format!("encode_uint: parse RuntimeValue: {e}")))?;
     let av = rt_walker::encode_uint(&maxval, &v)?;

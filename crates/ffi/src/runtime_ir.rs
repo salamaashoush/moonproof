@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use moonproof_runtime_ir::{
+use moonproof_ir::{
     from_cbor_slice, from_path, ir::Native as RustNative, Argument as RustArgument,
     CircuitBody as RustCircuitBody, LedgerField as RustLedgerField, MoonIr,
     TypeDescriptor as RustTypeDescriptor, Witness as RustWitness,

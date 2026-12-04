@@ -27,8 +27,8 @@ use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ir_executable::LedgerFieldSchema;
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
-use moonproof_runtime_ir::ir::TypeDescriptor;
-use moonproof_runtime_ir::RuntimeValue as IrValue;
+use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ir::RuntimeValue as IrValue;
 
 use crate::error::RuntimeError;
 use crate::runtime_value::RuntimeValue;

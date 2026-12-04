@@ -16,7 +16,7 @@ use quote::quote;
 use moonproof_codegen_core::{
     BindingKind, BindingModel, NominalDecl, RustBinding, TypedContractIR,
 };
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_ir::ir::TypeDescriptor;
 
 use crate::rust::error::Result;
 use crate::rust::naming::{field_ident, ident, ty_from_str, type_ident, variant_ident};
@@ -231,7 +231,7 @@ fn emit_struct_decl(decl: &NominalDecl) -> Result<TokenStream> {
 
 fn emit_struct_conversions(
     decl: &NominalDecl,
-    descriptor_elements: Option<&[moonproof_runtime_ir::ir::StructField]>,
+    descriptor_elements: Option<&[moonproof_ir::ir::StructField]>,
     typed: &TypedContractIR,
 ) -> Result<TokenStream> {
     let name = type_ident(&decl.canonical_name);
@@ -442,7 +442,7 @@ mod tests {
 
     #[test]
     fn emit_struct_with_vector_of_nominal_qualifies_and_loops() {
-        use moonproof_runtime_ir::ir::StructField;
+        use moonproof_ir::ir::StructField;
         let entry_desc = TypeDescriptor::Struct {
             name: "MerkleTreePathEntry".into(),
             elements: vec![StructField {

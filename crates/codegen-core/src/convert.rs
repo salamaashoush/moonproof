@@ -32,7 +32,7 @@
 //! slots, not values — so they have no lowering and surface as
 //! [`CodegenError::UnsupportedDescriptor`].
 
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_ir::ir::TypeDescriptor;
 
 use crate::error::{CodegenError, Result};
 
@@ -151,7 +151,7 @@ fn bare(variant: &'static str) -> Result<ValueConv> {
 
 #[cfg(test)]
 mod tests {
-    use moonproof_runtime_ir::ir::{IntLit, StructField};
+    use moonproof_ir::ir::{IntLit, StructField};
 
     use super::*;
 

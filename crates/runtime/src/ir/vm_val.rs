@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use ethnum::U256;
 use moonproof_ledger::transient_crypto::curve::Fr;
-use moonproof_runtime_ir::ir::TypeDescriptor;
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ir::RuntimeValue as Value;
 
 use super::error::{IrDriverError, Result};
 

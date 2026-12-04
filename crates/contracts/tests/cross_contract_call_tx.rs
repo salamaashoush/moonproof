@@ -27,7 +27,7 @@ use moonproof_macros::async_trait;
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey, VerifierKey};
 use moonproof_runtime::{CalleeContract, IrExecutable, NoWitnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 

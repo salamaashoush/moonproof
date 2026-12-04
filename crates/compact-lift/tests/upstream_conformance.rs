@@ -39,7 +39,7 @@ use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, Exec
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::witnesses::WitnessResult;
 use moonproof_runtime::{CompactZswapLocalState, IrDriverError, IrExecutable, Witnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use serde::Deserialize;

@@ -35,7 +35,7 @@ use crate::unproven_call_tx::{
 };
 use moonproof_runtime::ir::witnesses::Witnesses;
 use moonproof_runtime::ir_executable::IrExecutable;
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 
 /// Serializer closure type — takes a reference to the circuit's
 /// next-private-state (always [`RuntimeValue`] at the host layer) and
@@ -208,7 +208,7 @@ mod tests {
         counter_ir_executable, dummy_address, scripted_providers_with_real_prover,
     };
     use crate::types::{CircuitId, TxStatus};
-    use moonproof_runtime_ir::RuntimeValue as Value;
+    use moonproof_ir::RuntimeValue as Value;
     use rand::SeedableRng;
 
     #[test]
@@ -236,7 +236,7 @@ mod tests {
     > {
         let executable = counter_ir_executable().await;
         let ctor = moonproof_runtime::executable::ConstructorContext {
-            initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+            initial_private_state: moonproof_ir::RuntimeValue::Null,
             initial_zswap_local_state: crate::utils::zswap_utils::CompactZswapLocalState::empty(
                 crate::types::CoinPublicKey([0u8; 32]),
             ),
@@ -245,7 +245,7 @@ mod tests {
             time: None,
         };
         executable
-            .initialize(ctor, moonproof_runtime_ir::RuntimeValue::Null)
+            .initialize(ctor, moonproof_ir::RuntimeValue::Null)
             .await
             .unwrap()
             .initial_contract_state

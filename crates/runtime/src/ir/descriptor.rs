@@ -10,8 +10,8 @@
 use std::sync::Arc;
 
 use moonproof_ledger::base_crypto::fab::AlignedValue;
-use moonproof_runtime_ir::ir::{FieldType, TypeDescriptor};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::ir::{FieldType, TypeDescriptor};
+use moonproof_ir::RuntimeValue as Value;
 
 use super::error::{IrDriverError, Result};
 use super::vm_val::VmVal;
@@ -67,7 +67,7 @@ pub fn encode_literal(descriptor: &TypeDescriptor, value: &Value) -> Result<Alig
         TypeDescriptor::Curve25519Point => super::curve::encode_curve25519_point(value),
         TypeDescriptor::Alias { of, .. } | TypeDescriptor::Cell { of } => encode_literal(of, value),
         TypeDescriptor::Counter => encode_uint(
-            &moonproof_runtime_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
+            &moonproof_ir::ir::IntLit::from_u128(u128::from(u64::MAX)),
             value,
         ),
         TypeDescriptor::Struct { elements, name } => encode_struct(name, elements, value),
@@ -151,7 +151,7 @@ fn encode_opaque(ts_type: &str, value: &Value) -> Result<AlignedValue> {
 /// Encode each struct field in declaration order and concatenate.
 fn encode_struct(
     name: &str,
-    elements: &[moonproof_runtime_ir::ir::StructField],
+    elements: &[moonproof_ir::ir::StructField],
     value: &Value,
 ) -> Result<AlignedValue> {
     let obj = value.as_object().ok_or_else(|| {
@@ -323,7 +323,7 @@ pub fn encode_default(descriptor: &TypeDescriptor) -> Result<AlignedValue> {
 /// `≤ u8::MAX` → 1 byte, `≤ u16::MAX` → 2 bytes, `≤ u32::MAX` → 4
 /// bytes, `≤ u64::MAX` → 8 bytes, otherwise 16 bytes.
 pub fn encode_uint(
-    maxval: &moonproof_runtime_ir::ir::IntLit,
+    maxval: &moonproof_ir::ir::IntLit,
     value: &Value,
 ) -> Result<AlignedValue> {
     let max = maxval
@@ -559,7 +559,7 @@ pub fn decode_aligned_value(
 }
 
 fn decode_uint(
-    maxval: &moonproof_runtime_ir::ir::IntLit,
+    maxval: &moonproof_ir::ir::IntLit,
     atom: &moonproof_ledger::base_crypto::fab::ValueAtom,
 ) -> Result<Value> {
     let max = maxval
@@ -938,7 +938,7 @@ impl FabPlan {
 impl CircuitInputPlan {
     /// Compile all arguments of a circuit into a single flat encoder.
     #[must_use]
-    pub fn compile(arguments: &[moonproof_runtime_ir::ir::Argument]) -> Option<Self> {
+    pub fn compile(arguments: &[moonproof_ir::ir::Argument]) -> Option<Self> {
         let mut segments = Vec::new();
         let mut args = Vec::with_capacity(arguments.len());
         for arg in arguments {
@@ -1987,7 +1987,7 @@ impl FabNode {
 mod tests {
     use std::collections::BTreeMap;
 
-    use moonproof_runtime_ir::ir::{IntLit, StructField};
+    use moonproof_ir::ir::{IntLit, StructField};
 
     use super::*;
 

@@ -39,7 +39,7 @@ use moonproof_ledger::zswap::ledger::State as ZswapChainState;
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_runtime::witnesses::Witnesses;
 use moonproof_runtime::IrExecutable;
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use moonproof_testkit::{Account, Artifact, Chain, ContractId};
 use moonproof_wallet::session::{
     connect_node, derive_wallet, network_id_for_chain_kind, ttl_from, ConnectedWallet,
@@ -313,7 +313,7 @@ struct SimulatorState {
 }
 
 type CalleeMap =
-    std::sync::RwLock<HashMap<ContractAddress, (String, Arc<moonproof_runtime_ir::ir::MoonIr>)>>;
+    std::sync::RwLock<HashMap<ContractAddress, (String, Arc<moonproof_ir::ir::MoonIr>)>>;
 type CalleeResolution = (
     Option<Arc<dyn ContractModuleProvider>>,
     Vec<Arc<dyn ZkConfigProvider>>,
@@ -857,7 +857,7 @@ impl ContractHandle {
     /// Invoke `circuit` and project its return value into `R`.
     pub async fn call_typed<R>(&self, circuit: &str, args: RuntimeValue) -> SdkResult<R>
     where
-        R: TryFrom<RuntimeValue, Error = moonproof_runtime_ir::value::ValueProjectionError>,
+        R: TryFrom<RuntimeValue, Error = moonproof_ir::value::ValueProjectionError>,
     {
         self.call_typed_with(circuit, args, R::try_from).await
     }
@@ -870,7 +870,7 @@ impl ContractHandle {
         decode: F,
     ) -> SdkResult<R>
     where
-        F: FnOnce(RuntimeValue) -> Result<R, moonproof_runtime_ir::value::ValueProjectionError>,
+        F: FnOnce(RuntimeValue) -> Result<R, moonproof_ir::value::ValueProjectionError>,
     {
         let raw = self.call(circuit, args).await?;
         decode(raw).map_err(|e| {
@@ -1010,7 +1010,7 @@ impl NetworkState {
         let snapshot: Vec<(
             ContractAddress,
             String,
-            Arc<moonproof_runtime_ir::ir::MoonIr>,
+            Arc<moonproof_ir::ir::MoonIr>,
         )> = {
             let guard = self
                 .callees

@@ -584,7 +584,7 @@ mod tests {
     use moonproof_runtime::ir::interp::EmittedEvent;
     use moonproof_runtime::types::CoinPublicKey;
     use moonproof_runtime::zswap_local::CompactZswapLocalState;
-    use moonproof_runtime_ir::RuntimeValue;
+    use moonproof_ir::RuntimeValue;
 
     fn empty_aligned() -> AlignedValue {
         AlignedValue::concat(std::iter::empty())

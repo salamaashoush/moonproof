@@ -26,7 +26,7 @@ use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::witnesses::WitnessResult;
 use moonproof_runtime::{CompactZswapLocalState, IrDriverError, IrExecutable, Witnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 /// Witnesses covering every private input the `predicate_registry`
 /// circuits read. Values are chosen so the asserts that gate the heavy

@@ -32,7 +32,7 @@ rand.workspace = true
 # the `getrandom` `wasm_js` feature wired in by the cdylib consumer.
 moonproof-ledger = { workspace = true }
 # Runtime IR (the contract.mpir schema) — IR-driver consumes parsed IR.
-moonproof-runtime-ir.workspace = true
+moonproof-ir.workspace = true
 
 # 256-bit signed integer for `IntLit` byte-width inference inside the
 # walker's `uint_byte_len` helper.

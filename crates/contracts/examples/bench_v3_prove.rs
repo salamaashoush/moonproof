@@ -28,7 +28,7 @@ use moonproof_prover::{prove_versioned, MidnightDataProvider, ProverEngine};
 use moonproof_runtime::executable::ConstructorContext;
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, VerifierKey};
 use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 

@@ -16,7 +16,7 @@ use moonproof_ledger::base_crypto::fab::{AlignedValue, ValueAtom};
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker as rt_walker;
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_ir::ir::TypeDescriptor;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
@@ -63,7 +63,7 @@ impl AtomBuffer {
 // =====================================================================
 
 /// Walk a `Counter` snapshot — always 8-byte unsigned. Returns the
-/// projected [`moonproof_runtime_ir::RuntimeValue::Int`].
+/// projected [`moonproof_ir::RuntimeValue::Int`].
 #[napi]
 pub fn walk_counter(buf: AtomBuffer) -> Result<RuntimeValue> {
     let v = rt_walker::walk_counter(&buf.into_rust()).map_err(walker_err)?;
@@ -87,7 +87,7 @@ pub fn walk_cell(
 
 /// Walk a `Map<K, V>` snapshot. Values use the descriptor walker — an
 /// empty atom buffer in the value slot decodes as
-/// [`moonproof_runtime_ir::RuntimeValue::Null`], matching the on-chain
+/// [`moonproof_ir::RuntimeValue::Null`], matching the on-chain
 /// `Set<T>` = `Map<T, Null>` pattern.
 #[napi]
 pub fn walk_map(
@@ -110,7 +110,7 @@ pub fn walk_map(
         let k = rt_walker::walk_cell(&key_d, &entry.key.into_rust()).map_err(walker_err)?;
         let v_buf = entry.value.into_rust();
         let v = if v_buf.atoms.is_empty() {
-            moonproof_runtime_ir::RuntimeValue::Null
+            moonproof_ir::RuntimeValue::Null
         } else {
             rt_walker::walk_cell(&val_d, &v_buf).map_err(walker_err)?
         };
@@ -155,7 +155,7 @@ pub fn walk_list(
     let mut out = Vec::with_capacity(entries.len());
     for buf in entries {
         let v = if buf.atoms.is_empty() {
-            moonproof_runtime_ir::RuntimeValue::Null
+            moonproof_ir::RuntimeValue::Null
         } else {
             rt_walker::walk_cell(&d, &buf.into_rust()).map_err(walker_err)?
         };
@@ -165,7 +165,7 @@ pub fn walk_list(
 }
 
 /// Walk a `MerkleTree<depth, T>` snapshot into a typed
-/// `moonproof_runtime_ir::RuntimeValue::Object { root: bytes, height: int }`.
+/// `moonproof_ir::RuntimeValue::Object { root: bytes, height: int }`.
 #[napi]
 pub fn walk_merkle_tree(
     #[expect(
@@ -251,7 +251,7 @@ pub fn encode_uint(
     let n: ethnum::I256 = maxval_decimal
         .parse()
         .map_err(|e| Error::from_reason(format!("encode_uint maxval_decimal: {e}")))?;
-    let maxval = moonproof_runtime_ir::ir::IntLit(n);
+    let maxval = moonproof_ir::ir::IntLit(n);
     let av = rt_walker::encode_uint(&maxval, &value.0).map_err(walker_err)?;
     ser_aligned(&av)
 }
@@ -336,7 +336,7 @@ pub fn atom_buffer_to_aligned(
     ser_aligned(&av)
 }
 
-/// Project a [`moonproof_runtime_ir::RuntimeValue::Int`] (or numeric string) into a `u128`
+/// Project a [`moonproof_ir::RuntimeValue::Int`] (or numeric string) into a `u128`
 /// — used by encoders that need a width-typed integer.
 #[napi]
 pub fn json_as_u128(

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_macros::async_trait;
-use moonproof_runtime_ir::ir::MoonIr;
+use moonproof_ir::ir::MoonIr;
 
 use crate::error::Result;
 use crate::providers::zk_config::ZkConfigProvider;

@@ -3,7 +3,7 @@
 //!
 //! - `crates/test-fixtures/contracts/**/<name>.compact`: compiled in
 //!   place (keys included), then lifted into `contract.mpir`.
-//! - `crates/runtime-ir/tests/fixtures/<name>.compact`: lifted into
+//! - `crates/ir/tests/fixtures/<name>.compact`: lifted into
 //!   `<name>.mpir`; `extracted_foreign_curves_provable` also keeps its
 //!   manifest, ZKIR and verifier keys. The counter, mint, registry,
 //!   schnorr and vault `.mpir` files are copies of the test-fixtures IR.
@@ -55,7 +55,7 @@ fn main() -> Result<()> {
         compile_into(source, dir, false)
     })?;
 
-    let ir_fixtures = root.join("crates/runtime-ir/tests/fixtures");
+    let ir_fixtures = root.join("crates/ir/tests/fixtures");
     let scratch = root.join("target/conformance-fixtures");
     let sources: Vec<PathBuf> = compact_files(&ir_fixtures, false)?
         .into_iter()

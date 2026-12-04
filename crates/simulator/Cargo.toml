@@ -28,7 +28,7 @@ rand.workspace = true
 # `IrExecutable::execute_circuit` for layer-2 contract-level tests.
 moonproof-runtime.workspace = true
 moonproof-contracts = { workspace = true }
-moonproof-runtime-ir.workspace = true
+moonproof-ir.workspace = true
 moonproof-zkir-compiler = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true

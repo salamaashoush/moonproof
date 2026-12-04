@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{anyhow, bail, Context, Result};
 use moonproof_config::paths::{contract_output_dir, locate_runtime_ir};
 use moonproof_config::schema::ContractSection;
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use serde::Serialize;
 
 use crate::deployments::{

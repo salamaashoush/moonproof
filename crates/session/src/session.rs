@@ -4,7 +4,7 @@
 //! seed, and the wallet and transaction operations every host offers.
 //!
 //! Results are plain `Serialize` values; a binding shows them through
-//! `moonproof_runtime_ir::present::to_presented`, so a balance reads the
+//! `moonproof_ir::present::to_presented`, so a balance reads the
 //! same in every language.
 
 use std::collections::BTreeMap;

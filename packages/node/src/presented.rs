@@ -4,7 +4,7 @@
 use std::ffi::CString;
 use std::ptr;
 
-use moonproof_runtime_ir::present::Presented;
+use moonproof_ir::present::Presented;
 use napi::bindgen_prelude::*;
 use napi::{check_status, sys};
 
@@ -13,7 +13,7 @@ pub struct Shown(pub Presented);
 
 /// `value` as every binding shows it.
 pub(crate) fn shown<T: serde::Serialize + ?Sized>(value: &T) -> Result<Shown> {
-    moonproof_runtime_ir::present::to_presented(value)
+    moonproof_ir::present::to_presented(value)
         .map(Shown)
         .map_err(|e| Error::from_reason(format!("{e:#}")))
 }

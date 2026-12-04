@@ -12,7 +12,7 @@ use moonproof_ledger::coin_structure::contract::ContractAddress;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 
 use crate::tx_phase::UnprovenTx;
 use crate::types::{CallResult, FinalizedTxData};

@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use moonproof_runtime::witnesses::{WitnessResult, Witnesses as DriverWitnesses};
 use moonproof_runtime::{IrDriverError, IrResult};
-use moonproof_runtime_ir::RuntimeValue as IrValue;
+use moonproof_ir::RuntimeValue as IrValue;
 
 use crate::error::RuntimeError;
 use crate::runtime_value::{into_ir_value, RuntimeValue};

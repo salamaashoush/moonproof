@@ -4,8 +4,8 @@
 
 use std::collections::BTreeMap;
 
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::{Argument, MoonIr, Storage, TypeDescriptor};
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::{Argument, MoonIr, Storage, TypeDescriptor};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as JsonValue, json};
 

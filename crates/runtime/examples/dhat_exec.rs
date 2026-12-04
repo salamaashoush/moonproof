@@ -21,7 +21,7 @@ use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext};
 use moonproof_runtime::types::CoinPublicKey;
 use moonproof_runtime::witnesses::WitnessResult;
 use moonproof_runtime::{CompactZswapLocalState, IrDriverError, IrExecutable, Witnesses};
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 #[cfg(feature = "dhat-heap")]
 #[global_allocator]

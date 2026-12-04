@@ -22,8 +22,8 @@
 use std::collections::BTreeMap;
 
 use moonproof_ledger::base_crypto::fab::{AlignedValue, Alignment, Value as FabValue, ValueAtom};
-use moonproof_runtime_ir::ir::TypeDescriptor;
-use moonproof_runtime_ir::value::RuntimeValue;
+use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ir::value::RuntimeValue;
 
 use crate::ir::error::{IrDriverError, Result};
 use crate::ledger::{AtomBuffer, HistoricMerkleTreeSnapshot, MerkleTreeSnapshot};
@@ -177,7 +177,7 @@ fn stringify_key(v: &RuntimeValue) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use moonproof_runtime_ir::ir::{IntLit, StructField};
+    use moonproof_ir::ir::{IntLit, StructField};
 
     fn buf(parts: &[&[u8]]) -> AtomBuffer {
         AtomBuffer::from_byte_buffers(parts.iter().map(|a| a.to_vec()).collect())

@@ -10,7 +10,7 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use moonproof_runtime_ir::ir::{Argument, LedgerField, TypeDescriptor, Witness};
+use moonproof_ir::ir::{Argument, LedgerField, TypeDescriptor, Witness};
 use serde::Deserialize;
 
 use crate::error::{LiftError, Result};
@@ -47,7 +47,7 @@ pub struct ContractInfo {
 pub struct CiContractType {
     pub name: String,
     #[serde(default)]
-    pub circuits: Vec<moonproof_runtime_ir::ir::ContractCircuitSig>,
+    pub circuits: Vec<moonproof_ir::ir::ContractCircuitSig>,
 }
 
 /// Witness entry. Differs from the IR's [`Witness`] only in the

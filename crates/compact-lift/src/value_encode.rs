@@ -7,8 +7,8 @@
 
 use std::collections::BTreeMap;
 
-use moonproof_runtime_ir::ir::{Expression, IntLit, Statement, TypeDescriptor};
-use moonproof_runtime_ir::{RuntimeValue, from_runtime_value, to_runtime_value};
+use moonproof_ir::ir::{Expression, IntLit, Statement, TypeDescriptor};
+use moonproof_ir::{RuntimeValue, from_runtime_value, to_runtime_value};
 
 /// `TypeDescriptor` → its lean `RuntimeValue` embedding (the form used inside
 /// `vm:ref` `type` fields, `vm:null`, `vm:max-sizeof`, and `map`/`fold`

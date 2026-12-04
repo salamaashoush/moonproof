@@ -5,8 +5,8 @@
 //! lowering. Decode glue the IR does not model — `_descriptor_N.fromValue(x)`
 //! and the trailing `.value` on a ledger read — is stripped.
 
-use moonproof_runtime_ir::RuntimeValue;
-use moonproof_runtime_ir::ir::{Expression, TupleItem, TypeDescriptor};
+use moonproof_ir::RuntimeValue;
+use moonproof_ir::ir::{Expression, TupleItem, TypeDescriptor};
 use oxc_ast::ast::{
     Argument, ArrayExpressionElement, Expression as JsExpr, ObjectPropertyKind, UnaryOperator,
 };
@@ -175,7 +175,7 @@ fn lift_constant_index(
     if let Some(index) = const_idx {
         return Ok(Expression::TupleRef {
             value: Box::new(lift_expr(&m.object, ctx)?),
-            index: moonproof_runtime_ir::ir::IntLit::from_u128(index),
+            index: moonproof_ir::ir::IntLit::from_u128(index),
         });
     }
     let idx_expr = match ast::as_call(&m.expression) {
@@ -266,7 +266,7 @@ fn lift_applied_arrow(
     call: &oxc_ast::ast::CallExpression<'_>,
     ctx: &LiftCtx<'_>,
 ) -> Result<Expression> {
-    use moonproof_runtime_ir::ir::IntLit;
+    use moonproof_ir::ir::IntLit;
     use oxc_ast::ast::{BinaryOperator, Statement as JsStmt};
 
     let params: Vec<&str> = arrow
@@ -615,7 +615,7 @@ fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> 
                         name: String::new(),
                         elements: field_names
                             .iter()
-                            .map(|name| moonproof_runtime_ir::ir::StructField {
+                            .map(|name| moonproof_ir::ir::StructField {
                                 name: (*name).to_owned(),
                                 field_type: TypeDescriptor::Unknown,
                             })
@@ -628,7 +628,7 @@ fn lift_call_or_member(e: &JsExpr<'_>, ctx: &LiftCtx<'_>) -> Result<Expression> 
         return Ok(Expression::EltRef {
             value: Box::new(object),
             field: field.to_owned(),
-            index: moonproof_runtime_ir::ir::IntLit::ZERO,
+            index: moonproof_ir::ir::IntLit::ZERO,
         });
     }
 
@@ -763,8 +763,8 @@ fn str_arg(call: &oxc_ast::ast::CallExpression<'_>, i: usize) -> Result<Option<S
 fn type_from_cast_name(
     name: &str,
     maxval: Option<u32>,
-) -> moonproof_runtime_ir::ir::TypeDescriptor {
-    use moonproof_runtime_ir::ir::{IntLit, TypeDescriptor};
+) -> moonproof_ir::ir::TypeDescriptor {
+    use moonproof_ir::ir::{IntLit, TypeDescriptor};
     match name {
         "Field" => TypeDescriptor::Field,
         "JubjubScalar" => TypeDescriptor::JubjubScalar,
@@ -788,7 +788,7 @@ fn lift_runtime_call(
     call: &oxc_ast::ast::CallExpression<'_>,
     ctx: &LiftCtx<'_>,
 ) -> Result<Option<Expression>> {
-    use moonproof_runtime_ir::ir::TypeDescriptor;
+    use moonproof_ir::ir::TypeDescriptor;
     let nth = |i: usize| -> Result<&JsExpr<'_>> {
         call.arguments
             .get(i)
@@ -853,7 +853,7 @@ fn lift_runtime_call(
         // toolchains erased it, which `infer::backfill_alias_casts`
         // recovers. The operand's type is left to the inference pass.
         "convertNumericToJubjubScalar" => Expression::CastToField {
-            field_type: moonproof_runtime_ir::ir::FieldType::JubjubScalar,
+            field_type: moonproof_ir::ir::FieldType::JubjubScalar,
             from: TypeDescriptor::Unknown,
             value: Box::new(lift_expr(nth(0)?, ctx)?),
         },
@@ -932,7 +932,7 @@ fn lift_fold_or_map(
     call: &oxc_ast::ast::CallExpression<'_>,
     ctx: &LiftCtx<'_>,
 ) -> Result<Expression> {
-    use moonproof_runtime_ir::ir::{IntLit, TypeDescriptor};
+    use moonproof_ir::ir::{IntLit, TypeDescriptor};
 
     let length = *ctx.folders.get(method).ok_or_else(|| {
         LiftError::shape(
@@ -1056,7 +1056,7 @@ fn lift_function_ref(arg: &Argument<'_>, ctx: &LiftCtx<'_>) -> Result<RuntimeVal
         let e = arrow
             .get_expression()
             .ok_or_else(|| LiftError::shape("fold/map", "lambda has no body"))?;
-        moonproof_runtime_ir::ir::Statement::Expr {
+        moonproof_ir::ir::Statement::Expr {
             value: lift_expr(e, ctx)?,
         }
     };
@@ -1217,7 +1217,7 @@ fn expr_to_value(e: &Expression) -> RuntimeValue {
     crate::value_encode::expr_to_value(e)
 }
 
-fn descriptor_value(d: &moonproof_runtime_ir::ir::TypeDescriptor) -> RuntimeValue {
+fn descriptor_value(d: &moonproof_ir::ir::TypeDescriptor) -> RuntimeValue {
     crate::value_encode::descriptor_to_value(d)
 }
 
@@ -1234,7 +1234,7 @@ fn lift_query_ledger(
         })
         .ok_or_else(|| LiftError::shape("queryLedgerState", "3rd arg is not an op-array"))?;
     let vm_ops = lift_op_array_with_ctx(arr, ctx.descriptors, Some(ctx), false)?;
-    if vm_ops.last().and_then(moonproof_runtime_ir::VmInstr::op) == Some("log") {
+    if vm_ops.last().and_then(moonproof_ir::VmInstr::op) == Some("log") {
         return adt_op::reconstruct_emit(vm_ops);
     }
     let inv = adt_op::reconstruct(vm_ops, Vec::new(), ctx)?;

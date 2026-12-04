@@ -83,7 +83,7 @@ use std::time::{Duration, Instant};
 
 use moonproof_runtime::ir::error::{IrDriverError, Result};
 use moonproof_runtime::ir::witnesses::{WitnessResult, Witnesses};
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use serde_json::Value as JsonValue;
 
 /// Default per-call timeout. 30 s is well above any reasonable
@@ -627,7 +627,7 @@ mod tests {
 
     /// Test-local helper: build a `RuntimeValue` via JSON literal syntax.
     macro_rules! rv {
-        ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+        ($($t:tt)*) => { ::moonproof_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
     }
 
     fn write_script(script: &str) -> (tempfile::TempDir, std::path::PathBuf) {

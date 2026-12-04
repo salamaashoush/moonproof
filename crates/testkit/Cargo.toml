@@ -26,7 +26,7 @@ moonproof-contracts = { workspace = true }
 moonproof-keystore = { workspace = true }
 moonproof-ledger = { workspace = true }
 moonproof-runtime = { workspace = true }
-moonproof-runtime-ir = { workspace = true }
+moonproof-ir = { workspace = true }
 moonproof-simulator = { workspace = true }
 moonproof-wallet = { workspace = true }
 moonproof-session = { workspace = true, optional = true }

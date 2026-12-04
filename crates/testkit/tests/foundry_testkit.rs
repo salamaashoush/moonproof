@@ -27,7 +27,7 @@ use moonproof_ledger::base_crypto::hash::{HashOutput, PersistentHashWriter};
 use moonproof_ledger::base_crypto::repr::BinaryHashRepr;
 use moonproof_runtime::ir::error::Result as IrResult;
 use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
-use moonproof_runtime_ir::ir::{
+use moonproof_ir::ir::{
     CircuitBody, Expression, MoonIr, Statement, TypeDescriptor, Witness,
 };
 use moonproof_testkit::{
@@ -472,7 +472,7 @@ fn leaky_artifact() -> Artifact {
             },
         },
     });
-    let cbor = moonproof_runtime_ir::to_cbor_vec(&ir);
+    let cbor = moonproof_ir::to_cbor_vec(&ir);
     Artifact::from_bytes("leaky_vault", &cbor, HashMap::new()).expect("build leaky artifact")
 }
 

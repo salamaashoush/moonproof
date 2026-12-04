@@ -3,12 +3,12 @@ name = "moonproof-zkir-compiler"
 version.workspace = true
 authors.workspace = true
 edition = "2024"
-description = "Direct single-IR compiler from moonproof-runtime-ir to ZKIR v3.2 with Halo2 keygen and contract-manifest.json emission"
+description = "Direct single-IR compiler from moonproof-ir to ZKIR v3.2 with Halo2 keygen and contract-manifest.json emission"
 license.workspace = true
 repository.workspace = true
 
 [dependencies]
-moonproof-runtime-ir = { workspace = true }
+moonproof-ir = { workspace = true }
 moonproof-ledger = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

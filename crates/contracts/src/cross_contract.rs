@@ -13,7 +13,7 @@ use moonproof_runtime::types::VerifierKey;
 use moonproof_runtime::{
     CallTreeOutcome, CallTreeResult, CalleeContract, CrossContractSession, IrExecutable,
 };
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, Result};
@@ -89,7 +89,7 @@ where
 /// implementation check only if it is the one called; artifacts that
 /// fail their integrity check fail the resolution.
 async fn module_verifier_keys(
-    ir: &moonproof_runtime_ir::ir::MoonIr,
+    ir: &moonproof_ir::ir::MoonIr,
     zk_config: &dyn ZkConfigProvider,
 ) -> Result<HashMap<String, VerifierKey>> {
     let mut keys = HashMap::new();

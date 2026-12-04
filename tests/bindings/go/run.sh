@@ -27,5 +27,5 @@ EOF
 cp "$TEST_DIR"/*_test.go "$WORK_DIR/"
 
 echo "==> Running Go smoke tests"
-MOONPROOF_COUNTER_IR_FIXTURE="$REPO_ROOT/crates/runtime-ir/tests/fixtures/counter.mpir" \
+MOONPROOF_COUNTER_IR_FIXTURE="$REPO_ROOT/crates/ir/tests/fixtures/counter.mpir" \
   mise -C "$REPO_ROOT" exec -- go -C "$WORK_DIR" test -v ./...

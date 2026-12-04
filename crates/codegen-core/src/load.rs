@@ -22,11 +22,11 @@ use crate::types::{Resolver, TypesTable};
 /// `contract_name` is the user-facing identifier (the `[contracts.<name>]`
 /// key) — drives generated module + struct names.
 pub fn load_typed_contract_ir(contract_name: &str, contract_dir: &Path) -> Result<TypedContractIR> {
-    let ir_path = contract_dir.join(moonproof_runtime_ir::MOON_IR_FILENAME);
+    let ir_path = contract_dir.join(moonproof_ir::MOON_IR_FILENAME);
     if !ir_path.exists() {
         return Err(CodegenError::NoMoonIr(contract_dir.to_path_buf()));
     }
-    let runtime_ir = moonproof_runtime_ir::from_path(&ir_path)?;
+    let runtime_ir = moonproof_ir::from_path(&ir_path)?;
     let table = TypesTable::load();
     let mut resolver = Resolver::new(&table);
     let descriptor_bindings = resolver.resolve_descriptor_table(&runtime_ir.descriptors)?;
@@ -51,7 +51,7 @@ pub fn load_typed_contract_ir_from_bytes(
     contract_dir: &Path,
     runtime_ir_cbor: &[u8],
 ) -> Result<TypedContractIR> {
-    let runtime_ir = moonproof_runtime_ir::from_cbor_slice(runtime_ir_cbor)?;
+    let runtime_ir = moonproof_ir::from_cbor_slice(runtime_ir_cbor)?;
     let manifest = ContentAddressedManifest::load_or_compute(
         contract_dir,
         &runtime_ir.constructor.register_operations,
@@ -67,7 +67,7 @@ pub fn load_typed_contract_ir_from_bytes(
 /// When a type descriptor in the IR does not resolve.
 pub fn typed_contract_ir(
     contract_name: &str,
-    runtime_ir: moonproof_runtime_ir::MoonIr,
+    runtime_ir: moonproof_ir::MoonIr,
     manifest: ContentAddressedManifest,
 ) -> Result<TypedContractIR> {
     let table = TypesTable::load();
@@ -108,8 +108,8 @@ mod tests {
         let t = load_typed_contract_ir("counter", &dir).unwrap();
         assert_eq!(t.contract_name, "counter");
         assert!(
-            (moonproof_runtime_ir::loader::MIN_SCHEMA_VERSION
-                ..=moonproof_runtime_ir::loader::SUPPORTED_SCHEMA_VERSION)
+            (moonproof_ir::loader::MIN_SCHEMA_VERSION
+                ..=moonproof_ir::loader::SUPPORTED_SCHEMA_VERSION)
                 .contains(&t.runtime_ir.schema_version),
             "fixture schema {} outside the supported range",
             t.runtime_ir.schema_version,

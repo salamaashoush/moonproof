@@ -131,7 +131,7 @@ fn payload_py(payload: &PayloadShape<'_>, prefix: &str) -> String {
         }
     }
 }
-use moonproof_runtime_ir::ir::{Storage, TypeDescriptor};
+use moonproof_ir::ir::{Storage, TypeDescriptor};
 
 use crate::{EmittedContract, RenderError};
 
@@ -611,7 +611,7 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<(), R
 fn emit_ledger_field_reader(
     s: &mut String,
     idx: usize,
-    f: &moonproof_runtime_ir::ir::LedgerField,
+    f: &moonproof_ir::ir::LedgerField,
 ) -> Result<(), RenderError> {
     let n = py_ident(&f.name);
     let line = match &f.storage {

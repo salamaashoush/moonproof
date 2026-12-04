@@ -27,7 +27,7 @@ use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ir::witnesses::Witnesses;
 use moonproof_runtime::ir_executable::IrExecutable;
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use rand::{CryptoRng, Rng};
 
 use crate::error::{ContractRuntimeError, ContractsError, Result};
@@ -602,7 +602,7 @@ mod tests {
         ContractMaintenanceAuthority, ContractOperation, StateValue,
     };
     use moonproof_ledger::storage::storage::HashMap as StorageHashMap;
-    use moonproof_runtime_ir::RuntimeValue as Value;
+    use moonproof_ir::RuntimeValue as Value;
     use rand::SeedableRng;
 
     // --- deploy_contract ---------------------------------------------

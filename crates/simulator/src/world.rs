@@ -31,7 +31,7 @@ use moonproof_runtime::executable::{CircuitCallContext, ConstructorContext, Exec
 use moonproof_runtime::{
     CallTreeOutcome, CalleeCall, CalleeContract, CrossContractSession, IrExecutable,
 };
-use moonproof_runtime_ir::{MoonIr, RuntimeValue};
+use moonproof_ir::{MoonIr, RuntimeValue};
 use rand::SeedableRng as _;
 use sha2::{Digest, Sha256};
 

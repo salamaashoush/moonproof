@@ -22,7 +22,7 @@ use moonproof_contracts::audit::{audit_ir, format_human};
 pub use moonproof_contracts::audit::{
     AuditRule, ContractAuditReport, Severity, SinkKind, StaticAuditOptions, StaticFinding,
 };
-use moonproof_runtime_ir::MoonIr;
+use moonproof_ir::MoonIr;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Result, SimulatorError};
@@ -78,7 +78,7 @@ mod zkir_verifier {
     use moonproof_ledger::zkir_v3::IrSource;
     use moonproof_ledger::Db;
     use moonproof_runtime::{CalleeCall, ExecuteCircuitResult};
-    use moonproof_runtime_ir::MoonIr;
+    use moonproof_ir::MoonIr;
     use moonproof_zkir_compiler::compile_contract_to_zkir;
 
     use super::ZkirCheckReport;
@@ -422,7 +422,7 @@ pub fn assert_privacy_clean_with_options(
 
 #[cfg(test)]
 mod tests {
-    use moonproof_runtime_ir::ir::{
+    use moonproof_ir::ir::{
         Argument, BindingTarget, CircuitBody, Expression, MoonIr, Native, Statement,
         TypeDescriptor, Witness,
     };
@@ -586,8 +586,8 @@ mod tests {
 
         use moonproof_ledger::base_crypto::fab::AlignedValue;
         use moonproof_runtime::{IrExecutable, NoWitnesses};
-        use moonproof_runtime_ir::ir::IntLit;
-        use moonproof_runtime_ir::RuntimeValue;
+        use moonproof_ir::ir::IntLit;
+        use moonproof_ir::RuntimeValue;
 
         use crate::CircuitSimulator;
 

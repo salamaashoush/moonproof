@@ -1,10 +1,10 @@
 //! A call's receipt and the chain's values as every binding shows them,
-//! built on [`moonproof_runtime_ir::present`]: the result shaped by the
+//! built on [`moonproof_ir::present`]: the result shaped by the
 //! circuit's declared type, amounts as big integers, addresses as hex,
 //! tokens in their string form, a holder as `{ user }` or `{ contract }`.
 
-use moonproof_runtime_ir::ir::TypeDescriptor;
-use moonproof_runtime_ir::present::{self, Presented, ShapeError};
+use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ir::present::{self, Presented, ShapeError};
 
 use crate::chain::{CallOutcome, Submitted};
 use crate::effects::{hex, BalanceChange, CallEffects, Holder, Token};

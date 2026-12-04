@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use indexmap::IndexMap;
-use moonproof_runtime_ir::ir::MoonIr;
+use moonproof_ir::ir::MoonIr;
 
 use crate::manifest::ContentAddressedManifest;
 use crate::types::RustBinding;

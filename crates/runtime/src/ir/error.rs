@@ -3,7 +3,7 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 pub enum IrDriverError {
     #[error("IR loader error: {0}")]
-    IrLoader(#[from] moonproof_runtime_ir::IrError),
+    IrLoader(#[from] moonproof_ir::IrError),
 
     #[error("unimplemented IR construct: {what}")]
     Unimplemented { what: String },

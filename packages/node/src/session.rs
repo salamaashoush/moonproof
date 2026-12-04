@@ -9,8 +9,8 @@
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use moonproof_runtime_ir::RuntimeValue as IrValue;
-use moonproof_runtime_ir::present::Presented;
+use moonproof_ir::RuntimeValue as IrValue;
+use moonproof_ir::present::Presented;
 use moonproof_session::session::{self as core, NetworkView, Session};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;

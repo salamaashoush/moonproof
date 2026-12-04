@@ -26,8 +26,8 @@ use std::fmt::Write as _;
 use moonproof_codegen_core::{
     is_js_ident, to_camel, to_pascal, BindingModel, CircuitModel, PayloadShape, TypedContractIR,
 };
-use moonproof_runtime_ir::ir::{MoonIr, Storage, TypeDescriptor};
-use moonproof_runtime_ir::present::MAX_SAFE_INTEGER;
+use moonproof_ir::ir::{MoonIr, Storage, TypeDescriptor};
+use moonproof_ir::present::MAX_SAFE_INTEGER;
 use thiserror::Error;
 
 use crate::EmittedContract;
@@ -972,7 +972,7 @@ fn render_err(e: std::fmt::Error) -> TsEmitError {
     TsEmitError::Render(e.to_string())
 }
 
-fn circuit_method_params(args: &[moonproof_runtime_ir::ir::Argument]) -> String {
+fn circuit_method_params(args: &[moonproof_ir::ir::Argument]) -> String {
     if args.is_empty() {
         String::new()
     } else {
@@ -1018,7 +1018,7 @@ fn emit_circuit_dispatcher(s: &mut String, c: &CircuitModel<'_>) -> Result<()> {
 fn emit_ledger_field_getter(
     s: &mut String,
     idx: usize,
-    f: &moonproof_runtime_ir::ir::LedgerField,
+    f: &moonproof_ir::ir::LedgerField,
 ) -> Result<()> {
     let n = ts_ident(&f.name);
     let getter = match &f.storage {

@@ -63,7 +63,7 @@ impl ContractModule {
         runtime_ir_cbor_bytes: Uint8Array,
         zk_config: &ZkConfigProvider,
     ) -> Result<Self> {
-        let ir = moonproof_runtime_ir::from_cbor_slice(runtime_ir_cbor_bytes.as_ref())
+        let ir = moonproof_ir::from_cbor_slice(runtime_ir_cbor_bytes.as_ref())
             .map_err(|e| Error::from_reason(format!("runtime IR: {e:?}")))?;
         Ok(Self {
             inner: RtContractModule {

@@ -1,11 +1,11 @@
-//! wasm-bindgen marshaling for [`moonproof_runtime_ir::RuntimeValue`].
+//! wasm-bindgen marshaling for [`moonproof_ir::RuntimeValue`].
 //!
 //! Uses `serde-wasm-bindgen` with the same options the napi side
 //! mirrors: `Bytes` ↔ `Uint8Array`, `Int` ↔ `BigInt`, `Object` ↔ plain
 //! object, `Null` ↔ `null`, `Array` ↔ array, `Bool` ↔ boolean,
 //! `String` ↔ string.
 
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 

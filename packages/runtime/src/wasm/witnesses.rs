@@ -15,7 +15,7 @@ use std::sync::Arc;
 use js_sys::{Function, Object, Reflect};
 use moonproof_runtime::IrDriverError;
 use moonproof_runtime::witnesses::{WitnessResult, Witnesses as RtWitnesses};
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use wasm_bindgen::prelude::*;
 
 use crate::wasm::runtime_value;

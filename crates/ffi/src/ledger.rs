@@ -12,8 +12,8 @@ use std::sync::Arc;
 use moonproof_ledger::onchain_runtime::state::StateValue;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ledger as rt_ledger;
-use moonproof_runtime_ir::ir::TypeDescriptor;
-use moonproof_runtime_ir::RuntimeValue as IrValue;
+use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ir::RuntimeValue as IrValue;
 
 use crate::contract_state::{ContractStateHandle, HistoricMerkleTreeSnapshot, MerkleTreeSnapshot};
 use crate::error::RuntimeError;

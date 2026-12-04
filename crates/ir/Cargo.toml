@@ -1,8 +1,8 @@
 [package]
-name        = "moonproof-runtime-ir"
+name        = "moonproof-ir"
 version.workspace = true
 edition     = "2024"
-description = "Rust consumer for compactc's contract.mpir — language-agnostic Compact contract IR. Loads, validates, and (eventually) interprets the IR to drive moonproof's contract runtime."
+description = "MoonIr: the Compact contract IR moonproof's lifter produces and MoonVM executes, with its contract.mpir encoding"
 license.workspace = true
 repository.workspace = true
 

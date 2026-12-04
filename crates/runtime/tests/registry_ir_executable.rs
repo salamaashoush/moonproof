@@ -9,7 +9,7 @@
 //! and threads through to moonproof's `ContractExecutable` trait.
 
 macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+    ($($t:tt)*) => { ::moonproof_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
 }
 
 use std::sync::Arc;
@@ -30,8 +30,8 @@ impl Witnesses for LocalCountWitnesses {
     fn invoke(
         &self,
         witness_name: &str,
-        _args: &moonproof_runtime_ir::RuntimeValue,
-        private_state: &moonproof_runtime_ir::RuntimeValue,
+        _args: &moonproof_ir::RuntimeValue,
+        private_state: &moonproof_ir::RuntimeValue,
     ) -> Result<moonproof_runtime::witnesses::WitnessResult, IrDriverError> {
         if witness_name != "localCount" {
             return Err(IrDriverError::Witness(format!(
@@ -41,8 +41,8 @@ impl Witnesses for LocalCountWitnesses {
         let current = private_state.as_u64().unwrap_or(0);
         let next = current.saturating_add(1);
         Ok(moonproof_runtime::witnesses::WitnessResult {
-            observed: moonproof_runtime_ir::RuntimeValue::Int(i128::from(current)),
-            next_private_state: moonproof_runtime_ir::RuntimeValue::Int(i128::from(next)),
+            observed: moonproof_ir::RuntimeValue::Int(i128::from(current)),
+            next_private_state: moonproof_ir::RuntimeValue::Int(i128::from(next)),
         })
     }
 }
@@ -51,7 +51,7 @@ impl Witnesses for LocalCountWitnesses {
 fn registry_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.push("..");
-    p.push("runtime-ir");
+    p.push("ir");
     p.push("tests/fixtures/registry.mpir");
     p
 }
@@ -70,7 +70,7 @@ async fn ir_executable_initialize_produces_well_formed_state() {
     let exec = IrExecutable::from_path(registry_ir_path(), Arc::new(LocalCountWitnesses))
         .expect("registry IR loads");
     let ctx = ConstructorContext {
-        initial_private_state: moonproof_runtime_ir::RuntimeValue::Int(i128::from(0u64)),
+        initial_private_state: moonproof_ir::RuntimeValue::Int(i128::from(0u64)),
         initial_zswap_local_state: CompactZswapLocalState::empty(midnight_zswap_coin_public_key()),
         coin_public_key: midnight_zswap_coin_public_key(),
         signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
@@ -78,7 +78,7 @@ async fn ir_executable_initialize_produces_well_formed_state() {
         time: None,
     };
     let init = exec
-        .initialize(ctx, moonproof_runtime_ir::RuntimeValue::Null)
+        .initialize(ctx, moonproof_ir::RuntimeValue::Null)
         .await
         .expect("initialize succeeds");
     // The initial state must round-trip through tagged_serialize —
@@ -102,7 +102,7 @@ async fn ir_executable_increment_by_advances_state_and_rotates_private_state() {
 
     // Initialize the contract.
     let ctor_ctx = ConstructorContext {
-        initial_private_state: moonproof_runtime_ir::RuntimeValue::Int(i128::from(7u64)),
+        initial_private_state: moonproof_ir::RuntimeValue::Int(i128::from(7u64)),
         initial_zswap_local_state: CompactZswapLocalState::empty(midnight_zswap_coin_public_key()),
         coin_public_key: midnight_zswap_coin_public_key(),
         signing_key: moonproof_ledger::signatures::schnorr_signing_key(&[0x42u8; 32])
@@ -110,7 +110,7 @@ async fn ir_executable_increment_by_advances_state_and_rotates_private_state() {
         time: None,
     };
     let init = exec
-        .initialize(ctor_ctx, moonproof_runtime_ir::RuntimeValue::Null)
+        .initialize(ctor_ctx, moonproof_ir::RuntimeValue::Null)
         .await
         .expect("initialize succeeds");
 
@@ -118,7 +118,7 @@ async fn ir_executable_increment_by_advances_state_and_rotates_private_state() {
     let call_ctx = CircuitCallContext {
         contract_address: ContractAddress(HashOutput([0x77u8; 32])),
         contract_state: init.initial_contract_state.clone(),
-        private_state: moonproof_runtime_ir::RuntimeValue::Int(i128::from(7u64)),
+        private_state: moonproof_ir::RuntimeValue::Int(i128::from(7u64)),
         ledger_parameters: moonproof_ledger::ledger::structure::INITIAL_PARAMETERS.clone(),
         coin_public_key: midnight_zswap_coin_public_key(),
         tblock: Timestamp::from_secs(0),

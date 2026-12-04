@@ -9,7 +9,7 @@
 //! `standard-library.compact` are fixed per compiler release, like the
 //! natives' signatures, so they are written down here.
 
-use moonproof_runtime_ir::ir::{IntLit, StructField, TypeDescriptor};
+use moonproof_ir::ir::{IntLit, StructField, TypeDescriptor};
 
 use crate::infer::Sig;
 

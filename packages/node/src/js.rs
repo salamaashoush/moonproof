@@ -170,11 +170,11 @@ pub enum JsEither<A, B> {
 
 /// A presented value handed to browser JS.
 #[cfg(all(feature = "backend-wasm", not(feature = "backend-napi")))]
-pub struct Shown(pub moonproof_runtime_ir::present::Presented);
+pub struct Shown(pub moonproof_ir::present::Presented);
 
 #[cfg(all(feature = "backend-wasm", not(feature = "backend-napi")))]
 pub(crate) fn shown<T: serde::Serialize + ?Sized>(value: &T) -> Result<Shown> {
-    moonproof_runtime_ir::present::to_presented(value)
+    moonproof_ir::present::to_presented(value)
         .map(Shown)
         .map_err(|e| err(format!("{e:#}")))
 }

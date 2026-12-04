@@ -57,7 +57,7 @@ fn iter_result(value: &wasm_bindgen::JsValue, done: bool) -> wasm_bindgen::JsVal
 macro_rules! stream_object {
     ($name:ident, $rust_stream:ty, $tick:ident, $ctx:literal) => {
         #[cfg(feature = "backend-napi")]
-        pub struct $tick(moonproof_runtime_ir::present::Presented);
+        pub struct $tick(moonproof_ir::present::Presented);
 
         #[cfg(feature = "backend-napi")]
         impl napi::bindgen_prelude::TypeName for $tick {

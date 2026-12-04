@@ -15,8 +15,8 @@ use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_ledger::transient_crypto::merkle_tree::MerkleTree;
 use moonproof_runtime::ledger as rt_ledger;
 use moonproof_runtime::walker;
-use moonproof_runtime_ir::ir::{LedgerField, MoonIr, Storage, TypeDescriptor};
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::ir::{LedgerField, MoonIr, Storage, TypeDescriptor};
+use moonproof_ir::RuntimeValue;
 
 use crate::error::{Result, SimulatorError};
 
@@ -659,7 +659,7 @@ mod tests {
     use moonproof_ledger::onchain_runtime::state::ContractMaintenanceAuthority;
     use moonproof_ledger::storage::arena::Sp;
     use moonproof_ledger::storage::storage::{Array as StorageArray, HashMap as StorageMap};
-    use moonproof_runtime_ir::ir::{IntLit, StructField};
+    use moonproof_ir::ir::{IntLit, StructField};
 
     fn state_with_slots(slots: Vec<StateValue<InMemoryDB>>) -> ContractState<InMemoryDB> {
         ContractState::<InMemoryDB>::new(

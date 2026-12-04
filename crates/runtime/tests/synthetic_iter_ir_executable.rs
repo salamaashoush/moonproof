@@ -7,7 +7,7 @@
 //! reach: `Expression::TupleRef` (literal vector indexing) and
 //! `Expression::Fold` (`for (const x of vec) { ... }` lowering).
 //!
-//! Compact source: `crates/runtime-ir/tests/fixtures/synthetic_iter.compact`
+//! Compact source: `crates/ir/tests/fixtures/synthetic_iter.compact`
 //! (committed alongside the JSON for re-derivation).
 
 use std::sync::Arc;
@@ -26,7 +26,7 @@ use moonproof_runtime::{IrExecutable, NoWitnesses};
 fn synthetic_iter_ir_path() -> std::path::PathBuf {
     let mut p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     p.pop();
-    p.push("runtime-ir");
+    p.push("ir");
     p.push("tests/fixtures/synthetic_iter.mpir");
     p
 }
@@ -62,14 +62,14 @@ async fn ir_executable_synthetic_iter_add_all_runs_fold_and_tuple_ref() {
     let exec = IrExecutable::from_path(synthetic_iter_ir_path(), Arc::new(NoWitnesses))
         .expect("synthetic_iter IR loads");
     let ctor_ctx = ConstructorContext {
-        initial_private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        initial_private_state: moonproof_ir::RuntimeValue::Null,
         initial_zswap_local_state: CompactZswapLocalState::empty(dummy_coin_public_key()),
         coin_public_key: dummy_coin_public_key(),
         signing_key: dummy_signing_key(),
         time: None,
     };
     let init = exec
-        .initialize(ctor_ctx, moonproof_runtime_ir::RuntimeValue::Null)
+        .initialize(ctor_ctx, moonproof_ir::RuntimeValue::Null)
         .await
         .expect("synthetic_iter initialize succeeds");
 
@@ -98,7 +98,7 @@ async fn ir_executable_synthetic_iter_add_all_runs_fold_and_tuple_ref() {
     let call_ctx = CircuitCallContext {
         contract_address: dummy_contract_address(),
         contract_state: init.initial_contract_state,
-        private_state: moonproof_runtime_ir::RuntimeValue::Null,
+        private_state: moonproof_ir::RuntimeValue::Null,
         ledger_parameters: INITIAL_PARAMETERS.clone(),
         coin_public_key: dummy_coin_public_key(),
         tblock: Timestamp::from_secs(0),

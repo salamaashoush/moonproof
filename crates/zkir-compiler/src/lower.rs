@@ -1,4 +1,4 @@
-//! Direct single-IR lowering from [`moonproof_runtime_ir::MoonIr`] to Midnight ZKIR v3.2.
+//! Direct single-IR lowering from [`moonproof_ir::MoonIr`] to Midnight ZKIR v3.2.
 //!
 //! Lowers statements, expressions, internal helper circuits (with cycle detection),
 //! guarded straight-line SSA control flow, witnesses (`private_input`), ledger VM
@@ -13,15 +13,15 @@ use std::io::Cursor;
 use ethnum::{I256, U256};
 use moonproof_ledger::onchain_runtime::state::EntryPointBuf;
 use moonproof_ledger::transient_crypto::curve::Fr;
-use moonproof_runtime_ir::ir::{
+use moonproof_ir::ir::{
     AdtOpInvocation, Argument, CircuitBody, ContractCircuitSig, Expression, FieldType, IntLit,
     MoonIr, Native, Statement, StructField, TupleItem, TypeDescriptor, VmInstr, Witness,
 };
-use moonproof_runtime_ir::layout::{
+use moonproof_ir::layout::{
     AtomLayout, ChunkOrder, FR_BYTES_STORED, FieldLayout, bytes_field_slots, bytes_to_field_chunks,
     reorder_chunks, split_foreign_limbs, uint_byte_width,
 };
-use moonproof_runtime_ir::{RuntimeValue, canonical_intrinsic_name};
+use moonproof_ir::{RuntimeValue, canonical_intrinsic_name};
 use rayon::prelude::*;
 use serde_json::Value as JsonValue;
 
@@ -330,7 +330,7 @@ struct TypedSlot {
 /// FAB MSB-chunk-first order (`[msb_chunk, ..., lsb_chunk]`), matching
 /// `AlignedValue::field_repr`, `ProofPreimage`, `impact`, and `persistent_hash`.
 /// Conversions to/from ZKIR `Bytes<N>` instructions flip chunk order via
-/// [`moonproof_runtime_ir::layout::reorder_chunks`].
+/// [`moonproof_ir::layout::reorder_chunks`].
 #[derive(Debug, Clone)]
 struct LoweredValue {
     ty: TypeDescriptor,
@@ -5952,7 +5952,7 @@ fn eval_static_vm_int_arg(value: &RuntimeValue) -> Result<u64, CompileError> {
 fn decode_runtime_value_as<T: serde::de::DeserializeOwned>(
     val: &RuntimeValue,
 ) -> Result<T, CompileError> {
-    moonproof_runtime_ir::from_runtime_value(val)
+    moonproof_ir::from_runtime_value(val)
         .map_err(|e| CompileError::InvalidIr(format!("failed to decode IR node: {e}")))
 }
 

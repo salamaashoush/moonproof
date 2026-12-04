@@ -6,7 +6,7 @@
  * `null` / `boolean` / `bigint` / `string` / `Uint8Array` /
  * `Array<RuntimeValue>` / `{ [k: string]: RuntimeValue }`.
  *
- * Mirrors `moonproof_runtime_ir::RuntimeValue`. Bytes ride as
+ * Mirrors `moonproof_ir::RuntimeValue`. Bytes ride as
  * `Uint8Array` (works on both Node and browsers; `Buffer` is a
  * `Uint8Array` subclass so passing a `Buffer` is also accepted).
  * Int rides as `bigint`, Object rides as plain object, Array rides

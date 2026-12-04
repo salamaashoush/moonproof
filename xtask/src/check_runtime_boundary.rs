@@ -1,6 +1,6 @@
 //! Enforces the runtime vs. toolchain dependency boundary and WASM gzip budget.
 //!
-//! Runtime crates (`moonproof-runtime`, `moonproof-runtime-ir`,
+//! Runtime crates (`moonproof-runtime`, `moonproof-ir`,
 //! `moonproof-runtime-bindings`) ship inside user dApps, Node addons, and
 //! browser WASM bundles. They must never transitively pull in toolchain-only
 //! crates (`moonproof-codegen*`, `moonproof-cli`, `moonproof-prover`,
@@ -23,7 +23,7 @@ use flate2::Compression;
 /// Runtime crates whose normal dependency graph must stay strictly free of
 /// toolchain crates.
 const RUNTIME_CRATES: [&str; 3] = [
-    "moonproof-runtime-ir",
+    "moonproof-ir",
     "moonproof-runtime",
     "moonproof-runtime-bindings",
 ];
@@ -181,7 +181,7 @@ clap v4.6.10
     fn clean_tree_output_passes() {
         let sample = "\
 moonproof-runtime v0.1.0 (/ws/crates/runtime)
-moonproof-runtime-ir v0.1.0 (/ws/crates/runtime-ir)
+moonproof-ir v0.1.0 (/ws/crates/ir)
 moonproof-ledger v0.1.0 (/ws/crates/ledger)
 serde v1.0.229
 ";

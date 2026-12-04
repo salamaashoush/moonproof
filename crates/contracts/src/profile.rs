@@ -23,7 +23,7 @@ use moonproof_ledger::base_crypto::time::Timestamp;
 use moonproof_ledger::ledger::structure::{LedgerParameters, INITIAL_PARAMETERS};
 use moonproof_prover::{parse_zkir_json, parse_zkir_tagged, VersionedIr};
 use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 use serde::{Deserialize, Serialize};
@@ -444,7 +444,7 @@ fn parse_zkir_json_stats(
 }
 
 fn locate_runtime_ir(contract_dir: &Path) -> Option<PathBuf> {
-    let path = contract_dir.join(moonproof_runtime_ir::MOON_IR_FILENAME);
+    let path = contract_dir.join(moonproof_ir::MOON_IR_FILENAME);
     path.exists().then_some(path)
 }
 
@@ -1244,7 +1244,7 @@ mod tests {
     fn runtime_ir_fixtures_dir() -> PathBuf {
         let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         p.pop();
-        p.push("runtime-ir/tests/fixtures");
+        p.push("ir/tests/fixtures");
         p
     }
 

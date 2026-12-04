@@ -30,7 +30,7 @@ use crate::EmittedContract;
 /// generated source and the runtime-ir CBOR the source includes via
 /// `include_bytes!`.
 pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
-    let runtime_ir_cbor = moonproof_runtime_ir::to_cbor_vec(typed.runtime_ir.as_ref());
+    let runtime_ir_cbor = moonproof_ir::to_cbor_vec(typed.runtime_ir.as_ref());
 
     let header = header::emit_header(typed, &runtime_ir_cbor);
     let uses = header::emit_use_block();

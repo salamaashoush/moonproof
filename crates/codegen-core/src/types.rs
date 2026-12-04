@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use indexmap::IndexMap;
-use moonproof_runtime_ir::ir::{IntLit, StructField, TypeDescriptor};
+use moonproof_ir::ir::{IntLit, StructField, TypeDescriptor};
 use serde::Deserialize;
 
 use crate::error::{CodegenError, Result};

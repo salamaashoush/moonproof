@@ -17,7 +17,7 @@ moonproof-compact-lift = { workspace = true }
 moonproof-compactc-runner = { workspace = true }
 moonproof-config = { workspace = true }
 moonproof-contracts = { workspace = true }
-moonproof-runtime-ir = { workspace = true }
+moonproof-ir = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }

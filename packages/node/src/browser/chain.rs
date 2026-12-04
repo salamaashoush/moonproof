@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use js_sys::{Array, Function, Promise, Reflect};
 use moonproof_runtime::witnesses::Witnesses;
-use moonproof_runtime_ir::RuntimeValue as IrValue;
-use moonproof_runtime_ir::ir::TypeDescriptor;
-use moonproof_runtime_ir::present::{self, Presented};
+use moonproof_ir::RuntimeValue as IrValue;
+use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ir::present::{self, Presented};
 use moonproof_testkit::{
     Account, Artifact, Batch, CallOutcome, Chain, ContractChain, ContractId, Holder, Project,
 };

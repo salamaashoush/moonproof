@@ -15,7 +15,7 @@ use moonproof_contracts::profile::{
 use moonproof_contracts::DEFAULT_MAX_TX_BYTES;
 use moonproof_indexer_client::{HttpIndexerClient, PublicDataProvider as _};
 use moonproof_ledger::ledger::structure::{LedgerParameters, INITIAL_PARAMETERS};
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_ir::ir::TypeDescriptor;
 use moonproof_wallet::format_dust;
 use sha2::{Digest, Sha256};
 
@@ -218,7 +218,7 @@ fn resolve_offline_constructor_args(
     contract_dir: &Path,
     section: &crate::config::schema::ContractSection,
     sentinels: &OfflineSnapshotSentinels,
-) -> Result<Option<moonproof_runtime_ir::RuntimeValue>> {
+) -> Result<Option<moonproof_ir::RuntimeValue>> {
     let ir_path = deploy::locate_runtime_ir(contract_dir);
     if !ir_path.exists() {
         return Ok(None);
@@ -226,7 +226,7 @@ fn resolve_offline_constructor_args(
     let typed = load_typed_contract_ir(name, contract_dir)
         .with_context(|| format!("loading typed IR for `{name}`"))?;
     if typed.runtime_ir.constructor.arguments.is_empty() {
-        return Ok(Some(moonproof_runtime_ir::RuntimeValue::Null));
+        return Ok(Some(moonproof_ir::RuntimeValue::Null));
     }
     if section.constructor_args.is_empty() {
         return Ok(None);

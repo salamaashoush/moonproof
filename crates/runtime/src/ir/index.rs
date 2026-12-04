@@ -8,7 +8,7 @@
 
 use std::sync::OnceLock;
 
-use moonproof_runtime_ir::ir::{
+use moonproof_ir::ir::{
     CircuitBody, Expression, MoonIr, Native, PathElement, Statement, TypeDescriptor, VmInstr,
     Witness,
 };

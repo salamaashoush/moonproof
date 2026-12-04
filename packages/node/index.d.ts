@@ -39,7 +39,7 @@ import type {
  * `Array<RuntimeValue>` / `{ [k: string]: RuntimeValue }`.
  *
  * Structurally identical to `@moonproof/runtime`'s `RuntimeValue` —
- * both mirror `moonproof_runtime_ir::RuntimeValue`. Declared locally
+ * both mirror `moonproof_ir::RuntimeValue`. Declared locally
  * so this package stays standalone (it has no runtime dependency on
  * `@moonproof/runtime`), and structural typing keeps the two
  * interchangeable at call sites that mix them.

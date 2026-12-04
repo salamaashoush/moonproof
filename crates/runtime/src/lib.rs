@@ -39,8 +39,8 @@ pub use hex;
 // Re-export the IR value crate so codegen-emitted Rust code can refer
 // to `::moonproof_runtime::runtime_ir::*` (RuntimeValue, ValueProjectionError,
 // ir::TypeDescriptor, etc.) without forcing every scaffolded dapp to
-// add `moonproof-runtime-ir` to its Cargo.toml.
-pub use moonproof_runtime_ir as runtime_ir;
+// add `moonproof-ir` to its Cargo.toml.
+pub use moonproof_ir as runtime_ir;
 pub mod ir;
 pub mod ir_executable;
 pub mod ledger;

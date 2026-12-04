@@ -1,4 +1,4 @@
-//! `UniFFI` bridge for [`moonproof_runtime_ir::RuntimeValue`].
+//! `UniFFI` bridge for [`moonproof_ir::RuntimeValue`].
 //!
 //! Mirrors the napi-side `RuntimeValue` (`packages/runtime/src/napi/
 //! runtime_value.rs`) but as a `UniFFI` typed sum — host bindings get a
@@ -24,7 +24,7 @@
 
 use std::collections::BTreeMap;
 
-use moonproof_runtime_ir::RuntimeValue as IrValue;
+use moonproof_ir::RuntimeValue as IrValue;
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum RuntimeValue {

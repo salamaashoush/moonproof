@@ -191,7 +191,7 @@ class TestkitChainTest(unittest.TestCase):
 
     def test_simulator_counter_lifecycle(self):
         fixture = os.path.join(
-            REPO_ROOT, "crates", "runtime-ir", "tests", "fixtures", "counter.mpir"
+            REPO_ROOT, "crates", "ir", "tests", "fixtures", "counter.mpir"
         )
         with open(fixture, "rb") as f:
             ir = f.read()

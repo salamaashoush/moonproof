@@ -7,7 +7,7 @@ use js_sys::Uint8Array;
 use moonproof_ledger::onchain_runtime::state::StateValue;
 use moonproof_ledger::storage::db::InMemoryDB;
 use moonproof_runtime::ledger as rt_ledger;
-use moonproof_runtime_ir::ir::TypeDescriptor;
+use moonproof_ir::ir::TypeDescriptor;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -156,7 +156,7 @@ pub fn project_atoms_as_json(descriptor_json: &str, buf: JsValue) -> Result<JsVa
         &d,
     )
     .map_err(rt_err)?;
-    let rv = moonproof_runtime_ir::RuntimeValue::from(v);
+    let rv = moonproof_ir::RuntimeValue::from(v);
     runtime_value::to_js(&rv)
 }
 

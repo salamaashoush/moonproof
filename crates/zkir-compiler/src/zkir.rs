@@ -5,7 +5,7 @@
 //! little-endian hex immediate formatting.
 
 use ethnum::U256;
-use moonproof_runtime_ir::layout::{AtomLayout, FieldLayout};
+use moonproof_ir::layout::{AtomLayout, FieldLayout};
 use serde_json::{Map, Value, json};
 
 /// ZKIR v3.2 major version.

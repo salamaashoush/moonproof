@@ -10,7 +10,7 @@ Rust workspace with multiple crates + npm packages:
 - `crates/proof-backend` — `moonproof-backend`: ProverBackend trait, LocalBackend (feature-gated on `local`), RemoteBackend
 - `crates/proof-server` — `moonproof-server`: Axum HTTP server on port 6300, 100% Midnight proof-server compatible
 - `crates/wallet` — `moonproof-wallet`: HD derivation, BIP44 roles, balancer, addresses, unshielded/shielded/dust sub-wallets, facade orchestrator (transfer/register-dust/swap/sync/submission)
-- `crates/runtime-ir`, `crates/runtime`, `crates/compact-lift`, `crates/compactc-runner` — Compact IR model, zero-cost-when-off tracer & coverage, WASM-safe interpreter, stock `contract/index.js` lifter, and pinned `compactc`/`format-compact`/`fixup-compact` runner + error remediation
+- `crates/ir`, `crates/runtime`, `crates/compact-lift`, `crates/compactc-runner` — Compact IR model, zero-cost-when-off tracer & coverage, WASM-safe interpreter, stock `contract/index.js` lifter, and pinned `compactc`/`format-compact`/`fixup-compact` runner + error remediation
 - `crates/contracts`, `crates/simulator`, `crates/session` — deploy/call pipelines, static `MP001`–`MP005` privacy auditor, 5D circuit/DUST profiler, offline simulator, atomic deployment journals, sans-I/O `DeployMachine`
 - `crates/lsp`, `crates/mcp` — compiler-backed Compact LSP (`tower-lsp-server` + `tree-sitter-compact`) and native JSON-RPC 2.0 MCP server (`moonproof mcp`) + Agent Skills (`moonproof agent init`)
 - `crates/keystore` — Argon2id + AES-256-GCM keystore format + OS-keychain bridges (macOS / Linux / Windows)

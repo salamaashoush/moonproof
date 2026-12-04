@@ -189,9 +189,9 @@ pub fn snake_case(s: &str) -> String {
 #[must_use]
 pub(crate) fn is_oz_either_struct(
     name: &str,
-    elements: &[moonproof_runtime_ir::ir::StructField],
+    elements: &[moonproof_ir::ir::StructField],
 ) -> bool {
-    use moonproof_runtime_ir::ir::TypeDescriptor;
+    use moonproof_ir::ir::TypeDescriptor;
     if name != "Either" || elements.len() != 3 {
         return false;
     }
@@ -688,7 +688,7 @@ mod tests {
     )]
     fn emit_rejects_colliding_circuit_names_across_case_normalizing_languages() {
         use moonproof_codegen_core::ContentAddressedManifest;
-        use moonproof_runtime_ir::ir::{CircuitBody, MoonIr, Statement, TypeDescriptor};
+        use moonproof_ir::ir::{CircuitBody, MoonIr, Statement, TypeDescriptor};
         let make_circuit = |name: &str| CircuitBody {
             name: name.into(),
             internal_name: name.into(),
@@ -757,7 +757,7 @@ mod tests {
     )]
     fn ts_csharp_kotlin_codegen_collection_ledgers_and_typed_args_deploy() {
         use moonproof_codegen_core::ContentAddressedManifest;
-        use moonproof_runtime_ir::ir::{
+        use moonproof_ir::ir::{
             Argument, IntLit, LedgerField, MoonIr, Storage, TypeDescriptor,
         };
 

@@ -1,4 +1,4 @@
-//! NAPI bridge for [`moonproof_runtime_ir::RuntimeValue`] — exposes
+//! NAPI bridge for [`moonproof_ir::RuntimeValue`] — exposes
 //! the canonical dynamic-value enum directly to JS as native types
 //! (no JSON-string round-trip).
 //!
@@ -22,12 +22,12 @@
 use std::collections::BTreeMap;
 use std::ptr;
 
-use moonproof_runtime_ir::RuntimeValue as IrValue;
+use moonproof_ir::RuntimeValue as IrValue;
 use napi::bindgen_prelude::*;
 use napi::{Env, Error, Status, ValueType, check_status, sys, type_of};
 
 /// NAPI-bridged wrapper around [`IrValue`]
-/// (`moonproof_runtime_ir::RuntimeValue`). Use as the type in any
+/// (`moonproof_ir::RuntimeValue`). Use as the type in any
 /// `#[napi(object)]` struct field or Function arg/return slot that
 /// needs to round-trip dynamically-typed values to JS as native
 /// shapes (Bytes ↔ `Uint8Array`, Int ↔ bigint, Object ↔ plain object).

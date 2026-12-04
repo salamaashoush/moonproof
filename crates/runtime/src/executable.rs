@@ -24,7 +24,7 @@ use moonproof_ledger::onchain_runtime::result_mode::ResultModeGather;
 use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::signatures::SigningKey;
 use moonproof_ledger::storage::db::InMemoryDB;
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 
 use crate::types::CoinPublicKey;
 use crate::zswap_local::CompactZswapLocalState;

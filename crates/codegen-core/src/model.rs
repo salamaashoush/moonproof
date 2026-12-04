@@ -16,7 +16,7 @@
 
 use std::collections::BTreeSet;
 
-use moonproof_runtime_ir::ir::{Argument, LedgerField, Storage, TypeDescriptor, Witness};
+use moonproof_ir::ir::{Argument, LedgerField, Storage, TypeDescriptor, Witness};
 
 use crate::error::Result;
 use crate::ir::TypedContractIR;
@@ -88,7 +88,7 @@ impl<'a> BindingModel<'a> {
     pub fn build(typed: &'a TypedContractIR) -> Result<Self> {
         let ir = typed.runtime_ir.as_ref();
 
-        let cbor = moonproof_runtime_ir::to_cbor_vec(ir);
+        let cbor = moonproof_ir::to_cbor_vec(ir);
         let cbor_base64 = base64_encode(&cbor);
 
         let provable_circuits: Vec<String> = ir

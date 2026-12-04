@@ -18,7 +18,7 @@ use moonproof_runtime::{
     CallTreeOutcome, CallTreeResult, CalleeContract, CompactZswapLocalState, CrossContractSession,
     IrExecutable, NoWitnesses,
 };
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::RuntimeValue as Value;
 use rand::rngs::StdRng;
 use rand::SeedableRng;
 

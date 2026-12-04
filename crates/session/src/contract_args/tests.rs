@@ -3,11 +3,11 @@
 //! a hand-rolled expected value.
 
 use moonproof_runtime::ir::descriptor::encode_literal;
-use moonproof_runtime_ir::ir::{Argument, IntLit, StructField, TypeDescriptor};
+use moonproof_ir::ir::{Argument, IntLit, StructField, TypeDescriptor};
 
 /// Test-local helper: build a `RuntimeValue` via JSON literal syntax.
 macro_rules! rv {
-    ($($t:tt)*) => { ::moonproof_runtime_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
+    ($($t:tt)*) => { ::moonproof_ir::RuntimeValue::from(::serde_json::json!($($t)*)) };
 }
 
 use super::{
@@ -83,7 +83,7 @@ fn bytes_round_trip_through_encode_literal() {
     let d = bytes(32);
     let n = NoSentinels;
     let hex = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
-    let expected = ::moonproof_runtime_ir::RuntimeValue::Bytes(hex::decode(hex).unwrap());
+    let expected = ::moonproof_ir::RuntimeValue::Bytes(hex::decode(hex).unwrap());
     assert_eq!(encode_argument(&d, hex, &n).unwrap(), expected);
     assert_eq!(
         encode_argument(&d, &format!("0x{hex}"), &n).unwrap(),
@@ -115,7 +115,7 @@ fn opaque_uint8array_strips_prefix() {
         ts_type: "Uint8Array".into(),
     };
     let n = NoSentinels;
-    let expected = ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0xde, 0xad]);
+    let expected = ::moonproof_ir::RuntimeValue::Bytes(vec![0xde, 0xad]);
     assert_eq!(encode_argument(&d, "0xdead", &n).unwrap(), expected);
     encode_literal(&d, &expected).unwrap();
 }
@@ -139,11 +139,11 @@ fn field_accepts_hex_and_decimal() {
     let hex_v = encode_argument(&d, "0x01", &n).unwrap();
     let mut expect = vec![0u8; 32];
     expect[0] = 0x01;
-    assert_eq!(hex_v, ::moonproof_runtime_ir::RuntimeValue::Bytes(expect));
+    assert_eq!(hex_v, ::moonproof_ir::RuntimeValue::Bytes(expect));
     let dec = encode_argument(&d, "1234567890", &n).unwrap();
     let mut le = vec![0u8; 32];
     le[..16].copy_from_slice(&1_234_567_890_u128.to_le_bytes());
-    assert_eq!(dec, ::moonproof_runtime_ir::RuntimeValue::Bytes(le));
+    assert_eq!(dec, ::moonproof_ir::RuntimeValue::Bytes(le));
 }
 
 // ---------------------------------------------------------------------------
@@ -157,7 +157,7 @@ fn struct_parses_inline_json() {
     let v = encode_argument(&d, &format!(r#"{{"bytes":"{hex}"}}"#), &n).unwrap();
     assert_eq!(
         v.get("bytes"),
-        Some(&::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0u8; 32])),
+        Some(&::moonproof_ir::RuntimeValue::Bytes(vec![0u8; 32])),
     );
     encode_literal(&d, &v).unwrap();
 }
@@ -225,7 +225,7 @@ fn counter_arg_hard_errors() {
 
 #[test]
 fn map_set_list_merkle_tree_args_hard_error_with_helpful_message() {
-    use moonproof_runtime_ir::ir::IntLit;
+    use moonproof_ir::ir::IntLit;
     let n = NoSentinels;
 
     let cases = [
@@ -314,9 +314,9 @@ fn contract_arg_resolves_via_contract_sentinel() {
     let mut expected = BTreeMap::new();
     expected.insert(
         "bytes".to_owned(),
-        ::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0xccu8; 32]),
+        ::moonproof_ir::RuntimeValue::Bytes(vec![0xccu8; 32]),
     );
-    assert_eq!(v, ::moonproof_runtime_ir::RuntimeValue::Object(expected));
+    assert_eq!(v, ::moonproof_ir::RuntimeValue::Object(expected));
 }
 
 // ---------------------------------------------------------------------------
@@ -362,7 +362,7 @@ fn arity_mismatch_is_an_error() {
 fn zero_arg_yields_null() {
     let n = NoSentinels;
     let v = encode_arguments(&[], &[], &n, &EncodeOptions::default()).unwrap();
-    assert_eq!(v, moonproof_runtime_ir::RuntimeValue::Null);
+    assert_eq!(v, moonproof_ir::RuntimeValue::Null);
 }
 
 #[test]
@@ -393,7 +393,7 @@ fn multi_arg_yields_array() {
 
 #[test]
 fn struct_override_fills_named_struct_arg() {
-    use moonproof_runtime_ir::ir::Argument;
+    use moonproof_ir::ir::Argument;
     let n = NoSentinels;
     let descriptor = TypeDescriptor::Struct {
         name: "ShieldedCoinInfo".into(),
@@ -433,7 +433,7 @@ fn struct_override_fills_named_struct_arg() {
 
 #[test]
 fn struct_override_short_circuits_arity_check() {
-    use moonproof_runtime_ir::ir::Argument;
+    use moonproof_ir::ir::Argument;
     let n = NoSentinels;
     let descriptors = vec![
         Argument {
@@ -473,6 +473,6 @@ fn field_override_fills_struct_field() {
     let v = encode_arguments(&descriptors, &[initial_obj], &n, &options).unwrap();
     assert_eq!(
         v.get("bytes"),
-        Some(&::moonproof_runtime_ir::RuntimeValue::Bytes(vec![0u8; 32])),
+        Some(&::moonproof_ir::RuntimeValue::Bytes(vec![0u8; 32])),
     );
 }

@@ -27,7 +27,7 @@ fn fixtures() -> Vec<(PathBuf, PathBuf)> {
     walk(&root().join("crates/test-fixtures/contracts"), &mut out);
     out.push((
         root().join("crates/compact-lift/tests/fixtures/foreign_curves"),
-        root().join("crates/runtime-ir/tests/fixtures/extracted_foreign_curves.mpir"),
+        root().join("crates/ir/tests/fixtures/extracted_foreign_curves.mpir"),
     ));
     out
 }
@@ -40,7 +40,7 @@ fn lifting_reproduces_every_committed_fixture() {
     for (dir, committed) in &fixtures {
         let lifted = moonproof_compact_lift::lift_index_js(dir)
             .unwrap_or_else(|e| panic!("lift {}: {e}", dir.display()));
-        let committed_ir = moonproof_runtime_ir::from_path(committed)
+        let committed_ir = moonproof_ir::from_path(committed)
             .unwrap_or_else(|e| panic!("load {}: {e}", committed.display()));
         if serde_json::to_value(&lifted).unwrap() != serde_json::to_value(&committed_ir).unwrap() {
             stale.push(dir.display().to_string());

@@ -6,7 +6,7 @@ $LOAD_PATH.unshift File.join(REPO_ROOT, "bindings", "ffi", "ruby", "lib")
 require_relative File.join(REPO_ROOT, "bindings", "ffi", "ruby", "lib", "moonproof")
 
 COUNTER_IR_FIXTURE = File.join(
-  REPO_ROOT, "crates", "runtime-ir", "tests", "fixtures", "counter.mpir"
+  REPO_ROOT, "crates", "ir", "tests", "fixtures", "counter.mpir"
 )
 
 def assert_eq(label, actual, expected)

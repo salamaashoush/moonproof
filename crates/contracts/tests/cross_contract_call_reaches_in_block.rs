@@ -30,8 +30,8 @@ use moonproof_node_client::{Config as NodeClientConfig, PolkadotNodeClient};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_runtime::types::{CircuitId, CoinPublicKey, EncPublicKey, VerifierKey};
 use moonproof_runtime::{IrExecutable, NoWitnesses};
-use moonproof_runtime_ir::ir::TypeDescriptor;
-use moonproof_runtime_ir::RuntimeValue as Value;
+use moonproof_ir::ir::TypeDescriptor;
+use moonproof_ir::RuntimeValue as Value;
 use moonproof_test_fixtures::require_local_dev;
 use moonproof_wallet::shielded::ShieldedState;
 use moonproof_wallet::{

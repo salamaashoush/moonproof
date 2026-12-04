@@ -15,7 +15,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use moonproof_runtime::witnesses::{WitnessResult, Witnesses};
 use moonproof_runtime::{IrDriverError, IrResult};
-use moonproof_runtime_ir::RuntimeValue;
+use moonproof_ir::RuntimeValue;
 
 /// Dynamic witness callback taking `(args, current_private_state)` and
 /// returning `(observed_value, next_private_state)` or an error message.
