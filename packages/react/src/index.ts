@@ -1,6 +1,7 @@
 export {
   MoonproofProvider,
   useMoonproof,
+  type ConnectModalHostKind,
   type MoonproofContextValue,
   type MoonproofProviderProps,
 } from "./context.js";

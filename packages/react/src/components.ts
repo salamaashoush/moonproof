@@ -4,6 +4,7 @@ import {
   type ReactElement,
   type ReactNode,
   createElement,
+  useCallback,
   useEffect,
   useRef,
 } from "react";
@@ -26,6 +27,16 @@ import {
 import { useMoonproof } from "./context.js";
 import { useBalances, useWallet } from "./hooks.js";
 
+let nextModalHostSeq = 0;
+
+function useModalHostId(): string {
+  const idRef = useRef<string | null>(null);
+  if (idRef.current === null) {
+    idRef.current = `mp-modal-host-${++nextModalHostSeq}`;
+  }
+  return idRef.current;
+}
+
 export interface ConnectModalProps {
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
@@ -35,9 +46,65 @@ export interface ConnectModalProps {
   readonly branding?: WalletUiBranding;
 }
 
+function ShadowConnectDialog(props: {
+  readonly registry: ReturnType<typeof useMoonproof>["registry"];
+  readonly networkId: string;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onConnected?: ((walletId: string) => void) | undefined;
+  readonly theme?: WalletUiTheme | WalletThemePresetName | undefined;
+  readonly branding?: WalletUiBranding | undefined;
+}): ReactElement {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const handleRef = useRef<MountHandle<ConnectDialogProps> | null>(null);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (el === null) return;
+    const handle = mountConnectDialog(el, {
+      registry: props.registry,
+      networkId: props.networkId,
+      open: props.open,
+      onOpenChange: props.onOpenChange,
+      ...(props.onConnected !== undefined ? { onConnected: props.onConnected } : {}),
+      ...(props.branding !== undefined ? { branding: props.branding } : {}),
+      ...(props.theme !== undefined ? { theme: props.theme } : {}),
+    });
+    handleRef.current = handle;
+    return () => {
+      handle();
+      handleRef.current = null;
+    };
+  }, [props.registry]);
+
+  useEffect(() => {
+    handleRef.current?.update({
+      networkId: props.networkId,
+      open: props.open,
+      onOpenChange: props.onOpenChange,
+      ...(props.onConnected !== undefined ? { onConnected: props.onConnected } : {}),
+      ...(props.branding !== undefined ? { branding: props.branding } : {}),
+      ...(props.theme !== undefined ? { theme: props.theme } : {}),
+    });
+  }, [
+    props.networkId,
+    props.open,
+    props.onOpenChange,
+    props.onConnected,
+    props.branding,
+    props.theme,
+  ]);
+
+  return createElement("div", { ref: hostRef, style: { display: "contents" } });
+}
+
 /**
  * Declarative React wrapper around `@moonproof/wallet-ui`'s Shadow DOM
  * `ConnectDialog`.
+ *
+ * When rendered uncontrolled (`open` omitted), claims primary modal ownership
+ * inside `<MoonproofProvider>` so any sibling `<ConnectButton>` instances do
+ * not mount duplicate stacked modals.
  */
 export function ConnectModal(props: ConnectModalProps): ReactElement {
   const {
@@ -47,47 +114,33 @@ export function ConnectModal(props: ConnectModalProps): ReactElement {
     branding: ctxBranding,
     connectModalOpen,
     setConnectModalOpen,
+    activeModalHostId,
+    registerModalHost,
   } = useMoonproof();
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const handleRef = useRef<MountHandle<ConnectDialogProps> | null>(null);
+  const hostId = useModalHostId();
+  const isControlled = props.open !== undefined;
+
+  useEffect(() => {
+    if (isControlled) return;
+    return registerModalHost(hostId, "modal");
+  }, [isControlled, hostId, registerModalHost]);
 
   const networkId = props.networkId ?? ctxNetworkId;
   const theme = props.theme ?? ctxTheme;
   const branding = props.branding ?? ctxBranding;
-  const isOpen = props.open ?? connectModalOpen;
+  const isOpen =
+    props.open !== undefined ? props.open : activeModalHostId === hostId && connectModalOpen;
   const onOpenChange = props.onOpenChange ?? setConnectModalOpen;
 
-  useEffect(() => {
-    const el = hostRef.current;
-    if (el === null) return;
-    const handle = mountConnectDialog(el, {
-      registry,
-      networkId,
-      open: isOpen,
-      onOpenChange,
-      ...(props.onConnected !== undefined ? { onConnected: props.onConnected } : {}),
-      ...(branding !== undefined ? { branding } : {}),
-      ...(theme !== undefined ? { theme } : {}),
-    });
-    handleRef.current = handle;
-    return () => {
-      handle();
-      handleRef.current = null;
-    };
-  }, [registry]);
-
-  useEffect(() => {
-    handleRef.current?.update({
-      networkId,
-      open: isOpen,
-      onOpenChange,
-      ...(props.onConnected !== undefined ? { onConnected: props.onConnected } : {}),
-      ...(branding !== undefined ? { branding } : {}),
-      ...(theme !== undefined ? { theme } : {}),
-    });
-  }, [networkId, isOpen, onOpenChange, props.onConnected, branding, theme]);
-
-  return createElement("div", { ref: hostRef, style: { display: "contents" } });
+  return createElement(ShadowConnectDialog, {
+    registry,
+    networkId,
+    open: isOpen,
+    onOpenChange,
+    onConnected: props.onConnected,
+    theme,
+    branding,
+  });
 }
 
 export interface ConnectButtonRenderProps {
@@ -134,18 +187,36 @@ export function ConnectButton(props: ConnectButtonProps): ReactElement {
     branding: ctxBranding,
     connectModalOpen,
     setConnectModalOpen,
+    activeModalHostId,
+    registerModalHost,
   } = useMoonproof();
   const { wallet, addresses, address, isConnected, isConnecting, disconnect } = useWallet();
   const { balances, formattedNight, formattedDust } = useBalances();
+  const hostId = useModalHostId();
+  const isControlled = props.connectOpen !== undefined;
+
+  useEffect(() => {
+    if (isControlled) return;
+    return registerModalHost(hostId, "button");
+  }, [isControlled, hostId, registerModalHost]);
 
   const networkId = props.networkId ?? ctxNetworkId;
   const theme = props.theme ?? ctxTheme;
   const branding = props.branding ?? ctxBranding;
-  const isOpen = props.connectOpen ?? connectModalOpen;
-  const setOpen = (next: boolean): void => {
-    setConnectModalOpen(next);
-    props.onConnectOpenChange?.(next);
-  };
+  const logicalOpen = props.connectOpen !== undefined ? props.connectOpen : connectModalOpen;
+  const ownsModal = isControlled || activeModalHostId === hostId;
+  const modalOpen =
+    props.connectOpen !== undefined
+      ? props.connectOpen
+      : activeModalHostId === hostId && connectModalOpen;
+  const { onConnectOpenChange } = props;
+  const setOpen = useCallback(
+    (next: boolean): void => {
+      if (!isControlled) setConnectModalOpen(next);
+      onConnectOpenChange?.(next);
+    },
+    [isControlled, setConnectModalOpen, onConnectOpenChange],
+  );
 
   if (typeof props.children === "function") {
     return createElement(
@@ -160,25 +231,28 @@ export function ConnectButton(props: ConnectButtonProps): ReactElement {
         formattedDust,
         isConnected,
         isConnecting,
-        connectModalOpen: isOpen,
+        connectModalOpen: logicalOpen,
         openConnectModal: () => setOpen(true),
         closeConnectModal: () => setOpen(false),
         disconnect,
       }),
-      createElement(ConnectModal, {
-        open: isOpen,
-        onOpenChange: setOpen,
-        networkId,
-        ...(theme !== undefined ? { theme } : {}),
-        ...(branding !== undefined ? { branding } : {}),
-      }),
+      ownsModal
+        ? createElement(ShadowConnectDialog, {
+            registry,
+            networkId,
+            open: modalOpen,
+            onOpenChange: setOpen,
+            theme,
+            branding,
+          })
+        : null,
     );
   }
 
   return createElement(ShadowAccountPicker, {
     registry,
     networkId,
-    connectOpen: isOpen,
+    connectOpen: modalOpen,
     onConnectOpenChange: setOpen,
     theme,
     branding,

@@ -16,12 +16,12 @@ import type { ProvingProvider } from "./types.js";
  *
  * @example
  * ```ts
- * import { FallbackProofProvider, LocalProvingProvider, HttpProvingProvider } from "@moonproof/sdk";
+ * import { FallbackProofProvider, LocalProofProvider, HttpProofProvider } from "@moonproof/sdk";
  *
  * // Try local first, fall back to remote
  * const provider = new FallbackProofProvider(
- *   new LocalProvingProvider(),
- *   new HttpProvingProvider("http://localhost:6300"),
+ *   new LocalProofProvider(),
+ *   new HttpProofProvider("http://localhost:6300"),
  * );
  * ```
  */

@@ -32,6 +32,9 @@ export type {
   Witnesses,
 } from "./moonproof";
 
+/** Resolves once the underlying WebAssembly module is instantiated. */
+export const ready: Promise<unknown>;
+
 /** NIGHT, the native unshielded token. */
 export const NIGHT: Token;
 

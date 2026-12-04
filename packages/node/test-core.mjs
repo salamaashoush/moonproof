@@ -296,6 +296,8 @@ export function bind(runner) {
           try {
             await body(fixtures(c));
           } finally {
+            if (typeof c.setZkirCheck === "function") c.setZkirCheck(false);
+            if (c.kind === "simulator" && typeof c.stopPrank === "function") await c.stopPrank();
             if (saved !== undefined) await c.revert(saved);
             // Counts are per process and cumulative, so the last write
             // holds them all; worker processes may end without an exit

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Artifact, NIGHT, load, simulator } from "../index.js";
+import { bind } from "../test-core.mjs";
 import {
   describe,
   expect,
@@ -364,5 +365,64 @@ describe("Foundry-grade testkit NAPI bridge", () => {
 
     // Chain is restored to baseline (total === 0n) after shrinking.
     expect(fieldBytesToBigInt((await adder.ledger.total()) as Uint8Array)).toBe(0n);
+  });
+
+  test("7a. fixture test enabling setZkirCheck(true) and startPrank without cleanup", async ({
+    chain,
+    bob,
+  }) => {
+    expect(chain.zkirCheckEnabled()).toBe(false);
+    chain.setZkirCheck(true);
+    await chain.startPrank(bob);
+    expect(chain.zkirCheckEnabled()).toBe(true);
+  });
+
+  test("7b. subsequent fixture test gets clean zkirCheck=false and no leaked prank", async ({
+    chain,
+    bob,
+  }) => {
+    expect(chain.zkirCheckEnabled()).toBe(false);
+    const depositContract = await chain.deploy(tokenDepositArtifact());
+    await chain.deal(bob, 500n, NIGHT);
+    // If startPrank(bob) had leaked, alice's call below would spend bob's NIGHT and succeed.
+    await expect(depositContract.deposit(dummyShieldedCoin(10n), 100)).toRevert();
+  });
+
+  test("7c. throwing test still resets setZkirCheck(false) and stopPrank() on teardown", async () => {
+    const registered: Array<() => Promise<void>> = [];
+    const registerFn = Object.assign(
+      (_name: string, fn: () => Promise<void>) => {
+        registered.push(fn);
+      },
+      { only: () => {}, skip: () => {} },
+    );
+    const describeFn = Object.assign((_name: string, fn: () => void) => fn(), {
+      only: () => {},
+      skip: () => {},
+    });
+    const bound = bind({
+      test: registerFn,
+      describe: describeFn,
+      expect: { extend: () => {} },
+      beforeAll: () => {},
+      afterAll: () => {},
+      beforeEach: () => {},
+      afterEach: () => {},
+    });
+
+    bound.test("throws after enabling zkirCheck + prank", async ({ chain, bob }: any) => {
+      chain.setZkirCheck(true);
+      await chain.startPrank(bob);
+      throw new Error("boom");
+    });
+
+    let zkirAfterThrow: boolean | undefined;
+    bound.test("next test observes clean chain", async ({ chain }: any) => {
+      zkirAfterThrow = chain.zkirCheckEnabled();
+    });
+
+    await expect(registered[0]!()).rejects.toThrow("boom");
+    await registered[1]!();
+    expect(zkirAfterThrow).toBe(false);
   });
 });

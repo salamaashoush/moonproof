@@ -74,6 +74,7 @@ export {
   MidnightWalletRegistry,
   formatDustAmount,
   formatNightAmount,
+  type DetectMidnightWalletsOptions,
   type MidnightConnectionState,
   type MidnightWalletAddresses,
   type MidnightWalletBalances,

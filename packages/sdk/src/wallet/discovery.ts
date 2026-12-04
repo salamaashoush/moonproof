@@ -515,6 +515,7 @@ export function ctrlWalletAdapter(targetWindow?: Window): MidnightWalletAdapter 
 export function loopbackWalletAdapter(
   opts: Omit<WalletProviderOptions, "forceTransport"> = {},
 ): MidnightWalletAdapter {
+  let inflightDetect: Promise<boolean> | null = null;
   return {
     id: "moonproof-desktop",
     name: "Moonproof Desktop",
@@ -524,8 +525,14 @@ export function loopbackWalletAdapter(
     description: "Native desktop vault + local Rust ZK prover (127.0.0.1:6301)",
     installUrl: "https://github.com/salamaashoush/moonproof/releases",
     async detect(): Promise<boolean> {
-      const status = await LoopbackTransport.probeStatus(opts);
-      return status !== null;
+      if (inflightDetect !== null) return inflightDetect;
+      inflightDetect = LoopbackTransport.probeStatus(opts)
+        .then((status) => status !== null)
+        .catch(() => false)
+        .finally(() => {
+          inflightDetect = null;
+        });
+      return inflightDetect;
     },
     async connect(networkId: string): Promise<WalletTransport> {
       const status = await LoopbackTransport.probeStatus(opts);

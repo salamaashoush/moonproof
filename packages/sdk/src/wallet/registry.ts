@@ -16,6 +16,12 @@ import type { ConnectedConfiguration, TokenType, WalletTransport } from "./types
 
 const NIGHT_TOKEN_TYPE = "0".repeat(64);
 const DEFAULT_STORAGE_KEY = "moonproof:wallet:v1";
+const DEFAULT_LOOPBACK_PROBE_CACHE_MS = 15_000;
+
+export interface DetectMidnightWalletsOptions {
+  /** Bypass the short-lived loopback probe cache and force a fresh probe. */
+  readonly force?: boolean;
+}
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -54,6 +60,11 @@ export interface MidnightWalletRegistryOptions {
   readonly includeBuiltins?: boolean;
   /** Window to scan for `window.midnight`; defaults to `globalThis.window`. */
   readonly targetWindow?: Window;
+  /**
+   * TTL in milliseconds for caching loopback (`127.0.0.1:6301/healthz`) probes across
+   * `detect()` calls; defaults to `15_000` (15s). Set to `0` to disable caching.
+   */
+  readonly loopbackProbeCacheMs?: number;
 }
 
 function defaultStorage(): StorageLike | null {
@@ -105,7 +116,13 @@ export class MidnightWalletRegistry {
   readonly #wallets = new Map<string, MidnightWalletAdapter>();
   readonly #storage: StorageLike | null;
   readonly #storageKey: string;
+  readonly #loopbackProbeCacheMs: number;
   readonly #listeners = new Set<() => void>();
+  readonly #loopbackProbeCache = new Map<
+    string,
+    { readonly available: boolean; readonly expiresAt: number }
+  >();
+  #detectInflight: Promise<readonly DetectedMidnightWallet[]> | null = null;
   #active: MidnightWalletAdapter | null = null;
   #transport: WalletTransport | null = null;
   #status: MidnightConnectionState = "disconnected";
@@ -125,6 +142,10 @@ export class MidnightWalletRegistry {
   ) {
     this.#storage = options.storage === undefined ? defaultStorage() : options.storage;
     this.#storageKey = options.storageKey ?? DEFAULT_STORAGE_KEY;
+    this.#loopbackProbeCacheMs = Math.max(
+      0,
+      options.loopbackProbeCacheMs ?? DEFAULT_LOOPBACK_PROBE_CACHE_MS,
+    );
 
     for (const wallet of wallets) {
       this.#wallets.set(wallet.id, wallet);
@@ -167,6 +188,8 @@ export class MidnightWalletRegistry {
 
   register(wallet: MidnightWalletAdapter): void {
     this.#wallets.set(wallet.id, wallet);
+    this.#loopbackProbeCache.delete(wallet.id);
+    this.#detectInflight = null;
     this.#notify();
   }
 
@@ -176,6 +199,8 @@ export class MidnightWalletRegistry {
       void this.disconnect();
     }
     this.#wallets.delete(walletId);
+    this.#loopbackProbeCache.delete(walletId);
+    this.#detectInflight = null;
     this.#notify();
   }
 
@@ -242,18 +267,58 @@ export class MidnightWalletRegistry {
     };
   }
 
-  /** Probe every registered + discovered wallet in parallel. */
-  async detect(): Promise<readonly DetectedMidnightWallet[]> {
-    const entries = this.wallets;
-    return Promise.all(
-      entries.map(async (wallet) => {
-        try {
-          return { wallet, available: await wallet.detect() };
-        } catch {
-          return { wallet, available: false };
-        }
-      }),
-    );
+  /** Probe every registered + discovered wallet in parallel, coalescing concurrent calls and caching loopback probes. */
+  async detect(
+    options?: DetectMidnightWalletsOptions,
+  ): Promise<readonly DetectedMidnightWallet[]> {
+    const force = options?.force === true;
+    if (!force && this.#detectInflight !== null) {
+      return this.#detectInflight;
+    }
+
+    const run = (async (): Promise<readonly DetectedMidnightWallet[]> => {
+      const entries = this.wallets;
+      const now = Date.now();
+      return Promise.all(
+        entries.map(async (wallet) => {
+          if (!force && wallet.kind === "loopback" && this.#loopbackProbeCacheMs > 0) {
+            const cached = this.#loopbackProbeCache.get(wallet.id);
+            if (cached !== undefined && cached.expiresAt > now) {
+              return { wallet, available: cached.available };
+            }
+          }
+          try {
+            const available = await wallet.detect();
+            if (wallet.kind === "loopback" && this.#loopbackProbeCacheMs > 0) {
+              this.#loopbackProbeCache.set(wallet.id, {
+                available,
+                expiresAt: Date.now() + this.#loopbackProbeCacheMs,
+              });
+            }
+            return { wallet, available };
+          } catch {
+            if (wallet.kind === "loopback" && this.#loopbackProbeCacheMs > 0) {
+              this.#loopbackProbeCache.set(wallet.id, {
+                available: false,
+                expiresAt: Date.now() + this.#loopbackProbeCacheMs,
+              });
+            }
+            return { wallet, available: false };
+          }
+        }),
+      );
+    })();
+
+    if (!force) {
+      this.#detectInflight = run;
+    }
+    try {
+      return await run;
+    } finally {
+      if (this.#detectInflight === run) {
+        this.#detectInflight = null;
+      }
+    }
   }
 
   /** Cancel an in-flight wallet connection (e.g. a long initial Midnight Preview sync). */

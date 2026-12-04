@@ -129,6 +129,7 @@ export type {
   WalletProviderOptions,
   WalletTransport,
   DetectedMidnightWallet,
+  DetectMidnightWalletsOptions,
   MidnightProviderDetail,
   MidnightSavedAccount,
   MidnightWalletAdapter,

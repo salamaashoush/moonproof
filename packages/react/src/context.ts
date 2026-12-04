@@ -21,6 +21,13 @@ import type {
   WalletUiTheme,
 } from "@moonproof/wallet-ui";
 
+export type ConnectModalHostKind = "modal" | "button";
+
+interface ModalHostEntry {
+  readonly id: string;
+  readonly kind: ConnectModalHostKind;
+}
+
 export interface MoonproofContextValue {
   readonly networkId: string;
   readonly registry: MidnightWalletRegistry;
@@ -30,6 +37,10 @@ export interface MoonproofContextValue {
   readonly openConnectModal: () => void;
   readonly closeConnectModal: () => void;
   readonly setConnectModalOpen: (open: boolean) => void;
+  /** ID of the single component that currently owns rendering the shared connect modal. */
+  readonly activeModalHostId: string | null;
+  /** Register an uncontrolled modal host (`"modal"` takes priority over `"button"`). */
+  readonly registerModalHost: (id: string, kind: ConnectModalHostKind) => () => void;
 }
 
 const MoonproofContext = createContext<MoonproofContextValue | null>(null);
@@ -69,6 +80,26 @@ export function MoonproofProvider(props: MoonproofProviderProps): ReactElement {
   } = props;
 
   const [connectModalOpen, setConnectModalOpen] = useState(false);
+  const [modalHosts, setModalHosts] = useState<readonly ModalHostEntry[]>([]);
+
+  const registerModalHost = useCallback((id: string, kind: ConnectModalHostKind): (() => void) => {
+    setModalHosts((prev) => {
+      if (prev.some((entry) => entry.id === id)) return prev;
+      return [...prev, { id, kind }];
+    });
+    return () => {
+      setModalHosts((prev) => {
+        if (!prev.some((entry) => entry.id === id)) return prev;
+        return prev.filter((entry) => entry.id !== id);
+      });
+    };
+  }, []);
+
+  const activeModalHostId = useMemo(() => {
+    const explicitModal = modalHosts.find((entry) => entry.kind === "modal");
+    if (explicitModal !== undefined) return explicitModal.id;
+    return modalHosts[0]?.id ?? null;
+  }, [modalHosts]);
 
   const ownedRegistryRef = useRef<MidnightWalletRegistry | null>(null);
   const registry = useMemo(() => {
@@ -97,8 +128,20 @@ export function MoonproofProvider(props: MoonproofProviderProps): ReactElement {
       openConnectModal,
       closeConnectModal,
       setConnectModalOpen,
+      activeModalHostId,
+      registerModalHost,
     }),
-    [networkId, registry, theme, branding, connectModalOpen, openConnectModal, closeConnectModal],
+    [
+      networkId,
+      registry,
+      theme,
+      branding,
+      connectModalOpen,
+      openConnectModal,
+      closeConnectModal,
+      activeModalHostId,
+      registerModalHost,
+    ],
   );
 
   return createElement(MoonproofContext.Provider, { value }, children);

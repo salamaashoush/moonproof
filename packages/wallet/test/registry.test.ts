@@ -169,4 +169,70 @@ describe("MidnightWalletRegistry", () => {
     expect(pairing.sessionId).toHaveLength(32);
     expect(pairing.publicKeyHex).toHaveLength(64);
   });
+
+  test("detect() coalesces concurrent calls and caches loopback probes until force: true", async () => {
+    let loopbackProbes = 0;
+    let embeddedProbes = 0;
+    let loopbackOnline = false;
+
+    const loopbackAdapter: MidnightWalletAdapter = {
+      id: "moonproof-desktop",
+      name: "Moonproof Desktop",
+      kind: "loopback",
+      async detect() {
+        loopbackProbes++;
+        await new Promise((r) => setTimeout(r, 15));
+        return loopbackOnline;
+      },
+      async connect(networkId) {
+        return mockTransport(networkId);
+      },
+    };
+
+    const embeddedAdapter: MidnightWalletAdapter = {
+      id: "embedded-wallet",
+      name: "Embedded",
+      kind: "embedded",
+      async detect() {
+        embeddedProbes++;
+        return true;
+      },
+      async connect(networkId) {
+        return mockTransport(networkId);
+      },
+    };
+
+    const registry = new MidnightWalletRegistry([loopbackAdapter, embeddedAdapter], {
+      discover: false,
+      includeBuiltins: false,
+      storage: null,
+      loopbackProbeCacheMs: 15_000,
+    });
+
+    // 8 concurrent detect() calls must coalesce into 1 probe each.
+    const batch = await Promise.all(Array.from({ length: 8 }, () => registry.detect()));
+    expect(loopbackProbes).toBe(1);
+    expect(embeddedProbes).toBe(1);
+    for (const res of batch) {
+      expect(res.find((w) => w.wallet.id === "moonproof-desktop")?.available).toBe(false);
+      expect(res.find((w) => w.wallet.id === "embedded-wallet")?.available).toBe(true);
+    }
+
+    // Sequential detect() within TTL reuses cached loopback result without re-probing loopback.
+    loopbackOnline = true;
+    const second = await registry.detect();
+    expect(loopbackProbes).toBe(1);
+    expect(embeddedProbes).toBe(2);
+    expect(second.find((w) => w.wallet.id === "moonproof-desktop")?.available).toBe(false);
+
+    // Forced detect({ force: true }) bypasses cache and sees updated loopback state.
+    const forced = await registry.detect({ force: true });
+    expect(loopbackProbes).toBe(2);
+    expect(forced.find((w) => w.wallet.id === "moonproof-desktop")?.available).toBe(true);
+
+    // Subsequent normal detect() sees the newly cached true result.
+    const third = await registry.detect();
+    expect(loopbackProbes).toBe(2);
+    expect(third.find((w) => w.wallet.id === "moonproof-desktop")?.available).toBe(true);
+  });
 });

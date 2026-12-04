@@ -26,7 +26,8 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "check": "node build.mjs"
+    "check": "node build.mjs",
+    "test": "bun test"
   },
   "dependencies": {
     "@moonproof/wallet": "workspace:*",
