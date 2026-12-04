@@ -367,7 +367,7 @@ function generateLlmsFiles(): void {
   const llmsLines: string[] = [
     '# Moonproof',
     '',
-    '> Complete native platform for Midnight: universal wallet & React UI stack, 5-platform desktop/mobile wallet app, zero-key Chrome MV3 extension, 14-route HTTP wallet server, 3-worker Web Playground IDE, MoonVM register bytecode, direct MoonIr to ZKIR v3.2 compiler, native Halo2 proof server, circuit simulator with invariant shrinking, MP001–MP005 privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, and 9-language SDKs.',
+    '> Complete native platform for Midnight: universal wallet & React UI stack, 5-platform desktop/mobile wallet app, zero-key Chrome MV3 extension, 14-route HTTP wallet server, 3-worker Web Playground IDE, MoonVM, direct MoonIr to ZKIR v3.2 compiler, native Halo2 proof server, circuit simulator with invariant shrinking, MP001–MP005 privacy auditor, 5D circuit/DUST profiler, Node-free Compact package manager, and 9-language SDKs.',
     '',
     'Full concatenated documentation for LLMs: /llms-full.txt',
     '',

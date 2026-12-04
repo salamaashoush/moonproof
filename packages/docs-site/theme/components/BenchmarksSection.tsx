@@ -69,7 +69,7 @@ export function BenchmarksSection() {
               <span className="mp-bench-tag">
                 {mode === 'agentic'
                   ? 'Baseline vs MCP + Skills'
-                  : 'AST Interpreter vs MoonVM'}
+                  : 'MoonVM & ZKIR v3.2'}
               </span>
             </div>
 
@@ -155,53 +155,6 @@ export function BenchmarksSection() {
                 </>
               ) : (
                 <>
-                  <div className="mp-metric-rows">
-                    <div className="mp-metric-row">
-                      <div className="mp-metric-top">
-                        <span className="mp-metric-label">
-                          Read circuit throughput (MoonVM vs AST)
-                        </span>
-                        <span className="mp-metric-delta">
-                          <span className="mp-metric-old">1.0×</span>{' '}
-                          <span aria-hidden="true">→</span>{' '}
-                          <span className="mp-metric-new">19× faster</span>
-                        </span>
-                      </div>
-                      <div className="mp-bar-stack">
-                        <div className="mp-bar-track">
-                          <div className="mp-bar-base" style={{ width: '5.3%' }} />
-                        </div>
-                        <div className="mp-bar-track">
-                          <div className="mp-bar-win" style={{ width: '100%' }} />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mp-metric-row">
-                      <div className="mp-metric-top">
-                        <span className="mp-metric-label">
-                          Constructor execution (MoonVM vs AST)
-                        </span>
-                        <span className="mp-metric-delta">
-                          <span className="mp-metric-old">1.0×</span>{' '}
-                          <span aria-hidden="true">→</span>{' '}
-                          <span className="mp-metric-new">7.6× faster</span>
-                        </span>
-                      </div>
-                      <div className="mp-bar-stack">
-                        <div className="mp-bar-track">
-                          <div
-                            className="mp-bar-base"
-                            style={{ width: '13.2%' }}
-                          />
-                        </div>
-                        <div className="mp-bar-track">
-                          <div className="mp-bar-win" style={{ width: '100%' }} />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
                   <div className="mp-bench-minis">
                     <div className="mp-bench-mini">
                       <div className="mp-bench-mini-val">-1 bit k</div>
@@ -212,15 +165,15 @@ export function BenchmarksSection() {
                     <div className="mp-bench-mini">
                       <div className="mp-bench-mini-val">16 / 16</div>
                       <div className="mp-bench-mini-label">
-                        Direct ZKIR v3.2 fixture parity &amp; 3-way conformance
+                        Direct ZKIR v3.2 fixture parity
                       </div>
                     </div>
                   </div>
 
                   <p className="mp-bench-note">
-                    MoonVM compiles <code>MoonIr</code> into register bytecode
-                    with bit-identical Ledger 9 state transitions across all 16
-                    conformance fixtures.
+                    MoonVM runs every contract in the official Compact corpus
+                    against <code>@midnight-ntwrk/compact-runtime</code>, with
+                    identical Ledger 9 state transitions.
                   </p>
                 </>
               )}

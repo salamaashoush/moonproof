@@ -98,7 +98,6 @@ fn main() -> Result<()> {
     let both_failed: usize = reports.iter().map(|r| r.counts.both_failed).sum();
     let skipped: usize = reports.iter().map(|r| r.counts.skipped).sum();
     let findings: Vec<_> = reports.iter().flat_map(|r| &r.findings).collect();
-    let interpreted: usize = reports.iter().map(|r| r.interpreted.len()).sum();
     println!(
         "compiled {} (compactc rejected {rejected}) in {compile_time:.1?}; ran in {run_time:.1?} \
          against compact-runtime {}",
@@ -107,7 +106,7 @@ fn main() -> Result<()> {
     );
     println!(
         "exported circuits {circuits}: {matched} match, {both_failed} fail in both, \
-         {skipped} skipped; {} findings; {interpreted} circuits without bytecode; report {}",
+         {skipped} skipped; {} findings; report {}",
         findings.len(),
         report_path.display()
     );

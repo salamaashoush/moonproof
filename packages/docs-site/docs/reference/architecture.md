@@ -44,14 +44,14 @@ flowchart TB
   class VM,ZKIR,AUD,CG mpSlate
 ```
 
-### MoonVM register bytecode executor
+### MoonVM
 
-`moonproof-vm` executes `MoonIr` contracts through `VmSession` and a lazy flat register-slot bytecode compiler (`crates/vm/src/ir/bytecode.rs`):
+`moonproof-vm` executes `MoonIr` contracts with one interpreter (`crates/vm/src/ir/interp.rs`) over a `VmSession` holding the contract's Ledger 9 state:
 
-- **Lazy register compilation:** On first invocation, each circuit and constructor body compiles into a dense slice of fixed-size register instructions executing over a thread-local pooled `Vec<VmVal>` stack, removing AST recursion and per-variable hash map lookups on hot paths.
-- **Compact inline `VmVal`:** Common Compact scalar shapes (`Null`, `Bool`, `Int`, and 32-byte `Field` / `Bytes<32>` values) stay inline with zero heap allocation, while vectors and structs use `Arc<[T]>` slices for `O(1)` cloning and indexed field access.
-- **Direct `FabPlan` encoding:** Precompiled `FabPlan` descriptors encode and decode Midnight `AlignedValue` atoms directly without repeatedly traversing type metadata.
-- **Performance with deterministic AST fallback:** Benchmarks against the AST walker show **19x faster reads** and **7.6x faster constructors**. MoonVM executes the register bytecode path whenever `trace_level == TraceLevel::Off && coverage.is_none()`. When a circuit contains an unsupported or experimental IR construct, or whenever execution tracing (`TraceLevel != Off`) or `IrCoverageCollector` is active, MoonVM routes transparently through the instrumented AST walker (`interp.rs`) with bit-identical Ledger 9 state and transcript equivalence.
+- **Precompiled ledger queries:** each ledger operation's VM-op recipe is compiled once per contract and replayed against the session, so a circuit pays for Ledger 9 work, not for re-reading the IR.
+- **Direct `FabPlan` encoding:** precompiled `FabPlan` descriptors encode and decode Midnight `AlignedValue` atoms without re-traversing type metadata.
+- **Tracing and coverage on the same path:** `ExecutionTrace` and `IrCoverageCollector` hook the interpreter itself, so a traced or covered run executes exactly what an untraced one does.
+- **Where the time goes:** a typical circuit spends 80 to 95% of its time in Poseidon hashing (`persistentHash`, Merkle-tree inserts) inside the Ledger 9 crates, the same cost the official runtime pays.
 
 ### Direct `MoonIr` to ZKIR v3.2 compiler
 
@@ -107,7 +107,7 @@ See the [Circuit Simulator & Invariants guide](/guides/simulator) for usage exam
 | Layer | Crates & packages | Responsibility |
 | --- | --- | --- |
 | **Ledger Isolation** | `crates/ledger` | Sole workspace crate allowed to depend on upstream `midnight-*` crates. Re-exports the ledger 9 crates under names without a version. |
-| **Runtime & MoonVM** | `crates/ir`, `crates/vm`, `crates/witness-adapters` | `MoonIr` schema v1–v3 CBOR model and `FieldLayout`, MoonVM register bytecode executor, zero-cost-when-off `ExecutionTrace` and `IrCoverageCollector`, ADT ledger ops, reusable witness adapters, and WASM-safe execution. |
+| **Runtime & MoonVM** | `crates/ir`, `crates/vm`, `crates/witness-adapters` | `MoonIr` CBOR model and `FieldLayout`, the MoonVM interpreter, zero-cost-when-off `ExecutionTrace` and `IrCoverageCollector`, ADT ledger ops, reusable witness adapters, and WASM-safe execution. |
 | **Direct ZKIR Compiler & Lifter** | `crates/zkir-compiler`, `crates/compact-lift`, `crates/compactc-runner` | Direct `MoonIr` to ZKIR v3.2 lowering, OXC-backed lifter from stock `contract/index.js` to `MoonIr` v2, and pinned `compactc` runner with `COMPACT_PATH` wiring. |
 | **Zero-Ledger Privacy & Playground** | `crates/privacy-audit`, `crates/playground-wasm` | Standalone zero-ledger `MP001`–`MP005` static taint analyzer and browser WASM bundle powering the in-browser Midnight Playground (simulation, LSP, audit, profiling, codegen). |
 | **Prover & Proof Server** | `crates/prover`, `crates/proof-backend`, `crates/proof-server` | Native Halo2/ZKIR proving engine, SRS and ZSwap/DUST key resolution, local/remote backend trait, and Axum HTTP proof server (11 routes). |

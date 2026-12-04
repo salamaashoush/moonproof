@@ -34,19 +34,16 @@ use crate::error::{ContractRuntimeError, Result as RuntimeResult};
 use crate::executable::{
     CircuitCallContext, ConstructorContext, ExecuteCircuitResult, InitializeResult,
 };
-use crate::ir::bytecode::BytecodeVm;
-use crate::ir::descriptor::encode_literal;
 use crate::ir::error::{IrDriverError, Result};
 use crate::ir::index::IrIndex;
 use crate::ir::interp::{
-    empty_contract_state, empty_effects, encode_input, encode_input_with_index,
-    encode_output_with_index, run_statement, InterpState, VarMap, VmSession,
+    empty_contract_state, empty_effects, encode_input_with_index, encode_output_with_index,
+    run_statement, InterpState, VarMap, VmSession,
 };
 use crate::ir::state_value::build_state_value;
 use crate::ir::vm_decode::{
     analyze_ops, decode_op, CompiledLedgerQuery, CompiledQueryBody, EvalScope, QueryFlags,
 };
-use crate::ir::vm_val::VmVal;
 use crate::ir::witnesses::Witnesses;
 use crate::zswap_local::CompactZswapLocalState;
 
@@ -194,28 +191,6 @@ impl<W: Witnesses + 'static> MoonVm<W> {
         &self.ir
     }
 
-    /// The circuits (and `"constructor"`) the bytecode compiler cannot
-    /// take, which `MoonVM` runs on the AST interpreter instead. Compiles
-    /// every body to find out, so a later call of any of them is cached.
-    #[must_use]
-    pub fn interpreted_circuits(&self) -> Vec<String> {
-        let mut out: Vec<String> = (0..self.ir.circuits.len())
-            .filter(|&i| self.index.compiled_circuit(&self.ir, i).is_none())
-            .map(|i| self.ir.circuits[i].name.clone())
-            .collect();
-        let ctor_is_noop = matches!(self.ir.constructor.body, moonproof_ir::ir::Statement::Noop);
-        if !ctor_is_noop && self.index.compiled_constructor(&self.ir).is_none() {
-            out.insert(0, "constructor".to_owned());
-        }
-        out
-    }
-
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn index(&self) -> &IrIndex {
-        &self.index
-    }
-
     /// Attach verifier keys to be embedded into the
     /// `ContractOperation` table during `initialize`. Map is keyed by
     /// circuit name (matching the IR's `circuits[].name` and the
@@ -356,23 +331,13 @@ impl<W: Witnesses + 'static> MoonVm<W> {
         ctx: ConstructorContext,
         args: Value,
     ) -> RuntimeResult<InitializeResult> {
-        self.initialize_inner(ctx, &args, true)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn initialize_ast_only(
-        &self,
-        ctx: ConstructorContext,
-        args: &Value,
-    ) -> RuntimeResult<InitializeResult> {
-        self.initialize_inner(ctx, args, false)
+        self.initialize_inner(ctx, &args)
     }
 
     fn initialize_inner(
         &self,
         ctx: ConstructorContext,
         args: &Value,
-        use_bytecode: bool,
     ) -> RuntimeResult<InitializeResult> {
         // Reuse the cached skeleton StateValue and registered operations MPT
         // (rebuilt only when verifier keys change).
@@ -391,48 +356,14 @@ impl<W: Witnesses + 'static> MoonVm<W> {
                 })?,
         };
 
-        let body = &self.ir.constructor.body;
-        let body_is_noop = matches!(body, moonproof_ir::ir::Statement::Noop);
-        let compiled_ctor = if use_bytecode && !body_is_noop {
-            self.index.compiled_constructor(&self.ir)
-        } else {
-            None
-        };
-        if use_bytecode && !body_is_noop && compiled_ctor.is_none() {
-            tracing::debug!(
-                "MoonVM: no bytecode for the constructor; running it on the interpreter"
-            );
-        }
-
-        let init_ops_need_args = self.init_ops_need_args();
-        let args_map = if init_ops_need_args || (!body_is_noop && compiled_ctor.is_none()) {
-            Some(
-                bind_args(&self.ir.constructor.arguments, args, "constructor")
-                    .map_err(driver_to_runtime_err)?,
-            )
-        } else {
-            None
-        };
-        let args_vm = if let Some(compiled) = compiled_ctor {
-            Some((
-                compiled,
-                bind_args_vm(&self.ir.constructor.arguments, args, "constructor")
-                    .map_err(driver_to_runtime_err)?,
-            ))
-        } else {
-            if args_map.is_none() {
-                let _ = bind_args_vm(&self.ir.constructor.arguments, args, "constructor")
-                    .map_err(driver_to_runtime_err)?;
-            }
-            None
-        };
+        let args_map = bind_args(&self.ir.constructor.arguments, args, "constructor")
+            .map_err(driver_to_runtime_err)?;
 
         let mut vm_session = VmSession::from_state_value(skeleton_data.clone());
-        let empty_args = VarMap::default();
         self.run_init_ops_on_session(
             &mut vm_session,
             &skeleton_data,
-            args_map.as_ref().unwrap_or(&empty_args),
+            &args_map,
             dummy_address,
             constructor_time,
         )?;
@@ -444,7 +375,6 @@ impl<W: Witnesses + 'static> MoonVm<W> {
             constructor_time,
             ctx.initial_private_state,
             CompactZswapLocalState::empty(ctx.coin_public_key),
-            args_vm,
             args_map,
         )?;
 
@@ -470,36 +400,11 @@ impl<W: Witnesses + 'static> MoonVm<W> {
         constructor_time: Timestamp,
         private_state: Value,
         zswap_state: CompactZswapLocalState,
-        args_vm: Option<(&crate::ir::bytecode::CompiledCircuit, Vec<VmVal>)>,
-        args_map: Option<VarMap>,
+        args_map: VarMap,
     ) -> RuntimeResult<(StateValue<InMemoryDB>, Value, CompactZswapLocalState)> {
         let body = &self.ir.constructor.body;
         if matches!(body, moonproof_ir::ir::Statement::Noop) {
             return Ok((vm_session.into_state_value(), private_state, zswap_state));
-        }
-        if let Some((compiled, ctor_args_vm)) = args_vm {
-            let mut vm = BytecodeVm::new(
-                &self.ir,
-                &self.index,
-                empty_contract_state(),
-                dummy_address,
-                private_state,
-                0,
-                self.witnesses.clone() as Arc<dyn crate::witnesses::Witnesses>,
-                Vec::new(),
-                zswap_state,
-                constructor_time,
-                None,
-                None,
-                Some(vm_session),
-            );
-            vm.run_root(compiled, ctor_args_vm)
-                .map_err(driver_to_runtime_err)?;
-            let final_state = vm
-                .vm_session
-                .take()
-                .map_or(skeleton_data, VmSession::into_state_value);
-            return Ok((final_state, vm.private_state, vm.next_zswap_local_state));
         }
         let mut state = InterpState {
             ir: &self.ir,
@@ -508,7 +413,7 @@ impl<W: Witnesses + 'static> MoonVm<W> {
             contract_address: dummy_address,
             private_state,
             locals: VarMap::default(),
-            args: args_map.unwrap_or_default(),
+            args: args_map,
             public_transcript: Vec::new(),
             private_transcript_outputs: Vec::new(),
             popeq_read_results: Vec::new(),
@@ -538,18 +443,6 @@ impl<W: Witnesses + 'static> MoonVm<W> {
             state.private_state,
             state.next_zswap_local_state,
         ))
-    }
-
-    fn init_ops_need_args(&self) -> bool {
-        self.ir.constructor.init_ops.iter().any(|expr| {
-            let moonproof_ir::ir::Expression::AdtOp(inv) = expr else {
-                return true;
-            };
-            match self.index.compiled_query(&self.ir, &inv.vm_ops) {
-                Some(q) => !matches!(q.body, CompiledQueryBody::Static(_)),
-                None => true,
-            }
-        })
     }
 
     fn run_init_ops_on_session(
@@ -905,68 +798,6 @@ impl<W: Witnesses + 'static> MoonVm<W> {
         })))
     }
 
-    #[cfg(test)]
-    pub(crate) fn execute_call_tree_ast_only<R: Rng + CryptoRng>(
-        &self,
-        rng: &mut R,
-        circuit_name: &str,
-        ctx: CircuitCallContext,
-        args: &Value,
-        session: &mut CrossContractSession,
-    ) -> RuntimeResult<CallTreeOutcome> {
-        let seed = StdRng::from_rng(rng).map_err(|e| {
-            driver_to_runtime_err(IrDriverError::CrossContract(format!(
-                "seeding the call tree's randomness: {e}"
-            )))
-        })?;
-        let (mut run, witnesses) =
-            session.start_run(self.witnesses.clone() as Arc<dyn Witnesses>, seed);
-        run.active.push(ctx.contract_address);
-        let outcome = self.run_circuit_inner(
-            circuit_name,
-            ctx,
-            args,
-            witnesses.clone() as Arc<dyn Witnesses>,
-            Some(&mut run),
-            crate::trace::TraceLevel::Off,
-            None,
-            None,
-            false,
-        );
-        session
-            .finish_run(&witnesses)
-            .map_err(driver_to_runtime_err)?;
-        if let Some(address) = run.required {
-            return Ok(CallTreeOutcome::CalleeRequired(address));
-        }
-        let root = outcome.map_err(driver_to_runtime_err)?;
-        Ok(CallTreeOutcome::Executed(Box::new(CallTreeResult {
-            root,
-            callees: run.calls,
-        })))
-    }
-
-    #[cfg(test)]
-    pub(crate) fn run_circuit_ast_only(
-        &self,
-        circuit_name: &str,
-        ctx: CircuitCallContext,
-        args: &Value,
-        call_tree: Option<&mut CallTreeRun>,
-    ) -> Result<ExecuteCircuitResult> {
-        self.run_circuit_inner(
-            circuit_name,
-            ctx,
-            args,
-            self.witnesses.clone() as Arc<dyn Witnesses>,
-            call_tree,
-            crate::trace::TraceLevel::Off,
-            None,
-            None,
-            false,
-        )
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn run_circuit(
         &self,
@@ -976,51 +807,14 @@ impl<W: Witnesses + 'static> MoonVm<W> {
         witnesses: Arc<dyn Witnesses>,
         call_tree: Option<&mut CallTreeRun>,
         trace_level: crate::trace::TraceLevel,
-        trace: Option<&mut crate::trace::ExecutionTrace>,
-        coverage: Option<&mut crate::coverage::IrCoverageCollector>,
-    ) -> Result<ExecuteCircuitResult> {
-        self.run_circuit_inner(
-            circuit_name,
-            ctx,
-            args,
-            witnesses,
-            call_tree,
-            trace_level,
-            trace,
-            coverage,
-            true,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn run_circuit_inner(
-        &self,
-        circuit_name: &str,
-        ctx: CircuitCallContext,
-        args: &Value,
-        witnesses: Arc<dyn Witnesses>,
-        call_tree: Option<&mut CallTreeRun>,
-        trace_level: crate::trace::TraceLevel,
         mut trace: Option<&mut crate::trace::ExecutionTrace>,
         coverage: Option<&mut crate::coverage::IrCoverageCollector>,
-        use_bytecode: bool,
     ) -> Result<ExecuteCircuitResult> {
         let circuit_idx = self
             .index
             .first_circuit_index(&self.ir, circuit_name)
             .ok_or_else(|| IrDriverError::UnknownCircuit(circuit_name.to_string()))?;
         let circuit = &self.ir.circuits[circuit_idx];
-
-        if use_bytecode && trace_level == crate::trace::TraceLevel::Off && coverage.is_none() {
-            if let Some(compiled) = self.index.compiled_circuit(&self.ir, circuit_idx) {
-                return self
-                    .run_circuit_bytecode(circuit, compiled, ctx, args, witnesses, call_tree);
-            }
-            tracing::debug!(
-                circuit = %circuit.name,
-                "MoonVM: no bytecode for this circuit; running it on the interpreter"
-            );
-        }
 
         let args_map = bind_args(&circuit.arguments, args, &circuit.name)?;
         let tracing_active = trace_level.is_enabled() && trace.is_some();
@@ -1115,122 +909,6 @@ impl<W: Witnesses + 'static> MoonVm<W> {
             trace: None,
         })
     }
-
-    fn run_circuit_bytecode(
-        &self,
-        circuit: &moonproof_ir::ir::CircuitBody,
-        compiled: &crate::ir::bytecode::CompiledCircuit,
-        ctx: CircuitCallContext,
-        args: &Value,
-        witnesses: Arc<dyn Witnesses>,
-        call_tree: Option<&mut CallTreeRun>,
-    ) -> Result<ExecuteCircuitResult> {
-        let args_vm = bind_args_vm(&circuit.arguments, args, &circuit.name)?;
-        let transcript_cap = self.index.estimated_transcript_ops(&self.ir, circuit);
-        let coin_commitments = if self.coin_commitments.is_empty() {
-            Vec::new()
-        } else {
-            (*self.coin_commitments).clone()
-        };
-
-        let mut vm = BytecodeVm::new(
-            &self.ir,
-            &self.index,
-            ctx.contract_state,
-            ctx.contract_address,
-            ctx.private_state,
-            transcript_cap,
-            witnesses,
-            coin_commitments,
-            CompactZswapLocalState::empty(ctx.coin_public_key),
-            ctx.tblock,
-            None,
-            call_tree,
-            None,
-        );
-
-        let result_vm = vm.run_root(compiled, args_vm)?;
-        vm.sync_vm_session()?;
-
-        let io_plan = self.index.circuit_io_plan(&self.ir, circuit);
-        let input_av = if let Some(plan) = io_plan.and_then(|io| io.input.as_ref()) {
-            plan.encode_vm_vals(&circuit.name, &vm.regs[..circuit.arguments.len()])?
-        } else {
-            let args_map = bind_args(&circuit.arguments, args, &circuit.name)?;
-            encode_input(circuit, &args_map)?
-        };
-        let output_av = if matches!(
-            &circuit.result_type,
-            moonproof_ir::ir::TypeDescriptor::Tuple { types } if types.is_empty()
-        ) {
-            moonproof_ledger::base_crypto::fab::AlignedValue::concat(std::iter::empty::<
-                &moonproof_ledger::base_crypto::fab::AlignedValue,
-            >())
-        } else if let Some(plan) = io_plan.and_then(|io| io.output.as_ref()) {
-            plan.encode_vm_val(&result_vm)?
-        } else {
-            encode_literal(&circuit.result_type, &result_vm.to_runtime_value())?
-        };
-        let result_value = result_vm.into_runtime_value();
-
-        Ok(ExecuteCircuitResult {
-            next_contract_state: vm.contract_state,
-            next_private_state: vm.private_state,
-            next_zswap_local_state: vm.next_zswap_local_state,
-            emitted_events: vm.emitted_events,
-            input: input_av,
-            output: output_av,
-            result: result_value,
-            public_transcript: vm.public_transcript,
-            private_transcript_outputs: vm.private_transcript_outputs,
-            popeq_read_results: vm.popeq_read_results,
-            effects: vm.effects,
-            trace: None,
-        })
-    }
-}
-
-/// Bind a JSON `args` Value directly into positional [`VmVal`] register slots
-/// without allocating a `VarMap` or cloning argument names.
-fn bind_args_vm(defs: &[Argument], args: &Value, context: &str) -> Result<Vec<VmVal>> {
-    if defs.is_empty() {
-        return Ok(Vec::new());
-    }
-    if defs.len() == 1 {
-        return Ok(vec![VmVal::from_runtime_value(args)]);
-    }
-    let mut out = Vec::with_capacity(defs.len());
-    match args {
-        Value::Array(arr) => {
-            if arr.len() != defs.len() {
-                return Err(IrDriverError::ArgCount {
-                    context: format!("{context} (positional)"),
-                    expected: defs.len(),
-                    got: arr.len(),
-                });
-            }
-            for v in arr {
-                out.push(VmVal::from_runtime_value(v));
-            }
-        }
-        Value::Object(map) => {
-            for arg in defs {
-                let v = map.get(&arg.name).ok_or_else(|| IrDriverError::ArgCount {
-                    context: format!("{context} arg '{}'", arg.name),
-                    expected: defs.len(),
-                    got: map.len(),
-                })?;
-                out.push(VmVal::from_runtime_value(v));
-            }
-        }
-        _ => {
-            return Err(IrDriverError::TypeMismatch(format!(
-                "{context} expects {} args (use Array or Object); got {args}",
-                defs.len()
-            )));
-        }
-    }
-    Ok(out)
 }
 
 /// Bind a JSON `args` Value to a `name → Value` map, validating

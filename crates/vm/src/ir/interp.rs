@@ -5544,8 +5544,8 @@ mod tests {
         let (exec, state) = init_empty(ir, coin_pk).await;
 
         for &(name, maxval, _) in cases {
-            // Both bytecode VM (no coverage) and tree-walk interpreter (coverage enabled)
-            // must accept `maxval` and reject `maxval + 1`.
+            // Untraced and traced runs must both accept `maxval` and
+            // reject `maxval + 1`.
             let at_max = uint_value(maxval);
             let over_max = uint_value(maxval + 1);
 
@@ -5564,7 +5564,7 @@ mod tests {
                 maxval + 1
             );
 
-            // Exercise tree-walk interpreter via `execute_circuit_traced`.
+            // The same through `execute_circuit_traced`.
             let mut trace = crate::trace::ExecutionTrace::default();
             let res_interp = exec
                 .execute_circuit_traced(

@@ -176,7 +176,7 @@ layout: default
 flowchart LR
   SRC["Stock compactc 0.36\ncontract/index.js"] --> OXC["moonproof-compact-lift\nOXC Zero-Clone AST"]
   OXC --> IR["Canonical\ncontract.mpir"]
-  IR --> EXEC["MoonVM\nbytecode VM + interpreter"]
+  IR --> EXEC["MoonVM\ninterpreter"]
   UP["Official\ncompact-runtime@0.22"] --> DIFF{"Conformance\n405-contract official corpus"}
   EXEC --> DIFF
 

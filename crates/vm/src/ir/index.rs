@@ -14,7 +14,6 @@ use moonproof_ir::ir::{
 };
 use rustc_hash::{FxBuildHasher, FxHashMap};
 
-use super::bytecode::{compile_circuit, compile_constructor, CompiledCircuit};
 use super::descriptor::{CircuitInputPlan, FabPlan};
 use super::vm_decode::{compile_vm_ops, CompiledLedgerQuery};
 
@@ -63,8 +62,6 @@ pub struct IrIndex {
     witness_result_plans: Vec<OnceLock<Option<FabPlan>>>,
     native_idx_by_ptr: FxHashMap<usize, usize>,
     native_plans: Vec<OnceLock<NativeFabPlans>>,
-    compiled_circuits: Vec<OnceLock<Option<CompiledCircuit>>>,
-    compiled_constructor: OnceLock<Option<CompiledCircuit>>,
 }
 
 impl IrIndex {
@@ -155,11 +152,6 @@ impl IrIndex {
             estimated_transcript_ops.push(total.min(MAX_TRANSCRIPT_CAPACITY_HINT));
         }
 
-        let mut compiled_circuits = Vec::with_capacity(ir.circuits.len());
-        for _ in 0..ir.circuits.len() {
-            compiled_circuits.push(OnceLock::new());
-        }
-
         Self {
             ir_ptr,
             witnesses_by_name,
@@ -175,8 +167,6 @@ impl IrIndex {
             witness_result_plans,
             native_idx_by_ptr,
             native_plans,
-            compiled_circuits,
-            compiled_constructor: OnceLock::new(),
         }
     }
 
@@ -356,76 +346,11 @@ impl IrIndex {
 
     #[inline]
     #[must_use]
-    pub(crate) fn witness_index(&self, ir: &MoonIr, name: &str) -> Option<usize> {
-        if !self.matches_ir(ir) {
-            return None;
-        }
-        self.witnesses_by_name.get(name).copied()
-    }
-
-    #[inline]
-    #[must_use]
-    pub(crate) fn witness_result_plan_by_index(&self, ir: &MoonIr, idx: usize) -> Option<&FabPlan> {
-        if !self.matches_ir(ir) {
-            return None;
-        }
-        let witness = ir.witnesses.get(idx)?;
-        self.witness_result_plans
-            .get(idx)?
-            .get_or_init(|| FabPlan::compile(&witness.result_type))
-            .as_ref()
-    }
-
-    #[inline]
-    #[must_use]
-    pub(crate) fn native_index_by_uniq(&self, ir: &MoonIr, uniq: u64) -> Option<usize> {
-        if !self.matches_ir(ir) {
-            return None;
-        }
-        self.natives_by_uniq.get(&uniq).copied()
-    }
-
-    #[inline]
-    #[must_use]
-    pub(crate) fn circuit_index_by_uniq(&self, ir: &MoonIr, uniq: u64) -> Option<usize> {
-        if !self.matches_ir(ir) {
-            return None;
-        }
-        self.circuits_by_uniq.get(&uniq).copied()
-    }
-
-    #[inline]
-    #[must_use]
     pub(crate) fn first_circuit_index(&self, ir: &MoonIr, name: &str) -> Option<usize> {
         if !self.matches_ir(ir) {
             return None;
         }
         self.circuits_by_name.get(name)?.first().copied()
-    }
-
-    /// Lazily compile and return the flat register bytecode for `ir.circuits[idx]`.
-    #[inline]
-    #[must_use]
-    pub(crate) fn compiled_circuit(&self, ir: &MoonIr, idx: usize) -> Option<&CompiledCircuit> {
-        if !self.matches_ir(ir) {
-            return None;
-        }
-        let circuit = ir.circuits.get(idx)?;
-        let slot = self.compiled_circuits.get(idx)?;
-        slot.get_or_init(|| compile_circuit(ir, self, circuit))
-            .as_ref()
-    }
-
-    /// Lazily compile and return the flat register bytecode for `ir.constructor`.
-    #[inline]
-    #[must_use]
-    pub(crate) fn compiled_constructor(&self, ir: &MoonIr) -> Option<&CompiledCircuit> {
-        if !self.matches_ir(ir) {
-            return None;
-        }
-        self.compiled_constructor
-            .get_or_init(|| compile_constructor(ir, self, &ir.constructor))
-            .as_ref()
     }
 }
 

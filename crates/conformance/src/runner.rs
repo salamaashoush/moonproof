@@ -16,7 +16,7 @@ use moonproof_ledger::onchain_runtime::state::ContractState;
 use moonproof_ledger::serialize::{tagged_deserialize, tagged_serialize};
 use moonproof_vm::executable::{CircuitCallContext, ConstructorContext, ExecuteCircuitResult};
 use moonproof_vm::types::CoinPublicKey;
-use moonproof_vm::{CompactZswapLocalState, MoonVm, TraceLevel};
+use moonproof_vm::{CompactZswapLocalState, MoonVm};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -45,8 +45,6 @@ pub enum FindingKind {
     OracleFails,
     /// Both succeed with different state or output.
     ResultDiffers,
-    /// The bytecode VM and the AST interpreter disagree.
-    ExecutorsDisagree,
 }
 
 impl fmt::Display for FindingKind {
@@ -57,7 +55,6 @@ impl fmt::Display for FindingKind {
             Self::MoonproofFails => "moonproof-fails",
             Self::OracleFails => "oracle-fails",
             Self::ResultDiffers => "result-differs",
-            Self::ExecutorsDisagree => "executors-disagree",
         })
     }
 }
@@ -97,9 +94,6 @@ pub struct ContractReport {
     pub counts: Counts,
     pub findings: Vec<Finding>,
     pub skips: Vec<String>,
-    /// Circuits `MoonVM` runs on the interpreter because the bytecode
-    /// compiler cannot take them.
-    pub interpreted: Vec<String>,
 }
 
 type Outcome = Result<(Vec<u8>, Vec<String>), String>;
@@ -134,7 +128,6 @@ pub fn run_contract(
         return report;
     };
     let exec = exec_for(&ir);
-    report.interpreted = exec.interpreted_circuits();
     let run = Run {
         contract_js: dir
             .join("contract")
@@ -277,8 +270,8 @@ impl Run<'_> {
         }
     }
 
-    /// Run `name` on the bytecode VM, the AST interpreter and the
-    /// official runtime from the same state.
+    /// Run `name` on `MoonVM` and the official runtime from the same
+    /// state.
     fn circuit(
         &mut self,
         name: &str,
@@ -296,29 +289,12 @@ impl Run<'_> {
             coin_public_key: CoinPublicKey(COIN_PUBLIC_KEY),
             tblock: Timestamp::from_secs(BLOCK_TIME),
         };
-        let bytecode = outcome(catch(|| {
+        let mine = outcome(catch(|| {
             self.rt
                 .block_on(self.exec.execute_circuit(name, ctx(), args.clone()))
         }));
-        let ast = outcome(catch(|| {
-            self.rt.block_on(self.exec.execute_circuit_traced(
-                name,
-                ctx(),
-                args.clone(),
-                TraceLevel::Calls,
-                None,
-            ))
-        }));
-        // Both failing agrees, whatever each error says.
-        if bytecode.is_ok() != ast.is_ok() || (bytecode.is_ok() && bytecode != ast) {
-            report.find(
-                name,
-                FindingKind::ExecutorsDisagree,
-                &format!("bytecode: {} | ast: {}", summary(&bytecode), summary(&ast)),
-            );
-        }
         let theirs = self.oracle_call(name, state_hex, wire_args);
-        match (&bytecode, theirs) {
+        match (&mine, theirs) {
             (Ok((state, output)), Ok((their_state, their_output))) => {
                 let same_output = their_output.as_ref().is_none_or(|o| o == output);
                 if *state == their_state && same_output {
@@ -437,13 +413,6 @@ fn outcome(r: Result<moonproof_vm::Result<ExecuteCircuitResult>, String>) -> Out
         Err(panic) => Err(panic),
         Ok(Err(e)) => Err(e.to_string()),
         Ok(Ok(r)) => Ok((state_bytes(&r.next_contract_state), atoms(&r.output))),
-    }
-}
-
-fn summary(o: &Outcome) -> String {
-    match o {
-        Ok(_) => "ok".to_owned(),
-        Err(e) => truncate(e),
     }
 }
 

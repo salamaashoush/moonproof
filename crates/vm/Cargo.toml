@@ -3,7 +3,7 @@ name = "moonproof-vm"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
-description = "MoonVM: executes MoonIr contracts (bytecode VM with the AST interpreter as reference), wasm-friendly"
+description = "MoonVM: the MoonIr contract interpreter, wasm-friendly"
 license.workspace = true
 repository.workspace = true
 

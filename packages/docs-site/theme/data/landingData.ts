@@ -582,14 +582,14 @@ moonproof> :codegen ts
     id: 'core-zkir-prover',
     eyebrow: '03 · Core & ZKIR',
     title: 'MoonVM & Prover',
-    drawerTitle: 'MoonVM bytecode, direct ZKIR v3.2 & Halo2 prover',
-    tagline: '19× reads, ZKIR v3.2 & Halo2 LRU.',
+    drawerTitle: 'MoonVM, direct ZKIR v3.2 & Halo2 prover',
+    tagline: 'MoonVM, ZKIR v3.2 & Halo2 LRU.',
     description:
-      'Compile contracts to fast MoonVM bytecode and ZKIR v3.2, backed by a native Halo2 prover.',
+      'Run contracts on MoonVM and compile them to ZKIR v3.2, backed by a native Halo2 prover.',
     highlights: [
       {
-        title: 'MoonVM register bytecode',
-        detail: '19× faster reads and 7.6× faster constructors.',
+        title: 'MoonVM',
+        detail: 'Checked against compact-runtime on the whole Compact corpus.',
       },
       {
         title: 'Direct ZKIR v3.2 compiler',
@@ -1520,9 +1520,9 @@ export const CAPABILITIES_MATRIX: CapabilityItem[] = [
   {
     id: 'moonvm',
     title: 'MoonVM & Halo2 Prover',
-    badge: '19× / 32-LRU',
+    badge: 'Corpus / 32-LRU',
     description:
-      '19× faster bytecode VM paired with a 32-circuit LRU Halo2 proof server.',
+      'MoonVM checked on the official Compact corpus, paired with a 32-circuit LRU Halo2 proof server.',
     href: '/reference/proof-server',
     icon: 'vm',
   },

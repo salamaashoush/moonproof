@@ -1,8 +1,8 @@
 //! 3-way differential conformance suite:
 //!
 //!   Upstream `contract/index.js` (`@midnight-ntwrk/compact-runtime` 0.22.0)
-//!     == the built `contract.mpir`, loaded from disk and run on the AST interpreter
-//!     == freshly lifted IR (`moonproof_compact_lift::lift_index_js`) on the bytecode VM
+//!     == the built `contract.mpir`, loaded from disk and run traced on `MoonVM`
+//!     == freshly lifted IR (`moonproof_compact_lift::lift_index_js`) run untraced
 //!
 //! For every constructor and stateful circuit call (including revert boundary
 //! cases), all three engines receive identical inputs, initial state, caller
@@ -802,7 +802,7 @@ impl ConformanceSession {
             .request(&js_req)
             .unwrap_or_else(|e| panic!("{label}: worker call RPC error: {e}"));
 
-        // 2. Built IR call, on the AST interpreter
+        // 2. Built IR call, traced
         let rust_args = match args {
             [] => Value::Null,
             [single] => single.to_rust_value(),

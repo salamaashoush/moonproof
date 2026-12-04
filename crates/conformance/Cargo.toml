@@ -5,7 +5,7 @@ authors.workspace = true
 edition = "2024"
 license.workspace = true
 repository.workspace = true
-description = "Runs contracts compiled by the official compactc through moonproof's lifter, interpreter and bytecode VM, against the official compact-runtime"
+description = "Runs contracts compiled by the official compactc through moonproof's lifter and MoonVM, against the official compact-runtime"
 publish = false
 
 [lints]

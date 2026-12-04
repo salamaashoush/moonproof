@@ -37,7 +37,7 @@ MoonIr ──ZKIR compiler (crates/zkir-compiler)──▶ ZKIR v3
 - **MoonIr**: the contract IR, type `moonproof_ir::MoonIr` (`crates/ir`, crate `moonproof-ir`). The in-memory value is `moon_ir`.
 - **`contract.mpir`**: MoonIr encoded as CBOR, one per contract output directory, always at its root. Bytes, paths, hashes and constants of it are `mpir` (`MPIR`, `mpir_sha256`, `ensure_mpir`).
 - **Lifter**: `moonproof-compact-lift`, the only producer of MoonIr. moonproof uses only the official compactc; there is no compiler fork.
-- **MoonVM**: the executor, type `moonproof_vm::MoonVm` (`crates/vm`, crate `moonproof-vm`, npm `@moonproof/vm`). It runs the bytecode VM and falls back, visibly, to the AST interpreter for anything the bytecode compiler cannot take; the interpreter also serves as the reference the corpus checks the VM against.
+- **MoonVM**: the executor, type `moonproof_vm::MoonVm` (`crates/vm`, crate `moonproof-vm`, npm `@moonproof/vm`). One interpreter (`crates/vm/src/ir/interp.rs`) runs every circuit, traced or not; `cargo xtask compact-corpus` checks it against the official compact-runtime.
 
 ## CLI workflow
 

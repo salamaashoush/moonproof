@@ -3,9 +3,9 @@
 //!
 //! A contract compiled by the official `compactc` is lifted from its
 //! `contract/index.js` into `MoonIr`, then its constructor and every
-//! exported circuit run three ways: moonproof's bytecode VM, its AST
-//! interpreter, and the official `@midnight-ntwrk/compact-runtime`
-//! executing the same `index.js`. Any disagreement is a finding.
+//! exported circuit run on `MoonVM` and on the official
+//! `@midnight-ntwrk/compact-runtime` executing the same `index.js`. Any
+//! disagreement is a finding.
 
 pub mod oracle;
 pub mod runner;

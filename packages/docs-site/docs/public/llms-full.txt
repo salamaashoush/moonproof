@@ -34,7 +34,7 @@ Pick the workflow that matches how your team builds on Midnight:
 | **Native CLI (32 commands)** | `moonproof` (`crates/cli`) | Single binary covering `init`, `pkg`, `build`, `codegen`, `watch`, `test`, `check`, `audit`, `profile`, `fmt`, `fixup`, `lsp`, `mcp`, `agent`, `deploy`, `verify`, `contract`, `wallet`, `faucet`, `network`, `dev`, `console`, `run`, `tx`, `inspect`, `prove`, `toolchain`, `config`, `doctor`, `status`, `completions`, and `version`. Includes the interactive `console` REPL, 9-language `run` script runner, `moonproof wallet serve` (14 HTTP routes). |
 | **Universal Wallet & React UI Stack** | `@moonproof/{wallet,wallet-ui,react,extension}`, `moonproof-dapp-bridge`, `moonproof wallet serve` | Headless CAIP-372 discovery, Shadow DOM modal UI, React hooks, 14-route HTTP wallet daemon, local `moonproof-dapp-bridge` relay, Flutter desktop/mobile wallets, and zero-key Chrome MV3 companion extension. See [Web & React](/wallet/web-and-react), [Wallet Server](/wallet/wallet-server), and [Desktop, Mobile & Extension](/wallet/desktop-mobile-and-extension). |
 | **Browser Web Playground IDE** | `playground-wasm` | Zero-install browser IDE combining Ledger 9 MoonVM simulation, LSP diagnostics, privacy auditing, 5D profiling, and multi-language codegen. See [Web Playground IDE](/guides/playground). |
-| **MoonVM Bytecode Executor** | `moonproof-vm` (`crates/vm`) | Lazy flat register-slot bytecode compiler (`bytecode.rs`) over `MoonIr` delivering **19x faster reads** and **7.6x faster constructors** with automatic AST fallback and bit-identical Ledger 9 equivalence. |
+| **MoonVM** | `moonproof-vm` (`crates/vm`) | Interpreter for `MoonIr` with precompiled ledger queries and `FabPlan` encoding, checked against the official compact-runtime across the whole Compact corpus. |
 | **Direct ZKIR v3.2 Compiler** | `moonproof-zkir-compiler` (`crates/zkir-compiler`) | Compiles `MoonIr` directly to Midnight ZKIR v3.2 with **16/16 Compact fixture parity**, static `Fold`/`Map` unrolling, SSA constant folding/CSE, Rayon parallel compilation, and Halo2 `k`-reducing optimizations. |
 | **High-Throughput Native Prover** | `moonproof-prover`, `moonproof-server`, `moonproof prove` | Local Halo2/ZKIR proving engine and drop-in Midnight HTTP proof server (11 protocol routes) with a 32-circuit LRU `ParsedCircuitCache`, 4-slot single-flight ZSwap/DUST cache, and on-demand Halo2 SRS caching. |
 | **Circuit Simulator & Invariants** | `moonproof-simulator`, `moonproof-testkit` | In-process `SimWorld` with live ZKIR v3.2 constraint verification, cheatcodes (`prank`, `warp`, `deal`, snapshots), ledger state diffs, 5D `SimProfiler`, and stateful invariant fuzzing with automatic counterexample shrinking. |
@@ -3121,7 +3121,7 @@ openzeppelin = { git = "https://github.com/OpenZeppelin/compact-contracts", rev 
 # Contract graph, constructor arguments, integrity pins, and incremental deployment settings.
 [contracts.trust_registry]
 source = "contracts/trust_registry.compact"
-output_dir = "managed/trust_registry" # alias: out_dir (defaults to managed/<name>/)
+output_dir = "managed/trust_registry" # defaults to managed/<name>/
 # mpir_sha256 = "<64-hex-sha256-of-contract.mpir>"
 env_var = "MIDNIGHT_TRUST_REGISTRY_ADDRESS"
 incremental = true
@@ -3215,7 +3215,7 @@ tag = "4.3.0-pre.1"
 | `[networks.<name>]` | Custom or overridden network endpoints (`node_ws`, `indexer_http`, `proof_server_url`, `chain_kind`). Built-in presets need no entry. |
 | `[wallet]` | Active keystore `default_wallet`, OS keychain unlock caching (`cache_unlock_in_keychain`, default `true`), and session TTL (`default_unlock_ttl`, default `"1h"`). |
 | `[accounts.<name>]` | Named simulator and CLI accounts declaring at most one of `mnemonic`, `mnemonic_env`, or `wallet`. |
-| `[contracts.<name>]` | Compact `source` path, optional `output_dir` (alias `out_dir`), optional `mpir_sha256` integrity pin, `depends_on` DAG edges, `constructor_args` sentinels, `env_var`, and `incremental = true`. |
+| `[contracts.<name>]` | Compact `source` path, optional `output_dir`, optional `mpir_sha256` integrity pin, `depends_on` DAG edges, `constructor_args` sentinels, `env_var`, and `incremental = true`. |
 | `[dependencies]` | Compact library packages (`path`, `git` with `tag`/`branch`/`rev`, or `npm` with `version` and optional `registry`, plus optional `subdir`). |
 | `[codegen]` / `[[codegen.targets]]` | Rust committed-source flags (`commit`, `out_dir`) plus one or more multi-language targets (`rust`, `typescript`, `python`, `go`, `kotlin`, `swift`, `csharp`, `ruby`, `dart`). |
 | `[private_state]` | Redb private witness state `path`, `disabled` toggle, and optional `account_id` namespace override. |
@@ -12413,14 +12413,14 @@ flowchart TB
   class VM,ZKIR,AUD,CG mpSlate
 ```
 
-### MoonVM register bytecode executor
+### MoonVM
 
-`moonproof-vm` executes `MoonIr` contracts through `VmSession` and a lazy flat register-slot bytecode compiler (`crates/vm/src/ir/bytecode.rs`):
+`moonproof-vm` executes `MoonIr` contracts with one interpreter (`crates/vm/src/ir/interp.rs`) over a `VmSession` holding the contract's Ledger 9 state:
 
-- **Lazy register compilation:** On first invocation, each circuit and constructor body compiles into a dense slice of fixed-size register instructions executing over a thread-local pooled `Vec<VmVal>` stack, removing AST recursion and per-variable hash map lookups on hot paths.
-- **Compact inline `VmVal`:** Common Compact scalar shapes (`Null`, `Bool`, `Int`, and 32-byte `Field` / `Bytes<32>` values) stay inline with zero heap allocation, while vectors and structs use `Arc<[T]>` slices for `O(1)` cloning and indexed field access.
-- **Direct `FabPlan` encoding:** Precompiled `FabPlan` descriptors encode and decode Midnight `AlignedValue` atoms directly without repeatedly traversing type metadata.
-- **Performance with deterministic AST fallback:** Benchmarks against the AST walker show **19x faster reads** and **7.6x faster constructors**. MoonVM executes the register bytecode path whenever `trace_level == TraceLevel::Off && coverage.is_none()`. When a circuit contains an unsupported or experimental IR construct, or whenever execution tracing (`TraceLevel != Off`) or `IrCoverageCollector` is active, MoonVM routes transparently through the instrumented AST walker (`interp.rs`) with bit-identical Ledger 9 state and transcript equivalence.
+- **Precompiled ledger queries:** each ledger operation's VM-op recipe is compiled once per contract and replayed against the session, so a circuit pays for Ledger 9 work, not for re-reading the IR.
+- **Direct `FabPlan` encoding:** precompiled `FabPlan` descriptors encode and decode Midnight `AlignedValue` atoms without re-traversing type metadata.
+- **Tracing and coverage on the same path:** `ExecutionTrace` and `IrCoverageCollector` hook the interpreter itself, so a traced or covered run executes exactly what an untraced one does.
+- **Where the time goes:** a typical circuit spends 80 to 95% of its time in Poseidon hashing (`persistentHash`, Merkle-tree inserts) inside the Ledger 9 crates, the same cost the official runtime pays.
 
 ### Direct `MoonIr` to ZKIR v3.2 compiler
 
@@ -12476,7 +12476,7 @@ See the [Circuit Simulator & Invariants guide](/guides/simulator) for usage exam
 | Layer | Crates & packages | Responsibility |
 | --- | --- | --- |
 | **Ledger Isolation** | `crates/ledger` | Sole workspace crate allowed to depend on upstream `midnight-*` crates. Re-exports the ledger 9 crates under names without a version. |
-| **Runtime & MoonVM** | `crates/ir`, `crates/vm`, `crates/witness-adapters` | `MoonIr` schema v1–v3 CBOR model and `FieldLayout`, MoonVM register bytecode executor, zero-cost-when-off `ExecutionTrace` and `IrCoverageCollector`, ADT ledger ops, reusable witness adapters, and WASM-safe execution. |
+| **Runtime & MoonVM** | `crates/ir`, `crates/vm`, `crates/witness-adapters` | `MoonIr` CBOR model and `FieldLayout`, the MoonVM interpreter, zero-cost-when-off `ExecutionTrace` and `IrCoverageCollector`, ADT ledger ops, reusable witness adapters, and WASM-safe execution. |
 | **Direct ZKIR Compiler & Lifter** | `crates/zkir-compiler`, `crates/compact-lift`, `crates/compactc-runner` | Direct `MoonIr` to ZKIR v3.2 lowering, OXC-backed lifter from stock `contract/index.js` to `MoonIr` v2, and pinned `compactc` runner with `COMPACT_PATH` wiring. |
 | **Zero-Ledger Privacy & Playground** | `crates/privacy-audit`, `crates/playground-wasm` | Standalone zero-ledger `MP001`–`MP005` static taint analyzer and browser WASM bundle powering the in-browser Midnight Playground (simulation, LSP, audit, profiling, codegen). |
 | **Prover & Proof Server** | `crates/prover`, `crates/proof-backend`, `crates/proof-server` | Native Halo2/ZKIR proving engine, SRS and ZSwap/DUST key resolution, local/remote backend trait, and Axum HTTP proof server (11 routes). |
