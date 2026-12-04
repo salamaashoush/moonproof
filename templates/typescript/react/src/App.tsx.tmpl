@@ -194,6 +194,7 @@ export default function App() {
 
   // Connected-wallet live network state (`connect(transport, ...)`).
   const [proofServerUrl, setProofServerUrl] = useState("http://127.0.0.1:6300");
+  const [joinAddress, setJoinAddress] = useState("");
   const [liveChain, setLiveChain] = useState<Chain | null>(null);
   const [liveContract, setLiveContract] = useState<CounterContract | null>(null);
   const [liveRound, setLiveRound] = useState<bigint | null>(null);
@@ -261,13 +262,32 @@ export default function App() {
       const artifact = await load<CounterShape>("/contracts/counter");
       const deployed = await liveChain.deploy(artifact);
       setLiveContract(deployed);
+      setJoinAddress(deployed.address);
       setLiveRound(await deployed.ledger.round());
+      void refreshWallet();
     } catch (err) {
       setLiveError(err instanceof Error ? err.message : String(err));
     } finally {
       setLiveBusy(false);
     }
-  }, [liveChain]);
+  }, [liveChain, refreshWallet]);
+
+  const joinLiveCounter = useCallback(async () => {
+    const addr = joinAddress.trim();
+    if (!liveChain || !addr) return;
+    setLiveBusy(true);
+    setLiveError(null);
+    try {
+      const artifact = await load<CounterShape>("/contracts/counter");
+      const joined = await liveChain.join(artifact, addr);
+      setLiveContract(joined);
+      setLiveRound(await joined.ledger.round());
+    } catch (err) {
+      setLiveError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLiveBusy(false);
+    }
+  }, [liveChain, joinAddress]);
 
   const incrementLiveCounter = useCallback(async () => {
     if (!liveContract) return;
@@ -276,12 +296,13 @@ export default function App() {
     try {
       await liveContract.tx.increment();
       setLiveRound(await liveContract.ledger.round());
+      void refreshWallet();
     } catch (err) {
       setLiveError(err instanceof Error ? err.message : String(err));
     } finally {
       setLiveBusy(false);
     }
-  }, [liveContract]);
+  }, [liveContract, refreshWallet]);
 
   return (
     <div style={styles.page}>
@@ -410,6 +431,17 @@ export default function App() {
             />
           </label>
 
+          <label style={styles.metricLabel}>
+            Contract Address (optional, to join an existing deployment)
+            <input
+              type="text"
+              value={joinAddress}
+              onChange={(e) => setJoinAddress(e.target.value)}
+              placeholder="64-character hex address from `moonproof deploy`"
+              style={styles.input}
+            />
+          </label>
+
           <div style={styles.buttonRow}>
             <button
               type="button"
@@ -426,6 +458,14 @@ export default function App() {
               onClick={() => void deployLiveCounter()}
             >
               Deploy on Network
+            </button>
+            <button
+              type="button"
+              style={styles.secondaryBtn}
+              disabled={!liveChain || !joinAddress.trim() || liveBusy}
+              onClick={() => void joinLiveCounter()}
+            >
+              Join Contract
             </button>
             <button
               type="button"

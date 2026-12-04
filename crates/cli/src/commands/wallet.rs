@@ -142,6 +142,31 @@ fn migrate_kdf(args: &WalletNameArgs) -> Result<()> {
 fn verify_file(args: &WalletNameArgs) -> Result<()> {
     let (_scope, path, file) = locate_keystore(&args.name)?;
     ks_format::verify_format(&file).map_err(|e| anyhow::anyhow!("verify failed: {e}"))?;
+    if crate::output::is_json(false) {
+        let payload = match &file.body {
+            KeystoreBody::EncryptedSeed(b) => serde_json::json!({
+                "ok": true,
+                "name": args.name,
+                "kind": "encrypted_seed",
+                "path": path.display().to_string(),
+                "kdf": {
+                    "algorithm": b.kdf.algorithm,
+                    "m_kib": b.kdf.params.m_kib,
+                    "t": b.kdf.params.t,
+                    "p": b.kdf.params.p,
+                },
+                "cipher": b.cipher,
+            }),
+            KeystoreBody::HardwareRef(_) => serde_json::json!({
+                "ok": true,
+                "name": args.name,
+                "kind": "hardware_ref",
+                "path": path.display().to_string(),
+            }),
+        };
+        println!("{}", serde_json::to_string_pretty(&payload)?);
+        return Ok(());
+    }
     if let KeystoreBody::EncryptedSeed(b) = &file.body {
         println!(
             "wallet {} ok: kdf={} cipher={} m_kib={} t={} p={}",
@@ -167,7 +192,22 @@ fn wallet_path(args: &WalletNameArgs) -> Result<()> {
             continue;
         };
         if p.exists() {
-            println!("{}", p.display());
+            if crate::output::is_json(false) {
+                let scope_label = match scope {
+                    Scope::Project => "project",
+                    Scope::User => "user",
+                };
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "name": args.name,
+                        "scope": scope_label,
+                        "path": p.display().to_string(),
+                    }))?
+                );
+            } else {
+                println!("{}", p.display());
+            }
             return Ok(());
         }
     }
@@ -680,6 +720,37 @@ fn address(args: &WalletAddressArgs) -> Result<()> {
             "wallet {name} pre-dates embedded addresses; rotate via `moonproof wallet migrate`"
         )
     })?;
+    if crate::output::is_json(false) {
+        let payload = match args.role {
+            WalletRole::Night => serde_json::json!({
+                "wallet": name,
+                "role": "night",
+                "address": addr.night_bech32,
+                "night": addr.night_bech32,
+            }),
+            WalletRole::Dust => serde_json::json!({
+                "wallet": name,
+                "role": "dust",
+                "address": addr.dust_bech32,
+                "dust": addr.dust_bech32,
+            }),
+            WalletRole::Shielded => serde_json::json!({
+                "wallet": name,
+                "role": "shielded",
+                "address": addr.shielded_bech32,
+                "shielded": addr.shielded_bech32,
+            }),
+            WalletRole::All => serde_json::json!({
+                "wallet": name,
+                "role": "all",
+                "night": addr.night_bech32,
+                "dust": addr.dust_bech32,
+                "shielded": addr.shielded_bech32,
+            }),
+        };
+        println!("{}", serde_json::to_string_pretty(&payload)?);
+        return Ok(());
+    }
     match args.role {
         WalletRole::Night => print_or_missing("night", addr.night_bech32.as_deref()),
         WalletRole::Dust => print_or_missing("dust", addr.dust_bech32.as_deref()),
@@ -1289,7 +1360,19 @@ fn verify_message(args: &WalletVerifyArgs) -> Result<()> {
     )
     .map_err(|e| anyhow::anyhow!("verify_data: {e}"))?;
     if ok {
-        println!("ok: signature verifies for {} bytes", payload.len());
+        if crate::output::is_json(false) {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "ok": true,
+                    "bytes": payload.len(),
+                    "verifying_key": args.verifying_key,
+                    "scheme": args.scheme.as_deref().unwrap_or("schnorr_bip340"),
+                }))?
+            );
+        } else {
+            println!("ok: signature verifies for {} bytes", payload.len());
+        }
         Ok(())
     } else {
         anyhow::bail!("signature does NOT verify");

@@ -1,11 +1,13 @@
 //! Readiness probes for harness services. Three flavours:
 //!
 //! - [`wait_for_log_pattern`] — tails a container's log stream via
-//!   bollard and matches each line against a regex. Used for
-//!   services that don't expose an HTTP `/health` endpoint
-//!   (proof-server, indexer-standalone signal readiness via stdout).
+//!   bollard and matches each line against a regex. Used for custom
+//!   services that don't expose an HTTP health endpoint.
 //!
 //! - [`wait_for_http_health`] — polls a URL until it returns 2xx.
+//!   Used for `indexer` (`/ready`) and `proof-server` (`/health`), so
+//!   readiness works both on cold start and on already-running
+//!   containers whose startup logs have rolled over.
 //!
 //! - [`wait_for_substrate_block`] — polls a Substrate JSON-RPC
 //!   endpoint until a given block height exists. Used for the node,

@@ -284,6 +284,9 @@ impl ConnectedWallet {
             )));
         }
         let transfers = connector::transfer_outputs(outputs, &self.session.network.network_id)?;
+        // Refresh from the indexer before spending so confirmed change coins
+        // and the latest chain tip timestamp are visible to coin selection.
+        self.sync().await?;
         let _spend = self.spend.lock().await;
         let synced = self.facade.read().await.clone();
         let zswap = self.session.wallet.zswap_secret_keys();
@@ -314,6 +317,9 @@ impl ConnectedWallet {
         let inputs = connector::swap_inputs(inputs)?;
         let outputs = connector::transfer_outputs(outputs, &self.session.network.network_id)?;
         let segment = options.intent_id.resolve(&mut rand::rngs::OsRng);
+        // Refresh from the indexer before spending so confirmed change coins
+        // and the latest chain tip timestamp are visible to coin selection.
+        self.sync().await?;
         let _spend = self.spend.lock().await;
         let synced = self.facade.read().await.clone();
         let zswap = self.session.wallet.zswap_secret_keys();
@@ -341,6 +347,9 @@ impl ConnectedWallet {
         base: ProvenTransaction,
         pay_fees: bool,
     ) -> Result<Vec<u8>> {
+        // Refresh from the indexer before balancing so change coins from
+        // prior transactions and a fresh chain tip timestamp are available.
+        self.sync().await?;
         let _spend = self.spend.lock().await;
         let facade = self.facade.read().await.clone();
         let (booked, sealed) = Box::pin(seal_unbound(
@@ -362,6 +371,9 @@ impl ConnectedWallet {
         original: FinalizedTransaction,
         pay_fees: bool,
     ) -> Result<Vec<u8>> {
+        // Refresh from the indexer before balancing so change coins from
+        // prior transactions and a fresh chain tip timestamp are available.
+        self.sync().await?;
         let _spend = self.spend.lock().await;
         let facade = self.facade.read().await.clone();
         let (booked, paid) = Box::pin(pay_sealed(
@@ -463,6 +475,11 @@ impl ConnectedWallet {
             let _spend = self.spend.lock().await;
             let current = self.facade.read().await.clone();
             *self.facade.write().await = current.release_ended(tx, &result);
+        }
+        // Fold confirmed change and newly created coins into the facade so
+        // balances and subsequent spends reflect the settled transaction.
+        if let Err(e) = self.sync().await {
+            tracing::warn!(error = %e, "post-settlement wallet sync failed");
         }
         Ok(())
     }

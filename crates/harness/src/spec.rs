@@ -377,7 +377,7 @@ fn indexer_service(indexer_pin: &ImagePin, extra_env: &[(String, String)]) -> Ha
             e
         },
         depends_on: vec!["node"],
-        readiness: ReadinessSignal::LogPattern("starting indexing".to_owned()),
+        readiness: ReadinessSignal::HttpHealth("http://127.0.0.1:8088/ready".to_owned()),
     }
 }
 
@@ -398,9 +398,7 @@ fn proof_server_service(proof_pin: &ImagePin, extra_env: &[(String, String)]) ->
             e
         },
         depends_on: vec![],
-        readiness: ReadinessSignal::LogPattern(
-            "Actix runtime found; starting in Actix runtime".to_owned(),
-        ),
+        readiness: ReadinessSignal::HttpHealth("http://127.0.0.1:6300/health".to_owned()),
     }
 }
 
@@ -478,14 +476,21 @@ mod tests {
     }
 
     #[test]
-    fn proof_server_carries_log_pattern_readiness() {
+    fn proof_server_and_indexer_carry_http_health_readiness() {
         let spec = default_spec();
         let ps = spec.service("proof-server").unwrap();
         match &ps.readiness {
-            ReadinessSignal::LogPattern(p) => {
-                assert!(p.contains("Actix runtime"));
+            ReadinessSignal::HttpHealth(url) => {
+                assert_eq!(url, "http://127.0.0.1:6300/health");
             }
-            other => panic!("expected log-pattern readiness, got {other:?}"),
+            other => panic!("expected http-health readiness for proof-server, got {other:?}"),
+        }
+        let idx = spec.service("indexer").unwrap();
+        match &idx.readiness {
+            ReadinessSignal::HttpHealth(url) => {
+                assert_eq!(url, "http://127.0.0.1:8088/ready");
+            }
+            other => panic!("expected http-health readiness for indexer, got {other:?}"),
         }
     }
 
