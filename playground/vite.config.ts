@@ -6,7 +6,6 @@ import barq from "@barqjs/vite";
 import { defineConfig, type PluginOption } from "vite";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const BARQ_ROOT = fileURLToPath(new URL("../../barq", import.meta.url));
 const FIXTURES_ROOT = path.join(REPO_ROOT, "crates", "test-fixtures", "contracts");
 
 const ARTIFACT_MIME: Record<string, string> = {
@@ -75,42 +74,19 @@ function serveContractArtifacts(): PluginOption {
   };
 }
 
-function resolveWorkspacePeerDeps(): PluginOption {
-  const playgroundImporter = path.join(REPO_ROOT, "playground", "src", "main.tsx");
-  const packagesRoot = path.join(REPO_ROOT, "packages");
-  return {
-    name: "moonproof:workspace-peer-deps",
-    enforce: "pre",
-    async resolveId(source, importer, opts) {
-      if (!importer || !importer.startsWith(packagesRoot)) return null;
-      if (source.startsWith(".") || source.startsWith("/") || source.startsWith("\0")) return null;
-      if (
-        source.startsWith("@barqjs/") ||
-        source === "react" ||
-        source.startsWith("react/") ||
-        source === "react-dom" ||
-        source.startsWith("react-dom/")
-      ) {
-        return this.resolve(source, playgroundImporter, { ...opts, skipSelf: true });
-      }
-      const direct = await this.resolve(source, importer, { ...opts, skipSelf: true });
-      if (direct && !direct.id.includes("__vite-optional-peer-dep:")) return direct;
-      return this.resolve(source, playgroundImporter, { ...opts, skipSelf: true });
-    },
-  };
-}
-
 export default defineConfig({
   base: process.env.PLAYGROUND_BASE_PATH ?? "/",
   plugins: [
-    barq() as unknown as PluginOption,
-    resolveWorkspacePeerDeps(),
+    barq({
+      linked: "../../barq",
+      boot: { workbench: "moonproof-playground", label: "Loading the Moonproof playground" },
+    }) as unknown as PluginOption,
     serveContractArtifacts(),
   ],
   server: {
     fs: {
-      // Allow serving workspace packages, repo fixtures and the linked barq checkout.
-      allow: [REPO_ROOT, BARQ_ROOT],
+      // The workspace packages and the contract fixtures.
+      allow: [REPO_ROOT],
     },
   },
   optimizeDeps: {
@@ -125,25 +101,8 @@ export default defineConfig({
       "@moonproof/wallet-ui": path.join(REPO_ROOT, "packages/wallet-ui/src/index.ts"),
       "@moonproof/react": path.join(REPO_ROOT, "packages/react/dist/index.js"),
     },
-    // Linked barq packages must share a single module instance so signals and editor state stay unified.
-    dedupe: [
-      "@barqjs/arc",
-      "@barqjs/arc-code",
-      "@barqjs/arc-monaco",
-      "@barqjs/arc-workbench",
-      "@barqjs/aria",
-      "@barqjs/core",
-      "@barqjs/css",
-      "@barqjs/lucide",
-      "@barqjs/primitives",
-      "@barqjs/router",
-      "@barqjs/server",
-      "@barqjs/ui",
-      "@barqjs/web",
-      "monaco-editor",
-      "react",
-      "react-dom",
-    ],
+    // The aliased workspace packages and the page share one React.
+    dedupe: ["react", "react-dom"],
   },
   worker: { format: "es" },
   build: {
