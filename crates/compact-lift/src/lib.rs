@@ -16,20 +16,18 @@ pub mod contract_info;
 pub mod descriptors;
 pub mod error;
 pub mod expr;
-pub mod infer;
 pub mod kernel;
 pub mod lift_ctx;
 pub mod natives;
 pub mod parse;
 pub mod sexp;
-mod stdlib;
 pub mod stmt;
 mod typed;
 pub mod types;
 pub mod value_encode;
 pub mod vmops;
 
-pub use contract::{TYPED_IR_FILE, lift_from_sources, lift_index_js, lift_index_js_from_sources};
+pub use contract::{TYPED_IR_FILE, lift_from_sources, lift_index_js};
 pub use descriptors::Descriptors;
 pub use error::{LiftError, Result};
 

@@ -530,7 +530,7 @@ impl Harvest {
                     self.expr(a);
                 }
             }
-            other => crate::infer::for_each_child_expr(other, &mut |c| self.expr(c)),
+            other => visit_expr_children(other, &mut |c| self.expr(c)),
         }
     }
 }
@@ -1531,6 +1531,80 @@ impl<'p> Body<'p> {
             },
             sig.result_type,
         ))
+    }
+}
+
+/// Each immediate child expression of `e`.
+fn visit_expr_children<'a>(e: &'a Expression, f: &mut impl FnMut(&'a Expression)) {
+    match e {
+        Expression::If { cond, then, r#else } => {
+            f(cond);
+            f(then);
+            f(r#else);
+        }
+        Expression::And { left, right }
+        | Expression::Or { left, right }
+        | Expression::Eq { left, right, .. }
+        | Expression::Neq { left, right, .. }
+        | Expression::Binop { left, right, .. }
+        | Expression::VectorRef {
+            value: left,
+            index: right,
+            ..
+        }
+        | Expression::BytesRef {
+            value: left,
+            index: right,
+            ..
+        }
+        | Expression::VectorSlice {
+            value: left,
+            start: right,
+            ..
+        }
+        | Expression::BytesSlice {
+            value: left,
+            start: right,
+            ..
+        } => {
+            f(left);
+            f(right);
+        }
+        Expression::Not { value }
+        | Expression::Assert { cond: value, .. }
+        | Expression::EltRef { value, .. }
+        | Expression::TupleRef { value, .. }
+        | Expression::TupleSlice { value, .. }
+        | Expression::Assign { value, .. }
+        | Expression::FieldToBytes { value, .. }
+        | Expression::CastFromBytes { value, .. }
+        | Expression::Cast { value, .. }
+        | Expression::SafeCast { value, .. }
+        | Expression::DowncastUnsigned { value, .. }
+        | Expression::CastToField { value, .. }
+        | Expression::CastFromField { value, .. }
+        | Expression::VectorToBytes { value, .. }
+        | Expression::BytesToVector { value, .. }
+        | Expression::CastFromEnum { value, .. }
+        | Expression::CastToEnum { value, .. }
+        | Expression::Emit { payload: value, .. } => f(value),
+        Expression::Call {
+            arguments: items, ..
+        }
+        | Expression::New {
+            arguments: items, ..
+        }
+        | Expression::Seq { items } => {
+            for item in items {
+                f(item);
+            }
+        }
+        Expression::Tuple { items } | Expression::Vector { items } => {
+            for item in items {
+                f(&item.value);
+            }
+        }
+        _ => {}
     }
 }
 

@@ -10,8 +10,7 @@ use std::path::Path;
 
 use moonproof_ir::RuntimeValue;
 use moonproof_ir::ir::{
-    Argument, CircuitBody, Constructor, Expression, MoonIr, Native, PathElement, StateValue,
-    Statement, TupleItem, TypeDescriptor,
+    Expression, MoonIr, Native, PathElement, StateValue, Statement, TupleItem, TypeDescriptor,
 };
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{Class, ClassElement, Function, Program, Statement as JsStmt};
@@ -19,10 +18,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::ast_util as ast;
 use crate::circuit;
-use crate::contract_info::{CiCircuitSig, ContractInfo};
+use crate::contract_info::ContractInfo;
 use crate::descriptors::Descriptors;
 use crate::error::{LiftError, Result};
-use crate::infer::{self, CircuitDefRef, Sig, Sigs};
 use crate::lift_ctx::LiftCtx;
 use crate::{parse, stmt};
 
@@ -37,11 +35,6 @@ fn non_circuit_names(ci: &ContractInfo) -> FxHashSet<String> {
     }
     s
 }
-
-/// Signature-table key for the constructor, which takes part in the
-/// signature fixed-point like a circuit. `constructor` is a Compact
-/// keyword, so no circuit can share it.
-const CONSTRUCTOR_SIG: &str = "constructor";
 
 /// `_X_0` → `X`.
 fn source_name(method: &str) -> &str {
@@ -65,20 +58,13 @@ pub fn lift_index_js(contract_dir: &Path) -> Result<MoonIr> {
     let program = parse::parse_module(&allocator, &source, &js_path)?;
     let descriptors = Descriptors::extract_with_enums(&program, info.enums())?;
     let typed_path = contract_dir.join(TYPED_IR_FILE);
-    match std::fs::read_to_string(&typed_path) {
-        Ok(text) => {
-            let tree = read_typed_ir(&text, &typed_path)?;
-            let parts = js_parts(&program, &descriptors, &info)?;
-            crate::typed::assemble(&tree, parts, &descriptors, &info)
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            assemble(&program, &descriptors, &info)
-        }
-        Err(source) => Err(LiftError::Io {
-            path: typed_path,
-            source,
-        }),
-    }
+    let text = std::fs::read_to_string(&typed_path).map_err(|source| LiftError::Io {
+        path: typed_path.clone(),
+        source,
+    })?;
+    let tree = read_typed_ir(&text, &typed_path)?;
+    let parts = js_parts(&program, &descriptors, &info)?;
+    crate::typed::assemble(&tree, parts, &descriptors, &info)
 }
 
 /// Where compactc's typed program sits in a compile's output directory.
@@ -94,18 +80,6 @@ fn read_typed_ir(text: &str, path: &Path) -> Result<crate::sexp::Sexp> {
             format!("{} holds {n} data, expected one program", path.display()),
         )),
     }
-}
-
-/// Lift stock `compactc` outputs (`contract/index.js` + `contract-info.json`)
-/// directly from in-memory strings (for browser WASM and tests).
-pub fn lift_index_js_from_sources(js_source: &str, contract_info_json: &str) -> Result<MoonIr> {
-    let js_path = Path::new("contract/index.js");
-    let info_path = Path::new("compiler/contract-info.json");
-    let info = ContractInfo::from_bytes(contract_info_json.as_bytes(), info_path)?;
-    let allocator = Allocator::with_capacity(js_source.len().saturating_mul(2));
-    let program = parse::parse_module(&allocator, js_source, js_path)?;
-    let descriptors = Descriptors::extract_with_enums(&program, info.enums())?;
-    assemble(&program, &descriptors, &info)
 }
 
 /// Lift from in-memory compactc outputs (for browser WASM): the
@@ -251,223 +225,6 @@ pub(crate) fn js_parts(
         exported_methods: exported_method_names(class),
         ctor: lift_constructor(class, &ctx, info)?,
     })
-}
-
-/// Assemble from already-parsed inputs (shared with tests).
-pub fn assemble(
-    program: &Program<'_>,
-    descriptors: &Descriptors,
-    info: &ContractInfo,
-) -> Result<MoonIr> {
-    let JsParts {
-        methods,
-        natives,
-        exported_methods,
-        ctor,
-    } = js_parts(program, descriptors, info)?;
-
-    let exported: FxHashMap<&str, &CiCircuitSig> =
-        info.circuits.iter().map(|c| (c.name.as_str(), c)).collect();
-
-    let method_bodies: Vec<MethodBody> = methods
-        .into_iter()
-        .filter_map(|m| match m.kind {
-            JsMethodKind::Circuit {
-                uniq,
-                body,
-                params,
-                pure,
-            } => {
-                let known = known_signature(&exported, &m.name, params.len());
-                Some(MethodBody {
-                    method: m.method,
-                    name: m.name,
-                    uniq: Some(uniq),
-                    body: *body,
-                    params,
-                    pure,
-                    known,
-                })
-            }
-            JsMethodKind::Native(_) | JsMethodKind::Other => None,
-        })
-        .collect();
-
-    // Recover every signature (and per-body ref seeds), then re-type each
-    // body once using those pre-computed seeds.
-    let (sigs, ref_seeds) = infer_all_signatures(
-        &method_bodies,
-        &ctor.params,
-        &ctor.body,
-        descriptors,
-        &natives,
-        info,
-    );
-    let ctor_seeds = ref_seeds.last().map_or(&[][..], Vec::as_slice);
-
-    let circuits = method_bodies
-        .into_iter()
-        .enumerate()
-        .map(|(ci, m)| {
-            let seeds = ref_seeds.get(ci).map_or(&[][..], Vec::as_slice);
-            typed_circuit(m, &sigs, seeds, &exported_methods, &exported)
-        })
-        .collect();
-
-    let constructor = type_constructor(ctor, info, &sigs, ctor_seeds);
-
-    Ok(MoonIr {
-        contracts: info.contract_types(),
-        schema_version: moonproof_ir::SCHEMA_VERSION,
-        compiler_version: info.compiler_version.clone(),
-        language_version: info.language_version.clone(),
-        runtime_version: info.runtime_version.clone(),
-        ledger: info.ledger.clone(),
-        witnesses: info.witnesses(),
-        natives,
-        circuits,
-        descriptors: descriptors.table(),
-        constructor,
-        external_contracts: Vec::new(),
-        pure_circuits: Vec::new(),
-        frontend: None,
-        debug_info: None,
-        capabilities: None,
-        workflows: Vec::new(),
-        privacy: None,
-        type_roles: indexmap::IndexMap::new(),
-    })
-}
-
-fn infer_all_signatures(
-    method_bodies: &[MethodBody],
-    ctor_params: &[String],
-    ctor_body: &Statement,
-    descriptors: &Descriptors,
-    natives: &[Native],
-    info: &ContractInfo,
-) -> (Sigs, Vec<Vec<(String, TypeDescriptor)>>) {
-    let mut seeded = Sigs::from_contract_info(info)
-        .with_struct_natives(descriptors)
-        .with_natives(natives);
-    let mut defs: Vec<CircuitDefRef<'_>> = Vec::with_capacity(method_bodies.len() + 1);
-    for m in method_bodies {
-        if let Some(known) = &m.known {
-            seeded
-                .0
-                .entry(m.name.clone())
-                .or_insert_with(|| known.clone());
-        }
-        defs.push(CircuitDefRef {
-            name: &m.name,
-            uniq: m.uniq,
-            params: &m.params,
-            body: &m.body,
-            known: m.known.as_ref(),
-        });
-    }
-    defs.push(CircuitDefRef {
-        name: CONSTRUCTOR_SIG,
-        uniq: None,
-        params: ctor_params,
-        body: ctor_body,
-        known: None,
-    });
-    infer::infer_signatures_borrowed_with_seeds(&defs, seeded)
-}
-
-fn known_signature(
-    exported: &FxHashMap<&str, &CiCircuitSig>,
-    src: &str,
-    arity: usize,
-) -> Option<Sig> {
-    exported
-        .get(src)
-        .map(|c| Sig {
-            args: c.arguments.iter().map(|a| a.arg_type.clone()).collect(),
-            result: c.result_type.clone(),
-        })
-        .or_else(|| crate::stdlib::signature(src).filter(|sig| sig.args.len() == arity))
-}
-
-/// A lifted circuit method awaiting its signature: method name `_X_0`,
-/// source name `X`, body, params, and whether it is pure.
-struct MethodBody {
-    method: String,
-    name: String,
-    uniq: Option<u64>,
-    body: Statement,
-    params: Vec<String>,
-    pure: bool,
-    known: Option<Sig>,
-}
-
-fn typed_circuit(
-    m: MethodBody,
-    sigs: &Sigs,
-    ref_seeds: &[(String, TypeDescriptor)],
-    exported_methods: &FxHashMap<String, String>,
-    exported: &FxHashMap<&str, &CiCircuitSig>,
-) -> CircuitBody {
-    let MethodBody {
-        method,
-        name,
-        uniq,
-        body,
-        params,
-        pure,
-        known: _,
-    } = m;
-    let sig = sigs.for_call(&name, uniq);
-    let arguments: Vec<Argument> = params
-        .iter()
-        .enumerate()
-        .map(|(i, p)| Argument {
-            name: strip_suffix(p).to_owned(),
-            arg_type: sig
-                .and_then(|s| s.args.get(i))
-                .cloned()
-                .unwrap_or(TypeDescriptor::Unknown),
-        })
-        .collect();
-    let result_type = sig.map_or(TypeDescriptor::Unknown, |s| s.result.clone());
-    let arg_env: Vec<(String, TypeDescriptor)> = params
-        .iter()
-        .cloned()
-        .zip(arguments.iter().map(|a| a.arg_type.clone()))
-        .collect();
-    let typed = infer::infer_body_with_seeds(body, &result_type, &arg_env, sigs, ref_seeds);
-    // Body var-refs name parameters by their JS-gensym local (`X_0`);
-    // the executor binds arguments by the canonical descriptor name
-    // (`X`). Rename every parameter reference to its canonical name so
-    // the lifted IR is bindable, not just structurally faithful.
-    let param_map: FxHashMap<String, String> = params
-        .into_iter()
-        .zip(&arguments)
-        .filter(|(p, a)| p != &a.name)
-        .map(|(p, a)| (p, a.name.clone()))
-        .collect();
-    let typed = rename_param_refs(typed, &param_map);
-
-    // `exported_methods` holds `_X_N` method names for circuits the
-    // registry dispatches to directly, and bare source names for the
-    // pure ones it routes through `pureCircuits`.
-    let is_exported =
-        exported_methods.contains_key(&method) || exported_methods.contains_key(&name);
-    let is_proof = is_exported && exported.get(name.as_str()).map_or(!pure, |c| c.proof);
-    CircuitBody {
-        internal_name: name.clone(),
-        name,
-        // Self-consistent uniq (compactc's gensym values are not in
-        // the JS); call sites name the same one.
-        internal_uniq: uniq,
-        exported: is_exported,
-        pure,
-        proof: is_proof,
-        arguments,
-        result_type,
-        body: typed,
-    }
 }
 
 /// Rename every parameter reference in a lifted body from its JS-gensym
@@ -682,13 +439,6 @@ fn rename_rv(v: &mut RuntimeValue, map: &FxHashMap<String, String>) {
         | RuntimeValue::Int(_)
         | RuntimeValue::Bytes(_)
         | RuntimeValue::String(_) => {}
-    }
-}
-
-fn strip_suffix(name: &str) -> &str {
-    match name.rsplit_once('_') {
-        Some((h, suf)) if !suf.is_empty() && suf.bytes().all(|b| b.is_ascii_digit()) => h,
-        _ => name,
     }
 }
 
@@ -933,53 +683,6 @@ fn lift_constructor(
         register_operations,
         body,
     })
-}
-
-/// Type a lifted constructor against the recovered signatures, which
-/// carry its parameter types under [`CONSTRUCTOR_SIG`].
-fn type_constructor(
-    parts: ConstructorParts,
-    info: &ContractInfo,
-    sigs: &Sigs,
-    ref_seeds: &[(String, TypeDescriptor)],
-) -> Constructor {
-    let unit = TypeDescriptor::Tuple { types: Vec::new() };
-    let sig = sigs.0.get(CONSTRUCTOR_SIG);
-    let arguments: Vec<Argument> = parts
-        .params
-        .iter()
-        .enumerate()
-        .map(|(i, p)| Argument {
-            name: strip_suffix(p).to_owned(),
-            arg_type: sig
-                .and_then(|s| s.args.get(i))
-                .cloned()
-                .unwrap_or(TypeDescriptor::Unknown),
-        })
-        .collect();
-    let arg_env: Vec<(String, TypeDescriptor)> = parts
-        .params
-        .iter()
-        .cloned()
-        .zip(arguments.iter().map(|a| a.arg_type.clone()))
-        .collect();
-    let body = infer::infer_body_with_seeds(parts.body, &unit, &arg_env, sigs, ref_seeds);
-    let param_map: FxHashMap<String, String> = parts
-        .params
-        .iter()
-        .zip(&arguments)
-        .filter(|(p, a)| *p != &a.name)
-        .map(|(p, a)| (p.clone(), a.name.clone()))
-        .collect();
-    let body = rename_param_refs(body, &param_map);
-
-    Constructor {
-        arguments,
-        initial_state: build_initial_state(&info.ledger),
-        init_ops: parts.init_ops,
-        register_operations: parts.register_operations,
-        body,
-    }
 }
 
 /// Build the nested `StateValue::Array` skeleton of `Null` leaves matching
