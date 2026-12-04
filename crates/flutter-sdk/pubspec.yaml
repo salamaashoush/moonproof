@@ -1,6 +1,6 @@
 name: moonproof_sdk
 description: Unified Moonproof SDK for Flutter and Dart (Chain, Contract, Artifact, Prover, IndexerClient, Keystore, Wallet).
-version: 0.2.0
+version: 0.2.1
 publish_to: none
 
 environment:

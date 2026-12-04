@@ -1,6 +1,6 @@
 {
   "name": "@moonproof/midnight-js-provider",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Midnight dApp-connector-api shim that proxies WalletConnectedAPI calls into Moonproof's loopback or deep-link transports. Drop-in for midnight-js dApps wanting to use Moonproof Wallet without rewriting against window.midnight.",
   "type": "module",
   "main": "dist/index.js",

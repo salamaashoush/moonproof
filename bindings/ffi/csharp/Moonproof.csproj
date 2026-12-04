@@ -5,7 +5,7 @@
     <PackageId>Moonproof</PackageId>
     <AssemblyName>Moonproof</AssemblyName>
     <Title>Moonproof</Title>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Authors>Salama Ashoush</Authors>
     <Description>Native Rust Midnight SDK for .NET — in-process Compact simulator, chain/wallet/prover/indexer client, typed contract lifecycle, and off-chain cryptography.</Description>
     <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
