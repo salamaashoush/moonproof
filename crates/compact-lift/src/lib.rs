@@ -21,13 +21,15 @@ pub mod kernel;
 pub mod lift_ctx;
 pub mod natives;
 pub mod parse;
+pub mod sexp;
 mod stdlib;
 pub mod stmt;
+mod typed;
 pub mod types;
 pub mod value_encode;
 pub mod vmops;
 
-pub use contract::{lift_index_js, lift_index_js_from_sources};
+pub use contract::{TYPED_IR_FILE, lift_index_js, lift_index_js_from_sources};
 pub use descriptors::Descriptors;
 pub use error::{LiftError, Result};
 

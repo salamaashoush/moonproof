@@ -15,7 +15,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::SystemTime;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -129,14 +129,24 @@ pub fn compile_if_stale_with_options(
     if !source.exists() {
         return Ok(CompileOutcome::NoSource);
     }
-    if up_to_date_with_deps(source, &stock_index_js(out_dir), &options.compact_paths)? {
+    if out_dir.join(TYPED_IR_FILE).is_file()
+        && up_to_date_with_deps(source, &stock_index_js(out_dir), &options.compact_paths)?
+    {
         return Ok(CompileOutcome::UpToDate);
     }
     run_compactc(source, out_dir, options)?;
     Ok(CompileOutcome::Compiled)
 }
 
-/// Run the resolved compactc on `source`, emitting into `out_dir`.
+/// The pass whose printed output is the typed program compactc prints
+/// `contract/index.js` from.
+const TYPED_IR_PASS: &str = "prepare-for-typescript";
+
+pub use moonproof_compact_lift::TYPED_IR_FILE;
+
+/// Run the resolved compactc on `source`, emitting into `out_dir`, and
+/// keep the typed program from its `--trace-passes` transcript in
+/// [`TYPED_IR_FILE`].
 fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Result<()> {
     let compactc = resolve_compactc().ok_or_else(|| {
         anyhow!(
@@ -146,6 +156,7 @@ fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Resu
     })?;
     std::fs::create_dir_all(out_dir).with_context(|| format!("create {}", out_dir.display()))?;
     let mut cmd = Command::new(&compactc);
+    cmd.arg("--trace-passes");
     if options.skip_zk {
         cmd.arg("--skip-zk");
     }
@@ -153,26 +164,69 @@ fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Resu
         cmd.arg("--compact-path").arg(compact_path);
     }
     cmd.arg(source).arg(out_dir);
-    if options.quiet {
-        let out = cmd
-            .output()
-            .with_context(|| format!("invoking {}", compactc.display()))?;
-        if !out.status.success() {
-            bail!(
-                "compactc exited with status {}: {}",
-                out.status,
-                String::from_utf8_lossy(&out.stderr).trim()
-            );
-        }
-        return Ok(());
-    }
-    let status = cmd
-        .status()
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(if options.quiet {
+        Stdio::piped()
+    } else {
+        Stdio::inherit()
+    });
+    let out = cmd
+        .output()
         .with_context(|| format!("invoking {}", compactc.display()))?;
-    if !status.success() {
-        bail!("compactc exited with status {status}");
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        if stderr.trim().is_empty() {
+            bail!("compactc exited with status {}", out.status);
+        }
+        bail!(
+            "compactc exited with status {}: {}",
+            out.status,
+            stderr.trim()
+        );
     }
+    let transcript = String::from_utf8_lossy(&out.stdout);
+    let typed = pass_section(&transcript, TYPED_IR_PASS).ok_or_else(|| {
+        anyhow!(
+            "{} printed no `{TYPED_IR_PASS}` pass under --trace-passes",
+            compactc.display()
+        )
+    })?;
+    let typed_path = out_dir.join(TYPED_IR_FILE);
+    if let Some(dir) = typed_path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    }
+    std::fs::write(&typed_path, typed)
+        .with_context(|| format!("write {}", typed_path.display()))?;
     Ok(())
+}
+
+/// The text compactc printed under `<pass>:` in a `--trace-passes`
+/// transcript, up to the next pass header.
+fn pass_section<'a>(transcript: &'a str, pass: &str) -> Option<&'a str> {
+    let header = format!("\n{pass}:\n");
+    let start = transcript
+        .find(&header)
+        .map(|i| i + header.len())
+        .or_else(|| {
+            transcript
+                .strip_prefix(&header[1..])
+                .map(|_| header.len() - 1)
+        })?;
+    let rest = &transcript[start..];
+    let end = rest
+        .match_indices('\n')
+        .map(|(i, _)| i + 1)
+        .find(|&i| {
+            let line = rest[i..].lines().next().unwrap_or_default();
+            line.strip_suffix(':').is_some_and(|name| {
+                !name.is_empty()
+                    && name
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            })
+        })
+        .unwrap_or(rest.len());
+    Some(&rest[..end])
 }
 
 /// Ensure `<out_dir>/contract.mpir` exists and is current: compile
@@ -194,7 +248,10 @@ pub fn ensure_mpir_with_options(
 ) -> Result<CompileOutcome> {
     let index_js = stock_index_js(out_dir);
     let mut compiled = false;
-    if source.exists() && !up_to_date_with_deps(source, &index_js, &options.compact_paths)? {
+    let typed_missing = !out_dir.join(TYPED_IR_FILE).is_file();
+    if source.exists()
+        && (typed_missing || !up_to_date_with_deps(source, &index_js, &options.compact_paths)?)
+    {
         run_compactc(source, out_dir, options)?;
         compiled = true;
     }

@@ -134,6 +134,14 @@ impl std::fmt::Display for TypeDescriptor {
     }
 }
 
+impl std::str::FromStr for IntLit {
+    type Err = std::num::ParseIntError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        I256::from_str_radix(s, 10).map(Self)
+    }
+}
+
 impl std::fmt::Display for IntLit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.0)

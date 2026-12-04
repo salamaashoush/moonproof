@@ -64,7 +64,36 @@ pub fn lift_index_js(contract_dir: &Path) -> Result<MoonIr> {
     let allocator = Allocator::with_capacity(source.len().saturating_mul(2));
     let program = parse::parse_module(&allocator, &source, &js_path)?;
     let descriptors = Descriptors::extract_with_enums(&program, info.enums())?;
-    assemble(&program, &descriptors, &info)
+    let typed_path = contract_dir.join(TYPED_IR_FILE);
+    match std::fs::read_to_string(&typed_path) {
+        Ok(text) => {
+            let tree = read_typed_ir(&text, &typed_path)?;
+            let parts = js_parts(&program, &descriptors, &info)?;
+            crate::typed::assemble(&tree, parts, &descriptors, &info)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            assemble(&program, &descriptors, &info)
+        }
+        Err(source) => Err(LiftError::Io {
+            path: typed_path,
+            source,
+        }),
+    }
+}
+
+/// Where compactc's typed program sits in a compile's output directory.
+pub const TYPED_IR_FILE: &str = "compiler/typed-ir.sexp";
+
+fn read_typed_ir(text: &str, path: &Path) -> Result<crate::sexp::Sexp> {
+    let mut data = crate::sexp::read_all(text)
+        .map_err(|e| LiftError::shape("typed-ir", format!("{}: {e}", path.display())))?;
+    match data.len() {
+        1 => Ok(data.remove(0)),
+        n => Err(LiftError::shape(
+            "typed-ir",
+            format!("{} holds {n} data, expected one program", path.display()),
+        )),
+    }
 }
 
 /// Lift stock `compactc` outputs (`contract/index.js` + `contract-info.json`)
@@ -79,29 +108,57 @@ pub fn lift_index_js_from_sources(js_source: &str, contract_info_json: &str) -> 
     assemble(&program, &descriptors, &info)
 }
 
-/// Assemble from already-parsed inputs (shared with tests).
-#[expect(
-    clippy::too_many_lines,
-    reason = "top-level contract assembly pipeline"
-)]
-pub fn assemble(
+/// What the JS emit contributes to a lift before any typing: the class
+/// methods in emit order, the natives table, which methods the circuit
+/// registry exports, and the constructor's resets, registrations and
+/// untyped body.
+pub(crate) struct JsParts {
+    pub methods: Vec<JsMethod>,
+    pub natives: Vec<Native>,
+    /// Exported method (or pure circuit name) → export name.
+    pub exported_methods: FxHashMap<String, String>,
+    pub ctor: ConstructorParts,
+}
+
+/// One class method of the emitted contract, in emit order.
+pub(crate) struct JsMethod {
+    /// The emitted name, `_name_N`.
+    pub method: String,
+    /// The source name, `name`.
+    pub name: String,
+    pub kind: JsMethodKind,
+}
+
+pub(crate) enum JsMethodKind {
+    /// Index into [`JsParts::natives`].
+    Native(usize),
+    /// A circuit body, lifted from the JS without types.
+    Circuit {
+        uniq: u64,
+        body: Box<Statement>,
+        params: Vec<String>,
+        pure: bool,
+    },
+    /// A witness wrapper, or a helper the printer generates
+    /// (`_equal_N`, `_folder_N`, `_mapper_N`).
+    Other,
+}
+
+/// Collect [`JsParts`] from a parsed emit.
+pub(crate) fn js_parts(
     program: &Program<'_>,
     descriptors: &Descriptors,
     info: &ContractInfo,
-) -> Result<MoonIr> {
+) -> Result<JsParts> {
     let class = circuit::find_contract_class(program)
         .ok_or_else(|| LiftError::shape("contract", "no `class Contract`"))?;
     let folders = circuit::folder_lengths(class);
     let skip = non_circuit_names(info);
 
-    // Single classification pass over `class.body.body`: assign uniqs to
-    // natives and circuits, lift natives immediately (avoiding re-scanning
-    // for `native_host_fn`), and record circuit methods for body lifting.
     let mut native_uniqs = std::collections::HashMap::new();
     let mut circuit_uniqs = std::collections::HashMap::new();
     let mut natives = Vec::new();
-    let mut circuit_methods: Vec<(&str, &str, u64, &Function<'_>)> = Vec::new();
-    let mut next_native_uniq: u64 = 0;
+    let mut pending: Vec<(String, String, Option<&Function<'_>>)> = Vec::new();
     let mut next_circuit_uniq: u64 = 0;
 
     for el in &class.body.body {
@@ -117,8 +174,7 @@ pub fn assemble(
         let func = m.value.as_ref();
         let src = source_name(method);
         if let Some((host_call, host)) = native_host_fn(func) {
-            let uniq = next_native_uniq;
-            next_native_uniq += 1;
+            let uniq = u64::try_from(natives.len()).expect("native count fits u64");
             native_uniqs.insert(method.to_owned(), uniq);
             natives.push(lift_native_from_call(
                 src,
@@ -127,51 +183,90 @@ pub fn assemble(
                 host,
                 descriptors,
             )?);
+            pending.push((method.to_owned(), src.to_owned(), None));
             continue;
         }
         if skip.contains(src) || func.body.is_none() {
+            pending.push((method.to_owned(), src.to_owned(), None));
             continue;
         }
-        let uniq = next_circuit_uniq;
+        circuit_uniqs.insert(method.to_owned(), next_circuit_uniq);
         next_circuit_uniq += 1;
-        circuit_uniqs.insert(method.to_owned(), uniq);
-        circuit_methods.push((method, src, uniq, func));
+        pending.push((method.to_owned(), src.to_owned(), Some(func)));
     }
 
     let ctx = LiftCtx::new(descriptors, &info.ledger)
         .with_folders(folders)
-        .with_natives(native_uniqs)
-        .with_circuits(circuit_uniqs)
+        .with_natives(native_uniqs.clone())
+        .with_circuits(circuit_uniqs.clone())
         .with_contract_types(info.contract_types());
+
+    let mut methods = Vec::with_capacity(pending.len());
+    for (method, name, func) in pending {
+        let kind = if let Some(&i) = native_uniqs.get(&method) {
+            JsMethodKind::Native(usize::try_from(i).expect("native index fits usize"))
+        } else if let Some(func) = func
+            && let Some(b) = func.body.as_ref()
+        {
+            JsMethodKind::Circuit {
+                uniq: circuit_uniqs[&method],
+                body: Box::new(stmt::lift_body(b, &ctx)?),
+                params: circuit::circuit_params(func),
+                pure: !threads_context(func),
+            }
+        } else {
+            JsMethodKind::Other
+        };
+        methods.push(JsMethod { method, name, kind });
+    }
+
+    Ok(JsParts {
+        methods,
+        natives,
+        exported_methods: exported_method_names(class),
+        ctor: lift_constructor(class, &ctx, info)?,
+    })
+}
+
+/// Assemble from already-parsed inputs (shared with tests).
+pub fn assemble(
+    program: &Program<'_>,
+    descriptors: &Descriptors,
+    info: &ContractInfo,
+) -> Result<MoonIr> {
+    let JsParts {
+        methods,
+        natives,
+        exported_methods,
+        ctor,
+    } = js_parts(program, descriptors, info)?;
 
     let exported: FxHashMap<&str, &CiCircuitSig> =
         info.circuits.iter().map(|c| (c.name.as_str(), c)).collect();
 
-    // Lift circuit bodies once; borrow them into the signature fixed-point
-    // without cloning any circuit AST.
-    let mut method_bodies: Vec<MethodBody> = Vec::with_capacity(circuit_methods.len());
-    for (method, src, uniq, func) in circuit_methods {
-        let Some(b) = func.body.as_ref() else {
-            continue;
-        };
-        let body = stmt::lift_body(b, &ctx)?;
-        let params = circuit::circuit_params(func);
-        let pure = !threads_context(func);
-        let known = known_signature(&exported, src, params.len());
-        method_bodies.push(MethodBody {
-            method: method.to_owned(),
-            name: src.to_owned(),
-            uniq: Some(uniq),
-            body,
-            params,
-            pure,
-            known,
-        });
-    }
-
-    // The constructor body is a call site like any circuit body, and its
-    // parameter types are only recoverable from their uses in it.
-    let ctor = lift_constructor(class, &ctx, info)?;
+    let method_bodies: Vec<MethodBody> = methods
+        .into_iter()
+        .filter_map(|m| match m.kind {
+            JsMethodKind::Circuit {
+                uniq,
+                body,
+                params,
+                pure,
+            } => {
+                let known = known_signature(&exported, &m.name, params.len());
+                Some(MethodBody {
+                    method: m.method,
+                    name: m.name,
+                    uniq: Some(uniq),
+                    body: *body,
+                    params,
+                    pure,
+                    known,
+                })
+            }
+            JsMethodKind::Native(_) | JsMethodKind::Other => None,
+        })
+        .collect();
 
     // Recover every signature (and per-body ref seeds), then re-type each
     // body once using those pre-computed seeds.
@@ -184,12 +279,6 @@ pub fn assemble(
         info,
     );
     let ctor_seeds = ref_seeds.last().map_or(&[][..], Vec::as_slice);
-
-    // The compiler emits a method per circuit — both the internal impl
-    // (`_owner_0`, the read) and the exported wrapper (`_owner_1`,
-    // `return this._owner_0(...)`). A method is exported iff a
-    // `this.circuits.<name>` registry arrow dispatches to it.
-    let exported_methods = exported_method_names(class);
 
     let circuits = method_bodies
         .into_iter()
@@ -292,7 +381,7 @@ fn typed_circuit(
     m: MethodBody,
     sigs: &Sigs,
     ref_seeds: &[(String, TypeDescriptor)],
-    exported_methods: &FxHashSet<String>,
+    exported_methods: &FxHashMap<String, String>,
     exported: &FxHashMap<&str, &CiCircuitSig>,
 ) -> CircuitBody {
     let MethodBody {
@@ -338,7 +427,8 @@ fn typed_circuit(
     // `exported_methods` holds `_X_N` method names for circuits the
     // registry dispatches to directly, and bare source names for the
     // pure ones it routes through `pureCircuits`.
-    let is_exported = exported_methods.contains(&method) || exported_methods.contains(&name);
+    let is_exported =
+        exported_methods.contains_key(&method) || exported_methods.contains_key(&name);
     let is_proof = is_exported && exported.get(name.as_str()).map_or(!pure, |c| c.proof);
     CircuitBody {
         internal_name: name.clone(),
@@ -363,6 +453,10 @@ fn typed_circuit(
 /// Walks the AST in place (instead of round-tripping through
 /// `serde_json::Value`) so `RuntimeValue::Bytes` literals stay raw bytes
 /// and are never degraded into hex strings.
+pub(crate) fn rename_body(body: Statement, map: &FxHashMap<String, String>) -> Statement {
+    rename_param_refs(body, map)
+}
+
 fn rename_param_refs(mut body: Statement, map: &FxHashMap<String, String>) -> Statement {
     if !map.is_empty() {
         rename_stmt(&mut body, map);
@@ -639,9 +733,13 @@ fn lift_native_from_call(
 /// dispatches to. The constructor builds `this.circuits = { name:
 /// (...args) => { … this._method_N(...) … } }`; the method each arrow
 /// calls is the exported circuit's implementation.
-fn exported_method_names(class: &Class<'_>) -> FxHashSet<String> {
+/// The circuit registry, `this.circuits = { <export>: … }`: each method
+/// an entry dispatches to, mapped to the name it is exported under. A
+/// pure circuit's entry dispatches through `pureCircuits`, so it maps its
+/// export name to itself.
+fn exported_method_names(class: &Class<'_>) -> FxHashMap<String, String> {
     use oxc_ast::ast::{Expression as JsExpr, ObjectPropertyKind, Statement as JsStmt};
-    let mut out = FxHashSet::default();
+    let mut out = FxHashMap::default();
 
     let ctor = class.body.body.iter().find_map(|el| match el {
         ClassElement::MethodDefinition(m) => {
@@ -677,18 +775,16 @@ fn exported_method_names(class: &Class<'_>) -> FxHashSet<String> {
             let ObjectPropertyKind::ObjectProperty(prop) = p else {
                 continue;
             };
-            let before = out.len();
-            collect_this_method_calls(&prop.value, &mut out);
-            // A pure circuit's entry dispatches to
-            // `pureCircuits.<name>(…)`, never to a `this._<name>_N`
-            // method, so nothing was collected. The property key is the
-            // exported circuit's name, and a pure circuit has exactly
-            // one method — record the name so the method carrying it is
-            // still recognised as exported.
-            if out.len() == before
-                && let Some(key) = ast::key_name(&prop.key)
-            {
-                out.insert(key.to_owned());
+            let Some(key) = ast::key_name(&prop.key) else {
+                continue;
+            };
+            let mut methods = FxHashSet::default();
+            collect_this_method_calls(&prop.value, &mut methods);
+            if methods.is_empty() {
+                out.insert(key.to_owned(), key.to_owned());
+            }
+            for m in methods {
+                out.insert(m, key.to_owned());
             }
         }
     }
@@ -721,11 +817,11 @@ fn collect_this_method_calls(e: &oxc_ast::ast::Expression<'_>, out: &mut FxHashS
 /// The constructor as lifted from `initialState`, before typing: its
 /// parameters (JS-gensym names), field resets, registered operations, and
 /// untyped user body.
-struct ConstructorParts {
-    params: Vec<String>,
-    init_ops: Vec<moonproof_ir::ir::Expression>,
-    register_operations: Vec<String>,
-    body: Statement,
+pub(crate) struct ConstructorParts {
+    pub params: Vec<String>,
+    pub init_ops: Vec<moonproof_ir::ir::Expression>,
+    pub register_operations: Vec<String>,
+    pub body: Statement,
 }
 
 /// Lift the constructor from the `initialState` method.
@@ -864,7 +960,7 @@ fn type_constructor(
 /// Build the nested `StateValue::Array` skeleton of `Null` leaves matching
 /// every `LedgerField.index` path (handles both flat `[i]` and nested module
 /// `[m, i, …]` layouts).
-fn build_initial_state(ledger: &[moonproof_ir::ir::LedgerField]) -> StateValue {
+pub(crate) fn build_initial_state(ledger: &[moonproof_ir::ir::LedgerField]) -> StateValue {
     fn insert_path(node: &mut StateValue, path: &[u32]) {
         let Some((&head, rest)) = path.split_first() else {
             return;

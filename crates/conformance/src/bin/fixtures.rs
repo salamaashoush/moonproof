@@ -74,7 +74,11 @@ fn main() -> Result<()> {
         }
         if stem == "extracted_foreign_curves" {
             let stock = root.join("crates/compact-lift/tests/fixtures/foreign_curves");
-            for rel in ["contract/index.js", "compiler/contract-info.json"] {
+            for rel in [
+                "contract/index.js",
+                "compiler/contract-info.json",
+                moonproof_compact_lift::TYPED_IR_FILE,
+            ] {
                 std::fs::create_dir_all(stock.join(rel).parent().context("parent")?)?;
                 std::fs::copy(out.join(rel), stock.join(rel))?;
             }

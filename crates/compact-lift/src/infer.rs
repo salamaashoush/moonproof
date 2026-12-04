@@ -774,6 +774,10 @@ fn seed_env_from_refs(body: &Statement, env: &mut Env) {
 }
 
 /// Zero-allocation visitor over immediate child expressions.
+pub(crate) fn for_each_child_expr<'a>(e: &'a Expression, f: &mut impl FnMut(&'a Expression)) {
+    visit_expr_children(e, f);
+}
+
 fn visit_expr_children<'a>(e: &'a Expression, f: &mut impl FnMut(&'a Expression)) {
     match e {
         Expression::If { cond, then, r#else } => {

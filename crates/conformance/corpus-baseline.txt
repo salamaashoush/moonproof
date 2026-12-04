@@ -1,35 +1,3 @@
 # Known disagreements between moonproof and the official Compact toolchain,
 # one `<contract> <subject> <kind>` per line. Written by
 # `cargo xtask compact-corpus --update-baseline`; fix entries, never add by hand.
-examples/adt/tests/list_vector_vector_vector constructor moonproof-fails
-examples/adt/tests/merkletree_vector_field constructor moonproof-fails
-examples/bugs/pm-20028/examples constructor moonproof-fails
-examples/bugs/pm-20295/example_eight constructor moonproof-fails
-examples/bugs/pm-20295/example_six constructor moonproof-fails
-examples/casts/advanced_casts test9 moonproof-fails
-examples/casts/vector_to_bytes test11 moonproof-fails
-examples/casts/vector_to_bytes test16a moonproof-fails
-examples/casts/vector_to_bytes test19 moonproof-fails
-examples/casts/vector_to_bytes test20 moonproof-fails
-examples/casts/vector_to_bytes test9 moonproof-fails
-examples/commas/commas constructor moonproof-fails
-examples/external/examples nativeMethods moonproof-fails
-examples/jubjubpoint/examples constructor moonproof-fails
-examples/wpp/module_wpp brad oracle-fails
-examples/wpp/pm_16774 fred moonproof-fails
-test-contracts/keywords/circuit/overload_by_generic_parameter_kind/circuit_overload_by_generic_parameter_kind circuit_overload_by_generic_parameter_kind moonproof-fails
-test-contracts/keywords/circuit/overload_widening_to_single_match/circuit_overload_widening_to_single_match circuit_overload_widening_to_single_match moonproof-fails
-test-contracts/keywords/const/generic_type_annotation/const_generic_type_annotation const_generic_type_annotation moonproof-fails
-test-contracts/keywords/const/struct_destructuring/const_struct_destructuring const_struct_destructuring moonproof-fails
-test-contracts/keywords/for/generic_bound/for_generic_bound for_generic_bound moonproof-fails
-test-contracts/keywords/import/stdlib_selective/import_stdlib_selective import_stdlib_selective moonproof-fails
-test-contracts/primitives/bytes/loops/indexed_access/bytes_loop_indexed_access bytes_loop_indexed_access moonproof-fails
-test-contracts/primitives/bytes/manual_update/slow/large_reconstruction/bytes_manual_update_large_reconstruction bytes_manual_update_large_reconstruction moonproof-fails
-test-contracts/primitives/field/casts/to_enum/field_casts_to_enum field_casts_to_enum moonproof-fails
-test-contracts/primitives/field/casts/to_enum_out_of_range/field_casts_to_enum_out_of_range field_casts_to_enum_out_of_range moonproof-fails
-test-contracts/primitives/field/casts/to_uint_max_field/field_casts_to_uint_max_field field_casts_to_uint_max_field moonproof-fails
-test-contracts/primitives/vector/casts/to_bytes_default/vector_casts_to_bytes_default vector_casts_to_bytes_default moonproof-fails
-test-contracts/primitives/vector/slice/default/vector_slice_default vector_slice_default moonproof-fails
-test-contracts/primitives/vector/spread/default/vector_spread_default vector_spread_default moonproof-fails
-test-contracts/primitives/vector/spread/mixed_types/vector_spread_mixed_types vector_spread_mixed_types moonproof-fails
-test-contracts/stdlib/jubjub/scalar/serialize/event/jubjub_scalar_serialize_event emit_entry moonproof-fails
