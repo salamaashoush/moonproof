@@ -338,11 +338,6 @@ impl Playground {
             .map(|o| to_json(&o))
             .map_err(js_err)
     }
-
-    #[wasm_bindgen(js_name = "formatCompact")]
-    pub fn format_compact(&self, source: &str) -> String {
-        lsp::format_compact_source(source)
-    }
 }
 
 /// Browser-exposed Compact LSP JSON-RPC server.
@@ -551,5 +546,41 @@ mod tests {
             .to_string(),
         );
         assert!(lenses[0].contains("Call increment"));
+    }
+
+    #[test]
+    fn lsp_reads_code_lens_setting_and_refreshes_lenses_on_change() {
+        let mut server = lsp::CompactLanguageServer::new();
+        server.handle(
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"initializationOptions":{"compact":{"codeLens":{"run":false}}}}}"#,
+        );
+        let src = "export circuit increment(): [] {\n}\n";
+        server.handle(
+            &serde_json::json!({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": { "textDocument": { "uri": "file:///workspace/counter.compact", "languageId": "compact", "version": 1, "text": src } }
+            })
+            .to_string(),
+        );
+        let lens_request = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "textDocument/codeLens",
+            "params": { "textDocument": { "uri": "file:///workspace/counter.compact" } }
+        })
+        .to_string();
+        assert!(!server.handle(&lens_request)[0].contains("Call increment"));
+
+        let refresh = server.handle(
+            r#"{"jsonrpc":"2.0","method":"workspace/didChangeConfiguration","params":{"settings":{"compact":{"codeLens":{"run":true}}}}}"#,
+        );
+        assert_eq!(refresh.len(), 1);
+        assert!(refresh[0].contains("workspace/codeLens/refresh"));
+        assert_eq!(
+            server.handle(r#"{"jsonrpc":"2.0","id":1,"result":null}"#),
+            Vec::<String>::new()
+        );
+        assert!(server.handle(&lens_request)[0].contains("Call increment"));
     }
 }

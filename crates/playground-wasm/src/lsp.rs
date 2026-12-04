@@ -50,6 +50,8 @@ pub struct CompactLanguageServer {
     audit_findings: BTreeMap<String, Vec<ExternalAuditFinding>>,
     circuit_profiles: BTreeMap<String, Vec<ExternalCircuitProfile>>,
     show_code_lens: bool,
+    /// The id of the next request this server sends the client.
+    next_request: u64,
 }
 
 impl Default for CompactLanguageServer {
@@ -67,6 +69,7 @@ impl CompactLanguageServer {
             audit_findings: BTreeMap::new(),
             circuit_profiles: BTreeMap::new(),
             show_code_lens: true,
+            next_request: 0,
         }
     }
 
@@ -88,6 +91,9 @@ impl CompactLanguageServer {
 
         match method {
             "initialize" => {
+                if let Some(settings) = params.pointer("/initializationOptions/compact") {
+                    self.configure(settings);
+                }
                 let result = json!({
                     "capabilities": {
                         "textDocumentSync": 1,
@@ -109,15 +115,25 @@ impl CompactLanguageServer {
                 reply_ok(id, &result)
             }
             "shutdown" => reply_ok(id, &JsonValue::Null),
-            "initialized" | "exit" => Vec::new(),
+            // An answer from the client, to a refresh say, has no method.
+            "initialized" | "exit" | "" => Vec::new(),
             "workspace/didChangeConfiguration" => {
-                if let Some(lens) = params
-                    .pointer("/settings/compact/codeLens/run")
-                    .and_then(JsonValue::as_bool)
-                {
-                    self.show_code_lens = lens;
+                let lenses = self.show_code_lens;
+                if let Some(settings) = params.pointer("/settings/compact") {
+                    self.configure(settings);
                 }
-                Vec::new()
+                if self.show_code_lens == lenses {
+                    return Vec::new();
+                }
+                self.next_request += 1;
+                vec![
+                    json!({
+                        "jsonrpc": "2.0",
+                        "id": self.next_request,
+                        "method": "workspace/codeLens/refresh"
+                    })
+                    .to_string(),
+                ]
             }
             "textDocument/didOpen" => {
                 if let (Some(uri), Some(text)) = (
@@ -401,6 +417,16 @@ impl CompactLanguageServer {
                 "end": { "line": sym.line, "character": sym.end_col }
             }
         }))
+    }
+
+    /// The `compact` settings, from `initialize` or a change of configuration.
+    fn configure(&mut self, settings: &JsonValue) {
+        if let Some(lens) = settings
+            .pointer("/codeLens/run")
+            .and_then(JsonValue::as_bool)
+        {
+            self.show_code_lens = lens;
+        }
     }
 
     fn code_lenses(&self, params: &JsonValue) -> JsonValue {
