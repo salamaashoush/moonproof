@@ -202,7 +202,7 @@ async function loadContractModule(contractJs) {
 
 async function handleRequest(req) {
   if (req.cmd === "ping") {
-    return { ok: true, runtimeVersion: "0.21.0" };
+    return { ok: true, runtimeVersion: rt.versionString };
   }
 
   const mod = await loadContractModule(req.contractJs);

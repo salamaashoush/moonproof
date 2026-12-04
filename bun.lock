@@ -4,6 +4,9 @@
   "workspaces": {
     "": {
       "name": "midnight-proof-app",
+      "devDependencies": {
+        "@midnight-ntwrk/compact-runtime": "0.22.0",
+      },
     },
     "examples/in-process": {
       "name": "moonproof-example-in-process",

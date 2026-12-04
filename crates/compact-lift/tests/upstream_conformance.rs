@@ -1,6 +1,6 @@
 //! 3-way differential conformance suite:
 //!
-//!   Upstream `contract/index.js` (`@midnight-ntwrk/compact-runtime` 0.21.0)
+//!   Upstream `contract/index.js` (`@midnight-ntwrk/compact-runtime` 0.22.0)
 //!     == Moonproof Fork IR (`contract.mpir` on `IrExecutable`)
 //!     == Moonproof Lifted IR (`moonproof_compact_lift::lift_index_js` on `IrExecutable`)
 //!
@@ -548,13 +548,7 @@ fn find_compact_runtime_node_path() -> Option<PathBuf> {
             return Some(p);
         }
     }
-    let root = repo_root();
-    let bun_pkg =
-        root.join("node_modules/.bun/@midnight-ntwrk+compact-runtime@0.21.0/node_modules");
-    if bun_pkg.join("@midnight-ntwrk/compact-runtime").exists() {
-        return Some(bun_pkg);
-    }
-    let direct = root.join("node_modules");
+    let direct = repo_root().join("node_modules");
     if direct.join("@midnight-ntwrk/compact-runtime").exists() {
         return Some(direct);
     }
@@ -564,7 +558,8 @@ fn find_compact_runtime_node_path() -> Option<PathBuf> {
 fn spawn_worker() -> Result<WorkerProcess, String> {
     let Some(node_path) = find_compact_runtime_node_path() else {
         return Err(
-            "@midnight-ntwrk/compact-runtime@0.21.0 not found under node_modules".to_owned(),
+            "@midnight-ntwrk/compact-runtime not found under node_modules; run `bun install`"
+                .to_owned(),
         );
     };
     let worker_script = repo_root().join("scripts/conformance-worker.mjs");

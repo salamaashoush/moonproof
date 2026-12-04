@@ -20,6 +20,9 @@
     "examples/loopback-dapp",
     "examples/midnight-js-dapp"
   ],
+  "devDependencies": {
+    "@midnight-ntwrk/compact-runtime": "0.22.0"
+  },
   "scripts": {
     "build:runtime": "cd packages/runtime && bun run build",
     "build:runtime:wasm": "cd packages/runtime && bun run build:wasm",
