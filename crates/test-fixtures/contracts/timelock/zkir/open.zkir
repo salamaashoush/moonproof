@@ -8,7 +8,7 @@
   "instructions": [
     { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%time.0", "guard": null },
     { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },
-    { "op": "impact", "guard": "0x01", "inputs": ["0x50", "0x01", "0x01", "0x02"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x50", "0x01", "0x01", "0x01"] },
     { "op": "impact", "guard": "0x01", "inputs": ["0x0c", "0x01", "0x08", "%time.0"] },
     { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.1", "guard": null },
     { "op": "impact", "guard": "0x01", "inputs": ["0x32"] },
@@ -18,7 +18,7 @@
     { "op": "impact", "guard": "0x01", "inputs": ["0x0d", "0x01", "0x01", "%t.1"] },
     { "op": "cond_select", "output": "%t.2", "bit": "%t.1", "a": "0x00", "b": "0x01" },
     { "op": "assert", "cond": "%t.2" },
-    { "op": "impact", "guard": "0x01", "inputs": ["0x70", "0x01", "0x01", "0x03"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x70", "0x01", "0x01", "0x02"] },
     { "op": "impact", "guard": "0x01", "inputs": ["0x0e", "0x01"] },
     { "op": "impact", "guard": "0x01", "inputs": ["0xa1"] }
   ]

@@ -1,10 +1,8 @@
 {
   "version": 3,
   "file": "index.js",
-  "sourceRoot": "../",
-  "sources": [
-    "registry.compact"
-  ],
+  "sourceRoot": "../../../../../../../Users/sashoush/Workspace/moonproof/crates/test-fixtures/contracts/registry/",
+  "sources": ["registry.compact"],
   "names": [],
   "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAkBA;;;;;;;;;;;;;MAMA,AAAA,WAIC;;;;;cAJ0B,QAAgB;;;;;;;;;;;;;;;;;;yCAAhB,QAAgB;;;;;;;;;mDAAhB,QAAgB;;;;OAI1C;;;;GACA;EAXD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAEA;;;;;;;;;yEAA6B;;;;;;;GAS5B;EAPD,AAAA,aAA+B;;0DAA/B,UAA+B;;;;;;;;;;;;;;GAAA;EAE/B,AAAA,oBAIC,4BAJ0B,QAAgB;UACnC,UAAuB;IAC7B;;;;;;;;;;6FAAyB,QAAM;;;;wEAA1B;WACW,UAAQ;GACzB;;;;;;;;;;;;;;;;IARD;qCAAA;;;;;;;;;;;0GAA6B;KAAA;;;;;;;;;;;;;;;;;;"
 }

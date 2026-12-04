@@ -1,12 +1,8 @@
 {
   "version": 3,
   "file": "index.js",
-  "sourceRoot": "../",
-  "sources": [
-    "schnorr.compact",
-    "compiler/standard-library.compact",
-    "compiler/zkir-v3-library.compact"
-  ],
+  "sourceRoot": "../../../../../../../Users/sashoush/Workspace/moonproof/crates/test-fixtures/contracts/schnorr/",
+  "sources": ["schnorr.compact", "compiler/standard-library.compact"],
   "names": [],
-  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAeA;;;;;;;;;;MAKA,MAAA,eAMC;;OAAA;;;;GACA;EAZD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;GAYC;ECqVD,AAAA,uBACiB,OACA,aACA;2CAER;;UACD,2BAA2B;UAA3B,iBAAA;UAAA,aAAA;UACA;qEAC2D;;qEACA;wEACD;wEACA;mDACb;UAE7C,oDAAI;UAEJ,6EAAqB;UACrB,sBAAY,8BAAoB,MAAI;yBAEnC,OAAO;;ECnYhB,AAAA,iBAAA;mEAAA;;;EAAA,AAAA,gBAAA;mDAAA;;;EAAA,AAAA,gBAAA;mDAAA;;;EAAA,AAAA,SAAA,KAAA;4CAAA,KAAA;;;EAAA,AAAA,SAAA,KAAA;4CAAA,KAAA;;;EAAA,AAAA,kBAAA;qDAAA;;;EFoBA,AAAA,kBAMC,CALC,KAAqB,EACrB,KAA2B,EAC3B,IAAe;uCAEe,KAAG,EAAE,KAAG,EAAE,IAAE;GAC3C;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAND,AAAA,eAMC;;;;UALC,KAAqB;UACrB,KAA2B;UAC3B,IAAe;;;;;;;;;;;;;;;;;;;;;;6CAFf,KAAqB,EACrB,KAA2B,EAC3B,IAAe;GAGhB;;;;;;;;;;"
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAeA;;;;;;;;;;MAKA,MAAA,eAMC;;OAAA;;;;GACA;EAZD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;GAYC;ECqVD,AAAA,uBACiB,OACA,aACA;2CAER;;UACD,2BAA2B;UAA3B,iBAAA;UAAA,aAAA;UACA;qEAC2D;;qEACA;wEACD;wEACA;mDACb;UAE7C,oDAAI;UAEJ,6EAAqB;UACrB,sBAAY,8BAAoB,MAAI;yBAEnC,OAAO;;EAnYhB,AAAA,iBAAA;mEAAA;;;EAAA,AAAA,gBAAA;mDAAA;;;EAAA,AAAA,gBAAA;mDAAA;;;EAAA,AAAA,SAAA,KAAA;4CAAA,KAAA;;;EAAA,AAAA,SAAA,KAAA;4CAAA,KAAA;;;EAAA,AAAA,kBAAA;qDAAA;;;EDoBA,AAAA,kBAMC,CALC,KAAqB,EACrB,KAA2B,EAC3B,IAAe;uCAEe,KAAG,EAAE,KAAG,EAAE,IAAE;GAC3C;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAND,AAAA,eAMC;;;;UALC,KAAqB;UACrB,KAA2B;UAC3B,IAAe;;;;;;;;;;;;;;;;;;;;;;6CAFf,KAAqB,EACrB,KAA2B,EAC3B,IAAe;GAGhB;;;;;;;;;;"
 }

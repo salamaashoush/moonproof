@@ -1,33 +1,33 @@
 {
   "manifest-version": "1",
-  "compiler-version": "0.36.1",
-  "compiler-commit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
-  "language-version": "0.28.0",
-  "runtime-version": "0.21.0",
+  "compiler-version": "0.37.0",
+  "compiler-commit": "a73234f9f3e26645f695bf07d75a72ff0610a940",
+  "language-version": "0.29.0",
+  "runtime-version": "0.22.0",
   "compiler": {
     "type": "directory",
     "contract-info.json": {
       "type": "file",
-      "size": 1289,
-      "hash": "101380e03ad53d83d793d3a0606ec44fcab5bddc074bfe842f9620694c035d21"
+      "size": 1114,
+      "hash": "7fce89521b9034e723c511c2d9acb0daf987e156dddceddbf7f5c9d3401817a2"
     }
   },
   "contract": {
     "type": "directory",
     "index.d.ts": {
       "type": "file",
-      "size": 1534,
-      "hash": "004219494cc8bba22536264fddd259d5b51609da04cf642d4a6577dc6ee720f6"
+      "size": 1490,
+      "hash": "cb805cc7461761be6359457d687cac53b2ae5824ec68919f1ebf1fd6253d9a8f"
     },
     "index.js": {
       "type": "file",
-      "size": 26889,
-      "hash": "2381c1d2a1f1fc90853988286432354d1f530613043b8f874b8bb73b203faef7"
+      "size": 23570,
+      "hash": "bbdd72f5a55c794b803910c7f3dc2787e312a7db03a372502278f1f6afbd7e2f"
     },
     "index.js.map": {
       "type": "file",
-      "size": 1001,
-      "hash": "390f593472be0d4e2125f2c0c8f7e5021bfda1633d8bb62cc094d8fb6b9c5715"
+      "size": 977,
+      "hash": "2435f581d73c3aa46b1e5cd267fb79d2f49df49ef576605fc44f1040a8bc7bc0"
     }
   },
   "zkir": {
@@ -35,12 +35,12 @@
     "open.bzkir": {
       "type": "file",
       "size": 366,
-      "hash": "ad8e7b97588b88563ee4a2a48e72ffe126b94314193cf29bf0fefe81c126f304"
+      "hash": "0ec1920c42779b59ffb06b329d62cc6c1b38c47b3d50dd2817ae2d265e8ce239"
     },
     "open.zkir": {
       "type": "file",
       "size": 1299,
-      "hash": "3fc9dffbf7ac332338141e6db5f8413447de1ec9d0164c54b679a7f931ed7ed5"
+      "hash": "a658232dba40e0c772df1cf6cba3558a2bf4fcc5f4da04274d8bafeb4d7cfba9"
     }
   },
   "keys": {
@@ -48,12 +48,12 @@
     "open.prover": {
       "type": "file",
       "size": 113726,
-      "hash": "9a3ae327e52f4cd9aee560b8ee4396791d68bfd54644f6436c0bd31bbcef550f"
+      "hash": "b4cbacdae280be3c65eed1663f239af2de2ed237693e5dfa89f72a071d21c745"
     },
     "open.verifier": {
       "type": "file",
       "size": 1353,
-      "hash": "b127e823e55edd4ee4ea59b8161a5617ad2d46a6e78aee5d2dc845812376eda9"
+      "hash": "9d4b5e70d26447e5f00afd13ca0973a7c4c28a7aacdfde5bee3dcbe069b1bf1e"
     }
   }
 }

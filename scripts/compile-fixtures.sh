@@ -29,13 +29,19 @@ fi
 
 # Pick the newest installed compactc version (lexicographic sort is
 # fine for `0.x.y`-style version strings up to the foreseeable future).
+# COMPACTC_BIN overrides the binary, for a compiler built from source
+# (`scripts/build-compactc.sh` in the fork writes `obj/compactc`); zkir
+# still comes from the newest installed version.
 compact_versions_dir="$HOME/.compact/versions"
 latest_version="$(ls -1 "$compact_versions_dir" | sort -V | tail -n 1)"
 triple_dir="$(ls -1d "$compact_versions_dir/$latest_version"/*/ | tail -n 1)"
-compactc_bin="${triple_dir%/}/compactc.bin"
+compactc_bin="${COMPACTC_BIN:-${triple_dir%/}/compactc.bin}"
+if [ -n "${COMPACTC_BIN:-}" ]; then
+  latest_version="$("$compactc_bin" --version | head -n 1)"
+fi
 
 if [ ! -x "$compactc_bin" ]; then
-  echo "error: expected compactc.bin at $compactc_bin but it is missing" >&2
+  echo "error: expected compactc at $compactc_bin but it is missing" >&2
   exit 1
 fi
 
@@ -73,6 +79,7 @@ for source in "$fixtures_root"/**/*.compact; do
   rm -rf "$contract_dir/contract" "$contract_dir/compiler"
   cp -r "$out/contract" "$contract_dir/contract"
   cp -r "$out/compiler" "$contract_dir/compiler"
+  cp "$out/contract.mpir" "$contract_dir/contract.mpir"
 
   # zkir-v3 writes the .bzkir before deriving keys, so a panic during
   # key generation leaves an empty `keys/`; a pure library module (the
@@ -87,14 +94,6 @@ for source in "$fixtures_root"/**/*.compact; do
     cat "$log" >&2
   fi
   rm -rf "$out" "$log"
-
-  # `codegen-core` reads the nested `compiler/runtime-ir.cbor`; the JS
-  # package tests and the lift differential corpus read a flat copy at
-  # the contract root. Keep them in lockstep — a stale flat copy silently
-  # tests a different IR than the one just compiled.
-  if [ -f "$contract_dir/compiler/runtime-ir.cbor" ]; then
-    cp "$contract_dir/compiler/runtime-ir.cbor" "$contract_dir/runtime-ir.cbor"
-  fi
 
   count=$((count + 1))
 done

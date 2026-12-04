@@ -114,6 +114,15 @@ async fn ir_executable_synthetic_iter_add_all_runs_fold_and_tuple_ref() {
         .as_u64()
         .or_else(|| result.result.as_str().and_then(|s| s.parse::<u64>().ok()))
         .or_else(|| {
+            let bytes = result.result.as_bytes()?;
+            let mut buf = [0u8; 8];
+            buf.copy_from_slice(bytes.get(..8)?);
+            bytes[8..]
+                .iter()
+                .all(|b| *b == 0)
+                .then(|| u64::from_le_bytes(buf))
+        })
+        .or_else(|| {
             result.result.as_str().and_then(|s| {
                 let bytes = hex::decode(s).ok()?;
                 let mut buf = [0u8; 8];

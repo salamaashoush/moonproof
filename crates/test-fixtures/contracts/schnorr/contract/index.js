@@ -1,5 +1,5 @@
 import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';
-__compactRuntime.checkRuntimeVersion('0.21.0');
+__compactRuntime.checkRuntimeVersion('0.22.0');
 
 const _descriptor_0 = __compactRuntime.CompactTypeJubjubScalar;
 
@@ -196,9 +196,9 @@ export class Contract {
   _jubjubSchnorrVerify_0(msg_0, signature_0, pk_0) {
     __compactRuntime.assert(!this._equal_0(pk_0, ({x: 0n, y: 1n})),
                             'JubjubPoint identity is not a permitted jubjubSchnorrVerify verification key');
-    const __compact_pattern_tmp1_0 = signature_0;
-    const announcement_0 = __compact_pattern_tmp1_0.announcement;
-    const response_0 = __compact_pattern_tmp1_0.response;
+    const __compact_pattern_tmp4_0 = signature_0;
+    const announcement_0 = __compact_pattern_tmp4_0.announcement;
+    const response_0 = __compact_pattern_tmp4_0.response;
     const cNative_0 = this._transientHash_0({ annX:
                                                 this._jubjubPointX_0(announcement_0),
                                               annY:

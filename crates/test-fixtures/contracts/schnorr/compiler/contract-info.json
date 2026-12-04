@@ -1,8 +1,8 @@
 {
-  "compiler-version": "0.36.1",
-  "compiler-commit": "46b9f97976ab86dcc43ff33a7bc79275996e5703",
-  "language-version": "0.28.0",
-  "runtime-version": "0.21.0",
+  "compiler-version": "0.37.0",
+  "compiler-commit": "a73234f9f3e26645f695bf07d75a72ff0610a940",
+  "language-version": "0.29.0",
+  "runtime-version": "0.22.0",
   "circuits": [
     {
       "name": "verifySchnorrN3",

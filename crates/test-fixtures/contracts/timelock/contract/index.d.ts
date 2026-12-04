@@ -20,7 +20,6 @@ export type Circuits<PS> = {
 }
 
 export type Ledger = {
-  readonly deployedBeforeFebruary: boolean;
   readonly firstNonce: bigint;
   readonly unlockAt: bigint;
   readonly opened: bigint;

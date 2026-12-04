@@ -20,7 +20,7 @@ fn load(name: &str) -> ir::MoonIr {
 #[test]
 fn counter_loads() {
     let ir = load("counter");
-    assert_eq!(ir.schema_version, 1);
+    assert_eq!(ir.schema_version, 2);
     assert!(ir.circuits.iter().any(|c| c.name == "increment"));
     assert_ne!(ir.constructor.register_operations, Vec::<String>::new());
 }

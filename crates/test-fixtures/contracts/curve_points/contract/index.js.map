@@ -1,10 +1,8 @@
 {
   "version": 3,
   "file": "index.js",
-  "sourceRoot": "../../compiler/",
-  "sources": [
-    "curve_points.compact"
-  ],
+  "sourceRoot": "../../../../../../../Users/sashoush/Workspace/moonproof/crates/test-fixtures/contracts/curve_points/",
+  "sources": ["curve_points.compact"],
   "names": [],
   "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAEA;;;;;;;;;;MAcA,AAAA,UAIC;;;;;cAJyB,GAAc;;;;;;;;;;;;;;;;;;yCAAd,GAAc;;;;;;;6EAAd,GAAc;;;;OAIvC;MAED,AAAA,MAIC;;;;;cAJqB,GAAiB;;;;;;;;;;;;;;;;;;yCAAjB,GAAiB;;;;;;;yEAAjB,GAAiB;;;;OAItC;MAED,AAAA,MAIC;;;;;cAJqB,GAAiB;;;;;;;;;;;;;;;;;;yCAAjB,GAAiB;;;;;;;yEAAjB,GAAiB;;;;OAItC;MAED,AAAA,MAIC;;;;;cAJqB,GAAkB;;;;;;;;;;;;;;;;;;yCAAlB,GAAkB;;;;;;;yEAAlB,GAAkB;;;;OAIvC;MAED,AAAA,kBAEC;;;;;cAFiC,KAAqB;;;;;;;;;;;;;;;;;;yCAArB,KAAqB;;;;;;;;;0DAArB,KAAqB;;;;OAEtD;MAED,AAAA,cAGC;;;;;cAH6B,MAAqB;;;;;;;;;;;;;;;;;;yCAArB,MAAqB;;;;;;;;;sDAArB,MAAqB;;;;OAGlD;;;;;;;;;;;;;;;;;;GACA;EA9CD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IASA;;;;;;;;;yEAAkC;IAClC;;;;;;;;;yEAAiC;IACjC;;;;;;;;;yEAAiC;IACjC;;;;;;;;;yEAAkC;;;;;;;GAkCjC;EAhCD,AAAA,mBAIC,4BAJyB,GAAc;UAChC,KAAY,2BAAN;;;;;;;;;;;+GAAM;IAClB;;;;;;;2HAAkB,GAAC;;yEAAb;WACC,KAAG;GACX;EAED,AAAA,eAIC,4BAJqB,GAAiB;UAC/B,KAAQ,2BAAF;;;;;;;;;;;+GAAE;IACd;;;;;;;2HAAc,GAAC;;yEAAb;WACK,KAAG;GACX;EAED,AAAA,eAIC,4BAJqB,GAAiB;UAC/B,KAAQ,2BAAF;;;;;;;;;;;+GAAE;IACd;;;;;;;2HAAc,GAAC;;yEAAb;WACK,KAAG;GACX;EAED,AAAA,eAIC,4BAJqB,GAAkB;UAChC,KAAQ,2BAAF;;;;;;;;;;;+GAAE;IACd;;;;;;;2HAAc,GAAC;;yEAAb;WACK,KAAG;GACX;EAED,AAAA,2BAEC,4BAFiC,KAAqB;UACrD,KAAE,GAAY,KAAG;IAAjB;;;;;;;2HAAA,KAAE;;yEAAA;;GACH;EAED,AAAA,uBAGC,4BAH6B,MAAqB;UACjD,KAAM,GAAY,MAAI;IAAtB;;;;;;;2HAAA,KAAM;;yEAAA;UACN,KAAE,GAAY,MAAI;IAAlB;;;;;;;2HAAA,KAAE;;yEAAA;;GACH;;;;;;;;;;;;;;;;IApCD;qCAAA;;;;;;;;;;;0GAAkC;KAAA;IAClC;qCAAA;;;;;;;;;;;0GAAiC;KAAA;IACjC;qCAAA;;;;;;;;;;;0GAAiC;KAAA;IACjC;qCAAA;;;;;;;;;;;0GAAkC;KAAA;;;;;;;;;;;;;;;;;;;;;;;;;;;;"
 }

@@ -1,15 +1,15 @@
 {
   "manifest-version": "1",
-  "compiler-version": "0.36.1",
-  "compiler-commit": "46b9f97976ab86dcc43ff33a7bc79275996e5703",
-  "language-version": "0.28.0",
-  "runtime-version": "0.21.0",
+  "compiler-version": "0.37.0",
+  "compiler-commit": "a73234f9f3e26645f695bf07d75a72ff0610a940",
+  "language-version": "0.29.0",
+  "runtime-version": "0.22.0",
   "compiler": {
     "type": "directory",
     "contract-info.json": {
       "type": "file",
       "size": 1392,
-      "hash": "73ef7760862b2e03c4d3694f4aebf4cb3ea99adc9f044be8b9c56906095c9580"
+      "hash": "eedd7729173ea7be3c3928a6b69ed3bd441731c6a184f3fbdb8b895ce61e9b04"
     }
   },
   "contract": {
@@ -21,39 +21,39 @@
     },
     "index.js": {
       "type": "file",
-      "size": 19480,
-      "hash": "0152b38d43ee519e9ad1bbb1abb20fa7df1a97a440a7be2b533ee11388d64894"
+      "size": 20019,
+      "hash": "f438de60170ca19f6e9d210d9a106dc89617bb24925add990eb5e83287a35162"
     },
     "index.js.map": {
       "type": "file",
-      "size": 1102,
-      "hash": "7c1a35c22f9272dc9b4059cb4989c1eff6204db84aeb91ec77b85ea9b9c96b1e"
+      "size": 1130,
+      "hash": "b7b01b3a6b1be0f1b165c348f8008b63b843fa8aea09d8dca5f1aae2a5648b94"
     }
   },
   "zkir": {
     "type": "directory",
     "deposit.bzkir": {
       "type": "file",
-      "size": 991,
-      "hash": "401f022832db75293a7d437c26aa8fbf8853f3a71978bcb369450a967c66426e"
+      "size": 1122,
+      "hash": "d19f940a5e77a3e88e05aad0d4dc8f2f47aeea0c8ba9b28436480a44cf4e209e"
     },
     "deposit.zkir": {
       "type": "file",
-      "size": 3552,
-      "hash": "137987711c9b916785b85f4bfa59474b13f158d1a149e5c0a340566e1586453d"
+      "size": 3813,
+      "hash": "93846bb9c17761e05f19fd582570082654187cd5f4038b442f188d9e3b3c3b75"
     }
   },
   "keys": {
     "type": "directory",
     "deposit.prover": {
       "type": "file",
-      "size": 11277551,
-      "hash": "c20eb2dd0d9cb231782eb89a30e8be0ec79ea534ff548cb31668c5786e7a1139"
+      "size": 11277682,
+      "hash": "e229f2b12e724ee4bca0a2e9dec99ec396027d6117fa182df80eb1867a063b68"
     },
     "deposit.verifier": {
       "type": "file",
       "size": 2121,
-      "hash": "b58566f9b4815165b7392d05fdfc122692081b7bbe7f12befa8453a499f01437"
+      "hash": "3c6d5592c751a39589dad604a2bcc7866d24791aea997cb62ef9d09353590f84"
     }
   }
 }

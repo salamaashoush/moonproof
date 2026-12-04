@@ -1,5 +1,5 @@
 import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';
-__compactRuntime.checkRuntimeVersion('0.21.0');
+__compactRuntime.checkRuntimeVersion('0.22.0');
 
 const _descriptor_0 = new __compactRuntime.CompactTypeBytes(5);
 
@@ -836,22 +836,6 @@ export class Contract {
     const result_0 = __compactRuntime.keccak256(_descriptor_36, value_0);
     return result_0;
   }
-  _ecNeg_0(a_0) {
-    const result_0 = __compactRuntime.ecNeg(a_0);
-    return result_0;
-  }
-  _ecMulGenerator_0(b_0) {
-    const result_0 = __compactRuntime.ecMulGenerator(b_0);
-    return result_0;
-  }
-  _ownPublicKey_0(context, partialProofData) {
-    const result_0 = __compactRuntime.ownPublicKey(context);
-    partialProofData.privateTranscriptOutputs.push({
-      value: _descriptor_13.toValue(result_0),
-      alignment: _descriptor_13.alignment()
-    });
-    return result_0;
-  }
   _sha512_0(value_0) {
     const result_0 = __compactRuntime.sha512(_descriptor_0, value_0);
     return result_0;
@@ -906,6 +890,14 @@ export class Contract {
   }
   _inv_5(s_0) {
     const result_0 = __compactRuntime.curve25519ScalarInv(s_0);
+    return result_0;
+  }
+  _ecNeg_0(a_0) {
+    const result_0 = __compactRuntime.ecNeg(a_0);
+    return result_0;
+  }
+  _ecMulGenerator_0(b_0) {
+    const result_0 = __compactRuntime.ecMulGenerator(b_0);
     return result_0;
   }
   _secp256k1PointX_0(pt_0) {
@@ -966,6 +958,14 @@ export class Contract {
   }
   _ecMulGenerator_3(b_0) {
     const result_0 = __compactRuntime.curve25519MulGenerator(b_0);
+    return result_0;
+  }
+  _ownPublicKey_0(context, partialProofData) {
+    const result_0 = __compactRuntime.ownPublicKey(context);
+    partialProofData.privateTranscriptOutputs.push({
+      value: _descriptor_13.toValue(result_0),
+      alignment: _descriptor_13.alignment()
+    });
     return result_0;
   }
   _k1BaseOps_0(a_0, b_0) {

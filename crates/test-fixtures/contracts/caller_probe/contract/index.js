@@ -1,5 +1,5 @@
 import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';
-__compactRuntime.checkRuntimeVersion('0.21.0');
+__compactRuntime.checkRuntimeVersion('0.22.0');
 
 const _descriptor_0 = __compactRuntime.CompactTypeBoolean;
 
@@ -241,25 +241,20 @@ export class Contract {
                                                                                                       alignment: _descriptor_9.alignment() } }] } },
                                                                            { dup: { n: 0 } },
                                                                            'type',
+                                                                           { branch: { skip: 2 } },
                                                                            { push: { storage: false,
                                                                                      value: __compactRuntime.StateValue.newCell({ value: _descriptor_9.toValue(1n),
                                                                                                                                   alignment: _descriptor_9.alignment() }).encode() } },
-                                                                           'eq',
-                                                                           { branch: { skip: 4 } },
-                                                                           { push: { storage: false,
-                                                                                     value: __compactRuntime.StateValue.newCell({ value: _descriptor_9.toValue(1n),
-                                                                                                                                  alignment: _descriptor_9.alignment() }).encode() } },
-                                                                           { swap: { n: 0 } },
-                                                                           { concat: { cached: false,
-                                                                                       n: Number(__compactRuntime.maxAlignedSize(
-                                                                                            _descriptor_5
-                                                                                            .alignment()
-                                                                                          )) } },
-                                                                           { jmp: { skip: 2 } },
+                                                                           { jmp: { skip: 3 } },
                                                                            'pop',
                                                                            { push: { storage: false,
-                                                                                     value: __compactRuntime.StateValue.newCell({ value: _descriptor_5.toValue({ is_some: false, value: { is_left: false, left: { bytes: new Uint8Array(32) }, right: { bytes: new Uint8Array(32) } } }),
-                                                                                                                                  alignment: _descriptor_5.alignment() }).encode() } },
+                                                                                     value: __compactRuntime.StateValue.newCell({ value: _descriptor_4.toValue({ is_left: false, left: { bytes: new Uint8Array(32) }, right: { bytes: new Uint8Array(32) } }),
+                                                                                                                                  alignment: _descriptor_4.alignment() }).encode() } },
+                                                                           { push: { storage: false,
+                                                                                     value: __compactRuntime.StateValue.newCell({ value: _descriptor_9.toValue(0n),
+                                                                                                                                  alignment: _descriptor_9.alignment() }).encode() } },
+                                                                           { popeq: { cached: true,
+                                                                                      result: undefined } },
                                                                            { popeq: { cached: true,
                                                                                       result: undefined } }]).value);
     __compactRuntime.queryLedgerState(context,
@@ -325,7 +320,7 @@ const _emptyContext = {
 const _dummyContract = new Contract({ });
 export const pureCircuits = {};
 export const expectedVk = {
-  'capture': 'db15a19334184f459aa79e49247384229e1e035634c9f37dbb8c541a01bf29a3',
+  'capture': '5f9d548d2cf37ce2410d08fa30e88e5827e2d2001ad95ee0486da6b3d26eb59e',
   'get': '8f3535d4c5da44b9d5e9faa1cd6b81cb077e2c51eddcd0413e9334dcb0b905be',
 };
 

@@ -1,15 +1,15 @@
 {
   "manifest-version": "1",
-  "compiler-version": "0.36.1",
-  "compiler-commit": "46b9f97976ab86dcc43ff33a7bc79275996e5703",
-  "language-version": "0.28.0",
-  "runtime-version": "0.21.0",
+  "compiler-version": "0.37.0",
+  "compiler-commit": "a73234f9f3e26645f695bf07d75a72ff0610a940",
+  "language-version": "0.29.0",
+  "runtime-version": "0.22.0",
   "compiler": {
     "type": "directory",
     "contract-info.json": {
       "type": "file",
       "size": 3497,
-      "hash": "e881176069b255ea9bc562d4324ed592a540efe04e0974f5465d10c98801929b"
+      "hash": "45141653a2b9761e276e9864839fda72c4f813e9d37a0c03db05b27ee1a0cef8"
     }
   },
   "contract": {
@@ -22,12 +22,12 @@
     "index.js": {
       "type": "file",
       "size": 43041,
-      "hash": "291a42dba93d987b7c1dd9d2b1e35cc567040d0100700895d6fac975cda9e2c9"
+      "hash": "18a3f1977cdcfb8d72df7529508a8b2a7dbd8ad71ba1d90e0b4dc874e0e3f95c"
     },
     "index.js.map": {
       "type": "file",
-      "size": 1910,
-      "hash": "6cb67a16725062c6994edbda3d9ab685b089db7b2584a0820a1fb5f9976811bc"
+      "size": 1907,
+      "hash": "3bfc8db3d963743ad95531a50e531476002193f229b56b97669ace42c009c7cb"
     }
   },
   "zkir": {

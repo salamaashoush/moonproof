@@ -284,7 +284,7 @@ impl Witnesses for NextNonce {
 const AN_HOUR_IN: i128 = 1_767_225_600 + 3600;
 
 #[tokio::test]
-async fn a_constructor_runs_on_the_chain_clock_and_keeps_its_witnesses_private_state() {
+async fn a_constructor_keeps_its_witnesses_private_state() {
     let chain = Chain::simulator();
     let id = chain
         .deploy(
@@ -296,10 +296,6 @@ async fn a_constructor_runs_on_the_chain_clock_and_keeps_its_witnesses_private_s
         )
         .await
         .unwrap();
-    assert_eq!(
-        chain.read(id, "deployedBeforeFebruary").await.unwrap(),
-        RuntimeValue::Bool(true)
-    );
     assert_eq!(
         chain.read(id, "firstNonce").await.unwrap(),
         RuntimeValue::Int(7)

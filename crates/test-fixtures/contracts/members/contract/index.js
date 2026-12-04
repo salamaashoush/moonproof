@@ -1,5 +1,5 @@
 import * as __compactRuntime from '@midnight-ntwrk/compact-runtime';
-__compactRuntime.checkRuntimeVersion('0.21.0');
+__compactRuntime.checkRuntimeVersion('0.22.0');
 
 const _descriptor_0 = new __compactRuntime.CompactTypeBytes(32);
 
@@ -197,14 +197,14 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('join',
                                      'argument 1 (as invoked from Typescript)',
-                                     'members.compact line 7 char 1',
+                                     'members.compact line 10 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(member_0.buffer instanceof ArrayBuffer && member_0.BYTES_PER_ELEMENT === 1 && member_0.length === 32)) {
           __compactRuntime.typeError('join',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'members.compact line 7 char 1',
+                                     'members.compact line 10 char 1',
                                      'Bytes<32>',
                                      member_0)
         }
@@ -232,14 +232,14 @@ export class Contract {
         if (!(typeof(contextOrig_0) === 'object' && contextOrig_0.callContext.currentQueryContext != undefined)) {
           __compactRuntime.typeError('prove',
                                      'argument 1 (as invoked from Typescript)',
-                                     'members.compact line 11 char 1',
+                                     'members.compact line 14 char 1',
                                      'CircuitContext',
                                      contextOrig_0)
         }
         if (!(member_0.buffer instanceof ArrayBuffer && member_0.BYTES_PER_ELEMENT === 1 && member_0.length === 32)) {
           __compactRuntime.typeError('prove',
                                      'argument 1 (argument 2 as invoked from Typescript)',
-                                     'members.compact line 11 char 1',
+                                     'members.compact line 14 char 1',
                                      'Bytes<32>',
                                      member_0)
         }
@@ -356,7 +356,7 @@ export class Contract {
     if (!(typeof(result_0) === 'object' && result_0.leaf.buffer instanceof ArrayBuffer && result_0.leaf.BYTES_PER_ELEMENT === 1 && result_0.leaf.length === 32 && Array.isArray(result_0.path) && result_0.path.length === 10 && result_0.path.every((t) => typeof(t) === 'object' && typeof(t.sibling) === 'object' && typeof(t.sibling.field) === 'bigint' && t.sibling.field >= 0 && t.sibling.field <= __compactRuntime.MAX_FIELD && typeof(t.goes_left) === 'boolean'))) {
       __compactRuntime.typeError('membership',
                                  'return value',
-                                 'members.compact line 5 char 1',
+                                 'members.compact line 8 char 1',
                                  'struct MerkleTreePath<leaf: Bytes<32>, path: Vector<10, struct MerkleTreePathEntry<sibling: struct MerkleTreeDigest<field: Field>, goes_left: Boolean>>>',
                                  result_0)
     }
@@ -498,7 +498,7 @@ export function ledger(stateOrChargedState) {
         if (!(typeof(rt_0) === 'object' && typeof(rt_0.field) === 'bigint' && rt_0.field >= 0 && rt_0.field <= __compactRuntime.MAX_FIELD)) {
           __compactRuntime.typeError('checkRoot',
                                      'argument 1',
-                                     'members.compact line 3 char 1',
+                                     'members.compact line 6 char 1',
                                      'struct MerkleTreeDigest<field: Field>',
                                      rt_0)
         }
@@ -549,14 +549,14 @@ export function ledger(stateOrChargedState) {
         if (!(typeof(index_0) === 'bigint' && index_0 >= 0 && index_0 <= __compactRuntime.MAX_FIELD)) {
           __compactRuntime.typeError('path_for_leaf',
                                      'argument 1',
-                                     'members.compact line 3 char 1',
+                                     'members.compact line 6 char 1',
                                      'Field',
                                      index_0)
         }
         if (!(leaf_0.buffer instanceof ArrayBuffer && leaf_0.BYTES_PER_ELEMENT === 1 && leaf_0.length === 32)) {
           __compactRuntime.typeError('path_for_leaf',
                                      'argument 2',
-                                     'members.compact line 3 char 1',
+                                     'members.compact line 6 char 1',
                                      'Bytes<32>',
                                      leaf_0)
         }
@@ -571,7 +571,7 @@ export function ledger(stateOrChargedState) {
         if (!(leaf_0.buffer instanceof ArrayBuffer && leaf_0.BYTES_PER_ELEMENT === 1 && leaf_0.length === 32)) {
           __compactRuntime.typeError('find_path_for_leaf',
                                      'argument 1',
-                                     'members.compact line 3 char 1',
+                                     'members.compact line 6 char 1',
                                      'Bytes<32>',
                                      leaf_0)
         }

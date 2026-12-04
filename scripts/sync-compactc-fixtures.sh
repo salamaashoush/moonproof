@@ -2,8 +2,8 @@
 #
 # Compile a curated subset of `compact/examples/*.compact` (and any
 # explicitly-listed external sources) via the patched compactc fork
-# and commit the resulting `runtime-ir.json` + source side-by-side
-# under `crates/runtime-ir/tests/fixtures/extracted_<name>.{compact,json}`.
+# and commit the resulting `contract.mpir` + source side-by-side
+# under `crates/runtime-ir/tests/fixtures/extracted_<name>.{compact,cbor}`.
 #
 # Extracts a representative slice of the compactc example corpus to
 # surface IR shapes the existing committed fixtures don't reach. Each
@@ -22,8 +22,8 @@
 # Output
 # ------
 #   - For each entry in the FIXTURES array below: copies the
-#     `.compact` source AND the compiler-emitted `runtime-ir.json`
-#     into `crates/runtime-ir/tests/fixtures/extracted_<name>.{compact,json}`.
+#     `.compact` source AND the compiler-emitted `contract.mpir`
+#     into `crates/runtime-ir/tests/fixtures/extracted_<name>.{compact,cbor}`.
 #   - For each entry in PROVABLE_FIXTURES, also the ZKIR, verifier keys
 #     and manifest under `extracted_<name>/`.
 #   - Logs each fixture's status. Compactc rejection is logged + skipped
@@ -76,7 +76,7 @@ FIXTURES=(
   # Empty vector literals (`default<[]>`, `slice<0>([], 0)`) emit the
   # `Unknown` type-name for the degenerate element type. Covers the
   # TypeDescriptor::Unknown deserialiser arm.
-  "examples/multiconst/multiconst.compact:empty_vector"
+  "local:empty_vector.compact:empty_vector"
   # `blockTimeGt` / `blockTimeLt` read the block time
   # from the VM's call context.
   "local:block_time.compact:block_time"
@@ -89,6 +89,22 @@ FIXTURES=(
 
 # Multi-circuit registry contracts. Sources live under `sources/` so the script
 # is the single regenerator for their CBORs.
+# Hand-written fixtures whose source sits beside the IR in the fixtures
+# directory itself.
+ROOT_FIXTURES=(
+  "root:composable_burn.compact:composable_burn"
+  "root:composable_inner.compact:composable_inner"
+  "root:composable_outer.compact:composable_outer"
+  "root:composable_relay.compact:composable_relay"
+  "root:micro_dao.compact:micro_dao"
+  "root:simple_merkle_tree.compact:simple_merkle_tree"
+  "root:synthetic_casts.compact:synthetic_casts"
+  "root:synthetic_enum_casts.compact:synthetic_enum_casts"
+  "root:synthetic_iter.compact:synthetic_iter"
+  "root:synthetic_max_sizeof.compact:synthetic_max_sizeof"
+  "root:synthetic_slice.compact:synthetic_slice"
+)
+
 REGISTRY_FIXTURES=(
   "local:identity_registry.compact:identity_registry"
   "local:issuer_registry.compact:issuer_registry"
@@ -112,7 +128,13 @@ log() { printf '==> %s\n' "$*" >&2; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
 
 stage_compactc() {
-  if [ ! -x "$STAGING_DIR/compactc.bin" ] \
+  # COMPACTC_BIN names an already-built fork binary, e.g. one stamped
+  # with its release version, which a rebuild here would not be.
+  if [ -n "${COMPACTC_BIN:-}" ]; then
+    mkdir -p "$STAGING_DIR"
+    rm -f "$STAGING_DIR/compactc.bin"
+    cp "$COMPACTC_BIN" "$STAGING_DIR/compactc.bin"
+  elif [ ! -x "$STAGING_DIR/compactc.bin" ] \
       || [ "$COMPACTC_REPO/compiler/runtime-ir-passes.ss" -nt "$STAGING_DIR/compactc.bin" ]; then
     log "patched compactc binary missing or stale; rebuilding"
     if [ ! -x "$COMPACTC_REPO/scripts/build-compactc.sh" ]; then
@@ -153,6 +175,8 @@ compile_one() {
   local source_path
   if [[ "$rel_source" == local:* ]]; then
     source_path="$FIXTURES_DIR/sources/${rel_source#local:}"
+  elif [[ "$rel_source" == root:* ]]; then
+    source_path="$FIXTURES_DIR/${rel_source#root:}"
   else
     source_path="$COMPACTC_REPO/$rel_source"
   fi
@@ -174,9 +198,9 @@ compile_one() {
     return 0
   fi
 
-  local ir_cbor="$out_dir/compiler/runtime-ir.cbor"
+  local ir_cbor="$out_dir/contract.mpir"
   if [ ! -f "$ir_cbor" ]; then
-    warn "$fixture_name: compactc succeeded but produced no runtime-ir.cbor"
+    warn "$fixture_name: compactc succeeded but produced no contract.mpir"
     return 0
   fi
 
@@ -217,6 +241,11 @@ for entry in "${FIXTURES[@]}"; do
   compile_one "$rel" "$name" "extracted_$name"
 done
 
+for entry in "${ROOT_FIXTURES[@]}"; do
+  rel="${entry%:*}"
+  name="${entry##*:}"
+  compile_one "$rel" "$name" "$name"
+done
 for entry in "${REGISTRY_FIXTURES[@]}"; do
   rel="${entry%:*}"
   name="${entry##*:}"
@@ -230,5 +259,5 @@ for entry in "${PROVABLE_FIXTURES[@]}"; do
   copy_zk_artifacts "$name" "extracted_$name"
 done
 
-total=$((${#FIXTURES[@]} + ${#REGISTRY_FIXTURES[@]} + ${#PROVABLE_FIXTURES[@]}))
+total=$((${#FIXTURES[@]} + ${#ROOT_FIXTURES[@]} + ${#REGISTRY_FIXTURES[@]} + ${#PROVABLE_FIXTURES[@]}))
 log "done. $total fixtures attempted; check $FIXTURES_DIR for results."

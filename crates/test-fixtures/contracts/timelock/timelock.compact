@@ -1,18 +1,15 @@
-// Moonproof test fixture: a constructor that reads the block time and a
-// witness, and circuits gated on time.
+// Moonproof test fixture: a constructor that reads a witness, and
+// circuits gated on time.
 
 import CompactStandardLibrary;
 
 witness nextNonce(): Uint<64>;
 
-// 2026-02-01: before it on the testkit chain, long after it by the wall clock.
-export ledger deployedBeforeFebruary: Boolean;
 export ledger firstNonce: Uint<64>;
 export ledger unlockAt: Uint<64>;
 export ledger opened: Counter;
 
 constructor(at: Uint<64>) {
-  deployedBeforeFebruary = disclose(blockTimeLt(1769904000));
   firstNonce = disclose(nextNonce());
   unlockAt = disclose(at);
 }

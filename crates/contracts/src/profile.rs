@@ -1304,7 +1304,7 @@ mod tests {
         assert_eq!(deposit.public_inputs, Some(5));
         assert_eq!(deposit.opcode_histogram.get("constrain_bits"), Some(&5));
         assert_eq!(deposit.opcode_histogram.get("persistent_hash"), Some(&1));
-        assert_eq!(deposit.opcode_histogram.get("impact"), Some(&9));
+        assert_eq!(deposit.opcode_histogram.get("impact"), Some(&13));
     }
 
     #[tokio::test]

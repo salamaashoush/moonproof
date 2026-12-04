@@ -1,10 +1,8 @@
 {
   "version": 3,
   "file": "index.js",
-  "sourceRoot": "../",
-  "sources": [
-    "Pausable.compact"
-  ],
+  "sourceRoot": "../../../../../../../Users/sashoush/Workspace/moonproof/crates/test-fixtures/contracts/predicate_registry/lib/security/",
+  "sources": ["Pausable.compact"],
   "names": [],
   "mappings": ";;;;;;;;;;;;;EAKA;;;;;;;;;;;;;GAsFC;EAtFD;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;GAsFC;;;;;;;;;;;;;;;;;;;;;;;;;;;;;"
 }
