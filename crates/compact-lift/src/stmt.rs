@@ -72,11 +72,23 @@ fn lift_block(s: &JsStmt<'_>, ctx: &LiftCtx<'_>) -> Result<Statement> {
 /// binding type is erased in the JS and recovered by a later
 /// type-inference pass, so it is `Unknown` here.
 fn lift_const(decl: &VariableDeclaration<'_>, ctx: &LiftCtx<'_>) -> Result<Statement> {
-    let d = decl
-        .declarations
-        .first()
-        .ok_or_else(|| LiftError::shape("const", "empty declaration"))?;
+    match decl.declarations.as_slice() {
+        [] => Err(LiftError::shape("const", "empty declaration")),
+        [d] => lift_declarator(d, ctx),
+        // `let tmp_0, z_0;` declares every temp a comma-sequence assigns.
+        many => Ok(Statement::Seq {
+            items: many
+                .iter()
+                .map(|d| lift_declarator(d, ctx))
+                .collect::<Result<_>>()?,
+        }),
+    }
+}
 
+fn lift_declarator(
+    d: &oxc_ast::ast::VariableDeclarator<'_>,
+    ctx: &LiftCtx<'_>,
+) -> Result<Statement> {
     match &d.id {
         BindingPattern::BindingIdentifier(id) => {
             // An uninitialized `let t;` (a temp the compiler assigns into
