@@ -609,9 +609,8 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
         "aligned-concat" => {
             // `{vm: aligned-concat, values: [<aligned-value>...]}` —
             // recursively decode each inner aligned-value and
-            // concatenate via `AlignedValue::concat`. Mirrors the
-            // `VMaligned-concat` emit in `runtime-ir-passes.ss:288`,
-            // used when a kernel ADT-op constructs a multi-atom
+            // concatenate via `AlignedValue::concat`, used when a
+            // kernel ADT-op constructs a multi-atom
             // AlignedValue from individual fields.
             let values = obj.get("values").and_then(Value::as_array).ok_or_else(|| {
                 IrDriverError::InvalidIr("aligned-concat missing 'values' array".into())

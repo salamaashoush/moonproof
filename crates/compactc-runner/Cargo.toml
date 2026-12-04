@@ -5,7 +5,7 @@ authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Locate and invoke the compactc fork. Shared between the moonproof CLI (build / codegen subcommands) and the codegen-build helper crate (build.rs hook), so `cargo build`, `moonproof build`, and `moonproof codegen` all run the same compile path."
+description = "Locate and invoke compactc, and lift its output into contract.mpir. Shared between the moonproof CLI (build / codegen subcommands) and the codegen-build helper crate (build.rs hook), so `cargo build`, `moonproof build`, and `moonproof codegen` all run the same compile path."
 
 [lints]
 workspace = true

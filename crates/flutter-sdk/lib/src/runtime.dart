@@ -111,7 +111,7 @@ abstract final class MoonproofSdk {
   static MoonproofArtifact loadArtifact(String path) =>
       MoonproofArtifact.load(path);
 
-  /// Build an artifact from raw serialized runtime IR bytes and optional
+  /// Build an artifact from raw serialized MoonIr bytes and optional
   /// per-circuit verifier keys.
   static MoonproofArtifact artifactFromBytes(
     String name,

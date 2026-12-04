@@ -22,9 +22,6 @@ moonproof audit -c vault -c identity_registry
 moonproof audit --dir managed/vault
 moonproof audit --dir managed/vault/contract.mpir
 
-# Force IR acquisition mode (`auto` | `fork` | `lift`)
-moonproof audit --ir-source lift
-
 # Also treat exported circuit arguments as taint sources (`arg:<name>`)
 moonproof audit --taint-args
 

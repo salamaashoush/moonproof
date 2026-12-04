@@ -35,7 +35,7 @@ pub enum CodegenError {
         source: std::io::Error,
     },
 
-    #[error("runtime-ir parse error: {0}")]
+    #[error("MoonIr parse error: {0}")]
     Ir(#[from] moonproof_ir::IrError),
 
     #[error("types.toml parse error: {0}")]

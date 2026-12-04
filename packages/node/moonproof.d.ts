@@ -387,7 +387,7 @@ export interface CompiledContract<S extends ContractShape = UntypedContract> {
 export interface Artifact<S extends ContractShape = UntypedContract> extends CompiledContract<S> {
   /** The directory its IR and keys were loaded from. */
   readonly contractDir: string;
-  /** Run the static `MP001`–`MP005` privacy auditor over this artifact's runtime IR. */
+  /** Run the static `MP001`–`MP005` privacy auditor over this artifact's MoonIr. */
   staticAudit(): StaticAuditReport;
   /** Run the static `MP001`–`MP005` privacy auditor and throw if any `medium`/`high` finding is present. */
   assertPrivacyClean(): StaticAuditReport;

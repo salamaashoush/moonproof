@@ -25,7 +25,7 @@ mod curve_points_impl {
         ContractRuntimeError, ContractState, InMemoryDB,
     };
     use ::moonproof::__codegen::runtime::moon_ir::value::RuntimeValue;
-    ///Embedded runtime-ir CBOR for the `curve_points` contract — loaded by every deploy / join call so generated code is self-contained at runtime.
+    ///Embedded MoonIr CBOR for the `curve_points` contract — loaded by every deploy / join call so generated code is self-contained at runtime.
     pub const MPIR: &[u8] = include_bytes!("curve_points.mpir");
     ///Provable circuit names (the `register-operations` list from contract.mpir).
     pub const PROVABLE_CIRCUITS: &[&str] = &[

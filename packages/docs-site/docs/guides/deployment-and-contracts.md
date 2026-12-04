@@ -64,8 +64,8 @@ initialTrustRegistry = "@contract:trust_registry"
 moonproof deploy --dry-run --network preprod
 moonproof deploy --plan --network preprod
 
-# 2. Build stale contracts before deploying, forcing an IR source if needed
-moonproof deploy --build --ir-source auto --network preprod --wallet deployer
+# 2. Build stale contracts before deploying
+moonproof deploy --build --network preprod --wallet deployer
 
 # 3. Deploy with explicit incremental mode, tighter per-tx byte cap, and wait stage
 moonproof deploy --incremental --max-tx-bytes 28000 --wait finalized --network preprod --wallet deployer

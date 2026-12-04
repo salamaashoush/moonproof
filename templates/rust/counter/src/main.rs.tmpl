@@ -35,7 +35,7 @@ async fn main() -> Result<()> {
         .context("unlock wallet `dev` and sync wallet")?;
 
     let contract =
-        Counter::new(DefaultCounterWitnesses).context("compile counter from runtime IR")?;
+        Counter::new(DefaultCounterWitnesses).context("compile counter from MoonIr")?;
     let executable = contract.executable().clone();
 
     let providers = session.providers(&project.contract_dir("counter"))?;

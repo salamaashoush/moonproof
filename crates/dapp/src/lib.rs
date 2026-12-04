@@ -1,7 +1,7 @@
 //! Single-import facade for native-Rust dapps built on moonproof.
 //!
 //! The crate split internal to moonproof (contracts / runtime /
-//! wallet / session / keystore / prover / node-client / runtime-ir /
+//! wallet / session / keystore / prover / node-client / `MoonIr` /
 //! ledger / testkit) is an implementation detail. Dapp authors should
 //! depend on `moonproof-dapp` and start with `use moonproof_dapp::prelude::*;`:
 //!

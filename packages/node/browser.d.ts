@@ -66,8 +66,8 @@ export class Artifact<S extends ContractShape = UntypedContract> implements Comp
 
 /**
  * Load the compiled contract served at `url`: the directory
- * `moonproof build` writes, holding `compiler/contract.mpir` (or
- * `contract.mpir`) and `keys/<circuit>.verifier`. `name` defaults to
+ * `moonproof build` writes, holding `contract.mpir` and
+ * `keys/<circuit>.verifier`. `name` defaults to
  * the URL's last path segment. Pass a generated `<Contract>Shape` type
  * parameter (e.g. `load<BboardShape>("/zk/bboard")`) to type subsequent
  * `chain.deploy` and `chain.join` calls.

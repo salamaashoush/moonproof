@@ -107,7 +107,7 @@ pub fn find_mpir(contract_dir: &Path) -> Option<PathBuf> {
 
 /// `<project_root>/managed/<contract_name>/compiler/` — compactc
 /// metadata: `contract-info.json`, `contract-manifest.json`.
-/// Also where the runtime-ir lives that codegen reads.
+/// Also where the `MoonIr` lives that codegen reads.
 pub fn managed_compiler_dir(project_root: &Path, contract_name: &str) -> PathBuf {
     managed_dir(project_root, contract_name).join("compiler")
 }

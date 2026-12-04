@@ -36,7 +36,7 @@ use crate::EmittedContract;
 pub enum TsEmitError {
     #[error("failed to render TypeScript source: {0}")]
     Render(String),
-    #[error("failed to serialize runtime-ir to CBOR: {0}")]
+    #[error("failed to serialize MoonIr to CBOR: {0}")]
     Serialize(String),
 }
 

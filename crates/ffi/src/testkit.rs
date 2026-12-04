@@ -960,7 +960,7 @@ impl Artifact {
             .collect()
     }
 
-    /// Run the static `MP001`–`MP005` privacy auditor over this artifact's runtime IR.
+    /// Run the static `MP001`–`MP005` privacy auditor over this artifact's `MoonIr`.
     pub fn static_audit(&self) -> StaticAuditReportRecord {
         (&self.inner.static_audit()).into()
     }

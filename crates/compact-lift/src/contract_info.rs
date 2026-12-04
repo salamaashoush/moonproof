@@ -138,8 +138,8 @@ impl ContractInfo {
         // `f64`, losing the exact value before `IntLit` ever sees it — and
         // the nearest `f64` is *not* `2^128 − 1`. Quote every integer
         // literal that overflows `u64` first, routing it through
-        // `IntLit`'s exact decimal-string path. The fork's cbor already
-        // stores these as strings, so this only reconciles the two emits.
+        // `IntLit`'s exact decimal-string path, which `MoonIr` stores as a
+        // string.
         let text = quote_oversized_integers(bytes);
         serde_json::from_slice(&text).map_err(|e| LiftError::Parse {
             path: path.to_path_buf(),

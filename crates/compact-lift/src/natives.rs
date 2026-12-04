@@ -3,8 +3,8 @@
 //! Mirrors `compiler/midnight-natives.ss` (`declare-native-entry`). Each
 //! native is a host primitive compactc routes through a generated wrapper
 //! method (`_persistentHash_0`, `_createZswapOutput_0`, …) whose body is
-//! essentially one `__compactRuntime.<name>(...)` call. The fork emits a
-//! `natives` entry per wrapper; we reproduce it from the compact-runtime
+//! essentially one `__compactRuntime.<name>(...)` call. `MoonIr` holds a
+//! `natives` entry per wrapper, reproduced from the compact-runtime
 //! function the wrapper calls, since one Compact name covers a native per
 //! curve or field (`_ecAdd_0` may call `secp256k1Add`, `_neg_0`
 //! `curve25519BaseNeg`).
@@ -216,7 +216,7 @@ struct Curve {
 /// `<curve>{Base,Scalar}{Add,Sub,Mul}` are deliberately absent: they are
 /// not `declare-native-entry` natives but the lowering of `+`, `-` and
 /// `*` on a foreign-field operand (print-typescript.ss). They lift to a
-/// `Binop` carrying the operand type, which is the shape the runtime-ir
+/// `Binop` carrying the operand type, which is the shape the `MoonIr`
 /// fork emits for the same source.
 fn foreign_curve_spec(name: &str) -> Option<NativeSpec> {
     use NArg::Fixed;

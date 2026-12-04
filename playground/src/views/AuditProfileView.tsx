@@ -217,7 +217,7 @@ export function AuditProfileView(props: AuditProfileViewProps) {
           <Show when={props.coverage}>
             {(cov) => (
               <div style="display:flex;flex-direction:column;gap:8px;">
-                <span class={shell.sectionHeading}>Deep Runtime IR Coverage</span>
+                <span class={shell.sectionHeading}>Deep MoonIr Coverage</span>
                 <div class={shell.statGrid}>
                   <div class={shell.statBox}>
                     <span class={shell.statLabel}>Circuits</span>

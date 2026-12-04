@@ -216,7 +216,7 @@ impl ContractArtifact {
     }
 
     /// Run the static `MP001`–`MP005` privacy auditor over this artifact's
-    /// runtime IR.
+    /// `MoonIr`.
     #[napi]
     pub fn static_audit(&self) -> StaticAuditReport {
         StaticAuditReport::from(&self.artifact.static_audit())

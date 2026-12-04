@@ -9,7 +9,7 @@ use moonproof_vm::types::VerifierKey;
 
 use crate::error::{Error, Result};
 
-/// A compiled contract: its runtime IR and the typed view of it that
+/// A compiled contract: its `MoonIr` and the typed view of it that
 /// decodes ledger fields and checks circuit names.
 #[derive(Clone)]
 pub struct Artifact {
@@ -91,7 +91,7 @@ impl Artifact {
     ///
     /// # Errors
     ///
-    /// When `dir` holds no runtime IR or the IR does not load.
+    /// When `dir` holds no `MoonIr` or the IR does not load.
     pub fn from_dir(name: &str, dir: &Path) -> Result<Self> {
         if !dir.join("contract.mpir").is_file() {
             return Err(Error::MissingArtifact(dir.join("contract.mpir")));
@@ -124,7 +124,7 @@ impl Artifact {
         })
     }
 
-    /// The contract `name` from its runtime IR (`contract.mpir`) and
+    /// The contract `name` from its `MoonIr` (`contract.mpir`) and
     /// the verifier key of each of its circuits, held in memory: what a
     /// browser has after fetching a compiled contract.
     ///
@@ -218,13 +218,13 @@ impl Artifact {
         &self.dir
     }
 
-    /// Where the runtime IR lives in [`Self::dir`].
+    /// Where the `MoonIr` lives in [`Self::dir`].
     #[must_use]
     pub fn ir_path(&self) -> PathBuf {
         self.dir.join("contract.mpir")
     }
 
-    /// The contract's runtime IR.
+    /// The contract's `MoonIr`.
     #[must_use]
     pub fn ir(&self) -> &Arc<MoonIr> {
         &self.typed.moon_ir
@@ -313,7 +313,7 @@ impl Artifact {
     }
 
     /// Run the static `MP001`–`MP005` privacy auditor over this artifact's
-    /// runtime IR.
+    /// `MoonIr`.
     #[must_use]
     pub fn static_audit(&self) -> ContractAuditReport {
         moonproof_simulator::audit_contract(&self.name, self.ir())

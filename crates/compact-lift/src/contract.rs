@@ -343,7 +343,7 @@ fn typed_circuit(
     CircuitBody {
         internal_name: name.clone(),
         name,
-        // Self-consistent uniq (the fork's gensym values are not in
+        // Self-consistent uniq (compactc's gensym values are not in
         // the JS); call sites name the same one.
         internal_uniq: uniq,
         exported: is_exported,

@@ -347,7 +347,7 @@ impl InterpState<'_> {
     /// and `effects` after executing statements or expressions.
     ///
     /// Direct callers of [`run_statement`] or [`eval_expression`] that construct
-    /// [`InterpState`] manually (rather than using [`MoonVm`](crate::MoonVm))
+    /// [`InterpState`] manually (rather than using [`MoonVm`](crate::`MoonVm`))
     /// must invoke this method before reading `self.contract_state` or `self.effects`
     /// so ledger updates accumulated in `self.vm_session` are committed.
     pub fn sync_from_query_context(&mut self) {

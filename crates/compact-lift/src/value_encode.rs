@@ -15,8 +15,8 @@ use moonproof_ir::{RuntimeValue, from_runtime_value, to_runtime_value};
 /// type annotations).
 ///
 /// Omits `alignment-bytes` on `Uint` when `None` and stores `maxval`/`depth`
-/// as `RuntimeValue::Int` whenever they fit in `i64` or `u64` (matching the
-/// fork's CBOR encoding; `Uint<128>`'s `2^128 - 1` stays a decimal string).
+/// as `RuntimeValue::Int` whenever they fit in `i64` or `u64` (`Uint<128>`'s
+/// `2^128 - 1` stays a decimal string).
 #[expect(
     clippy::too_many_lines,
     reason = "exhaustive match over all TypeDescriptor variants"

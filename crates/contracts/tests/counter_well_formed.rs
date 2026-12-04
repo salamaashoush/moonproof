@@ -3,7 +3,7 @@
 //! state.
 //!
 //! Drives the constructor via [`MoonVm`] + the committed
-//! `counter.json` / `registry.json` runtime-ir fixture. If
+//! `counter.mpir` / `registry.mpir` fixture. If
 //! `well_formed` accepts the resulting transaction, the IR driver's
 //! constructor + initial-state-skeleton + register-operations
 //! machinery produces a wire-format-correct deploy.

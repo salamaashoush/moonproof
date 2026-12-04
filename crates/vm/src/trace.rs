@@ -1,4 +1,4 @@
-//! Structured execution tracing for the Compact runtime IR interpreter.
+//! Structured execution tracing for the Compact `MoonIr` interpreter.
 //!
 //! Designed to be zero-cost when disabled (`TraceLevel::Off`): every hook in
 //! the interpreter checks `state.trace.is_some()` before constructing any
@@ -70,7 +70,7 @@ impl TraceLevel {
     }
 }
 
-/// One structured event emitted by the runtime IR interpreter during circuit
+/// One structured event emitted by the `MoonIr` interpreter during circuit
 /// execution.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

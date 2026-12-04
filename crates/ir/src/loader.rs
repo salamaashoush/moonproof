@@ -1,9 +1,6 @@
 //! Load + parse `contract.mpir` into typed [`crate::ir::MoonIr`].
 //!
-//! Wire format is RFC 8949 CBOR.  See the patched compactc fork's
-//! `compiler/cbor.ss` and `compiler/runtime-ir-passes.ss` for the
-//! emitter side; the schema itself is unchanged from the JSON era and
-//! is documented in `compact/doc/runtime-ir.md`.
+//! Wire format is RFC 8949 CBOR of the [`crate::ir`] types.
 
 use std::path::Path;
 
@@ -30,7 +27,7 @@ pub const SUPPORTED_SCHEMA_VERSION: u32 = 3;
 /// compiled by a pre-0.33 toolchain stay readable.
 pub const MIN_SCHEMA_VERSION: u32 = 1;
 
-/// Parse a runtime-ir CBOR byte slice using the zero-copy single-pass decoder.
+/// Parse a `MoonIr` CBOR byte slice using the zero-copy single-pass decoder.
 pub fn from_cbor_slice(bytes: &[u8]) -> Result<MoonIr> {
     let ir = crate::cbor_fast::decode_mpir_slice(bytes)?;
     check_schema_version(&ir)?;
@@ -48,7 +45,7 @@ pub fn write_cbor(ir: &MoonIr, out: &mut Vec<u8>) {
     crate::cbor_fast::encode_mpir_into(ir, out);
 }
 
-/// Read + parse a runtime-ir CBOR file.
+/// Read + parse a `MoonIr` CBOR file.
 pub fn from_path(path: impl AsRef<Path>) -> Result<MoonIr> {
     let bytes = std::fs::read(path.as_ref())?;
     from_cbor_slice(&bytes)

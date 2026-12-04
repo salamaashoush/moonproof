@@ -156,7 +156,7 @@ async fn executable_with_keys(
     zk_config: &FileSystemZkConfigProvider,
     ir: PathBuf,
 ) -> Arc<MoonVm<NoWitnesses>> {
-    let base = MoonVm::from_path(ir, Arc::new(NoWitnesses)).expect("runtime IR loads");
+    let base = MoonVm::from_path(ir, Arc::new(NoWitnesses)).expect("MoonIr loads");
     let mut keys: std::collections::HashMap<String, VerifierKey> = std::collections::HashMap::new();
     for id in base.provable_circuit_ids() {
         let vk = zk_config

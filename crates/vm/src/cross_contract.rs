@@ -42,7 +42,7 @@ use crate::zswap_local::CompactZswapLocalState;
 /// The code deployed at a callee address and its deployed state.
 #[derive(Debug, Clone)]
 pub struct CalleeContract {
-    /// The callee's runtime IR.
+    /// The callee's `MoonIr`.
     pub ir: Arc<MoonIr>,
     /// The callee's state at the block the transaction is built against.
     pub state: ContractState<InMemoryDB>,

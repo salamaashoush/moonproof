@@ -19,10 +19,10 @@ use crate::types::{ContractState, InMemoryDB, RuntimeValue};
 ///     type Ledger<'a> = CounterLedger<'a, DefaultCounterWitnesses>;
 ///     const NAME: &'static str = "counter";
 ///     const PROVABLE_CIRCUITS: &'static [&'static str] = PROVABLE_CIRCUITS;
-///     fn build_executable() -> moonproof_test::Result<Arc<MoonVm<DefaultCounterWitnesses>>> { ... }
+///     fn build_executable() -> moonproof_test::Result<Arc<`MoonVm`<DefaultCounterWitnesses>>> { ... }
 ///     fn build_executable_with_witnesses(w: DefaultCounterWitnesses) -> ...;
 ///     fn ctor_args_to_runtime_value(_: ()) -> RuntimeValue { RuntimeValue::Null }
-///     fn ledger<'a>(state: &'a ContractState<InMemoryDB>, exec: Arc<MoonVm<DefaultCounterWitnesses>>) -> CounterLedger<'a, DefaultCounterWitnesses> { ledger(state, exec) }
+///     fn ledger<'a>(state: &'a ContractState<InMemoryDB>, exec: Arc<`MoonVm`<DefaultCounterWitnesses>>) -> CounterLedger<'a, DefaultCounterWitnesses> { ledger(state, exec) }
 /// }
 /// ```
 ///
@@ -60,7 +60,7 @@ pub trait Contract: Sized + Send + Sync + 'static {
         w: Self::Witnesses,
     ) -> crate::error::Result<Arc<MoonVm<Self::Witnesses>>>;
 
-    /// Encode strongly-typed constructor args as the runtime-IR
+    /// Encode strongly-typed constructor args as the `MoonIr`
     /// payload `MoonVm::initialize` consumes.
     fn ctor_args_to_runtime_value(args: Self::ConstructorArgs) -> RuntimeValue;
 

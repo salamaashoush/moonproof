@@ -81,7 +81,7 @@ fn lift_const(decl: &VariableDeclaration<'_>, ctx: &LiftCtx<'_>) -> Result<State
         BindingPattern::BindingIdentifier(id) => {
             // An uninitialized `let t;` (a temp the compiler assigns into
             // later via a comma-sequence) lowers to a value-less
-            // single-binding destructure, matching the fork.
+            // single-binding destructure.
             let Some(value) = d.init.as_ref() else {
                 return Ok(Statement::ConstDestructure {
                     bindings: vec![BindingTarget {

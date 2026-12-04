@@ -1,4 +1,4 @@
-//! Throwaway bench: time the stock-output → runtime-ir lift.
+//! Throwaway bench: time the stock-output → `MoonIr` lift.
 //! `cargo run --release -p moonproof-compact-lift --example bench_lift`
 
 use std::path::PathBuf;

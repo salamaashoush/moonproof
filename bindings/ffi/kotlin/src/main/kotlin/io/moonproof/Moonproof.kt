@@ -97,7 +97,7 @@ fun artifactFromBytes(
     verifierKeys: Map<String, ByteArray> = emptyMap(),
 ): Artifact = uniffi.moonproof.artifactFromBytes(name, mpir, verifierKeys)
 
-/** Run the static `MP001`–`MP005` privacy auditor over this artifact's runtime IR. */
+/** Run the static `MP001`–`MP005` privacy auditor over this artifact's MoonIr. */
 fun Artifact.audit(): StaticAuditReportRecord = staticAudit()
 
 /** Convert a native Kotlin value into a Moonproof [RuntimeValue]. */

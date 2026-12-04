@@ -42,8 +42,7 @@
 //! # The IR-driven executor
 //!
 //! Contract execution goes through [`MoonVm<W>`]: a single
-//! generic executor that interprets the `contract.mpir` emitted by
-//! the patched compactc fork. Args are `serde_json::Value` — the IR's
+//! generic executor that interprets the contract's `contract.mpir`. Args are `serde_json::Value` — the IR's
 //! own argument descriptors handle the typing. There is no
 //! per-contract typed-args struct, no `*_circuit_id()` helper, no
 //! `*Executable` newtype.

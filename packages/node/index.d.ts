@@ -111,7 +111,7 @@ export declare class Artifact {
   static fromBytes(name: string, mpir: Uint8Array): Artifact
   /**
    * Run the static `MP001`–`MP005` privacy auditor over this artifact's
-   * runtime IR.
+   * MoonIr.
    */
   staticAudit(): StaticAuditReport
   /**
@@ -409,7 +409,7 @@ export declare class ContractMaintenanceTx {
 }
 
 /**
- * A compiled contract a cross-contract call can run: its runtime IR
+ * A compiled contract a cross-contract call can run: its MoonIr
  * and the provider of its ZK artifacts.
  */
 export declare class ContractModule {

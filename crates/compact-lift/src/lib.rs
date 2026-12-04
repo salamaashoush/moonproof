@@ -1,14 +1,12 @@
-//! Lift stock (non-fork) compactc `contract/index.js` emit into
-//! [`moonproof_ir::MoonIr`].
+//! Lift the official compactc's `contract/index.js` (plus
+//! `compiler/contract-info.json`) into [`moonproof_ir::MoonIr`].
 //!
-//! The upstream Compact compiler's TypeScript backend and the patched
-//! fork's runtime-ir backend are sibling lowerings of the same post-
-//! analysis IR (`Ltypescript`). Everything the fork serializes to
-//! `contract.mpir` is already inlined in `index.js`: type descriptors
-//! as `new CompactTypeX(...)` constructors, ledger VM-op recipes as the
-//! op-arrays passed to `queryLedgerState`, circuit bodies as flat
-//! methods. Lifting is a structured transpile of machine-generated
-//! emit, validated against the fork's CBOR by a differential test.
+//! compactc's TypeScript backend inlines everything `MoonIr` needs: type
+//! descriptors as `new CompactTypeX(...)` constructors, ledger VM-op
+//! recipes as the op-arrays passed to `queryLedgerState`, circuit
+//! bodies as flat methods. Lifting is a structured transpile of that
+//! machine-generated emit, checked against the official compact-runtime
+//! by `upstream_conformance` and `cargo xtask compact-corpus`.
 
 pub mod adt_op;
 pub mod ast_util;

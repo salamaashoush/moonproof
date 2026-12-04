@@ -90,8 +90,8 @@ moonproof-macros = { version = "0.2.2", path = "crates/macros" }
 # emission on .compact / contract.mpir edits.
 notify = "9"
 
-# Archive extraction for `moonproof toolchain install` — the fork ships
-# `.tar.gz`, the upstream Midnight compactc ships `.zip`.
+# Archive extraction for `moonproof toolchain install`: compactc
+# releases ship `.zip`; `--from-url` also takes a `.tar.gz`.
 tar    = "0.4"
 flate2 = "1"
 zip = { version = "9", default-features = false, features = ["deflate"] }
@@ -213,13 +213,13 @@ num-bigint = { version = "0.5", features = ["serde"] }
 num-traits = "0.2"
 
 # 256-bit signed/unsigned integer arithmetic — used for `wallet::Amount`
-# and `runtime-ir::IntLit`.  Stack-allocated, `Copy`, ~2-3x i128 cost
+# and `moonproof_ir::IntLit`.  Stack-allocated, `Copy`, ~2-3x i128 cost
 # per op.  Wide enough for any Compact `Uint<128>` literal and any sum
 # of u128 values without overflow.
 ethnum = { version = "1.5", features = ["serde"] }
 
 # OXC — JS/TS parser used by moonproof-compact-lift to lift the stock
-# compactc `contract/index.js` emit into runtime-ir. Arena-allocated
+# compactc `contract/index.js` emit into MoonIr. Arena-allocated
 # AST (oxc_allocator); the parser is the fastest in the Rust ecosystem.
 oxc_parser = "0.160"
 oxc_ast = "0.160"

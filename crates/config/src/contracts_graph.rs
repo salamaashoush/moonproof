@@ -52,8 +52,8 @@ pub fn validate(cfg: &Config, project_root: &Path) -> Result<()> {
             if !computed.eq_ignore_ascii_case(declared) {
                 return Err(CodegenError::ManifestDigestMismatch(Box::new(
                     moonproof_codegen_core::error::ManifestDigestMismatchInfo {
-                        circuit: format!("{name}/runtime-ir"),
-                        kind: "runtime-ir",
+                        circuit: format!("{name}/mpir"),
+                        kind: "mpir",
                         declared: declared.clone(),
                         computed,
                         path: target,

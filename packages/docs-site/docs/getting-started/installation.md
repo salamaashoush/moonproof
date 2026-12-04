@@ -68,17 +68,16 @@ Moonproof downloads, verifies, and switches pinned `compactc` compiler toolchain
 # List locally installed compiler versions under ~/.compact/versions/ ($COMPACT_DIR)
 moonproof toolchain list
 
-# Install the latest upstream compiler, a pinned upstream semver, or the contract.mpir fork
+# Install the latest official compiler or a pinned version
 moonproof toolchain install latest
-moonproof toolchain install 0.36.1-runtime-ir.1
+moonproof toolchain install 0.37.0
 
-# Override release source, install from a custom archive URL, or force reinstall
-moonproof toolchain install latest --source upstream
-moonproof toolchain install latest --source fork --force
-moonproof toolchain install 0.36.1 --from-url https://example.com/compactc-0.36.1.tar.gz
+# Install from a custom archive URL, or force a reinstall
+moonproof toolchain install 0.37.0 --from-url https://example.com/compactc-0.37.0.zip
+moonproof toolchain install latest --force
 
 # Activate globally (or pin per-project in moonproof.toml)
-moonproof toolchain use 0.36.1-runtime-ir.1
+moonproof toolchain use 0.37.0
 
 # Re-verify every locally installed compactc binary against its recorded pin
 moonproof toolchain verify
@@ -86,26 +85,19 @@ moonproof toolchain verify
 
 Set `GITHUB_TOKEN` in CI environments to avoid GitHub API rate limits when resolving `latest` or fetching release metadata during `moonproof toolchain install`.
 
-Pin a compiler version declaratively in `moonproof.toml` (where `0.36.1-runtime-ir.1` is the upstream release tag suffix for the `contract.mpir`-emitting `compactc` fork) so every developer and CI runner compiles identically:
+Pin a compiler version declaratively in `moonproof.toml` so every developer and CI runner compiles identically. moonproof lifts the compiler's `contract/index.js` into `contract.mpir`:
 
 ```toml title="moonproof.toml"
 [toolchain]
-compactc = "0.36.1-runtime-ir.1"
-ir_source = "auto" # "auto" | "fork" | "lift"
+compactc = "0.37.0"
 ```
 
-### How `ir_source` resolves `MoonIr`
+### How a contract becomes `MoonIr`
 
-Moonproof executes and audits contracts using its portable `MoonIr` (schema v3) representation, loaded either from a pre-emitted `contract.mpir` artifact or by lifting stock `compactc` output in memory:
-
-| Mode | Artifact source | Behavior |
-| --- | --- | --- |
-| `auto` (default) | `contract.mpir` or `contract/index.js` | Loads `contract.mpir` directly when emitted by a `MoonIr`-enabled `compactc` build; otherwise lifts stock `contract/index.js` into `MoonIr` in memory via `moonproof-compact-lift`. |
-| `fork` | `contract.mpir` only | Requires `contract.mpir` on disk and fails fast if the artifact is missing. |
-| `lift` | `contract/index.js` only | Always parses and lifts stock `contract/index.js` JavaScript output into `MoonIr` in memory. |
+`moonproof build` runs the official `compactc` when the source is newer than its output, then lifts `contract/index.js` + `compiler/contract-info.json` into `MoonIr` with `moonproof-compact-lift`, written as `contract.mpir` at the root of the contract's output directory. MoonVM executes that file.
 
 :::info
-Both direct `contract.mpir` artifacts and lifted stock `contract/index.js` artifacts are validated byte-for-byte against upstream `@midnight-ntwrk/compact-runtime` across Moonproof's 16-fixture 3-way differential conformance suite.
+Lifted contracts are checked against the official `@midnight-ntwrk/compact-runtime` by a fixture conformance suite and by `cargo xtask compact-corpus`, which runs every contract in the Compact repository's `examples/` and `test-contracts/`.
 :::
 
 ## Verify your environment

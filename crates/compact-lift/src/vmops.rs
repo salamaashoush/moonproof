@@ -492,8 +492,8 @@ fn lift_object_value(
         return lift_value(inner, desc, ctx, reset);
     }
 
-    // Runtime-stack path element: `{ tag: 'stack' }` → the `"@stack"`
-    // marker the fork emits for a path index taken from the VM stack.
+    // Runtime-stack path element: `{ tag: 'stack' }` → `MoonIr`'s
+    // `"@stack"` marker for a path index taken from the VM stack.
     if ast::has_exact_keys_1(o, "tag")
         && let Some(Expression::StringLiteral(tag)) = ast::prop(o, "tag").map(ast::unparen)
         && tag.value.as_str() == Some("stack")

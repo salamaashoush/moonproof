@@ -1,7 +1,7 @@
 //! Universal IR-aware argument encoder for `moonproof contract`
 //! subcommands and `moonproof deploy` constructor args.
 //!
-//! The encoder walks each `TypeDescriptor` from the runtime IR and
+//! The encoder walks each `TypeDescriptor` from the `MoonIr` and
 //! produces a `serde_json::Value` shaped exactly like
 //! `moonproof_vm::ir::interp::encode_literal` accepts. The
 //! reverse direction is handled by `decode_aligned_value_full`.

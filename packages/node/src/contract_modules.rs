@@ -43,7 +43,7 @@ fn address_of(bytes: &[u8]) -> Result<ContractAddress> {
     ))
 }
 
-/// A compiled contract a cross-contract call can run: its runtime IR
+/// A compiled contract a cross-contract call can run: its `MoonIr`
 /// and the provider of its ZK artifacts.
 #[napi]
 pub struct ContractModule {
@@ -64,7 +64,7 @@ impl ContractModule {
         zk_config: &ZkConfigProvider,
     ) -> Result<Self> {
         let ir = moonproof_ir::from_cbor_slice(mpir_bytes.as_ref())
-            .map_err(|e| Error::from_reason(format!("runtime IR: {e:?}")))?;
+            .map_err(|e| Error::from_reason(format!("MoonIr: {e:?}")))?;
         Ok(Self {
             inner: RtContractModule {
                 ir: Arc::new(ir),

@@ -52,7 +52,7 @@ pub fn emit_binding(
     };
 
     let moon_ir = moonproof_ir::from_cbor_slice(cbor)
-        .map_err(|e| format!("decode runtime IR for `{contract_name}`: {e}"))?;
+        .map_err(|e| format!("decode MoonIr for `{contract_name}`: {e}"))?;
     let typed = typed_contract_ir(contract_name, moon_ir, ContentAddressedManifest::default())
         .map_err(|e| format!("load typed IR for `{contract_name}`: {e}"))?;
     let emitted = moonproof_codegen::emit(&typed, lang)

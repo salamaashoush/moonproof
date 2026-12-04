@@ -12,7 +12,7 @@ use moonproof_macros::async_trait;
 use crate::error::Result;
 use crate::providers::zk_config::ZkConfigProvider;
 
-/// A compiled contract: its runtime IR and its ZK artifacts.
+/// A compiled contract: its `MoonIr` and its ZK artifacts.
 #[derive(Debug, Clone)]
 pub struct ContractModule {
     pub ir: Arc<MoonIr>,

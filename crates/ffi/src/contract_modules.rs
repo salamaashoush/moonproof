@@ -34,7 +34,7 @@ fn address_of(bytes: &[u8]) -> Result<ContractAddress, RuntimeError> {
     ))
 }
 
-/// A compiled contract a cross-contract call can run: its runtime IR
+/// A compiled contract a cross-contract call can run: its `MoonIr`
 /// and the provider of its ZK artifacts.
 #[derive(uniffi::Object)]
 pub struct ContractModule {

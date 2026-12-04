@@ -43,7 +43,7 @@ pub fn load_typed_contract_ir(contract_name: &str, contract_dir: &Path) -> Resul
     })
 }
 
-/// Same as [`load_typed_contract_ir`] but takes the runtime-ir CBOR
+/// Same as [`load_typed_contract_ir`] but takes the `MoonIr` CBOR
 /// inline.  Useful for tests + for build-script helpers that already
 /// have the bytes in memory.
 pub fn load_typed_contract_ir_from_bytes(
@@ -59,7 +59,7 @@ pub fn load_typed_contract_ir_from_bytes(
     typed_contract_ir(contract_name, moon_ir, manifest)
 }
 
-/// The typed view of a decoded runtime IR, with the manifest its keys
+/// The typed view of a decoded `MoonIr`, with the manifest its keys
 /// came with.
 ///
 /// # Errors

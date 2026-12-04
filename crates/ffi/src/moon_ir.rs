@@ -110,7 +110,7 @@ pub struct MoonIrHandle {
 
 #[uniffi::export]
 impl MoonIrHandle {
-    /// Parse a runtime-ir CBOR byte buffer.
+    /// Parse a `MoonIr` CBOR byte buffer.
     #[uniffi::constructor]
     pub fn from_cbor(
         #[expect(

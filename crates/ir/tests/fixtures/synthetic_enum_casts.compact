@@ -1,7 +1,7 @@
 // Synthetic — exercises Expression::CastFromEnum and CastToEnum.
 //
 // `as` between an enum type and Uint<8> is the only way to surface
-// these expression variants in the runtime-ir.json. Compactc lowers
+// these expression variants in MoonIr. Compactc lowers
 // `(e as Uint<8>)` to cast-from-enum and `(u as Color)` to
 // cast-to-enum.
 import CompactStandardLibrary;

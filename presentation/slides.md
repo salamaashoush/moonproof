@@ -176,10 +176,9 @@ layout: default
 flowchart LR
   SRC["Stock compactc 0.36\ncontract/index.js"] --> OXC["moonproof-compact-lift\nOXC Zero-Clone AST"]
   OXC --> IR["Canonical\ncontract.mpir"]
-  IR --> EXEC["MoonVm\nRust Interpreter"]
-  UP["Upstream\ncompact-runtime@0.21"] --> DIFF{"3-Way Oracle\n14 Contracts · 0.6s"}
+  IR --> EXEC["MoonVM\nbytecode VM + interpreter"]
+  UP["Official\ncompact-runtime@0.22"] --> DIFF{"Conformance\n405-contract official corpus"}
   EXEC --> DIFF
-  FORK["Optional Fork IR"] --> DIFF
 
   style DIFF fill:#064e3b,stroke:#34d399,color:#ecfdf5
   style OXC fill:#1e1b4b,stroke:#818cf8,color:#e0e7ff
@@ -201,7 +200,7 @@ flowchart LR
 </div>
 
 <!--
-Moonproof lifts stock upstream compactc's index.js using OXC directly into canonical contract.mpir — zero compiler fork needed. Our 3-way differential harness executes upstream compact-runtime, fork IR, and lifted IR across 14 real contracts in 0.6 seconds so semantic drift is impossible.
+Moonproof lifts the official compactc's index.js with OXC into contract.mpir, with no compiler fork. The conformance gate runs every contract in the official Compact corpus on MoonVM and on the official compact-runtime, and fails on any new disagreement.
 -->
 
 ---

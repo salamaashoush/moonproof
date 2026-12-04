@@ -75,7 +75,7 @@ class MoonproofArtifact {
   factory MoonproofArtifact.load(String path) =>
       MoonproofArtifact(frb.loadArtifact(path: path));
 
-  /// Build an artifact directly from serialized runtime IR bytes and optional
+  /// Build an artifact directly from serialized MoonIr bytes and optional
   /// per-circuit verifier keys.
   factory MoonproofArtifact.fromBytes(
     String name,

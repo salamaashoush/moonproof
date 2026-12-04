@@ -262,7 +262,7 @@ impl FuzzConfig {
 // `forge coverage` because a Compact circuit either runs end-to-end
 // or reverts — partial-line coverage isn't a thing here. What
 // matters today: "did my test suite call every circuit declared in
-// runtime-ir.json?", and "how many calls landed per circuit?".
+// the contract's MoonIr?", and "how many calls landed per circuit?".
 // ---------------------------------------------------------------------------
 
 /// Per-call coverage record. Each circuit invocation produces one

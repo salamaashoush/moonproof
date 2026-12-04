@@ -33,17 +33,13 @@ async function fetched(url) {
 
 /**
  * Load the compiled contract served at `url`: the directory
- * `moonproof build` writes, holding `contract.mpir` (or
- * `compiler/contract.mpir`, with legacy `runtime-ir.cbor` fallback) and
+ * `moonproof build` writes, holding `contract.mpir` and
  * `keys/<circuit>.verifier`.
  */
 export async function load(url, name) {
   const base = new URL(url.endsWith("/") ? url : `${url}/`, globalThis.location?.href);
   name ??= base.pathname.split("/").filter(Boolean).pop();
-  const ir = await fetched(new URL("contract.mpir", base))
-    .catch(() => fetched(new URL("compiler/contract.mpir", base)))
-    .catch(() => fetched(new URL("runtime-ir.cbor", base)))
-    .catch(() => fetched(new URL("compiler/runtime-ir.cbor", base)));
+  const ir = await fetched(new URL("contract.mpir", base));
   const probe = wasm.Artifact.fromBytes(name, ir, {});
   const keys = Object.fromEntries(
     await Promise.all(

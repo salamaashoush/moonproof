@@ -28,7 +28,7 @@ run since the November 2026 hard fork. npm packages moved to the
 | indexer-standalone image | 4.4.101 | same |
 | proof-server image | 9.0.2 | same |
 | indexer GraphQL schema | v4.4.101 | `scripts/sync-indexer-schema.sh` writes `crates/indexer-client/graphql/schema.graphql` |
-| compactc fork | 0.36.1-runtime-ir.1 (upstream compactc 0.36.1, language 0.28.0, runtime 0.21.0) | `crates/cli/src/toolchain/install.rs` |
+| compactc | 0.37.0 (language 0.29.0, runtime 0.22.0); fixtures and `cargo xtask compact-corpus` run on it | `crates/conformance`, `crates/cli/src/toolchain/install.rs` |
 
 The indexer image tag, the schema sync ref, and the vendored
 `harness/standalone.yml` must move together: a schema newer than the

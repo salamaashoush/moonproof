@@ -8,7 +8,7 @@
 //! values the runtime can drive.
 //!
 //! Sync trait + async JS pattern: the runtime's Witnesses trait is
-//! sync (the runtime IR driver invokes witnesses inside an active
+//! sync (the `MoonIr` driver invokes witnesses inside an active
 //! proof-generation pipeline). NAPI-RS's `ThreadsafeFunction` is
 //! fundamentally async; we bridge by accepting an async JS callback
 //! (returns Promise) and blocking on it via tokio's

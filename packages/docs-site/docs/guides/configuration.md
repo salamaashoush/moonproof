@@ -50,8 +50,7 @@ name = "my-dapp"
 language = "rust" # rust | typescript | python | go | kotlin | swift | csharp | ruby
 
 [toolchain]
-compactc = "0.36.1-runtime-ir.1" # upstream release tag suffix for the contract.mpir-emitting compactc fork
-ir_source = "auto" # auto | fork | lift
+compactc = "0.37.0"
 
 [wallet]
 default_wallet = "dev"
@@ -166,7 +165,7 @@ tag = "4.3.0-pre.1"
 | --- | --- |
 | `default_network` | Active network preset (`localdev`, `localdev-emulator`, `preview`, `preprod`, `mainnet`, or custom `[networks.<name>]`). |
 | `[project]` | Project `name` and host `language` (selects the default build and test runner). |
-| `[toolchain]` | Pinned `compactc` version and `ir_source` (`auto`, `fork` for `contract.mpir`, or `lift` for stock `contract/index.js`). |
+| `[toolchain]` | Pinned `compactc` version. |
 | `[networks.<name>]` | Custom or overridden network endpoints (`node_ws`, `indexer_http`, `proof_server_url`, `chain_kind`). Built-in presets need no entry. |
 | `[wallet]` | Active keystore `default_wallet`, OS keychain unlock caching (`cache_unlock_in_keychain`, default `true`), and session TTL (`default_unlock_ttl`, default `"1h"`). |
 | `[accounts.<name>]` | Named simulator and CLI accounts declaring at most one of `mnemonic`, `mnemonic_env`, or `wallet`. |
@@ -231,7 +230,6 @@ moonproof network use localdev --scope project
 
 | Field | Rule |
 | --- | --- |
-| `[toolchain] ir_source` | Must be `auto`, `fork`, or `lift`. |
 | `[audit] fail_on` | Must be `high`, `medium`, `med`, `low`, `none`, or `off`. |
 | `[test] privacy_audit` | Must be `off`, `report`, or `fail`. |
 | `[test] coverage_min` | Must lie in `0.0..=100.0`. |

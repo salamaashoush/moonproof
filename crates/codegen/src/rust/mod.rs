@@ -27,7 +27,7 @@ pub use error::{Result, RustEmitError};
 use crate::EmittedContract;
 
 /// Emit one contract's Rust bindings. The result includes both the
-/// generated source and the runtime-ir CBOR the source includes via
+/// generated source and the `MoonIr` CBOR the source includes via
 /// `include_bytes!`.
 pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     let mpir = moonproof_ir::to_cbor_vec(typed.moon_ir.as_ref());
@@ -104,7 +104,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
 fn emit_mpir_constant(contract_name: &str) -> TokenStream {
     let filename = format!("{contract_name}.mpir");
     let doc = format!(
-        "Embedded runtime-ir CBOR for the `{contract_name}` contract — \
+        "Embedded MoonIr CBOR for the `{contract_name}` contract — \
          loaded by every deploy / join call so generated code is \
          self-contained at runtime."
     );

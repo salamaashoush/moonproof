@@ -1,5 +1,5 @@
 //! End-to-end test: drive the upstream `test-center/compact/schnorr.compact`
-//! through the runtime-IR executor.
+//! through the `MoonIr` executor.
 //!
 //! Generates a real Schnorr signature with
 //! [`moonproof_ledger::transient_crypto::schnorr::sign`], encodes the result into

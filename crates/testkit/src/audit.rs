@@ -1,7 +1,7 @@
 //! Runtime witness-exposure auditing for simulator runs.
 //!
 //! Checks every witness value observed during circuit execution (captured
-//! directly by the runtime IR interpreter's [`ExecutionTrace`]) against the
+//! directly by the `MoonIr` interpreter's [`ExecutionTrace`]) against the
 //! serialized public transcript bytes produced by the call using
 //! [`crate::expect::exposes`]. Mirrors [`crate::Coverage`] for multi-process
 //! aggregation and reporting.

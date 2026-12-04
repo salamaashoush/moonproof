@@ -653,8 +653,7 @@ export const proofProvider = createProofProvider(
         filename: 'moonproof.toml',
         language: 'toml',
         code: `[toolchain]
-compactc = "0.36.1-runtime-ir.1"
-ir_source = "auto" # loads contract.mpir or OXC-lifts contract/index.js
+compactc = "0.37.0" # moonproof lifts its contract/index.js into contract.mpir
 
 [contracts.vault]
 source = "contracts/vault.compact"

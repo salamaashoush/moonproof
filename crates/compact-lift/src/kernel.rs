@@ -4,7 +4,7 @@
 //! Kernel`) is a fixed ADT whose operations act on the contract's
 //! context / kernel-effects slot — not on a user ledger field. compactc
 //! lowers each `kernel.<op>(...)` to a `queryLedgerState` recipe; the
-//! runtime-ir pass tags it `adt:"Kernel", field:"kernel", field-path:[]`
+//! `MoonIr` pass tags it `adt:"Kernel", field:"kernel", field-path:[]`
 //! with the operation name + result type. The JS erases that tag, so we
 //! recover it by matching the lifted recipe's op-signature against this
 //! catalog. The catalog is fixed per runtime-version, exactly like the

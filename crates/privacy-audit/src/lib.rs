@@ -1,6 +1,6 @@
 //! Static IR taint and privacy analyzer for compiled Compact and Pact 5 contracts.
 //!
-//! Operates directly on [`MoonIr`] (produced by the runtime-IR `compactc`
+//! Operates directly on [`MoonIr`] (produced by the `compactc` lifter
 //! fork, lifted from stock `contract/index.js`, or emitted by multi-language
 //! frontends such as Pact 5), performing inter-procedural fixed-point taint
 //! propagation across helper circuits, `fold`/`map` lambdas, struct fields,
@@ -1418,7 +1418,7 @@ impl<'a> CircuitAnalyzer<'a> {
 
         // Also inspect VM instructions for `{"vm": "ref", "value": <Expression>}`
         // (and `{"vm": "ref", "name": "..."}`) operands — essential for both
-        // lifted contracts and fork IR where ledger keys/values live in `vm_ops`.
+        // since ledger keys/values live in `vm_ops`.
         let mut vm_exprs = Vec::new();
         let mut vm_names = BTreeSet::new();
         collect_vm_refs(&inv.vm_ops, &mut vm_exprs, &mut vm_names);

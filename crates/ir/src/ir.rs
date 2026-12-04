@@ -1,8 +1,4 @@
-//! Typed IR mirroring the contract.mpir schema 1:1.
-//!
-//! The JSON schema is specified at `compact/doc/runtime-ir.md`.  Every
-//! variant here corresponds to exactly one shape produced by the
-//! emitter pass `compiler/runtime-ir-passes.ss`.
+//! The `MoonIr` types; `contract.mpir` is their CBOR encoding.
 
 use ethnum::I256;
 use indexmap::IndexMap;
@@ -11,7 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::RuntimeValue;
 
-/// An integer literal as it appears anywhere in the runtime IR.
+/// An integer literal as it appears anywhere in the `MoonIr`.
 ///
 /// Newtype over [`ethnum::I256`], following the same precedent as
 /// [`moonproof_wallet::Amount`] (see `crates/wallet/src/types.rs`):
@@ -1358,12 +1354,10 @@ pub enum Expression {
     },
     Call {
         function: String,
-        /// Optional disambiguator for monomorphized generics — the
-        /// patched compactc fork emits `function-uniq: <number>` so
+        /// Optional disambiguator for monomorphized generics, so
         /// consumers can pick the right instantiation among multiple
-        /// circuits sharing the same source-level `name`. Older
-        /// fixtures don't carry this field; consumers fall back to
-        /// "first match by name" when absent.
+        /// circuits sharing the same source-level `name`. When absent,
+        /// consumers fall back to "first match by name".
         #[serde(rename = "function-uniq", default)]
         function_uniq: Option<u64>,
         arguments: Vec<Expression>,
@@ -1512,9 +1506,8 @@ pub struct AdtOpInvocation {
     #[serde(rename = "op-class")]
     pub op_class: String,
     /// Positional index of the coin argument when `op-class` is the
-    /// parameterised `update-with-coin-check` variant. The patched
-    /// compactc fork emits this for any ADT-Op invocation whose
-    /// op-class records a coin argument index (e.g. micro-dao's
+    /// parameterised `update-with-coin-check` variant, set on any ADT-Op
+    /// invocation whose op-class records a coin argument index (e.g. micro-dao's
     /// `cashOut` / `buyIn`). Consumers that need to anchor the coin
     /// against the on-chain commitment tree read this to find which
     /// arg slot carries the coin info.

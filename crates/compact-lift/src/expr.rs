@@ -811,8 +811,8 @@ fn lift_runtime_call(
         // emitted by either toolchain still lifts.
         "convertFieldToBytes" | "convertBigintToBytes" => Expression::FieldToBytes {
             length: int_arg(0)?,
-            // The JS emit does not name the source field; the fork's IR
-            // does. Left for the inference pass to fill in.
+            // The JS emit does not name the source field. Left for the
+            // inference pass to fill in.
             field_type: None,
             value: Box::new(lift_expr(nth(1)?, ctx)?),
         },
@@ -857,7 +857,7 @@ fn lift_runtime_call(
         // Field arithmetic (non-range-provable). print-typescript.ss
         // lowers `+`, `-` and `*` to a per-field function, so the
         // callee name carries both the operator and the operand type;
-        // the runtime-ir fork emits the same pair as a typed `Binop`.
+        // the MoonIr fork emits the same pair as a typed `Binop`.
         "addField"
         | "subField"
         | "mulField"

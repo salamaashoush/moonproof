@@ -1,7 +1,7 @@
 //! [`TypedContractIR`] — the bundle that flows from the loader into
 //! the per-language emitters.
 //!
-//! Holds the parsed runtime IR, the per-descriptor Rust binding map,
+//! Holds the parsed `MoonIr`, the per-descriptor Rust binding map,
 //! the content-addressed manifest, and the contract's user-facing
 //! name (the key used in `[contracts.<name>]`).
 

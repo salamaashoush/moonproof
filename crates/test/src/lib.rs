@@ -57,7 +57,7 @@ pub use signer::{Signer, SignerRegistry};
 pub use context::{Layer, TestContext};
 
 pub mod ir {
-    //! Runtime-IR + execution surfaces a codegen-emitted `Contract`
+    //! `MoonIr` + execution surfaces a codegen-emitted `Contract`
     //! impl reaches for. Re-exported here so generated code names
     //! `moonproof_test::ir::MoonVm` rather than the underlying
     //! crate paths — keeps generated code stable across moonproof

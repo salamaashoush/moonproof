@@ -3,7 +3,7 @@
 //!
 //! There is one off-chain executor for every Compact contract:
 //! [`moonproof_vm::MoonVm<W>`], which interprets a
-//! `contract.mpir` (emitted by the patched compactc fork) at runtime.
+//! `contract.mpir` (the lifted `MoonIr`) at runtime.
 //! That executor's inherent `initialize` and `execute_circuit` methods
 //! return the data types defined here, which the deploy / call builders
 //! then assemble into ledger-typed transactions.

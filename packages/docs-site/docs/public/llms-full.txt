@@ -130,17 +130,16 @@ Moonproof downloads, verifies, and switches pinned `compactc` compiler toolchain
 # List locally installed compiler versions under ~/.compact/versions/ ($COMPACT_DIR)
 moonproof toolchain list
 
-# Install the latest upstream compiler, a pinned upstream semver, or the contract.mpir fork
+# Install the latest official compiler or a pinned version
 moonproof toolchain install latest
-moonproof toolchain install 0.36.1-runtime-ir.1
+moonproof toolchain install 0.37.0
 
-# Override release source, install from a custom archive URL, or force reinstall
-moonproof toolchain install latest --source upstream
-moonproof toolchain install latest --source fork --force
-moonproof toolchain install 0.36.1 --from-url https://example.com/compactc-0.36.1.tar.gz
+# Install from a custom archive URL, or force a reinstall
+moonproof toolchain install 0.37.0 --from-url https://example.com/compactc-0.37.0.zip
+moonproof toolchain install latest --force
 
 # Activate globally (or pin per-project in moonproof.toml)
-moonproof toolchain use 0.36.1-runtime-ir.1
+moonproof toolchain use 0.37.0
 
 # Re-verify every locally installed compactc binary against its recorded pin
 moonproof toolchain verify
@@ -148,26 +147,19 @@ moonproof toolchain verify
 
 Set `GITHUB_TOKEN` in CI environments to avoid GitHub API rate limits when resolving `latest` or fetching release metadata during `moonproof toolchain install`.
 
-Pin a compiler version declaratively in `moonproof.toml` (where `0.36.1-runtime-ir.1` is the upstream release tag suffix for the `contract.mpir`-emitting `compactc` fork) so every developer and CI runner compiles identically:
+Pin a compiler version declaratively in `moonproof.toml` so every developer and CI runner compiles identically. moonproof lifts the compiler's `contract/index.js` into `contract.mpir`:
 
 ```toml title="moonproof.toml"
 [toolchain]
-compactc = "0.36.1-runtime-ir.1"
-ir_source = "auto" # "auto" | "fork" | "lift"
+compactc = "0.37.0"
 ```
 
-### How `ir_source` resolves `MoonIr`
+### How a contract becomes `MoonIr`
 
-Moonproof executes and audits contracts using its portable `MoonIr` (schema v3) representation, loaded either from a pre-emitted `contract.mpir` artifact or by lifting stock `compactc` output in memory:
-
-| Mode | Artifact source | Behavior |
-| --- | --- | --- |
-| `auto` (default) | `contract.mpir` or `contract/index.js` | Loads `contract.mpir` directly when emitted by a `MoonIr`-enabled `compactc` build; otherwise lifts stock `contract/index.js` into `MoonIr` in memory via `moonproof-compact-lift`. |
-| `fork` | `contract.mpir` only | Requires `contract.mpir` on disk and fails fast if the artifact is missing. |
-| `lift` | `contract/index.js` only | Always parses and lifts stock `contract/index.js` JavaScript output into `MoonIr` in memory. |
+`moonproof build` runs the official `compactc` when the source is newer than its output, then lifts `contract/index.js` + `compiler/contract-info.json` into `MoonIr` with `moonproof-compact-lift`, written as `contract.mpir` at the root of the contract's output directory. MoonVM executes that file.
 
 :::info
-Both direct `contract.mpir` artifacts and lifted stock `contract/index.js` artifacts are validated byte-for-byte against upstream `@midnight-ntwrk/compact-runtime` across Moonproof's 16-fixture 3-way differential conformance suite.
+Lifted contracts are checked against the official `@midnight-ntwrk/compact-runtime` by a fixture conformance suite and by `cargo xtask compact-corpus`, which runs every contract in the Compact repository's `examples/` and `test-contracts/`.
 :::
 
 ## Verify your environment
@@ -2334,9 +2326,6 @@ moonproof audit -c vault -c identity_registry
 moonproof audit --dir managed/vault
 moonproof audit --dir managed/vault/contract.mpir
 
-# Force IR acquisition mode (`auto` | `fork` | `lift`)
-moonproof audit --ir-source lift
-
 # Also treat exported circuit arguments as taint sources (`arg:<name>`)
 moonproof audit --taint-args
 
@@ -2955,8 +2944,8 @@ initialTrustRegistry = "@contract:trust_registry"
 moonproof deploy --dry-run --network preprod
 moonproof deploy --plan --network preprod
 
-# 2. Build stale contracts before deploying, forcing an IR source if needed
-moonproof deploy --build --ir-source auto --network preprod --wallet deployer
+# 2. Build stale contracts before deploying
+moonproof deploy --build --network preprod --wallet deployer
 
 # 3. Deploy with explicit incremental mode, tighter per-tx byte cap, and wait stage
 moonproof deploy --incremental --max-tx-bytes 28000 --wait finalized --network preprod --wallet deployer
@@ -3107,8 +3096,7 @@ name = "my-dapp"
 language = "rust" # rust | typescript | python | go | kotlin | swift | csharp | ruby
 
 [toolchain]
-compactc = "0.36.1-runtime-ir.1" # upstream release tag suffix for the contract.mpir-emitting compactc fork
-ir_source = "auto" # auto | fork | lift
+compactc = "0.37.0"
 
 [wallet]
 default_wallet = "dev"
@@ -3223,7 +3211,7 @@ tag = "4.3.0-pre.1"
 | --- | --- |
 | `default_network` | Active network preset (`localdev`, `localdev-emulator`, `preview`, `preprod`, `mainnet`, or custom `[networks.<name>]`). |
 | `[project]` | Project `name` and host `language` (selects the default build and test runner). |
-| `[toolchain]` | Pinned `compactc` version and `ir_source` (`auto`, `fork` for `contract.mpir`, or `lift` for stock `contract/index.js`). |
+| `[toolchain]` | Pinned `compactc` version. |
 | `[networks.<name>]` | Custom or overridden network endpoints (`node_ws`, `indexer_http`, `proof_server_url`, `chain_kind`). Built-in presets need no entry. |
 | `[wallet]` | Active keystore `default_wallet`, OS keychain unlock caching (`cache_unlock_in_keychain`, default `true`), and session TTL (`default_unlock_ttl`, default `"1h"`). |
 | `[accounts.<name>]` | Named simulator and CLI accounts declaring at most one of `mnemonic`, `mnemonic_env`, or `wallet`. |
@@ -3288,7 +3276,6 @@ moonproof network use localdev --scope project
 
 | Field | Rule |
 | --- | --- |
-| `[toolchain] ir_source` | Must be `auto`, `fork`, or `lift`. |
 | `[audit] fail_on` | Must be `high`, `medium`, `med`, `low`, `none`, or `off`. |
 | `[test] privacy_audit` | Must be `off`, `report`, or `fail`. |
 | `[test] coverage_min` | Must lie in `0.0..=100.0`. |
@@ -12401,11 +12388,10 @@ flowchart TB
 
   subgraph Ingest ["Frontend & IR Ingestion"]
     direction LR
-    FORK["compactc fork\ncontract.mpir (v1–v3)"]
-    STOCK["stock compactc → index.js\ncompact-lift (v2)"]
+    STOCK["official compactc → index.js\nlifter: crates/compact-lift"]
   end
 
-  IR["MoonIr (contract.mpir)\nSchema v1–v3 · FieldLayout"]
+  IR["MoonIr (contract.mpir)\ncrates/ir"]
 
   subgraph Engines ["Core Moonproof Engines"]
     direction LR
@@ -12415,7 +12401,6 @@ flowchart TB
     CG["9-Language Codegen\ncrates/codegen"]
   end
 
-  SRC --> FORK --> IR
   SRC --> STOCK --> IR
   IR --> VM
   IR --> ZKIR
@@ -12423,7 +12408,7 @@ flowchart TB
   IR --> CG
 
   class SRC mpIndigo
-  class FORK,STOCK mpViolet
+  class STOCK mpViolet
   class IR mpTeal
   class VM,ZKIR,AUD,CG mpSlate
 ```

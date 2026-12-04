@@ -359,8 +359,7 @@ fn walk_expression(e: &ir::Expression, on_expr: &impl Fn(&ir::Expression)) {
 
 /// Asserts the typed mirror's `op_class_coin_index` /
 /// `op_class_recipient_index` fields round-trip cleanly off the
-/// micro-dao fixture. The patched compactc fork emits these on the
-/// `update-with-coin-check` ADT-Op invocations (e.g. `cashOut`'s
+/// micro-dao fixture, set on its `update-with-coin-check` ADT-Op invocations (e.g. `cashOut`'s
 /// `pot.send` / `buyIn`'s `pot.writeCoin`); consumers that anchor
 /// the coin against the on-chain commitment tree need them.
 #[test]

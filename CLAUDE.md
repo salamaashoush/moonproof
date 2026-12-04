@@ -10,7 +10,8 @@ Rust workspace with multiple crates + npm packages:
 - `crates/proof-backend` — `moonproof-backend`: ProverBackend trait, LocalBackend (feature-gated on `local`), RemoteBackend
 - `crates/proof-server` — `moonproof-server`: Axum HTTP server on port 6300, 100% Midnight proof-server compatible
 - `crates/wallet` — `moonproof-wallet`: HD derivation, BIP44 roles, balancer, addresses, unshielded/shielded/dust sub-wallets, facade orchestrator (transfer/register-dust/swap/sync/submission)
-- `crates/ir`, `crates/vm`, `crates/compact-lift`, `crates/compactc-runner` — Compact IR model, zero-cost-when-off tracer & coverage, WASM-safe interpreter, stock `contract/index.js` lifter, and pinned `compactc`/`format-compact`/`fixup-compact` runner + error remediation
+- `crates/compact-lift`, `crates/ir`, `crates/vm`, `crates/compactc-runner` — the contract pipeline (see below): lifter, MoonIr, MoonVM, and the `compactc`/`format-compact`/`fixup-compact` runner + error remediation
+- `crates/conformance` — `moonproof-conformance` (unpublished): `cargo xtask compact-corpus` runs the official Compact corpus through MoonVM against compact-runtime; `cargo xtask fixtures` regenerates every contract fixture
 - `crates/contracts`, `crates/simulator`, `crates/session` — deploy/call pipelines, static `MP001`–`MP005` privacy auditor, 5D circuit/DUST profiler, offline simulator, atomic deployment journals, sans-I/O `DeployMachine`
 - `crates/lsp`, `crates/mcp` — compiler-backed Compact LSP (`tower-lsp-server` + `tree-sitter-compact`) and native JSON-RPC 2.0 MCP server (`moonproof mcp`) + Agent Skills (`moonproof agent init`)
 - `crates/keystore` — Argon2id + AES-256-GCM keystore format + OS-keychain bridges (macOS / Linux / Windows)
@@ -21,6 +22,22 @@ Rust workspace with multiple crates + npm packages:
 - `packages/sdk` — `@moonproof/sdk`: TypeScript SDK, drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` (midnight-js 6)
 - `packages/docs-site` — Rspress v2 developer documentation site (`bun run docs:generate && bun run docs:check && bun run docs:build`)
 - `editors/vscode`, `editors/zed`, `evals/` — Native VS Code & Zed Compact extensions and deterministic 4-arm LLM evaluation suite
+
+## Contract pipeline vocabulary
+
+One name per thing; use these and no others.
+
+```
+.compact ──official compactc──▶ contract/index.js + compiler/contract-info.json
+         ──lifter (crates/compact-lift)──▶ MoonIr, stored as contract.mpir
+         ──MoonVM (crates/vm)──▶ results, transcripts, ledger state (via the ledger VM)
+MoonIr ──ZKIR compiler (crates/zkir-compiler)──▶ ZKIR v3
+```
+
+- **MoonIr**: the contract IR, type `moonproof_ir::MoonIr` (`crates/ir`, crate `moonproof-ir`). The in-memory value is `moon_ir`.
+- **`contract.mpir`**: MoonIr encoded as CBOR, one per contract output directory, always at its root. Bytes, paths, hashes and constants of it are `mpir` (`MPIR`, `mpir_sha256`, `ensure_mpir`).
+- **Lifter**: `moonproof-compact-lift`, the only producer of MoonIr. moonproof uses only the official compactc; there is no compiler fork.
+- **MoonVM**: the executor, type `moonproof_vm::MoonVm` (`crates/vm`, crate `moonproof-vm`, npm `@moonproof/vm`). It runs the bytecode VM and falls back, visibly, to the AST interpreter for anything the bytecode compiler cannot take; the interpreter also serves as the reference the corpus checks the VM against.
 
 ## CLI workflow
 

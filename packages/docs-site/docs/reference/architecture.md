@@ -19,11 +19,10 @@ flowchart TB
 
   subgraph Ingest ["Frontend & IR Ingestion"]
     direction LR
-    FORK["compactc fork\ncontract.mpir (v1–v3)"]
-    STOCK["stock compactc → index.js\ncompact-lift (v2)"]
+    STOCK["official compactc → index.js\nlifter: crates/compact-lift"]
   end
 
-  IR["MoonIr (contract.mpir)\nSchema v1–v3 · FieldLayout"]
+  IR["MoonIr (contract.mpir)\ncrates/ir"]
 
   subgraph Engines ["Core Moonproof Engines"]
     direction LR
@@ -33,7 +32,6 @@ flowchart TB
     CG["9-Language Codegen\ncrates/codegen"]
   end
 
-  SRC --> FORK --> IR
   SRC --> STOCK --> IR
   IR --> VM
   IR --> ZKIR
@@ -41,7 +39,7 @@ flowchart TB
   IR --> CG
 
   class SRC mpIndigo
-  class FORK,STOCK mpViolet
+  class STOCK mpViolet
   class IR mpTeal
   class VM,ZKIR,AUD,CG mpSlate
 ```

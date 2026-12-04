@@ -240,7 +240,7 @@ The cross-FFI dynamic-loading primitive:
 - Records: `DeployFromIrOptions / FindFromIrOptions / CallOptions /
   PersistentStateEntry / WitnessInvocation / CallResult`.
 
-### Runtime IR introspection — `moon_ir_introspection.rs`
+### MoonIr introspection — `moon_ir_introspection.rs`
 
 Typed inspection over a parsed IR. Methods on `MoonIrHandle`:
 `contract_metadata / circuit_signatures / witness_signatures /

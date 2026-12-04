@@ -1,7 +1,7 @@
 //! Pre-built O(1) lookup tables and pre-compiled VM / FAB caches over a
 //! [`MoonIr`].
 //!
-//! Constructed once in [`MoonVm::new`](crate::MoonVm::new) (and
+//! Constructed once in [`MoonVm::new`](crate::`MoonVm`::new) (and
 //! when binding a cross-contract callee) so hot-path circuit execution avoids
 //! linear scans, `BTreeMap` VM-op parsing, serde `TypeDescriptor`
 //! deserialization, and repeated `Alignment` construction on every call.

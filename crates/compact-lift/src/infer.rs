@@ -218,7 +218,7 @@ fn infer_body_with_ref_types(
     let mut typed = inf.stmt(body, result, &mut env).0;
     // Back-fill the type of each uninitialized `let t;` destructure from
     // the value later assigned to it (the JS declares the temp before the
-    // comma-sequence that assigns it; the fork carries the typed binding).
+    // comma-sequence that assigns it; `MoonIr` wants the typed binding).
     if !inf.assign_types.is_empty() {
         let mut assigns = Env::default();
         for (name, ty) in inf.assign_types {
@@ -2969,7 +2969,7 @@ impl Inferrer<'_> {
         }
         // Comparisons carry the operand bit-width; arithmetic carries the
         // operand type. This is the split compactc 0.33 introduced, and
-        // the shape the runtime-ir fork emits for the same source.
+        // the shape the MoonIr fork emits for the same source.
         let (bits, of_type) = if is_cmp {
             (uint_bits(&common), None)
         } else if matches!(types::unwrap_alias(&common), TypeDescriptor::Field) {
@@ -3012,7 +3012,7 @@ fn coerce(expr: Expression, from_ty: &TypeDescriptor, target: &TypeDescriptor) -
     // Moving into a foreign field is a `cast-to-field`, not a widening
     // safe-cast. compactc erases the `as JubjubScalar` cast entirely in
     // its JS emit — `const c_0 = cNative_0;` — so the only way back to
-    // the fork's node is the target type, which reaches here from the
+    // the cast is the target type, which reaches here from the
     // use site (a native's declared argument type, say `ecMul`'s
     // scalar).
     if let Some(field_type) = foreign_field_of(target)

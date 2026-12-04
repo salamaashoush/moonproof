@@ -76,10 +76,10 @@ describe("cross-contract modules", () => {
     );
   });
 
-  test("a module needs a runtime IR", () => {
+  test("a module needs a MoonIr", () => {
     expect(
       () => new ContractModule(new Uint8Array([1, 2, 3]), ZkConfigProvider.filesystem(COUNTER_DIR)),
-    ).toThrow("runtime IR");
+    ).toThrow("MoonIr");
   });
 
   test("a host resolver rides in the bundle", () => {

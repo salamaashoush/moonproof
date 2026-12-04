@@ -1,15 +1,10 @@
-//! Rust consumer for compactc's `contract.mpir`.
+//! `MoonIr`: the Compact contract IR moonproof executes.
 //!
-//! The runtime IR is a language-agnostic CBOR (RFC 8949) serialization
-//! of the post-analysis Compact IR (`Ltypescript`).  This crate parses
-//! it into typed Rust structures so consumers can drive contract
-//! behaviour without the `@midnight-ntwrk/compact-runtime` JS
-//! dependency.
-//!
-//! The IR schema is specified at `compact/doc/runtime-ir.md` (in the
-//! patched compactc fork).  This crate's types mirror the schema 1:1;
-//! every CBOR construct the emitter produces has a matching Rust enum
-//! variant.
+//! The lifter (`moonproof-compact-lift`) produces it from the official
+//! compactc's output; `MoonVM` (`moonproof-vm`) executes it; it is stored
+//! as `contract.mpir`, a language-agnostic CBOR (RFC 8949) encoding of
+//! the [`ir`] types, so consumers can drive a contract without the
+//! `@midnight-ntwrk/compact-runtime` JS dependency.
 
 #![allow(clippy::manual_strip)]
 

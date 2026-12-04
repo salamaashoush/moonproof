@@ -45,7 +45,7 @@
 //! - `Witnesses<PS>` / `Circuits<PS>` / `ImpureCircuits<PS>` /
 //!   `ProvableCircuits<PS>` / `PureCircuits` / `Ledger` type aliases.
 //! - `pureCircuits` const + `contractReferenceLocations` const.
-//! - Inlined runtime-ir CBOR (base64) so the generated module is
+//! - Inlined `MoonIr` CBOR (base64) so the generated module is
 //!   self-contained.
 //! - Imports come ONLY from `@moonproof/vm`. Lifecycle (deploy /
 //!   call / find / submit) lives in `@moonproof/sdk` + `@moonproof/node`
@@ -103,11 +103,11 @@ pub struct EmittedContract {
     pub source: String,
     /// Filename for the source — `<name>.<ext>`.
     pub source_filename: String,
-    /// CBOR-serialized runtime-ir bytes the source loads at runtime.
+    /// CBOR-serialized `MoonIr` bytes the source loads at runtime.
     /// Some emitters (TS today) don't include the CBOR alongside the
     /// source — those leave this empty and the CLI skips writing.
     pub mpir: Vec<u8>,
-    /// Filename for the runtime-ir sibling.
+    /// Filename for the `MoonIr` sibling.
     pub mpir_filename: String,
 }
 
