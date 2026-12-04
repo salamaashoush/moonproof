@@ -5,7 +5,7 @@ import { join } from "node:path";
 import {
   ContractStateHandle,
   MoonVm,
-  RuntimeIrHandle,
+  MoonIrHandle,
   Witnesses,
   encodeContractStateHex,
   decodeContractStateHex,
@@ -30,8 +30,8 @@ describe("@moonproof/vm", () => {
     expect(version()).toMatch(/^\d+\.\d+\.\d+/);
   });
 
-  test("RuntimeIrHandle parses counter contract.mpir", () => {
-    const ir = RuntimeIrHandle.fromCbor(Buffer.from(CBOR));
+  test("MoonIrHandle parses counter contract.mpir", () => {
+    const ir = MoonIrHandle.fromCbor(Buffer.from(CBOR));
     expect(ir.compilerVersion()).toMatch(/^\d/);
     expect(ir.circuitNames()).toContain("increment");
     expect(ir.ledgerFieldNames()).toContain("round");

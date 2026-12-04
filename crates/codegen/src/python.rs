@@ -5,13 +5,13 @@
 //! bindgen output of `crates/ffi`).
 //! Lifecycle (deploy / call / find / submit) lives in the SDK module
 //! and is invoked by the user against the codegen-emitted contract
-//! class's `runtime_ir_cbor_bytes` + `witnesses_callback`.
+//! class's `mpir_bytes` + `witnesses_callback`.
 //!
 //! The emitted module exports a single per-contract class named
 //! `<Cap>` (`PascalCase` of the contract name — `counter` → `Counter`,
 //! `identity_registry` → `IdentityRegistry`). All metadata
 //! (`CONTRACT_NAME`, `PROVABLE_CIRCUITS`, `VERIFIER_KEY_DIGESTS`,
-//! `RUNTIME_IR_CBOR_BASE64`) lives as class attributes on `<Cap>` so
+//! `MPIR_BASE64`) lives as class attributes on `<Cap>` so
 //! multiple contracts in the same project import without collision.
 //! `<Cap>Args` and `<Cap>Ledger` carry the contract name as a prefix
 //! for the same reason.
@@ -178,8 +178,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     Ok(EmittedContract {
         source: s,
         source_filename: format!("{name}.py"),
-        runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.mpir"),
+        mpir: Vec::new(),
+        mpir_filename: format!("{name}.mpir"),
     })
 }
 
@@ -313,7 +313,7 @@ fn write_contract_class(
              \"\"\"Pure-compute contract surface emitted from contract.mpir.\n    \
              \n    \
              Construct with a host-supplied :class:`Witnesses` callback. The\n    \
-             ``runtime_ir_cbor_bytes`` + ``witnesses_callback`` attributes are\n    \
+             ``mpir_bytes`` + ``witnesses_callback`` attributes are\n    \
              load-bearing — host lifecycle helpers (``moonproof.compile_contract``)\n    \
              read them structurally.\n    \
              \"\"\"\n    \
@@ -332,7 +332,7 @@ fn write_contract_class(
         s,
         "    # contract.mpir bytes, base64-encoded. Decoded once per\n    \
              # construction so the host doesn't pay the parse on every call.\n    \
-             RUNTIME_IR_CBOR_BASE64: str = \"{cbor_b64}\"\n"
+             MPIR_BASE64: str = \"{cbor_b64}\"\n"
     )
     .map_err(render_err)?;
 
@@ -340,9 +340,9 @@ fn write_contract_class(
         s,
         "    def __init__(self, witnesses: Witnesses) -> None:\n        \
              self.witnesses_callback: Witnesses = witnesses\n        \
-             self.runtime_ir_cbor_bytes: bytes = base64.b64decode(self.RUNTIME_IR_CBOR_BASE64)\n        \
+             self.mpir_bytes: bytes = base64.b64decode(self.MPIR_BASE64)\n        \
              self._executable: MoonVm = MoonVm.from_cbor_slice(\n            \
-                 self.runtime_ir_cbor_bytes, witnesses\n        \
+                 self.mpir_bytes, witnesses\n        \
              )\n        \
              self._ledger_schemas = self._executable.ledger_schemas()\n        \
              self.circuits: _{cap}Circuits = _{cap}Circuits(self._executable)\n        \

@@ -181,13 +181,13 @@ fn run_compactc(source: &Path, out_dir: &Path, options: &CompileOptions) -> Resu
 /// `contract.mpir` when that is older than the stock output. Without a
 /// source, a pre-existing stock output is lifted; without either,
 /// returns [`CompileOutcome::NoSource`].
-pub fn ensure_runtime_ir(out_dir: &Path, source: &Path) -> Result<CompileOutcome> {
-    ensure_runtime_ir_with_options(out_dir, source, &CompileOptions::default())
+pub fn ensure_mpir(out_dir: &Path, source: &Path) -> Result<CompileOutcome> {
+    ensure_mpir_with_options(out_dir, source, &CompileOptions::default())
 }
 
-/// Like [`ensure_runtime_ir`], forwarding [`CompileOptions`] (`--compact-path`,
+/// Like [`ensure_mpir`], forwarding [`CompileOptions`] (`--compact-path`,
 /// `--skip-zk`) to `compactc` and checking dependency `.compact` freshness.
-pub fn ensure_runtime_ir_with_options(
+pub fn ensure_mpir_with_options(
     out_dir: &Path,
     source: &Path,
     options: &CompileOptions,
@@ -331,7 +331,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lift_produces_runtime_ir_from_stock_output() {
+    fn lift_produces_mpir_from_stock_output() {
         // The predicate_registry fixture ships the stock `contract/
         // index.js` + `compiler/contract-info.json`; lifting them must
         // produce a byte-decodable contract.mpir.
@@ -351,13 +351,13 @@ mod tests {
         )
         .unwrap();
 
-        let outcome = ensure_runtime_ir(&tmp, &tmp.join("missing.compact")).unwrap();
+        let outcome = ensure_mpir(&tmp, &tmp.join("missing.compact")).unwrap();
         assert_eq!(outcome, CompileOutcome::Compiled);
         let cbor = std::fs::read(tmp.join("contract.mpir")).unwrap();
         assert!(!cbor.is_empty(), "lifted contract.mpir is empty");
         // Second call is a no-op (already current).
         assert_eq!(
-            ensure_runtime_ir(&tmp, &tmp.join("missing.compact")).unwrap(),
+            ensure_mpir(&tmp, &tmp.join("missing.compact")).unwrap(),
             CompileOutcome::UpToDate
         );
         let _ = std::fs::remove_dir_all(&tmp);

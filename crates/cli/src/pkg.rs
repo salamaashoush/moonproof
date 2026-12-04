@@ -1383,12 +1383,9 @@ mod tests {
             skip_zk: true,
             ..moonproof_compactc_runner::CompileOptions::default()
         };
-        let outcome = moonproof_compactc_runner::ensure_runtime_ir_with_options(
-            &out_dir,
-            &contract_src,
-            &opts,
-        )
-        .expect("real compactc compilation via COMPACT_PATH succeeded");
+        let outcome =
+            moonproof_compactc_runner::ensure_mpir_with_options(&out_dir, &contract_src, &opts)
+                .expect("real compactc compilation via COMPACT_PATH succeeded");
         assert_eq!(outcome, moonproof_compactc_runner::CompileOutcome::Compiled);
         assert!(out_dir.join("contract.mpir").is_file());
     }

@@ -37,8 +37,8 @@ fn ts_snapshot(name: &str) {
         .source
         .lines()
         .map(|line| {
-            if line.starts_with("export const RUNTIME_IR_CBOR_BASE64 = ") {
-                "export const RUNTIME_IR_CBOR_BASE64 = \"<scrubbed>\";".to_owned()
+            if line.starts_with("export const MPIR_BASE64 = ") {
+                "export const MPIR_BASE64 = \"<scrubbed>\";".to_owned()
             } else {
                 line.to_owned()
             }
@@ -132,13 +132,13 @@ fn curve_points_ts_snapshot() {
 // Per-language host snapshots, one per fixture
 // ============================================================================
 
-const PY_CBOR: &str = "RUNTIME_IR_CBOR_BASE64 = \"";
-const KT_CBOR: &str = "RUNTIME_IR_CBOR_BASE64: String = \"";
-const SWIFT_CBOR: &str = "RUNTIME_IR_CBOR_BASE64: String = \"";
+const PY_CBOR: &str = "MPIR_BASE64 = \"";
+const KT_CBOR: &str = "MPIR_BASE64: String = \"";
+const SWIFT_CBOR: &str = "MPIR_BASE64: String = \"";
 const CS_CBOR: &str = "MoonIrCborBase64 = \"";
 const GO_CBOR: &str = "MoonIrCborBase64 = \"";
-const RB_CBOR: &str = "RUNTIME_IR_CBOR_BASE64 = '";
-const DART_CBOR: &str = "runtimeIrCborBase64 = '";
+const RB_CBOR: &str = "MPIR_BASE64 = '";
+const DART_CBOR: &str = "mpirBase64 = '";
 
 #[test]
 fn counter_py_snapshot() {

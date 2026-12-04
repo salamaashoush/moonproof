@@ -396,7 +396,7 @@ export interface Artifact<S extends ContractShape = UntypedContract> extends Com
 /** The class `load` answers instances of; not constructible. */
 export const Artifact: (abstract new () => Artifact<any>) & {
   /** Load a compiled contract directly from its `contract.mpir` CBOR bytes. */
-  fromBytes<S extends ContractShape = UntypedContract>(name: string, runtimeIr: Uint8Array): Artifact<S>;
+  fromBytes<S extends ContractShape = UntypedContract>(name: string, mpir: Uint8Array): Artifact<S>;
 };
 
 /** Load a compiled contract: a `.compact` source, its output directory, or its `contract.mpir`. */

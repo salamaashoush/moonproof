@@ -60,7 +60,7 @@ impl Artifact {
                     .join("compactc")
                     .join(digest);
                 std::fs::create_dir_all(&out_dir).map_err(|e| fail(e.to_string()))?;
-                moonproof_compactc_runner::ensure_runtime_ir(&out_dir, path)
+                moonproof_compactc_runner::ensure_mpir(&out_dir, path)
                     .map_err(|e| fail(format!("{e:#}")))?;
                 let name = path
                     .file_stem()
@@ -104,7 +104,7 @@ impl Artifact {
                 }
             })?;
         let verifier_keys = typed
-            .runtime_ir
+            .moon_ir
             .constructor
             .register_operations
             .iter()
@@ -133,14 +133,14 @@ impl Artifact {
     /// When the IR does not decode or a type in it does not resolve.
     pub fn from_bytes(
         name: &str,
-        runtime_ir: &[u8],
+        mpir: &[u8],
         verifier_keys: HashMap<String, Vec<u8>>,
     ) -> Result<Self> {
         let load = |message: String| Error::Load {
             name: name.to_owned(),
             message,
         };
-        let ir = moonproof_ir::from_cbor_slice(runtime_ir).map_err(|e| load(e.to_string()))?;
+        let ir = moonproof_ir::from_cbor_slice(mpir).map_err(|e| load(e.to_string()))?;
         let manifest =
             moonproof_codegen_core::manifest::ContentAddressedManifest::from_verifier_keys(
                 verifier_keys
@@ -227,7 +227,7 @@ impl Artifact {
     /// The contract's runtime IR.
     #[must_use]
     pub fn ir(&self) -> &Arc<MoonIr> {
-        &self.typed.runtime_ir
+        &self.typed.moon_ir
     }
 
     /// The verifier key of each circuit the contract registers, from its
@@ -240,25 +240,25 @@ impl Artifact {
     /// Every exported circuit.
     #[must_use]
     pub fn circuits(&self) -> &[CircuitBody] {
-        &self.typed.runtime_ir.circuits
+        &self.typed.moon_ir.circuits
     }
 
     /// The constructor, with the arguments a deploy passes it.
     #[must_use]
     pub fn constructor(&self) -> &Constructor {
-        &self.typed.runtime_ir.constructor
+        &self.typed.moon_ir.constructor
     }
 
     /// Every ledger field, in declaration order.
     #[must_use]
     pub fn ledger_fields(&self) -> &[LedgerField] {
-        &self.typed.runtime_ir.ledger
+        &self.typed.moon_ir.ledger
     }
 
     /// The witnesses its circuits call, with their argument and result types.
     #[must_use]
     pub fn witnesses(&self) -> &[Witness] {
-        &self.typed.runtime_ir.witnesses
+        &self.typed.moon_ir.witnesses
     }
 
     /// The circuit `name`.
@@ -396,7 +396,7 @@ impl Artifact {
     /// fields and witnesses.
     #[must_use]
     pub fn summary(&self) -> ArtifactSummary {
-        let ir = &self.typed.runtime_ir;
+        let ir = &self.typed.moon_ir;
         let signature =
             |name: &str,
              arguments: &[moonproof_ir::ir::Argument],

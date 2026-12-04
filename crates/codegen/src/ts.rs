@@ -105,8 +105,8 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     Ok(EmittedContract {
         source: s,
         source_filename: format!("{name}.ts"),
-        runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.mpir"),
+        mpir: Vec::new(),
+        mpir_filename: format!("{name}.mpir"),
     })
 }
 
@@ -341,13 +341,13 @@ fn write_class_fields(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Re
            }} as const;\n\
            {witness_map_field}  \
            /** contract.mpir bytes, base64-encoded. Decoded once per construction. */\n  \
-           static readonly RUNTIME_IR_CBOR_BASE64 = \"{cbor_b64}\";\n\n  \
+           static readonly MPIR_BASE64 = \"{cbor_b64}\";\n\n  \
            readonly witnesses: W;\n  \
            readonly circuits: Circuits<PS>;\n  \
            readonly impureCircuits: ImpureCircuits<PS>;\n  \
            readonly provableCircuits: ProvableCircuits<PS>;\n  \
            /** contract.mpir bytes, decoded once at construction. */\n  \
-           readonly runtimeIrCborBytes: Uint8Array;\n  \
+           readonly mpirBytes: Uint8Array;\n  \
            /** Dispatcher built from the user's `witnesses` map. */\n  \
            readonly witnessesCallback: WitnessCallback;\n  \
            private readonly executable: MoonVm;\n  \
@@ -359,11 +359,7 @@ fn write_class_fields(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Re
 fn write_class_constructor(s: &mut String, model: &BindingModel<'_>, cap: &str) -> Result<()> {
     writeln!(s, "  constructor(witnesses: W) {{").map_err(render_err)?;
     writeln!(s, "    this.witnesses = witnesses;").map_err(render_err)?;
-    writeln!(
-        s,
-        "    this.runtimeIrCborBytes = base64ToBytes({cap}.RUNTIME_IR_CBOR_BASE64);"
-    )
-    .map_err(render_err)?;
+    writeln!(s, "    this.mpirBytes = base64ToBytes({cap}.MPIR_BASE64);").map_err(render_err)?;
     let fn_lookup = if has_renamed_witnesses(model) {
         format!(
             "const propName = {cap}.WITNESS_NAME_MAP[witnessName] ?? witnessName;\n      \
@@ -396,7 +392,7 @@ fn write_class_constructor(s: &mut String, model: &BindingModel<'_>, cap: &str) 
     .map_err(render_err)?;
     writeln!(
         s,
-        "    this.executable = MoonVm.fromCborSlice(this.runtimeIrCborBytes, witnessBridge);"
+        "    this.executable = MoonVm.fromCborSlice(this.mpirBytes, witnessBridge);"
     )
     .map_err(render_err)?;
     writeln!(
@@ -494,7 +490,7 @@ fn write_chain_shape(
     .map_err(render_err)?;
 
     writeln!(s, "  circuits: {{").map_err(render_err)?;
-    for c in typed.runtime_ir.circuits.iter().filter(|c| c.exported) {
+    for c in typed.moon_ir.circuits.iter().filter(|c| c.exported) {
         let params = c
             .arguments
             .iter()

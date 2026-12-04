@@ -4,7 +4,7 @@
 //! Mirrors `packages/node/src/contract.rs`. The host pattern:
 //!
 //! ```ignore
-//! let compiled = compile_contract(runtime_ir_cbor_bytes, witnesses)?;
+//! let compiled = compile_contract(mpir_bytes, witnesses)?;
 //! let deployed = deploy_contract(compiled, providers, options).await?;
 //! let calls = deployed.calls();
 //! let finalized = calls.call(circuit_id, args, options).await?;
@@ -176,7 +176,7 @@ fn project_finalized(
 // =============================================================================
 // CompiledContract — sync wrapper around the IR executable + witness
 // adapter. Constructed from the codegen-emitted contract's
-// `runtime_ir_cbor_bytes` + `witnesses_callback` fields. UniFFI's
+// `mpir_bytes` + `witnesses_callback` fields. UniFFI's
 // callback-interface trait is `Send + Sync` so no two-step ctor is
 // needed (unlike napi where `Function<'_>` is `!Send`); the API still
 // mirrors napi for cross-host consistency.
@@ -195,15 +195,14 @@ impl ProviderCompiledContract {
             clippy::needless_pass_by_value,
             reason = "UniFFI passes exported arguments by value"
         )]
-        runtime_ir_cbor_bytes: Vec<u8>,
+        mpir_bytes: Vec<u8>,
         witnesses: Arc<dyn Witnesses>,
     ) -> Result<Arc<Self>, RuntimeError> {
         let adapter = Arc::new(WitnessesAdapter::new(witnesses));
-        let exec = MoonVm::from_cbor_slice(&runtime_ir_cbor_bytes, adapter).map_err(|e| {
-            RuntimeError::Runtime {
+        let exec =
+            MoonVm::from_cbor_slice(&mpir_bytes, adapter).map_err(|e| RuntimeError::Runtime {
                 details: format!("MoonVm::from_cbor_slice: {e}"),
-            }
-        })?;
+            })?;
         Ok(Arc::new(Self {
             inner: Arc::new(exec),
         }))
@@ -450,10 +449,10 @@ impl ProviderContractCalls {
 /// [`ProviderCompiledContract`] handle.
 #[uniffi::export]
 pub fn compile_contract(
-    runtime_ir_cbor_bytes: Vec<u8>,
+    mpir_bytes: Vec<u8>,
     witnesses: Arc<dyn Witnesses>,
 ) -> Result<Arc<ProviderCompiledContract>, RuntimeError> {
-    ProviderCompiledContract::new(runtime_ir_cbor_bytes, witnesses)
+    ProviderCompiledContract::new(mpir_bytes, witnesses)
 }
 
 /// Deploy a contract through explicit low-level providers.

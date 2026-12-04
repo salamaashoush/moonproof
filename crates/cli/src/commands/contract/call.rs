@@ -170,7 +170,7 @@ fn print_signature(args: &ContractCallArgs, contract_dir: &Path) -> Result<()> {
     let typed = load_typed_contract_ir(&args.name, contract_dir)
         .with_context(|| format!("loading typed IR for `{}`", args.name))?;
     let circuit = typed
-        .runtime_ir
+        .moon_ir
         .circuits
         .iter()
         .find(|c| c.name == args.circuit && c.exported && c.proof)
@@ -280,7 +280,7 @@ fn find_call_circuit<'a>(
     typed: &'a moonproof_codegen_core::TypedContractIR,
 ) -> Result<&'a moonproof_ir::ir::CircuitBody> {
     typed
-        .runtime_ir
+        .moon_ir
         .circuits
         .iter()
         .find(|c| c.name == args.circuit && c.exported && c.proof)
@@ -290,7 +290,7 @@ fn find_call_circuit<'a>(
                 args.circuit,
                 args.name,
                 typed
-                    .runtime_ir
+                    .moon_ir
                     .circuits
                     .iter()
                     .filter(|c| c.exported && c.proof)
@@ -314,7 +314,7 @@ async fn load_call_executable(
     )
     .or_else(|_| MoonVm::from_path(contract_dir.join("contract.mpir"), witnesses.clone()))
     .with_context(|| format!("loading IR executable for `{name}`"))?;
-    for circuit in &typed.runtime_ir.constructor.register_operations {
+    for circuit in &typed.moon_ir.constructor.register_operations {
         let id = CircuitId::new(circuit.clone());
         let vk = providers
             .zk_config
@@ -547,7 +547,7 @@ fn load_sibling_callees(
             continue;
         };
         let sibling_dir = deploy::contract_output_dir(project_root, sibling_name, sibling_section);
-        let ir_path = deploy::locate_runtime_ir(&sibling_dir);
+        let ir_path = deploy::locate_mpir(&sibling_dir);
         if !ir_path.is_file() {
             continue;
         }
@@ -561,7 +561,7 @@ fn load_sibling_callees(
         registry.insert(
             addr,
             ContractModule {
-                ir: typed.runtime_ir,
+                ir: typed.moon_ir,
                 zk_config: zk,
             },
         );
@@ -600,7 +600,7 @@ fn build_witness_backend(
         let mut table = std::collections::BTreeMap::new();
         for (name, raw) in &args.witnesses {
             let descriptor = typed
-                .runtime_ir
+                .moon_ir
                 .witnesses
                 .iter()
                 .find(|w| &w.name == name)
@@ -610,7 +610,7 @@ fn build_witness_backend(
                         "--witness `{name}` is not declared on contract `{}`; declared witnesses: {}",
                         typed.contract_name,
                         typed
-                            .runtime_ir
+                            .moon_ir
                             .witnesses
                             .iter()
                             .map(|w| w.name.as_str())

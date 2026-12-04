@@ -274,8 +274,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     Ok(EmittedContract {
         source: s,
         source_filename: format!("{cap}.cs"),
-        runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.mpir"),
+        mpir: Vec::new(),
+        mpir_filename: format!("{name}.mpir"),
     })
 }
 

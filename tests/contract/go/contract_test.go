@@ -246,12 +246,12 @@ func runScenario(t *testing.T, call string, s map[string]any) {
 				t.Errorf("sig[%d] = %x, want %x", i, sigs[i], want)
 			}
 		}
-	case "runtime_ir_handle_parses_counter_fixture":
+	case "moon_ir_handle_parses_counter_fixture":
 		_, err := moonproof.MoonIrHandleFromPath(counterIrFixturePath(t))
 		if err != nil {
 			t.Fatalf("MoonIrHandleFromPath: %v", err)
 		}
-	case "runtime_ir_handle_compiler_version_starts_with":
+	case "moon_ir_handle_compiler_version_starts_with":
 		args, _ := s["args"].(map[string]any)
 		want, _ := args["expected_prefix"].(string)
 		ir, err := moonproof.MoonIrHandleFromPath(counterIrFixturePath(t))
@@ -263,7 +263,7 @@ func runScenario(t *testing.T, call string, s map[string]any) {
 			t.Fatalf("compiler_version %q does not start with %q",
 				meta.CompilerVersion, want)
 		}
-	case "runtime_ir_handle_has_at_least_one_circuit":
+	case "moon_ir_handle_has_at_least_one_circuit":
 		ir, err := moonproof.MoonIrHandleFromPath(counterIrFixturePath(t))
 		if err != nil {
 			t.Fatalf("MoonIrHandleFromPath: %v", err)
@@ -272,7 +272,7 @@ func runScenario(t *testing.T, call string, s map[string]any) {
 			t.Fatalf("circuit_count = %d, want >= 1",
 				ir.ContractMetadata().CircuitCount)
 		}
-	case "runtime_ir_handle_circuit_signature_includes":
+	case "moon_ir_handle_circuit_signature_includes":
 		args, _ := s["args"].(map[string]any)
 		want, _ := args["expected_circuit_name"].(string)
 		ir, err := moonproof.MoonIrHandleFromPath(counterIrFixturePath(t))

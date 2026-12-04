@@ -35,7 +35,7 @@ pub fn emit_test_handles(typed: &TypedContractIR) -> TokenStream {
     let name_lit = Literal::string(&typed.contract_name);
 
     let (trait_methods, impl_methods): (Vec<TokenStream>, Vec<TokenStream>) = typed
-        .runtime_ir
+        .moon_ir
         .circuits
         .iter()
         .filter(|c| c.exported && c.proof)

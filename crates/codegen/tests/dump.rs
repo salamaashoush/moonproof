@@ -67,7 +67,7 @@ fn dump_typescript_for_local_inspection() {
             "<PS, W extends Witnesses<PS>",
             "ledger(state: Uint8Array | ContractStateHandle)",
             "export const pureCircuits",
-            "static readonly RUNTIME_IR_CBOR_BASE64",
+            "static readonly MPIR_BASE64",
             "from \"@moonproof/vm\"",
         ] {
             assert!(

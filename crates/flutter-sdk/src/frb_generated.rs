@@ -6249,7 +6249,7 @@ fn wire__crate__api__chain__artifact_from_bytes_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_name = <String>::sse_decode(&mut deserializer);
-            let api_runtime_ir = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_mpir = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_verifier_keys =
                 <std::collections::HashMap<String, Vec<u8>>>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -6257,7 +6257,7 @@ fn wire__crate__api__chain__artifact_from_bytes_impl(
                 (move || {
                     let output_ok = crate::api::chain::artifact_from_bytes(
                         api_name,
-                        api_runtime_ir,
+                        api_mpir,
                         api_verifier_keys,
                     )?;
                     Ok(output_ok)

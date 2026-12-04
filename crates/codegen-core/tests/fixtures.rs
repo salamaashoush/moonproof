@@ -23,8 +23,8 @@ fn load(name: &str) -> TypedContractIR {
 #[test]
 fn counter_resolves() {
     let t = load("counter");
-    assert_eq!(t.runtime_ir.circuits.len(), 1);
-    assert_eq!(t.descriptor_bindings.len(), t.runtime_ir.descriptors.len());
+    assert_eq!(t.moon_ir.circuits.len(), 1);
+    assert_eq!(t.descriptor_bindings.len(), t.moon_ir.descriptors.len());
     // Specifically verify the load-bearing descriptors.
     assert_eq!(
         t.descriptor_bindings.get("0").unwrap().rendered,
@@ -47,7 +47,7 @@ fn counter_resolves() {
 #[test]
 fn mint_resolves_every_descriptor() {
     let t = load("mint");
-    assert_eq!(t.descriptor_bindings.len(), t.runtime_ir.descriptors.len());
+    assert_eq!(t.descriptor_bindings.len(), t.moon_ir.descriptors.len());
     // ZswapCoinPublicKey + Either + ShieldedCoinInfo all generate
     // nominal struct decls.
     let zswap = t
@@ -76,15 +76,15 @@ fn mint_resolves_every_descriptor() {
 #[test]
 fn registry_resolves_with_witness() {
     let t = load("registry");
-    assert_eq!(t.runtime_ir.witnesses.len(), 1);
-    assert_eq!(t.runtime_ir.witnesses[0].name, "localCount");
-    assert_eq!(t.descriptor_bindings.len(), t.runtime_ir.descriptors.len());
+    assert_eq!(t.moon_ir.witnesses.len(), 1);
+    assert_eq!(t.moon_ir.witnesses[0].name, "localCount");
+    assert_eq!(t.descriptor_bindings.len(), t.moon_ir.descriptors.len());
 }
 
 #[test]
 fn vault_resolves_field_and_vector() {
     let t = load("vault");
-    assert_eq!(t.descriptor_bindings.len(), t.runtime_ir.descriptors.len());
+    assert_eq!(t.descriptor_bindings.len(), t.moon_ir.descriptors.len());
     // Field descriptor renders as the opaque [u8; 32] bound declared
     // in types.toml.
     let field = t
@@ -103,7 +103,7 @@ fn vault_resolves_field_and_vector() {
 #[test]
 fn curve_points_resolves_every_point_to_its_host_type() {
     let t = load("curve_points");
-    assert_eq!(t.descriptor_bindings.len(), t.runtime_ir.descriptors.len());
+    assert_eq!(t.descriptor_bindings.len(), t.moon_ir.descriptors.len());
     let rendered: Vec<&str> = t
         .descriptor_bindings
         .values()
@@ -139,7 +139,7 @@ fn curve_points_resolves_every_point_to_its_host_type() {
 fn manifest_present_for_every_provable_circuit() {
     for name in ["counter", "mint", "vault", "registry"] {
         let t = load(name);
-        for circuit in &t.runtime_ir.constructor.register_operations {
+        for circuit in &t.moon_ir.constructor.register_operations {
             assert!(
                 t.manifest.verifier_keys.contains_key(circuit),
                 "{name}: verifier key missing for {circuit}",

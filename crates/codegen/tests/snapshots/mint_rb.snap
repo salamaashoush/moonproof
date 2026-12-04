@@ -14,7 +14,7 @@ module Mint
     'mint' => 'c633e733a1a6cb99d86f5a5085afa746e898171eb975766fa6f1897503e4aa3c',
   }.freeze
   # contract.mpir bytes, base64-encoded.
-RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
+MPIR_BASE64 = '<scrubbed>
 
   Args = Struct.new(:_unused, keyword_init: true)
 
@@ -28,12 +28,12 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
   )
 
   class Contract
-    attr_reader :witnesses_callback, :runtime_ir_cbor_bytes, :circuits, :impure_circuits, :provable_circuits
+    attr_reader :witnesses_callback, :mpir_bytes, :circuits, :impure_circuits, :provable_circuits
 
     def initialize(witnesses)
       @witnesses_callback = witnesses
-      @runtime_ir_cbor_bytes = Base64.decode64(RUNTIME_IR_CBOR_BASE64)
-      @executable = Moonproof::MoonVm.from_cbor_slice(@runtime_ir_cbor_bytes, witnesses)
+      @mpir_bytes = Base64.decode64(MPIR_BASE64)
+      @executable = Moonproof::MoonVm.from_cbor_slice(@mpir_bytes, witnesses)
       @ledger_schemas = @executable.ledger_schemas
       @circuits = Circuits.new(@executable)
       @impure_circuits = @circuits

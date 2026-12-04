@@ -132,23 +132,23 @@ private fun runScenario(scenario: JSONObject) {
                     if (ok) pass(name) else fail(name, "signature mismatch")
                 }
             }
-            "runtime_ir_handle_parses_counter_fixture" -> {
+            "moon_ir_handle_parses_counter_fixture" -> {
                 MoonIrHandle.fromPath(counterIrFixturePath())
                 pass(name)
             }
-            "runtime_ir_handle_compiler_version_starts_with" -> {
+            "moon_ir_handle_compiler_version_starts_with" -> {
                 val expected = scenario.getJSONObject("args").getString("expected_prefix")
                 val ir = MoonIrHandle.fromPath(counterIrFixturePath())
                 val cv = ir.contractMetadata().compilerVersion
                 if (cv.startsWith(expected)) pass(name)
                 else fail(name, "compiler_version $cv does not start with $expected")
             }
-            "runtime_ir_handle_has_at_least_one_circuit" -> {
+            "moon_ir_handle_has_at_least_one_circuit" -> {
                 val ir = MoonIrHandle.fromPath(counterIrFixturePath())
                 if (ir.contractMetadata().circuitCount >= 1u) pass(name)
                 else fail(name, "circuit_count = ${ir.contractMetadata().circuitCount}")
             }
-            "runtime_ir_handle_circuit_signature_includes" -> {
+            "moon_ir_handle_circuit_signature_includes" -> {
                 val expected = scenario.getJSONObject("args").getString("expected_circuit_name")
                 val ir = MoonIrHandle.fromPath(counterIrFixturePath())
                 val names = ir.circuitSignatures().map { it.name }

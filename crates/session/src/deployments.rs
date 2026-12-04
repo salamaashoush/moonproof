@@ -45,13 +45,14 @@ pub struct DeploymentCache {
 }
 
 /// One contract's last-known successful on-chain location +
-/// build-artifact identity. `runtime_ir_hash` and `manifest_hash`
+/// build-artifact identity. `mpir_hash` and `manifest_hash`
 /// gate `verify` and `--resume` reconciliation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeploymentEntry {
     pub address: String,
     pub tx_hash: String,
-    pub runtime_ir_hash: String,
+    #[serde(alias = "runtime_ir_hash")]
+    pub mpir_hash: String,
     pub manifest_hash: String,
 }
 
@@ -189,7 +190,7 @@ pub struct Deployed<'a> {
     pub name: &'a str,
     /// The contract's compiled output; its `keys` are hashed.
     pub contract_dir: &'a Path,
-    pub runtime_ir: &'a Path,
+    pub moon_ir: &'a Path,
     pub address: &'a str,
     pub tx_hash: &'a str,
     /// What finished it, as the journal's last step.
@@ -205,13 +206,13 @@ pub struct Deployed<'a> {
 /// When the IR or the keys do not hash, or the cache does not write.
 pub fn record_deployed(project_root: &Path, deployed: Deployed<'_>) -> Result<()> {
     let cache_path = deployment_cache_path(project_root, deployed.network);
-    let runtime_ir_hash = moonproof_utils::sha256_file_hex(deployed.runtime_ir)
-        .with_context(|| format!("hashing {}", deployed.runtime_ir.display()))?;
+    let mpir_hash = moonproof_utils::sha256_file_hex(deployed.moon_ir)
+        .with_context(|| format!("hashing {}", deployed.moon_ir.display()))?;
     let manifest_hash = moonproof_utils::sha256_dir(&deployed.contract_dir.join("keys"))
         .with_context(|| format!("hashing {}/keys", deployed.contract_dir.display()))?;
     let plan_hash = compute_plan_hash(
         deployed.network,
-        &runtime_ir_hash,
+        &mpir_hash,
         &manifest_hash,
         &serde_json::Value::Null,
     );
@@ -221,7 +222,7 @@ pub fn record_deployed(project_root: &Path, deployed: Deployed<'_>) -> Result<()
         DeploymentEntry {
             address: deployed.address.to_owned(),
             tx_hash: deployed.tx_hash.to_owned(),
-            runtime_ir_hash,
+            mpir_hash,
             manifest_hash,
         },
     )?;
@@ -247,7 +248,7 @@ pub fn record_deployed(project_root: &Path, deployed: Deployed<'_>) -> Result<()
 #[must_use]
 pub fn compute_plan_hash(
     network_name: &str,
-    runtime_ir_hash: &str,
+    mpir_hash: &str,
     manifest_hash: &str,
     constructor_args: &serde_json::Value,
 ) -> String {
@@ -255,7 +256,7 @@ pub fn compute_plan_hash(
     moonproof_utils::Sha256Builder::new()
         .add(network_name.as_bytes())
         .add(b"\n")
-        .add(runtime_ir_hash.as_bytes())
+        .add(mpir_hash.as_bytes())
         .add(b"\n")
         .add(manifest_hash.as_bytes())
         .add(b"\n")
@@ -274,7 +275,7 @@ mod tests {
         let entry = DeploymentEntry {
             address: "0xabc".to_owned(),
             tx_hash: "0xdef".to_owned(),
-            runtime_ir_hash: "ir".to_owned(),
+            mpir_hash: "ir".to_owned(),
             manifest_hash: "mf".to_owned(),
         };
         update_cache(&path, "bboard", entry.clone()).unwrap();
@@ -283,6 +284,20 @@ mod tests {
         let got = cache.contracts.get("bboard").unwrap();
         assert_eq!(got.address, entry.address);
         assert_eq!(got.tx_hash, entry.tx_hash);
+    }
+
+    #[test]
+    fn a_cache_written_before_the_mpir_rename_still_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("localdev.toml");
+        std::fs::write(
+            &path,
+            "[contracts.bboard]\naddress = \"0xabc\"\ntx_hash = \"0xdef\"\n\
+             runtime_ir_hash = \"ir\"\nmanifest_hash = \"mf\"\n",
+        )
+        .unwrap();
+        let cache = read_cache(&path).unwrap();
+        assert_eq!(cache.contracts["bboard"].mpir_hash, "ir");
     }
 
     #[test]
@@ -299,7 +314,7 @@ mod tests {
                 network: "localdev",
                 name: "counter",
                 contract_dir: contract.path(),
-                runtime_ir: &ir,
+                moon_ir: &ir,
                 address: "ab12",
                 tx_hash: "cd34",
                 step: "submit-deploy",
@@ -313,7 +328,7 @@ mod tests {
             ("ab12", "cd34")
         );
         assert_eq!(
-            entry.runtime_ir_hash,
+            entry.mpir_hash,
             moonproof_utils::sha256_file_hex(&ir).unwrap()
         );
         let journal = &cache.journal["counter"];
@@ -340,7 +355,7 @@ mod tests {
             DeploymentEntry {
                 address: "0x1".to_owned(),
                 tx_hash: "0x2".to_owned(),
-                runtime_ir_hash: "ir".to_owned(),
+                mpir_hash: "ir".to_owned(),
                 manifest_hash: "mf".to_owned(),
             },
         )
@@ -389,7 +404,7 @@ mod tests {
                 DeploymentEntry {
                     address: format!("0x{i}"),
                     tx_hash: format!("0xtx{i}"),
-                    runtime_ir_hash: "ir".into(),
+                    mpir_hash: "ir".into(),
                     manifest_hash: "mf".into(),
                 },
             )

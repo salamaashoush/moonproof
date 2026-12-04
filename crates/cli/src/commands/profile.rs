@@ -219,13 +219,13 @@ fn resolve_offline_constructor_args(
     section: &crate::config::schema::ContractSection,
     sentinels: &OfflineSnapshotSentinels,
 ) -> Result<Option<moonproof_ir::RuntimeValue>> {
-    let ir_path = deploy::locate_runtime_ir(contract_dir);
+    let ir_path = deploy::locate_mpir(contract_dir);
     if !ir_path.exists() {
         return Ok(None);
     }
     let typed = load_typed_contract_ir(name, contract_dir)
         .with_context(|| format!("loading typed IR for `{name}`"))?;
-    if typed.runtime_ir.constructor.arguments.is_empty() {
+    if typed.moon_ir.constructor.arguments.is_empty() {
         return Ok(Some(moonproof_ir::RuntimeValue::Null));
     }
     if section.constructor_args.is_empty() {

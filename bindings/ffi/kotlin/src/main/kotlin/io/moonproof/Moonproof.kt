@@ -93,9 +93,9 @@ fun load(path: String): Artifact = uniffi.moonproof.loadArtifact(path)
 /** Construct an [Artifact] directly from raw `contract.mpir` bytes and verifier keys. */
 fun artifactFromBytes(
     name: String,
-    runtimeIr: ByteArray,
+    mpir: ByteArray,
     verifierKeys: Map<String, ByteArray> = emptyMap(),
-): Artifact = uniffi.moonproof.artifactFromBytes(name, runtimeIr, verifierKeys)
+): Artifact = uniffi.moonproof.artifactFromBytes(name, mpir, verifierKeys)
 
 /** Run the static `MP001`–`MP005` privacy auditor over this artifact's runtime IR. */
 fun Artifact.audit(): StaticAuditReportRecord = staticAudit()

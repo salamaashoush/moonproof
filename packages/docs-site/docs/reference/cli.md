@@ -185,9 +185,6 @@ Options:
           [env: MOONPROOF_OUTPUT=]
           [default: human]
 
-      --ir-source <IR_SOURCE>
-          Where `contract.mpir` comes from: `auto` (default), `fork` (fork-compile the `.compact` source), or `lift` (lift the stock compactc output). Overrides `[toolchain] ir_source`
-
       --json
           Shorthand for `--output json` (applies to every subcommand)
 
@@ -622,9 +619,6 @@ Options:
       --no-keychain
           Bypass the OS keychain for this invocation; never read a cached unlock and never store a new one
 
-      --ir-source <IR_SOURCE>
-          Force lifting from stock `contract/index.js` even if `contract.mpir` exists
-
   -y, --yes
           Skip every interactive confirmation prompt. Required for non-interactive automation against mainnet (where the wallet otherwise asks `[y/N]` before broadcasting). Also settable via the `MOONPROOF_ASSUME_YES=1` env var
 
@@ -814,10 +808,7 @@ Options:
           A per-transaction byte cap tighter than the ledger's and the node's, which always apply: the incremental planner packs under it, and a single-shot deploy over it gets the oversize hint
 
       --build
-          Compile each target's `.compact` source before deploying (the `compactc` step of `moonproof build`), refreshing `contract.mpir` + `keys/` when stale. Uses whatever compactc is reachable: the runtime-ir fork emits `contract.mpir` directly, the upstream compactc's output is lifted. See `--ir-source`
-
-      --ir-source <IR_SOURCE>
-          With `--build`, where `contract.mpir` comes from: `auto` (default), `fork` (fork-compile the `.compact` source), or `lift` (lift the stock compactc output). Overrides `[toolchain] ir_source`
+          Compile each target's `.compact` source before deploying (the `compactc` step of `moonproof build`), refreshing `contract.mpir` + `keys/` when stale
 
   -h, --help
           Print help (see a summary with '-h')
@@ -5481,29 +5472,22 @@ Usage: moonproof toolchain install [OPTIONS] [VERSION]
 
 Arguments:
   [VERSION]
-          compactc version to install, or `latest`. Plain semver (e.g. `0.31.0`) installs the official upstream compiler — moonproof lifts its output into contract.mpir; a `…-runtime-ir.N` tag installs the runtime-ir fork. Defaults to the latest upstream release (or the pinned fork version with `--source fork`)
+          compactc version to install (e.g. `0.37.0`), or `latest`. moonproof lifts its output into `contract.mpir`. Defaults to the latest release
           
           [default: ""]
 
 Options:
-      --source <SOURCE>
-          Force the release source, overriding the version-based guess: `upstream` (midnightntwrk/compact) or `fork` (salamaashoush/compact, the runtime-ir build)
-
-          Possible values:
-          - upstream: Official Midnight compiler (`midnightntwrk/compact`)
-          - fork:     runtime-ir fork (`salamaashoush/compact`)
+      --from-url <FROM_URL>
+          Override release discovery — point at any `.zip` or `.tar.gz` that unpacks to a `compactc` binary
 
   -v, --verbose...
           Increase log verbosity (-v = debug, -vv = trace + circuit call traces in `moonproof test`, -vvv = full IR execution traces)
 
-      --from-url <FROM_URL>
-          Override release discovery — point at any `.zip` or `.tar.gz` that unpacks to a `compactc` binary
+      --force
+          Reinstall even if the version is already present (wipes the existing install dir first)
 
   -q, --quiet...
           Decrease log verbosity (-q = warn, -qq = error)
-
-      --force
-          Reinstall even if the version is already present (wipes the existing install dir first)
 
       --output <output_mode>
           Output format for command results (`human` or `json`)

@@ -493,7 +493,7 @@ fn collect_post_compile_reports(
     let mut circuits = Vec::new();
     let mut has_failing_privacy_issue = false;
 
-    let Some(ir) = load_runtime_ir(out_dir) else {
+    let Some(ir) = load_mpir(out_dir) else {
         return (privacy_findings, circuits, has_failing_privacy_issue);
     };
 
@@ -853,7 +853,7 @@ fn resolve_moonproof_exe() -> PathBuf {
     PathBuf::from("moonproof")
 }
 
-fn load_runtime_ir(out_dir: &Path) -> Option<MoonIr> {
+fn load_mpir(out_dir: &Path) -> Option<MoonIr> {
     let root_cbor = out_dir.join("contract.mpir");
     if root_cbor.is_file() {
         return moonproof_ir::from_path(&root_cbor).ok();

@@ -3,7 +3,7 @@
 //! The lifecycle entry points
 //! ([`crate::contract::deploy_contract`],
 //! [`crate::contract::find_deployed_contract`]) accept a structurally-
-//! typed contract carrier `{ runtimeIrCborBytes, witnessesCallback }`.
+//! typed contract carrier `{ mpirBytes, witnessesCallback }`.
 //! The `witnessesCallback` is the synchronous JS function that
 //! codegen-emitted [`Contract`] builds in its constructor — this
 //! module wraps that callback as an `Arc<dyn Witnesses>` adapter the

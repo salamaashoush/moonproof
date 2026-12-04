@@ -451,7 +451,7 @@ abstract class MoonproofSdkBridgeApi extends BaseApi {
 
   Artifact crateApiChainArtifactFromBytes(
       {required String name,
-      required List<int> runtimeIr,
+      required List<int> mpir,
       required Map<String, Uint8List> verifierKeys});
 
   Future<Chain> crateApiChainChainFromEnv();
@@ -3714,13 +3714,13 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   @override
   Artifact crateApiChainArtifactFromBytes(
       {required String name,
-      required List<int> runtimeIr,
+      required List<int> mpir,
       required Map<String, Uint8List> verifierKeys}) {
     return handler.executeSync(SyncTask(
       callFfi: () {
         final serializer = SseSerializer(generalizedFrbRustBinding);
         sse_encode_String(name, serializer);
-        sse_encode_list_prim_u_8_loose(runtimeIr, serializer);
+        sse_encode_list_prim_u_8_loose(mpir, serializer);
         sse_encode_Map_String_list_prim_u_8_strict_None(
             verifierKeys, serializer);
         return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 110)!;
@@ -3731,7 +3731,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
         decodeErrorData: sse_decode_AnyhowException,
       ),
       constMeta: kCrateApiChainArtifactFromBytesConstMeta,
-      argValues: [name, runtimeIr, verifierKeys],
+      argValues: [name, mpir, verifierKeys],
       apiImpl: this,
     ));
   }
@@ -3739,7 +3739,7 @@ class MoonproofSdkBridgeApiImpl extends MoonproofSdkBridgeApiImplPlatform
   TaskConstMeta get kCrateApiChainArtifactFromBytesConstMeta =>
       const TaskConstMeta(
         debugName: "artifact_from_bytes",
-        argNames: ["name", "runtimeIr", "verifierKeys"],
+        argNames: ["name", "mpir", "verifierKeys"],
       );
 
   @override

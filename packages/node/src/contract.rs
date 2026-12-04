@@ -223,13 +223,13 @@ fn project_finalized(data: host::tx_model::FinalizedCallTxData) -> Result<Finali
 // =====================================================================
 // CompiledContract — sync wrapper around the IR executable + witness
 // adapter. Constructed from the codegen-emitted Contract's
-// `runtimeIrCborBytes` + `witnessesCallback` fields. Lifecycle fns
+// `mpirBytes` + `witnessesCallback` fields. Lifecycle fns
 // take `&CompiledContract` so the !Send `Function` doesn't have to
 // cross any await.
 // =====================================================================
 
 /// Compiled-contract handle. Construct once from the codegen-emitted
-/// `Contract<PS, W>`'s `runtimeIrCborBytes` + `witnessesCallback`
+/// `Contract<PS, W>`'s `mpirBytes` + `witnessesCallback`
 /// fields, then pass the same instance to [`deploy_contract`] /
 /// [`find_deployed_contract`].
 ///
@@ -244,7 +244,7 @@ pub struct CompiledContract {
 
 #[napi]
 impl CompiledContract {
-    /// Compile from the codegen-emitted contract's `runtimeIrCborBytes`
+    /// Compile from the codegen-emitted contract's `mpirBytes`
     /// + `witnessesCallback` fields. The resulting handle is
     /// reusable: pass it to both [`deploy_contract`] and
     /// [`find_deployed_contract`] as needed.
@@ -254,7 +254,7 @@ impl CompiledContract {
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        runtime_ir_cbor_bytes: Uint8Array,
+        mpir_bytes: Uint8Array,
         #[expect(
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
@@ -262,7 +262,7 @@ impl CompiledContract {
         witnesses_callback: Function<'_, WitnessInvokeArgs, WitnessInvocation>,
     ) -> Result<Self> {
         let adapter = build_witness_adapter(&witnesses_callback)?;
-        let exec = MoonVm::from_cbor_slice(runtime_ir_cbor_bytes.as_ref(), adapter)
+        let exec = MoonVm::from_cbor_slice(mpir_bytes.as_ref(), adapter)
             .map_err(|e| Error::from_reason(format!("MoonVm::from_cbor_slice: {e}")))?;
         Ok(Self {
             inner: Arc::new(exec),
@@ -659,7 +659,7 @@ impl ContractMaintenanceTx {
 /// unproven tx, new coins) are populated.
 ///
 /// Construct `compiled` once via [`CompiledContract::new`] from the
-/// codegen-emitted contract's `runtimeIrCborBytes` +
+/// codegen-emitted contract's `mpirBytes` +
 /// `witnessesCallback` fields; reuse for [`find_deployed_contract`]
 /// against the same contract type.
 #[napi]

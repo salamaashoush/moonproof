@@ -14,7 +14,7 @@ module Registry
     'incrementBy' => '63bb885edc2ee03acde9234df171af113e67245b7920113d84d893321c26e9b1',
   }.freeze
   # contract.mpir bytes, base64-encoded.
-RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
+MPIR_BASE64 = '<scrubbed>
 
   Args = Struct.new(:_unused, keyword_init: true)
 
@@ -29,12 +29,12 @@ RUNTIME_IR_CBOR_BASE64 = '<scrubbed>
   )
 
   class Contract
-    attr_reader :witnesses_callback, :runtime_ir_cbor_bytes, :circuits, :impure_circuits, :provable_circuits
+    attr_reader :witnesses_callback, :mpir_bytes, :circuits, :impure_circuits, :provable_circuits
 
     def initialize(witnesses)
       @witnesses_callback = witnesses
-      @runtime_ir_cbor_bytes = Base64.decode64(RUNTIME_IR_CBOR_BASE64)
-      @executable = Moonproof::MoonVm.from_cbor_slice(@runtime_ir_cbor_bytes, witnesses)
+      @mpir_bytes = Base64.decode64(MPIR_BASE64)
+      @executable = Moonproof::MoonVm.from_cbor_slice(@mpir_bytes, witnesses)
       @ledger_schemas = @executable.ledger_schemas
       @circuits = Circuits.new(@executable)
       @impure_circuits = @circuits

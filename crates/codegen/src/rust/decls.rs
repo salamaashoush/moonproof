@@ -130,7 +130,7 @@ pub fn emit_types_module(typed: &TypedContractIR) -> Result<TokenStream> {
     let mut needs_serde_use = false;
 
     for (descriptor_id, binding) in &typed.descriptor_bindings {
-        let descriptor = typed.runtime_ir.descriptors.get(descriptor_id);
+        let descriptor = typed.moon_ir.descriptors.get(descriptor_id);
         match &binding.kind {
             BindingKind::Struct(decl) => {
                 if !is_reachable(descriptor) {
@@ -245,7 +245,7 @@ fn emit_struct_conversions(
                 }
             }
             impl ::std::convert::TryFrom<RuntimeValue> for types::#name {
-                type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
+                type Error = ::moonproof::__codegen::runtime::moon_ir::value::ValueProjectionError;
                 fn try_from(_: RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
                     Ok(types::#name)
                 }
@@ -300,7 +300,7 @@ fn emit_struct_conversions(
         }
 
         impl ::std::convert::TryFrom<RuntimeValue> for types::#name {
-            type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
+            type Error = ::moonproof::__codegen::runtime::moon_ir::value::ValueProjectionError;
             fn try_from(value: RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
                 let mut __obj = compact_rt::expect_object(value, #type_label)?;
                 Ok(types::#name { #( #field_projections ),* })
@@ -365,7 +365,7 @@ fn emit_enum_conversions(decl: &NominalDecl) -> TokenStream {
         }
 
         impl ::std::convert::TryFrom<RuntimeValue> for types::#name {
-            type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
+            type Error = ::moonproof::__codegen::runtime::moon_ir::value::ValueProjectionError;
             fn try_from(value: RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
                 match compact_rt::expect_string(value, #type_label)?.as_str() {
                     #( #proj_arms ),* ,

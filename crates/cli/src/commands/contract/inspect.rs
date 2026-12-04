@@ -30,7 +30,7 @@ pub fn run(args: &ContractInspectArgs) -> Result<()> {
                 "network": network.name,
                 "address": e.address,
                 "txHash": e.tx_hash,
-                "runtimeIrHash": e.runtime_ir_hash,
+                "mpirHash": e.mpir_hash,
                 "manifestHash": e.manifest_hash,
             }),
             None => serde_json::Value::Null,

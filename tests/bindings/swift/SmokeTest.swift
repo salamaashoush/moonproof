@@ -211,7 +211,7 @@ Task {
         let fixture = ProcessInfo.processInfo.environment["MOONPROOF_COUNTER_IR_FIXTURE"]
             ?? "crates/ir/tests/fixtures/counter.mpir"
         let ir = try Data(contentsOf: URL(fileURLWithPath: fixture))
-        let artifact = try artifactFromBytes(name: "counter", runtimeIr: ir, verifierKeys: [:])
+        let artifact = try artifactFromBytes(name: "counter", mpir: ir, verifierKeys: [:])
         check("testkit artifact.name", artifact.name() == "counter")
         check("testkit NIGHT", NIGHT == String(repeating: "0", count: 64))
 

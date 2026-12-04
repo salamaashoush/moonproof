@@ -4,4 +4,4 @@
 pub(crate) use moonproof_ledger::coin_structure::contract::ContractAddress;
 pub(crate) use moonproof_ledger::onchain_runtime::state::ContractState;
 pub(crate) use moonproof_ledger::storage::db::InMemoryDB;
-pub(crate) use moonproof_vm::runtime_ir::RuntimeValue;
+pub(crate) use moonproof_vm::moon_ir::RuntimeValue;

@@ -33,7 +33,7 @@ Midnight dApps and wallets depend on both Substrate WebSocket RPC (`PolkadotNode
 ### 2. Real Browser Playground (Zero Mocks)
 - Execute real compiled `contract.mpir` via `@moonproof/node` browser WASM (`ContractChain` simulator) and `@moonproof/vm` WASM.
 - Run `moonproof-keystore` + `moonproof-wallet` inside an isolated Wallet Web Worker with Rust-enforced network guardrails (mainnet permanently refused, testnet opt-in).
-- Pair a real editor (`CodeMirror 6` + `tree-sitter-compact`) with schema-driven circuit call forms from `RuntimeIrHandle` and either a lightweight `moonproof compile-server` endpoint or precompiled IR bundles.
+- Pair a real editor (`CodeMirror 6` + `tree-sitter-compact`) with schema-driven circuit call forms from `MoonIrHandle` and either a lightweight `moonproof compile-server` endpoint or precompiled IR bundles.
 
 ### 3. Ledger & Distribution Follow-Ups
 - **Publish `compactc` `0.36.1-runtime-ir.1` fork release** and publish `@moonproof/node` / `@moonproof/vm` / `@moonproof/sdk` packages to npm with prebuilt NAPI platform binaries.

@@ -55,7 +55,7 @@ class Mint(witnesses: Witnesses) {
             "mint" to "c633e733a1a6cb99d86f5a5085afa746e898171eb975766fa6f1897503e4aa3c",
         )
         /** contract.mpir bytes, base64-encoded. */
-RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
+MPIR_BASE64: String = "<scrubbed>
 
         /** Deploy this contract on [chain] and return a typed handle. */
         suspend fun deploy(
@@ -85,8 +85,8 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     }
 
     val witnessesCallback: Witnesses = witnesses
-    val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)
-    private val executable: MoonVm = MoonVm.fromCborSlice(runtimeIrCborBytes, witnesses)
+    val mpirBytes: ByteArray = Base64.getDecoder().decode(MPIR_BASE64)
+    private val executable: MoonVm = MoonVm.fromCborSlice(mpirBytes, witnesses)
     private val ledgerSchemas: uniffi.moonproof.LedgerSchemasHandle = executable.ledgerSchemas()
     val circuits: MintCircuits = MintCircuits(executable)
     val impureCircuits: MintCircuits = circuits

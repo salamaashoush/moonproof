@@ -62,7 +62,7 @@ pub mod ir {
     //! `moonproof_test::ir::MoonVm` rather than the underlying
     //! crate paths — keeps generated code stable across moonproof
     //! workspace refactors.
-    pub use moonproof_vm::runtime_ir::RuntimeValue;
+    pub use moonproof_vm::moon_ir::RuntimeValue;
     pub use moonproof_vm::MoonVm;
 }
 

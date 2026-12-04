@@ -137,7 +137,7 @@ Everything `moonproof_vm` (the underlying Rust crate) marks
 - `executable.initialize(ctx, args)` / `.executeCircuit(name, ctx, stateBytes, args)`
 - `ContractStateHandle.fromBytes(bytes)` / `.fromHex(hex)` — opaque
   state handle with `read{Counter,Cell,Map,Set,List,MerkleTree,HistoricMerkleTree}Field`
-- `RuntimeIrHandle.fromCbor(bytes)` — IR introspection
+- `MoonIrHandle.fromCbor(bytes)` — IR introspection
   (circuit / witness / native / ledger field signatures)
 - `walker.*` free fns — typed encoders / decoders against
   `TypeDescriptor` JSON

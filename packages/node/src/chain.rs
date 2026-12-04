@@ -208,10 +208,10 @@ impl ContractArtifact {
             clippy::needless_pass_by_value,
             reason = "napi passes exported arguments by value"
         )]
-        runtime_ir: Uint8Array,
+        mpir: Uint8Array,
     ) -> Result<Self> {
         let artifact =
-            Artifact::from_bytes(&name, runtime_ir.as_ref(), HashMap::new()).map_err(reason)?;
+            Artifact::from_bytes(&name, mpir.as_ref(), HashMap::new()).map_err(reason)?;
         Ok(Self { artifact })
     }
 

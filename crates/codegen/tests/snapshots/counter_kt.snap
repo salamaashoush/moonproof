@@ -47,7 +47,7 @@ class Counter(witnesses: Witnesses) {
             "increment" to "e5e72349fbd569eb276a3945165659fc68daebc58b94a1d66e52b977027924ef",
         )
         /** contract.mpir bytes, base64-encoded. */
-RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
+MPIR_BASE64: String = "<scrubbed>
 
         /** Deploy this contract on [chain] and return a typed handle. */
         suspend fun deploy(
@@ -77,8 +77,8 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     }
 
     val witnessesCallback: Witnesses = witnesses
-    val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)
-    private val executable: MoonVm = MoonVm.fromCborSlice(runtimeIrCborBytes, witnesses)
+    val mpirBytes: ByteArray = Base64.getDecoder().decode(MPIR_BASE64)
+    private val executable: MoonVm = MoonVm.fromCborSlice(mpirBytes, witnesses)
     private val ledgerSchemas: uniffi.moonproof.LedgerSchemasHandle = executable.ledgerSchemas()
     val circuits: CounterCircuits = CounterCircuits(executable)
     val impureCircuits: CounterCircuits = circuits

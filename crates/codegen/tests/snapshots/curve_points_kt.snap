@@ -82,7 +82,7 @@ class CurvePoints(witnesses: Witnesses) {
             "swapR1" to "276ea82208ba358b40966c63abf3216366b08cf3cd7f0d5d6da7ede0f8ce8e99",
         )
         /** contract.mpir bytes, base64-encoded. */
-RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
+MPIR_BASE64: String = "<scrubbed>
 
         /** Deploy this contract on [chain] and return a typed handle. */
         suspend fun deploy(
@@ -112,8 +112,8 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     }
 
     val witnessesCallback: Witnesses = witnesses
-    val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)
-    private val executable: MoonVm = MoonVm.fromCborSlice(runtimeIrCborBytes, witnesses)
+    val mpirBytes: ByteArray = Base64.getDecoder().decode(MPIR_BASE64)
+    private val executable: MoonVm = MoonVm.fromCborSlice(mpirBytes, witnesses)
     private val ledgerSchemas: uniffi.moonproof.LedgerSchemasHandle = executable.ledgerSchemas()
     val circuits: CurvePointsCircuits = CurvePointsCircuits(executable)
     val impureCircuits: CurvePointsCircuits = circuits

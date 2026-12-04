@@ -74,7 +74,7 @@ pub(crate) fn render_rust_type_with(
 }
 
 fn find_canonical_nominal(d: &TypeDescriptor, typed: &TypedContractIR) -> Option<String> {
-    for (id, desc) in &typed.runtime_ir.descriptors {
+    for (id, desc) in &typed.moon_ir.descriptors {
         if desc == d {
             if let Some(binding) = typed.descriptor_bindings.get(id) {
                 match &binding.kind {
@@ -209,7 +209,7 @@ pub(crate) fn projector_closure_with(
 
 pub fn emit_args_struct(typed: &TypedContractIR) -> Result<TokenStream> {
     let name = ident(&typed.args_struct_name());
-    let ctor_args = &typed.runtime_ir.constructor.arguments;
+    let ctor_args = &typed.moon_ir.constructor.arguments;
     if ctor_args.is_empty() {
         return Ok(quote! {
             #[doc = "Constructor arguments — this contract takes none."]
@@ -308,7 +308,7 @@ pub fn emit_default_witnesses(typed: &TypedContractIR) -> TokenStream {
 
 pub fn emit_private_state_alias(typed: &TypedContractIR) -> TokenStream {
     let alias = ident(&typed.private_state_alias_name());
-    if typed.runtime_ir.witnesses.is_empty() {
+    if typed.moon_ir.witnesses.is_empty() {
         let doc = format!(
             "Private-state type for the `{}` contract (unit — no witnesses).",
             typed.contract_name,
@@ -335,7 +335,7 @@ pub fn emit_private_state_alias(typed: &TypedContractIR) -> TokenStream {
 
 pub fn emit_contract_struct_and_methods(
     typed: &TypedContractIR,
-    _runtime_ir_module_path: &str,
+    _moon_ir_module_path: &str,
 ) -> Result<TokenStream> {
     let zst = ident(&typed.rust_struct_name());
     let trait_name = ident(&typed.witnesses_trait_name());
@@ -361,7 +361,7 @@ pub fn emit_contract_struct_and_methods(
         ::moonproof::__codegen::runtime::define_contract_wrapper! {
             #[doc = #zst_doc]
             pub struct #zst<W: #trait_name>,
-            cbor = RUNTIME_IR_CBOR
+            cbor = MPIR
         }
 
         #circuit_impl
@@ -374,7 +374,7 @@ pub fn emit_contract_struct_and_methods(
 
 pub fn emit_const_block(typed: &TypedContractIR) -> TokenStream {
     let circuits: Vec<TokenStream> = typed
-        .runtime_ir
+        .moon_ir
         .constructor
         .register_operations
         .iter()
@@ -441,7 +441,7 @@ pub(crate) fn encode_circuit_args(
 
 fn emit_circuit_methods(typed: &TypedContractIR) -> Result<TokenStream> {
     let mut methods = Vec::new();
-    for c in &typed.runtime_ir.circuits {
+    for c in &typed.moon_ir.circuits {
         if !c.exported || !c.proof {
             continue;
         }
@@ -480,7 +480,7 @@ pub fn emit_ledger_reader(typed: &TypedContractIR) -> Result<TokenStream> {
     let trait_name = ident(&typed.witnesses_trait_name());
 
     let mut field_methods = Vec::new();
-    for (idx, f) in typed.runtime_ir.ledger.iter().enumerate() {
+    for (idx, f) in typed.moon_ir.ledger.iter().enumerate() {
         if !f.exported {
             continue;
         }

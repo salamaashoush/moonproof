@@ -22,7 +22,7 @@ abstract final class Counter {
   static const Map<String, String> verifierKeyDigests = {
     'increment': 'e5e72349fbd569eb276a3945165659fc68daebc58b94a1d66e52b977027924ef',
   };
-runtimeIrCborBase64 = '<scrubbed>
+mpirBase64 = '<scrubbed>
 
   static Future<CounterHandle> deploy(
     MoonproofChain chain, {
@@ -34,7 +34,7 @@ runtimeIrCborBase64 = '<scrubbed>
       MoonproofContractBinding.deploy(
         chain: chain,
         contractName: contractName,
-        runtimeIrCborBase64: runtimeIrCborBase64,
+        mpirBase64: mpirBase64,
         wrap: CounterHandle.new,
         account: account,
         args: args,
@@ -51,7 +51,7 @@ runtimeIrCborBase64 = '<scrubbed>
       MoonproofContractBinding.join(
         chain: chain,
         contractName: contractName,
-        runtimeIrCborBase64: runtimeIrCborBase64,
+        mpirBase64: mpirBase64,
         address: address,
         wrap: CounterHandle.new,
         privateState: privateState,

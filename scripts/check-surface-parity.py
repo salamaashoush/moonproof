@@ -30,7 +30,7 @@ PAIRS = [
     ("ContractStateHandle", "ContractStateHandle"),
     ("MoonVm", "MoonVm"),
     ("LedgerSchemas", "LedgerSchemasHandle"),
-    ("RuntimeIrHandle", "MoonIrHandle"),
+    ("MoonIrHandle", "MoonIrHandle"),
     ("StateValueHandle", "StateValueHandle"),
 ]
 

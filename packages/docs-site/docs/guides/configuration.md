@@ -77,7 +77,7 @@ openzeppelin = { git = "https://github.com/OpenZeppelin/compact-contracts", rev 
 [contracts.trust_registry]
 source = "contracts/trust_registry.compact"
 output_dir = "managed/trust_registry" # alias: out_dir (defaults to managed/<name>/)
-# runtime_ir_sha256 = "<64-hex-sha256-of-contract.mpir>"
+# mpir_sha256 = "<64-hex-sha256-of-contract.mpir>"
 env_var = "MIDNIGHT_TRUST_REGISTRY_ADDRESS"
 incremental = true
 [contracts.trust_registry.constructor_args]
@@ -170,7 +170,7 @@ tag = "4.3.0-pre.1"
 | `[networks.<name>]` | Custom or overridden network endpoints (`node_ws`, `indexer_http`, `proof_server_url`, `chain_kind`). Built-in presets need no entry. |
 | `[wallet]` | Active keystore `default_wallet`, OS keychain unlock caching (`cache_unlock_in_keychain`, default `true`), and session TTL (`default_unlock_ttl`, default `"1h"`). |
 | `[accounts.<name>]` | Named simulator and CLI accounts declaring at most one of `mnemonic`, `mnemonic_env`, or `wallet`. |
-| `[contracts.<name>]` | Compact `source` path, optional `output_dir` (alias `out_dir`), optional `runtime_ir_sha256` integrity pin, `depends_on` DAG edges, `constructor_args` sentinels, `env_var`, and `incremental = true`. |
+| `[contracts.<name>]` | Compact `source` path, optional `output_dir` (alias `out_dir`), optional `mpir_sha256` integrity pin, `depends_on` DAG edges, `constructor_args` sentinels, `env_var`, and `incremental = true`. |
 | `[dependencies]` | Compact library packages (`path`, `git` with `tag`/`branch`/`rev`, or `npm` with `version` and optional `registry`, plus optional `subdir`). |
 | `[codegen]` / `[[codegen.targets]]` | Rust committed-source flags (`commit`, `out_dir`) plus one or more multi-language targets (`rust`, `typescript`, `python`, `go`, `kotlin`, `swift`, `csharp`, `ruby`, `dart`). |
 | `[private_state]` | Redb private witness state `path`, `disabled` toggle, and optional `account_id` namespace override. |

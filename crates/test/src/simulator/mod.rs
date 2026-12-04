@@ -24,7 +24,7 @@ use anyhow::{anyhow, Context};
 use async_trait::async_trait;
 use moonproof_contracts::types::ContractAddress as MidnightContractAddress;
 use moonproof_simulator::CircuitSimulator;
-use moonproof_vm::runtime_ir::RuntimeValue;
+use moonproof_vm::moon_ir::RuntimeValue;
 use moonproof_vm::MoonVm;
 use tokio::sync::Mutex;
 

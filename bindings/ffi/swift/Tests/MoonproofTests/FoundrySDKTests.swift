@@ -32,7 +32,7 @@ final class FoundrySDKTests: XCTestCase {
         let mpir = Self.repoRoot()
             .appendingPathComponent("crates/zkir-compiler/tests/fixtures/pact_shielded_vault.mpir")
         let bytes = try Data(contentsOf: mpir)
-        return try artifactFromBytes(name: "shielded_vault", runtimeIr: bytes, verifierKeys: [:])
+        return try artifactFromBytes(name: "shielded_vault", mpir: bytes, verifierKeys: [:])
     }
 
     private func contractRef(_ hexAddress: String) throws -> RuntimeValue {

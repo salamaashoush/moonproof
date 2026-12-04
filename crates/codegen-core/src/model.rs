@@ -86,7 +86,7 @@ pub enum PayloadShape<'a> {
 
 impl<'a> BindingModel<'a> {
     pub fn build(typed: &'a TypedContractIR) -> Result<Self> {
-        let ir = typed.runtime_ir.as_ref();
+        let ir = typed.moon_ir.as_ref();
 
         let cbor = moonproof_ir::to_cbor_vec(ir);
         let cbor_base64 = base64_encode(&cbor);
@@ -193,7 +193,7 @@ impl<'a> BindingModel<'a> {
     }
 
     /// Exported ledger fields paired with their true on-chain slot index
-    /// in `runtime_ir.ledger`. Private module fields (such as imported
+    /// in `moon_ir.ledger`. Private module fields (such as imported
     /// modules' internal `_isInitialized` slots) are omitted while keeping
     /// the exact slot indices intact for state reads.
     #[must_use]

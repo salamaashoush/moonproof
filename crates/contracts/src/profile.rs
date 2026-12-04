@@ -443,7 +443,7 @@ fn parse_zkir_json_stats(
     )
 }
 
-fn locate_runtime_ir(contract_dir: &Path) -> Option<PathBuf> {
+fn locate_mpir(contract_dir: &Path) -> Option<PathBuf> {
     let path = contract_dir.join(moonproof_ir::MOON_IR_FILENAME);
     path.exists().then_some(path)
 }
@@ -490,7 +490,7 @@ pub async fn profile_contract_dir(
         });
     }
 
-    let ir_path = locate_runtime_ir(contract_dir);
+    let ir_path = locate_mpir(contract_dir);
     let executable = match &ir_path {
         Some(path) => Some(MoonVm::from_path(path, Arc::new(NoWitnesses)).map_err(|e| {
             ContractRuntimeError::Provider {
@@ -1239,7 +1239,7 @@ mod tests {
         p
     }
 
-    fn runtime_ir_fixtures_dir() -> PathBuf {
+    fn mpir_fixtures_dir() -> PathBuf {
         let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         p.pop();
         p.push("ir/tests/fixtures");
@@ -1304,7 +1304,7 @@ mod tests {
         // the 13-circuit `extracted_foreign_curves_provable` contract fits
         // well under the byte cap yet exceeds the per-tx `bytes_written`
         // limit, forcing incremental deploy.
-        let fc_root = runtime_ir_fixtures_dir();
+        let fc_root = mpir_fixtures_dir();
         let fc_assets = fc_root.join("extracted_foreign_curves_provable");
         let tmp = tempfile::tempdir().unwrap();
         std::fs::copy(

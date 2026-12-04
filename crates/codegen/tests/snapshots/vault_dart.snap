@@ -92,7 +92,7 @@ abstract final class Vault {
     'deposit': '2ee55c968d6c5f3b4307c744b15c300aab140b017f381eff0444ce239539cb18',
     'withdraw': '8fa233119a27f4ce43a0bca3de5b1ca6c3be01f1f91546a74ba389d743150954',
   };
-runtimeIrCborBase64 = '<scrubbed>
+mpirBase64 = '<scrubbed>
 
   static Future<VaultHandle> deploy(
     MoonproofChain chain, {
@@ -104,7 +104,7 @@ runtimeIrCborBase64 = '<scrubbed>
       MoonproofContractBinding.deploy(
         chain: chain,
         contractName: contractName,
-        runtimeIrCborBase64: runtimeIrCborBase64,
+        mpirBase64: mpirBase64,
         wrap: VaultHandle.new,
         account: account,
         args: args,
@@ -121,7 +121,7 @@ runtimeIrCborBase64 = '<scrubbed>
       MoonproofContractBinding.join(
         chain: chain,
         contractName: contractName,
-        runtimeIrCborBase64: runtimeIrCborBase64,
+        mpirBase64: mpirBase64,
         address: address,
         wrap: VaultHandle.new,
         privateState: privateState,

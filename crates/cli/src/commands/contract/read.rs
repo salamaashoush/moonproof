@@ -50,7 +50,7 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
     let typed = load_typed_contract_ir(&args.name, &contract_dir)
         .with_context(|| format!("loading typed IR for `{}`", args.name))?;
     let (field_index, storage_json) = typed
-        .runtime_ir
+        .moon_ir
         .ledger
         .iter()
         .enumerate()
@@ -61,7 +61,7 @@ async fn run_async(args: ContractReadArgs) -> Result<()> {
                 args.field,
                 args.name,
                 typed
-                    .runtime_ir
+                    .moon_ir
                     .ledger
                     .iter()
                     .map(|f| f.name.as_str())

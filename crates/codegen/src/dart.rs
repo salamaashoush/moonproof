@@ -204,8 +204,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     Ok(EmittedContract {
         source: s,
         source_filename: format!("{name}.dart"),
-        runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.mpir"),
+        mpir: Vec::new(),
+        mpir_filename: format!("{name}.mpir"),
     })
 }
 
@@ -303,7 +303,7 @@ fn write_contract_class(
              static const List<String> provableCircuits = [{provable_list}];\n  \
              static const Map<String, String> verifierKeyDigests = {{\n{vk_lines}  \
              }};\n  \
-             static const String runtimeIrCborBase64 = '{cbor_b64}';\n\n  \
+             static const String mpirBase64 = '{cbor_b64}';\n\n  \
              static Future<{cap}Handle> deploy(\n    \
                  MoonproofChain chain, {{\n    \
                  String? account,\n    \
@@ -314,7 +314,7 @@ fn write_contract_class(
                  MoonproofContractBinding.deploy(\n        \
                      chain: chain,\n        \
                      contractName: contractName,\n        \
-                     runtimeIrCborBase64: runtimeIrCborBase64,\n        \
+                     mpirBase64: mpirBase64,\n        \
                      wrap: {cap}Handle.new,\n        \
                      account: account,\n        \
                      args: args,\n        \
@@ -330,7 +330,7 @@ fn write_contract_class(
                  MoonproofContractBinding.join(\n        \
                      chain: chain,\n        \
                      contractName: contractName,\n        \
-                     runtimeIrCborBase64: runtimeIrCborBase64,\n        \
+                     mpirBase64: mpirBase64,\n        \
                      address: address,\n        \
                      wrap: {cap}Handle.new,\n        \
                      privateState: privateState,\n        \

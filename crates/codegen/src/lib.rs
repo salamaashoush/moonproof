@@ -106,9 +106,9 @@ pub struct EmittedContract {
     /// CBOR-serialized runtime-ir bytes the source loads at runtime.
     /// Some emitters (TS today) don't include the CBOR alongside the
     /// source — those leave this empty and the CLI skips writing.
-    pub runtime_ir_cbor: Vec<u8>,
+    pub mpir: Vec<u8>,
     /// Filename for the runtime-ir sibling.
-    pub runtime_ir_filename: String,
+    pub mpir_filename: String,
 }
 
 #[derive(Debug, Error)]
@@ -562,7 +562,7 @@ mod tests {
         assert!(out.source.contains("impl_typed_client_base!"));
         assert!(out.source.contains("CounterLedgerView"));
         assert!(out.source.contains("CounterClient"));
-        assert!(out.source.contains("pub const RUNTIME_IR_CBOR: &[u8]"));
+        assert!(out.source.contains("pub const MPIR: &[u8]"));
         assert!(out.source.contains("pub async fn increment"));
         assert!(out.source.contains("pub async fn prove_increment"));
         assert!(out.source.contains("pub fn round"));
@@ -631,9 +631,7 @@ mod tests {
         // `Counter.PROVABLE_CIRCUITS` etc. — so multi-contract
         // imports don't collide on bare module-level exports.
         assert!(out.source.contains("static readonly PROVABLE_CIRCUITS"));
-        assert!(out
-            .source
-            .contains("static readonly RUNTIME_IR_CBOR_BASE64"));
+        assert!(out.source.contains("static readonly MPIR_BASE64"));
         // Imports come from @moonproof/vm ONLY — no
         // @moonproof/sdk / @moonproof/node coupling in generated code.
         // Check `from "..."` import-target strings rather than arbitrary
@@ -703,7 +701,7 @@ mod tests {
         let typed = TypedContractIR {
             contract_name: "clash_demo".into(),
             project_name: String::new(),
-            runtime_ir: std::sync::Arc::new(ir),
+            moon_ir: std::sync::Arc::new(ir),
             descriptor_bindings: Default::default(),
             manifest: ContentAddressedManifest::default(),
         };
@@ -806,7 +804,7 @@ mod tests {
         let typed = TypedContractIR {
             contract_name: "vault_demo".into(),
             project_name: "demo".into(),
-            runtime_ir: std::sync::Arc::new(ir),
+            moon_ir: std::sync::Arc::new(ir),
             descriptor_bindings: Default::default(),
             manifest: ContentAddressedManifest::default(),
         };

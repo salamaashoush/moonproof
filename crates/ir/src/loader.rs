@@ -32,7 +32,7 @@ pub const MIN_SCHEMA_VERSION: u32 = 1;
 
 /// Parse a runtime-ir CBOR byte slice using the zero-copy single-pass decoder.
 pub fn from_cbor_slice(bytes: &[u8]) -> Result<MoonIr> {
-    let ir = crate::cbor_fast::decode_runtime_ir_slice(bytes)?;
+    let ir = crate::cbor_fast::decode_mpir_slice(bytes)?;
     check_schema_version(&ir)?;
     Ok(ir)
 }
@@ -40,12 +40,12 @@ pub fn from_cbor_slice(bytes: &[u8]) -> Result<MoonIr> {
 /// Encode a [`MoonIr`] into RFC 8949 CBOR bytes using the direct fast encoder.
 #[must_use]
 pub fn to_cbor_vec(ir: &MoonIr) -> Vec<u8> {
-    crate::cbor_fast::encode_runtime_ir_vec(ir)
+    crate::cbor_fast::encode_mpir_vec(ir)
 }
 
 /// Append a [`MoonIr`]'s RFC 8949 CBOR bytes into `out`.
 pub fn write_cbor(ir: &MoonIr, out: &mut Vec<u8>) {
-    crate::cbor_fast::encode_runtime_ir_into(ir, out);
+    crate::cbor_fast::encode_mpir_into(ir, out);
 }
 
 /// Read + parse a runtime-ir CBOR file.

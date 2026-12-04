@@ -57,14 +57,14 @@ class DeployOptions {
     this.args,
     this.privateState,
     this.witnesses,
-    this.runtimeIrCborBase64,
+    this.mpirBase64,
   });
 
   final String? account;
   final Object? args;
   final Object? privateState;
   final Object? witnesses;
-  final String? runtimeIrCborBase64;
+  final String? mpirBase64;
 }
 
 /// Idiomatic Dart wrapper around a compiled Compact contract [frb.Artifact].
@@ -79,13 +79,13 @@ class MoonproofArtifact {
   /// per-circuit verifier keys.
   factory MoonproofArtifact.fromBytes(
     String name,
-    List<int> runtimeIr, {
+    List<int> mpir, {
     Map<String, Uint8List> verifierKeys = const {},
   }) =>
       MoonproofArtifact(
         frb.artifactFromBytes(
           name: name,
-          runtimeIr: runtimeIr,
+          mpir: mpir,
           verifierKeys: verifierKeys,
         ),
       );
@@ -189,7 +189,7 @@ abstract interface class MoonproofChain {
     String address, {
     Object? privateState,
     Object? witnesses,
-    String? runtimeIrCborBase64,
+    String? mpirBase64,
   });
 
   Future<BigInt> snapshot();

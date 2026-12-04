@@ -106,7 +106,7 @@ pub fn run_from_paths(manifest_dir: &Path, out_dir: &Path) -> Result<()> {
         if let Some(src) = &section.source {
             emit_rerun(&manifest_dir.join(src));
         }
-        match moonproof_compactc_runner::ensure_runtime_ir(&contract_dir, &source_path)
+        match moonproof_compactc_runner::ensure_mpir(&contract_dir, &source_path)
             .with_context(|| format!("compactc step for `{name}`"))?
         {
             moonproof_compactc_runner::CompileOutcome::Compiled
@@ -133,16 +133,13 @@ pub fn run_from_paths(manifest_dir: &Path, out_dir: &Path) -> Result<()> {
 
         let emitted = moonproof_codegen::emit(&typed, moonproof_codegen::Lang::Rust)
             .with_context(|| format!("emitting `{name}`"))?;
-        let runtime_ir_filename = emitted.runtime_ir_filename.clone();
+        let mpir_filename = emitted.mpir_filename.clone();
         let lock = IrLock::from_typed(&typed);
 
         // Always write into OUT_DIR so build-script consumers can
         // `include!` the path-resolved file.
         write_atomic(&out_dir.join(&emitted.source_filename), &emitted.source)?;
-        write_atomic_bytes(
-            &out_dir.join(&runtime_ir_filename),
-            &emitted.runtime_ir_cbor,
-        )?;
+        write_atomic_bytes(&out_dir.join(&mpir_filename), &emitted.mpir)?;
 
         // Optionally also write into the source tree.
         if let Some(in_tree_rel) = &codegen_out_in_tree {
@@ -150,10 +147,7 @@ pub fn run_from_paths(manifest_dir: &Path, out_dir: &Path) -> Result<()> {
             std::fs::create_dir_all(&in_tree)
                 .with_context(|| format!("creating {}", in_tree.display()))?;
             write_atomic(&in_tree.join(&emitted.source_filename), &emitted.source)?;
-            write_atomic_bytes(
-                &in_tree.join(&runtime_ir_filename),
-                &emitted.runtime_ir_cbor,
-            )?;
+            write_atomic_bytes(&in_tree.join(&mpir_filename), &emitted.mpir)?;
             write_atomic(
                 &in_tree.join(format!("{name}.ir.lock.json")),
                 &lock

@@ -53,12 +53,12 @@ pub mod indexer_subscriptions;
 pub mod keystore;
 pub mod ledger;
 pub mod maintenance;
+pub mod moon_ir;
 pub mod moon_vm;
 pub mod node;
 pub mod prover;
 pub mod providers;
 mod rt;
-pub mod runtime_ir;
 pub mod runtime_value;
 pub mod state_fold;
 pub mod testkit;
@@ -69,8 +69,8 @@ pub mod witnesses;
 pub mod zswap_local;
 
 pub use error::RuntimeError;
+pub use moon_ir::MoonIrHandle;
 pub use moon_vm::MoonVm;
-pub use runtime_ir::MoonIrHandle;
 pub use runtime_value::{RuntimeValue, RuntimeValueEntry};
 pub use witnesses::{WitnessInvocation, Witnesses};
 

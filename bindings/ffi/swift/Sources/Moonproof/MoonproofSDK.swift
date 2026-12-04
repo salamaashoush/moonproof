@@ -205,7 +205,7 @@ public func decodeEmbeddedIr(_ base64: String) throws -> Data {
 }
 
 public func artifactFromBase64(name: String, base64: String) throws -> Artifact {
-    try artifactFromBytes(name: name, runtimeIr: try decodeEmbeddedIr(base64), verifierKeys: [:])
+    try artifactFromBytes(name: name, mpir: try decodeEmbeddedIr(base64), verifierKeys: [:])
 }
 
 public extension MoonVm {

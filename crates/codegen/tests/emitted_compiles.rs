@@ -67,13 +67,9 @@ moonproof = {{ path = "{mp}" }}
         let _ = std::fs::copy(&ws_lock, crate_dir.join("Cargo.lock"));
     }
 
-    let runtime_ir_filename = out.runtime_ir_filename.clone();
-    if !out.runtime_ir_cbor.is_empty() {
-        std::fs::write(
-            crate_dir.join("src").join(&runtime_ir_filename),
-            &out.runtime_ir_cbor,
-        )
-        .unwrap();
+    let mpir_filename = out.mpir_filename.clone();
+    if !out.mpir.is_empty() {
+        std::fs::write(crate_dir.join("src").join(&mpir_filename), &out.mpir).unwrap();
     }
     let lib_rs = format!(
         "#![allow(unused, clippy::all, clippy::pedantic)]\n\npub mod contract;\n{extra_lib_rs}\n"

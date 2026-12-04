@@ -298,8 +298,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     Ok(EmittedContract {
         source: s,
         source_filename: format!("{name}.kt"),
-        runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.mpir"),
+        mpir: Vec::new(),
+        mpir_filename: format!("{name}.mpir"),
     })
 }
 
@@ -472,7 +472,7 @@ fn write_contract_class(
                  val VERIFIER_KEY_DIGESTS: Map<String, String> = mapOf(\n{vk_lines}        \
                  )\n        \
                  /** contract.mpir bytes, base64-encoded. */\n        \
-                 const val RUNTIME_IR_CBOR_BASE64: String = \"{cbor_b64}\"\n\n        \
+                 const val MPIR_BASE64: String = \"{cbor_b64}\"\n\n        \
                  /** Deploy this contract on [chain] and return a typed handle. */\n        \
                  suspend fun deploy(\n            \
                      chain: Chain,\n            \
@@ -498,8 +498,8 @@ fn write_contract_class(
                  ): {cap}Handle = {cap}Handle(chain.join(CONTRACT_NAME, address, privateState, witnesses))\n    \
              }}\n\n    \
              val witnessesCallback: Witnesses = witnesses\n    \
-             val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)\n    \
-             private val executable: MoonVm = MoonVm.fromCborSlice(runtimeIrCborBytes, witnesses)\n    \
+             val mpirBytes: ByteArray = Base64.getDecoder().decode(MPIR_BASE64)\n    \
+             private val executable: MoonVm = MoonVm.fromCborSlice(mpirBytes, witnesses)\n    \
              private val ledgerSchemas: uniffi.moonproof.LedgerSchemasHandle = executable.ledgerSchemas()\n    \
              val circuits: {cap}Circuits = {cap}Circuits(executable)\n    \
              val impureCircuits: {cap}Circuits = circuits\n    \

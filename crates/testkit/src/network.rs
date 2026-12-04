@@ -468,7 +468,7 @@ impl ContractChain for NetworkChain {
                 network: &self.signer.network().name,
                 name: artifact.name(),
                 contract_dir: artifact.dir(),
-                runtime_ir: &artifact.ir_path(),
+                moon_ir: &artifact.ir_path(),
                 address: &address,
                 tx_hash: contract.finalized_deploy_tx().tx_hash.as_str(),
                 step: "submit-deploy",

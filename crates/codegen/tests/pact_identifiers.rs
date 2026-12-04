@@ -148,7 +148,7 @@ fn build_pact_contract_ir() -> TypedContractIR {
     TypedContractIR {
         contract_name: "coin-schema".into(),
         project_name: "pact-demo".into(),
-        runtime_ir: Arc::new(ir),
+        moon_ir: Arc::new(ir),
         descriptor_bindings,
         manifest: ContentAddressedManifest {
             root: PathBuf::new(),
@@ -417,7 +417,7 @@ fn wrap_ir(contract_name: &str, project_name: &str, ir: MoonIr) -> TypedContract
     TypedContractIR {
         contract_name: contract_name.into(),
         project_name: project_name.into(),
-        runtime_ir: Arc::new(ir),
+        moon_ir: Arc::new(ir),
         descriptor_bindings,
         manifest: ContentAddressedManifest::default(),
     }

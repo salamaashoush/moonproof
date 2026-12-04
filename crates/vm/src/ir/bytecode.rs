@@ -3711,7 +3711,7 @@ mod tests {
             .join("contract.mpir")
     }
 
-    fn runtime_ir_fixture(file: &str) -> PathBuf {
+    fn mpir_fixture(file: &str) -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../ir/tests/fixtures")
             .join(file)
@@ -4028,7 +4028,7 @@ mod tests {
     async fn bytecode_vm_matches_ast_on_counter_registry_mint_vault() {
         // counter
         {
-            let exec = MoonVm::from_path(runtime_ir_fixture("counter.mpir"), Arc::new(NoWitnesses))
+            let exec = MoonVm::from_path(mpir_fixture("counter.mpir"), Arc::new(NoWitnesses))
                 .expect("counter loads");
             assert_all_circuits_compile(&exec, "counter");
             let state = compare_initialize(&exec, "counter", Value::Null, Value::Null).await;
@@ -4045,11 +4045,9 @@ mod tests {
 
         // registry
         {
-            let exec = MoonVm::from_path(
-                runtime_ir_fixture("registry.mpir"),
-                Arc::new(LocalCountWitnesses),
-            )
-            .expect("registry loads");
+            let exec =
+                MoonVm::from_path(mpir_fixture("registry.mpir"), Arc::new(LocalCountWitnesses))
+                    .expect("registry loads");
             assert_all_circuits_compile(&exec, "registry");
             let state = compare_initialize(&exec, "registry", Value::Int(7), Value::Null).await;
             compare_circuit(
@@ -4065,11 +4063,8 @@ mod tests {
 
         // mint
         {
-            let exec = MoonVm::from_path(
-                runtime_ir_fixture("mint.mpir"),
-                Arc::new(ZswapNoopWitnesses),
-            )
-            .expect("mint loads");
+            let exec = MoonVm::from_path(mpir_fixture("mint.mpir"), Arc::new(ZswapNoopWitnesses))
+                .expect("mint loads");
             assert_all_circuits_compile(&exec, "mint");
             let state = compare_initialize(&exec, "mint", Value::Null, Value::Null).await;
             let mut recipient = BTreeMap::new();
@@ -4092,11 +4087,8 @@ mod tests {
 
         // vault (deposit + withdraw)
         {
-            let exec = MoonVm::from_path(
-                runtime_ir_fixture("vault.mpir"),
-                Arc::new(ZswapNoopWitnesses),
-            )
-            .expect("vault loads");
+            let exec = MoonVm::from_path(mpir_fixture("vault.mpir"), Arc::new(ZswapNoopWitnesses))
+                .expect("vault loads");
             assert_all_circuits_compile(&exec, "vault");
             let state = compare_initialize(&exec, "vault", Value::Null, Value::Null).await;
 

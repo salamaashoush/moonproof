@@ -40,7 +40,7 @@ impl PageArtifact {
     #[wasm_bindgen(js_name = fromBytes)]
     pub fn from_bytes(
         name: &str,
-        runtime_ir: &[u8],
+        mpir: &[u8],
         verifier_keys: &JsValue,
         base_url: Option<String>,
     ) -> Result<PageArtifact, JsValue> {
@@ -56,7 +56,7 @@ impl PageArtifact {
                 keys.insert(circuit, bytes.to_vec());
             }
         }
-        let mut inner = Artifact::from_bytes(name, runtime_ir, keys).map_err(rejected)?;
+        let mut inner = Artifact::from_bytes(name, mpir, keys).map_err(rejected)?;
         if let Some(url) = base_url {
             inner = inner.with_url(url);
         }

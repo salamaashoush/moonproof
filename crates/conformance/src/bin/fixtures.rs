@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use clap::Parser;
-use moonproof_compactc_runner::{CompileOptions, ensure_runtime_ir_with_options};
+use moonproof_compactc_runner::{CompileOptions, ensure_mpir_with_options};
 use rayon::prelude::*;
 
 /// Generated outputs of one compile, cleared before recompiling so a
@@ -106,7 +106,7 @@ fn compile_into(source: &Path, out: &Path, skip_zk: bool) -> Result<()> {
         quiet: true,
         ..CompileOptions::default()
     };
-    ensure_runtime_ir_with_options(out, source, &options)
+    ensure_mpir_with_options(out, source, &options)
         .with_context(|| format!("{}", source.display()))?;
     if !skip_zk && !out.join("keys").is_dir() && has_provable_circuits(out) {
         bail!("{}: compactc produced no keys", source.display());

@@ -2453,10 +2453,10 @@ pub fn artifact_from_bytes(
         clippy::needless_pass_by_value,
         reason = "UniFFI passes exported arguments by value"
     )]
-    runtime_ir: Vec<u8>,
+    mpir: Vec<u8>,
     verifier_keys: HashMap<String, Vec<u8>>,
 ) -> Result<Arc<Artifact>, TestkitError> {
-    let inner = TkArtifact::from_bytes(&name, &runtime_ir, verifier_keys)?;
+    let inner = TkArtifact::from_bytes(&name, &mpir, verifier_keys)?;
     Ok(Arc::new(Artifact { inner }))
 }
 

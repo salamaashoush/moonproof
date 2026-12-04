@@ -35,7 +35,7 @@ pub fn run(args: &ContractListArgs) -> Result<()> {
                     "name": name,
                     "address": e.address,
                     "tx_hash": e.tx_hash,
-                    "runtime_ir_hash": e.runtime_ir_hash,
+                    "mpir_hash": e.mpir_hash,
                     "manifest_hash": e.manifest_hash,
                 })
             })

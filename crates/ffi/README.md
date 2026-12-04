@@ -45,7 +45,7 @@ src/
 ├── runtime_builtin_providers.rs — 6 built-in providers + builder
 ├── runtime_entry_points.rs      — deploy_from_ir + DeployedFromIr handle
 ├── runtime_bundled.rs           — typed handles for shipped contracts
-├── runtime_ir_introspection.rs  — typed introspection over contract.mpir
+├── moon_ir_introspection.rs  — typed introspection over contract.mpir
 ├── runtime_maintenance.rs       — submit_*_vk_tx / submit_replace_authority_tx
 ├── runtime_state.rs             — ContractRuntimeState + fold_contract_actions
 └── wallet/
@@ -240,7 +240,7 @@ The cross-FFI dynamic-loading primitive:
 - Records: `DeployFromIrOptions / FindFromIrOptions / CallOptions /
   PersistentStateEntry / WitnessInvocation / CallResult`.
 
-### Runtime IR introspection — `runtime_ir_introspection.rs`
+### Runtime IR introspection — `moon_ir_introspection.rs`
 
 Typed inspection over a parsed IR. Methods on `MoonIrHandle`:
 `contract_metadata / circuit_signatures / witness_signatures /

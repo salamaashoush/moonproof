@@ -35,7 +35,7 @@ const FIXTURE_DIR = join(
   "counter",
 );
 
-const RUNTIME_IR = new Uint8Array(
+const MPIR = new Uint8Array(
   readFileSync(join(FIXTURE_DIR, "contract.mpir")),
 );
 
@@ -47,7 +47,7 @@ describe("contract lifecycle", () => {
     }
 
     // Counter has no witnesses — every invocation is an error.
-    const compiled = new CompiledContract(RUNTIME_IR, () => {
+    const compiled = new CompiledContract(MPIR, () => {
       throw new Error("counter has no witnesses");
     });
 

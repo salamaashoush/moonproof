@@ -135,6 +135,53 @@ export declare class ContractStateHandle {
  */
 export declare class LedgerSchemas {}
 
+export declare class MoonIrHandle {
+  /** Load a `contract.mpir` from a UTF-8 file path. */
+  static fromPath(path: string): MoonIrHandle
+  /** Parse an in-memory CBOR byte buffer. */
+  static fromCbor(bytes: Uint8Array): MoonIrHandle
+  /** Top-level metadata block. */
+  contractMetadata(): ContractMetadata
+  compilerVersion(): string
+  schemaVersion(): number
+  languageVersion(): string
+  runtimeVersion(): string
+  /** Names of every circuit declared in the IR. */
+  circuitNames(): Array<string>
+  /** Names of every witness declared in the IR. */
+  witnessNames(): Array<string>
+  /** Names of every ledger field declared in the IR. */
+  ledgerFieldNames(): Array<string>
+  /** Names of every native declared in the IR. */
+  nativeNames(): Array<string>
+  /**
+   * Names of the exported provable circuits — the subset that
+   * produces proofs.
+   */
+  provableCircuitIds(): Array<string>
+  /**
+   * The full parsed IR re-encoded as JSON — diagnostic /
+   * inspection aid.
+   */
+  toJson(): string
+  /** Typed signatures of every circuit. */
+  circuitSignatures(): Array<CircuitSignature>
+  /** Typed signatures of every witness. */
+  witnessSignatures(): Array<WitnessSignature>
+  /** Typed signatures of every native. */
+  nativeSignatures(): Array<NativeSignature>
+  /** Ledger schema fields. */
+  ledgerFields(): Array<LedgerFieldInfo>
+  /** Named type descriptors. */
+  descriptorEntries(): Array<DescriptorEntry>
+  /** Look up a named descriptor. */
+  descriptorByName(name: string): string | null
+  /** JSON-encoded constructor block. */
+  constructorJson(): string
+  /** Argument signatures for the contract's constructor. */
+  constructorArguments(): Array<ArgumentSignature>
+}
+
 export declare class MoonVm {
   /**
    * Build from a parsed `contract.mpir` byte slice plus a JS
@@ -183,53 +230,6 @@ export declare class MoonVm {
    * argument signature.
    */
   executeCircuit(circuitName: string, ctx: NapiCircuitCallContext, contractStateBytes: Uint8Array, args: RuntimeValue): Promise<NapiExecuteCircuitResult>
-}
-
-export declare class RuntimeIrHandle {
-  /** Load a `contract.mpir` from a UTF-8 file path. */
-  static fromPath(path: string): RuntimeIrHandle
-  /** Parse an in-memory CBOR byte buffer. */
-  static fromCbor(bytes: Uint8Array): RuntimeIrHandle
-  /** Top-level metadata block. */
-  contractMetadata(): ContractMetadata
-  compilerVersion(): string
-  schemaVersion(): number
-  languageVersion(): string
-  runtimeVersion(): string
-  /** Names of every circuit declared in the IR. */
-  circuitNames(): Array<string>
-  /** Names of every witness declared in the IR. */
-  witnessNames(): Array<string>
-  /** Names of every ledger field declared in the IR. */
-  ledgerFieldNames(): Array<string>
-  /** Names of every native declared in the IR. */
-  nativeNames(): Array<string>
-  /**
-   * Names of the exported provable circuits — the subset that
-   * produces proofs.
-   */
-  provableCircuitIds(): Array<string>
-  /**
-   * The full parsed IR re-encoded as JSON — diagnostic /
-   * inspection aid.
-   */
-  toJson(): string
-  /** Typed signatures of every circuit. */
-  circuitSignatures(): Array<CircuitSignature>
-  /** Typed signatures of every witness. */
-  witnessSignatures(): Array<WitnessSignature>
-  /** Typed signatures of every native. */
-  nativeSignatures(): Array<NativeSignature>
-  /** Ledger schema fields. */
-  ledgerFields(): Array<LedgerFieldInfo>
-  /** Named type descriptors. */
-  descriptorEntries(): Array<DescriptorEntry>
-  /** Look up a named descriptor. */
-  descriptorByName(name: string): string | null
-  /** JSON-encoded constructor block. */
-  constructorJson(): string
-  /** Argument signatures for the contract's constructor. */
-  constructorArguments(): Array<ArgumentSignature>
 }
 
 /**

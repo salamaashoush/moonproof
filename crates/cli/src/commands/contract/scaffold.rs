@@ -206,10 +206,7 @@ fn try_first_compile_pass(
     let dest_dir = project_root.join("src").join("contracts");
     std::fs::create_dir_all(&dest_dir)?;
     std::fs::write(dest_dir.join(&emitted.source_filename), &emitted.source)?;
-    std::fs::write(
-        dest_dir.join(&emitted.runtime_ir_filename),
-        &emitted.runtime_ir_cbor,
-    )?;
+    std::fs::write(dest_dir.join(&emitted.mpir_filename), &emitted.mpir)?;
     let lock = moonproof_codegen_core::lock::IrLock::from_typed(&typed);
     std::fs::write(
         dest_dir.join(format!("{name}.ir.lock.json")),
@@ -218,12 +215,12 @@ fn try_first_compile_pass(
     report.push(format!(
         "generated src/contracts/{}.rs ({} circuit{}, {} witness{}, {} ledger field{})",
         name,
-        typed.runtime_ir.circuits.len(),
-        plural(typed.runtime_ir.circuits.len()),
-        typed.runtime_ir.witnesses.len(),
-        plural_es(typed.runtime_ir.witnesses.len()),
-        typed.runtime_ir.ledger.len(),
-        plural(typed.runtime_ir.ledger.len()),
+        typed.moon_ir.circuits.len(),
+        plural(typed.moon_ir.circuits.len()),
+        typed.moon_ir.witnesses.len(),
+        plural_es(typed.moon_ir.witnesses.len()),
+        typed.moon_ir.ledger.len(),
+        plural(typed.moon_ir.ledger.len()),
     ));
 
     let cargo = which("cargo").ok();

@@ -30,12 +30,12 @@ use crate::EmittedContract;
 /// generated source and the runtime-ir CBOR the source includes via
 /// `include_bytes!`.
 pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
-    let runtime_ir_cbor = moonproof_ir::to_cbor_vec(typed.runtime_ir.as_ref());
+    let mpir = moonproof_ir::to_cbor_vec(typed.moon_ir.as_ref());
 
-    let header = header::emit_header(typed, &runtime_ir_cbor);
+    let header = header::emit_header(typed, &mpir);
     let uses = header::emit_use_block();
     let const_block = surface::emit_const_block(typed);
-    let runtime_ir_const = emit_runtime_ir_constant(&typed.contract_name);
+    let mpir_const = emit_mpir_constant(&typed.contract_name);
     let types_module = decls::emit_types_module(typed)?;
     let args = surface::emit_args_struct(typed)?;
     let trait_decl = surface::emit_witnesses_trait(typed);
@@ -64,7 +64,7 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
         mod #inner_mod_ident {
             #uses
 
-            #runtime_ir_const
+            #mpir_const
 
             #const_block
 
@@ -96,12 +96,12 @@ pub fn emit(typed: &TypedContractIR) -> Result<EmittedContract> {
     Ok(EmittedContract {
         source,
         source_filename: format!("{}.rs", typed.contract_name),
-        runtime_ir_cbor,
-        runtime_ir_filename: format!("{}.mpir", typed.contract_name),
+        mpir,
+        mpir_filename: format!("{}.mpir", typed.contract_name),
     })
 }
 
-fn emit_runtime_ir_constant(contract_name: &str) -> TokenStream {
+fn emit_mpir_constant(contract_name: &str) -> TokenStream {
     let filename = format!("{contract_name}.mpir");
     let doc = format!(
         "Embedded runtime-ir CBOR for the `{contract_name}` contract — \
@@ -110,6 +110,6 @@ fn emit_runtime_ir_constant(contract_name: &str) -> TokenStream {
     );
     quote! {
         #[doc = #doc]
-        pub const RUNTIME_IR_CBOR: &[u8] = include_bytes!(#filename);
+        pub const MPIR: &[u8] = include_bytes!(#filename);
     }
 }

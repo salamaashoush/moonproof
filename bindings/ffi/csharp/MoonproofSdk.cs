@@ -65,9 +65,9 @@ public static class MoonproofSdk {
     /// <summary>Construct an Artifact directly from raw `contract.mpir` bytes and verifier keys.</summary>
     public static Artifact ArtifactFromBytes(
         string name,
-        byte[] runtimeIr,
+        byte[] mpir,
         Dictionary<string, byte[]>? verifierKeys = null
-    ) => MoonproofMethods.ArtifactFromBytes(name, runtimeIr, verifierKeys ?? new Dictionary<string, byte[]>());
+    ) => MoonproofMethods.ArtifactFromBytes(name, mpir, verifierKeys ?? new Dictionary<string, byte[]>());
 
     /// <summary>Build an off-chain Compact `MerkleTreePath&lt;depth, Bytes&lt;32&gt;&gt;` proof.</summary>
     public static CompactMerklePathProof CompactMerklePath(

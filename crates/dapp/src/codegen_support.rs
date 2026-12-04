@@ -38,7 +38,7 @@ macro_rules! impl_typed_client_base {
         ledger_view = $ledger_view:ident,
         client = $client:ident $(,)?
     ) => {
-        /// Build an in-memory `Artifact` from this contract's embedded `RUNTIME_IR_CBOR`.
+        /// Build an in-memory `Artifact` from this contract's embedded `MPIR`.
         pub fn artifact() -> $crate::SdkResult<$crate::Artifact> {
             $crate::Artifact::from_bytes($contract_name, $cbor, ::std::collections::HashMap::new())
                 .map_err($crate::SdkError::from)

@@ -19,7 +19,7 @@ mod contracts;
 
 use anyhow::{Context, Result};
 use moonproof_dapp::{find_deployed_contract, FindDeployedContractOptions, Project};
-use moonproof_vm::runtime_ir::RuntimeValue;
+use moonproof_vm::moon_ir::RuntimeValue;
 use moonproof_vm::MoonVm;
 
 use crate::contracts::counter::{ledger, Counter, DefaultCounterWitnesses};

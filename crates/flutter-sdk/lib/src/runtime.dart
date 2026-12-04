@@ -115,12 +115,12 @@ abstract final class MoonproofSdk {
   /// per-circuit verifier keys.
   static MoonproofArtifact artifactFromBytes(
     String name,
-    List<int> runtimeIr, {
+    List<int> mpir, {
     Map<String, Uint8List> verifierKeys = const {},
   }) =>
       MoonproofArtifact.fromBytes(
         name,
-        runtimeIr,
+        mpir,
         verifierKeys: verifierKeys,
       );
 
@@ -255,7 +255,7 @@ class FrbMoonproofChain implements MoonproofChain {
       key,
       () => frb.artifactFromBytes(
         name: contract,
-        runtimeIr: base64Decode(cborBase64),
+        mpir: base64Decode(cborBase64),
         verifierKeys: const {},
       ),
     );
@@ -353,7 +353,7 @@ class FrbMoonproofChain implements MoonproofChain {
   }) async {
     final frbOpts = _toFrbDeployOptions(options);
     final w = _resolveWitnesses(options?.witnesses);
-    final embeddedB64 = options?.runtimeIrCborBase64;
+    final embeddedB64 = options?.mpirBase64;
 
     if (!standalone) {
       try {
@@ -373,7 +373,7 @@ class FrbMoonproofChain implements MoonproofChain {
     if (embeddedB64 == null) {
       throw StateError(
         'Cannot deploy `$contract` on a standalone chain without embedded '
-        'runtimeIrCborBase64 (re-run `moonproof codegen --lang dart`).',
+        'mpirBase64 (re-run `moonproof codegen --lang dart`).',
       );
     }
     final artifact = _embeddedArtifact(contract, embeddedB64);
@@ -393,7 +393,7 @@ class FrbMoonproofChain implements MoonproofChain {
     String address, {
     Object? privateState,
     Object? witnesses,
-    String? runtimeIrCborBase64,
+    String? mpirBase64,
   }) async {
     final ps = privateState == null ? null : _toWireValue(privateState);
     final w = _resolveWitnesses(witnesses);
@@ -414,17 +414,17 @@ class FrbMoonproofChain implements MoonproofChain {
               );
         return FrbMoonproofContract(handle);
       } catch (_) {
-        if (runtimeIrCborBase64 == null) rethrow;
+        if (mpirBase64 == null) rethrow;
       }
     }
 
-    if (runtimeIrCborBase64 == null) {
+    if (mpirBase64 == null) {
       throw StateError(
         'Cannot join `$contract` on a standalone chain without embedded '
-        'runtimeIrCborBase64 (re-run `moonproof codegen --lang dart`).',
+        'mpirBase64 (re-run `moonproof codegen --lang dart`).',
       );
     }
-    final artifact = _embeddedArtifact(contract, runtimeIrCborBase64);
+    final artifact = _embeddedArtifact(contract, mpirBase64);
     final handle = w != null
         ? await _inner.joinArtifactWithWitnesses(
             artifact: artifact,

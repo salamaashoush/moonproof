@@ -3,7 +3,7 @@
 //! Owns all deterministic deployment orchestration over the single canonical
 //! `.moonproof/deployments/<network>.toml` cache/journal format:
 //! - Target selection, `depends_on` transitive closure, and topological ordering
-//! - Content-addressed deploy plan construction (`runtime_ir_hash`,
+//! - Content-addressed deploy plan construction (`mpir_hash`,
 //!   `manifest_hash`, `plan_hash`)
 //! - Cache and journal reconciliation (`--force`, `--resume`, divergence gating)
 //! - Transitive dependency-failure gating (if `A` fails, dependents `B` and `C`
@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
-use moonproof_config::paths::{contract_output_dir, locate_runtime_ir};
+use moonproof_config::paths::{contract_output_dir, locate_mpir};
 use moonproof_config::schema::ContractSection;
 use moonproof_ir::RuntimeValue;
 use serde::Serialize;
@@ -36,8 +36,8 @@ pub struct DeployPlan {
     pub name: String,
     pub network: String,
     pub contract_dir: PathBuf,
-    pub runtime_ir_path: PathBuf,
-    pub runtime_ir_hash: String,
+    pub mpir_path: PathBuf,
+    pub mpir_hash: String,
     pub manifest_hash: String,
     pub constructor_args: serde_json::Value,
     pub plan_hash: String,
@@ -51,7 +51,7 @@ pub struct DeployPlan {
 pub enum PlanCacheState {
     /// No prior deployment recorded.
     Fresh,
-    /// Cache hit; `runtime_ir` and verifier key hashes match.
+    /// Cache hit; `moon_ir` and verifier key hashes match.
     UpToDate,
     /// Cache hit, but local artifacts diverged (`--force` required to redeploy).
     Diverged,
@@ -274,7 +274,7 @@ impl DeployMachine {
             match reconcile_contract(
                 &self.cache,
                 &target.plan.name,
-                &target.plan.runtime_ir_hash,
+                &target.plan.mpir_hash,
                 &target.plan.manifest_hash,
                 &target.plan.plan_hash,
             ) {
@@ -282,7 +282,7 @@ impl DeployMachine {
                 ReconcileDecision::DivergedCache { address } => {
                     bail!(
                         "{}: deployed at {address} but local inputs diverged \
-                         (runtime_ir or keys hash changed); \
+                         (moon_ir or keys hash changed); \
                          re-run with `--force` to redeploy under the new hashes",
                         target.plan.name
                     );
@@ -368,7 +368,7 @@ impl DeployMachine {
             if let ReconcileDecision::AlreadyDeployed { address } = reconcile_contract(
                 &self.cache,
                 &name,
-                &target.plan.runtime_ir_hash,
+                &target.plan.mpir_hash,
                 &target.plan.manifest_hash,
                 &target.plan.plan_hash,
             ) {
@@ -441,7 +441,7 @@ impl DeployMachine {
         let deployment = DeploymentEntry {
             address: address.to_owned(),
             tx_hash: tx_hash.to_owned(),
-            runtime_ir_hash: target.plan.runtime_ir_hash.clone(),
+            mpir_hash: target.plan.mpir_hash.clone(),
             manifest_hash: target.plan.manifest_hash.clone(),
         };
         let journal = JournalEntry {
@@ -537,12 +537,12 @@ impl DeployMachine {
 pub fn reconcile_contract(
     cache: &DeploymentCache,
     name: &str,
-    runtime_ir_hash: &str,
+    mpir_hash: &str,
     manifest_hash: &str,
     plan_hash: &str,
 ) -> ReconcileDecision {
     if let Some(existing) = cache.contracts.get(name) {
-        if existing.runtime_ir_hash == runtime_ir_hash && existing.manifest_hash == manifest_hash {
+        if existing.mpir_hash == mpir_hash && existing.manifest_hash == manifest_hash {
             return ReconcileDecision::AlreadyDeployed {
                 address: existing.address.clone(),
             };
@@ -643,15 +643,15 @@ pub fn build_deploy_plan(
             contract_dir.display()
         );
     }
-    let ir_path = locate_runtime_ir(&contract_dir);
-    let runtime_ir_hash = moonproof_utils::sha256_file_hex(&ir_path)
+    let ir_path = locate_mpir(&contract_dir);
+    let mpir_hash = moonproof_utils::sha256_file_hex(&ir_path)
         .with_context(|| format!("reading {}", ir_path.display()))?;
     let manifest_hash = moonproof_utils::sha256_dir(&contract_dir.join("keys"))
         .with_context(|| format!("hashing {}", contract_dir.join("keys").display()))?;
     let constructor_args = raw_constructor_args_json(section)?;
-    let plan_hash = compute_plan_hash(network, &runtime_ir_hash, &manifest_hash, &constructor_args);
+    let plan_hash = compute_plan_hash(network, &mpir_hash, &manifest_hash, &constructor_args);
     let (cached_address, cache_state) = match cache.contracts.get(name) {
-        Some(e) if e.runtime_ir_hash == runtime_ir_hash && e.manifest_hash == manifest_hash => {
+        Some(e) if e.mpir_hash == mpir_hash && e.manifest_hash == manifest_hash => {
             (Some(e.address.clone()), PlanCacheState::UpToDate)
         }
         Some(e) => (Some(e.address.clone()), PlanCacheState::Diverged),
@@ -661,8 +661,8 @@ pub fn build_deploy_plan(
         name: name.to_owned(),
         network: network.to_owned(),
         contract_dir,
-        runtime_ir_path: ir_path,
-        runtime_ir_hash,
+        mpir_path: ir_path,
+        mpir_hash,
         manifest_hash,
         constructor_args,
         plan_hash,
@@ -748,8 +748,8 @@ mod tests {
             name: name.to_owned(),
             network: "localdev".to_owned(),
             contract_dir: PathBuf::from(format!("managed/{name}")),
-            runtime_ir_path: PathBuf::from(format!("managed/{name}/contract.mpir")),
-            runtime_ir_hash: ir_hash.to_owned(),
+            mpir_path: PathBuf::from(format!("managed/{name}/contract.mpir")),
+            mpir_hash: ir_hash.to_owned(),
             manifest_hash: mf_hash.to_owned(),
             constructor_args: serde_json::Value::Null,
             plan_hash,
@@ -920,7 +920,7 @@ mod tests {
             DeploymentEntry {
                 address: "0xaaa".into(),
                 tx_hash: "0xtxa".into(),
-                runtime_ir_hash: t_a.plan.runtime_ir_hash.clone(),
+                mpir_hash: t_a.plan.mpir_hash.clone(),
                 manifest_hash: t_a.plan.manifest_hash.clone(),
             },
         );
@@ -977,7 +977,7 @@ mod tests {
             DeploymentEntry {
                 address: "0xold".into(),
                 tx_hash: "0xoldtx".into(),
-                runtime_ir_hash: "stale-ir".into(),
+                mpir_hash: "stale-ir".into(),
                 manifest_hash: "stale-mf".into(),
             },
         );

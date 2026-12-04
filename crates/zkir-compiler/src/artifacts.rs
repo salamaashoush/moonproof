@@ -19,7 +19,7 @@ pub const MANIFEST_VERSION: &str = "1";
 #[derive(Debug, Clone)]
 pub struct ContractArtifacts {
     /// Canonical CBOR serialization of the contract's `MoonIr`.
-    pub runtime_ir_cbor: Vec<u8>,
+    pub mpir: Vec<u8>,
     /// Map of circuit name -> canonical pretty-printed ZKIR v3.2 JSON (`zkir/<name>.zkir`).
     pub zkir_json: BTreeMap<String, String>,
     /// Map of circuit name -> tagged binary ZKIR v3 (`zkir/<name>.bzkir`).
@@ -41,7 +41,7 @@ impl ContractArtifacts {
         std::fs::create_dir_all(&compiler_dir)?;
         std::fs::create_dir_all(&zkir_dir)?;
 
-        std::fs::write(compiler_dir.join("contract.mpir"), &self.runtime_ir_cbor)?;
+        std::fs::write(compiler_dir.join("contract.mpir"), &self.mpir)?;
         std::fs::write(
             compiler_dir.join("contract-manifest.json"),
             self.manifest_json.as_bytes(),
@@ -89,7 +89,7 @@ pub fn emit_contract_artifacts_from_compiled(
     compiled: &BTreeMap<String, CompiledCircuit>,
     extra_keys: Option<&BTreeMap<String, Vec<u8>>>,
 ) -> Result<ContractArtifacts, CompileError> {
-    let runtime_ir_cbor = moonproof_ir::to_cbor_vec(ir);
+    let mpir = moonproof_ir::to_cbor_vec(ir);
 
     let entries: Vec<(&String, &CompiledCircuit)> = compiled.iter().collect();
     let formatted: Vec<(String, String, Vec<u8>)> = entries
@@ -114,10 +114,10 @@ pub fn emit_contract_artifacts_from_compiled(
         bzkir.insert(name, bin);
     }
 
-    let manifest_json = build_manifest_json(ir, &runtime_ir_cbor, &zkir_json, &bzkir, extra_keys)?;
+    let manifest_json = build_manifest_json(ir, &mpir, &zkir_json, &bzkir, extra_keys)?;
 
     Ok(ContractArtifacts {
-        runtime_ir_cbor,
+        mpir,
         zkir_json,
         bzkir,
         manifest_json,
@@ -128,7 +128,7 @@ pub fn emit_contract_artifacts_from_compiled(
 /// certifying every emitted file with exact byte size and lowercase SHA-256 hex digest.
 pub fn build_manifest_json(
     ir: &MoonIr,
-    runtime_ir_cbor: &[u8],
+    mpir: &[u8],
     zkir_json: &BTreeMap<String, String>,
     bzkir: &BTreeMap<String, Vec<u8>>,
     extra_keys: Option<&BTreeMap<String, Vec<u8>>>,
@@ -153,10 +153,7 @@ pub fn build_manifest_json(
 
     // `compiler/` directory (contract.mpir)
     let mut compiler_dir = BTreeMap::new();
-    compiler_dir.insert(
-        "contract.mpir".to_owned(),
-        manifest_file_entry(runtime_ir_cbor),
-    );
+    compiler_dir.insert("contract.mpir".to_owned(), manifest_file_entry(mpir));
     root.insert("compiler".to_owned(), manifest_dir_object(compiler_dir));
 
     // `zkir/` directory (<circuit>.zkir + <circuit>.bzkir)

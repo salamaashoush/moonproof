@@ -47,7 +47,7 @@ class Registry(witnesses: Witnesses) {
             "incrementBy" to "63bb885edc2ee03acde9234df171af113e67245b7920113d84d893321c26e9b1",
         )
         /** contract.mpir bytes, base64-encoded. */
-RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
+MPIR_BASE64: String = "<scrubbed>
 
         /** Deploy this contract on [chain] and return a typed handle. */
         suspend fun deploy(
@@ -77,8 +77,8 @@ RUNTIME_IR_CBOR_BASE64: String = "<scrubbed>
     }
 
     val witnessesCallback: Witnesses = witnesses
-    val runtimeIrCborBytes: ByteArray = Base64.getDecoder().decode(RUNTIME_IR_CBOR_BASE64)
-    private val executable: MoonVm = MoonVm.fromCborSlice(runtimeIrCborBytes, witnesses)
+    val mpirBytes: ByteArray = Base64.getDecoder().decode(MPIR_BASE64)
+    private val executable: MoonVm = MoonVm.fromCborSlice(mpirBytes, witnesses)
     private val ledgerSchemas: uniffi.moonproof.LedgerSchemasHandle = executable.ledgerSchemas()
     val circuits: RegistryCircuits = RegistryCircuits(executable)
     val impureCircuits: RegistryCircuits = circuits

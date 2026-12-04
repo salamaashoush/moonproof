@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use moonproof_compactc_runner::{ensure_runtime_ir_with_options, CompileOptions, CompileOutcome};
+use moonproof_compactc_runner::{ensure_mpir_with_options, CompileOptions, CompileOutcome};
 use moonproof_config::paths::{deps_dir, managed_dir};
 
 use crate::config::schema::ContractSection;
@@ -42,7 +42,7 @@ pub fn ensure_outputs(
             .output_dir
             .as_ref()
             .map_or_else(|| managed_dir(project_root, name), |d| project_root.join(d));
-        match ensure_runtime_ir_with_options(&out_dir, &source, &compile_opts)
+        match ensure_mpir_with_options(&out_dir, &source, &compile_opts)
             .with_context(|| format!("compactc step failed for `{name}`"))?
         {
             CompileOutcome::Compiled => compiled += 1,

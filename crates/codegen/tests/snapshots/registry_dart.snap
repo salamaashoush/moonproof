@@ -22,7 +22,7 @@ abstract final class Registry {
   static const Map<String, String> verifierKeyDigests = {
     'incrementBy': '63bb885edc2ee03acde9234df171af113e67245b7920113d84d893321c26e9b1',
   };
-runtimeIrCborBase64 = '<scrubbed>
+mpirBase64 = '<scrubbed>
 
   static Future<RegistryHandle> deploy(
     MoonproofChain chain, {
@@ -34,7 +34,7 @@ runtimeIrCborBase64 = '<scrubbed>
       MoonproofContractBinding.deploy(
         chain: chain,
         contractName: contractName,
-        runtimeIrCborBase64: runtimeIrCborBase64,
+        mpirBase64: mpirBase64,
         wrap: RegistryHandle.new,
         account: account,
         args: args,
@@ -51,7 +51,7 @@ runtimeIrCborBase64 = '<scrubbed>
       MoonproofContractBinding.join(
         chain: chain,
         contractName: contractName,
-        runtimeIrCborBase64: runtimeIrCborBase64,
+        mpirBase64: mpirBase64,
         address: address,
         wrap: RegistryHandle.new,
         privateState: privateState,

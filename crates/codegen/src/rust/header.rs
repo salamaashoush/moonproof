@@ -24,13 +24,13 @@ pub fn emit_header(typed: &TypedContractIR, ir_json_bytes: &[u8]) -> TokenStream
     let line2 = format!("source: contracts.{}", typed.contract_name);
     let line3 = format!(
         "compiler-version: {}  language-version: {}  runtime-version: {}",
-        typed.runtime_ir.compiler_version,
-        typed.runtime_ir.language_version,
-        typed.runtime_ir.runtime_version,
+        typed.moon_ir.compiler_version,
+        typed.moon_ir.language_version,
+        typed.moon_ir.runtime_version,
     );
     let line4 = format!(
         "schema-version: {}  ir_sha256: {}",
-        typed.runtime_ir.schema_version, ir_sha
+        typed.moon_ir.schema_version, ir_sha
     );
     let line5 = "Do not edit by hand. Re-run `moonproof codegen` after compactc.";
 
@@ -75,7 +75,7 @@ pub fn emit_use_block() -> TokenStream {
         use ::moonproof::__codegen::runtime::ledger_read;
         use ::moonproof::__codegen::runtime::compact_types as compact_rt;
         use ::moonproof::__codegen::runtime::{ContractRuntimeError, ContractState, InMemoryDB};
-        use ::moonproof::__codegen::runtime::runtime_ir::value::RuntimeValue;
+        use ::moonproof::__codegen::runtime::moon_ir::value::RuntimeValue;
     }
 }
 

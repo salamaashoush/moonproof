@@ -34,9 +34,9 @@ use crate::ir::{
 use crate::value::RuntimeValue;
 
 /// Parse a `MoonIr` directly from a CBOR byte slice.
-pub(crate) fn decode_runtime_ir_slice(bytes: &[u8]) -> Result<MoonIr> {
+pub(crate) fn decode_mpir_slice(bytes: &[u8]) -> Result<MoonIr> {
     let mut dec = CborSlice::new(bytes);
-    decode_runtime_ir(&mut dec)
+    decode_mpir(&mut dec)
 }
 
 #[derive(Clone, Copy)]
@@ -651,7 +651,7 @@ fn missing<T>(ctx: &str, field: &str) -> Result<T> {
 // Typed IR decoders
 // ===========================================================================
 
-fn decode_runtime_ir(d: &mut CborSlice<'_>) -> Result<MoonIr> {
+fn decode_mpir(d: &mut CborSlice<'_>) -> Result<MoonIr> {
     let mut schema_version = None;
     let mut compiler_version = None;
     let mut language_version = None;
@@ -2699,16 +2699,16 @@ fn decode_map_entry(d: &mut CborSlice<'_>) -> Result<MapEntry> {
 /// Encode a [`MoonIr`] directly to RFC 8949 CBOR bytes without Serde
 /// dispatch or `std::io::Write` overhead.
 #[must_use]
-pub fn encode_runtime_ir_vec(ir: &MoonIr) -> Vec<u8> {
+pub fn encode_mpir_vec(ir: &MoonIr) -> Vec<u8> {
     let mut out = Vec::with_capacity(4096);
-    encode_runtime_ir_into(ir, &mut out);
+    encode_mpir_into(ir, &mut out);
     out
 }
 
 /// Append a [`MoonIr`]'s RFC 8949 CBOR encoding into `out`.
-pub fn encode_runtime_ir_into(ir: &MoonIr, out: &mut Vec<u8>) {
+pub fn encode_mpir_into(ir: &MoonIr, out: &mut Vec<u8>) {
     let mut enc = CborEncoder { out };
-    enc.write_runtime_ir(ir);
+    enc.write_mpir(ir);
 }
 
 /// Encode a standalone [`RuntimeValue`] directly to RFC 8949 CBOR bytes.
@@ -2914,7 +2914,7 @@ impl CborEncoder<'_> {
         }
     }
 
-    fn write_runtime_ir(&mut self, ir: &MoonIr) {
+    fn write_mpir(&mut self, ir: &MoonIr) {
         let extra = usize::from(ir.frontend.is_some())
             + usize::from(ir.debug_info.is_some())
             + usize::from(ir.capabilities.is_some())
@@ -4398,7 +4398,7 @@ mod tests {
         enc.write_str("type-roles");
         enc.write_null();
 
-        let decoded = decode_runtime_ir_slice(&buf).expect("explicit null fields must decode");
+        let decoded = decode_mpir_slice(&buf).expect("explicit null fields must decode");
         assert_eq!(decoded.workflows, Vec::new());
         assert!(decoded.type_roles.is_empty());
     }

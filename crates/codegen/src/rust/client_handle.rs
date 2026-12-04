@@ -72,7 +72,7 @@ pub fn emit_client_handle(typed: &TypedContractIR) -> Result<TokenStream> {
     Ok(quote! {
         ::moonproof::__codegen::dapp::impl_typed_client_base! {
             contract_name = CONTRACT_NAME,
-            cbor = RUNTIME_IR_CBOR,
+            cbor = MPIR,
             args = #args_name,
             default_witnesses = #default_w,
             ledger = #ledger_name,
@@ -88,7 +88,7 @@ pub fn emit_client_handle(typed: &TypedContractIR) -> Result<TokenStream> {
 
 fn emit_ledger_view_delegates(typed: &TypedContractIR) -> Result<Vec<TokenStream>> {
     let mut out = Vec::new();
-    for f in &typed.runtime_ir.ledger {
+    for f in &typed.moon_ir.ledger {
         if !f.exported {
             continue;
         }
@@ -129,7 +129,7 @@ fn emit_ledger_view_delegates(typed: &TypedContractIR) -> Result<Vec<TokenStream
 
 fn emit_historic_merkle_helpers(typed: &TypedContractIR) -> Vec<TokenStream> {
     let mut out = Vec::new();
-    for (idx, f) in typed.runtime_ir.ledger.iter().enumerate() {
+    for (idx, f) in typed.moon_ir.ledger.iter().enumerate() {
         if !f.exported {
             continue;
         }
@@ -158,7 +158,7 @@ fn emit_historic_merkle_helpers(typed: &TypedContractIR) -> Vec<TokenStream> {
 
 fn emit_client_circuit_methods(typed: &TypedContractIR) -> Result<Vec<TokenStream>> {
     let mut out = Vec::new();
-    for c in &typed.runtime_ir.circuits {
+    for c in &typed.moon_ir.circuits {
         if !c.exported || !c.proof {
             continue;
         }

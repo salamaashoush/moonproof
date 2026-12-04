@@ -127,7 +127,7 @@ public final class ContractStateHandle {
 
 public final class Artifact {}
 
-public func artifactFromBytes(name: String, runtimeIr: Data, verifierKeys: [String: Data]) throws -> Artifact {
+public func artifactFromBytes(name: String, mpir: Data, verifierKeys: [String: Data]) throws -> Artifact {
     Artifact()
 }
 

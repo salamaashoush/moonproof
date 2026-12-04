@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
 use moonproof_codegen_core::{load_typed_contract_ir, TypedContractIR};
-pub(crate) use moonproof_config::paths::{contract_output_dir, locate_runtime_ir};
+pub(crate) use moonproof_config::paths::{contract_output_dir, locate_mpir};
 use moonproof_contracts::providers::{
     ErasedProviders, FacadeWalletProvider, FileSystemZkConfigProvider, InProcessProofProvider,
     IndexerPublicDataProvider, NodeClientMidnightProvider,
@@ -336,7 +336,7 @@ async fn execute_deploy_attempt(
         .map_err(|e| AttemptError::fatal("build-sentinels", e))?;
     let constructor_args = build_constructor_args(section, &typed, &sentinels)
         .map_err(|e| AttemptError::fatal("encode-constructor-args", e))?;
-    let executable = MoonVm::from_path(&plan.runtime_ir_path, Arc::new(moonproof_vm::NoWitnesses))
+    let executable = MoonVm::from_path(&plan.mpir_path, Arc::new(moonproof_vm::NoWitnesses))
         .with_context(|| format!("loading MoonVm for `{name}`"))
         .map_err(|e| AttemptError::fatal("load-executable", e))?;
     let planned = load_planned_circuits(&typed, &providers)
@@ -835,7 +835,7 @@ async fn load_planned_circuits(
     providers: &ErasedProviders,
 ) -> Result<Vec<PlannedCircuit>> {
     use moonproof_contracts::providers::ZkConfigProvider;
-    let ops = &typed.runtime_ir.constructor.register_operations;
+    let ops = &typed.moon_ir.constructor.register_operations;
     let mut out = Vec::with_capacity(ops.len());
     for circuit in ops {
         let id = CircuitId::new(circuit.clone());
@@ -944,7 +944,7 @@ pub(crate) fn build_constructor_args(
     sentinels: &dyn crate::contract_args::SentinelContext,
 ) -> Result<moonproof_ir::RuntimeValue> {
     use moonproof_ir::RuntimeValue;
-    let descriptors = &typed.runtime_ir.constructor.arguments;
+    let descriptors = &typed.moon_ir.constructor.arguments;
     if descriptors.is_empty() {
         if !section.constructor_args.is_empty() {
             bail!(
@@ -1045,7 +1045,7 @@ mod tests {
     fn typed_with_args(name: &str, args: Vec<moonproof_ir::ir::Argument>) -> TypedContractIR {
         use moonproof_codegen_core::ContentAddressedManifest;
         use moonproof_ir::ir::{Constructor, MoonIr, StateValue, Statement};
-        let runtime_ir = MoonIr {
+        let moon_ir = MoonIr {
             contracts: Vec::new(),
             schema_version: 1,
             compiler_version: "test".into(),
@@ -1075,7 +1075,7 @@ mod tests {
         TypedContractIR {
             contract_name: name.to_owned(),
             project_name: String::new(),
-            runtime_ir: std::sync::Arc::new(runtime_ir),
+            moon_ir: std::sync::Arc::new(moon_ir),
             descriptor_bindings: indexmap::IndexMap::default(),
             manifest: ContentAddressedManifest::default(),
         }

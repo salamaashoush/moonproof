@@ -57,7 +57,7 @@ abstract final class CurvePoints {
     'swapK1': '0c775452bc7caf7f1afc9252e5a3cbb6d1b1f994279a2c2c1216afa4f061966b',
     'swapR1': '276ea82208ba358b40966c63abf3216366b08cf3cd7f0d5d6da7ede0f8ce8e99',
   };
-runtimeIrCborBase64 = '<scrubbed>
+mpirBase64 = '<scrubbed>
 
   static Future<CurvePointsHandle> deploy(
     MoonproofChain chain, {
@@ -69,7 +69,7 @@ runtimeIrCborBase64 = '<scrubbed>
       MoonproofContractBinding.deploy(
         chain: chain,
         contractName: contractName,
-        runtimeIrCborBase64: runtimeIrCborBase64,
+        mpirBase64: mpirBase64,
         wrap: CurvePointsHandle.new,
         account: account,
         args: args,
@@ -86,7 +86,7 @@ runtimeIrCborBase64 = '<scrubbed>
       MoonproofContractBinding.join(
         chain: chain,
         contractName: contractName,
-        runtimeIrCborBase64: runtimeIrCborBase64,
+        mpirBase64: mpirBase64,
         address: address,
         wrap: CurvePointsHandle.new,
         privateState: privateState,

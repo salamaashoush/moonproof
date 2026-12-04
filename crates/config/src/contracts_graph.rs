@@ -25,7 +25,7 @@ pub type Result<T> = std::result::Result<T, CodegenError>;
 /// - every contract's `output_dir` (resolved against `project_root`)
 ///   exists if declared, otherwise the default `managed/<name>`
 ///   directory is checked;
-/// - every set `runtime_ir_sha256` matches the on-disk
+/// - every set `mpir_sha256` matches the on-disk
 ///   `contract.mpir` bytes.
 pub fn validate(cfg: &Config, project_root: &Path) -> Result<()> {
     for (name, c) in &cfg.contracts {
@@ -44,8 +44,8 @@ pub fn validate(cfg: &Config, project_root: &Path) -> Result<()> {
                 dir: out,
             });
         }
-        if let Some(declared) = &c.runtime_ir_sha256 {
-            let Some(target) = crate::paths::find_runtime_ir(&out) else {
+        if let Some(declared) = &c.mpir_sha256 {
+            let Some(target) = crate::paths::find_mpir(&out) else {
                 return Err(CodegenError::NoMoonIr(out));
             };
             let computed = hash_file(&target)?;
@@ -280,14 +280,14 @@ mod tests {
     }
 
     #[test]
-    fn validate_catches_runtime_ir_digest_mismatch() {
+    fn validate_catches_mpir_digest_mismatch() {
         let tmp = TempDir::new().unwrap();
         write_bytes(tmp.path(), "managed/token/contract.mpir", b"real");
         let mut contracts = BTreeMap::new();
         contracts.insert(
             "token".into(),
             ContractSection {
-                runtime_ir_sha256: Some("0".repeat(64)),
+                mpir_sha256: Some("0".repeat(64)),
                 ..Default::default()
             },
         );

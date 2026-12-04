@@ -306,7 +306,7 @@ fn append_privacy_diagnostics(
     allow: Vec<String>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let Some(ir) = load_runtime_ir(out_dir) else {
+    let Some(ir) = load_mpir(out_dir) else {
         return;
     };
     let contract_name = source_path.file_stem().map_or_else(
@@ -373,7 +373,7 @@ fn append_privacy_diagnostics(
     }
 }
 
-fn load_runtime_ir(out_dir: &Path) -> Option<MoonIr> {
+fn load_mpir(out_dir: &Path) -> Option<MoonIr> {
     let root_cbor = out_dir.join("contract.mpir");
     if root_cbor.is_file() {
         return moonproof_ir::from_path(&root_cbor).ok();

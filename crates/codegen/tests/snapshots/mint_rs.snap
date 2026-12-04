@@ -24,9 +24,9 @@ mod mint_impl {
     use ::moonproof::__codegen::runtime::{
         ContractRuntimeError, ContractState, InMemoryDB,
     };
-    use ::moonproof::__codegen::runtime::runtime_ir::value::RuntimeValue;
+    use ::moonproof::__codegen::runtime::moon_ir::value::RuntimeValue;
     ///Embedded runtime-ir CBOR for the `mint` contract — loaded by every deploy / join call so generated code is self-contained at runtime.
-    pub const RUNTIME_IR_CBOR: &[u8] = include_bytes!("mint.mpir");
+    pub const MPIR: &[u8] = include_bytes!("mint.mpir");
     ///Provable circuit names (the `register-operations` list from contract.mpir).
     pub const PROVABLE_CIRCUITS: &[&str] = &["mint"];
     ///User-facing contract identifier (the `[contracts.<name>]` key).
@@ -57,7 +57,7 @@ mod mint_impl {
     ::moonproof::__codegen::runtime::define_contract_wrapper! {
         #[doc =
         "Typed off-chain front-end for the `mint` contract wrapping `MoonVm<W>`."] pub
-        struct Mint < W : MintWitnesses >, cbor = RUNTIME_IR_CBOR
+        struct Mint < W : MintWitnesses >, cbor = MPIR
     }
     impl<W: MintWitnesses + Clone + 'static> Mint<W> {
         ///Run the `mint` circuit off-chain.
@@ -100,9 +100,9 @@ mod mint_impl {
         MintLedger { state, executable }
     }
     ::moonproof::__codegen::dapp::impl_typed_client_base! {
-        contract_name = CONTRACT_NAME, cbor = RUNTIME_IR_CBOR, args = MintArgs,
-        default_witnesses = DefaultMintWitnesses, ledger = MintLedger, ledger_fn =
-        ledger, ledger_view = MintLedgerView, client = MintClient,
+        contract_name = CONTRACT_NAME, cbor = MPIR, args = MintArgs, default_witnesses =
+        DefaultMintWitnesses, ledger = MintLedger, ledger_fn = ledger, ledger_view =
+        MintLedgerView, client = MintClient,
     }
     impl MintClient {
         ///Invoke the `mint` circuit and decode its typed result.

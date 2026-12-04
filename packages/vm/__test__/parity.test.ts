@@ -1,7 +1,7 @@
 /**
  * Shared Node NAPI + Browser WASM parity contract suite.
  *
- * Exercises the exact same contract lifecycle (`RuntimeIrHandle`,
+ * Exercises the exact same contract lifecycle (`MoonIrHandle`,
  * `MoonVm.initialize`, `executeCircuit`, `ContractStateHandle`) against
  * BOTH the NAPI native addon (`../index.js`) AND the WebAssembly build
  * (`../wasm/moonproof_vm_bindings_bg.*`), and asserts byte-for-byte
@@ -36,7 +36,7 @@ const WASM_BIN = join(
 interface RuntimeBackend {
   name: string;
   version(): string;
-  RuntimeIrHandle: {
+  MoonIrHandle: {
     fromCbor(bytes: Uint8Array): {
       compilerVersion(): string;
       circuitNames(): string[];
@@ -93,7 +93,7 @@ async function loadWasmBackend(): Promise<RuntimeBackend | null> {
   return {
     name: "wasm",
     version: bg.version,
-    RuntimeIrHandle: bg.RuntimeIrHandle as unknown as RuntimeBackend["RuntimeIrHandle"],
+    MoonIrHandle: bg.MoonIrHandle as unknown as RuntimeBackend["MoonIrHandle"],
     Witnesses: bg.Witnesses as unknown as RuntimeBackend["Witnesses"],
     MoonVm: bg.MoonVm as unknown as RuntimeBackend["MoonVm"],
     ContractStateHandle:
@@ -109,7 +109,7 @@ async function runCounterWorkflow(
 ) {
   expect(backend.version()).toMatch(/^\d+\.\d+\.\d+/);
 
-  const ir = backend.RuntimeIrHandle.fromCbor(CBOR);
+  const ir = backend.MoonIrHandle.fromCbor(CBOR);
   expect(ir.circuitNames()).toContain("increment");
   expect(ir.ledgerFieldNames()).toEqual(["round"]);
   expect(ir.witnessNames()).toEqual([]);
@@ -165,7 +165,7 @@ describe("Node NAPI vs Browser WASM runtime parity", () => {
     const napi: RuntimeBackend = {
       name: "napi",
       version: napiBackend.version,
-      RuntimeIrHandle: napiBackend.RuntimeIrHandle as unknown as RuntimeBackend["RuntimeIrHandle"],
+      MoonIrHandle: napiBackend.MoonIrHandle as unknown as RuntimeBackend["MoonIrHandle"],
       Witnesses: napiBackend.Witnesses as unknown as RuntimeBackend["Witnesses"],
       MoonVm: napiBackend.MoonVm as unknown as RuntimeBackend["MoonVm"],
       ContractStateHandle:

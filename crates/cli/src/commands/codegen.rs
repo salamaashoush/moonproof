@@ -374,13 +374,13 @@ fn emit_one(
         out_dir.to_path_buf()
     };
     let source_path = target_dir.join(&emitted.source_filename);
-    let runtime_ir_path = target_dir.join(&emitted.runtime_ir_filename);
+    let mpir_path = target_dir.join(&emitted.mpir_filename);
 
     write_if_changed_bytes(&source_path, emitted.source.as_bytes())
         .with_context(|| format!("writing {}", source_path.display()))?;
-    if !emitted.runtime_ir_cbor.is_empty() {
-        write_if_changed_bytes(&runtime_ir_path, &emitted.runtime_ir_cbor)
-            .with_context(|| format!("writing {}", runtime_ir_path.display()))?;
+    if !emitted.mpir.is_empty() {
+        write_if_changed_bytes(&mpir_path, &emitted.mpir)
+            .with_context(|| format!("writing {}", mpir_path.display()))?;
     }
     let lock_json = new_lock
         .to_json_string()
@@ -389,7 +389,7 @@ fn emit_one(
         .with_context(|| format!("writing {}", lock_path.display()))?;
 
     let circuit_count = typed
-        .runtime_ir
+        .moon_ir
         .circuits
         .iter()
         .filter(|c| c.exported && c.proof)
@@ -399,8 +399,8 @@ fn emit_one(
     Ok(format!(
         "{name}: {} circuits, {} ledger fields, {} witnesses ({manifest_summary}) -> {}",
         circuit_count,
-        typed.runtime_ir.ledger.len(),
-        typed.runtime_ir.witnesses.len(),
+        typed.moon_ir.ledger.len(),
+        typed.moon_ir.witnesses.len(),
         source_path.display(),
     ))
 }

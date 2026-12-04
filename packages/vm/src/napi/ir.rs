@@ -1,6 +1,6 @@
 //! Typed introspection over a parsed `contract.mpir`.
 //!
-//! Mirrors `crates/sdk-ffi/src/runtime_ir_introspection.rs`. Every
+//! Mirrors `crates/sdk-ffi/src/moon_ir_introspection.rs`. Every
 //! named entity in the IR (circuits, witnesses, natives, ledger
 //! fields, descriptors) is surfaced typed; the deeply-recursive tail
 //! (`TypeDescriptor` / Expression / Statement / `VmInstr`) rides as JSON
@@ -156,16 +156,16 @@ fn ledger_field_to_ffi(f: &RustLedgerField) -> Result<LedgerFieldInfo> {
 }
 
 // ============================================================================
-// RuntimeIrHandle
+// MoonIrHandle
 // ============================================================================
 
 #[napi]
-pub struct RuntimeIrHandle {
+pub struct MoonIrHandle {
     inner: Arc<MoonIr>,
 }
 
 #[napi]
-impl RuntimeIrHandle {
+impl MoonIrHandle {
     /// Load a `contract.mpir` from a UTF-8 file path.
     #[napi(factory)]
     pub fn from_path(
@@ -278,7 +278,7 @@ impl RuntimeIrHandle {
     #[napi]
     pub fn to_json(&self) -> Result<String> {
         serde_json::to_string(&*self.inner)
-            .map_err(|e| napi::Error::from_reason(format!("RuntimeIrHandle.to_json: {e}")))
+            .map_err(|e| napi::Error::from_reason(format!("MoonIrHandle.to_json: {e}")))
     }
 
     /// Typed signatures of every circuit.

@@ -24,7 +24,7 @@ use moonproof_contracts::{CallOptions, FeeBalancingConfig};
 use moonproof_prover::{EngineProvingProvider, ProverEngine};
 use moonproof_session::deployments::{deployment_cache_path, read_cache};
 use moonproof_session::wallet::{chain, unlock as session_unlock};
-use moonproof_vm::runtime_ir::RuntimeValue;
+use moonproof_vm::moon_ir::RuntimeValue;
 use moonproof_wallet::facade::FacadeState;
 use moonproof_wallet::session::{sync_wallet_fresh, ttl_from, NetworkConfig, WalletSession};
 use rand::rngs::OsRng;

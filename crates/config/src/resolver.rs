@@ -311,8 +311,8 @@ fn merge_contract(dst: &mut ContractSection, src: &ContractSection) {
     if !src.depends_on.is_empty() {
         dst.depends_on.clone_from(&src.depends_on);
     }
-    if src.runtime_ir_sha256.is_some() {
-        dst.runtime_ir_sha256.clone_from(&src.runtime_ir_sha256);
+    if src.mpir_sha256.is_some() {
+        dst.mpir_sha256.clone_from(&src.mpir_sha256);
     }
     if src.env_var.is_some() {
         dst.env_var.clone_from(&src.env_var);
@@ -620,7 +620,7 @@ mod tests {
                 ContractSection {
                     source: Some("contracts/registry.compact".to_owned()),
                     depends_on: vec!["issuer".to_owned()],
-                    runtime_ir_sha256: Some("deadbeef".to_owned()),
+                    mpir_sha256: Some("deadbeef".to_owned()),
                     ..Default::default()
                 },
             )]),
@@ -639,7 +639,7 @@ mod tests {
         assert_eq!(ps.account_id.as_deref(), Some("acct-1"));
         let contract = base.contracts.get("registry").unwrap();
         assert_eq!(contract.depends_on, vec!["issuer"]);
-        assert_eq!(contract.runtime_ir_sha256.as_deref(), Some("deadbeef"));
+        assert_eq!(contract.mpir_sha256.as_deref(), Some("deadbeef"));
         assert_eq!(
             read_dotted(&base, "codegen.out_dir").as_deref(),
             Some("crates/owl-midnight/src/contracts")

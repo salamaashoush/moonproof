@@ -206,11 +206,8 @@ fn run_codegen(
         };
         let dest = target_dir.join(&emitted.source_filename);
         std::fs::write(&dest, &emitted.source)?;
-        if !emitted.runtime_ir_cbor.is_empty() {
-            std::fs::write(
-                target_dir.join(&emitted.runtime_ir_filename),
-                &emitted.runtime_ir_cbor,
-            )?;
+        if !emitted.mpir.is_empty() {
+            std::fs::write(target_dir.join(&emitted.mpir_filename), &emitted.mpir)?;
         }
         let lock = moonproof_codegen_core::lock::IrLock::from_typed(&typed);
         let lock_path =

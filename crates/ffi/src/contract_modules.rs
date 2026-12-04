@@ -19,8 +19,8 @@ use moonproof_contracts::providers::{
 use moonproof_ledger::coin_structure::contract::ContractAddress;
 
 use crate::error::RuntimeError;
+use crate::moon_ir::MoonIrHandle;
 use crate::providers::ZkConfigProvider;
-use crate::runtime_ir::MoonIrHandle;
 
 fn address_of(bytes: &[u8]) -> Result<ContractAddress, RuntimeError> {
     let raw: [u8; 32] = bytes.try_into().map_err(|_| {

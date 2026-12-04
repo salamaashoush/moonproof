@@ -33,7 +33,7 @@ pub struct TypedContractIR {
     /// The full parsed IR.  Shared by reference so emitters can walk
     /// circuit bodies + ledger schemas + constructor metadata without
     /// extra allocation.
-    pub runtime_ir: Arc<MoonIr>,
+    pub moon_ir: Arc<MoonIr>,
 
     /// Per-descriptor Rust binding.  Iteration order matches the IR's
     /// `descriptors` table — emitters that walk the table produce
@@ -122,7 +122,7 @@ mod tests {
         TypedContractIR {
             contract_name: name.to_owned(),
             project_name: String::new(),
-            runtime_ir: Arc::new(ir),
+            moon_ir: Arc::new(ir),
             descriptor_bindings: IndexMap::new(),
             manifest: ContentAddressedManifest::default(),
         }

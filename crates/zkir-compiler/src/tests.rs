@@ -623,10 +623,7 @@ fn stateful_counter_and_map_adt_ops_and_manifest_integrity() {
 
     assert_manifest_file_entry(&manifest["zkir"]["bump_and_read.zkir"], zkir_str.as_bytes());
     assert_manifest_file_entry(&manifest["zkir"]["bump_and_read.bzkir"], bzkir_bytes);
-    assert_manifest_file_entry(
-        &manifest["compiler"]["contract.mpir"],
-        &artifacts.runtime_ir_cbor,
-    );
+    assert_manifest_file_entry(&manifest["compiler"]["contract.mpir"], &artifacts.mpir);
 }
 
 #[test]

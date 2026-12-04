@@ -43,7 +43,7 @@ use moonproof_contracts::{
 };
 use moonproof_dapp::{NetworkConfig, NetworkId, Session, WalletSessionBuilder};
 use moonproof_harness::sandbox::{Sandbox, SandboxBuilder};
-use moonproof_vm::runtime_ir::RuntimeValue;
+use moonproof_vm::moon_ir::RuntimeValue;
 use moonproof_vm::MoonVm;
 use moonproof_wallet::{
     fetch_chain_parameters,

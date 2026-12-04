@@ -1052,10 +1052,10 @@ pub fn load_artifact(path: String) -> anyhow::Result<Artifact> {
 )]
 pub fn artifact_from_bytes(
     name: String,
-    runtime_ir: Vec<u8>,
+    mpir: Vec<u8>,
     verifier_keys: HashMap<String, Vec<u8>>,
 ) -> anyhow::Result<Artifact> {
-    let inner = TkArtifact::from_bytes(&name, &runtime_ir, verifier_keys)?;
+    let inner = TkArtifact::from_bytes(&name, &mpir, verifier_keys)?;
     Ok(Artifact { inner })
 }
 

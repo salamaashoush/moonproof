@@ -265,8 +265,8 @@ pub fn emit(typed: &TypedContractIR) -> crate::Result<EmittedContract> {
     Ok(EmittedContract {
         source: s,
         source_filename: format!("{name}.swift"),
-        runtime_ir_cbor: Vec::new(),
-        runtime_ir_filename: format!("{name}.mpir"),
+        mpir: Vec::new(),
+        mpir_filename: format!("{name}.mpir"),
     })
 }
 
@@ -414,19 +414,19 @@ fn write_contract_class(
              public static let verifierKeyDigests: [String: String] = [\n{vk_lines}    \
              ]\n    \
              /// contract.mpir bytes, base64-encoded.\n    \
-             public static let runtimeIrCborBase64: String = \"{cbor_b64}\"\n\n    \
+             public static let mpirBase64: String = \"{cbor_b64}\"\n\n    \
              public let witnessesCallback: any Witnesses\n    \
-             public let runtimeIrCborBytes: Data\n    \
+             public let mpirBytes: Data\n    \
              private let executable: MoonVm\n    \
              private let ledgerSchemas: LedgerSchemasHandle\n    \
              public let circuits: {cap}Circuits\n\n    \
              public static func artifact() throws -> Artifact {{\n        \
-                 try artifactFromBase64(name: Self.contractName, base64: Self.runtimeIrCborBase64)\n    \
+                 try artifactFromBase64(name: Self.contractName, base64: Self.mpirBase64)\n    \
              }}\n\n    \
              public init(witnesses: any Witnesses) throws {{\n        \
                  self.witnessesCallback = witnesses\n        \
-                 let bytes = try decodeEmbeddedIr(Self.runtimeIrCborBase64)\n        \
-                 self.runtimeIrCborBytes = bytes\n        \
+                 let bytes = try decodeEmbeddedIr(Self.mpirBase64)\n        \
+                 self.mpirBytes = bytes\n        \
                  self.executable = try MoonVm.fromCborSlice(cbor: bytes, witnesses: witnesses)\n        \
                  self.ledgerSchemas = self.executable.ledgerSchemas()\n        \
                  self.circuits = {cap}Circuits(executable: self.executable)\n    \

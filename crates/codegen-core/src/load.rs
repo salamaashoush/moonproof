@@ -26,18 +26,18 @@ pub fn load_typed_contract_ir(contract_name: &str, contract_dir: &Path) -> Resul
     if !ir_path.exists() {
         return Err(CodegenError::NoMoonIr(contract_dir.to_path_buf()));
     }
-    let runtime_ir = moonproof_ir::from_path(&ir_path)?;
+    let moon_ir = moonproof_ir::from_path(&ir_path)?;
     let table = TypesTable::load();
     let mut resolver = Resolver::new(&table);
-    let descriptor_bindings = resolver.resolve_descriptor_table(&runtime_ir.descriptors)?;
+    let descriptor_bindings = resolver.resolve_descriptor_table(&moon_ir.descriptors)?;
     let manifest = ContentAddressedManifest::load_or_compute(
         contract_dir,
-        &runtime_ir.constructor.register_operations,
+        &moon_ir.constructor.register_operations,
     )?;
     Ok(TypedContractIR {
         contract_name: contract_name.to_owned(),
         project_name: String::new(),
-        runtime_ir: Arc::new(runtime_ir),
+        moon_ir: Arc::new(moon_ir),
         descriptor_bindings,
         manifest,
     })
@@ -49,14 +49,14 @@ pub fn load_typed_contract_ir(contract_name: &str, contract_dir: &Path) -> Resul
 pub fn load_typed_contract_ir_from_bytes(
     contract_name: &str,
     contract_dir: &Path,
-    runtime_ir_cbor: &[u8],
+    mpir: &[u8],
 ) -> Result<TypedContractIR> {
-    let runtime_ir = moonproof_ir::from_cbor_slice(runtime_ir_cbor)?;
+    let moon_ir = moonproof_ir::from_cbor_slice(mpir)?;
     let manifest = ContentAddressedManifest::load_or_compute(
         contract_dir,
-        &runtime_ir.constructor.register_operations,
+        &moon_ir.constructor.register_operations,
     )?;
-    typed_contract_ir(contract_name, runtime_ir, manifest)
+    typed_contract_ir(contract_name, moon_ir, manifest)
 }
 
 /// The typed view of a decoded runtime IR, with the manifest its keys
@@ -67,16 +67,16 @@ pub fn load_typed_contract_ir_from_bytes(
 /// When a type descriptor in the IR does not resolve.
 pub fn typed_contract_ir(
     contract_name: &str,
-    runtime_ir: moonproof_ir::MoonIr,
+    moon_ir: moonproof_ir::MoonIr,
     manifest: ContentAddressedManifest,
 ) -> Result<TypedContractIR> {
     let table = TypesTable::load();
     let mut resolver = Resolver::new(&table);
-    let descriptor_bindings = resolver.resolve_descriptor_table(&runtime_ir.descriptors)?;
+    let descriptor_bindings = resolver.resolve_descriptor_table(&moon_ir.descriptors)?;
     Ok(TypedContractIR {
         contract_name: contract_name.to_owned(),
         project_name: String::new(),
-        runtime_ir: Arc::new(runtime_ir),
+        moon_ir: Arc::new(moon_ir),
         descriptor_bindings,
         manifest,
     })
@@ -96,7 +96,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_runtime_ir_is_a_typed_error() {
+    fn missing_mpir_is_a_typed_error() {
         let tmp = tempfile::TempDir::new().unwrap();
         let err = load_typed_contract_ir("counter", tmp.path()).unwrap_err();
         assert!(matches!(err, CodegenError::NoMoonIr(_)), "{err:?}");
@@ -110,13 +110,13 @@ mod tests {
         assert!(
             (moonproof_ir::loader::MIN_SCHEMA_VERSION
                 ..=moonproof_ir::loader::SUPPORTED_SCHEMA_VERSION)
-                .contains(&t.runtime_ir.schema_version),
+                .contains(&t.moon_ir.schema_version),
             "fixture schema {} outside the supported range",
-            t.runtime_ir.schema_version,
+            t.moon_ir.schema_version,
         );
         assert_eq!(
             t.descriptor_bindings.len(),
-            t.runtime_ir.descriptors.len(),
+            t.moon_ir.descriptors.len(),
             "every descriptor resolved",
         );
         assert!(t.manifest.verifier_keys.contains_key("increment"));

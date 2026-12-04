@@ -94,14 +94,14 @@ pub fn contract_output_dir(
 
 /// The path of `contract.mpir` inside `contract_dir`.
 #[must_use]
-pub fn locate_runtime_ir(contract_dir: &Path) -> PathBuf {
+pub fn locate_mpir(contract_dir: &Path) -> PathBuf {
     contract_dir.join("contract.mpir")
 }
 
-/// Like [`locate_runtime_ir`], returning `None` when it does not exist.
+/// Like [`locate_mpir`], returning `None` when it does not exist.
 #[must_use]
-pub fn find_runtime_ir(contract_dir: &Path) -> Option<PathBuf> {
-    let path = locate_runtime_ir(contract_dir);
+pub fn find_mpir(contract_dir: &Path) -> Option<PathBuf> {
+    let path = locate_mpir(contract_dir);
     path.is_file().then_some(path)
 }
 

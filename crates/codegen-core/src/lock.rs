@@ -77,7 +77,7 @@ impl IrLock {
     #[must_use]
     pub fn from_typed(typed: &TypedContractIR) -> Self {
         let circuits = typed
-            .runtime_ir
+            .moon_ir
             .circuits
             .iter()
             .map(|c| CircuitLock {
@@ -96,7 +96,7 @@ impl IrLock {
             })
             .collect();
         let ledger = typed
-            .runtime_ir
+            .moon_ir
             .ledger
             .iter()
             .map(|f| LedgerLock {
@@ -105,7 +105,7 @@ impl IrLock {
             })
             .collect();
         let witnesses = typed
-            .runtime_ir
+            .moon_ir
             .witnesses
             .iter()
             .map(|w| WitnessLock {
@@ -148,10 +148,10 @@ impl IrLock {
         IrLock {
             schema_version: LOCK_SCHEMA_VERSION,
             contract_name: typed.contract_name.clone(),
-            compiler_version: typed.runtime_ir.compiler_version.clone(),
-            language_version: typed.runtime_ir.language_version.clone(),
-            runtime_version: typed.runtime_ir.runtime_version.clone(),
-            register_operations: typed.runtime_ir.constructor.register_operations.clone(),
+            compiler_version: typed.moon_ir.compiler_version.clone(),
+            language_version: typed.moon_ir.language_version.clone(),
+            runtime_version: typed.moon_ir.runtime_version.clone(),
+            register_operations: typed.moon_ir.constructor.register_operations.clone(),
             circuits,
             ledger,
             witnesses,

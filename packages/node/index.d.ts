@@ -108,7 +108,7 @@ export declare class Artifact {
   /** The directory its IR and keys were loaded from. */
   get contractDir(): string
   /** Load a compiled contract directly from its `contract.mpir` CBOR bytes. */
-  static fromBytes(name: string, runtimeIr: Uint8Array): Artifact
+  static fromBytes(name: string, mpir: Uint8Array): Artifact
   /**
    * Run the static `MP001`–`MP005` privacy auditor over this artifact's
    * runtime IR.
@@ -224,7 +224,7 @@ export declare class CircuitMaintenanceTx {
 
 /**
  * Compiled-contract handle. Construct once from the codegen-emitted
- * `Contract<PS, W>`'s `runtimeIrCborBytes` + `witnessesCallback`
+ * `Contract<PS, W>`'s `mpirBytes` + `witnessesCallback`
  * fields, then pass the same instance to [`deploy_contract`] /
  * [`find_deployed_contract`].
  *
@@ -235,12 +235,12 @@ export declare class CircuitMaintenanceTx {
  */
 export declare class CompiledContract {
   /**
-   * Compile from the codegen-emitted contract's `runtimeIrCborBytes`
+   * Compile from the codegen-emitted contract's `mpirBytes`
    * + `witnessesCallback` fields. The resulting handle is
    * reusable: pass it to both [`deploy_contract`] and
    * [`find_deployed_contract`] as needed.
    */
-  constructor(runtimeIrCborBytes: Uint8Array, witnessesCallback: (arg: WitnessInvokeArgs) => WitnessInvocation)
+  constructor(mpirBytes: Uint8Array, witnessesCallback: (arg: WitnessInvokeArgs) => WitnessInvocation)
   /**
    * Names of the IR's provable circuits (exported AND
    * proof-bearing).
@@ -417,7 +417,7 @@ export declare class ContractModule {
    * Build from the contract's `contract.mpir` bytes and its ZK
    * artifacts.
    */
-  constructor(runtimeIrCborBytes: Uint8Array, zkConfig: ZkConfigProvider)
+  constructor(mpirBytes: Uint8Array, zkConfig: ZkConfigProvider)
 }
 
 /**
@@ -1594,7 +1594,7 @@ export interface DappTxStatus {
  * unproven tx, new coins) are populated.
  *
  * Construct `compiled` once via [`CompiledContract::new`] from the
- * codegen-emitted contract's `runtimeIrCborBytes` +
+ * codegen-emitted contract's `mpirBytes` +
  * `witnessesCallback` fields; reuse for [`find_deployed_contract`]
  * against the same contract type.
  */

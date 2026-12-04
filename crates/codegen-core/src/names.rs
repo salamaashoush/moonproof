@@ -463,7 +463,7 @@ mod tests {
         TypedContractIR {
             contract_name: "demo".into(),
             project_name: String::new(),
-            runtime_ir: Arc::new(ir),
+            moon_ir: Arc::new(ir),
             descriptor_bindings: IndexMap::new(),
             manifest: ContentAddressedManifest::default(),
         }

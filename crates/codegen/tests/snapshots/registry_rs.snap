@@ -24,9 +24,9 @@ mod registry_impl {
     use ::moonproof::__codegen::runtime::{
         ContractRuntimeError, ContractState, InMemoryDB,
     };
-    use ::moonproof::__codegen::runtime::runtime_ir::value::RuntimeValue;
+    use ::moonproof::__codegen::runtime::moon_ir::value::RuntimeValue;
     ///Embedded runtime-ir CBOR for the `registry` contract — loaded by every deploy / join call so generated code is self-contained at runtime.
-    pub const RUNTIME_IR_CBOR: &[u8] = include_bytes!("registry.mpir");
+    pub const MPIR: &[u8] = include_bytes!("registry.mpir");
     ///Provable circuit names (the `register-operations` list from contract.mpir).
     pub const PROVABLE_CIRCUITS: &[&str] = &["incrementBy"];
     ///User-facing contract identifier (the `[contracts.<name>]` key).
@@ -55,7 +55,7 @@ mod registry_impl {
     ::moonproof::__codegen::runtime::define_contract_wrapper! {
         #[doc =
         "Typed off-chain front-end for the `registry` contract wrapping `MoonVm<W>`."]
-        pub struct Registry < W : RegistryWitnesses >, cbor = RUNTIME_IR_CBOR
+        pub struct Registry < W : RegistryWitnesses >, cbor = MPIR
     }
     impl<W: RegistryWitnesses + Clone + 'static> Registry<W> {
         ///Run the `incrementBy` circuit off-chain.
@@ -94,7 +94,7 @@ mod registry_impl {
         }
     }
     ::moonproof::__codegen::dapp::impl_typed_client_base! {
-        contract_name = CONTRACT_NAME, cbor = RUNTIME_IR_CBOR, args = RegistryArgs,
+        contract_name = CONTRACT_NAME, cbor = MPIR, args = RegistryArgs,
         default_witnesses = DefaultRegistryWitnesses, ledger = RegistryLedger, ledger_fn
         = ledger, ledger_view = RegistryLedgerView, client = RegistryClient,
     }

@@ -48,7 +48,6 @@ fn main() {
     std::fs::create_dir_all(&out_dir).expect("create out dir");
     let source_path = out_dir.join(&out.source_filename);
     std::fs::write(&source_path, &out.source).expect("write source");
-    std::fs::write(out_dir.join(&out.runtime_ir_filename), &out.runtime_ir_cbor)
-        .expect("write cbor");
+    std::fs::write(out_dir.join(&out.mpir_filename), &out.mpir).expect("write cbor");
     println!("{}", source_path.display());
 }

@@ -478,18 +478,18 @@ impl Client {
     ///
     /// If `managed_dir` is configured and contains `<managed_dir>/<contract_name>`,
     /// loads the full artifact (including verifier keys) from disk; otherwise
-    /// constructs the [`Artifact`] purely in memory from `runtime_ir_cbor` with
+    /// constructs the [`Artifact`] purely in memory from `mpir` with
     /// zero disk files required.
     pub async fn deploy_from_ir(
         &self,
         contract_name: &str,
-        runtime_ir_cbor: &[u8],
+        mpir: &[u8],
         args: RuntimeValue,
         witnesses: Arc<dyn Witnesses>,
     ) -> SdkResult<ContractHandle> {
         let artifact = match &self.inner.managed_dir {
             Some(dir) if dir.join(contract_name).is_dir() => self.load_artifact(contract_name)?,
-            _ => Artifact::from_bytes(contract_name, runtime_ir_cbor, HashMap::new())?,
+            _ => Artifact::from_bytes(contract_name, mpir, HashMap::new())?,
         };
         self.deploy_artifact(&artifact, args, witnesses).await
     }
@@ -525,14 +525,14 @@ impl Client {
         &self,
         contract_name: impl Into<String>,
         address_hex: impl Into<String>,
-        runtime_ir_cbor: &[u8],
+        mpir: &[u8],
         witnesses: Arc<dyn Witnesses>,
     ) -> SdkResult<ContractHandle> {
         let name = contract_name.into();
         let addr = address_hex.into();
         let addr_bytes = decode_hex32(&name, &addr)?;
         let executable = Arc::new(
-            MoonVm::from_cbor_slice(runtime_ir_cbor, Arc::new(DynWitnesses::new(witnesses)))
+            MoonVm::from_cbor_slice(mpir, Arc::new(DynWitnesses::new(witnesses)))
                 .map_err(|e| SdkError::Chain(format!("load IR for `{name}`: {e}")))?,
         );
         if let Backend::Network(net) = &self.inner.backend {
@@ -559,12 +559,12 @@ impl Client {
         &self,
         contract_name: impl Into<String>,
         address_hex: impl Into<String>,
-        runtime_ir_cbor: &[u8],
+        mpir: &[u8],
     ) -> SdkResult<()> {
         let name = contract_name.into();
         let addr = address_hex.into();
         let addr_bytes = decode_hex32(&name, &addr)?;
-        let executable = MoonVm::from_cbor_slice(runtime_ir_cbor, Arc::new(NoWitnesses))
+        let executable = MoonVm::from_cbor_slice(mpir, Arc::new(NoWitnesses))
             .map_err(|e| SdkError::Chain(format!("load IR for callee `{name}`: {e}")))?;
         if let Backend::Network(net) = &self.inner.backend {
             let mut guard = net

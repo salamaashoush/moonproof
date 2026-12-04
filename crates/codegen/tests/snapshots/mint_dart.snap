@@ -22,7 +22,7 @@ abstract final class Mint {
   static const Map<String, String> verifierKeyDigests = {
     'mint': 'c633e733a1a6cb99d86f5a5085afa746e898171eb975766fa6f1897503e4aa3c',
   };
-runtimeIrCborBase64 = '<scrubbed>
+mpirBase64 = '<scrubbed>
 
   static Future<MintHandle> deploy(
     MoonproofChain chain, {
@@ -34,7 +34,7 @@ runtimeIrCborBase64 = '<scrubbed>
       MoonproofContractBinding.deploy(
         chain: chain,
         contractName: contractName,
-        runtimeIrCborBase64: runtimeIrCborBase64,
+        mpirBase64: mpirBase64,
         wrap: MintHandle.new,
         account: account,
         args: args,
@@ -51,7 +51,7 @@ runtimeIrCborBase64 = '<scrubbed>
       MoonproofContractBinding.join(
         chain: chain,
         contractName: contractName,
-        runtimeIrCborBase64: runtimeIrCborBase64,
+        mpirBase64: mpirBase64,
         address: address,
         wrap: MintHandle.new,
         privateState: privateState,

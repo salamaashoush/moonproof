@@ -29,10 +29,10 @@ Artifact loadArtifact({required String path}) =>
 
 Artifact artifactFromBytes(
         {required String name,
-        required List<int> runtimeIr,
+        required List<int> mpir,
         required Map<String, Uint8List> verifierKeys}) =>
     MoonproofSdkBridge.instance.api.crateApiChainArtifactFromBytes(
-        name: name, runtimeIr: runtimeIr, verifierKeys: verifierKeys);
+        name: name, mpir: mpir, verifierKeys: verifierKeys);
 
 /// Open a fresh in-process simulator resolved from CWD or `MOONPROOF_PROJECT_ROOT`.
 Chain simulator() => MoonproofSdkBridge.instance.api.crateApiChainSimulator();

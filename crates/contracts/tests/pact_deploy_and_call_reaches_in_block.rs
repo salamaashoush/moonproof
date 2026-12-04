@@ -88,8 +88,7 @@ async fn compile_and_keygen_to_dir(
         .expect("write compiler/ + zkir/ artifacts");
 
     // Root `contract.mpir` + `keys/<circuit>.{prover,verifier}` + `compiler/contract-info.json`.
-    std::fs::write(root.join("contract.mpir"), &artifacts.runtime_ir_cbor)
-        .expect("write root contract.mpir");
+    std::fs::write(root.join("contract.mpir"), &artifacts.mpir).expect("write root contract.mpir");
 
     let keys_dir = root.join("keys");
     std::fs::create_dir_all(&keys_dir).expect("create keys/");

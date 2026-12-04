@@ -24,9 +24,9 @@ mod vault_impl {
     use ::moonproof::__codegen::runtime::{
         ContractRuntimeError, ContractState, InMemoryDB,
     };
-    use ::moonproof::__codegen::runtime::runtime_ir::value::RuntimeValue;
+    use ::moonproof::__codegen::runtime::moon_ir::value::RuntimeValue;
     ///Embedded runtime-ir CBOR for the `vault` contract — loaded by every deploy / join call so generated code is self-contained at runtime.
-    pub const RUNTIME_IR_CBOR: &[u8] = include_bytes!("vault.mpir");
+    pub const MPIR: &[u8] = include_bytes!("vault.mpir");
     ///Provable circuit names (the `register-operations` list from contract.mpir).
     pub const PROVABLE_CIRCUITS: &[&str] = &["deposit", "withdraw"];
     ///User-facing contract identifier (the `[contracts.<name>]` key).
@@ -67,7 +67,7 @@ mod vault_impl {
         }
     }
     impl ::std::convert::TryFrom<RuntimeValue> for types::Maybe {
-        type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
+        type Error = ::moonproof::__codegen::runtime::moon_ir::value::ValueProjectionError;
         fn try_from(value: RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
             let mut __obj = compact_rt::expect_object(value, "types::Maybe")?;
             Ok(types::Maybe {
@@ -87,7 +87,7 @@ mod vault_impl {
         }
     }
     impl ::std::convert::TryFrom<RuntimeValue> for types::ShieldedSendResult {
-        type Error = ::moonproof::__codegen::runtime::runtime_ir::value::ValueProjectionError;
+        type Error = ::moonproof::__codegen::runtime::moon_ir::value::ValueProjectionError;
         fn try_from(value: RuntimeValue) -> ::std::result::Result<Self, Self::Error> {
             let mut __obj = compact_rt::expect_object(
                 value,
@@ -127,7 +127,7 @@ mod vault_impl {
     ::moonproof::__codegen::runtime::define_contract_wrapper! {
         #[doc =
         "Typed off-chain front-end for the `vault` contract wrapping `MoonVm<W>`."] pub
-        struct Vault < W : VaultWitnesses >, cbor = RUNTIME_IR_CBOR
+        struct Vault < W : VaultWitnesses >, cbor = MPIR
     }
     impl<W: VaultWitnesses + Clone + 'static> Vault<W> {
         ///Run the `deposit` circuit off-chain.
@@ -182,9 +182,9 @@ mod vault_impl {
         VaultLedger { state, executable }
     }
     ::moonproof::__codegen::dapp::impl_typed_client_base! {
-        contract_name = CONTRACT_NAME, cbor = RUNTIME_IR_CBOR, args = VaultArgs,
-        default_witnesses = DefaultVaultWitnesses, ledger = VaultLedger, ledger_fn =
-        ledger, ledger_view = VaultLedgerView, client = VaultClient,
+        contract_name = CONTRACT_NAME, cbor = MPIR, args = VaultArgs, default_witnesses =
+        DefaultVaultWitnesses, ledger = VaultLedger, ledger_fn = ledger, ledger_view =
+        VaultLedgerView, client = VaultClient,
     }
     impl VaultClient {
         ///Invoke the `deposit` circuit and decode its typed result.

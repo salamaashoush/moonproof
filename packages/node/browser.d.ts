@@ -48,7 +48,7 @@ export class Artifact<S extends ContractShape = UntypedContract> implements Comp
    */
   static fromBytes<S extends ContractShape = UntypedContract>(
     name: string,
-    runtimeIr: Uint8Array,
+    mpir: Uint8Array,
     verifierKeys: Record<string, Uint8Array>,
     baseUrl?: string,
   ): Artifact<S>;

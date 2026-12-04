@@ -193,7 +193,7 @@ abstract final class MoonproofContractBinding {
   static Future<H> deploy<H extends MoonproofContractHandle>({
     required MoonproofChain chain,
     required String contractName,
-    required String runtimeIrCborBase64,
+    required String mpirBase64,
     required H Function(MoonproofContract) wrap,
     String? account,
     Object? args,
@@ -209,7 +209,7 @@ abstract final class MoonproofContractBinding {
         args: encodedArgs,
         privateState: privateState,
         witnesses: witnesses,
-        runtimeIrCborBase64: runtimeIrCborBase64,
+        mpirBase64: mpirBase64,
       ),
     );
     return wrap(contract);
@@ -218,7 +218,7 @@ abstract final class MoonproofContractBinding {
   static Future<H> join<H extends MoonproofContractHandle>({
     required MoonproofChain chain,
     required String contractName,
-    required String runtimeIrCborBase64,
+    required String mpirBase64,
     required String address,
     required H Function(MoonproofContract) wrap,
     Object? privateState,
@@ -229,7 +229,7 @@ abstract final class MoonproofContractBinding {
       address,
       privateState: privateState,
       witnesses: witnesses,
-      runtimeIrCborBase64: runtimeIrCborBase64,
+      mpirBase64: mpirBase64,
     );
     return wrap(contract);
   }

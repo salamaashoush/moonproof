@@ -722,7 +722,7 @@ macro_rules! define_contract_wrapper {
                 $crate::ContractRuntimeError,
             > {
                 self.executable
-                    .initialize(ctx, $crate::runtime_ir::RuntimeValue::Null)
+                    .initialize(ctx, $crate::moon_ir::RuntimeValue::Null)
                     .await
             }
         }

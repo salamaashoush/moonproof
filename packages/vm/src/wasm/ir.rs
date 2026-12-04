@@ -1,4 +1,4 @@
-//! wasm bindings for `RuntimeIrHandle` — parsed contract.mpir with
+//! wasm bindings for `MoonIrHandle` — parsed contract.mpir with
 //! introspection. Mirrors `crate::napi::ir`.
 
 use std::sync::Arc;
@@ -7,16 +7,16 @@ use moonproof_ir::MoonIr;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
-pub struct RuntimeIrHandle {
+pub struct MoonIrHandle {
     inner: Arc<MoonIr>,
 }
 
 #[wasm_bindgen]
-impl RuntimeIrHandle {
+impl MoonIrHandle {
     #[wasm_bindgen(js_name = "fromCbor")]
-    pub fn from_cbor(bytes: &[u8]) -> Result<RuntimeIrHandle, JsValue> {
+    pub fn from_cbor(bytes: &[u8]) -> Result<MoonIrHandle, JsValue> {
         let ir = moonproof_ir::from_cbor_slice(bytes)
-            .map_err(|e| JsValue::from_str(&format!("RuntimeIrHandle.fromCbor: {e}")))?;
+            .map_err(|e| JsValue::from_str(&format!("MoonIrHandle.fromCbor: {e}")))?;
         Ok(Self {
             inner: Arc::new(ir),
         })
@@ -93,6 +93,6 @@ impl RuntimeIrHandle {
     /// inspection aid.
     pub fn to_json(&self) -> Result<String, JsValue> {
         serde_json::to_string(&*self.inner)
-            .map_err(|e| JsValue::from_str(&format!("RuntimeIrHandle.to_json: {e}")))
+            .map_err(|e| JsValue::from_str(&format!("MoonIrHandle.to_json: {e}")))
     }
 }

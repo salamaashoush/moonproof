@@ -87,7 +87,7 @@ void main() {
 
     final contract = await chain.deploy(
       'counter',
-      options: DeployOptions(runtimeIrCborBase64: b64),
+      options: DeployOptions(mpirBase64: b64),
     );
     expect(contract.name, 'counter');
     expect((await contract.read('round')).toNative(), BigInt.zero);
