@@ -6,6 +6,7 @@ import barq from "@barqjs/vite";
 import { defineConfig, type PluginOption } from "vite";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
+const BARQ_ROOT = fileURLToPath(new URL("../../barq", import.meta.url));
 const FIXTURES_ROOT = path.join(REPO_ROOT, "crates", "test-fixtures", "contracts");
 
 const ARTIFACT_MIME: Record<string, string> = {
@@ -108,8 +109,8 @@ export default defineConfig({
   ],
   server: {
     fs: {
-      // Allow serving workspace packages and repo fixtures.
-      allow: [REPO_ROOT],
+      // Allow serving workspace packages, repo fixtures and the linked barq checkout.
+      allow: [REPO_ROOT, BARQ_ROOT],
     },
   },
   optimizeDeps: {
