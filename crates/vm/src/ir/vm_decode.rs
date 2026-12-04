@@ -430,8 +430,7 @@ fn decode_path_elt(value: &Value, scope: &EvalScope<'_>) -> Result<Key> {
                     .get("value")
                     .ok_or_else(|| IrDriverError::InvalidIr("align missing 'value'".into()))?;
                 let bytes = obj.get("bytes").and_then(Value::as_u64).unwrap_or(1);
-                let n = json_as_u128(v)?;
-                let av = align_value_with_bytes(n, bytes)?;
+                let av = align_value_with_bytes(v, bytes)?;
                 Ok(Key::Value(checked_key(av)?))
             }
             "stack" => Ok(Key::Stack),
@@ -446,8 +445,9 @@ fn decode_path_elt(value: &Value, scope: &EvalScope<'_>) -> Result<Key> {
                     let av = encode_ref_with_type_value(type_obj, &resolved)?;
                     Ok(Key::Value(checked_key(av)?))
                 } else {
-                    let n = json_as_u128(&resolved)?;
-                    Ok(Key::Value(checked_key(align_value_with_bytes(n, 1)?)?))
+                    Ok(Key::Value(checked_key(align_value_with_bytes(
+                        &resolved, 1,
+                    )?)?))
                 }
             }
             other => Err(IrDriverError::unimplemented(format!(
@@ -577,8 +577,7 @@ fn decode_aligned_value(value: &Value, scope: &EvalScope<'_>) -> Result<AlignedV
                 .get("value")
                 .ok_or_else(|| IrDriverError::InvalidIr("align missing 'value'".into()))?;
             let bytes = obj.get("bytes").and_then(Value::as_u64).unwrap_or(1);
-            let n = json_as_u128(v)?;
-            align_value_with_bytes(n, bytes)
+            align_value_with_bytes(v, bytes)
         }
         "ref" => {
             let type_obj = obj.get("type").ok_or_else(|| {
@@ -733,21 +732,29 @@ pub(crate) fn checked_key(av: AlignedValue) -> Result<AlignedValueChecked> {
     })
 }
 
-/// Build an `AlignedValue` from a u128 with a specific byte width.
-fn align_value_with_bytes(value: u128, bytes: u64) -> Result<AlignedValue> {
-    let too_wide = |_| {
-        IrDriverError::TypeMismatch(format!("align value {value} does not fit in {bytes} bytes"))
-    };
-    match bytes {
-        1 => Ok(AlignedValue::from(u8::try_from(value).map_err(too_wide)?)),
-        2 => Ok(AlignedValue::from(u16::try_from(value).map_err(too_wide)?)),
-        4 => Ok(AlignedValue::from(u32::try_from(value).map_err(too_wide)?)),
-        8 => Ok(AlignedValue::from(u64::try_from(value).map_err(too_wide)?)),
-        16 => Ok(AlignedValue::from(value)),
-        other => Err(IrDriverError::unimplemented(format!(
-            "align width {other} bytes"
-        ))),
+/// Build a one-atom `AlignedValue` of `bytes` bytes holding `value`,
+/// the shape an `align` VM operand spells.
+fn align_value_with_bytes(value: &Value, bytes: u64) -> Result<AlignedValue> {
+    let n = super::curve::value_as_u256(value, "align value")?;
+    let length = u32::try_from(bytes)
+        .ok()
+        .filter(|&l| (1..=32).contains(&l))
+        .ok_or_else(|| IrDriverError::InvalidIr(format!("align width {bytes} bytes")))?;
+    if length < 32 && n >> (8 * length) != ethnum::U256::ZERO {
+        return Err(IrDriverError::TypeMismatch(format!(
+            "align value {n} does not fit in {bytes} bytes"
+        )));
     }
+    let atom =
+        moonproof_ledger::base_crypto::fab::ValueAtom(n.to_le_bytes()[..length as usize].to_vec())
+            .normalize();
+    AlignedValue::new(
+        moonproof_ledger::base_crypto::fab::Value(vec![atom]),
+        moonproof_ledger::base_crypto::fab::Alignment::singleton(
+            moonproof_ledger::base_crypto::fab::AlignmentAtom::Bytes { length },
+        ),
+    )
+    .ok_or_else(|| IrDriverError::TypeMismatch(format!("align value {n} in {bytes} bytes")))
 }
 
 // ===========================================================================
@@ -1548,8 +1555,7 @@ fn compile_path_elt(value: &Value) -> Result<CompiledPathKey> {
                 .get("value")
                 .ok_or_else(|| IrDriverError::InvalidIr("align missing 'value'".into()))?;
             let bytes = obj.get("bytes").and_then(Value::as_u64).unwrap_or(1);
-            let n = json_as_u128(v)?;
-            let av = align_value_with_bytes(n, bytes)?;
+            let av = align_value_with_bytes(v, bytes)?;
             Ok(CompiledPathKey::Static(Key::Value(checked_key(av)?)))
         }
         "stack" => Ok(CompiledPathKey::Static(Key::Stack)),
@@ -1563,7 +1569,7 @@ fn compile_path_elt(value: &Value) -> Result<CompiledPathKey> {
                 let av = if let Some(ref p) = plan {
                     p.encode(&val)?
                 } else {
-                    align_value_with_bytes(json_as_u128(&val)?, 1)?
+                    align_value_with_bytes(&val, 1)?
                 };
                 return Ok(CompiledPathKey::Static(Key::Value(checked_key(av)?)));
             }
@@ -1716,9 +1722,8 @@ fn compile_aligned_value(value: &Value) -> Result<CompiledAlignedValue> {
                 .get("value")
                 .ok_or_else(|| IrDriverError::InvalidIr("align missing 'value'".into()))?;
             let bytes = obj.get("bytes").and_then(Value::as_u64).unwrap_or(1);
-            let n = json_as_u128(v)?;
             Ok(CompiledAlignedValue::Static(align_value_with_bytes(
-                n, bytes,
+                v, bytes,
             )?))
         }
         "ref" => {
@@ -1876,7 +1881,7 @@ impl CompiledPathKey {
                 let av = if let Some(p) = plan {
                     p.encode(&resolved)?
                 } else {
-                    align_value_with_bytes(json_as_u128(&resolved)?, 1)?
+                    align_value_with_bytes(&resolved, 1)?
                 };
                 Ok(Key::Value(checked_key(av)?))
             }

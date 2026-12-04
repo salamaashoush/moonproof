@@ -317,32 +317,42 @@ pub fn encode_default(descriptor: &TypeDescriptor) -> Result<AlignedValue> {
     }
 }
 
-/// Encode a Uint literal sized by its `maxval`. Picks the alignment
-/// width matching the JS backend's `_descriptor_N`-emit convention:
-/// `≤ u8::MAX` → 1 byte, `≤ u16::MAX` → 2 bytes, `≤ u32::MAX` → 4
-/// bytes, `≤ u64::MAX` → 8 bytes, otherwise 16 bytes.
+/// The bytes a `Uint` with bound `maxval` occupies: the fewest that
+/// hold `maxval`, and at least one, as compactc sizes
+/// `CompactTypeUnsignedInteger`.
+#[must_use]
+pub fn uint_byte_length(maxval: ethnum::U256) -> u32 {
+    (256 - maxval.leading_zeros()).div_ceil(8).max(1)
+}
+
+fn uint_bound(maxval: &moonproof_ir::ir::IntLit) -> Result<ethnum::U256> {
+    maxval
+        .as_u256()
+        .ok_or_else(|| IrDriverError::TypeMismatch(format!("Uint maxval {maxval} is negative")))
+}
+
+/// Encode a `Uint` value as one atom of [`uint_byte_length`] bytes.
 pub fn encode_uint(maxval: &moonproof_ir::ir::IntLit, value: &Value) -> Result<AlignedValue> {
-    let max = maxval
-        .as_u128()
-        .ok_or_else(|| IrDriverError::TypeMismatch(format!("Uint maxval {maxval} out of u128")))?;
-    let v = json_as_u128(value)?;
-    let exceeds = || IrDriverError::TypeMismatch(format!("value {v} exceeds Uint maxval {max}"));
+    let max = uint_bound(maxval)?;
+    let v = super::curve::value_as_u256(value, "Uint")?;
     if v > max {
-        return Err(exceeds());
+        return Err(IrDriverError::TypeMismatch(format!(
+            "value {v} exceeds Uint maxval {max}"
+        )));
     }
-    if max <= u128::from(u8::MAX) {
-        Ok(AlignedValue::from(u8::try_from(v).map_err(|_| exceeds())?))
-    } else if max <= u128::from(u16::MAX) {
-        Ok(AlignedValue::from(u16::try_from(v).map_err(|_| exceeds())?))
-    } else if max <= u128::from(u32::MAX) {
-        Ok(AlignedValue::from(u32::try_from(v).map_err(|_| exceeds())?))
-    } else if max <= u128::from(u64::MAX) {
-        Ok(AlignedValue::from(u64::try_from(v).map_err(|_| exceeds())?))
-    } else {
-        // Use the native 128-bit encoding via the From impl, which
-        // produces a 16-byte alignment.
-        Ok(AlignedValue::from(v))
-    }
+    let length = uint_byte_length(max);
+    let atom =
+        moonproof_ledger::base_crypto::fab::ValueAtom(v.to_le_bytes()[..length as usize].to_vec())
+            .normalize();
+    AlignedValue::new(
+        moonproof_ledger::base_crypto::fab::Value(vec![atom]),
+        moonproof_ledger::base_crypto::fab::Alignment::singleton(
+            moonproof_ledger::base_crypto::fab::AlignmentAtom::Bytes { length },
+        ),
+    )
+    .ok_or_else(|| {
+        IrDriverError::TypeMismatch(format!("Uint value {v} does not fit {length} bytes"))
+    })
 }
 
 /// Encode a `Field` literal as an `AlignedValue` with
@@ -558,36 +568,31 @@ fn decode_uint(
     maxval: &moonproof_ir::ir::IntLit,
     atom: &moonproof_ledger::base_crypto::fab::ValueAtom,
 ) -> Result<Value> {
-    let max = maxval
-        .as_u128()
-        .ok_or_else(|| IrDriverError::TypeMismatch(format!("Uint maxval out of u128: {maxval}")))?;
-    let n: u128 = if max <= u128::from(u8::MAX) {
-        u128::from(
-            u8::try_from(atom)
-                .map_err(|e| IrDriverError::TypeMismatch(format!("uint→u8 decode: {e:?}")))?,
-        )
-    } else if max <= u128::from(u16::MAX) {
-        u128::from(
-            u16::try_from(atom)
-                .map_err(|e| IrDriverError::TypeMismatch(format!("uint→u16 decode: {e:?}")))?,
-        )
-    } else if max <= u128::from(u32::MAX) {
-        u128::from(
-            u32::try_from(atom)
-                .map_err(|e| IrDriverError::TypeMismatch(format!("uint→u32 decode: {e:?}")))?,
-        )
-    } else if max <= u128::from(u64::MAX) {
-        u128::from(
-            u64::try_from(atom)
-                .map_err(|e| IrDriverError::TypeMismatch(format!("uint→u64 decode: {e:?}")))?,
-        )
-    } else {
-        u128::try_from(atom)
-            .map_err(|e| IrDriverError::TypeMismatch(format!("uint→u128 decode: {e:?}")))?
-    };
+    let max = uint_bound(maxval)?;
+    let length = uint_byte_length(max) as usize;
+    if atom.0.len() > length {
+        return Err(IrDriverError::TypeMismatch(format!(
+            "Uint atom of {} bytes exceeds its {length}-byte bound",
+            atom.0.len()
+        )));
+    }
+    let mut le = [0u8; 32];
+    le[..atom.0.len()].copy_from_slice(&atom.0);
+    let n = ethnum::U256::from_le_bytes(le);
+    if n > max {
+        return Err(IrDriverError::TypeMismatch(format!(
+            "decoded Uint {n} exceeds maxval {max}"
+        )));
+    }
+    Ok(uint_value_u256(n))
+}
+
+/// A `Uint` value as the interpreter holds it: an integer while it fits
+/// `u64`, its decimal string beyond.
+pub(crate) fn uint_value_u256(n: ethnum::U256) -> Value {
     match u64::try_from(n) {
-        Ok(n) => Ok(Value::Int(i128::from(n))),
-        Err(_) => Ok(Value::String(n.to_string())),
+        Ok(small) => Value::Int(i128::from(small)),
+        Err(_) => Value::String(n.to_string()),
     }
 }
 
@@ -763,33 +768,12 @@ pub fn json_as_u128(value: &Value) -> Result<u128> {
 // Pre-compiled FAB encoding plans (cached Alignment + zero-concat atom writer)
 // ===========================================================================
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum UintWidth {
-    U8,
-    U16,
-    U32,
-    U64,
-    U128,
-}
-
-impl UintWidth {
-    const fn byte_len(self) -> u32 {
-        match self {
-            Self::U8 => 1,
-            Self::U16 => 2,
-            Self::U32 => 4,
-            Self::U64 => 8,
-            Self::U128 => 16,
-        }
-    }
-}
-
 #[derive(Debug, Clone)]
 enum FabNode {
     Bool,
     Uint {
-        max: u128,
-        width: UintWidth,
+        max: ethnum::U256,
+        length: u32,
     },
     Bytes {
         length: u32,
@@ -1066,31 +1050,16 @@ fn compile_fab_node(
             Some(FabNode::Bool)
         }
         TypeDescriptor::Uint { maxval, .. } => {
-            let max = maxval.as_u128()?;
-            let width = if max <= u128::from(u8::MAX) {
-                UintWidth::U8
-            } else if max <= u128::from(u16::MAX) {
-                UintWidth::U16
-            } else if max <= u128::from(u32::MAX) {
-                UintWidth::U32
-            } else if max <= u128::from(u64::MAX) {
-                UintWidth::U64
-            } else {
-                UintWidth::U128
-            };
-            push_atom(
-                segments,
-                AlignmentAtom::Bytes {
-                    length: width.byte_len(),
-                },
-            );
-            Some(FabNode::Uint { max, width })
+            let max = maxval.as_u256()?;
+            let length = uint_byte_length(max);
+            push_atom(segments, AlignmentAtom::Bytes { length });
+            Some(FabNode::Uint { max, length })
         }
         TypeDescriptor::Counter => {
             push_atom(segments, AlignmentAtom::Bytes { length: 8 });
             Some(FabNode::Uint {
-                max: u128::from(u64::MAX),
-                width: UintWidth::U64,
+                max: ethnum::U256::from(u64::MAX),
+                length: 8,
             })
         }
         TypeDescriptor::Bytes { length } => {
@@ -1286,15 +1255,15 @@ impl FabNode {
                 }));
                 Ok(())
             }
-            Self::Uint { max, width } => {
-                let v = json_as_u128(value)?;
+            Self::Uint { max, length } => {
+                let v = super::curve::value_as_u256(value, "Uint")?;
                 if v > *max {
                     return Err(IrDriverError::TypeMismatch(format!(
                         "value {v} exceeds Uint maxval {max}"
                     )));
                 }
                 let le = v.to_le_bytes();
-                push_le_trimmed(&le[..width.byte_len() as usize], atoms);
+                push_le_trimmed(&le[..*length as usize], atoms);
                 Ok(())
             }
             Self::Bytes { length } => encode_bytes_into(*length, value, atoms),

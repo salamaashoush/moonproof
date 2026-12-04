@@ -20,6 +20,10 @@ pub mod ser;
 pub mod value;
 
 pub use de::{FromValueError, from_runtime_value};
+
+/// The local an `emit` binds its evaluated payload to while its VM ops
+/// run; the ops read the payload through a reference to it.
+pub const EMIT_PAYLOAD_VAR: &str = "__emit_payload";
 pub use error::{IrError, Result};
 pub use ir::{
     AdtOpInvocation, Argument, CapabilitiesMeta, CapabilityDef, CapabilityKind, CircuitBody,

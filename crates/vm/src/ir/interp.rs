@@ -998,21 +998,16 @@ fn eval_cast_from_field(
 ) -> Result<Value> {
     let v = eval_expression(state, value)?;
     let n = super::curve::value_as_u256(&v, "cast-from-field operand")?;
-    let max = maxval.as_u128().ok_or_else(|| {
-        IrDriverError::TypeMismatch(format!("cast-from-field maxval out of u128: {maxval}"))
+    let max = maxval.as_u256().ok_or_else(|| {
+        IrDriverError::TypeMismatch(format!("cast-from-field maxval is negative: {maxval}"))
     })?;
-    if n > ethnum::U256::from(max) {
+    if n > max {
         return Err(IrDriverError::VmOp(format!(
             "cast from Field or Uint value to smaller Uint value failed: \
              {n} is greater than {max}"
         )));
     }
-    let small = u128::from_le_bytes(
-        n.to_le_bytes()[..16]
-            .try_into()
-            .map_err(|_| IrDriverError::TypeMismatch("cast-from-field result slice".to_owned()))?,
-    );
-    Ok(uint_value(small))
+    Ok(super::descriptor::uint_value_u256(n))
 }
 
 fn eval_adt_op_tracked(
@@ -1053,7 +1048,17 @@ fn eval_emit(
             encoded.len()
         )));
     }
-    let events = run_vm_ops(state, vm_ops).map_err(|e| {
+    let shadowed = state
+        .locals
+        .insert(moonproof_ir::EMIT_PAYLOAD_VAR.to_owned(), payload_value);
+    let events = run_vm_ops(state, vm_ops);
+    match shadowed {
+        Some(v) => state
+            .locals
+            .insert(moonproof_ir::EMIT_PAYLOAD_VAR.to_owned(), v),
+        None => state.locals.remove(moonproof_ir::EMIT_PAYLOAD_VAR),
+    };
+    let events = events.map_err(|e| {
         IrDriverError::VmOp(format!(
             "emit (version {event_version}, tag {event_tag}) vm-ops failed: {e}"
         ))
@@ -1183,7 +1188,14 @@ fn eval_cast_from_enum(
             }
         }
     }
-    Ok(Value::Int(i128::from(idx as u64)))
+    if matches!(to, TypeDescriptor::Uint { .. }) {
+        Ok(Value::Int(i128::from(idx as u64)))
+    } else {
+        // A field holds its value as 32 little-endian bytes.
+        Ok(Value::Bytes(
+            ethnum::U256::from(idx as u64).to_le_bytes().to_vec(),
+        ))
+    }
 }
 
 fn eval_cast_to_enum(
@@ -1195,7 +1207,8 @@ fn eval_cast_to_enum(
     // matching enum variant. The Compact runtime emits a
     // bounds check at the source level; we mirror that here.
     let v = eval_expression(state, value)?;
-    let idx = super::descriptor::json_as_u128(&v)? as usize;
+    let tag = super::curve::value_as_u256(&v, "cast-to-enum")?;
+    let idx = usize::try_from(tag).unwrap_or(usize::MAX);
     let elements = match to {
         TypeDescriptor::Enum { elements, .. } => elements,
         other => {
@@ -1308,27 +1321,18 @@ fn eval_cast_from_bytes(
         }
         TypeDescriptor::Uint { maxval, .. } => {
             // Per `convertBytesToUint`: read LE, verify ≤ maxval.
-            let max = maxval.as_u128().ok_or_else(|| {
+            let max = maxval.as_u256().ok_or_else(|| {
                 IrDriverError::TypeMismatch(format!(
-                    "cast-from-bytes Uint maxval out of u128: {maxval}"
+                    "cast-from-bytes Uint maxval is negative: {maxval}"
                 ))
             })?;
-            // Build the integer value LE.
-            if bytes.len() > 16 {
-                return Err(IrDriverError::unimplemented(format!(
-                    "cast-from-bytes Bytes<{}> -> Uint exceeds u128 (would need bignum)",
-                    bytes.len()
-                )));
-            }
-            let mut buf = [0u8; 16];
-            buf[..bytes.len()].copy_from_slice(&bytes);
-            let n = u128::from_le_bytes(buf);
+            let n = super::curve::value_as_u256(&Value::Bytes(bytes), "cast-from-bytes")?;
             if n > max {
                 return Err(IrDriverError::TypeMismatch(format!(
                     "cast-from-bytes: value {n} exceeds Uint maxval {max}"
                 )));
             }
-            Ok(uint_value(n))
+            Ok(super::descriptor::uint_value_u256(n))
         }
         TypeDescriptor::Bytes { length: target_len } => {
             // Bytes<N> -> Bytes<M> is a width re-tag (N must equal M
@@ -1733,8 +1737,18 @@ fn prepare_function<'ir>(
                 .get("name")
                 .and_then(Value::as_str)
                 .ok_or_else(|| IrDriverError::InvalidIr("fref function missing 'name'".into()))?;
-            let callee = index
-                .and_then(|idx| idx.first_circuit(ir, name))
+            let uniq = obj
+                .get("uniq")
+                .and_then(Value::as_i128)
+                .and_then(|u| u64::try_from(u).ok());
+            let by_uniq = uniq.and_then(|u| {
+                index
+                    .and_then(|idx| idx.circuit_by_uniq(ir, u))
+                    .or_else(|| ir.circuits.iter().find(|c| c.internal_uniq == Some(u)))
+                    .filter(|c| c.name == name)
+            });
+            let callee = by_uniq
+                .or_else(|| index.and_then(|idx| idx.first_circuit(ir, name)))
                 .or_else(|| ir.circuits.iter().find(|c| c.name == name))
                 .ok_or_else(|| {
                     IrDriverError::unimplemented(format!("fref '{name}' not found in circuits[]"))
@@ -1831,15 +1845,11 @@ fn eval_fold(
                     got: expected_arity,
                 });
             }
-            let saved_args = std::mem::replace(
-                &mut state.args,
-                VarMap::with_capacity_and_hasher(expected_arity, FxBuildHasher),
-            );
-            let saved_locals = std::mem::take(&mut state.locals);
+            // The body runs in its enclosing scope, so it reads captured
+            // variables; its parameters shadow, and are restored after.
+            let shadowed = shadow_args(state, &arg_names);
             let mut run_res: Result<()> = Ok(());
             for i in 0..len {
-                state.args.clear();
-                state.locals.clear();
                 state.args.insert(
                     arg_names[0].to_owned(),
                     std::mem::replace(&mut acc, Value::Null),
@@ -1866,10 +1876,27 @@ fn eval_fold(
                     }
                 }
             }
-            state.args = saved_args;
-            state.locals = saved_locals;
+            restore_args(state, shadowed);
             run_res.map(|()| acc)
         }
+    }
+}
+
+/// The current values of `names` in `state.args`, which a lambda's
+/// parameters shadow while it runs.
+fn shadow_args(state: &InterpState<'_>, names: &[&str]) -> Vec<(String, Option<Value>)> {
+    names
+        .iter()
+        .map(|n| ((*n).to_owned(), state.args.get(*n).cloned()))
+        .collect()
+}
+
+fn restore_args(state: &mut InterpState<'_>, shadowed: Vec<(String, Option<Value>)>) {
+    for (name, value) in shadowed {
+        match value {
+            Some(v) => state.args.insert(name, v),
+            None => state.args.remove(&name),
+        };
     }
 }
 
@@ -1917,15 +1944,9 @@ fn eval_map(
                     got: expected_arity,
                 });
             }
-            let saved_args = std::mem::replace(
-                &mut state.args,
-                VarMap::with_capacity_and_hasher(expected_arity, FxBuildHasher),
-            );
-            let saved_locals = std::mem::take(&mut state.locals);
+            let shadowed = shadow_args(state, &arg_names);
             let mut run_res: Result<()> = Ok(());
             for i in 0..len {
-                state.args.clear();
-                state.locals.clear();
                 for (name, arr) in arg_names.iter().zip(&arg_arrays) {
                     let Some(elt) = arr.get(i) else {
                         run_res = Err(IrDriverError::TypeMismatch(format!(
@@ -1946,8 +1967,7 @@ fn eval_map(
                     }
                 }
             }
-            state.args = saved_args;
-            state.locals = saved_locals;
+            restore_args(state, shadowed);
             run_res.map(|()| Value::Array(out))
         }
     }
@@ -3246,16 +3266,14 @@ fn native_construct_jubjub_point(arg_values: &[Value]) -> Result<Value> {
             got: arg_values.len(),
         });
     }
+    // compact-runtime builds the coordinate pair as given; a point off the
+    // curve fails only where an operation decodes it.
     let x = decode_fr_value("constructJubjubPoint.x", &arg_values[0])?;
     let y = decode_fr_value("constructJubjubPoint.y", &arg_values[1])?;
-    let p = moonproof_ledger::transient_crypto::curve::EmbeddedGroupAffine::new(x, y).ok_or_else(
-        || {
-            IrDriverError::TypeMismatch(
-                "constructJubjubPoint: (x, y) is not on the embedded curve".into(),
-            )
-        },
-    )?;
-    Ok(encode_jubjub_point(&p))
+    let mut obj = std::collections::BTreeMap::new();
+    obj.insert("x".to_owned(), encode_fr_value(&x));
+    obj.insert("y".to_owned(), encode_fr_value(&y));
+    Ok(Value::Object(obj))
 }
 
 fn native_ec_add(arg_values: &[Value]) -> Result<Value> {
