@@ -430,7 +430,7 @@ mod tests {
     use super::*;
 
     fn clean_audit_ir() -> MoonIr {
-        let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
         ir.witnesses.push(Witness {
             name: "secret_key".to_owned(),
             arguments: Vec::new(),
@@ -509,7 +509,7 @@ mod tests {
     }
 
     fn leaky_audit_ir() -> MoonIr {
-        let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
         ir.witnesses.push(Witness {
             name: "secret_key".to_owned(),
             arguments: Vec::new(),
@@ -596,7 +596,7 @@ mod tests {
             alignment_bytes: None,
         };
 
-        let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
         ir.constructor.register_operations.push("add".to_owned());
         ir.add_circuit(CircuitBody {
             name: "add".to_owned(),

@@ -58,7 +58,7 @@ fn build_pact_ir() -> MoonIr {
         elements: vec!["status-ok".into(), "status-err".into()],
     };
 
-    let mut ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     ir.descriptors.insert("d0".into(), note_record.clone());
     ir.descriptors.insert("d1".into(), tx_status.clone());
     ir.descriptors
@@ -447,7 +447,7 @@ fn adversarial_empty_struct_emits_valid_code_all_languages() {
         name: "empty-box".into(),
         elements: Vec::new(),
     };
-    let mut ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     ir.descriptors.insert("d0".into(), empty_box.clone());
     ir.circuits = vec![simple_circuit(
         "echo-empty",
@@ -496,7 +496,7 @@ fn adversarial_empty_struct_emits_valid_code_all_languages() {
 
 #[test]
 fn adversarial_ctx_and_context_params_do_not_duplicate() {
-    let mut ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     ir.circuits = vec![simple_circuit(
         "ping",
         vec![
@@ -560,7 +560,7 @@ fn adversarial_ctx_and_context_params_do_not_duplicate() {
     ));
 
     // Declaring both `ctx` and `ctx_` must be rejected as a collision in ctx-using languages.
-    let mut clash_ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut clash_ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     clash_ir.circuits = vec![simple_circuit(
         "dup",
         vec![
@@ -624,7 +624,7 @@ fn adversarial_self_crate_default_type_keywords_and_leading_digits() {
             field_type: TypeDescriptor::Boolean,
         }],
     };
-    let mut ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     ir.descriptors.insert("d0".into(), crate_struct.clone());
     ir.descriptors.insert("d1".into(), class_struct.clone());
     ir.descriptors.insert("d2".into(), any_struct.clone());
@@ -692,7 +692,7 @@ fn adversarial_leading_digits_and_package_keywords() {
             field_type: u64_descriptor(),
         }],
     };
-    let mut digit_ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut digit_ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     digit_ir
         .descriptors
         .insert("d0".into(), digit_struct.clone());
@@ -725,7 +725,7 @@ fn adversarial_leading_digits_and_package_keywords() {
     assert!(kt_digit.contains("package _9proj.contracts._1demo"));
 
     // Go package keyword escaping (`default` -> `package default_`).
-    let mut pkg_kw_ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut pkg_kw_ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     pkg_kw_ir.circuits = vec![simple_circuit("run", Vec::new(), TypeDescriptor::Boolean)];
     pkg_kw_ir.constructor.register_operations = vec!["run".into()];
     let pkg_kw_typed = wrap_ir("default", "demo", pkg_kw_ir);
@@ -736,7 +736,7 @@ fn adversarial_leading_digits_and_package_keywords() {
 #[test]
 fn adversarial_separator_only_and_wildcard_rejected_as_empty_identifier() {
     for bad in ["---", "_", "???"] {
-        let mut ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+        let mut ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
         ir.circuits = vec![simple_circuit(bad, Vec::new(), TypeDescriptor::Boolean)];
         ir.constructor.register_operations = vec![bad.into()];
         let typed = wrap_ir("demo", "proj", ir);
@@ -778,7 +778,7 @@ fn adversarial_wire_string_escaping_dollar_quotes_and_backslash() {
         name: "wire-tag".into(),
         elements: vec!["tag$one".into(), "say\"hi\"".into()],
     };
-    let mut ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     ir.descriptors.insert("d0".into(), tricky_struct.clone());
     ir.descriptors.insert("d1".into(), tricky_enum.clone());
     ir.circuits = vec![simple_circuit(
@@ -860,7 +860,7 @@ fn adversarial_kotlin_two_tuple_emits_pair() {
             TypeDescriptor::Boolean,
         ],
     };
-    let mut ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     ir.circuits = vec![simple_circuit(
         "swap-pair",
         vec![Argument {
@@ -898,7 +898,7 @@ fn adversarial_dart_enum_forbidden_members_escaped() {
             "active".into(),
         ],
     };
-    let mut ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     ir.descriptors.insert("d0".into(), dart_enum.clone());
     ir.circuits = vec![simple_circuit("get-kind", Vec::new(), dart_enum)];
     ir.constructor.register_operations = vec!["get-kind".into()];
@@ -932,7 +932,7 @@ fn adversarial_ts_witness_name_map_and_struct_wire_keys() {
             field_type: TypeDescriptor::Bytes { length: 32 },
         }],
     };
-    let mut ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     ir.descriptors.insert("d0".into(), note_record.clone());
     ir.witnesses = vec![
         Witness {
@@ -978,7 +978,7 @@ fn adversarial_ts_witness_name_map_and_struct_wire_keys() {
 #[test]
 fn adversarial_reserved_and_sibling_method_collisions_rejected() {
     // 1. Reserved handle method `as_account` / `asAccount` / `AsAccount`.
-    let mut ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     ir.circuits = vec![simple_circuit(
         "as_account",
         Vec::new(),
@@ -1006,7 +1006,7 @@ fn adversarial_reserved_and_sibling_method_collisions_rejected() {
     }
 
     // 2. Sibling method clash (`foo` generates `prove_foo` / `proveFoo` / `ProveFoo`).
-    let mut sib_ir = MoonIr::new_v3("pact-5.0.0", "5.0.0", "0.21.0");
+    let mut sib_ir = MoonIr::new("pact-5.0.0", "5.0.0", "0.21.0");
     sib_ir.circuits = vec![
         simple_circuit("foo", Vec::new(), TypeDescriptor::Boolean),
         simple_circuit("prove_foo", Vec::new(), TypeDescriptor::Boolean),

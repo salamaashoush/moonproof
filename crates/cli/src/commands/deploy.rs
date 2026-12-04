@@ -1047,7 +1047,7 @@ mod tests {
         use moonproof_ir::ir::{Constructor, MoonIr, StateValue, Statement};
         let moon_ir = MoonIr {
             contracts: Vec::new(),
-            schema_version: 1,
+            schema_version: moonproof_ir::SCHEMA_VERSION,
             compiler_version: "test".into(),
             language_version: "test".into(),
             runtime_version: "test".into(),

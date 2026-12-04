@@ -5,7 +5,7 @@ source: crates/codegen/tests/golden.rs
 //   compactc:  0.37.0
 //   language:  0.29.0
 //   runtime:   0.22.0
-//   schema:    v2
+//   schema:    v3
 // Do not edit by hand. Re-run `moonproof codegen --lang kotlin`
 // after compactc.
 

@@ -710,7 +710,7 @@ mod tests {
     }
 
     fn all_seven_ir() -> MoonIr {
-        let mut ir = MoonIr::new_v3("0.1", "0.1", "0.1");
+        let mut ir = MoonIr::new("0.1", "0.1", "0.1");
         ir.add_ledger_field(field("count", 0, Storage::Counter));
         ir.add_ledger_field(field(
             "flag",

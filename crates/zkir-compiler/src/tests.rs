@@ -87,7 +87,7 @@ fn rv_obj(pairs: Vec<(&str, RuntimeValue)>) -> RuntimeValue {
 }
 
 fn build_arithmetic_ir() -> MoonIr {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
 
     // Helper circuit: double(x: Uint<0..100>) -> Uint<0..200> { x + x }
     ir.add_circuit(CircuitBody {
@@ -224,7 +224,7 @@ fn pure_arithmetic_and_range_checks_pass_ir_source_check() {
 
 #[test]
 fn cyclic_circuit_call_is_rejected() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     ir.add_circuit(CircuitBody {
         name: "recur".to_owned(),
         internal_name: "_recur".to_owned(),
@@ -256,7 +256,7 @@ fn cyclic_circuit_call_is_rejected() {
 }
 
 fn build_gated_if_ir() -> MoonIr {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let u64_ty = uint_ty(u128::from(u64::MAX));
     ir.add_witness(Witness {
         name: "secret_factor".to_owned(),
@@ -484,7 +484,7 @@ fn map_lookup_vm_ops() -> Vec<VmInstr> {
 }
 
 fn build_stateful_adt_ir() -> MoonIr {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let u64_ty = uint_ty(u128::from(u64::MAX));
     ir.add_circuit(CircuitBody {
         name: "bump_and_read".to_owned(),
@@ -628,7 +628,7 @@ fn stateful_counter_and_map_adt_ops_and_manifest_integrity() {
 
 #[test]
 fn bytes32_msb_lsb_chunk_ordering_matches_persistent_hash() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     ir.add_native(Native::new_intrinsic(
         "persistentHash",
         "persistentHash",
@@ -728,7 +728,7 @@ const TEST_FR_MODULUS: U256 = U256::from_words(
 );
 
 fn build_push_leaf_hash_ir() -> MoonIr {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let leaf_ty = TypeDescriptor::Bytes { length: 32 };
     let leaf_ty_rv: RuntimeValue =
         serde_json::from_value(serde_json::to_value(&leaf_ty).unwrap()).unwrap();
@@ -849,7 +849,7 @@ fn vm_leaf_hash_6_byte_domain_matches_ledger_leaf_hash() {
 
 #[test]
 fn uint128_mul_rejects_field_modulus_wraparound_overflow() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let u128_ty = uint_ty(u128::MAX);
     ir.add_circuit(CircuitBody {
         name: "mul128".to_owned(),
@@ -938,7 +938,7 @@ fn uint128_mul_rejects_field_modulus_wraparound_overflow() {
 
 #[test]
 fn uint254_add_rejects_field_modulus_wraparound() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let max254: U256 = (U256::ONE << 254u32) - U256::ONE;
     let u254_ty = TypeDescriptor::Uint {
         maxval: IntLit(ethnum::I256::from_le_bytes(max254.to_le_bytes())),
@@ -1006,7 +1006,7 @@ fn uint254_add_rejects_field_modulus_wraparound() {
 
 #[test]
 fn popeq_enforces_type_range_constraints_on_public_input() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let bounded_ty = uint_ty(100);
     ir.add_circuit(CircuitBody {
         name: "read_bounded".to_owned(),
@@ -1075,7 +1075,7 @@ fn popeq_enforces_type_range_constraints_on_public_input() {
 }
 
 fn build_vm_ops_ir(instrs: Vec<VmInstr>) -> MoonIr {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     ir.add_circuit(CircuitBody {
         name: "op_test".to_owned(),
         internal_name: "_op_test".to_owned(),
@@ -1196,7 +1196,7 @@ fn vm_dup_swap_ins_reject_n_ge_16_and_noop_resolves_static_int() {
 
 #[test]
 fn dynamic_vector_ref_rejects_out_of_bounds_index() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let u64_ty = uint_ty(u128::from(u64::MAX));
     let vec3_ty = TypeDescriptor::Vector {
         length: 3,
@@ -1305,7 +1305,7 @@ fn dynamic_vector_ref_rejects_out_of_bounds_index() {
 
 #[test]
 fn cast_to_field_bytes32_rejects_non_canonical_value() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let b32_ty = TypeDescriptor::Bytes { length: 32 };
     ir.add_circuit(CircuitBody {
         name: "b2f".to_owned(),
@@ -1366,7 +1366,7 @@ fn downcast_unsigned_rejects_bound_requiring_ge_255_bits() {
     ));
     let negative = IntLit::from_i128(-1);
     for bound in [too_wide, negative] {
-        let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
         ir.add_circuit(CircuitBody {
             name: "dc".to_owned(),
             internal_name: "_dc".to_owned(),
@@ -1408,7 +1408,7 @@ fn downcast_unsigned_maxval_uint16_uint32_uint64_and_bounded() {
     ];
 
     for &(label, maxval, from_max) in cases {
-        let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
         let ret_ty = TypeDescriptor::Uint {
             maxval: IntLit::from_u128(maxval),
             alignment_bytes: None,
@@ -1461,7 +1461,7 @@ fn downcast_unsigned_maxval_uint16_uint32_uint64_and_bounded() {
 
 #[test]
 fn statement_if_rejects_branch_slot_mismatch() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     ir.add_circuit(CircuitBody {
         name: "if_mismatch".to_owned(),
         internal_name: "_if_mismatch".to_owned(),
@@ -1509,7 +1509,7 @@ fn statement_if_rejects_branch_slot_mismatch() {
 
 #[test]
 fn unbounded_field_comparison_requires_explicit_bits_or_uint() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     ir.add_circuit(CircuitBody {
         name: "cmp_field".to_owned(),
         internal_name: "_cmp_field".to_owned(),
@@ -1551,7 +1551,7 @@ fn unbounded_field_comparison_requires_explicit_bits_or_uint() {
 
 #[test]
 fn tuple_rejects_expected_type_slot_mismatch() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let u64_ty = uint_ty(u128::from(u64::MAX));
     ir.add_circuit(CircuitBody {
         name: "bad_tuple".to_owned(),
@@ -1593,7 +1593,7 @@ fn tuple_rejects_expected_type_slot_mismatch() {
 }
 
 fn build_ed25519_check_ir() -> MoonIr {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let b32_ty = TypeDescriptor::Bytes { length: 32 };
     let b64_ty = TypeDescriptor::Bytes { length: 64 };
     ir.add_circuit(CircuitBody {
@@ -1721,7 +1721,7 @@ fn ed25519_verify_guards_untaken_branch_and_rejects_non_canonical_scalar() {
 }
 
 fn build_p256_ecdsa_ir() -> MoonIr {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let b32_ty = TypeDescriptor::Bytes { length: 32 };
     let sig_struct = TypeDescriptor::Struct {
         name: "EcdsaSig".to_owned(),
@@ -1873,7 +1873,7 @@ async fn own_public_key_witness_native_compiles_and_passes_ir_source_check_with_
         }],
     };
 
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let mut own_pk_native = Native::new_intrinsic(
         "ownPublicKey",
         "ownPublicKey",
@@ -2029,7 +2029,7 @@ async fn own_public_key_witness_native_compiles_and_passes_ir_source_check_with_
 
 #[test]
 fn unit_returning_witness_native_emits_no_private_inputs() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let unit_ty = TypeDescriptor::Tuple { types: vec![] };
     ir.add_native(Native::new_intrinsic(
         "createZswapOutput",
@@ -2433,7 +2433,7 @@ async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
 
     // Build a simple callee contract `Echo` with circuit `inc(x: Field) -> Field { x + 1 }`
     // and unit-returning 0-arg `ping() -> ()`.
-    let mut echo_ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut echo_ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     echo_ir.add_circuit(CircuitBody {
         name: "inc".to_owned(),
         internal_name: "_inc".to_owned(),
@@ -2494,7 +2494,7 @@ async fn guarded_cross_contract_call_passes_ir_source_check_in_both_branches() {
 
     // Build caller with `maybe_inc(flag: Boolean, target: Contract<Echo>, x: Field) -> Field`:
     //   if flag { target.ping(); target.inc(x) } else { x }
-    let mut caller_ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut caller_ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     caller_ir.contracts.push(echo_contract_ty.clone());
     caller_ir.add_circuit(CircuitBody {
         name: "maybe_inc".to_owned(),
@@ -2726,7 +2726,7 @@ fn ecdsa_uses_load_constant_for_identity_and_generator_and_supports_secp256k1() 
             },
         ],
     };
-    let mut k1_ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut k1_ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     k1_ir.add_circuit(CircuitBody {
         name: "k1_verify".to_owned(),
         internal_name: "_k1_verify".to_owned(),
@@ -2808,7 +2808,7 @@ fn ecdsa_uses_load_constant_for_identity_and_generator_and_supports_secp256k1() 
 #[test]
 #[allow(clippy::too_many_lines)]
 fn zkir_optimizations_bounds_casts_cse_or_and_constrain_eq() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
 
     // 1. CastFromBytes(Bytes<6>) -> Field: 0 from_bytes / bytes_from_natives instructions!
     // 2. Bounded FieldToBytes(32) on Uint<16>: 0 div_mod_power_of_two / to_bytes instructions!
@@ -3073,7 +3073,7 @@ fn construct_foreign_curve_points_and_coin_intrinsics_pass_ir_source_check() {
     use moonproof_ledger::coin_structure::transfer::{Recipient, SenderEvidence};
 
     // 1. `constructSecp256k1Point`, `constructSecp256r1Point`, `constructCurve25519Point`
-    let mut curve_ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut curve_ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     for (cname, intrinsic, base_ty, pt_ty) in [
         (
             "mk_k1",
@@ -3194,7 +3194,7 @@ fn construct_foreign_curve_points_and_coin_intrinsics_pass_ir_source_check() {
             },
         ],
     };
-    let mut coin_ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut coin_ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     for (cname, intrinsic) in [("cm", "coinCommitment"), ("cn", "coinNullifier")] {
         coin_ir.add_circuit(CircuitBody {
             name: cname.to_owned(),
@@ -3293,7 +3293,7 @@ fn construct_foreign_curve_points_and_coin_intrinsics_pass_ir_source_check() {
 #[test]
 #[allow(clippy::too_many_lines)]
 fn map_expression_unrolls_lambda_and_fref_and_passes_ir_source_check() {
-    let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+    let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
     let u16_ty = uint_ty(65_535);
     let vec3_ty = TypeDescriptor::Vector {
         length: 3,

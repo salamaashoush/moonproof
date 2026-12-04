@@ -457,8 +457,7 @@ mod tests {
     use std::sync::Arc;
 
     fn make_ir(circuits: Vec<CircuitBody>) -> TypedContractIR {
-        let mut ir = MoonIr::new_v3("test", "test", "test");
-        ir.schema_version = 1;
+        let mut ir = MoonIr::new("test", "test", "test");
         ir.circuits = circuits;
         TypedContractIR {
             contract_name: "demo".into(),

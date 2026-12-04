@@ -91,7 +91,7 @@ fn build_preimage(res: &ExecuteCircuitResult, entry_point: &'static str) -> (Pro
 #[tokio::test]
 async fn pact_secret_counter_executes_checks_zkir_v32_audits_and_generates_sdks() {
     let ir = Arc::new(from_cbor_slice(PACT_SECRET_COUNTER_MPIR).expect("decode pact .mpir"));
-    assert_eq!(ir.schema_version, 3);
+    assert_eq!(ir.schema_version, moonproof_ir::SCHEMA_VERSION);
     assert_eq!(
         ir.frontend.as_ref().map(|f| &f.language),
         Some(&FrontendLanguage::Pact5)
@@ -186,7 +186,7 @@ async fn pact_secret_counter_executes_checks_zkir_v32_audits_and_generates_sdks(
 #[tokio::test]
 async fn pact_shielded_vault_constructor_guard_and_enum_e2e() {
     let ir = Arc::new(from_cbor_slice(PACT_SHIELDED_VAULT_MPIR).expect("decode pact vault .mpir"));
-    assert_eq!(ir.schema_version, 3);
+    assert_eq!(ir.schema_version, moonproof_ir::SCHEMA_VERSION);
     assert_eq!(
         ir.frontend.as_ref().map(|f| &f.language),
         Some(&FrontendLanguage::Pact5)
@@ -300,7 +300,7 @@ async fn pact_owlid_suite_compiles_zkir_executes_and_generates_sdks() {
         ("predicate_registry", PACT_OWLID_PREDICATE_MPIR, 14usize),
     ] {
         let ir = Arc::new(from_cbor_slice(bytes).unwrap_or_else(|e| panic!("decode {name}: {e}")));
-        assert_eq!(ir.schema_version, 3, "{name} schema_version");
+        assert_eq!(ir.schema_version, moonproof_ir::SCHEMA_VERSION, "{name}");
         assert_eq!(
             ir.frontend.as_ref().map(|f| &f.language),
             Some(&FrontendLanguage::Pact5),

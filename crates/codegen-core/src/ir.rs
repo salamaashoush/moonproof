@@ -117,8 +117,7 @@ mod tests {
     use super::*;
 
     fn typed(name: &str) -> TypedContractIR {
-        let mut ir = MoonIr::new_v3("0.0.0", "0.0.0", "0.0.0");
-        ir.schema_version = 1;
+        let ir = MoonIr::new("0.0.0", "0.0.0", "0.0.0");
         TypedContractIR {
             contract_name: name.to_owned(),
             project_name: String::new(),

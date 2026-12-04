@@ -250,16 +250,16 @@ pub struct MoonIr {
 }
 
 impl MoonIr {
-    /// Construct an empty schema-v3 [`MoonIr`] with default constructor
+    /// Construct an empty [`MoonIr`] with default constructor
     /// and no optional metadata populated.
     #[must_use]
-    pub fn new_v3(
+    pub fn new(
         compiler_version: impl Into<String>,
         language_version: impl Into<String>,
         runtime_version: impl Into<String>,
     ) -> Self {
         Self {
-            schema_version: crate::loader::SUPPORTED_SCHEMA_VERSION,
+            schema_version: crate::loader::SCHEMA_VERSION,
             compiler_version: compiler_version.into(),
             language_version: language_version.into(),
             runtime_version: runtime_version.into(),

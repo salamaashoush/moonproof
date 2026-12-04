@@ -11,21 +11,10 @@ use crate::ir::MoonIr;
 /// build directory (`<out>/contract.mpir`).
 pub const MOON_IR_FILENAME: &str = "contract.mpir";
 
-/// The newest schema version this consumer understands.
-///
-/// - 2 added the curve-typed fields and points, the operand type on the
-///   arithmetic binops, the `cast-to-field` / `cast-from-field` / `emit`
-///   expressions, and the `contracts` section.
-/// - 3 added optional language-agnostic contract metadata (`frontend`,
-///   `debug-info`, `capabilities`, `workflows`, `privacy`, `type-roles`)
-///   and `Native.intrinsic`. All schema-3 additions are omitted on the
-///   wire when absent/empty, so schema-1 and schema-2 files stay readable
-///   and round-trip byte-for-byte identically.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 3;
-
-/// The oldest schema version this consumer understands. Contracts
-/// compiled by a pre-0.33 toolchain stay readable.
-pub const MIN_SCHEMA_VERSION: u32 = 1;
+/// The `MoonIr` schema version this build reads and writes. A
+/// `contract.mpir` of any other version is refused; `moonproof build`
+/// relifts it.
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// Parse a `MoonIr` CBOR byte slice using the zero-copy single-pass decoder.
 pub fn from_cbor_slice(bytes: &[u8]) -> Result<MoonIr> {
@@ -52,12 +41,12 @@ pub fn from_path(path: impl AsRef<Path>) -> Result<MoonIr> {
 }
 
 fn check_schema_version(ir: &MoonIr) -> Result<()> {
-    if (MIN_SCHEMA_VERSION..=SUPPORTED_SCHEMA_VERSION).contains(&ir.schema_version) {
+    if ir.schema_version == SCHEMA_VERSION {
         Ok(())
     } else {
         Err(IrError::UnsupportedSchemaVersion {
             actual: ir.schema_version,
-            supported: SUPPORTED_SCHEMA_VERSION,
+            supported: SCHEMA_VERSION,
         })
     }
 }
@@ -79,18 +68,13 @@ mod tests {
     }
 
     #[test]
-    fn accepts_every_released_schema_version() {
-        for v in MIN_SCHEMA_VERSION..=SUPPORTED_SCHEMA_VERSION {
+    fn reads_only_its_own_schema_version() {
+        assert!(check_schema_version(&ir_with_version(SCHEMA_VERSION)).is_ok());
+        for v in [SCHEMA_VERSION - 1, SCHEMA_VERSION + 1] {
             assert!(
-                check_schema_version(&ir_with_version(v)).is_ok(),
-                "schema {v} must stay readable"
+                check_schema_version(&ir_with_version(v)).is_err(),
+                "schema {v} must be refused"
             );
         }
-    }
-
-    #[test]
-    fn rejects_a_newer_schema_than_this_build_knows() {
-        let err = check_schema_version(&ir_with_version(SUPPORTED_SCHEMA_VERSION + 1));
-        assert!(err.is_err(), "a future schema must not be read as if known");
     }
 }

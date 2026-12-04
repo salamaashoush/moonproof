@@ -683,7 +683,7 @@ mod tests {
     #[allow(clippy::default_trait_access)]
     fn sample_ir() -> MoonIr {
         MoonIr {
-            schema_version: 2,
+            schema_version: moonproof_ir::SCHEMA_VERSION,
             compiler_version: "test".to_owned(),
             language_version: "0.28".to_owned(),
             runtime_version: "0.14".to_owned(),

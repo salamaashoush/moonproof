@@ -695,8 +695,7 @@ mod tests {
             result_type: TypeDescriptor::Tuple { types: Vec::new() },
             body: Statement::Noop,
         };
-        let mut ir = MoonIr::new_v3("test", "test", "test");
-        ir.schema_version = 1;
+        let mut ir = MoonIr::new("test", "test", "test");
         ir.circuits = vec![make_circuit("fooBar"), make_circuit("foo_bar")];
         let typed = TypedContractIR {
             contract_name: "clash_demo".into(),
@@ -754,7 +753,7 @@ mod tests {
         use moonproof_codegen_core::ContentAddressedManifest;
         use moonproof_ir::ir::{Argument, IntLit, LedgerField, MoonIr, Storage, TypeDescriptor};
 
-        let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
         ir.constructor.arguments = vec![
             Argument {
                 name: "owner".into(),

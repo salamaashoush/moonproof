@@ -30,8 +30,7 @@ pub use ir::{
 };
 pub use layout::{AtomLayout, ChunkOrder, FieldLayout, ForeignFieldSplit};
 pub use loader::{
-    MIN_SCHEMA_VERSION, MOON_IR_FILENAME, SUPPORTED_SCHEMA_VERSION, from_cbor_slice, from_path,
-    to_cbor_vec, write_cbor,
+    MOON_IR_FILENAME, SCHEMA_VERSION, from_cbor_slice, from_path, to_cbor_vec, write_cbor,
 };
 pub use ser::{ToValueError, to_runtime_value};
 pub use value::RuntimeValue;

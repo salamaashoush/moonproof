@@ -20,7 +20,7 @@ fn load(name: &str) -> ir::MoonIr {
 #[test]
 fn counter_loads() {
     let ir = load("counter");
-    assert_eq!(ir.schema_version, 2);
+    assert_eq!(ir.schema_version, ir::SCHEMA_VERSION);
     assert!(ir.circuits.iter().any(|c| c.name == "increment"));
     assert_ne!(ir.constructor.register_operations, Vec::<String>::new());
 }
@@ -542,7 +542,7 @@ fn v3_metadata_round_trips_cbor_and_json_identically() {
         },
     );
 
-    let mut ir = MoonIr::new_v3("pact5c-0.1.0", "pact-5.0", "0.14.0")
+    let mut ir = MoonIr::new("pact5c-0.1.0", "pact-5.0", "0.14.0")
         .with_frontend(FrontendMeta {
             language: FrontendLanguage::Pact5,
             frontend_version: "0.1.0".to_owned(),
@@ -654,8 +654,7 @@ fn v3_metadata_round_trips_cbor_and_json_identically() {
         body: Statement::Noop,
     });
 
-    assert_eq!(ir.schema_version, ir::SUPPORTED_SCHEMA_VERSION);
-    assert_eq!(ir.schema_version, 3);
+    assert_eq!(ir.schema_version, ir::SCHEMA_VERSION);
 
     // CBOR round-trip
     let cbor1 = ir::to_cbor_vec(&ir);
@@ -692,7 +691,7 @@ fn v3_metadata_round_trips_cbor_and_json_identically() {
             },
         ),
     ] {
-        let sample = MoonIr::new_v3("c", "l", "r")
+        let sample = MoonIr::new("c", "l", "r")
             .with_frontend(FrontendMeta {
                 language: lang,
                 frontend_version: "1.0".to_owned(),
@@ -766,7 +765,7 @@ fn field_layout_handles_all_flat_fixture_descriptors() {
 
 #[test]
 fn cbor_round_trip_preserves_i128_bignum_literals() {
-    let mut doc = ir::MoonIr::new_v3("0.1.0", "0.1.0", "0.1.0");
+    let mut doc = ir::MoonIr::new("0.1.0", "0.1.0", "0.1.0");
     let big_values = [
         i128::MIN,
         -(1i128 << 64) - 1,

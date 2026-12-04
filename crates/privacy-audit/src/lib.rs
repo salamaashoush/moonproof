@@ -2118,7 +2118,7 @@ mod tests {
 
     fn empty_ir() -> MoonIr {
         MoonIr {
-            schema_version: 2,
+            schema_version: moonproof_ir::SCHEMA_VERSION,
             compiler_version: "test".to_owned(),
             language_version: "0.28".to_owned(),
             runtime_version: "0.14".to_owned(),
@@ -2447,7 +2447,7 @@ mod tests {
             PrivacyClass::Shielded,
         );
 
-        let mut ir = MoonIr::new_v3("pact5c-0.1.0", "pact-5.0", "0.14.0")
+        let mut ir = MoonIr::new("pact5c-0.1.0", "pact-5.0", "0.14.0")
             .with_frontend(FrontendMeta {
                 language: FrontendLanguage::Pact5,
                 frontend_version: "0.1.0".to_owned(),
@@ -2707,7 +2707,7 @@ mod tests {
         let mut field_classes = IndexMap::new();
         field_classes.insert("ShieldedNote.blinding".to_owned(), PrivacyClass::Private);
 
-        let mut ir = MoonIr::new_v3("pact5c-0.1.0", "pact-5.0", "0.14.0")
+        let mut ir = MoonIr::new("pact5c-0.1.0", "pact-5.0", "0.14.0")
             .with_frontend(FrontendMeta {
                 language: FrontendLanguage::Pact5,
                 frontend_version: "0.1.0".to_owned(),
@@ -2925,7 +2925,7 @@ mod tests {
         let mut field_classes = IndexMap::new();
         field_classes.insert("ShieldedNote.blinding".to_owned(), PrivacyClass::Private);
 
-        let mut ir = MoonIr::new_v3("0.1.0", "0.1.0", "0.1.0").with_privacy(PrivacyMeta {
+        let mut ir = MoonIr::new("0.1.0", "0.1.0", "0.1.0").with_privacy(PrivacyMeta {
             field_classes,
             field_roles: IndexMap::new(),
             circuit_bounds: IndexMap::new(),
@@ -3029,7 +3029,7 @@ mod tests {
         field_classes.insert("other_circuit.amount".to_owned(), PrivacyClass::Private);
         field_classes.insert("OtherStruct.amount".to_owned(), PrivacyClass::Private);
 
-        let mut ir = MoonIr::new_v3("0.1.0", "0.1.0", "0.1.0").with_privacy(PrivacyMeta {
+        let mut ir = MoonIr::new("0.1.0", "0.1.0", "0.1.0").with_privacy(PrivacyMeta {
             field_classes,
             field_roles: IndexMap::new(),
             circuit_bounds: IndexMap::new(),

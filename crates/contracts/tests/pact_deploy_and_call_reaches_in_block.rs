@@ -139,7 +139,7 @@ async fn pact_deploy_and_call_reaches_in_block() {
         moonproof_ir::from_path(&mpir_path)
             .unwrap_or_else(|e| panic!("load {}: {e}", mpir_path.display())),
     );
-    assert_eq!(ir.schema_version, 3);
+    assert_eq!(ir.schema_version, moonproof_ir::SCHEMA_VERSION);
     assert_eq!(
         ir.frontend.as_ref().map(|f| &f.language),
         Some(&FrontendLanguage::Pact5)

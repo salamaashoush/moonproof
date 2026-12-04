@@ -2752,7 +2752,7 @@ mod tests {
             CircuitBody, Expression, MoonIr, Statement, TypeDescriptor, Witness,
         };
 
-        let mut ir = MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        let mut ir = MoonIr::new("0.36.1", "0.28.0", "0.14.0");
         ir.constructor
             .register_operations
             .push("read_secret".to_owned());

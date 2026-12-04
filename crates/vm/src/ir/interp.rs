@@ -2280,11 +2280,10 @@ fn eval_native_call(
 /// Compactc emits one `circuits[]` entry per generic instantiation
 /// of the same source-level circuit (e.g. `none<Opaque<string>>`,
 /// `none<ShieldedCoinInfo>`, `none<ZswapCoinPublicKey>` all share
-/// `name: "none"`). The patched fork emits `internal-uniq` on each
-/// definition and `function-uniq` on each call site so consumers
-/// can disambiguate. When `function_uniq` is present, prefer the
-/// candidate whose `internal_uniq` matches; otherwise fall back to
-/// the first match by name (older fixtures without uniq).
+/// `name: "none"`). `MoonIr` carries `internal-uniq` on each
+/// definition and `function-uniq` on each call site to disambiguate.
+/// When `function_uniq` is present, prefer the candidate whose
+/// `internal_uniq` matches; otherwise take the first match by name.
 fn select_circuit<'ir>(
     ir: &'ir MoonIr,
     index: Option<&IrIndex>,
@@ -4271,7 +4270,7 @@ mod tests {
         result_type: TypeDescriptor,
     ) -> MoonIr {
         let fn_name = native.name.clone();
-        let mut ir = MoonIr::new_v3("test", "0.33", "0.14").with_constructor(Constructor {
+        let mut ir = MoonIr::new("test", "0.33", "0.14").with_constructor(Constructor {
             arguments: Vec::new(),
             initial_state: IrStateValue::Array { items: Vec::new() },
             init_ops: Vec::new(),
@@ -4681,7 +4680,7 @@ mod tests {
                 name: name.to_owned(),
             },
         };
-        let mut ir = MoonIr::new_v3("test", "0.33", "0.14").with_constructor(Constructor {
+        let mut ir = MoonIr::new("test", "0.33", "0.14").with_constructor(Constructor {
             arguments: Vec::new(),
             initial_state: IrStateValue::Array {
                 items: vec![IrStateValue::Null, IrStateValue::Null],
@@ -5029,7 +5028,7 @@ mod tests {
 
     #[test]
     fn ir_index_guards_lookups_on_ir_pointer_identity() {
-        let mut ir_a = MoonIr::new_v3("0.1.0", "0.1.0", "0.1.0");
+        let mut ir_a = MoonIr::new("0.1.0", "0.1.0", "0.1.0");
         ir_a.add_circuit(CircuitBody {
             name: "foo".to_owned(),
             internal_name: "foo".to_owned(),
@@ -5509,7 +5508,7 @@ mod tests {
             ("bounded_100", 100, u128::from(u64::MAX)),
         ];
 
-        let mut ir = moonproof_ir::MoonIr::new_v3("0.36.1", "0.28.0", "0.14.0");
+        let mut ir = moonproof_ir::MoonIr::new("0.36.1", "0.28.0", "0.14.0");
         for &(name, maxval, from_max) in cases {
             ir.add_circuit(moonproof_ir::ir::CircuitBody {
                 name: name.to_owned(),

@@ -204,7 +204,7 @@ pub fn assemble(
 
     Ok(MoonIr {
         contracts: info.contract_types(),
-        schema_version: 2,
+        schema_version: moonproof_ir::SCHEMA_VERSION,
         compiler_version: info.compiler_version.clone(),
         language_version: info.language_version.clone(),
         runtime_version: info.runtime_version.clone(),
