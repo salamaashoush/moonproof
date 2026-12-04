@@ -1,13 +1,9 @@
 /**
- * Transaction-level proof provider over a circuit-level one.
- *
- * Serves both ledger eras: midnight-js routes each transaction handle to
- * its era's handler, and the per-circuit proving protocol is the same in
- * both, so one {@link ProvingProvider} backs both.
+ * Transaction-level proof provider over a circuit-level one. It serves
+ * ledger 9 only: the network rejects ledger-8 transactions, so midnight-js
+ * refuses a v8 handle before it reaches this provider.
  */
 
-import { loadLedger8Protocol } from "@midnightntwrk/midnight-js-protocol";
-import { proveLedger8Transaction } from "@midnightntwrk/midnight-js-protocol/prove";
 import { CostModel, Transaction } from "@midnightntwrk/midnight-js-protocol/v9";
 import { createProofProviderFromHandlers } from "@midnightntwrk/midnight-js-types";
 import type { ProofProvider, ProveTxConfig, ProvingProvider } from "./types.js";
@@ -37,11 +33,7 @@ export function createProofProvider(provingProvider: ProvingProvider): ProofProv
     };
   };
   return createProofProviderFromHandlers({
-    v8: async (tx, config) =>
-      proveLedger8Transaction(
-        tx.deserialize({ v8: (await loadLedger8Protocol()).Transaction }),
-        forCall(config),
-      ),
+    v8: undefined,
     v9: (tx, config) =>
       tx.deserialize({ v9: Transaction }).prove(forCall(config), CostModel.initialCostModel()),
   });

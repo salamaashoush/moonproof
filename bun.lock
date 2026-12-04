@@ -108,12 +108,12 @@
       "name": "@moonproof/sdk",
       "version": "0.2.2",
       "dependencies": {
-        "@midnightntwrk/midnight-js-protocol": "5.0.3",
-        "@midnightntwrk/midnight-js-types": "5.0.3",
+        "@midnightntwrk/midnight-js-protocol": "6.0.0",
+        "@midnightntwrk/midnight-js-types": "6.0.0",
         "@moonproof/node": "workspace:*",
       },
       "devDependencies": {
-        "@midnightntwrk/midnight-js-node-zk-config-provider": "5.0.3",
+        "@midnightntwrk/midnight-js-node-zk-config-provider": "6.0.0",
         "@types/node": "^26.6.7",
         "typescript": "^7.0.2",
       },
@@ -220,27 +220,27 @@
 
     "@mermaid-js/parser": ["@mermaid-js/parser@2.0.1", "", { "dependencies": { "@chevrotain/types": "~13.2.0" } }, "sha512-j37dj/h6p6pots1L7pLPPNuABEEu9WP4OYg9pW1g+nYG331j0+3canE9OagtYdytYvdSAMG+2fKU5cxep6LgjA=="],
 
-    "@midnight-ntwrk/compact-js": ["@midnight-ntwrk/compact-js@3.0.2", "", { "dependencies": { "@effect/platform": "^0.97.0", "@midnight-ntwrk/compact-runtime": "0.21.0", "@midnight-ntwrk/platform-js": "^3.0.0", "@midnightntwrk/ledger-v8": "8.1.3", "@midnightntwrk/ledger-v9": "^1.0.2", "@midnightntwrk/onchain-runtime-v4": "^4.0.2", "@noble/hashes": "^2.4.0", "compact-runtime-ledger8": "npm:@midnight-ntwrk/compact-runtime@0.16.0", "effect": "^3.22.1", "tslib": "^2.8.1" } }, "sha512-QBngS83B/pg4qfh+AHMuQB8S7SFBvcTtCTPSvs9PsUngDT/LTv+BrVer9SR9F9k/bNd1IiXdrohdg0KHP4+kZg=="],
-
-    "@midnight-ntwrk/compact-runtime": ["@midnight-ntwrk/compact-runtime@0.21.0", "", { "dependencies": { "@midnightntwrk/onchain-runtime-v4": "^4.0.0-rc.3", "@noble/curves": "^2.2.0", "@noble/hashes": "^2.0.1", "@types/object-inspect": "^1.8.1", "object-inspect": "^1.12.3" } }, "sha512-M0tAjLul3nUhdAz8ZLV7BrNGR59Rg2l05pMOBwywPKlyJGqxsVhwB6+mpXXb6hnsgIJlwNQoezqLmaqnFM4S0g=="],
+    "@midnight-ntwrk/compact-runtime": ["@midnight-ntwrk/compact-runtime@0.22.0", "", { "dependencies": { "@midnightntwrk/onchain-runtime-v4": "^4.0.2", "@noble/curves": "^2.2.0", "@noble/hashes": "^2.0.1", "@types/object-inspect": "^1.8.1", "object-inspect": "^1.12.3" } }, "sha512-U8Sz0pPIAwzvslgYRp/u5oBemtsE1yp4YZVr0onIqKRFp9EuBD6CkTFmzf5JtFK7f8yM94pKRkuL3/kCx6NRDg=="],
 
     "@midnight-ntwrk/onchain-runtime-v3": ["@midnight-ntwrk/onchain-runtime-v3@3.1.2", "", {}, "sha512-BQjmK6yVbHnRt9/l013ek3doLbmjaP08fbwSsphhIbEKIhaUZ5eW7oj8mc7DFDU7qtK35oLNr9GaiujHMXKZvQ=="],
 
-    "@midnight-ntwrk/platform-js": ["@midnight-ntwrk/platform-js@3.0.0", "", { "dependencies": { "@effect/platform": "^0.96.1", "effect": "^3.21.0", "tslib": "^2.8.1" } }, "sha512-cAOpmWURUELDKmcNf8/mZjDtxkqg6ShjV6v0KY7mmwMWkieDEERq/TRmK5cMJgUqMi6nCWjwLZqOmPB07B8Y4A=="],
+    "@midnightntwrk/compact-js": ["@midnightntwrk/compact-js@6.1.0", "", { "dependencies": { "@effect/platform": "^0.97.0", "@midnight-ntwrk/compact-runtime": "0.22.0", "@midnightntwrk/ledger-v8": "^8.1.3", "@midnightntwrk/ledger-v9": "^1.0.2", "@midnightntwrk/onchain-runtime-v4": "^4.0.2", "@midnightntwrk/platform-js": "4.0.0", "@noble/hashes": "^2.4.0", "compact-runtime-ledger8": "npm:@midnight-ntwrk/compact-runtime@0.16.0", "effect": "^3.22.1", "tslib": "^2.8.1" } }, "sha512-r4Lf0vg0ApGyvBKa5h5pHlHxJmh6T31iP6XNuW+Xq7/x+XsDAPo4ZSyxOp0Nrt08ob+vmbPIwYKnjMqh/ZjQXg=="],
 
     "@midnightntwrk/ledger-v8": ["@midnightntwrk/ledger-v8@8.1.3", "", {}, "sha512-IJL8WtiXSe9484qTwsC46piTQxMOk7ybCQwYSeCfLKGujsXCJu3Xw/n8npglZN6Jt9NOVQbScn6V+xb4SvGNmQ=="],
 
     "@midnightntwrk/ledger-v9": ["@midnightntwrk/ledger-v9@1.0.2", "", {}, "sha512-rj4SBGSwFtNbVTi9GG+V7XV4FB5rm0pFiSAmQFamcubNHRChfSNzhCNbrDlOyoa3XLCrwldtcA9kU0Wd7D8JCg=="],
 
-    "@midnightntwrk/midnight-js-node-zk-config-provider": ["@midnightntwrk/midnight-js-node-zk-config-provider@5.0.3", "", { "dependencies": { "@midnightntwrk/midnight-js-protocol": "5.0.3", "@midnightntwrk/midnight-js-types": "5.0.3", "@midnightntwrk/midnight-js-utils": "5.0.3" } }, "sha512-5L3Bph3cZtGbWlYlagOexKqvyz8TPsOjOUfKbvwYgdsQVXcTeP8fqTWc4+vhU2jlHtOU4y4tTnmE5aHN6kndBA=="],
+    "@midnightntwrk/midnight-js-node-zk-config-provider": ["@midnightntwrk/midnight-js-node-zk-config-provider@6.0.0", "", { "dependencies": { "@midnightntwrk/midnight-js-protocol": "6.0.0", "@midnightntwrk/midnight-js-types": "6.0.0", "@midnightntwrk/midnight-js-utils": "6.0.0" } }, "sha512-PfRnxsz8nkjAyso/B0TT0H7VvA4aL/3w6C27JJiXGGwTF4cbcBRItywUcNiAwRJvhGMEr2UGJVnoH767TQCd9w=="],
 
-    "@midnightntwrk/midnight-js-protocol": ["@midnightntwrk/midnight-js-protocol@5.0.3", "", { "dependencies": { "@midnight-ntwrk/compact-js": "3.0.2", "@midnight-ntwrk/compact-runtime": "0.21.0", "@midnight-ntwrk/onchain-runtime-v3": "^3.0.0", "@midnight-ntwrk/platform-js": "3.0.0", "@midnightntwrk/ledger-v8": "8.1.3", "@midnightntwrk/ledger-v9": "1.0.2", "@midnightntwrk/onchain-runtime-v4": "4.0.2", "compact-runtime-ledger8": "npm:@midnight-ntwrk/compact-runtime@0.16.0", "effect": "^3.22.1" } }, "sha512-+N5g98LB3cVavGuwzIBTPBONeqBcsLCDH6VM/cvvT6KivlQPaKBDUzA3bhClNv1bh4C1kCo7U6F3ZMyqO41FnQ=="],
+    "@midnightntwrk/midnight-js-protocol": ["@midnightntwrk/midnight-js-protocol@6.0.0", "", { "dependencies": { "@midnight-ntwrk/compact-runtime": "0.22.0", "@midnight-ntwrk/onchain-runtime-v3": "^3.0.0", "@midnightntwrk/compact-js": "6.1.0", "@midnightntwrk/ledger-v8": "8.1.3", "@midnightntwrk/ledger-v9": "1.0.2", "@midnightntwrk/onchain-runtime-v4": "4.0.2", "@midnightntwrk/platform-js": "4.0.0", "compact-runtime-ledger8": "npm:@midnight-ntwrk/compact-runtime@0.16.0", "effect": "^3.22.1" } }, "sha512-BABI6Rd08GCSPTbe7MPW4bFB9Jy3WmWxe8rM8v9mLT+mSxAVybSK47mZnjKg1V629BsvXC7WO1CQ/he3d3H88w=="],
 
-    "@midnightntwrk/midnight-js-types": ["@midnightntwrk/midnight-js-types@5.0.3", "", { "dependencies": { "@midnightntwrk/midnight-js-protocol": "5.0.3", "effect": "^3.22.1", "pino": "^10.4.0", "rxjs": "^7.8.2" } }, "sha512-R/HNf5BJ6/dhLADasMDywOXTdI4OH6IktB9XPRav/i2K7IlNp7+rshO9wWaLa/bilGwgEZiP4BgglLgDl1HXsQ=="],
+    "@midnightntwrk/midnight-js-types": ["@midnightntwrk/midnight-js-types@6.0.0", "", { "dependencies": { "@midnightntwrk/midnight-js-protocol": "6.0.0", "effect": "^3.22.1", "pino": "^10.4.0", "rxjs": "^7.8.2" } }, "sha512-TQ64DQzb6qUD3aTfKtjggiJU1qlA+wens0AthPtx2FUpflVSYjG4ia6+gbcWfvywbZuUERkfuv5E2ckl8rHQXg=="],
 
-    "@midnightntwrk/midnight-js-utils": ["@midnightntwrk/midnight-js-utils@5.0.3", "", { "dependencies": { "@midnightntwrk/midnight-js-protocol": "5.0.3", "@midnightntwrk/midnight-js-types": "5.0.3", "@midnightntwrk/wallet-sdk-address-format": "4.0.1", "@noble/hashes": "^2.4.0" } }, "sha512-cYL4cDk6tV3oBRGlIezYkvH2mjVTX0eS4MATjoy1y/hlYFUHs12SdUejr4Tkqj/MZbBGWGLqcHit+UPkAXFCcw=="],
+    "@midnightntwrk/midnight-js-utils": ["@midnightntwrk/midnight-js-utils@6.0.0", "", { "dependencies": { "@midnightntwrk/midnight-js-protocol": "6.0.0", "@midnightntwrk/midnight-js-types": "6.0.0", "@midnightntwrk/wallet-sdk-address-format": "4.0.1", "@noble/hashes": "^2.4.0" } }, "sha512-j7zFbsldjQtma6k2ei/+uCzhHlw/07N/OqrRev4vFN3JnjzXY2w6AAZCtsH5d6XXD41Rbh5qLPp61DrAYmTvNA=="],
 
     "@midnightntwrk/onchain-runtime-v4": ["@midnightntwrk/onchain-runtime-v4@4.0.2", "", {}, "sha512-Y5IcEZjr3LvQbQSGaiZsaVjGtHSLWS5rF9HsYZnjKDmbPxmW3XzjvHrHOkKxVKLmNohb8NPUrFTx1USwsE7jWw=="],
+
+    "@midnightntwrk/platform-js": ["@midnightntwrk/platform-js@4.0.0", "", { "dependencies": { "@effect/platform": "^0.97.0", "effect": "^3.22.0", "tslib": "^2.8.1" } }, "sha512-1J4E0yFD7elYSfjudMOYtgQILN/3d4B4QtluzJaAB2RaA5K/8mirgl4G7ApNAAEJodpFsDFheggJsWs1HM0M/w=="],
 
     "@midnightntwrk/wallet-sdk-address-format": ["@midnightntwrk/wallet-sdk-address-format@4.0.1", "", { "dependencies": { "@midnightntwrk/ledger-v9": "1.0.2", "@scure/base": "^2.4.0", "@subsquid/scale-codec": "^4.0.1" } }, "sha512-jhMkJwza18oHTJ/2/XjK7pctrTCLHyTT5th5OLgsUbNNidpfDZJbvw7IW+2q4xzaXy67iAZEwSYRnbSa47H2wQ=="],
 
@@ -1237,8 +1237,6 @@
     "zwitch": ["zwitch@2.0.4", "", {}, "sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A=="],
 
     "@inquirer/external-editor/iconv-lite": ["iconv-lite@0.7.3", "", { "dependencies": { "safer-buffer": ">= 2.1.2 < 3.0.0" } }, "sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ=="],
-
-    "@midnight-ntwrk/platform-js/@effect/platform": ["@effect/platform@0.96.3", "", { "dependencies": { "find-my-way-ts": "^0.1.6", "msgpackr": "^1.11.10", "multipasta": "^0.2.7" }, "peerDependencies": { "effect": "^3.21.5" } }, "sha512-LzvIj4HYE++TcTv/cVTCI/GRvQTV0ymwRmgjZMzNB5dU4OS05pTN36RKN0npiOm5orLJgw4yjIv1dNZoYGh/vg=="],
 
     "@moonproof/midnight-js-provider/typescript": ["typescript@7.0.2", "", { "optionalDependencies": { "@typescript/typescript-aix-ppc64": "7.0.2", "@typescript/typescript-darwin-arm64": "7.0.2", "@typescript/typescript-darwin-x64": "7.0.2", "@typescript/typescript-freebsd-arm64": "7.0.2", "@typescript/typescript-freebsd-x64": "7.0.2", "@typescript/typescript-linux-arm": "7.0.2", "@typescript/typescript-linux-arm64": "7.0.2", "@typescript/typescript-linux-loong64": "7.0.2", "@typescript/typescript-linux-mips64el": "7.0.2", "@typescript/typescript-linux-ppc64": "7.0.2", "@typescript/typescript-linux-riscv64": "7.0.2", "@typescript/typescript-linux-s390x": "7.0.2", "@typescript/typescript-linux-x64": "7.0.2", "@typescript/typescript-netbsd-arm64": "7.0.2", "@typescript/typescript-netbsd-x64": "7.0.2", "@typescript/typescript-openbsd-arm64": "7.0.2", "@typescript/typescript-openbsd-x64": "7.0.2", "@typescript/typescript-sunos-x64": "7.0.2", "@typescript/typescript-win32-arm64": "7.0.2", "@typescript/typescript-win32-x64": "7.0.2" }, "bin": { "tsc": "bin/tsc" } }, "sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA=="],
 

@@ -9,7 +9,8 @@ import {
   ZswapSecretKeys,
   createShieldedCoinInfo,
 } from "@midnightntwrk/midnight-js-protocol/v9";
-import { LedgerTransaction } from "@midnightntwrk/midnight-js-types";
+import { LEDGER_TRANSACTION_TAGS } from "@midnightntwrk/midnight-js-protocol/version";
+import { LedgerTransaction, ProviderEraUnsupportedError } from "@midnightntwrk/midnight-js-types";
 import { NodeZkConfigProvider } from "@midnightntwrk/midnight-js-node-zk-config-provider";
 import {
   HttpProofProvider,
@@ -43,8 +44,8 @@ describe("key resolution", () => {
     expect(provider.lookupKey(location("00".repeat(32)))).rejects.toThrow();
   });
 
-  test("a bare circuit id still resolves against a single provider", async () => {
-    expect(await provider.lookupKey("increment")).toBeDefined();
+  test("a bare circuit id is refused", async () => {
+    expect(provider.lookupKey("increment")).rejects.toThrow("neither a contract key location");
   });
 
   test("built-ins are left to the prover", async () => {
@@ -52,9 +53,19 @@ describe("key resolution", () => {
   });
 });
 
-test("a transaction-level provider serves both ledger eras", () => {
+test("a transaction-level provider serves ledger 9 only", () => {
   const proofProvider = createProofProvider(new HttpProofProvider(PROOF_SERVER));
-  expect([...proofProvider.supportedEras].sort()).toEqual(["v8", "v9"]);
+  expect([...proofProvider.supportedEras]).toEqual(["v9"]);
+});
+
+test("a ledger-8 transaction is refused before proving", async () => {
+  const proofProvider = createProofProvider(new HttpProofProvider(PROOF_SERVER));
+  const unproven = LedgerTransaction.fromBytes(
+    "v8",
+    "Unproven",
+    new TextEncoder().encode(`${LEDGER_TRANSACTION_TAGS.v8.Unproven}:`),
+  );
+  expect(proofProvider.proveTx(unproven)).rejects.toThrow(ProviderEraUnsupportedError);
 });
 
 const live = await fetch(`${PROOF_SERVER}/health`, { signal: AbortSignal.timeout(2000) })

@@ -240,7 +240,7 @@ export function httpClientProvingProvider(
  * const proofProvider = httpClientProofProvider(url, zkConfigProvider);
  * const provenTx = await proofProvider.proveTx(unprovenTx);
  *
- * // Options-object form, matching midnight-js 5.0:
+ * // Options-object form, matching midnight-js:
  * const proofProvider = httpClientProofProvider({ url, zkConfigProvider, timeout });
  * ```
  */

@@ -157,7 +157,7 @@ layout: default
 <div class="arch-arrow">▼</div>
 
 <div class="arch-bar" style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(94, 234, 212, 0.45); color: #99f6e4;">
-  Official Crates: <code>midnight-ledger</code> (v8/v9) · <code>zswap</code> · <code>onchain-runtime</code> · <code>zkir</code> (v2/v3) · <code>proofs</code>
+  Official Crates: <code>midnight-ledger-v9</code> · <code>zswap</code> · <code>onchain-runtime</code> · <code>zkir</code> (v2/v3) · <code>proofs</code>
 </div>
 
 <!--
@@ -237,7 +237,7 @@ layout: default
 <div class="grid grid-cols-2 gap-5 mt-3">
 
 <div>
-<div class="text-xs font-bold uppercase tracking-wider text-cyan-300 mb-2">Existing midnight-js 5 App (1-Line Swap)</div>
+<div class="text-xs font-bold uppercase tracking-wider text-cyan-300 mb-2">Existing midnight-js App (1-Line Swap)</div>
 
 ```ts
 import {
@@ -282,7 +282,7 @@ let state = reg.ledger().await?; // typed struct
 </div>
 
 <!--
-Left: an existing midnight-js 5 app gets native NAPI proving with automatic remote fallback and built-in S3 ZSwap/Dust key resolution. Right: one moonproof crate replaces 9 internal crates and runs the exact same typed contract code against either the in-process simulator or live chain.
+Left: an existing midnight-js app gets native NAPI proving with automatic remote fallback and built-in S3 ZSwap/Dust key resolution. Right: one moonproof crate replaces 9 internal crates and runs the exact same typed contract code against either the in-process simulator or live chain.
 -->
 
 ---

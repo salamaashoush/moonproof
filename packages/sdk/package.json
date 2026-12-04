@@ -52,12 +52,12 @@
   },
   "dependencies": {
     "@moonproof/node": "workspace:*",
-    "@midnightntwrk/midnight-js-protocol": "5.0.3",
-    "@midnightntwrk/midnight-js-types": "5.0.3"
+    "@midnightntwrk/midnight-js-protocol": "6.0.0",
+    "@midnightntwrk/midnight-js-types": "6.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.7",
     "typescript": "^7.0.2",
-    "@midnightntwrk/midnight-js-node-zk-config-provider": "5.0.3"
+    "@midnightntwrk/midnight-js-node-zk-config-provider": "6.0.0"
   }
 }

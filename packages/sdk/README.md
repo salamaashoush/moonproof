@@ -1,6 +1,6 @@
 # `@moonproof/sdk`
 
-Drop-in TypeScript proof provider for [Midnight](https://midnight.network) (`midnight-js` 5 / Ledger 9) supporting remote HTTP proving, local native Rust proving (via `@moonproof/node`), and automatic local-to-remote fallback.
+Drop-in TypeScript proof provider for [Midnight](https://midnight.network) (`midnight-js` 6 / Ledger 9) supporting remote HTTP proving, local native Rust proving (via `@moonproof/node`), and automatic local-to-remote fallback.
 
 ## Install
 

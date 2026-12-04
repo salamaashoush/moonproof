@@ -18,7 +18,7 @@ Rust workspace with multiple crates + npm packages:
 - `crates/codegen-core`, `crates/codegen`, `crates/ffi`, `crates/flutter-sdk` — 9-language deduplicated codegen, UniFFI bindings (Python, Go, Kotlin, Swift, C#, Ruby), and Flutter/Dart SDK
 - `packages/node` — `@moonproof/node`: the one NAPI-RS v3 addon for Node and Bun (chains and contracts, session, wallet, prover, indexer, `moonproof/test` fixtures); native, and the chain API in browsers through its `backend-wasm` build (`bun run build:wasm`, wasm-bindgen)
 - `packages/runtime` — `@moonproof/runtime`: the contract runtime generated code imports, and nothing else; NAPI + wasm-bindgen
-- `packages/sdk` — `@moonproof/sdk`: TypeScript SDK, drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` (midnight-js 5)
+- `packages/sdk` — `@moonproof/sdk`: TypeScript SDK, drop-in replacement for `@midnightntwrk/midnight-js-http-client-proof-provider` (midnight-js 6)
 - `packages/docs-site` — Rspress v2 developer documentation site (`bun run docs:generate && bun run docs:check && bun run docs:build`)
 - `editors/vscode`, `editors/zed`, `evals/` — Native VS Code & Zed Compact extensions and deterministic 4-arm LLM evaluation suite
 
@@ -61,15 +61,15 @@ cargo bench -p moonproof-cli --bench cli_perf      # Performance budget benches
 
 ## SDK — plugging into midnight-js
 
-`packages/sdk` plugs Moonproof proving into midnight-js 5; `src/index.ts` lists the exports. Three rules hold it to upstream's seams:
+`packages/sdk` plugs Moonproof proving into midnight-js 6; `src/index.ts` lists the exports. Three rules hold it to upstream's seams:
 
 - Payload helpers, `Transaction` and `CostModel` come from `@midnightntwrk/midnight-js-protocol/v9`, the same ledger copy midnight-js decodes with. A second copy of `@midnightntwrk/ledger-v9` would hand midnight-js objects of a foreign class.
-- `createProofProvider` builds on `createProofProviderFromHandlers` (`v8` + `v9`), so one circuit-level provider serves both eras and a per-call `proveTx` timeout reaches every circuit; `createProofProviderFromProvingProviders` refuses timeouts.
+- `createProofProvider` builds on `createProofProviderFromHandlers` with `v8: undefined`, so it serves ledger 9 only and a per-call `proveTx` timeout reaches every circuit; `createProofProviderFromProvingProviders` (and `createLedger9ProofProvider` over it) refuses timeouts.
 - Keys resolve through `keyMaterialResolver`, a `ZKConfigRegistry` over the caller's `ZKConfigProvider`s. Integrity and fetch failures propagate; only absence becomes "no keys".
 
 ## Contract key locations
 
-A contract call's preimage names its keys `contract:<address hex>/<circuit>?vk=<sha256 of the tagged deployed verifier key>`, the midnight-js 5 grammar. Rust (`crates/contracts/src/key_location.rs`) and the SDK both resolve by matching the verifier key, never by circuit name alone; a bare circuit id is refused. `midnight/...` locations are built-ins the prover resolves itself.
+A contract call's preimage names its keys `contract:<address hex>/<circuit>?vk=<sha256 of the tagged deployed verifier key>`, the midnight-js grammar. Rust (`crates/contracts/src/key_location.rs`) and the SDK both resolve by matching the verifier key, never by circuit name alone; a bare circuit id is refused. `midnight/...` locations are built-ins the prover resolves itself.
 
 ## Built-in Key Resolution
 

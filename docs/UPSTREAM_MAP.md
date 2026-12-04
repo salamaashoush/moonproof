@@ -17,13 +17,13 @@ Three upstream sources tracked:
 
 moonproof builds against ledger 9, the generation every live network has
 run since the November 2026 hard fork. npm packages moved to the
-`@midnightntwrk` scope with midnight-js 5 and ledger-v9.
+`@midnightntwrk` scope with midnight-js 5 and ledger-v9; the SDK is on midnight-js 6.
 
 | What | Pinned here | Where |
 |---|---|---|
 | ledger 9 crates | `midnight-ledger-v9` 1.0.2, zswap 9.0.1, onchain-runtime 4.0.1, coin-structure 3.0.1, transient-crypto 3.1.0, storage 3.1.0 | `Cargo.toml` |
 | ZKIR | `midnight-zkir` 2.2.0 (v2, built-in circuits; with transient-crypto 2.2.0) and 3.2.1 (v3) | `Cargo.toml` |
-| midnight-js | `@midnightntwrk/midnight-js-types` and `-protocol` 5.0.3 (ledger-v9 1.0.2 through `-protocol/v9`) | `packages/sdk/package.json` |
+| midnight-js | `@midnightntwrk/midnight-js-types` and `-protocol` 6.0.0 (ledger-v9 1.0.2 through `-protocol/v9`) | `packages/sdk/package.json` |
 | midnight-node image | 2.1.101 | `crates/harness/src/spec.rs`, `harness/standalone.yml` |
 | indexer-standalone image | 4.4.101 | same |
 | proof-server image | 9.0.2 | same |
