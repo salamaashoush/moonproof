@@ -21,6 +21,7 @@ func TestCounterStartsAtZero(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DeployContract(counter): %v", err)
 	}
+	defer counter.Destroy()
 	got, err := counter.ReadInt("round")
 	if err != nil {
 		t.Fatalf("ReadInt(round): %v", err)
@@ -40,6 +41,7 @@ func TestIncrementAdvancesRound(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DeployContract(counter): %v", err)
 	}
+	defer counter.Destroy()
 	for i := 0; i < 2; i++ {
 		if _, err := counter.CallSync("increment", nil); err != nil {
 			t.Fatalf("increment %d: %v", i, err)
@@ -64,10 +66,12 @@ func TestAnyoneMayIncrement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DeployContract(counter): %v", err)
 	}
+	defer counter.Destroy()
 	bob, err := counter.AsAccount("bob")
 	if err != nil {
 		t.Fatalf("AsAccount(bob): %v", err)
 	}
+	defer bob.Destroy()
 	if _, err := bob.CallSync("increment", nil); err != nil {
 		t.Fatalf("bob.increment: %v", err)
 	}
@@ -90,6 +94,7 @@ func TestSnapshotAndRevert(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DeployContract(counter): %v", err)
 	}
+	defer counter.Destroy()
 	err = chain.WithSnapshot(func() error {
 		if _, err := counter.CallSync("increment", nil); err != nil {
 			return err

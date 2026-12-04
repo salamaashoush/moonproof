@@ -1,9 +1,7 @@
 // Minimal counter contract — increments a `Counter` ledger field.
 //
-// Compile with `moonproof build` (or `compactc contracts/counter.compact
-// --output zk/counter`).  The compiled artifacts feed `moonproof
-// codegen` (invoked from build.rs) which emits typed Rust
-// bindings into `OUT_DIR`.
+// Compile with `moonproof build`, which compiles to `managed/counter/contract.mpir`
+// and emits typed Ruby bindings under `managed/counter/contract/`.
 
 import CompactStandardLibrary;
 

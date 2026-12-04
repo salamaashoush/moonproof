@@ -1,0 +1,454 @@
+import { useCallback, useState, type CSSProperties } from "react";
+import { ConnectButton, useBalances, useWallet } from "@moonproof/react";
+import {
+  connect,
+  load,
+  simulator,
+  type Chain,
+  type Contract,
+  type ContractShape,
+} from "@moonproof/wasm";
+
+interface CounterShape extends ContractShape {
+  circuits: {
+    increment: () => void;
+  };
+  ledger: {
+    round: bigint;
+  };
+  witnesses: Record<string, never>;
+  constructorArgs: undefined;
+}
+
+type CounterContract = Contract<CounterShape>;
+
+const styles: Record<string, CSSProperties> = {
+  page: {
+    minHeight: "100vh",
+    background: "radial-gradient(circle at top, #151932 0%, #0a0c14 55%)",
+    color: "#f1f5f9",
+    fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    padding: "2rem 1.5rem 4rem",
+  },
+  container: {
+    maxWidth: 880,
+    margin: "0 auto",
+    display: "flex",
+    flexDirection: "column",
+    gap: "1.5rem",
+  },
+  header: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "1rem",
+    paddingBottom: "1rem",
+    borderBottom: "1px solid #22273a",
+  },
+  title: {
+    margin: 0,
+    fontSize: "1.5rem",
+    fontWeight: 700,
+    letterSpacing: "-0.02em",
+  },
+  subtitle: {
+    margin: "0.25rem 0 0",
+    fontSize: "0.9rem",
+    color: "#94a3b8",
+  },
+  grid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+    gap: "1.25rem",
+  },
+  card: {
+    background: "#101320",
+    border: "1px solid #22273a",
+    borderRadius: "0.75rem",
+    padding: "1.25rem",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.9rem",
+  },
+  cardTitle: {
+    margin: 0,
+    fontSize: "1rem",
+    fontWeight: 600,
+    color: "#e2e8f0",
+  },
+  muted: {
+    margin: 0,
+    fontSize: "0.85rem",
+    color: "#94a3b8",
+    lineHeight: 1.5,
+  },
+  mono: {
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+    fontSize: "0.8rem",
+    wordBreak: "break-all",
+    color: "#cbd5e1",
+  },
+  metricRow: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    gap: "0.75rem",
+    padding: "0.5rem 0.75rem",
+    background: "#161a2b",
+    borderRadius: "0.5rem",
+  },
+  metricLabel: {
+    fontSize: "0.8rem",
+    color: "#94a3b8",
+  },
+  metricValue: {
+    fontSize: "1rem",
+    fontWeight: 600,
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  },
+  roundValue: {
+    fontSize: "2.5rem",
+    fontWeight: 700,
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+    color: "#818cf8",
+    lineHeight: 1,
+  },
+  buttonRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "0.625rem",
+  },
+  primaryBtn: {
+    background: "#6366f1",
+    color: "#ffffff",
+    border: "none",
+    borderRadius: "0.5rem",
+    padding: "0.6rem 1rem",
+    fontSize: "0.875rem",
+    fontWeight: 600,
+    cursor: "pointer",
+  },
+  secondaryBtn: {
+    background: "#1d2238",
+    color: "#e2e8f0",
+    border: "1px solid #2e3554",
+    borderRadius: "0.5rem",
+    padding: "0.6rem 1rem",
+    fontSize: "0.875rem",
+    fontWeight: 500,
+    cursor: "pointer",
+  },
+  input: {
+    width: "100%",
+    boxSizing: "border-box",
+    marginTop: "0.35rem",
+    background: "#0a0c14",
+    color: "#e2e8f0",
+    border: "1px solid #2e3554",
+    borderRadius: "0.5rem",
+    padding: "0.55rem 0.75rem",
+    fontSize: "0.85rem",
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  },
+  errorBox: {
+    background: "rgba(239, 68, 68, 0.12)",
+    border: "1px solid rgba(239, 68, 68, 0.35)",
+    borderRadius: "0.5rem",
+    padding: "0.75rem",
+    fontSize: "0.82rem",
+    color: "#fca5a5",
+    lineHeight: 1.45,
+  },
+  statusBadge: {
+    display: "inline-flex",
+    alignItems: "center",
+    padding: "0.2rem 0.55rem",
+    borderRadius: "9999px",
+    fontSize: "0.75rem",
+    fontWeight: 600,
+    background: "#1d2238",
+    color: "#a5b4fc",
+    alignSelf: "flex-start",
+  },
+};
+
+export default function App() {
+  const {
+    status,
+    isConnected,
+    wallet,
+    transport,
+    networkId,
+    configuration,
+    address,
+    refresh: refreshWallet,
+  } = useWallet();
+  const { formattedNight, formattedDust } = useBalances();
+
+  // In-browser MoonVM WASM simulator state.
+  const [simContract, setSimContract] = useState<CounterContract | null>(null);
+  const [simRound, setSimRound] = useState<bigint | null>(null);
+  const [simBusy, setSimBusy] = useState(false);
+  const [simError, setSimError] = useState<string | null>(null);
+
+  // Connected-wallet live network state (`connect(transport, ...)`).
+  const [proofServerUrl, setProofServerUrl] = useState("http://127.0.0.1:6300");
+  const [liveChain, setLiveChain] = useState<Chain | null>(null);
+  const [liveContract, setLiveContract] = useState<CounterContract | null>(null);
+  const [liveRound, setLiveRound] = useState<bigint | null>(null);
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
+
+  const deployInSimulator = useCallback(async () => {
+    setSimBusy(true);
+    setSimError(null);
+    try {
+      const sim = simulator();
+      const artifact = await load<CounterShape>("/contracts/counter");
+      const deployed = await sim.deploy(artifact);
+      const round = await deployed.ledger.round();
+      setSimContract(deployed);
+      setSimRound(round);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setSimError(
+        `${message}. Run \`bun run build\` (or \`moonproof build\` and copy \`managed/\` into \`public/contracts/\`) so \`/contracts/counter/contract.mpir\` is served.`,
+      );
+    } finally {
+      setSimBusy(false);
+    }
+  }, []);
+
+  const incrementInSimulator = useCallback(async () => {
+    if (!simContract) return;
+    setSimBusy(true);
+    setSimError(null);
+    try {
+      await simContract.tx.increment();
+      setSimRound(await simContract.ledger.round());
+    } catch (err) {
+      setSimError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSimBusy(false);
+    }
+  }, [simContract]);
+
+  const connectLiveChain = useCallback(async () => {
+    if (!transport) return;
+    setLiveBusy(true);
+    setLiveError(null);
+    try {
+      const resolvedProofServer =
+        proofServerUrl.trim() || configuration?.proverServerUri || undefined;
+      const chain = await connect(transport, {
+        ...(resolvedProofServer ? { proofServerUrl: resolvedProofServer } : {}),
+        privateState: "localStorage",
+      });
+      setLiveChain(chain);
+    } catch (err) {
+      setLiveError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLiveBusy(false);
+    }
+  }, [transport, proofServerUrl, configuration]);
+
+  const deployLiveCounter = useCallback(async () => {
+    if (!liveChain) return;
+    setLiveBusy(true);
+    setLiveError(null);
+    try {
+      const artifact = await load<CounterShape>("/contracts/counter");
+      const deployed = await liveChain.deploy(artifact);
+      setLiveContract(deployed);
+      setLiveRound(await deployed.ledger.round());
+    } catch (err) {
+      setLiveError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLiveBusy(false);
+    }
+  }, [liveChain]);
+
+  const incrementLiveCounter = useCallback(async () => {
+    if (!liveContract) return;
+    setLiveBusy(true);
+    setLiveError(null);
+    try {
+      await liveContract.tx.increment();
+      setLiveRound(await liveContract.ledger.round());
+    } catch (err) {
+      setLiveError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLiveBusy(false);
+    }
+  }, [liveContract]);
+
+  return (
+    <div style={styles.page}>
+      <div style={styles.container}>
+        <header style={styles.header}>
+          <div>
+            <h1 style={styles.title}>{{name}}</h1>
+            <p style={styles.subtitle}>
+              Midnight Compact dApp powered by React, Vite, and MoonVM WebAssembly
+            </p>
+          </div>
+          <ConnectButton />
+        </header>
+
+        <section style={styles.grid}>
+          {/* In-browser MoonVM WASM simulator card */}
+          <div style={styles.card}>
+            <span style={styles.statusBadge}>MoonVM WASM Simulator</span>
+            <h2 style={styles.cardTitle}>In-Browser Counter</h2>
+            <p style={styles.muted}>
+              Deploy and execute <code>contracts/counter.compact</code> directly in your browser
+              via <code>@moonproof/wasm</code> — no node, Docker, or proof server required.
+            </p>
+
+            <div style={styles.metricRow}>
+              <span style={styles.metricLabel}>Ledger round</span>
+              <span style={styles.roundValue}>
+                {simRound === null ? "—" : simRound.toString()}
+              </span>
+            </div>
+
+            {simContract && (
+              <div style={styles.mono}>
+                <strong>Address:</strong> {simContract.address}
+              </div>
+            )}
+
+            <div style={styles.buttonRow}>
+              <button
+                type="button"
+                style={styles.primaryBtn}
+                disabled={simBusy}
+                onClick={() => void deployInSimulator()}
+              >
+                {simBusy && !simContract
+                  ? "Deploying..."
+                  : simContract
+                    ? "Redeploy Counter"
+                    : "Deploy Counter"}
+              </button>
+              <button
+                type="button"
+                style={styles.secondaryBtn}
+                disabled={simBusy || !simContract}
+                onClick={() => void incrementInSimulator()}
+              >
+                {simBusy && simContract ? "Calling..." : "Increment (+1)"}
+              </button>
+            </div>
+
+            {simError && <div style={styles.errorBox}>{simError}</div>}
+          </div>
+
+          {/* Connected wallet & balances card */}
+          <div style={styles.card}>
+            <span style={styles.statusBadge}>
+              Wallet: {isConnected ? (wallet?.name ?? "Connected") : status}
+            </span>
+            <h2 style={styles.cardTitle}>Midnight Wallet &amp; Network</h2>
+            <p style={styles.muted}>
+              Connect Lace Midnight, Moonproof Wallet, or a local loopback wallet to read live
+              balances and submit proven transactions.
+            </p>
+
+            <div style={styles.metricRow}>
+              <span style={styles.metricLabel}>Network</span>
+              <span style={styles.metricValue}>{networkId}</span>
+            </div>
+            <div style={styles.metricRow}>
+              <span style={styles.metricLabel}>NIGHT</span>
+              <span style={styles.metricValue}>{isConnected ? formattedNight : "—"}</span>
+            </div>
+            <div style={styles.metricRow}>
+              <span style={styles.metricLabel}>DUST</span>
+              <span style={styles.metricValue}>{isConnected ? formattedDust : "—"}</span>
+            </div>
+
+            {address && (
+              <div style={styles.mono}>
+                <strong>Address:</strong> {address}
+              </div>
+            )}
+
+            {isConnected && (
+              <div style={styles.buttonRow}>
+                <button
+                  type="button"
+                  style={styles.secondaryBtn}
+                  onClick={() => void refreshWallet()}
+                >
+                  Refresh Balances
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Live network submission via connect(transport, { proofServerUrl, privateState: "localStorage" }) */}
+        <section style={styles.card}>
+          <span style={styles.statusBadge}>Wallet-Connected Chain (localStorage Private State)</span>
+          <h2 style={styles.cardTitle}>Deploy &amp; Call on a Live Network</h2>
+          <p style={styles.muted}>
+            Once a wallet is connected, initialize a live browser chain with{" "}
+            <code>connect(transport, &#123; proofServerUrl, privateState: &quot;localStorage&quot; &#125;)</code>{" "}
+            to prove via an HTTP proof server and persist contract private state in the browser.
+          </p>
+
+          <label style={styles.metricLabel}>
+            Proof Server URL
+            <input
+              type="url"
+              value={proofServerUrl}
+              onChange={(e) => setProofServerUrl(e.target.value)}
+              placeholder="http://127.0.0.1:6300"
+              style={styles.input}
+            />
+          </label>
+
+          <div style={styles.buttonRow}>
+            <button
+              type="button"
+              style={styles.primaryBtn}
+              disabled={!isConnected || !transport || liveBusy}
+              onClick={() => void connectLiveChain()}
+            >
+              {liveChain ? "Reconnect Chain" : "Connect Chain via Wallet"}
+            </button>
+            <button
+              type="button"
+              style={styles.secondaryBtn}
+              disabled={!liveChain || liveBusy}
+              onClick={() => void deployLiveCounter()}
+            >
+              Deploy on Network
+            </button>
+            <button
+              type="button"
+              style={styles.secondaryBtn}
+              disabled={!liveContract || liveBusy}
+              onClick={() => void incrementLiveCounter()}
+            >
+              Increment on Network
+            </button>
+          </div>
+
+          {liveContract && (
+            <div style={styles.metricRow}>
+              <span style={styles.metricLabel}>On-chain round ({liveContract.address.slice(0, 12)}…)</span>
+              <span style={styles.metricValue}>
+                {liveRound === null ? "—" : liveRound.toString()}
+              </span>
+            </div>
+          )}
+
+          {liveError && <div style={styles.errorBox}>{liveError}</div>}
+        </section>
+      </div>
+    </div>
+  );
+}

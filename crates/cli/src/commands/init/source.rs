@@ -15,11 +15,8 @@ use crate::cli::InitArgs;
 
 use super::fetch;
 
-/// Default git remote that hosts the canonical templates. ssh form
-/// because the moonproof repo is private — relies on the user's ssh
-/// keys for both the template clone and the emitted cargo deps.
-/// Override with `--source <url>` if you have https credentials wired
-/// up instead.
+/// Default git remote that hosts the canonical templates.
+/// Override with `--source <url>` to pull templates from a fork or mirror.
 pub const DEFAULT_REPO: &str = "ssh://git@github.com/salamaashoush/moonproof.git";
 
 /// Default ref fetched when `--ref` isn't supplied. `main` keeps
@@ -216,6 +213,8 @@ mod tests {
             "rust/counter/tests/circuit_simulation.rs",
             "typescript/counter/tests/counter.test.ts",
             "typescript/counter/scripts/simulate.ts",
+            "typescript/react/tests/counter.test.ts",
+            "typescript/react/src/App.tsx.tmpl",
             "python/counter/tests/test_counter.py",
             "python/counter/scripts/simulate.py",
             "go/counter/counter_test.go",

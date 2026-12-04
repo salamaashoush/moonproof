@@ -98,7 +98,7 @@ pub fn run_at(parent: &Path, args: &InitArgs) -> Result<()> {
         (None, Some(root)) => (DepMode::LocalPaths, Some(root.clone())),
         (None, None) => match deps::source_checkout() {
             Some(checkout) => (DepMode::LocalPaths, Some(checkout)),
-            None => (DepMode::Ssh, None),
+            None => (DepMode::CratesIo, None),
         },
     };
     let scaffold_deps = deps::compute(
@@ -115,6 +115,7 @@ pub fn run_at(parent: &Path, args: &InitArgs) -> Result<()> {
         language: lang_slug.to_string(),
         moonproof_version: env!("CARGO_PKG_VERSION").to_string(),
         deps: scaffold_deps,
+        emit_git_cargo_config: matches!(dep_mode, DepMode::Https | DepMode::Ssh),
     };
 
     render::render_tree(&template_dir, &dir, &vars)

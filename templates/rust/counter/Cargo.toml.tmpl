@@ -12,7 +12,6 @@ moonproof = {{dep_moonproof}}
 # Legacy direct imports still used by the template examples below.
 moonproof-runtime = {{dep_runtime}}
 moonproof-dapp = {{dep_dapp}}
-moonproof-test = {{dep_test}}
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -32,4 +31,5 @@ moonproof-simulator = {{dep_simulator}}
 # through the moonproof-test harness (with `sandbox` feature on).
 moonproof-harness = {{dep_harness}}
 moonproof-test = {{dep_test_sandbox}}
+moonproof-testkit = {{dep_testkit}}
 tokio = { version = "1", features = ["full", "test-util"] }

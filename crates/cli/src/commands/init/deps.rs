@@ -51,13 +51,10 @@ const SCAFFOLD_CRATES: &[CrateInfo] = &[
     CrateInfo {
         directory: "harness",
     },
-    // moonproof-test is added twice into the rendered `Cargo.toml`:
-    // once under `[dependencies]` (bare spec — the codegen-emitted
-    // `Contract` impl + `impl_calls!`-emitted methods on `Deployed`
-    // need only the trait surface) and once under
-    // `[dev-dependencies]` (with `features = [\"sandbox\"]` so the
-    // SandboxBackend + TestContext are visible to integration tests).
     CrateInfo { directory: "test" },
+    CrateInfo {
+        directory: "testkit",
+    },
 ];
 
 #[derive(Debug, Clone, Copy)]
@@ -74,12 +71,13 @@ pub struct ScaffoldDeps {
     pub codegen_build: String,
     pub simulator: String,
     pub harness: String,
-    /// `moonproof-test` for the user crate's `[dependencies]` —
-    /// bare spec, no sandbox feature.
+    /// `moonproof-test` bare spec (kept for custom templates).
     pub test: String,
     /// `moonproof-test` for `[dev-dependencies]` with the
     /// `sandbox` feature enabled.
     pub test_sandbox: String,
+    /// `moonproof-testkit` for `[dev-dependencies]`.
+    pub testkit: String,
 }
 
 pub fn compute(
@@ -130,6 +128,7 @@ pub fn compute(
         harness: emitted[5].clone(),
         test: emitted[6].clone(),
         test_sandbox,
+        testkit: emitted[7].clone(),
     })
 }
 

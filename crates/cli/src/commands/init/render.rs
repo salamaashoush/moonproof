@@ -15,6 +15,9 @@ pub struct Vars {
     pub language: String,
     pub moonproof_version: String,
     pub deps: ScaffoldDeps,
+    /// Whether to copy `.cargo/config.toml` (`net.git-fetch-with-cli = true`).
+    /// Enabled only for git-based dep modes (`--deps https` / `--deps ssh`).
+    pub emit_git_cargo_config: bool,
 }
 
 pub fn render_tree(src_root: &Path, dst_root: &Path, vars: &Vars) -> Result<()> {
@@ -32,6 +35,9 @@ fn visit(root: &Path, current: &Path, dst_root: &Path, vars: &Vars) -> Result<()
         let rel = path
             .strip_prefix(root)
             .expect("read_dir entries are children of `root`");
+        if !vars.emit_git_cargo_config && rel == Path::new(".cargo") {
+            continue;
+        }
         let file_type = entry.file_type()?;
         if file_type.is_dir() {
             let target = dst_root.join(rel);
@@ -92,6 +98,7 @@ fn substitute(input: &str, vars: &Vars) -> String {
         .replace("{{dep_harness}}", &vars.deps.harness)
         .replace("{{dep_test}}", &vars.deps.test)
         .replace("{{dep_test_sandbox}}", &vars.deps.test_sandbox)
+        .replace("{{dep_testkit}}", &vars.deps.testkit)
 }
 
 fn snake_case(s: &str) -> String {
@@ -140,7 +147,9 @@ mod tests {
                 harness: "{ git = \"https://x/y\" }".into(),
                 test: "{ git = \"https://x/y\" }".into(),
                 test_sandbox: "{ git = \"https://x/y\", features = [\"sandbox\"] }".into(),
+                testkit: "{ git = \"https://x/y\" }".into(),
             },
+            emit_git_cargo_config: true,
         }
     }
 

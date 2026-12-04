@@ -1,7 +1,7 @@
 //! Layer-1 sandbox integration test — full deploy → call → read
 //! flow against an isolated harness, driven by `moonproof-test`.
 //!
-//! `#[moonproof::test(layer = "sandbox")]` expands to a
+//! `#[moonproof_test::test(layer = "sandbox")]` expands to a
 //! `#[tokio::test]` with `#[ignore]` so default `cargo test` skips
 //! the docker-dependent path. Opt in with:
 //!

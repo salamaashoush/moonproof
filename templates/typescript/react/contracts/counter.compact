@@ -1,0 +1,12 @@
+// Minimal counter contract — increments a `Counter` ledger field.
+//
+// Compile with `moonproof build`, which compiles to `managed/counter/contract.mpir`
+// and emits typed TypeScript bindings under `src/contracts/`.
+
+import CompactStandardLibrary;
+
+export ledger round: Counter;
+
+export circuit increment(): [] {
+  round.increment(1);
+}

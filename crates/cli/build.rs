@@ -9,6 +9,7 @@ use vergen_gix::{Build, Cargo, Emitter, Gix, Rustc};
 // SOURCE_DATE_EPOCH or VERGEN_IDEMPOTENT — both honoured by vergen
 // without explicit configuration here.
 fn main() -> Result<()> {
+    println!("cargo:rerun-if-changed=../../templates");
     Emitter::default()
         .add_instructions(&Build::all_build())?
         .add_instructions(&Cargo::all_cargo())?

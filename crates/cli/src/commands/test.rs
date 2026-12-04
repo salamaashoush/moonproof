@@ -247,7 +247,7 @@ fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbose:
             verbose,
         )
     } else {
-        let cmd = build_runner_cmd(
+        let (cmd, label) = build_runner_cmd(
             &runner,
             args,
             cfg,
@@ -259,9 +259,9 @@ fn run_once(args: &TestArgs, cfg: &ResolvedConfig, project_root: &Path, verbose:
         );
         eprintln!(
             "{}",
-            output::style::dim(&format!("moonproof test: invoking {}", runner.label()))
+            output::style::dim(&format!("moonproof test: invoking {label}"))
         );
-        run_status(cmd, runner.label())
+        run_status(cmd, label)
     };
 
     let audit_res = if let Some(dir) = &audit_dir {
@@ -293,8 +293,12 @@ fn run_coverage(
         }
         External::Go => {
             let mut cmd = Command::new("go");
-            cmd.current_dir(project_root)
-                .args(["test", "-coverprofile=cover.out", "./..."]);
+            cmd.current_dir(project_root).args([
+                "test",
+                "-count=1",
+                "-coverprofile=cover.out",
+                "./...",
+            ]);
             if let Some(filter) = &args.filter {
                 cmd.arg("-run").arg(filter);
             }
@@ -324,7 +328,7 @@ fn run_coverage(
         | External::Ruby
         | External::Dart
         | External::Shell(_) => {
-            let cmd = build_runner_cmd(
+            let (cmd, label) = build_runner_cmd(
                 runner,
                 args,
                 cfg,
@@ -336,12 +340,9 @@ fn run_coverage(
             );
             eprintln!(
                 "{}",
-                output::style::dim(&format!(
-                    "moonproof test --coverage: invoking {}",
-                    runner.label()
-                ))
+                output::style::dim(&format!("moonproof test --coverage: invoking {label}"))
             );
-            run_status(cmd, runner.label())
+            run_status(cmd, label)
         }
     };
 
@@ -374,7 +375,7 @@ fn run_coverage_cargo(
             "cargo-llvm-cov not installed; collecting circuit coverage only \
              (install with `cargo install cargo-llvm-cov` for Rust line coverage)",
         );
-        let cmd = build_runner_cmd(
+        let (cmd, label) = build_runner_cmd(
             &External::Cargo,
             args,
             cfg,
@@ -384,7 +385,7 @@ fn run_coverage_cargo(
             audit_dir,
             verbose,
         );
-        return run_status(cmd, External::Cargo.label());
+        return run_status(cmd, label);
     }
     let mut cmd = Command::new("cargo");
     cmd.current_dir(project_root).arg("llvm-cov").args([
@@ -434,7 +435,7 @@ fn run_coverage_pytest(
             "pytest-cov not installed; collecting circuit coverage only \
              (install with `pip install pytest-cov` for Python line coverage)",
         );
-        let cmd = build_runner_cmd(
+        let (cmd, label) = build_runner_cmd(
             &External::Pytest,
             args,
             cfg,
@@ -444,7 +445,11 @@ fn run_coverage_pytest(
             audit_dir,
             verbose,
         );
-        return run_status(cmd, External::Pytest.label());
+        eprintln!(
+            "{}",
+            output::style::dim(&format!("moonproof test --coverage: invoking {label}"))
+        );
+        return run_status(cmd, label);
     }
     let mut cmd = pytest_command(project_root);
     cmd.args(["--cov", "--cov-report=lcov:lcov.info"]);
@@ -507,7 +512,7 @@ fn run_integration(
         .proof_server_url()
         .map_or_else(|| "http://127.0.0.1:6300".to_owned(), str::to_owned);
 
-    let mut cmd = build_runner_cmd(
+    let (mut cmd, label) = build_runner_cmd(
         runner,
         args,
         cfg,
@@ -522,12 +527,9 @@ fn run_integration(
         .env("MOONPROOF_PROOF_SERVER_URL", proof_url);
     eprintln!(
         "{}",
-        output::style::dim(&format!(
-            "moonproof test --integration: invoking {}",
-            runner.label()
-        ))
+        output::style::dim(&format!("moonproof test --integration: invoking {label}"))
     );
-    let result = run_status(cmd, runner.label());
+    let result = run_status(cmd, label);
 
     eprintln!("{}", output::style::dim("tearing down sandbox"));
     let _ = rt.block_on(sandbox.shutdown());
@@ -747,6 +749,40 @@ fn split_cargo_passthrough(passthrough: &[String]) -> (Vec<String>, Vec<String>)
     (cargo_args, harness_args)
 }
 
+fn has_pytest() -> bool {
+    has_program("pytest")
+        || Command::new(python_binary())
+            .args(["-c", "import pytest"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+}
+
+fn build_python_cmd(
+    args: &TestArgs,
+    project_root: &Path,
+    use_pytest: bool,
+) -> (Command, &'static str) {
+    if use_pytest {
+        let mut cmd = pytest_command(project_root);
+        if let Some(filter) = &args.filter {
+            cmd.arg("-k").arg(filter);
+        }
+        cmd.args(&args.passthrough);
+        (cmd, "pytest")
+    } else {
+        let mut cmd = Command::new(python_binary());
+        cmd.current_dir(project_root)
+            .args(["-m", "unittest", "discover", "-s", "tests", "-v"]);
+        if let Some(filter) = &args.filter {
+            cmd.arg("-k").arg(filter);
+        }
+        cmd.args(&args.passthrough);
+        (cmd, "unittest")
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_runner_cmd(
     runner: &External,
@@ -757,8 +793,8 @@ fn build_runner_cmd(
     coverage_dir: Option<&Path>,
     audit_dir: Option<&Path>,
     verbose: u8,
-) -> Command {
-    let mut cmd = match runner {
+) -> (Command, &'static str) {
+    let (mut cmd, label) = match runner {
         External::Shell(script) => {
             // Run the user-supplied script through `sh -c` so any
             // shell features (pipes, env interpolation) work.
@@ -766,46 +802,29 @@ fn build_runner_cmd(
             cmd.current_dir(project_root)
                 .arg("-c")
                 .arg(expand_script(script, args, integration));
-            cmd
+            (cmd, runner.label())
         }
-        External::Cargo => build_cargo_cmd(args, project_root, integration),
+        External::Cargo => (
+            build_cargo_cmd(args, project_root, integration),
+            runner.label(),
+        ),
         External::Pytest => {
             // Prefer pytest when installed; fall back to Python's stdlib
             // `unittest discover` so a fresh Python checkout works without
             // extra global dev-dependencies.
-            let has_pytest = has_program("pytest")
-                || Command::new(python_binary())
-                    .args(["-c", "import pytest"])
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status()
-                    .is_ok_and(|s| s.success());
-            if has_pytest {
-                let mut cmd = pytest_command(project_root);
-                if let Some(filter) = &args.filter {
-                    cmd.arg("-k").arg(filter);
-                }
-                cmd.args(&args.passthrough);
-                cmd
-            } else {
-                let mut cmd = Command::new(python_binary());
-                cmd.current_dir(project_root)
-                    .args(["-m", "unittest", "discover", "-s", "tests", "-v"]);
-                if let Some(filter) = &args.filter {
-                    cmd.arg("-k").arg(filter);
-                }
-                cmd.args(&args.passthrough);
-                cmd
-            }
+            build_python_cmd(args, project_root, has_pytest())
         }
         External::Go => {
             let mut cmd = Command::new("go");
-            cmd.current_dir(project_root).args(["test", "./..."]);
+            // `-count=1` disables Go's test cache so coverage and
+            // dynamic privacy-audit outputs are always written.
+            cmd.current_dir(project_root)
+                .args(["test", "-count=1", "./..."]);
             if let Some(filter) = &args.filter {
                 cmd.arg("-run").arg(filter);
             }
             cmd.args(&args.passthrough);
-            cmd
+            (cmd, runner.label())
         }
         External::Gradle => {
             let mut cmd = if project_root.join("gradlew").is_file() {
@@ -813,12 +832,15 @@ fn build_runner_cmd(
             } else {
                 Command::new("gradle")
             };
-            cmd.current_dir(project_root).arg("test");
+            // `--rerun-tasks` prevents Gradle from skipping `:test` as
+            // UP-TO-DATE when collecting coverage or privacy-audit data.
+            cmd.current_dir(project_root)
+                .args(["--rerun-tasks", "test"]);
             if let Some(filter) = &args.filter {
                 cmd.arg(format!("--tests={filter}"));
             }
             cmd.args(&args.passthrough);
-            cmd
+            (cmd, runner.label())
         }
         External::Swift => {
             let mut cmd = Command::new("swift");
@@ -827,11 +849,11 @@ fn build_runner_cmd(
                 cmd.arg("--filter").arg(filter);
             }
             cmd.args(&args.passthrough);
-            cmd
+            (cmd, runner.label())
         }
-        External::Dotnet => build_dotnet_cmd(args, project_root),
-        External::Ruby => build_ruby_cmd(args, project_root),
-        External::Dart => build_dart_cmd(args, project_root),
+        External::Dotnet => (build_dotnet_cmd(args, project_root), runner.label()),
+        External::Ruby => (build_ruby_cmd(args, project_root), runner.label()),
+        External::Dart => (build_dart_cmd(args, project_root), runner.label()),
     };
     apply_common_env(
         &mut cmd,
@@ -842,7 +864,7 @@ fn build_runner_cmd(
         audit_dir,
         verbose,
     );
-    cmd
+    (cmd, label)
 }
 
 fn expand_script(script: &str, args: &TestArgs, integration: bool) -> String {
@@ -1325,6 +1347,97 @@ mod tests {
         assert_eq!(
             resolved_privacy_audit(&args, &cfg).map(PrivacyAuditArg::as_env_str),
             Some("report")
+        );
+    }
+
+    fn default_test_args() -> TestArgs {
+        TestArgs {
+            filter: None,
+            integration: false,
+            coverage: false,
+            watch: false,
+            fuzz_runs: None,
+            passthrough: Vec::new(),
+            no_build: false,
+            workers: None,
+            reporter: Vec::new(),
+            retries: None,
+            shard: None,
+            update_snapshots: false,
+            chain: None,
+            wallet: None,
+            runtime: None,
+            trace: false,
+            coverage_format: CoverageFormat::Table,
+            coverage_min: None,
+            privacy_audit: None,
+        }
+    }
+
+    #[test]
+    fn go_and_gradle_disable_test_caching() {
+        let args = default_test_args();
+        let root = Path::new("/tmp");
+
+        let (go_cmd, go_label) = build_runner_cmd(
+            &External::Go,
+            &args,
+            &config_for("go"),
+            root,
+            false,
+            None,
+            None,
+            0,
+        );
+        let go_args: Vec<_> = go_cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(go_label, "go test");
+        assert!(
+            go_args.iter().any(|a| a == "-count=1"),
+            "go test must pass -count=1: {go_args:?}"
+        );
+
+        let (gradle_cmd, gradle_label) = build_runner_cmd(
+            &External::Gradle,
+            &args,
+            &config_for("kotlin"),
+            root,
+            false,
+            None,
+            None,
+            0,
+        );
+        let gradle_args: Vec<_> = gradle_cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(gradle_label, "gradle test");
+        assert!(
+            gradle_args.iter().any(|a| a == "--rerun-tasks"),
+            "gradle test must pass --rerun-tasks: {gradle_args:?}"
+        );
+    }
+
+    #[test]
+    fn python_runner_label_matches_fallback_mode() {
+        let args = default_test_args();
+        let root = Path::new("/tmp");
+
+        let (pytest_cmd, pytest_label) = build_python_cmd(&args, root, true);
+        assert_eq!(pytest_label, "pytest");
+        let _ = pytest_cmd;
+
+        let (unittest_cmd, unittest_label) = build_python_cmd(&args, root, false);
+        assert_eq!(unittest_label, "unittest");
+        let unittest_args: Vec<_> = unittest_cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(
+            unittest_args.iter().any(|a| a == "unittest"),
+            "unittest fallback must invoke python -m unittest: {unittest_args:?}"
         );
     }
 }

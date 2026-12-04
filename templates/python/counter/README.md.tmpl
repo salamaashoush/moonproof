@@ -9,7 +9,7 @@ deployed with [`moonproof`](https://moonproof.dev).
 moonproof build                     # compactc + codegen python
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e .                    # installs moonproof=={{moonproof_version}}
-moonproof test                      # run pytest simulator suite (milliseconds, no Docker)
+moonproof test                      # run simulator tests (`unittest` by default, or `pytest` if installed)
 moonproof check                     # validate config, contract graph, and static privacy rules
 moonproof run scripts/simulate.py   # deploy and increment in the simulator
 ```

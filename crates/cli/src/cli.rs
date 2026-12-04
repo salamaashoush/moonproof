@@ -1067,8 +1067,8 @@ pub struct InitArgs {
     #[arg(long = "language", value_enum, default_value_t = Language::Rust)]
     pub language: Language,
 
-    /// Template variant within the chosen language. Currently only
-    /// "counter" ships per language.
+    /// Template variant within the chosen language: "counter" (all languages)
+    /// and "react" (typescript).
     #[arg(long = "template", default_value = "counter")]
     pub template: String,
 
@@ -1094,14 +1094,15 @@ pub struct InitArgs {
     pub local_templates: Option<PathBuf>,
 
     /// How to wire up the moonproof Cargo deps in the scaffolded
-    /// project. `ssh` emits `ssh://git@github.com/...` URLs pinned to
-    /// the commit this binary was built from. `https` emits public
-    /// github URLs (combine with the scaffold's `.cargo/config.toml`
-    /// so private repos resolve via the user's git auth). `local-paths`
-    /// emits `path = ...` deps against a local moonproof checkout —
-    /// pass `--workspace-root` or set `MOONPROOF_DEV_REPO`. Default: a
-    /// debug build whose source checkout still exists uses that
-    /// checkout (`local-paths`); any other build uses `ssh`.
+    /// project. `crates-io` emits crates.io version requirements
+    /// matching this CLI version (override with `--deps-version`).
+    /// `https` and `ssh` emit git dependencies pinned to `--ref` (or
+    /// the commit this binary was built from) along with a
+    /// `.cargo/config.toml` enabling `net.git-fetch-with-cli = true`.
+    /// `local-paths` emits `path = ...` deps against a local moonproof
+    /// checkout — pass `--workspace-root` or set `MOONPROOF_DEV_REPO`.
+    /// Default: a debug build whose source checkout still exists uses
+    /// `local-paths`; release builds use `crates-io`.
     #[arg(long = "deps", value_enum)]
     pub deps: Option<DepMode>,
 
@@ -1119,22 +1120,20 @@ pub struct InitArgs {
 #[derive(Debug, Default, Clone, Copy, ValueEnum)]
 #[value(rename_all = "kebab-case")]
 pub enum DepMode {
-    /// Emit `{ git = "ssh://git@github.com/..." }` deps. Default
-    /// while the moonproof repo is private — relies on the user's
-    /// ssh keys for resolution.
+    /// Emit crates.io version deps. Default for release builds.
+    /// Version defaults to this CLI's `CARGO_PKG_VERSION`; override
+    /// with `--deps-version`.
     #[default]
+    CratesIo,
+    /// Emit `{ git = "ssh://git@github.com/..." }` deps using your
+    /// SSH keys for git resolution.
     Ssh,
-    /// Emit `{ git = "https://..." }` deps. Combine with the
-    /// scaffold's `.cargo/config.toml` (`net.git-fetch-with-cli =
-    /// true`) so private repos resolve via the user's git auth.
+    /// Emit `{ git = "https://..." }` deps along with `.cargo/config.toml`
+    /// (`net.git-fetch-with-cli = true`).
     Https,
     /// Emit `{ path = "<workspace>/crates/<dir>" }` deps against a
     /// local moonproof checkout. For developing inside the repo.
     LocalPaths,
-    /// Emit crates.io version deps (`"0.1.0"` style). Use after the
-    /// moonproof crates ship to crates.io. Version defaults to this
-    /// CLI's `CARGO_PKG_VERSION`; override with `--deps-version`.
-    CratesIo,
 }
 
 // ---------- prove ----------

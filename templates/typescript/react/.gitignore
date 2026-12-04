@@ -1,0 +1,11 @@
+.moonproof/
+managed/
+public/contracts/
+src/contracts/
+test-results/
+*.key
+*.password
+*mnemonic*
+wallets/
+node_modules/
+dist/

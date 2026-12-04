@@ -1,0 +1,83 @@
+# {{name}}
+
+Midnight Compact React + Vite starter dApp, built, tested, audited, and
+deployed with [`moonproof`](https://moonproof.dev).
+
+## Quick Start
+
+```bash
+bun install                         # install React, Vite, and @moonproof/* packages
+moonproof build                     # compile contracts/counter.compact + emit src/contracts/
+moonproof test                      # run contract simulator tests
+bun run build                       # build contracts, copy managed/ -> public/contracts/, typecheck & bundle
+bun run dev                         # start the Vite dev server
+```
+
+> **Browser simulator assets:** `bun run build` runs `moonproof build` and copies
+> `managed/` into `public/contracts/` so Vite serves `/contracts/counter/contract.mpir`
+> and verifier keys to `@moonproof/wasm` in the browser.
+
+## What's Included
+
+- **`<MoonproofProvider>` & `<ConnectButton />`** from `@moonproof/react` with the dark Midnight wallet theme (`@moonproof/wallet-ui`).
+- **`useWallet()` & `useBalances()`** hooks displaying live network ID, Midnight address, NIGHT, and DUST balances.
+- **In-browser MoonVM WASM simulator** (`@moonproof/wasm`) deploying and calling `contracts/counter.compact` with zero backend setup.
+- **Live network helper** demonstrating `connect(transport, { proofServerUrl, privateState: "localStorage" })` once a wallet is connected.
+
+## Coverage, Traces, Privacy Auditing & Profiling
+
+```bash
+# Deep IR coverage (circuits, branches, assert pass/revert, ledger ops, emits)
+moonproof test --coverage
+moonproof test --coverage --coverage-format lcov --coverage-min 80
+
+# Runtime witness-leak auditing during simulator tests
+moonproof test --privacy-audit
+
+# Structured IR execution traces (-vv = calls, -vvv / --trace = witnesses + ledger ops)
+moonproof test -vvv
+
+# Static IR taint & privacy audit (human, JSON, or SARIF 2.1.0 for CI)
+moonproof audit
+moonproof audit --format sarif --out audit.sarif
+
+# Circuit ZK constraint (k/rows), 5D block-budget, and DUST fee profiling
+moonproof profile
+moonproof profile --check           # CI regression gate against .moonproof-profile
+```
+
+## Local Network & Deployment
+
+```bash
+moonproof dev start                 # local node + indexer + proof server
+moonproof wallet new dev            # create encrypted wallet
+moonproof faucet --wallet dev       # fund on localdev (or public faucet on preview/preprod)
+moonproof deploy                    # deploy contracts in topological dependency order
+moonproof contract call counter increment
+moonproof contract read counter round
+moonproof inspect contract counter  # inspect schema, circuits, and deployed address
+moonproof status                    # unified project, deployment, and network dashboard
+```
+
+## Project Layout
+
+```text
+contracts/counter.compact           # Compact contract source
+managed/counter/                    # compiled IR, ZKIR, keys (gitignored)
+public/contracts/                   # browser-served copy of managed/ (gitignored)
+src/contracts/                      # generated TypeScript contract bindings (gitignored)
+src/main.tsx                        # React entry point with <MoonproofProvider>
+src/App.tsx                         # Midnight dark UI + WASM simulator + wallet-connected chain
+tests/counter.test.ts               # simulator/network test suite (`moonproof test`)
+index.html                          # Vite HTML shell
+vite.config.ts                      # Vite config (`target: "esnext"`, WASM optimizeDeps)
+moonproof.toml                      # project, contract, codegen, test, and audit config
+AGENTS.md                           # instructions for AI coding agents
+package.json                        # React, Vite, and @moonproof/* dependencies
+```
+
+## Configuration
+
+All project settings live declaratively in [`moonproof.toml`](moonproof.toml).
+Run `moonproof config list` to inspect the merged config across project, user,
+and built-in defaults, or `moonproof check` to validate it.

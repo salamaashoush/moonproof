@@ -1,0 +1,35 @@
+{
+  "name": "{{name}}",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "moonproof build && node --input-type=module -e \"import { cpSync, mkdirSync, rmSync } from 'node:fs'; rmSync('public/contracts', { recursive: true, force: true }); mkdirSync('public/contracts', { recursive: true }); cpSync('managed', 'public/contracts', { recursive: true });\" && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "moonproof test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@moonproof/react": "^{{moonproof_version}}",
+    "@moonproof/runtime": "^{{moonproof_version}}",
+    "@moonproof/wallet": "^{{moonproof_version}}",
+    "@moonproof/wallet-ui": "^{{moonproof_version}}",
+    "@moonproof/wasm": "^{{moonproof_version}}",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@moonproof/node": "^{{moonproof_version}}",
+    "@moonproof/test": "^{{moonproof_version}}",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.5.2",
+    "typescript": "^5.8.0",
+    "vite": "^6.3.5",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

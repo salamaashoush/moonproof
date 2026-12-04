@@ -13,6 +13,37 @@ let moonproof: Package.Dependency = localPackages.map {
 } ?? .package(url: "https://github.com/salamaashoush/moonproof-swift.git", exact: "{{moonproof_version}}")
 let moonproofPackage = localPackages == nil ? "moonproof-swift" : "Moonproof"
 
+let packageDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+let knownExcludes = [
+    "contracts",
+    "Tests",
+    "moonproof.toml",
+    "README.md",
+    "AGENTS.md",
+    ".gitignore",
+    ".moonproof",
+    "test-results",
+    "managed/counter/compiler",
+    "managed/counter/keys",
+    "managed/counter/zkir",
+    "managed/counter/contract.mpir",
+    "managed/counter/contract/index.js",
+    "managed/counter/contract/index.d.ts",
+    "managed/counter/contract/index.js.map",
+]
+var excludedPaths = knownExcludes.filter {
+    FileManager.default.fileExists(atPath: packageDir.appendingPathComponent($0).path)
+}
+let contractDir = packageDir.appendingPathComponent("managed/counter/contract")
+if let entries = try? FileManager.default.contentsOfDirectory(atPath: contractDir.path) {
+    for entry in entries where !entry.hasSuffix(".swift") {
+        let rel = "managed/counter/contract/\(entry)"
+        if !excludedPaths.contains(rel) {
+            excludedPaths.append(rel)
+        }
+    }
+}
+
 let package = Package(
     name: "{{name}}",
     platforms: [.macOS(.v13)],
@@ -26,16 +57,11 @@ let package = Package(
             // SwiftPM's `sources` takes paths and pulls every file
             // under each — passing the contract dir wholesale would
             // suck in stale TS / lock-file leftovers from previous
-            // codegen runs. List the .swift files explicitly so a
-            // mixed `managed/<name>/contract/` doesn't break the build.
+            // codegen runs. List the .swift files explicitly and
+            // exclude non-Swift build artifacts so `swift build` /
+            // `swift test` emit zero unhandled-file warnings.
             path: ".",
-            exclude: [
-                "contracts",
-                "Tests",
-                "moonproof.toml",
-                "README.md",
-                ".gitignore",
-            ],
+            exclude: excludedPaths,
             sources: [
                 "Sources",
                 "managed/counter/contract/counter.swift",

@@ -40,7 +40,7 @@ Cargo.toml                          # Rust dependencies
 
 ## Language & Test Conventions (Rust)
 
-- **Bindings**: `build.rs` and `moonproof build` generate typed Rust bindings from `managed/<name>/compiler/runtime-ir.cbor`. Never hand-edit generated contract bindings.
+- **Bindings**: `build.rs` and `moonproof build` generate typed Rust bindings from `managed/<name>/contract.mpir`. Never hand-edit generated contract bindings.
 - **Fast tests**: Write simulator tests using `#[moonproof_test::test]` in `tests/circuit_simulation.rs` — they run in milliseconds without Docker or proving.
 - **Integration tests**: Mark Docker sandbox tests `#[moonproof_test::test(layer = "sandbox")]` (invoked via `moonproof test --integration`).
 - **Test runner**: `moonproof test` wraps `cargo test` and aggregates deep IR coverage (`test-results/coverage.json`) plus runtime witness-exposure findings (`test-results/privacy-audit.json`).

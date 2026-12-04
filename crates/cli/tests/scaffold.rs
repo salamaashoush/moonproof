@@ -80,6 +80,15 @@ fn rust_counter_scaffold_emits_expected_files() {
         cargo.contains("moonproof-test"),
         "Cargo.toml pulls in moonproof-test for the typed test surface"
     );
+    assert_eq!(
+        cargo.matches("moonproof-test =").count(),
+        1,
+        "moonproof-test appears once (in [dev-dependencies]), not duplicated in [dependencies]: {cargo}"
+    );
+    assert!(
+        cargo.contains("moonproof-testkit ="),
+        "Cargo.toml pulls in moonproof-testkit in [dev-dependencies]: {cargo}"
+    );
     assert!(
         cargo.contains("features = [\"sandbox\"]"),
         "dev-dependencies enables moonproof-test's `sandbox` feature"
@@ -88,7 +97,7 @@ fn rust_counter_scaffold_emits_expected_files() {
     let cargo_cfg = std::fs::read_to_string(project.join(".cargo/config.toml")).unwrap();
     assert!(
         cargo_cfg.contains("git-fetch-with-cli = true"),
-        ".cargo/config.toml enables system git for private repo auth"
+        ".cargo/config.toml enables system git for git-based deps"
     );
 
     let toml = std::fs::read_to_string(project.join("moonproof.toml")).unwrap();
@@ -98,7 +107,11 @@ fn rust_counter_scaffold_emits_expected_files() {
     let sandbox = std::fs::read_to_string(project.join("tests/sandbox_integration.rs")).unwrap();
     assert!(
         sandbox.contains("#[moonproof_test::test(layer = \"sandbox\")]"),
-        "sandbox test uses the moonproof::test macro at the sandbox layer"
+        "sandbox test uses the moonproof_test::test macro at the sandbox layer"
+    );
+    assert!(
+        !sandbox.contains("#[moonproof::test"),
+        "sandbox test has no stale #[moonproof::test reference: {sandbox}"
     );
     assert!(
         sandbox.contains(".deploy::<Counter"),
@@ -121,6 +134,33 @@ fn rust_counter_scaffold_emits_expected_files() {
     assert!(
         sim.contains("counter.ledger().round()"),
         "simulator test reads the typed ledger view"
+    );
+}
+
+#[test]
+fn rust_counter_scaffold_substitutes_main_and_uses_contract_mpir() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    init::run_at(tmp.path(), &args_for("hello_rs", Language::Rust)).expect("scaffold");
+    let project = tmp.path().join("hello_rs");
+
+    let main_rs = std::fs::read_to_string(project.join("src/main.rs")).unwrap();
+    assert!(
+        main_rs.contains("//! hello_rs — moonproof Rust dapp."),
+        "src/main.rs substitutes project name: {main_rs}"
+    );
+    assert!(
+        !main_rs.contains("{{"),
+        "src/main.rs has no unexpanded placeholders: {main_rs}"
+    );
+
+    let agents = std::fs::read_to_string(project.join("AGENTS.md")).unwrap();
+    assert!(
+        agents.contains("managed/<name>/contract.mpir"),
+        "AGENTS.md references contract.mpir: {agents}"
+    );
+    assert!(
+        !agents.contains("runtime-ir.cbor"),
+        "AGENTS.md has no stale runtime-ir.cbor reference: {agents}"
     );
 }
 
@@ -341,6 +381,10 @@ fn rust_scaffold_with_crates_io_emits_bare_version() {
         !cargo.contains("path = "),
         "no path = in crates-io mode: {cargo}"
     );
+    assert!(
+        !tmp.path().join("hello_crates/.cargo/config.toml").exists(),
+        ".cargo/config.toml must not be written in crates-io mode"
+    );
 }
 
 /// Every Midnight ledger crate moonproof depends on resolves from
@@ -400,6 +444,78 @@ fn typescript_counter_scaffold_emits_expected_files() {
 
     let toml = std::fs::read_to_string(project.join("moonproof.toml")).unwrap();
     assert!(toml.contains("language = \"typescript\""));
+}
+
+#[test]
+fn typescript_react_scaffold_emits_expected_files() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mut args = args_for("my-react-dapp", Language::Typescript);
+    args.template = "react".into();
+    init::run_at(tmp.path(), &args).expect("scaffold react");
+
+    let project = tmp.path().join("my-react-dapp");
+    for rel in [
+        "moonproof.toml",
+        "contracts/counter.compact",
+        "package.json",
+        "vite.config.ts",
+        "tsconfig.json",
+        "index.html",
+        "src/main.tsx",
+        "src/App.tsx",
+        "tests/counter.test.ts",
+        "README.md",
+        "AGENTS.md",
+        ".gitignore",
+    ] {
+        let path = project.join(rel);
+        assert!(
+            path.is_file(),
+            "expected react scaffold file {rel} to exist"
+        );
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("{{"),
+            "react scaffold file {rel} has unresolved placeholder:\n{text}"
+        );
+    }
+
+    let version = env!("CARGO_PKG_VERSION");
+    let pkg_raw = std::fs::read_to_string(project.join("package.json")).unwrap();
+    let pkg: serde_json::Value = serde_json::from_str(&pkg_raw).expect("valid package.json");
+    assert_eq!(pkg["name"], "my-react-dapp");
+    for dep in [
+        "@moonproof/react",
+        "@moonproof/wallet",
+        "@moonproof/wallet-ui",
+        "@moonproof/wasm",
+        "@moonproof/runtime",
+    ] {
+        assert_eq!(pkg["dependencies"][dep], format!("^{version}"));
+    }
+    for dev_dep in ["@moonproof/node", "@moonproof/test"] {
+        assert_eq!(pkg["devDependencies"][dev_dep], format!("^{version}"));
+    }
+    for script in ["dev", "build", "preview", "test", "typecheck"] {
+        assert!(
+            pkg["scripts"][script].is_string(),
+            "missing script `{script}` in package.json"
+        );
+    }
+
+    let toml_text = std::fs::read_to_string(project.join("moonproof.toml")).unwrap();
+    let parsed: moonproof_config::Config =
+        toml::from_str(&toml_text).expect("valid react moonproof.toml");
+    parsed
+        .validate()
+        .expect("react moonproof.toml passes Config::validate()");
+    assert!(toml_text.contains("[[codegen.targets]]"));
+
+    let app = std::fs::read_to_string(project.join("src/App.tsx")).unwrap();
+    assert!(app.contains("ConnectButton"));
+    assert!(app.contains("useWallet"));
+    assert!(app.contains("useBalances"));
+    assert!(app.contains("localStorage"));
 }
 
 #[test]

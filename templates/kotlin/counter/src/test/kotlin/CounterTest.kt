@@ -13,39 +13,45 @@ class CounterTest {
     @Test
     fun startsAtZero() = runBlocking {
         chainFromEnv().use { chain ->
-            val counter = chain.deploy("counter")
-            assertEquals(0L, counter.readLong("round"))
+            chain.deploy("counter").use { counter ->
+                assertEquals(0L, counter.readLong("round"))
+            }
         }
     }
 
     @Test
     fun incrementAdvancesRound() = runBlocking {
         chainFromEnv().use { chain ->
-            val counter = chain.deploy("counter")
-            counter.call("increment")
-            counter.call("increment")
-            assertEquals(2L, counter.readLong("round"))
+            chain.deploy("counter").use { counter ->
+                counter.call("increment")
+                counter.call("increment")
+                assertEquals(2L, counter.readLong("round"))
+            }
         }
     }
 
     @Test
     fun anyoneMayIncrement() = runBlocking {
         chainFromEnv().use { chain ->
-            val counter = chain.deploy("counter")
-            counter.asAccount("bob").call("increment")
-            assertEquals(1L, counter.readLong("round"))
+            chain.deploy("counter").use { counter ->
+                counter.asAccount("bob").use { bob ->
+                    bob.call("increment")
+                }
+                assertEquals(1L, counter.readLong("round"))
+            }
         }
     }
 
     @Test
     fun snapshotAndRevert() = runBlocking {
         simulator().use { chain ->
-            val counter = chain.deploy("counter")
-            chain.withSnapshot {
-                counter.call("increment")
-                assertEquals(1L, counter.readLong("round"))
+            chain.deploy("counter").use { counter ->
+                chain.withSnapshot {
+                    counter.call("increment")
+                    assertEquals(1L, counter.readLong("round"))
+                }
+                assertEquals(0L, counter.readLong("round"))
             }
-            assertEquals(0L, counter.readLong("round"))
         }
     }
 }

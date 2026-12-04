@@ -41,7 +41,7 @@ pyproject.toml                      # Python dependencies
 
 - **Bindings**: `moonproof build` regenerates `managed/<name>/contract/<name>.py`. Never hand-edit generated files under `managed/`.
 - **Virtualenv**: Ensure `.venv` is activated before running `moonproof test` or `moonproof run`.
-- **Test runner**: `moonproof test` wraps `pytest` and aggregates deep IR coverage (`test-results/coverage.json`) plus runtime witness-exposure findings (`test-results/privacy-audit.json`).
+- **Test runner**: `moonproof test` uses `pytest` when installed and falls back automatically to Python's stdlib `python -m unittest discover` otherwise, aggregating deep IR coverage (`test-results/coverage.json`) plus runtime witness-exposure findings (`test-results/privacy-audit.json`).
 - **Contract inspection**: Run `moonproof inspect contract <name> --json` to inspect circuit signatures, ledger fields, witnesses, and deployed addresses without reading generated artifacts.
 
 ## Compact Privacy & Soundness Rules

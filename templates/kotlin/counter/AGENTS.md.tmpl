@@ -39,7 +39,7 @@ build.gradle.kts                    # Gradle build script
 ## Language & Test Conventions (Kotlin)
 
 - **Bindings**: `moonproof build` regenerates Kotlin bindings under `managed/<name>/contract/`. Never hand-edit generated files under `managed/`.
-- **Runner**: `moonproof test` delegates to Gradle (`./gradlew test` / `gradle test`) with coverage and privacy-audit env wired automatically.
+- **Runner**: `moonproof test` delegates to Gradle (`gradle test`) with coverage and privacy-audit env wired automatically.
 - **Test runner**: `moonproof test` wraps `gradle test` and aggregates deep IR coverage (`test-results/coverage.json`) plus runtime witness-exposure findings (`test-results/privacy-audit.json`).
 - **Contract inspection**: Run `moonproof inspect contract <name> --json` to inspect circuit signatures, ledger fields, witnesses, and deployed addresses without reading generated artifacts.
 

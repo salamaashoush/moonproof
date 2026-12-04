@@ -9,14 +9,16 @@ Workflow:
   6. `python main.py`                  read the contract surface
 
 `moonproof build` writes `managed/counter/contract/counter.py` — a
-`Counter` class with one `async` method per provable circuit and a
-`ledger()` method reading the current state through typed
-projections. Metadata lives as class statics (`Counter.CONTRACT_NAME`)
+`Counter` contract namespace whose `Counter.deploy(chain)` /
+`Counter.join(chain, address)` factories return a `CounterHandle` with
+synchronous methods per provable circuit (e.g. `counter.increment()`)
+and typed ledger readers (e.g. `counter.read_round()`). Metadata lives
+as class statics (`Counter.CONTRACT_NAME`, `Counter.PROVABLE_CIRCUITS`)
 so multiple contracts coexist without colliding on module-level
 exports.
 
-To wire end-to-end against a running harness, build a deployed
-contract handle via `moonproof` and pass it into `Counter`.
+To drive the contract against the simulator or a running network, see
+`scripts/simulate.py` (`moonproof run scripts/simulate.py`).
 Kept minimal here so the file imports without a node running.
 """
 

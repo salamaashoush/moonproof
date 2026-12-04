@@ -7,7 +7,8 @@ deployed with [`moonproof`](https://moonproof.dev).
 
 ```bash
 moonproof build                     # compactc + codegen go
-moonproof test                      # run simulator tests (`go test ./...`)
+go mod tidy                         # resolve Go module dependencies
+moonproof test                      # run simulator tests (`go test -count=1 ./...`)
 moonproof check                     # validate config, contract graph, and static privacy rules
 moonproof run scripts/simulate/main.go # deploy and increment in the simulator
 ```
