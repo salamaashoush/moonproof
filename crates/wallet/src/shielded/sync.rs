@@ -147,6 +147,15 @@ pub fn replay_relevant_transactions(
             );
             continue;
         }
+        if let Some(protocol_version) = tick
+            .protocol_version
+            .filter(|v| *v < moonproof_ledger::LEDGER_9_PROTOCOL_VERSION)
+        {
+            return Err(WalletError::PreForkHistory {
+                height: tick.block.as_ref().map_or(-1, |b| b.height),
+                protocol_version,
+            });
+        }
         // FAILURE transactions don't emit zswap events that change our
         // state — the chain didn't apply them. Skip the event replay
         // but still let callers see the tick by advancing
@@ -197,6 +206,7 @@ mod tests {
             transaction_hash: None,
             block: None,
             block_time_secs: None,
+            protocol_version: None,
             zswap_end_index: None,
             zswap_ledger_events: Vec::new(),
             zswap_collapsed_update: None,
@@ -217,6 +227,7 @@ mod tests {
                 height: id,
             }),
             block_time_secs: Some(1_700_000_000),
+            protocol_version: Some(2_001_100),
             zswap_end_index: Some(end),
             zswap_ledger_events: Vec::new(),
             zswap_collapsed_update: None,
@@ -237,6 +248,7 @@ mod tests {
                 height: id,
             }),
             block_time_secs: Some(1_700_000_000),
+            protocol_version: Some(2_001_100),
             zswap_end_index: Some(end),
             zswap_ledger_events: Vec::new(),
             zswap_collapsed_update: None,
@@ -244,6 +256,25 @@ mod tests {
             highest_checked_zswap_end_index: None,
             highest_relevant_zswap_end_index: None,
         }
+    }
+
+    #[test]
+    fn a_pre_fork_transaction_stops_sync_with_a_clear_error() {
+        let mut tick = empty_success_tick(7, 3);
+        tick.protocol_version = Some(1_000_300);
+        let keys = keys_from_byte(0x01);
+        let state = ShieldedState::init_empty(&keys, NetworkId::Undeployed);
+        let err = replay_relevant_transactions(state, &keys, [tick]).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                WalletError::PreForkHistory {
+                    height: 7,
+                    protocol_version: 1_000_300
+                }
+            ),
+            "{err}"
+        );
     }
 
     #[test]

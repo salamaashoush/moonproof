@@ -326,6 +326,10 @@ pub struct ShieldedTxRaw {
     /// callers can feed it into ledger `Timestamp::from_secs` directly.
     /// `None` on progress sentinels.
     pub block_time_secs: Option<i64>,
+    /// Protocol version the transaction was applied under, which names
+    /// the ledger generation its raw events are encoded for. `None` on
+    /// progress sentinels.
+    pub protocol_version: Option<u32>,
     /// Exclusive zswap end index — the next free slot in the zswap
     /// commitment tree after applying this tx. `None` on progress.
     pub zswap_end_index: Option<i64>,

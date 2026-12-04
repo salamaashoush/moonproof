@@ -97,6 +97,14 @@ pub enum WalletError {
         chain_highest: i64,
     },
 
+    #[error(
+        "shielded transaction at block {height} predates the ledger-9 fork (protocol version \
+         {protocol_version}); moonproof reads ledger 9 only, so this wallet's pre-fork shielded \
+         coins cannot be restored here. Move them to a new wallet with a ledger-8-aware wallet \
+         (Midnight Wallet SDK 2) and use that wallet instead"
+    )]
+    PreForkHistory { height: i64, protocol_version: u32 },
+
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 }

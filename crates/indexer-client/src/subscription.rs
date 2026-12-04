@@ -917,6 +917,7 @@ pub async fn subscribe_shielded_transactions(
                     transaction {
                         id
                         hash
+                        protocolVersion
                         endIndex
                         transactionResult {
                             status
@@ -1025,6 +1026,13 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
         .and_then(|r| r.get("status"))
         .and_then(|s| s.as_str())
         .map(ToOwned::to_owned);
+    let protocol_version = tx_obj
+        .get("protocolVersion")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|v| u32::try_from(v).ok())
+        .ok_or_else(|| {
+            SubscriptionError::MalformedMessage("transaction missing protocolVersion".to_owned())
+        })?;
 
     let (block, block_time_secs) = parse_tx_block(tx_obj, "transaction missing block")?;
 
@@ -1043,6 +1051,7 @@ fn parse_shielded_tx_event(data: &Value) -> Result<crate::ShieldedTxRaw, Subscri
         transaction_hash: Some(transaction_hash),
         block: Some(block),
         block_time_secs: Some(block_time_secs),
+        protocol_version: Some(protocol_version),
         zswap_end_index: Some(zswap_end_index),
         zswap_ledger_events,
         zswap_collapsed_update,
@@ -1084,6 +1093,7 @@ fn parse_shielded_progress(
         transaction_hash: None,
         block: None,
         block_time_secs: None,
+        protocol_version: None,
         zswap_end_index: None,
         zswap_ledger_events: Vec::new(),
         zswap_collapsed_update: None,
@@ -2324,6 +2334,7 @@ mod tests {
                 "transaction":{
                     "id":5,
                     "hash":"aabb",
+                    "protocolVersion":2001100,
                     "endIndex":17,
                     "transactionResult":{"status":"SUCCESS"},
                     "block":{"hash":"0a","height":1,"timestamp":1700000000000},
@@ -2344,6 +2355,7 @@ mod tests {
         assert_eq!(ev.zswap_end_index, Some(17));
         assert_eq!(ev.block.as_ref().unwrap().height, 1);
         assert_eq!(ev.block_time_secs, Some(1_700_000_000));
+        assert_eq!(ev.protocol_version, Some(2_001_100));
         assert_eq!(ev.zswap_ledger_events.len(), 2);
         assert_eq!(ev.zswap_ledger_events[0].raw, "deadbeef");
         assert!(ev.zswap_collapsed_update.is_none());
@@ -2357,6 +2369,7 @@ mod tests {
                 "transaction":{
                     "id":10,
                     "hash":"ff",
+                    "protocolVersion":2001100,
                     "endIndex":50,
                     "transactionResult":{"status":"SUCCESS"},
                     "block":{"hash":"0b","height":2,"timestamp":1000},
@@ -2387,6 +2400,7 @@ mod tests {
                 "transaction":{
                     "id":11,
                     "hash":"99",
+                    "protocolVersion":2001100,
                     "endIndex":60,
                     "transactionResult":{"status":"FAILURE"},
                     "block":{"hash":"0c","height":3,"timestamp":2000},

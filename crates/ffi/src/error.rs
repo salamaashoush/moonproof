@@ -221,6 +221,11 @@ pub enum WalletError {
         snapshot_applied: i64,
         chain_highest: i64,
     },
+    #[error(
+        "shielded transaction at block {height} predates the ledger-9 fork (protocol version \
+         {protocol_version}); its pre-fork shielded coins cannot be restored by moonproof"
+    )]
+    PreForkHistory { height: i64, protocol_version: u32 },
     #[error("I/O error: {details}")]
     Io { details: String },
     #[error("operation refused: {details}")]
@@ -283,6 +288,13 @@ impl From<RustWalletError> for WalletError {
                 scope: scope.to_string(),
                 snapshot_applied,
                 chain_highest,
+            },
+            RustWalletError::PreForkHistory {
+                height,
+                protocol_version,
+            } => Self::PreForkHistory {
+                height,
+                protocol_version,
             },
             RustWalletError::Io(e) => Self::Io {
                 details: e.to_string(),

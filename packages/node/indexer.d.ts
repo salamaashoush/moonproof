@@ -154,6 +154,12 @@ block: BlockRef | null,
  */
 blockTimeSecs: number | null, 
 /**
+ * Protocol version the transaction was applied under, which names
+ * the ledger generation its raw events are encoded for. `None` on
+ * progress sentinels.
+ */
+protocolVersion: number | null, 
+/**
  * Exclusive zswap end index — the next free slot in the zswap
  * commitment tree after applying this tx. `None` on progress.
  */
