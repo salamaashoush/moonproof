@@ -23,7 +23,7 @@ const FIXTURE_DIR = join(
   "counter",
 );
 
-const CBOR = new Uint8Array(readFileSync(join(FIXTURE_DIR, "runtime-ir.cbor")));
+const CBOR = new Uint8Array(readFileSync(join(FIXTURE_DIR, "contract.mpir")));
 
 describe("@moonproof/runtime", () => {
   test("version exports a non-empty string", () => {

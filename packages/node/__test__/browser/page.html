@@ -87,7 +87,7 @@
         [
           "Artifact.fromBytes constructs from raw IR and verifier keys",
           async () => {
-            const ir = new Uint8Array(await (await fetch("/fixtures/counter/runtime-ir.cbor")).arrayBuffer());
+            const ir = new Uint8Array(await (await fetch("/fixtures/counter/contract.mpir")).arrayBuffer());
             const vk = new Uint8Array(await (await fetch("/fixtures/counter/keys/increment.verifier")).arrayBuffer());
             const artifact = mp.Artifact.fromBytes("custom-counter", ir, { increment: vk });
             eq(artifact.name, "custom-counter", "name");

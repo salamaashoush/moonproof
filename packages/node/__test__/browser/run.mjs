@@ -32,6 +32,7 @@ const MIME = {
   ".wasm": "application/wasm",
   ".json": "application/json; charset=utf-8",
   ".cbor": "application/octet-stream",
+  ".mpir": "application/octet-stream",
   ".verifier": "application/octet-stream",
   ".prover": "application/octet-stream",
 };

@@ -81,16 +81,16 @@ def run_scenario(scenario)
   when "sign_payloads_with_reverser"
     skip(name, "foreign callback traits unsupported by UniFFI Ruby bindgen (uniffi-rs#3010)")
   when "runtime_ir_handle_parses_counter_fixture"
-    Moonproof::RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE)
+    Moonproof::MoonIrHandle.from_path(COUNTER_IR_FIXTURE)
     pass(name)
   when "runtime_ir_handle_compiler_version_starts_with"
-    cv = Moonproof::RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE).contract_metadata.compiler_version
+    cv = Moonproof::MoonIrHandle.from_path(COUNTER_IR_FIXTURE).contract_metadata.compiler_version
     cv.start_with?(scenario["args"]["expected_prefix"]) ? pass(name) : fail(name, "compiler_version #{cv}")
   when "runtime_ir_handle_has_at_least_one_circuit"
-    count = Moonproof::RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE).contract_metadata.circuit_count
+    count = Moonproof::MoonIrHandle.from_path(COUNTER_IR_FIXTURE).contract_metadata.circuit_count
     count >= 1 ? pass(name) : fail(name, "circuit_count = #{count}")
   when "runtime_ir_handle_circuit_signature_includes"
-    names = Moonproof::RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE).circuit_signatures.map(&:name)
+    names = Moonproof::MoonIrHandle.from_path(COUNTER_IR_FIXTURE).circuit_signatures.map(&:name)
     want = scenario["args"]["expected_circuit_name"]
     names.include?(want) ? pass(name) : fail(name, "circuit #{want} not in #{names}")
   when "generated_counter_initial_round"

@@ -144,11 +144,11 @@ async def _run_scenario(scenario: dict[str, Any], case: unittest.TestCase) -> No
         case.assertEqual(sigs, expected)
 
     elif call == "runtime_ir_handle_parses_counter_fixture":
-        ir = moonproof.RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE)
+        ir = moonproof.MoonIrHandle.from_path(COUNTER_IR_FIXTURE)
         case.assertIsNotNone(ir)
 
     elif call == "runtime_ir_handle_compiler_version_starts_with":
-        ir = moonproof.RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE)
+        ir = moonproof.MoonIrHandle.from_path(COUNTER_IR_FIXTURE)
         meta = ir.contract_metadata()
         prefix = scenario["args"]["expected_prefix"]
         case.assertTrue(
@@ -157,12 +157,12 @@ async def _run_scenario(scenario: dict[str, Any], case: unittest.TestCase) -> No
         )
 
     elif call == "runtime_ir_handle_has_at_least_one_circuit":
-        ir = moonproof.RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE)
+        ir = moonproof.MoonIrHandle.from_path(COUNTER_IR_FIXTURE)
         meta = ir.contract_metadata()
         case.assertGreaterEqual(meta.circuit_count, 1)
 
     elif call == "runtime_ir_handle_circuit_signature_includes":
-        ir = moonproof.RuntimeIrHandle.from_path(COUNTER_IR_FIXTURE)
+        ir = moonproof.MoonIrHandle.from_path(COUNTER_IR_FIXTURE)
         names = [sig.name for sig in ir.circuit_signatures()]
         case.assertIn(scenario["args"]["expected_circuit_name"], names)
 

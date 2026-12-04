@@ -55,7 +55,8 @@ LD_LIBRARY_PATH="$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \
   -Xlinker -rpath -Xlinker "$LIB_DIR" \
   -Xcc -fmodule-map-file="$MODULES_DIR/moonproofFFI/module.modulemap" \
   "$BINDINGS/Moonproof/Moonproof.swift" \
-  "$BINDINGS/Moonproof/MoonproofSDK.swift"
+  "$BINDINGS/Moonproof/MoonproofSDK.swift" \
+  "$BINDINGS/Moonproof/FoundrySDK.swift"
 
 echo "==> Compiling test executable"
 LD_LIBRARY_PATH="$SWIFT_SHIMS:${LD_LIBRARY_PATH:-}" \

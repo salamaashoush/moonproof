@@ -24,7 +24,7 @@ const FIXTURE_DIR = join(
   "contracts",
   "counter",
 );
-const CBOR = new Uint8Array(readFileSync(join(FIXTURE_DIR, "runtime-ir.cbor")));
+const CBOR = new Uint8Array(readFileSync(join(FIXTURE_DIR, "contract.mpir")));
 
 const WASM_BIN = join(
   import.meta.dir,
