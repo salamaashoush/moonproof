@@ -186,6 +186,8 @@ jobs:
           bun install --frozen-lockfile
           bun run check
           bun run build
+          cp ../../LICENSE-MIT LICENSE
+          mkdir -p ../../dist
           bunx @vscode/vsce package --no-dependencies -o "../../dist/moonproof-compact-${{ needs.verify-version.outputs.tag }}.vsix"
 
       - name: Upload .vsix artifact
@@ -292,7 +294,7 @@ jobs:
           fi
 
       - name: Update Homebrew tap (tag push only)
-        if: github.event_name == 'push' && (env.HOMEBREW_TAP_DEPLOY_KEY != '' || env.HOMEBREW_TAP_TOKEN != '')
+        if: github.event_name == 'push'
         env:
           HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
@@ -300,6 +302,10 @@ jobs:
           TAG: ${{ needs.verify-version.outputs.tag }}
         run: |
           set -euo pipefail
+          if [ -z "$HOMEBREW_TAP_DEPLOY_KEY" ] && [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "No Homebrew tap credentials configured; skipping tap update."
+            exit 0
+          fi
           if [ -n "$HOMEBREW_TAP_DEPLOY_KEY" ]; then
             KEY_FILE=$(mktemp)
             trap 'rm -f "$KEY_FILE"' EXIT

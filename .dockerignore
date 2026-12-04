@@ -8,7 +8,10 @@ target/
 .claude/
 .midnight-expert/
 .ferridriver/
-apps/
+apps/*
+!apps/moonproof_wallet/
+apps/moonproof_wallet/*
+!apps/moonproof_wallet/bridge/
 bindings/
 docs/
 editors/

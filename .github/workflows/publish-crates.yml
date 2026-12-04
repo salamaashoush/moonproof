@@ -25,6 +25,7 @@ jobs:
   verify-and-publish:
     name: Verify & publish workspace crates
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
 
@@ -49,8 +50,51 @@ jobs:
       - name: Dry-run package verification
         run: cargo publish --workspace --dry-run --locked
 
-      - name: Publish workspace to crates.io (tag push only)
-        if: github.event_name == 'push' && env.CARGO_REGISTRY_TOKEN != ''
+      - name: Publish workspace to crates.io (tag push only, rate-limit aware)
+        if: github.event_name == 'push'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish --workspace --locked
+        run: |
+          python3 - <<'PY'
+          import datetime, email.utils, os, re, subprocess, sys, time
+
+          if not os.environ.get("CARGO_REGISTRY_TOKEN"):
+              print("CARGO_REGISTRY_TOKEN is not set; skipping crates.io publish.")
+              sys.exit(0)
+
+          for attempt in range(1, 50):
+              print(f"=== cargo publish attempt {attempt} ===", flush=True)
+              proc = subprocess.Popen(
+                  ["cargo", "publish", "--workspace", "--locked", "--no-verify"],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+              )
+              buf = []
+              for line in proc.stdout:
+                  sys.stdout.write(line)
+                  sys.stdout.flush()
+                  buf.append(line)
+              rc = proc.wait()
+              if rc == 0:
+                  print("All workspace crates published cleanly!", flush=True)
+                  sys.exit(0)
+              output = "".join(buf)
+              if "429 Too Many Requests" in output or "published too many" in output:
+                  m = re.search(r"Please try again after ([^\n]+? GMT)", output)
+                  wait_s = 160
+                  if m:
+                      try:
+                          target = email.utils.parsedate_to_datetime(m.group(1))
+                          now = datetime.datetime.now(datetime.timezone.utc)
+                          wait_s = max(30, min(660, int((target - now).total_seconds()) + 12))
+                      except Exception:
+                          pass
+                  print(f"crates.io rate limit hit; sleeping {wait_s}s before resuming...", flush=True)
+                  time.sleep(wait_s)
+                  continue
+              print(f"cargo publish failed with non-rate-limit exit {rc}", flush=True)
+              sys.exit(rc)
+          print("Exceeded maximum crates.io rate-limit retries", flush=True)
+          sys.exit(1)
+          PY
