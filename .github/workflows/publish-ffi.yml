@@ -570,6 +570,9 @@ jobs:
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.MAVEN_SIGNING_KEY }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.MAVEN_SIGNING_KEY_PASSWORD }}
+          # Maven Central Portal's PUBLISHING -> PUBLISHED sync frequently
+          # exceeds vanniktech's 900s default; allow up to 60 minutes.
+          ORG_GRADLE_PROJECT_SONATYPE_CLOSE_TIMEOUT_SECONDS: '3600'
         run: gradle --no-daemon publishToMavenCentral
 
   go-module:
