@@ -373,15 +373,18 @@ function PlaygroundWorkbench() {
   });
 
   // Discover test suites whenever workspace files change
-  createEffect(testFiles, (paths) => {
-    setTests((prev) =>
-      paths.map((p) => {
-        const existing = prev.find((n) => n.id === p);
-        if (existing && existing.status !== "queued") return existing;
-        return discoverTsTestNode(p, fs.read(p) ?? "");
-      }),
-    );
-  });
+  createEffect(
+    () => testFiles().map((p) => [p, fs.read(p) ?? ""] as const),
+    (sources) => {
+      setTests((prev) =>
+        sources.map(([p, source]) => {
+          const existing = prev.find((n) => n.id === p);
+          if (existing && existing.status !== "queued") return existing;
+          return discoverTsTestNode(p, source);
+        }),
+      );
+    },
+  );
 
   // Real remote Midnight Indexer GraphQL probe whenever a remote network is selected
   const probeActiveRemote = async (next: NetworkTarget) => {
