@@ -1,4 +1,6 @@
-//! Run one compiled contract three ways and report every disagreement.
+//! Run one compiled contract on `MoonVM` and on the official runtime,
+//! with every [`Sample`] of arguments and witness results, and report
+//! every disagreement.
 
 use std::fmt;
 use std::path::Path;
@@ -21,7 +23,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::oracle::Oracle;
-use crate::values::{DefaultWitnesses, default_args, default_wire, default_wire_args};
+use crate::values::{FixedWitnesses, SAMPLES, Sample, sample_args, sample_value};
 
 const COIN_PUBLIC_KEY: [u8; 32] = [0x01; 32];
 const CONTRACT_ADDRESS: [u8; 32] = [0x77; 32];
@@ -83,7 +85,8 @@ pub struct Counts {
     pub circuits: usize,
     pub matched: usize,
     pub both_failed: usize,
-    /// Calls skipped because an argument or witness type has no default.
+    /// Calls skipped because an argument or witness type has no value
+    /// for the sample.
     pub skipped: usize,
 }
 
@@ -124,24 +127,32 @@ pub fn run_contract(
     if let Err(e) = moonproof_ir::from_cbor_slice(&moonproof_ir::to_cbor_vec(&ir)) {
         report.find("contract", FindingKind::CborRoundTrip, &e.to_string());
     }
-    let Some(witness_queue) = witness_queue(&ir, &mut report) else {
+    let contract_js = dir
+        .join("contract")
+        .join("index.js")
+        .to_string_lossy()
+        .into_owned();
+    let mut samples = Vec::with_capacity(SAMPLES.len());
+    for sample in SAMPLES {
+        match sample_witnesses(&ir, sample) {
+            Ok(run) => samples.push(run),
+            Err(e) => report
+                .skips
+                .push(format!("{}: {e}", sample.subject("witnesses"))),
+        }
+    }
+    if samples.first().is_none_or(|s| s.sample != Sample::Zero) {
         return report;
-    };
-    let exec = exec_for(&ir);
+    }
     let run = Run {
-        contract_js: dir
-            .join("contract")
-            .join("index.js")
-            .to_string_lossy()
-            .into_owned(),
+        contract_js,
         witness_names: ir
             .witnesses
             .iter()
             .map(|w| w.name.clone())
             .filter(|n| !RUNTIME_WITNESSES.contains(&n.as_str()))
             .collect(),
-        witness_queue,
-        exec,
+        samples,
         oracle,
         rt,
     };
@@ -149,16 +160,46 @@ pub fn run_contract(
     report
 }
 
-fn exec_for(ir: &MoonIr) -> MoonVm<DefaultWitnesses> {
-    MoonVm::new(
-        Arc::new(ir.clone()),
-        Arc::new(DefaultWitnesses(
-            ir.witnesses
-                .iter()
-                .map(|w| (w.name.clone(), w.result_type.clone()))
-                .collect(),
-        )),
-    )
+/// One sample's witness answers: the executor answering them on
+/// moonproof's side, and the worker's queue answering them on the
+/// official runtime's.
+struct SampleRun {
+    sample: Sample,
+    exec: MoonVm<FixedWitnesses>,
+    queue: serde_json::Map<String, Value>,
+}
+
+/// Each witness answers one value per sample, 64 times over; the
+/// runtime's own witnesses keep their zero on moonproof's side and are
+/// left to the runtime on the worker's.
+fn sample_witnesses(ir: &MoonIr, sample: Sample) -> Result<SampleRun, String> {
+    let mut ours = std::collections::HashMap::new();
+    let mut queue = serde_json::Map::new();
+    for w in &ir.witnesses {
+        let runtime = RUNTIME_WITNESSES.contains(&w.name.as_str());
+        let s = if runtime { Sample::Zero } else { sample };
+        let (value, wire) = sample_value(&w.result_type, s, seed(&w.name))
+            .map_err(|e| format!("witness {}: {e}", w.name))?;
+        ours.insert(w.name.clone(), value);
+        if !runtime {
+            queue.insert(
+                w.name.clone(),
+                Value::Array(vec![json!({ "value": wire }); 64]),
+            );
+        }
+    }
+    Ok(SampleRun {
+        sample,
+        exec: MoonVm::new(Arc::new(ir.clone()), Arc::new(FixedWitnesses(ours))),
+        queue,
+    })
+}
+
+/// A seed per name, so each argument and witness draws its own values.
+fn seed(name: &str) -> u64 {
+    name.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 impl ContractReport {
@@ -176,8 +217,8 @@ impl ContractReport {
 struct Run<'a> {
     contract_js: String,
     witness_names: Vec<String>,
-    witness_queue: serde_json::Map<String, Value>,
-    exec: MoonVm<DefaultWitnesses>,
+    /// The zero sample first.
+    samples: Vec<SampleRun>,
     oracle: &'a mut Oracle,
     rt: &'a tokio::runtime::Runtime,
 }
@@ -188,18 +229,30 @@ impl Run<'_> {
             return;
         };
         for circuit in ir.circuits.iter().filter(|c| c.exported) {
-            report.counts.circuits += 1;
-            let (Ok(args), Ok(wire_args)) = (
-                default_args(&circuit.arguments),
-                default_wire_args(&circuit.arguments),
-            ) else {
-                report.counts.skipped += 1;
-                report
-                    .skips
-                    .push(format!("{}: argument type has no default", circuit.name));
-                continue;
-            };
-            self.circuit(&circuit.name, &state, &state_hex, &args, &wire_args, report);
+            for i in 0..self.samples.len() {
+                let sample = self.samples[i].sample;
+                let subject = sample.subject(&circuit.name);
+                report.counts.circuits += 1;
+                let Ok((args, wire_args)) =
+                    sample_args(&circuit.arguments, sample, seed(&circuit.name))
+                else {
+                    report.counts.skipped += 1;
+                    report
+                        .skips
+                        .push(format!("{subject}: argument type has no value"));
+                    continue;
+                };
+                self.circuit(
+                    i,
+                    &circuit.name,
+                    &subject,
+                    &state,
+                    &state_hex,
+                    &args,
+                    &wire_args,
+                    report,
+                );
+            }
         }
     }
 
@@ -209,18 +262,16 @@ impl Run<'_> {
         ir: &MoonIr,
         report: &mut ContractReport,
     ) -> Option<(ContractState<Db>, String)> {
-        let (Ok(args), Ok(wire_args)) = (
-            default_args(&ir.constructor.arguments),
-            default_wire_args(&ir.constructor.arguments),
-        ) else {
+        let Ok((args, wire_args)) = sample_args(&ir.constructor.arguments, Sample::Zero, 0) else {
             report
                 .skips
-                .push("constructor: argument type has no default".to_owned());
+                .push("constructor: argument type has no value".to_owned());
             return None;
         };
+        let zero = &self.samples[0];
         let mine = catch(|| {
             self.rt.block_on(
-                self.exec.initialize(
+                zero.exec.initialize(
                     ConstructorContext {
                         initial_private_state: RuntimeValue::Null,
                         initial_zswap_local_state: CompactZswapLocalState::empty(CoinPublicKey(
@@ -243,7 +294,7 @@ impl Run<'_> {
             "privateState": null,
             "ctorArgs": wire_args,
             "witnessNames": self.witness_names,
-            "witnessQueue": self.witness_queue,
+            "witnessQueue": zero.queue,
         })));
         match (mine, theirs) {
             (Ok(init), Ok((hex_state, bytes))) => {
@@ -270,11 +321,14 @@ impl Run<'_> {
         }
     }
 
-    /// Run `name` on `MoonVM` and the official runtime from the same
-    /// state.
+    /// Run `name` under sample `i` on `MoonVM` and the official runtime
+    /// from the same state, filing any disagreement under `subject`.
+    #[expect(clippy::too_many_arguments, reason = "one call's whole setup")]
     fn circuit(
         &mut self,
+        i: usize,
         name: &str,
+        subject: &str,
         state: &ContractState<Db>,
         state_hex: &str,
         args: &RuntimeValue,
@@ -290,10 +344,13 @@ impl Run<'_> {
             tblock: Timestamp::from_secs(BLOCK_TIME),
         };
         let mine = outcome(catch(|| {
-            self.rt
-                .block_on(self.exec.execute_circuit(name, ctx(), args.clone()))
+            self.rt.block_on(
+                self.samples[i]
+                    .exec
+                    .execute_circuit(name, ctx(), args.clone()),
+            )
         }));
-        let theirs = self.oracle_call(name, state_hex, wire_args);
+        let theirs = self.oracle_call(i, name, state_hex, wire_args);
         match (&mine, theirs) {
             (Ok((state, output)), Ok((their_state, their_output))) => {
                 let same_output = their_output.as_ref().is_none_or(|o| o == output);
@@ -301,7 +358,7 @@ impl Run<'_> {
                     report.counts.matched += 1;
                 } else {
                     report.find(
-                        name,
+                        subject,
                         FindingKind::ResultDiffers,
                         &format!(
                             "state equal: {}, output {output:?} vs {their_output:?}",
@@ -311,13 +368,14 @@ impl Run<'_> {
                 }
             }
             (Err(_), Err(_)) => report.counts.both_failed += 1,
-            (Err(e), Ok(_)) => report.find(name, FindingKind::MoonproofFails, e),
-            (Ok(_), Err(e)) => report.find(name, FindingKind::OracleFails, &e),
+            (Err(e), Ok(_)) => report.find(subject, FindingKind::MoonproofFails, e),
+            (Ok(_), Err(e)) => report.find(subject, FindingKind::OracleFails, &e),
         }
     }
 
     fn oracle_call(
         &mut self,
+        i: usize,
         name: &str,
         state_hex: &str,
         wire_args: &[Value],
@@ -335,7 +393,7 @@ impl Run<'_> {
                 "privateState": null,
                 "args": wire_args,
                 "witnessNames": self.witness_names,
-                "witnessQueue": self.witness_queue,
+                "witnessQueue": self.samples[i].queue,
             }))
             .map_err(|e| e.to_string())?;
         if answer["ok"].as_bool() != Some(true) {
@@ -350,33 +408,6 @@ impl Run<'_> {
         });
         Ok((bytes, output))
     }
-}
-
-/// Every non-runtime witness answers its zero value, 64 times over.
-fn witness_queue(
-    ir: &MoonIr,
-    report: &mut ContractReport,
-) -> Option<serde_json::Map<String, Value>> {
-    let mut queue = serde_json::Map::new();
-    for w in ir
-        .witnesses
-        .iter()
-        .filter(|w| !RUNTIME_WITNESSES.contains(&w.name.as_str()))
-    {
-        match default_wire(&w.result_type) {
-            Ok(v) => {
-                queue.insert(
-                    w.name.clone(),
-                    Value::Array(vec![json!({ "value": v }); 64]),
-                );
-            }
-            Err(e) => {
-                report.skips.push(format!("witness {}: {e}", w.name));
-                return None;
-            }
-        }
-    }
-    Some(queue)
 }
 
 fn answer_state(answer: anyhow::Result<Value>) -> Result<(String, Vec<u8>), String> {

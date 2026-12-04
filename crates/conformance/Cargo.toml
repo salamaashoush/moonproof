@@ -19,6 +19,7 @@ moonproof-ir = { workspace = true }
 moonproof-ledger = { workspace = true }
 anyhow = { workspace = true }
 clap = { workspace = true }
+ethnum = { workspace = true }
 hex = { workspace = true }
 rayon = { workspace = true }
 serde = { workspace = true }

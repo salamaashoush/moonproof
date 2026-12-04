@@ -6261,6 +6261,7 @@ version = "0.2.2"
 dependencies = [
  "anyhow",
  "clap",
+ "ethnum",
  "hex",
  "moonproof-compact-lift",
  "moonproof-compactc-runner",
