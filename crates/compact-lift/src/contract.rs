@@ -108,6 +108,31 @@ pub fn lift_index_js_from_sources(js_source: &str, contract_info_json: &str) -> 
     assemble(&program, &descriptors, &info)
 }
 
+/// Lift from in-memory compactc outputs (for browser WASM): the
+/// contents of `contract/index.js`, `compiler/contract-info.json` and
+/// [`TYPED_IR_FILE`].
+///
+/// # Errors
+///
+/// When any input does not parse, or the three disagree.
+pub fn lift_from_sources(
+    js_source: &str,
+    contract_info_json: &str,
+    typed_ir: &str,
+) -> Result<MoonIr> {
+    let js_path = Path::new("contract/index.js");
+    let info = ContractInfo::from_bytes(
+        contract_info_json.as_bytes(),
+        Path::new("compiler/contract-info.json"),
+    )?;
+    let allocator = Allocator::with_capacity(js_source.len().saturating_mul(2));
+    let program = parse::parse_module(&allocator, js_source, js_path)?;
+    let descriptors = Descriptors::extract_with_enums(&program, info.enums())?;
+    let tree = read_typed_ir(typed_ir, Path::new(TYPED_IR_FILE))?;
+    let parts = js_parts(&program, &descriptors, &info)?;
+    crate::typed::assemble(&tree, parts, &descriptors, &info)
+}
+
 /// What the JS emit contributes to a lift before any typing: the class
 /// methods in emit order, the natives table, which methods the circuit
 /// registry exports, and the constructor's resets, registrations and

@@ -53,3 +53,20 @@ fn lifting_reproduces_every_committed_fixture() {
         stale.join("\n")
     );
 }
+
+#[test]
+fn lifting_from_sources_matches_lifting_the_directory() {
+    let dir = root().join("crates/test-fixtures/contracts/counter");
+    let read = |rel: &str| std::fs::read_to_string(dir.join(rel)).unwrap();
+    let from_sources = moonproof_compact_lift::lift_from_sources(
+        &read("contract/index.js"),
+        &read("compiler/contract-info.json"),
+        &read(moonproof_compact_lift::TYPED_IR_FILE),
+    )
+    .unwrap();
+    let from_dir = moonproof_compact_lift::lift_index_js(&dir).unwrap();
+    assert_eq!(
+        serde_json::to_value(&from_sources).unwrap(),
+        serde_json::to_value(&from_dir).unwrap()
+    );
+}

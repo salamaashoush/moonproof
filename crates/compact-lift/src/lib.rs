@@ -29,7 +29,7 @@ pub mod types;
 pub mod value_encode;
 pub mod vmops;
 
-pub use contract::{TYPED_IR_FILE, lift_index_js, lift_index_js_from_sources};
+pub use contract::{TYPED_IR_FILE, lift_from_sources, lift_index_js, lift_index_js_from_sources};
 pub use descriptors::Descriptors;
 pub use error::{LiftError, Result};
 
